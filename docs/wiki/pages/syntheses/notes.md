@@ -4,7 +4,7 @@ type: synthesis
 tags: [notes, contract]
 sources: ["[[notes-and-start-usability]]", "[[note-gitattributes-measurement]]"]
 created: 2026-11-07
-updated: 2026-11-25
+updated: 2026-11-26
 ---
 
 # Notes (contract)
@@ -18,11 +18,11 @@ All commands run in a blocking thread in the backend; errors arrive as readable 
 |---|---|---|
 | `list_note_folders` | none | `[{ folderKey, path \| null, noteCount, updatedAt \| null }]`; "General" always first, then scopes with notes, most recent first |
 | `list_notes` | `folder` | `[{ id, title, updatedAt \| null, order }]`, sorted by `order`; if the scope does not exist: `[]` |
-| `read_note` | `folder`, `id` | `string` (Markdown) |
-| `write_note` | `folder`, `id`, `content` (at most 1 MiB UTF-8) | `null`; atomic |
+| `read_note` | `folder`, `id` | `{ content, version \| null }`: Markdown and its version (SHA-256 hex of the bytes, opaque; `null` for shared notes) |
+| `write_note` | `folder`, `id`, `content` (at most 1 MiB UTF-8), `expected?` (version read) | `{ kind: "saved", version }` or `{ kind: "changed", version \| null }`: with `expected`, Hangar re-reads the file under the scope lock and writes nothing when it changed elsewhere (`null`: deleted there); atomic. Race-free against Hangar Note only while it, too, writes notes under the scope lock, a duty of both apps ([[0022-notes-shared-with-hangar-note]], "Shared rules") |
 | `create_note` | `folder`, `title` | `id` (UUID); creates the scope if needed, the new note goes to the end |
 | `rename_note` | `folder`, `id`, `title` | `null`; the file is renamed along with it, `id` stays |
-| `delete_note` | `folder`, `id` | `null`; the file moves to `.trash/`, ID and title are kept in `.trash/trash.json` |
+| `delete_note` | `folder`, `id`, `expected?` | `{ kind: "deleted" }` or `{ kind: "changed" }` (with `expected`, a note written elsewhere stays); the file moves to `.trash/`, ID and title are kept in `.trash/trash.json` |
 | `reorder_notes` | `folder`, `ids: string[]` | `null`; the given IDs move to the front in that order, the rest follow |
 | `reveal_notes_folder` | `folder` | `null`; opens the folder in the file manager (creates it) |
 | `search_notes` | `query` | `[{ folderKey, path \| null, id, title, excerpt, updatedAt \| null }]`; all scopes, case-insensitive substring in title or content (no regex); title hits first, then newest; at most 50 |
@@ -37,11 +37,21 @@ All commands run in a blocking thread in the backend; errors arrive as readable 
 - Title: not empty after trimming, at most 200 characters, no control characters (no line break).
   The file name is derived from it and may differ; the frontend always shows `title`.
 - Errors: invalid title, invalid ID (not a UUID), "note not found", path not absolute,
-  too large, not UTF-8, I/O error. Error texts never contain note content.
-- Concurrent calls are safe (a lock just for notes); the frontend should still debounce writes
-  (e.g. 500 ms after the last keystroke and on tab switch).
+  too large, not UTF-8, I/O error. Error texts never contain note content. Coded, shown in the
+  window's own words: `[notes_busy] ` (scope lock held elsewhere for 2 s), `[notes_index_unusable] `
+  (index of another format, read only), `[notes_lock_not_regular] ` ([[0022-notes-shared-with-hangar-note]]).
+- Concurrent calls are safe: every call on a scope holds the scope lock `notes/<scope>/.lock`,
+  which also keeps Hangar Note out while both follow the shared rules of
+  [[0022-notes-shared-with-hangar-note]] (lock around every index and note write, lowercase hex
+  SHA-256 versions, `.<name>.<pid>.<n>.tmp` temporary files, moves that never replace a file,
+  entry names and IDs both accept, 1 MiB per note and 4 MiB per index, the `stable_id` test
+  vector). A busy scope answers `[notes_busy] ` after 2 s; the window tries such a save again on
+  its own. The frontend should still debounce writes (e.g. 500 ms after the last keystroke and on
+  tab switch).
+- I/O errors reach the window without a path ("The note file cannot be read or written: ...").
 - Files edited externally: `read_note` always reads the file; newly added `.md` files
-  show up on the next `list_notes` with a new ID.
+  show up on the next `list_notes` with an ID derived from scope and file name; changes made
+  outside Hangar arrive as the signal `notes-changed-outside` (no payload).
 - Search: `query` is trimmed; empty finds nothing; more than 200 characters or a control character
   is an error ("Invalid search"). Files above 1 MiB or not UTF-8 are skipped, at most 5000 files
   are read per search. Read only: no scope is synced or rewritten. `excerpt`: up to 160

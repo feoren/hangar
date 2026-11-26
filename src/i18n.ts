@@ -815,7 +815,22 @@ const de = {
   "notes.loading": "Editor wird geladen …",
   "notes.editorFailed": "Der Editor konnte nicht geladen werden.",
   "notes.saveFailed": "Notiz nicht gespeichert: {error}",
+  "notes.changedElsewhere":
+    "Diese Notiz wurde woanders geändert, etwa in Hangar Note. Deine Änderungen sind noch nicht gespeichert.",
+  "notes.deletedElsewhere":
+    "Diese Notiz wurde woanders gelöscht, etwa in Hangar Note. Deine Fassung ist noch nicht gespeichert.",
+  "notes.reload": "Neu laden",
+  "notes.discardMine": "Verwerfen",
+  "notes.keepMine": "Meine Fassung behalten",
+  "notes.myVersion": "{title} (meine Fassung)",
+  "notes.keptCopy": "Deine Fassung ist als eigene Notiz „{title}“ gespeichert.",
   "notes.tooLarge": "Die Notiz ist zu groß zum Speichern (höchstens 1 MiB).",
+  "notes.busy":
+    "Die Notizen sind gerade in einem anderen Programm in Arbeit, etwa in Hangar Note. Versuch es gleich noch einmal.",
+  "notes.indexUnusable":
+    "Hangar kann diese Notizen nur lesen, nicht ändern: Die Übersichtsdatei des Ordners hat ein Format, das Hangar nicht kennt.",
+  "notes.lockNotRegular":
+    "Im Notizordner liegt an der Stelle der Sperrdatei „.lock“ keine normale Datei. Hangar ändert dort nichts.",
   "notes.invalidTitle":
     "Der Titel darf nicht leer sein, keine Zeilenumbrüche enthalten und höchstens 200 Zeichen lang sein.",
   "settings.restoreSessions": "Sessions beim nächsten Start wiederherstellen",
@@ -3275,7 +3290,22 @@ const en: Record<MessageKey, string> = {
   "notes.loading": "Loading editor …",
   "notes.editorFailed": "The editor could not be loaded.",
   "notes.saveFailed": "Note not saved: {error}",
+  "notes.changedElsewhere":
+    "This note was changed elsewhere, for example in Hangar Note. Your changes are not saved yet.",
+  "notes.deletedElsewhere":
+    "This note was deleted elsewhere, for example in Hangar Note. Your version is not saved yet.",
+  "notes.reload": "Reload",
+  "notes.discardMine": "Discard",
+  "notes.keepMine": "Keep my version",
+  "notes.myVersion": "{title} (my version)",
+  "notes.keptCopy": "Your version is saved as its own note “{title}”.",
   "notes.tooLarge": "The note is too large to save (1 MiB at most).",
+  "notes.busy":
+    "The notes are in use in another program right now, for example Hangar Note. Try again in a moment.",
+  "notes.indexUnusable":
+    "Hangar can only read these notes, not change them: the folder's index file has a format Hangar does not know.",
+  "notes.lockNotRegular":
+    "The notes folder has something other than a plain file where the lock file “.lock” belongs. Hangar changes nothing there.",
   "notes.invalidTitle":
     "The title must not be empty, must not contain line breaks and can have at most 200 characters.",
   "settings.restoreSessions": "Restore sessions on next start",
@@ -5714,7 +5744,22 @@ const el: Record<MessageKey, string> = {
   "notes.loading": "Φόρτωση επεξεργαστή …",
   "notes.editorFailed": "Ο επεξεργαστής δεν φόρτωσε.",
   "notes.saveFailed": "Η σημείωση δεν αποθηκεύτηκε: {error}",
+  "notes.changedElsewhere":
+    "Αυτή η σημείωση άλλαξε αλλού, για παράδειγμα στο Hangar Note. Οι αλλαγές σου δεν έχουν αποθηκευτεί ακόμη.",
+  "notes.deletedElsewhere":
+    "Αυτή η σημείωση διαγράφηκε αλλού, για παράδειγμα στο Hangar Note. Η εκδοχή σου δεν έχει αποθηκευτεί ακόμη.",
+  "notes.reload": "Επαναφόρτωση",
+  "notes.discardMine": "Απόρριψη",
+  "notes.keepMine": "Κράτα τη δική μου εκδοχή",
+  "notes.myVersion": "{title} (η εκδοχή μου)",
+  "notes.keptCopy": "Η εκδοχή σου αποθηκεύτηκε ως ξεχωριστή σημείωση «{title}».",
   "notes.tooLarge": "Η σημείωση είναι πολύ μεγάλη για αποθήκευση (έως 1 MiB).",
+  "notes.busy":
+    "Οι σημειώσεις χρησιμοποιούνται αυτή τη στιγμή σε άλλο πρόγραμμα, για παράδειγμα στο Hangar Note. Δοκίμασε ξανά σε λίγο.",
+  "notes.indexUnusable":
+    "Το Hangar μπορεί μόνο να διαβάσει αυτές τις σημειώσεις, όχι να τις αλλάξει: το αρχείο ευρετηρίου του φακέλου έχει μορφή που το Hangar δεν γνωρίζει.",
+  "notes.lockNotRegular":
+    "Στον φάκελο σημειώσεων, στη θέση του αρχείου κλειδώματος «.lock» δεν υπάρχει κανονικό αρχείο. Το Hangar δεν αλλάζει τίποτα εκεί.",
   "notes.invalidTitle":
     "Ο τίτλος δεν μπορεί να είναι κενός, να έχει αλλαγές γραμμής ή πάνω από 200 χαρακτήρες.",
   "settings.restoreSessions": "Επαναφορά συνεδριών στην επόμενη εκκίνηση",
@@ -8205,7 +8250,22 @@ const es: Record<MessageKey, string> = {
   "notes.loading": "Cargando editor …",
   "notes.editorFailed": "No se pudo cargar el editor.",
   "notes.saveFailed": "Nota no guardada: {error}",
+  "notes.changedElsewhere":
+    "Esta nota se cambió en otro lugar, por ejemplo en Hangar Note. Tus cambios aún no están guardados.",
+  "notes.deletedElsewhere":
+    "Esta nota se eliminó en otro lugar, por ejemplo en Hangar Note. Tu versión aún no está guardada.",
+  "notes.reload": "Recargar",
+  "notes.discardMine": "Descartar",
+  "notes.keepMine": "Conservar mi versión",
+  "notes.myVersion": "{title} (mi versión)",
+  "notes.keptCopy": "Tu versión se guardó como una nota propia: «{title}».",
   "notes.tooLarge": "La nota es demasiado grande para guardarla (1 MiB como máximo).",
+  "notes.busy":
+    "Las notas están en uso en otro programa ahora mismo, por ejemplo en Hangar Note. Vuelve a intentarlo en un momento.",
+  "notes.indexUnusable":
+    "Hangar solo puede leer estas notas, no cambiarlas: el archivo de índice de la carpeta tiene un formato que Hangar no conoce.",
+  "notes.lockNotRegular":
+    "En la carpeta de notas, donde va el archivo de bloqueo «.lock», no hay un archivo normal. Hangar no cambia nada ahí.",
   "notes.invalidTitle":
     "El título no puede estar vacío, ni tener saltos de línea, ni superar 200 caracteres.",
   "settings.restoreSessions": "Restaurar sesiones en el próximo inicio",
@@ -10680,7 +10740,22 @@ const fr: Record<MessageKey, string> = {
   "notes.loading": "Chargement de l’éditeur …",
   "notes.editorFailed": "Impossible de charger l’éditeur.",
   "notes.saveFailed": "Note non enregistrée : {error}",
+  "notes.changedElsewhere":
+    "Cette note a été modifiée ailleurs, par exemple dans Hangar Note. Tes modifications ne sont pas encore enregistrées.",
+  "notes.deletedElsewhere":
+    "Cette note a été supprimée ailleurs, par exemple dans Hangar Note. Ta version n’est pas encore enregistrée.",
+  "notes.reload": "Recharger",
+  "notes.discardMine": "Abandonner",
+  "notes.keepMine": "Garder ma version",
+  "notes.myVersion": "{title} (ma version)",
+  "notes.keptCopy": "Ta version est enregistrée comme note à part : « {title} ».",
   "notes.tooLarge": "La note est trop grande pour être enregistrée (1 Mio au maximum).",
+  "notes.busy":
+    "Les notes sont utilisées en ce moment par un autre programme, par exemple Hangar Note. Réessaie dans un instant.",
+  "notes.indexUnusable":
+    "Hangar peut seulement lire ces notes, pas les modifier : le fichier d’index du dossier a un format que Hangar ne connaît pas.",
+  "notes.lockNotRegular":
+    "Dans le dossier des notes, à la place du fichier de verrou « .lock », il n’y a pas de fichier normal. Hangar n’y change rien.",
   "notes.invalidTitle":
     "Le titre ne doit pas être vide, ni contenir de saut de ligne, ni dépasser 200 caractères.",
   "settings.restoreSessions": "Restaurer les sessions au prochain démarrage",
@@ -13169,7 +13244,22 @@ const it: Record<MessageKey, string> = {
   "notes.loading": "Caricamento dell’editor …",
   "notes.editorFailed": "Impossibile caricare l’editor.",
   "notes.saveFailed": "Nota non salvata: {error}",
+  "notes.changedElsewhere":
+    "Questa nota è stata modificata altrove, ad esempio in Hangar Note. Le tue modifiche non sono ancora salvate.",
+  "notes.deletedElsewhere":
+    "Questa nota è stata eliminata altrove, ad esempio in Hangar Note. La tua versione non è ancora salvata.",
+  "notes.reload": "Ricarica",
+  "notes.discardMine": "Scarta",
+  "notes.keepMine": "Mantieni la mia versione",
+  "notes.myVersion": "{title} (la mia versione)",
+  "notes.keptCopy": "La tua versione è salvata come nota a sé: «{title}».",
   "notes.tooLarge": "La nota è troppo grande per essere salvata (al massimo 1 MiB).",
+  "notes.busy":
+    "Le note sono in uso in un altro programma in questo momento, ad esempio in Hangar Note. Riprova tra un attimo.",
+  "notes.indexUnusable":
+    "Hangar può solo leggere queste note, non modificarle: il file indice della cartella ha un formato che Hangar non conosce.",
+  "notes.lockNotRegular":
+    "Nella cartella delle note, al posto del file di blocco «.lock» non c’è un file normale. Hangar lì non cambia nulla.",
   "notes.invalidTitle":
     "Il titolo non può essere vuoto, contenere a capo o superare 200 caratteri.",
   "settings.restoreSessions": "Ripristina le sessioni al prossimo avvio",
@@ -15648,7 +15738,22 @@ const ja: Record<MessageKey, string> = {
   "notes.loading": "エディターを読み込み中 …",
   "notes.editorFailed": "エディターを読み込めませんでした。",
   "notes.saveFailed": "メモを保存できませんでした: {error}",
+  "notes.changedElsewhere":
+    "このメモは別の場所（Hangar Note など）で変更されました。あなたの変更はまだ保存されていません。",
+  "notes.deletedElsewhere":
+    "このメモは別の場所（Hangar Note など）で削除されました。あなたの版はまだ保存されていません。",
+  "notes.reload": "再読み込み",
+  "notes.discardMine": "破棄",
+  "notes.keepMine": "自分の版を残す",
+  "notes.myVersion": "{title}（自分の版）",
+  "notes.keptCopy": "あなたの版を別のメモ「{title}」として保存しました。",
   "notes.tooLarge": "メモが大きすぎて保存できません (最大 1 MiB)。",
+  "notes.busy":
+    "メモは現在ほかのプログラム（Hangar Note など）で使用中です。少し待ってからもう一度お試しください。",
+  "notes.indexUnusable":
+    "Hangar はこのメモを読むことしかできず、変更できません。フォルダーのインデックスファイルが Hangar の知らない形式です。",
+  "notes.lockNotRegular":
+    "メモフォルダーのロックファイル「.lock」の場所に通常のファイルがありません。Hangar はそこを変更しません。",
   "notes.invalidTitle": "タイトルは空にできず、改行を含めず、200 文字以内にしてください。",
   "settings.restoreSessions": "次回起動時にセッションを復元する",
   "settings.restoreSessionsHelp":
@@ -18105,7 +18210,22 @@ const pl: Record<MessageKey, string> = {
   "notes.loading": "Ładowanie edytora …",
   "notes.editorFailed": "Nie udało się załadować edytora.",
   "notes.saveFailed": "Notatka nie została zapisana: {error}",
+  "notes.changedElsewhere":
+    "Ta notatka została zmieniona gdzie indziej, na przykład w Hangar Note. Twoje zmiany nie są jeszcze zapisane.",
+  "notes.deletedElsewhere":
+    "Ta notatka została usunięta gdzie indziej, na przykład w Hangar Note. Twoja wersja nie jest jeszcze zapisana.",
+  "notes.reload": "Wczytaj ponownie",
+  "notes.discardMine": "Odrzuć",
+  "notes.keepMine": "Zachowaj moją wersję",
+  "notes.myVersion": "{title} (moja wersja)",
+  "notes.keptCopy": "Twoja wersja została zapisana jako osobna notatka „{title}”.",
   "notes.tooLarge": "Notatka jest za duża, by ją zapisać (najwyżej 1 MiB).",
+  "notes.busy":
+    "Notatki są teraz używane w innym programie, na przykład w Hangar Note. Spróbuj ponownie za chwilę.",
+  "notes.indexUnusable":
+    "Hangar może te notatki tylko czytać, nie zmieniać: plik indeksu folderu ma format, którego Hangar nie zna.",
+  "notes.lockNotRegular":
+    "W folderze notatek w miejscu pliku blokady „.lock” nie ma zwykłego pliku. Hangar niczego tam nie zmienia.",
   "notes.invalidTitle":
     "Tytuł nie może być pusty, zawierać podziałów wiersza ani mieć więcej niż 200 znaków.",
   "settings.restoreSessions": "Przywracaj sesje przy następnym uruchomieniu",
@@ -20553,7 +20673,22 @@ const pt: Record<MessageKey, string> = {
   "notes.loading": "Carregando o editor …",
   "notes.editorFailed": "Não foi possível carregar o editor.",
   "notes.saveFailed": "Nota não salva: {error}",
+  "notes.changedElsewhere":
+    "Esta nota foi alterada em outro lugar, por exemplo no Hangar Note. Suas alterações ainda não foram salvas.",
+  "notes.deletedElsewhere":
+    "Esta nota foi excluída em outro lugar, por exemplo no Hangar Note. Sua versão ainda não foi salva.",
+  "notes.reload": "Recarregar",
+  "notes.discardMine": "Descartar",
+  "notes.keepMine": "Manter minha versão",
+  "notes.myVersion": "{title} (minha versão)",
+  "notes.keptCopy": "Sua versão foi salva como uma nota própria: “{title}”.",
   "notes.tooLarge": "A nota é grande demais para salvar (no máximo 1 MiB).",
+  "notes.busy":
+    "As notas estão em uso em outro programa agora, por exemplo no Hangar Note. Tente de novo em instantes.",
+  "notes.indexUnusable":
+    "O Hangar só pode ler estas notas, não alterá-las: o arquivo de índice da pasta tem um formato que o Hangar não conhece.",
+  "notes.lockNotRegular":
+    "Na pasta de notas, no lugar do arquivo de bloqueio “.lock”, não há um arquivo normal. O Hangar não altera nada ali.",
   "notes.invalidTitle":
     "O título não pode ficar vazio, ter quebras de linha nem passar de 200 caracteres.",
   "settings.restoreSessions": "Restaurar sessões na próxima inicialização",
@@ -23005,7 +23140,22 @@ const ru: Record<MessageKey, string> = {
   "notes.loading": "Загрузка редактора …",
   "notes.editorFailed": "Не удалось загрузить редактор.",
   "notes.saveFailed": "Заметка не сохранена: {error}",
+  "notes.changedElsewhere":
+    "Эта заметка была изменена в другом месте, например в Hangar Note. Твои изменения ещё не сохранены.",
+  "notes.deletedElsewhere":
+    "Эта заметка была удалена в другом месте, например в Hangar Note. Твоя версия ещё не сохранена.",
+  "notes.reload": "Обновить",
+  "notes.discardMine": "Отбросить",
+  "notes.keepMine": "Оставить мою версию",
+  "notes.myVersion": "{title} (моя версия)",
+  "notes.keptCopy": "Твоя версия сохранена как отдельная заметка «{title}».",
   "notes.tooLarge": "Заметка слишком большая для сохранения (не больше 1 МиБ).",
+  "notes.busy":
+    "Заметки сейчас используются в другой программе, например в Hangar Note. Попробуй ещё раз через минуту.",
+  "notes.indexUnusable":
+    "Hangar может только читать эти заметки, но не менять их: файл индекса папки имеет формат, который Hangar не знает.",
+  "notes.lockNotRegular":
+    "В папке заметок на месте файла блокировки «.lock» лежит не обычный файл. Hangar ничего там не меняет.",
   "notes.invalidTitle":
     "Название не может быть пустым, содержать переносы строк или быть длиннее 200 символов.",
   "settings.restoreSessions": "Восстанавливать сессии при следующем запуске",
@@ -25439,7 +25589,22 @@ const tr: Record<MessageKey, string> = {
   "notes.loading": "Düzenleyici yükleniyor …",
   "notes.editorFailed": "Düzenleyici yüklenemedi.",
   "notes.saveFailed": "Not kaydedilmedi: {error}",
+  "notes.changedElsewhere":
+    "Bu not başka bir yerde, örneğin Hangar Note’ta değiştirildi. Değişikliklerin henüz kaydedilmedi.",
+  "notes.deletedElsewhere":
+    "Bu not başka bir yerde, örneğin Hangar Note’ta silindi. Senin sürümün henüz kaydedilmedi.",
+  "notes.reload": "Yeniden yükle",
+  "notes.discardMine": "Vazgeç",
+  "notes.keepMine": "Benim sürümümü koru",
+  "notes.myVersion": "{title} (benim sürümüm)",
+  "notes.keptCopy": "Senin sürümün ayrı bir not olarak kaydedildi: “{title}”.",
   "notes.tooLarge": "Not kaydetmek için çok büyük (en fazla 1 MiB).",
+  "notes.busy":
+    "Notlar şu anda başka bir programda, örneğin Hangar Note’ta kullanılıyor. Birazdan yeniden dene.",
+  "notes.indexUnusable":
+    "Hangar bu notları yalnızca okuyabilir, değiştiremez: klasörün dizin dosyası Hangar’ın tanımadığı bir biçimde.",
+  "notes.lockNotRegular":
+    "Not klasöründe kilit dosyası “.lock” yerinde normal bir dosya yok. Hangar orada hiçbir şeyi değiştirmez.",
   "notes.invalidTitle": "Başlık boş olamaz, satır sonu içeremez ve en fazla 200 karakter olabilir.",
   "settings.restoreSessions": "Oturumları bir sonraki açılışta geri yükle",
   "settings.restoreSessionsHelp":
@@ -27833,7 +27998,19 @@ const zh: Record<MessageKey, string> = {
   "notes.loading": "正在加载编辑器 …",
   "notes.editorFailed": "无法加载编辑器。",
   "notes.saveFailed": "笔记未保存：{error}",
+  "notes.changedElsewhere": "这条笔记已在别处（例如 Hangar Note）被修改。你的更改尚未保存。",
+  "notes.deletedElsewhere": "这条笔记已在别处（例如 Hangar Note）被删除。你的版本尚未保存。",
+  "notes.reload": "重新加载",
+  "notes.discardMine": "放弃",
+  "notes.keepMine": "保留我的版本",
+  "notes.myVersion": "{title}（我的版本）",
+  "notes.keptCopy": "你的版本已另存为笔记“{title}”。",
   "notes.tooLarge": "笔记太大，无法保存（最多 1 MiB）。",
+  "notes.busy": "这些笔记正在另一个程序（例如 Hangar Note）中使用。请稍后再试。",
+  "notes.indexUnusable":
+    "Hangar 只能读取这些笔记，无法修改：该文件夹的索引文件格式 Hangar 无法识别。",
+  "notes.lockNotRegular":
+    "笔记文件夹中锁文件“.lock”的位置不是普通文件。Hangar 不会在那里做任何更改。",
   "notes.invalidTitle": "标题不能为空，不能包含换行，且不能超过 200 个字符。",
   "settings.restoreSessions": "下次启动时恢复会话",
   "settings.restoreSessionsHelp":

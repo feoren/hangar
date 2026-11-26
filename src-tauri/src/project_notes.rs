@@ -42,7 +42,9 @@ use zeroize::Zeroizing;
 
 use crate::git::{self, Git, GitError};
 use crate::lock;
-use crate::notes::{self, NoteFolder, NoteInfo, NotesError, NotesStore, SearchHit, TrashInfo};
+use crate::notes::{
+    self, NoteDelete, NoteFolder, NoteInfo, NotesError, NotesStore, SearchHit, TrashInfo,
+};
 use crate::persist::{create_private_dir, open_regular, read_regular_capped, write_atomic};
 use crate::secrets::{SecretError, SecretStore};
 
@@ -2259,10 +2261,15 @@ pub fn move_note(
     id: &str,
     to: &NoteFolder,
 ) -> Result<String, NotesError> {
-    let (title, body) = if from.shared {
-        shared.note_for_export(from, id)?
+    // A private note's version is kept, so its deletion below takes only the text that was
+    // copied: one Hangar Note changed meanwhile stays where it is (ADR 0022).
+    let (title, body, version) = if from.shared {
+        let (title, body) = shared.note_for_export(from, id)?;
+        (title, body, None)
     } else {
-        private.note_for_export(from, id)?
+        let (title, _) = private.note_for_export(from, id)?;
+        let read = private.read_note_versioned(from, id)?;
+        (title, read.content, read.version)
     };
     let new_id = if to.shared {
         shared.create_with(to, &title, &body)?
@@ -2274,9 +2281,25 @@ pub fn move_note(
     if from.shared {
         shared.delete_note(from, id)?;
     } else {
-        private.delete_note(from, id)?;
+        drop_private_source(private, from, id, version.as_deref())?;
     }
     Ok(new_id)
+}
+
+/// The end of a move out of the private notes: the source goes to the trash only while it is
+/// still at `version`, the text that was copied. Changed elsewhere meanwhile (Hangar Note), it is
+/// kept, so the change is not lost; both copies then exist. Returns whether it was deleted.
+fn drop_private_source(
+    private: &NotesStore,
+    from: &NoteFolder,
+    id: &str,
+    version: Option<&str>,
+) -> Result<bool, NotesError> {
+    let deleted = private.delete_note_checked(from, id, version)? == NoteDelete::Deleted;
+    if !deleted {
+        eprintln!("hangar: a moved note changed elsewhere meanwhile; its source is kept");
+    }
+    Ok(deleted)
 }
 
 mod seen;

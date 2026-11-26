@@ -31,10 +31,18 @@ import {
   byLastChange,
   cleanTitle,
   folderId,
+  GENERAL_FOLDER,
   isUntitled,
   MAX_NOTE_BYTES,
+  mayReplaceEditor,
+  retriesSave,
+  SAVE_RETRIES,
+  saveRetryDelay,
   noteKey,
+  parseNoteDelete,
   parseNotes,
+  parseNoteText,
+  parseNoteWrite,
   parseSearchHits,
   parseTrash,
   sameFolder,
@@ -191,11 +199,114 @@ const details = new Map<
   { updatedAt: number | null; excerpt: string; progress: ChecklistProgress }
 >();
 
+/** A ref's value now; a plain read after an `await` would keep the type from before it. */
+function refNow<T>(ref: { current: T }): T {
+  return ref.current;
+}
+
 /** Pending saves of all notes panels, e.g. before quitting. */
 const flushers = new Set<() => Promise<void>>();
 
-export function flushNotes(): Promise<void> {
-  return Promise.all([...flushers].map((flush) => flush())).then(() => undefined);
+/**
+ * Saves that failed when no panel was left to show them (it closed, or the person left the note):
+ * tried again on their own a few times, so the text is not lost because the other app was busy.
+ */
+const rescues = new Set<Promise<void>>();
+/** How long quitting waits for the saves tried again. */
+const RESCUE_WAIT_MS = 5000;
+
+/**
+ * Runs `work` until it succeeds: tried again after a pause while the failure is one that passes
+ * (`retriesSave`), at most `SAVE_RETRIES` times. When it does not succeed, `text` is kept as a new
+ * note `title` in the General area as a last step; only when that fails too is the text given up,
+ * and the backend logs that with a fixed reason and nothing of the note.
+ */
+export function rescue(work: () => Promise<void>, text: string, title: string): void {
+  const run = (async () => {
+    let failure: unknown = null;
+    for (let attempt = 0; attempt < SAVE_RETRIES; attempt += 1) {
+      try {
+        await work();
+        return;
+      } catch (e) {
+        failure = e;
+        if (!retriesSave(e)) break;
+        await new Promise((resolve) => window.setTimeout(resolve, saveRetryDelay(attempt)));
+      }
+    }
+    try {
+      await copyWork(GENERAL_FOLDER, title, text)();
+      return;
+    } catch {
+      // Given up below, with the reason the save itself failed for.
+    }
+    await api.noteSaveGivenUp(givenUpReason(failure)).catch(() => undefined);
+  })();
+  rescues.add(run);
+  void run.finally(() => rescues.delete(run));
+}
+
+/** The fixed word the backend logs for a text given up. */
+function givenUpReason(failure: unknown): "busy" | "refused" | "failed" {
+  if (typeof failure !== "string") return "failed";
+  if (failure.startsWith("[notes_busy] ")) return "busy";
+  return retriesSave(failure) ? "failed" : "refused";
+}
+
+/** Writes `text` as a new note `title` in `folder`; tried again, it creates the note only once. */
+function copyWork(folder: NoteFolder, title: string, text: string): () => Promise<void> {
+  let id: string | null = null;
+  return async () => {
+    if (id === null) {
+      const made = await api.createNote(folder, title);
+      if (typeof made !== "string") throw new Error("no note id");
+      id = made;
+    }
+    await api.writeNote(folder, id, text);
+  };
+}
+
+/**
+ * Saves `text` into the note at `expected`; when the note changed elsewhere meanwhile, keeps the
+ * text as a new note `copyTitle` instead (nobody is left to ask).
+ */
+function saveOrCopyWork(
+  note: { folder: NoteFolder; id: string },
+  text: string,
+  expected: string | null,
+  copyTitle: string,
+): () => Promise<void> {
+  let copy: (() => Promise<void>) | null = null;
+  return async () => {
+    if (copy !== null) {
+      await copy();
+      return;
+    }
+    const answer = parseNoteWrite(await api.writeNote(note.folder, note.id, text, expected));
+    if (answer?.kind === "changed") {
+      copy = copyWork(note.folder, copyTitle, text);
+      await copy();
+    }
+  };
+}
+
+/**
+ * `true` while `flushNotes` runs (quitting): a failed save then goes to `rescue`, which quitting
+ * waits for, instead of to a retry timer of a panel that is about to go away.
+ */
+let flushingAll = false;
+
+export async function flushNotes(): Promise<void> {
+  flushingAll = true;
+  try {
+    await Promise.all([...flushers].map((flush) => flush()));
+    await Promise.race([
+      Promise.all([...rescues]),
+      new Promise((resolve) => window.setTimeout(resolve, RESCUE_WAIT_MS)),
+    ]);
+  } finally {
+    flushingAll = false;
+  }
 }
 
 /** The note in the editor. `id === null`: a new quick note that exists only once you type. */
@@ -223,6 +334,23 @@ interface Toast {
 
 interface TrashRow extends TrashItem {
   folder: NoteFolder;
+}
+
+/**
+ * A save the backend refused because the note changed elsewhere meanwhile (Hangar Note, ADR
+ * 0022). The editor keeps the person's text; nothing is saved until they choose. `version`: the
+ * one on disk now, `null` when the note was deleted there.
+ */
+interface Conflict {
+  folder: NoteFolder;
+  id: string;
+  title: string;
+  text: string;
+  version: string | null;
+  /** "Keep my version" is on its way: it owns the text, leaving makes no copy. */
+  resolving?: boolean;
+  /** The note "Keep my version" made for a note deleted elsewhere; a second try writes into it. */
+  createdId?: string;
 }
 
 /**
@@ -265,6 +393,25 @@ export function NotesPanel(props: Props) {
   );
   const [toast, setToast] = useState<Toast | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflictState] = useState<Conflict | null>(null);
+  const conflictRef = useRef<Conflict | null>(null);
+  const setConflict = useCallback((next: Conflict | null) => {
+    conflictRef.current = next;
+    setConflictState(next);
+  }, []);
+  /** Version per note as last read or saved, by `noteKey`; a save hands it back to the backend. */
+  const versions = useRef(new Map<string, string | null>());
+  /** Grows with every input, so a reread that started before it cannot replace it. */
+  const edits = useRef(0);
+  /** Text known to be on disk per note (read or saved), by `noteKey`. */
+  const lastSaved = useRef(new Map<string, string>());
+  /** Title of each note shown, by `noteKey`, for the copy of a save handed to `rescue`. */
+  const titles = useRef(new Map<string, string>());
+  /** Failed saves of the open panel tried again in a row. */
+  const retries = useRef(0);
+  /** `false` once the panel is gone: a failed save then goes to `rescue`. */
+  const mounted = useRef(true);
+  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const [announcement, setAnnouncement] = useState("");
   /** Shared notes sealed with an old team key, by `noteKey`: shown as of uncertain origin. */
   const [oldKeys, setOldKeys] = useState<ReadonlySet<string>>(() => new Set());
@@ -474,9 +621,27 @@ export function NotesPanel(props: Props) {
       setError(t("notes.tooLarge"));
       return;
     }
+    const held = conflictRef.current;
+    if (held !== null && sameNote(held, job)) {
+      // Nothing is saved while the person decides; the newest text waits with the conflict.
+      setConflict({ ...held, text: job.text });
+      return;
+    }
+    const key = noteKey(job);
     try {
-      await api.writeNote(job.folder, job.id, job.text);
-      details.delete(noteKey(job));
+      const answer = parseNoteWrite(
+        await api.writeNote(job.folder, job.id, job.text, versions.current.get(key) ?? null),
+      );
+      if (answer?.kind === "changed") {
+        const open = currentRef.current;
+        const title = open?.id != null && sameNote({ ...open, id: open.id }, job) ? open.title : "";
+        setConflict({ ...job, title, version: answer.version });
+        return;
+      }
+      if (answer !== null) versions.current.set(key, answer.version);
+      lastSaved.current.set(key, job.text);
+      retries.current = 0;
+      details.delete(key);
       // A real write uses the newest key and ends the mark; the backend may also have found the
       // text unchanged and written nothing, so its answer decides.
       if (oldKeysRef.current.has(noteKey(job))) {
@@ -488,9 +653,38 @@ export function NotesPanel(props: Props) {
         }
       }
     } catch (e) {
+      // Not saved: the text waits again (unless newer input does), so nothing reads over it.
+      // Read through a function: the refs may have changed during the await.
+      if (refNow(pending) === null) pending.current = job;
+      if (!mounted.current || flushingAll) {
+        if (refNow(pending) === job) pending.current = null;
+        const expected = versions.current.get(key) ?? null;
+        const title = cleanTitle(t("notes.myVersion", { title: t("notes.untitled") }));
+        const copyTitle = title ?? t("notes.untitled");
+        rescue(saveOrCopyWork(job, job.text, expected, copyTitle), job.text, copyTitle);
+        return;
+      }
       setError(t("notes.saveFailed", { error: errorText(e) }));
+      if (retriesSave(e) && retries.current < SAVE_RETRIES) {
+        const delay = saveRetryDelay(retries.current);
+        retries.current += 1;
+        const timer = refNow(saveTimer);
+        if (timer !== null) window.clearTimeout(timer);
+        saveTimer.current = window.setTimeout(() => void flushRef.current(), delay);
+      }
     }
-  }, [t]);
+  }, [t, setConflict]);
+
+  useEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   /** Creates the quick note in the backend as soon as it has content. */
   const ensureCreated = useCallback(async () => {
@@ -527,19 +721,85 @@ export function NotesPanel(props: Props) {
   }, [flush, t]);
 
   /**
+   * A save that failed for a note the person is leaving (or left) goes on without the editor:
+   * into its note at the version read, or as a copy when it changed elsewhere meanwhile. The
+   * next note's input then never replaces it, and it no longer blocks rereads of that note.
+   */
+  const handOff = useCallback(
+    (job: { folder: NoteFolder; id: string; text: string }) => {
+      const key = noteKey(job);
+      const base = titles.current.get(key) ?? "";
+      const title =
+        cleanTitle(t("notes.myVersion", { title: base === "" ? t("notes.untitled") : base })) ??
+        t("notes.untitled");
+      rescue(
+        saveOrCopyWork(job, job.text, versions.current.get(key) ?? null, title),
+        job.text,
+        title,
+      );
+    },
+    [t],
+  );
+
+  /**
+   * The person's text of a conflict as a note of its own next to the other version, so neither
+   * is lost when they leave the note without choosing.
+   */
+  const keepCopy = useCallback(
+    async (held: Conflict) => {
+      const base = held.title === "" ? t("notes.untitled") : held.title;
+      const title = cleanTitle(t("notes.myVersion", { title: base })) ?? t("notes.untitled");
+      const work = copyWork(held.folder, title, held.text);
+      try {
+        await work();
+        onChangedRef.current(held.folder);
+        showToast({ message: t("notes.keptCopy", { title }) });
+      } catch (e) {
+        // Busy in the other app, or the panel is closing: tried again without the panel.
+        setError(t("notes.saveFailed", { error: errorText(e) }));
+        rescue(work, held.text, title);
+      }
+    },
+    [t, showToast],
+  );
+
+  /**
    * Leaving the open note: save, give a new note its title from the first line, and drop a new
-   * note that ended up empty.
+   * note that ended up empty. An open conflict keeps the person's text as a note of its own.
    */
   const leave = useCallback(async () => {
     await (creating.current ?? Promise.resolve());
     await flush();
+    // A save that failed again stays with its note, not in the queue of the next one.
+    const waiting = refNow(pending);
+    if (waiting !== null) {
+      pending.current = null;
+      const timer = refNow(saveTimer);
+      if (timer !== null) window.clearTimeout(timer);
+      saveTimer.current = null;
+      retries.current = 0;
+      handOff(waiting);
+    }
     const note = currentRef.current;
+    const held = conflictRef.current;
+    if (held !== null && held.resolving !== true) {
+      setConflict(null);
+      await keepCopy(held);
+      if (note?.id != null && sameNote({ ...note, id: note.id }, held)) return;
+    }
+    // "Keep my version" is still saving this note: it finishes the note itself.
+    if (held?.resolving === true && note?.id != null && sameNote({ ...note, id: note.id }, held))
+      return;
     if (!note || note.id === null) return;
     const key = noteKey({ folder: note.folder, id: note.id });
     const content = textRef.current;
     try {
       if (content.trim() === "" && autoTitled.has(key)) {
-        await api.deleteNote(note.folder, note.id);
+        const answer = parseNoteDelete(
+          await api.deleteNote(note.folder, note.id, versions.current.get(key) ?? null),
+        );
+        // Written elsewhere meanwhile (Hangar Note): it stays, with that text.
+        if (answer === "changed") return;
         autoTitled.delete(key);
         if (lastOpen && sameNote(lastOpen, { folder: note.folder, id: note.id })) lastOpen = null;
         onChangedRef.current(note.folder);
@@ -560,7 +820,7 @@ export function NotesPanel(props: Props) {
     } catch {
       // The note keeps its title; the next leave tries again.
     }
-  }, [flush]);
+  }, [flush, keepCopy, setConflict, handOff]);
 
   useEffect(() => {
     const flushAll = () => leave();
@@ -594,6 +854,7 @@ export function NotesPanel(props: Props) {
   /** Puts `content` into the editor for `note`. */
   const show = useCallback(
     (note: Current | null, content: string, focus: boolean) => {
+      if (note?.id != null) titles.current.set(noteKey({ ...note, id: note.id }), note.title);
       currentRef.current = note;
       textRef.current = content;
       setCurrent(note);
@@ -625,6 +886,12 @@ export function NotesPanel(props: Props) {
         await flush();
       }
       if (mine !== generation.current) return;
+      const held = conflictRef.current;
+      if (held !== null && sameNote(held, ref)) {
+        // Its conflict is still open: the editor keeps the person's text.
+        setView("note");
+        return;
+      }
       try {
         const [content, notes] = await Promise.all([
           api.readNote(ref.folder, ref.id),
@@ -633,9 +900,12 @@ export function NotesPanel(props: Props) {
         if (mine !== generation.current) return;
         const info = parseNotes(notes).find((note) => note.id === ref.id);
         setOldKeys((known) => withOldKeys(known, [[noteKey(ref), info?.oldKey === true]]));
+        const read = parseNoteText(content);
+        versions.current.set(noteKey(ref), read?.version ?? null);
+        lastSaved.current.set(noteKey(ref), read?.content ?? "");
         show(
           { folder: ref.folder, id: ref.id, title: info?.title ?? "" },
-          typeof content === "string" ? content : "",
+          read?.content ?? "",
           focus,
         );
         setView("note");
@@ -711,8 +981,8 @@ export function NotesPanel(props: Props) {
         await Promise.all(
           missing.slice(index, index + 4).map(async (note) => {
             try {
-              const value = await api.readNote(note.folder, note.id);
-              const content = typeof value === "string" ? value : "";
+              const content =
+                parseNoteText(await api.readNote(note.folder, note.id))?.content ?? "";
               details.set(noteKey(note), {
                 updatedAt: note.updatedAt,
                 excerpt: noteExcerpt(content, note.title),
@@ -732,18 +1002,37 @@ export function NotesPanel(props: Props) {
     };
   }, [list]);
 
-  // Back from elsewhere: the open note reloads from disk if it changed there (no pending input).
+  // Back from elsewhere, or changed outside Hangar (Hangar Note): the open note reloads from disk
+  // if it changed there. Never over input that is not saved yet, nor over an open conflict.
   useEffect(() => {
     const reread = () => {
       const note = currentRef.current;
-      if (note?.id == null || pending.current !== null || creating.current) return;
+      if (note?.id == null) return;
       const id = note.id;
+      const key = noteKey({ folder: note.folder, id });
+      const before = edits.current;
+      const idle = () =>
+        currentRef.current === note &&
+        mayReplaceEditor({
+          pending: pending.current !== null,
+          conflict: conflictRef.current !== null,
+          creating: creating.current !== null,
+          typedSince: edits.current !== before,
+          text: textRef.current,
+          saved: lastSaved.current.get(key),
+        });
+      if (!idle()) return;
       api
         .readNote(note.folder, id)
         .then((value) => {
-          if (typeof value !== "string" || value === textRef.current) return;
-          if (currentRef.current !== note || pending.current !== null) return;
-          show(note, value, false);
+          const read = parseNoteText(value);
+          if (read === null || !idle()) return;
+          const known = versions.current.get(key);
+          versions.current.set(key, read.version);
+          lastSaved.current.set(key, read.content);
+          if (read.version !== null && read.version === known) return;
+          if (read.content === textRef.current) return;
+          show(note, read.content, false);
         })
         .catch(() => undefined);
     };
@@ -920,11 +1209,19 @@ export function NotesPanel(props: Props) {
     const note = currentRef.current;
     if (!note) return;
     textRef.current = next;
+    edits.current += 1;
     if (statsTimer.current !== null) window.clearTimeout(statsTimer.current);
     statsTimer.current = window.setTimeout(() => {
       statsTimer.current = null;
       computeStats(textRef.current, currentRef.current);
     }, STATS_DELAY_MS);
+    const waiting = pending.current;
+    if (waiting !== null && (note.id === null || !sameNote(waiting, { ...note, id: note.id }))) {
+      // Another note's failed save still waits: it goes on its own, this input does not replace it.
+      pending.current = null;
+      retries.current = 0;
+      handOff(waiting);
+    }
     if (note.id === null) {
       void ensureCreated();
       return;
@@ -1027,6 +1324,9 @@ export function NotesPanel(props: Props) {
     const title = note.title;
     try {
       await flush();
+      // Deleting is the person's answer to an open conflict as well: the note goes to the trash.
+      const held = conflictRef.current;
+      if (held !== null && sameNote(held, { folder: note.folder, id })) setConflict(null);
       await api.deleteNote(note.folder, id);
       autoTitled.delete(noteKey({ folder: note.folder, id }));
       details.delete(noteKey({ folder: note.folder, id }));
@@ -1055,6 +1355,151 @@ export function NotesPanel(props: Props) {
     }
   };
 
+  /** Drops input that waits for saving, for the note of `held` only. */
+  const dropPending = (held: Conflict) => {
+    if (pending.current !== null && sameNote(pending.current, held)) pending.current = null;
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+  };
+
+  /** The person's text of the open conflict: the editor's, which may be newer than the held one. */
+  const conflictText = (held: Conflict) => {
+    const open = currentRef.current;
+    return open?.id != null && sameNote({ ...open, id: open.id }, held)
+      ? textRef.current
+      : held.text;
+  };
+
+  /** One answer to a conflict at a time: a double click must not save or copy twice. */
+  const answering = useRef(false);
+  const answerOnce = (answer: () => Promise<void>) => {
+    if (answering.current) return;
+    answering.current = true;
+    // Quitting waits for an answer still saving, like for the saves tried again.
+    const run = answer().finally(() => {
+      answering.current = false;
+    });
+    rescues.add(run);
+    void run.finally(() => rescues.delete(run));
+  };
+
+  /** "Reload": the version on disk replaces the person's text; deleted there, the note closes. */
+  const takeTheirs = async () => {
+    const held = conflictRef.current;
+    if (held === null || held.resolving === true) return;
+    dropPending(held);
+    setConflict(null);
+    if (held.version === null) {
+      forgetLastOpen();
+      show(null, "", false);
+      setView("list");
+      await reloadList();
+      return;
+    }
+    await openNote({ folder: held.folder, id: held.id }, true);
+  };
+
+  /** Input typed while the conflict was being answered is saved like any other, as `ref`. */
+  const saveLater = (latest: string, saved: string, ref: { folder: NoteFolder; id: string }) => {
+    if (latest === saved) return;
+    pending.current = { ...ref, text: latest };
+    void flush();
+  };
+
+  /** Whether the open note is the one of `held`. */
+  const isOpen = (held: { folder: NoteFolder; id: string }) => {
+    const open = currentRef.current;
+    return open?.id != null && sameNote({ ...open, id: open.id }, held);
+  };
+
+  /**
+   * "Keep my version": saved over the version on disk, or as a new note when deleted there. The
+   * conflict stays, marked as resolving, until the save is through: leaving meanwhile makes no
+   * second copy, and input typed meanwhile is saved afterwards.
+   */
+  const keepMine = async () => {
+    const held = conflictRef.current;
+    if (held === null || held.resolving === true) return;
+    dropPending(held);
+    const text = conflictText(held);
+    setConflict({ ...held, text, resolving: true });
+    /** The newest text of the conflict once the save is through. */
+    const latest = () => (isOpen(held) ? textRef.current : (conflictRef.current?.text ?? text));
+    let created = held.createdId;
+    try {
+      if (held.version === null) {
+        const title = cleanTitle(held.title) ?? t("notes.untitled");
+        const id = created ?? (await api.createNote(held.folder, title));
+        if (typeof id !== "string") throw new Error(t("error.unknown"));
+        if (created === undefined) {
+          // Remembered with the conflict: if writing fails, the next try writes into this note.
+          created = id;
+          const now = conflictRef.current;
+          if (now !== null && sameNote(now, held)) setConflict({ ...now, createdId: id });
+        }
+        const saved = parseNoteWrite(await api.writeNote(held.folder, id, text));
+        const ref = { folder: held.folder, id };
+        versions.current.set(noteKey(ref), saved?.version ?? null);
+        lastSaved.current.set(noteKey(ref), text);
+        const newest = latest();
+        const open = isOpen(held);
+        setConflict(null);
+        if (open) {
+          const shown: Current = { folder: held.folder, id, title };
+          currentRef.current = shown;
+          setCurrent(shown);
+          lastOpen = ref;
+          saveLater(newest, text, ref);
+        } else if (newest !== text) {
+          rescue(saveOrCopyWork(ref, newest, saved?.version ?? null, title), newest, title);
+        }
+        props.onChanged(held.folder);
+        return;
+      }
+      const answer = parseNoteWrite(await api.writeNote(held.folder, held.id, text, held.version));
+      if (answer?.kind === "changed") {
+        // Changed once more meanwhile: the question stays, now about that version.
+        setConflict({ ...held, text: latest(), version: answer.version });
+        return;
+      }
+      versions.current.set(noteKey(held), answer?.version ?? null);
+      lastSaved.current.set(noteKey(held), text);
+      details.delete(noteKey(held));
+      const newest = latest();
+      const open = isOpen(held);
+      setConflict(null);
+      if (open) saveLater(newest, text, held);
+      else if (newest !== text) {
+        const copyTitle = cleanTitle(t("notes.myVersion", { title: held.title })) ?? held.title;
+        rescue(saveOrCopyWork(held, newest, answer?.version ?? null, copyTitle), newest, copyTitle);
+      }
+      props.onChanged(held.folder);
+    } catch (e) {
+      setError(t("notes.saveFailed", { error: errorText(e) }));
+      const now = conflictRef.current;
+      if (now !== null && sameNote(now, held) && isOpen(held)) {
+        // Still on the note: the question comes back, with the newest text.
+        setConflict({ ...now, text: latest(), resolving: false });
+      } else {
+        // Left meanwhile: nobody to ask, the text is kept as a note of its own.
+        setConflict(now !== null && sameNote(now, held) ? null : now);
+        const base = held.title === "" ? t("notes.untitled") : held.title;
+        const title = cleanTitle(t("notes.myVersion", { title: base })) ?? t("notes.untitled");
+        const text = latest();
+        // Into the note already made for it, if there is one, else as a new one.
+        rescue(
+          created === undefined
+            ? copyWork(held.folder, title, text)
+            : saveOrCopyWork({ folder: held.folder, id: created }, text, null, title),
+          text,
+          title,
+        );
+      }
+    }
+  };
+
   const openTrash = async () => {
     setView("trash");
     setTrash(null);
@@ -1076,6 +1521,11 @@ export function NotesPanel(props: Props) {
     current?.id != null ? noteKey({ folder: current.folder, id: current.id }) : null;
   /** The open note has an old team key: its text may come from someone who left the team. */
   const currentOld = currentKey !== null && oldKeys.has(currentKey);
+  /** The open conflict, while it is about the open note. */
+  const shownConflict =
+    conflict !== null && current?.id != null && sameNote({ ...current, id: current.id }, conflict)
+      ? conflict
+      : null;
   /** The send question, while it is about the open note (another note drops it). */
   const askingSend = sendCheck !== null && sendCheck.note === currentKey ? sendCheck : null;
 
@@ -1927,6 +2377,36 @@ export function NotesPanel(props: Props) {
         <p className="notes-message muted" role="status">
           {t("sharedNotes.oldKey")}
         </p>
+      )}
+
+      {view === "note" && shownConflict !== null && (
+        <div className="link-notice note-send-check" role="alert">
+          <span>
+            {t(
+              shownConflict.version === null ? "notes.deletedElsewhere" : "notes.changedElsewhere",
+            )}
+          </span>
+          <div className="link-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                answerOnce(takeTheirs);
+              }}
+            >
+              {t(shownConflict.version === null ? "notes.discardMine" : "notes.reload")}
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => {
+                answerOnce(keepMine);
+              }}
+            >
+              {t("notes.keepMine")}
+            </button>
+          </div>
+        </div>
       )}
 
       <div className="note-body" hidden={view !== "note" || current === null}>

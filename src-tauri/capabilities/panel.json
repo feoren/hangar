@@ -11,6 +11,7 @@
     "allow-list-notes",
     "allow-read-note",
     "allow-write-note",
+    "allow-note-save-given-up",
     "allow-create-note",
     "allow-rename-note",
     "allow-delete-note",

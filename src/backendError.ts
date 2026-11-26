@@ -1,5 +1,5 @@
 // Backend errors with a stable code: `[code] English text` (ManagerError in manager.rs,
-// ArenaError in arena.rs, FileViewerError in file_viewer.rs), and for errors that name a path or a reason
+// ArenaError in arena.rs, FileViewerError in file_viewer.rs, NotesError in notes.rs), and for errors that name a path or a reason
 // `[code] English text\n<detail>` (SnapshotError in git_snapshots.rs). Known codes are shown in
 // the window's own words; the English text is the fallback for codes this window does not know
 // yet. Arena codes are translated by `arenaErrorText` (arena.ts), snapshot codes by
@@ -50,6 +50,9 @@ const MESSAGES: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ["link_wrong_target", "linkError.wrongTarget"],
   ["link_claimed", "linkError.claimed"],
   ["notes_restore_old_key", "sharedNotes.restoreOldKey"],
+  ["notes_busy", "notes.busy"],
+  ["notes_index_unusable", "notes.indexUnusable"],
+  ["notes_lock_not_regular", "notes.lockNotRegular"],
 ]);
 
 export interface BackendError {

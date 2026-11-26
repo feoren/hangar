@@ -1793,3 +1793,27 @@ A `shell_environment_policy` in a project's `.codex/config.toml` between the wor
 the repository root (top level or in a profile table), or such a file that cannot be read as TOML,
 now means the Codex session is not offered sending; project layering is not measured. Updated:
 [[codex-shell-environment-measurement]] (and its raw record).
+
+## [2026-11-26] ingest | Private notes shared with Hangar Note
+The owner decided that Hangar and Hangar Note read, change and delete the private notes at the
+same time, in place. Built Hangar's side of the contract notes-shared 1: scope lock, atomic
+writes with a rename retry, SHA-256 note versions with a conflict choice in the editor, a folder
+watcher for changes made elsewhere, tolerant index parsing, link and stream name hardening.
+Created [[0022-notes-shared-with-hangar-note]]; updated [[notes]] (contract of `read_note`,
+`write_note`, `delete_note`), [[0004-notes-per-working-folder]] in the index, index.
+
+## [2026-11-26] ingest | notes-shared 1: security review and shared rules
+Closed the findings of the security review of Hangar's side: a failed save keeps its text and is
+tried again, the lock is refused as a hard link and checked for identity after locking, moves
+never replace a file, a version check reads at most 1 MiB + 1 byte, no process-wide wait for a
+busy scope, bounded adoption, moves keep a source changed elsewhere, errors without paths. Wrote
+the rules both apps follow, with the `stable_id` test vector, into
+[[0022-notes-shared-with-hangar-note]] ("Shared rules") and [[notes]]; compare-and-write is
+stated as a duty of both apps, not as a guarantee.
+
+## [2026-11-26] ingest | notes-shared 1: second security review
+A failed save is handed on without the editor when the person leaves its note or types in
+another, stops early at a refusal, lands in General as a last resort and is logged by the backend
+without content when even that fails (`note_save_given_up`); stale temporary files are cleaned
+only in a real trash folder; moves on Unix take regular files only; the lock identity uses the
+128-bit file ID on Windows. Updated [[0022-notes-shared-with-hangar-note]].

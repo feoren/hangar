@@ -16,11 +16,24 @@
 //!
 //! A note's ID is stored only in `folder.json`, so the file name can follow the title.
 //! If a file is missing, its entry is dropped; a `.md` file added from outside is adopted with
-//! a new ID. Contents are never logged. Permissions as for scrollback (persist.rs).
+//! an ID derived from its scope and name ([`stable_id`], the same one Hangar Note derives).
+//! Contents are never logged. Permissions as for scrollback (persist.rs).
+//!
+//! **Shared with Hangar Note** (ADR 0022, contract "notes-shared 1"). Hangar Note reads and
+//! writes the same folders at the same time. Every operation that may write a scope holds its
+//! scope lock (`notes_lock.rs`) from reading `folder.json` and `trash.json` until it wrote them;
+//! files are replaced atomically (temporary file `.<name>.<pid>.<n>.tmp`, never listed, then a
+//! rename tried again while the other app holds the target open); a note is overwritten only at
+//! the version the editor read ([`NotesStore::write_note_checked`]). Fields Hangar does not know
+//! are kept when it writes an index back. An index Hangar cannot use (another version, not
+//! JSON-shaped as expected, too large, not a regular file) is never rewritten: the scope is then
+//! read from its files and every change is refused. Only a file that is not JSON at all is set
+//! aside as before (`folder.json.broken-<millis>`). Scope folders, the trash and note files are
+//! never followed through a symbolic link or junction.
 
 use std::collections::HashSet;
 use std::fs;
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -29,7 +42,16 @@ use serde::{Deserialize, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 
 use crate::lock;
-use crate::persist::{create_private_dir, normalize_key, read_limited, write_atomic};
+use crate::notes_lock::{
+    is_version, version_of, LockError, OwnWrites, ScopeLock, LOCK_TIMEOUT, RENAME_BUDGET,
+};
+use crate::persist::{
+    create_private_dir, create_private_file, normalize_key, open_regular, read_limited,
+    rename_no_replace_retrying, write_atomic_retrying,
+};
+
+/// Fields of an index entry Hangar does not know, kept as they are when it writes the index back.
+type Extra = serde_json::Map<String, serde_json::Value>;
 
 pub const NOTES_DIR: &str = "notes";
 pub const GENERAL_KEY: &str = "general";
@@ -44,9 +66,20 @@ const MAX_META_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_TITLE_CHARS: usize = 200;
 /// Short enough that even deep profile paths on Windows stay below 260 characters.
 const MAX_STEM_CHARS: usize = 80;
+/// A stem in UTF-8 bytes at most: with ` (n).md` and the trash's `<millis>-` prefix a name stays
+/// within [`MAX_NAME_BYTES`].
+const MAX_STEM_BYTES: usize = 200;
+/// A file name in UTF-8 bytes at most, as Hangar Note accepts it in an index (contract
+/// "notes-shared 1"); most file systems allow 255 as well.
+const MAX_NAME_BYTES: usize = 255;
 const FALLBACK_STEM: &str = "Note";
 const TRASH_META_FILE: &str = "trash.json";
 const TRASH_META_VERSION: u32 = 1;
+/// Files without an entry adopted per opening of a scope or its trash at most.
+const MAX_ADOPT: usize = 10_000;
+/// A temporary file of an atomic write older than this is left over from a crash (of either app)
+/// and is removed when its scope is opened for writing.
+const STALE_TEMP: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 /// At most this many hits per search; title hits first, then the newest notes.
 pub const MAX_SEARCH_RESULTS: usize = 50;
 /// IDs one reorder may name, checked before any is read: no folder holds that many notes, and
@@ -133,39 +166,100 @@ pub struct TrashInfo {
     pub deleted_at: Option<u64>,
 }
 
+/// A note's text with the version it was read at ([`crate::notes_lock::version_of`]); `None`
+/// for stores without versions (the shared project notes).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteText {
+    pub content: String,
+    pub version: Option<String>,
+}
+
+/// The answer of a checked save.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum NoteWrite {
+    /// Written (or already on disk as given); `version` is the file's version now.
+    Saved { version: Option<String> },
+    /// The file is no longer at the version the editor read: nothing was written. `version` is
+    /// the version on disk, `None` when the note is gone (deleted elsewhere).
+    Changed { version: Option<String> },
+}
+
+/// The answer of a checked delete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum NoteDelete {
+    Deleted,
+    /// The file changed since the editor read it: it stays where it is.
+    Changed,
+}
+
+// The index structures accept fields they do not know and keep them (`extra`): Hangar Note may
+// add some, and Hangar must not drop them when it writes the index back.
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct TrashMeta {
     version: u32,
     items: Vec<TrashEntry>,
+    #[serde(flatten)]
+    extra: Extra,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct TrashEntry {
     id: String,
     title: String,
     /// File name inside `.trash/`.
     file: String,
     deleted_at: Option<u64>,
+    #[serde(flatten)]
+    extra: Extra,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct FolderMeta {
     version: u32,
     path: Option<PathBuf>,
     notes: Vec<NoteEntry>,
+    #[serde(flatten)]
+    extra: Extra,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct NoteEntry {
     id: String,
     title: String,
     /// Only the file name, without folder.
     file: String,
     order: u32,
+    #[serde(flatten)]
+    extra: Extra,
+}
+
+/// What reading an index file (`folder.json`, `trash.json`) found.
+#[derive(Debug)]
+enum IndexRead<T> {
+    Missing,
+    Usable(T),
+    /// Not JSON at all (a cut or garbled file): set aside and rebuilt from the files.
+    Broken,
+    /// JSON of another version or shape, too large, a link or unreadable: left exactly as it
+    /// is, and the scope is not written while it stays so.
+    Unusable,
+}
+
+impl<T> IndexRead<T> {
+    fn usable(self) -> Option<T> {
+        match self {
+            Self::Usable(value) => Some(value),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -196,11 +290,66 @@ pub enum NotesError {
     Task(String),
     #[error(transparent)]
     Shared(#[from] crate::project_notes::ProjectNotesError),
+    // Coded (`[code] `) so the window shows these in its own words (backendError.ts).
+    #[error(
+        "[notes_busy] The notes are busy in another program (Hangar Note); try again in a moment"
+    )]
+    Busy,
+    #[error(
+        "[notes_index_unusable] This folder's notes index has a format Hangar cannot change; it is left as it is"
+    )]
+    IndexUnusable,
+    #[error("Invalid note version")]
+    InvalidVersion,
+    #[error(
+        "[notes_lock_not_regular] The notes folder holds a lock entry that is not a regular file"
+    )]
+    LockNotRegular,
 }
 
+impl NotesError {
+    fn of_lock(path: &Path, error: LockError) -> Self {
+        match error {
+            LockError::Busy => Self::Busy,
+            LockError::NotRegular => Self::LockNotRegular,
+            LockError::Io(source) => Self::Io {
+                path: path.to_path_buf(),
+                source,
+            },
+        }
+    }
+}
+
+/// The window gets no path: a note's file name is its title, and the folder names the person.
+/// It gets the kind of file instead; the log keeps the full text.
 impl Serialize for NotesError {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_string())
+        match self {
+            Self::Io { path, source } => serializer.serialize_str(&format!(
+                "{} cannot be read or written: {source}",
+                file_kind(path)
+            )),
+            other => serializer.serialize_str(&other.to_string()),
+        }
+    }
+}
+
+/// What a path in the notes folder is, for an error the window shows.
+fn file_kind(path: &Path) -> &'static str {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if name == META_FILE {
+        "The notes index"
+    } else if name == TRASH_META_FILE {
+        "The trash index"
+    } else if name == crate::notes_lock::LOCK_FILE {
+        "The notes lock"
+    } else if is_markdown(&name) {
+        "The note file"
+    } else {
+        "A file in the notes folder"
     }
 }
 
@@ -302,6 +451,7 @@ pub fn file_stem(title: &str) -> String {
         })
         .take(MAX_STEM_CHARS)
         .collect();
+    let cleaned = cut_bytes(&cleaned, MAX_STEM_BYTES);
     let mut stem = cleaned.trim_start().trim_end_matches(['.', ' ']).to_owned();
     if stem.starts_with('.') {
         stem.insert(0, '_');
@@ -322,13 +472,78 @@ pub fn file_stem(title: &str) -> String {
 /// A plain `.md` file name: a single path component, no folder, no `..`. Metadata on disk
 /// (`folder.json`, `trash.json`) is a file like any other; an entry naming anything else must
 /// never make the store read, rename or write outside its folder.
+///
+/// These are the entry rules both apps share (contract "notes-shared 1"): Hangar Note drops an
+/// entry that breaks one, so Hangar never writes such a name and never adopts such a file. No
+/// character Windows refuses (`:` names an NTFS stream), no control character, no leading dot
+/// (hidden, and the temporary files of atomic writes), no device name, at most
+/// [`MAX_NAME_BYTES`] bytes.
 fn plain_markdown_name(name: &str) -> bool {
     let mut parts = Path::new(name).components();
     let single = matches!(
         (parts.next(), parts.next()),
         (Some(Component::Normal(part)), None) if part == name
     );
-    single && !name.contains(['/', '\\']) && is_markdown(name)
+    let device = name.split('.').next().unwrap_or_default().trim_end();
+    single
+        && name.len() <= MAX_NAME_BYTES
+        && !name.starts_with('.')
+        && !name
+            .chars()
+            .any(|c| c.is_control() || FORBIDDEN_CHARS.contains(c))
+        && !RESERVED_NAMES
+            .iter()
+            .any(|r| r.eq_ignore_ascii_case(device))
+        && is_markdown(name)
+}
+
+/// An entry already in an index of Hangar's: one plain `.md` name in the folder, no character
+/// Windows refuses, no control character. Looser than [`plain_markdown_name`] only for names
+/// written before the shared rules (a dotfile adopted then, a long title in four-byte characters),
+/// so such a note stays listed in Hangar; renaming it gives it a name both apps accept.
+fn trusted_entry_name(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    let single = matches!(
+        (parts.next(), parts.next()),
+        (Some(Component::Normal(part)), None) if part == name
+    );
+    single
+        && !name
+            .chars()
+            .any(|c| c.is_control() || FORBIDDEN_CHARS.contains(c))
+        && is_markdown(name)
+}
+
+/// The longest start of `text` of at most `max` UTF-8 bytes, cut on a character.
+fn cut_bytes(text: &str, max: usize) -> &str {
+    if text.len() <= max {
+        return text;
+    }
+    let mut end = max;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// The name a note's file gets in the trash: `<millis>-<file>`, its stem shortened where needed
+/// so the name stays within [`MAX_NAME_BYTES`].
+fn trash_file_name(stamp: u64, file: &str) -> String {
+    let prefix = format!("{stamp}-");
+    let path = Path::new(file);
+    let stem = path
+        .file_stem()
+        .map_or_else(|| file.to_owned(), |s| s.to_string_lossy().into_owned());
+    let ext = path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    // Room for the prefix, the extension and a ` (nn)` that `free_name` may add.
+    let room = MAX_NAME_BYTES.saturating_sub(prefix.len() + ext.len() + 8);
+    format!(
+        "{prefix}{}{ext}",
+        cut_bytes(&stem, room).trim_end_matches(['.', ' '])
+    )
 }
 
 /// Reads at most `max` bytes from an open file instead of trusting a size read earlier.
@@ -367,17 +582,95 @@ fn check_id(id: &str) -> Result<String, NotesError> {
     normalize_key(id).map_err(|_| NotesError::InvalidId)
 }
 
-/// Storage of all notes. A lock just for notes keeps reading, changing and writing
-/// `folder.json` together; it is independent of the session lock.
+/// The ID of an adopted file (one without an entry): the same for the same scope and file name,
+/// so a note keeps its ID while its index cannot be written, and Hangar and Hangar Note adopting
+/// the same file at the same time give it the same ID. A UUID v4 in form (version 4, RFC 4122
+/// variant). Derived exactly as Hangar Note's `stable_id`.
+fn stable_id(scope: &str, file: &str) -> String {
+    let digest = Sha256::digest(format!("{scope}\n{}", file.to_lowercase()).as_bytes());
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    uuid::Builder::from_random_bytes(bytes)
+        .into_uuid()
+        .to_string()
+}
+
+/// [`stable_id`], or the next of a fixed sequence when an entry already holds it.
+fn free_stable_id(scope: &str, file: &str, taken: &HashSet<String>) -> String {
+    let first = stable_id(scope, file);
+    if !taken.contains(&first) {
+        return first;
+    }
+    (1u32..)
+        .map(|n| stable_id(scope, &format!("{file}\n{n}")))
+        .find(|id| !taken.contains(id))
+        .unwrap_or_else(new_id)
+}
+
+/// A regular file at `path`, not followed through a link.
+fn is_plain_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
+}
+
+/// A real folder at `path`: a symbolic link or junction (`is_symlink` covers both on Windows)
+/// counts as none, so the store never reads or writes through one out of the notes folder.
+fn is_real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_dir())
+}
+
+/// Anything at `path`, a dangling link included.
+fn entry_exists(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+/// Hashed in front of the first bytes of a file above [`MAX_NOTE_BYTES`], so its version never
+/// equals the version of any note that can be read.
+const TOO_LARGE_DOMAIN: &[u8] = b"hangar note too large
+";
+
+/// The version of the file at `path` now; `None` when it is gone. A link or another
+/// non-regular entry is an error. Reads at most [`MAX_NOTE_BYTES`] + 1 bytes: a larger file gets
+/// a version of its own that no read of a note ever hands out (a read of it fails as too large),
+/// so a save with the editor's version is refused as changed.
+fn file_version(path: &Path) -> io::Result<Option<String>> {
+    let file = match open_regular(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let limit = u64::try_from(MAX_NOTE_BYTES)
+        .unwrap_or(u64::MAX)
+        .saturating_add(1);
+    let mut bytes = Vec::new();
+    file.take(limit).read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_NOTE_BYTES {
+        let mut marked = TOO_LARGE_DOMAIN.to_vec();
+        marked.extend_from_slice(&bytes);
+        return Ok(Some(version_of(&marked)));
+    }
+    Ok(Some(version_of(&bytes)))
+}
+
+/// Storage of all notes. The scope lock keeps every operation on a scope apart, Hangar's own
+/// threads as well as Hangar Note (each open handle locks on its own), so waiting for one scope
+/// never holds up another. `guard` only keeps the read-only overviews and the startup migration
+/// apart. It is independent of the session lock.
 #[derive(Debug, Clone)]
 pub struct NotesStore {
     root: PathBuf,
     guard: Arc<Mutex<()>>,
+    own: OwnWrites,
 }
 
+/// An opened scope. While it lives, the scope lock is held.
 struct Folder {
+    key: String,
     dir: PathBuf,
     meta: FolderMeta,
+    /// `false` while the scope's `folder.json` is [`IndexRead::Unusable`]: nothing is written.
+    writable: bool,
+    own: OwnWrites,
+    _lock: ScopeLock,
 }
 
 impl Folder {
@@ -409,7 +702,7 @@ impl Folder {
             if except.is_some_and(|e| e.to_lowercase() == lower) {
                 return true;
             }
-            !taken.contains(&lower) && !self.dir.join(name).exists()
+            !taken.contains(&lower) && !entry_exists(&self.dir.join(name))
         };
         let mut candidate = format!("{stem}.md");
         let mut n = 2;
@@ -430,17 +723,32 @@ impl Folder {
     }
 
     fn save(&self) -> Result<(), NotesError> {
+        if !self.writable {
+            return Err(NotesError::IndexUnusable);
+        }
         let path = self.dir.join(META_FILE);
         let json = serde_json::to_vec_pretty(&self.meta)
             .map_err(|e| io_error(&path)(io::Error::new(io::ErrorKind::InvalidData, e)))?;
-        write_atomic(&path, &json).map_err(io_error(&path))
+        write_file(&self.own, &path, &json)
+    }
+
+    /// Fails before anything moves when the scope's index cannot be written back afterwards.
+    fn check_writable(&self) -> Result<(), NotesError> {
+        if self.writable {
+            Ok(())
+        } else {
+            Err(NotesError::IndexUnusable)
+        }
     }
 
     /// Sync with the folder: missing files are dropped, foreign `.md` files are added.
     fn sync(&mut self) -> Result<bool, NotesError> {
         let before = self.meta.notes.len();
         let dir = self.dir.clone();
-        self.meta.notes.retain(|n| dir.join(&n.file).is_file());
+        // A link named like a note is dropped like a missing file: it may lead out of the folder.
+        self.meta
+            .notes
+            .retain(|n| is_plain_file(&dir.join(&n.file)));
         let mut changed = self.meta.notes.len() != before;
         let known: HashSet<String> = self
             .meta
@@ -455,28 +763,126 @@ impl Folder {
                 continue;
             };
             let is_file = entry.file_type().is_ok_and(|t| t.is_file());
-            if is_file && is_markdown(&name) && !known.contains(&name.to_lowercase()) {
+            if is_file && plain_markdown_name(&name) && !known.contains(&name.to_lowercase()) {
                 found.push(name);
             }
         }
         found.sort();
+        // At most this many files are adopted per opening (a folder of a million files does not
+        // stall one call); the rest follow on the next.
+        found.truncate(MAX_ADOPT);
+        let mut ids: HashSet<String> = self.meta.notes.iter().map(|n| n.id.clone()).collect();
+        let mut order = self.next_order();
         for name in found {
             let stem = Path::new(&name)
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let title = validate_title(&stem).unwrap_or_else(|_| FALLBACK_STEM.to_owned());
-            let order = self.next_order();
+            let id = free_stable_id(&self.key, &name, &ids);
+            ids.insert(id.clone());
             self.meta.notes.push(NoteEntry {
-                id: new_id(),
+                id,
                 title,
                 file: name,
                 order,
+                extra: Extra::new(),
             });
+            order = order.saturating_add(1);
             changed = true;
         }
         Ok(changed)
     }
+}
+
+/// Writes `path` atomically, trying the final rename again while the other app holds the file
+/// open, and remembers the write as Hangar's own for the watcher.
+fn write_file(own: &OwnWrites, path: &Path, data: &[u8]) -> Result<(), NotesError> {
+    write_atomic_retrying(path, data, RENAME_BUDGET).map_err(io_error(path))?;
+    own.wrote(path);
+    Ok(())
+}
+
+/// Moves `from` to `to`, which must not exist yet: a file the other app put there meanwhile is
+/// never replaced, in one operation (`persist::rename_no_replace`). A change of case only (the
+/// same file on Windows and macOS) renames the file itself.
+fn move_file(own: &OwnWrites, from: &Path, to: &Path) -> Result<(), NotesError> {
+    rename_no_replace_retrying(from, to, RENAME_BUDGET).map_err(io_error(to))?;
+    own.removed(from);
+    own.wrote(to);
+    Ok(())
+}
+
+/// Moves an index that is not JSON at all aside as `<name>.broken-<millis>` (a counter keeps two
+/// in one millisecond apart), never over a file already there.
+fn set_aside(own: &OwnWrites, path: &Path) -> Result<(), NotesError> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stamp = millis(SystemTime::now()).unwrap_or(0);
+    let mut last = None;
+    for attempt in 0..100u32 {
+        let suffix = if attempt == 0 {
+            String::new()
+        } else {
+            format!("-{attempt}")
+        };
+        match move_file(
+            own,
+            path,
+            &path.with_file_name(format!("{name}.broken-{stamp}{suffix}")),
+        ) {
+            Err(NotesError::Io { source, .. }) if source.kind() == io::ErrorKind::AlreadyExists => {
+                last = Some(source);
+            }
+            other => return other,
+        }
+    }
+    Err(io_error(path)(
+        last.unwrap_or_else(|| io::ErrorKind::AlreadyExists.into()),
+    ))
+}
+
+/// Removes temporary files of atomic writes (`.<name>.<pid>.<n>.tmp`, either app's) older than
+/// [`STALE_TEMP`] from `dir`: a crash left them; a write in progress is seconds old at most. Only
+/// plain files, never through a link; failures are ignored (the next opening tries again).
+fn remove_stale_temps(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if !is_temp_name(&name) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(entry.path()) else {
+            continue;
+        };
+        let old = meta
+            .modified()
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age > STALE_TEMP);
+        if meta.file_type().is_file() && old {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// `.<name>.<pid>.<n>.tmp`: the temporary name both apps write with.
+fn is_temp_name(name: &str) -> bool {
+    let Some(inner) = name.strip_prefix('.').and_then(|n| n.strip_suffix(".tmp")) else {
+        return false;
+    };
+    let mut parts = inner.rsplitn(3, '.');
+    let counter = parts.next().unwrap_or_default();
+    let pid = parts.next().unwrap_or_default();
+    let base = parts.next().unwrap_or_default();
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    !base.is_empty() && digits(pid) && digits(counter)
 }
 
 fn log_migration_error(path: &Path, error: &io::Error) {
@@ -488,7 +894,7 @@ fn log_migration_error(path: &Path, error: &io::Error) {
 
 /// `name` in `dir` if free, otherwise `stem (2).ext`, `stem (3).ext` and so on.
 fn free_name(dir: &Path, name: &str) -> String {
-    if !dir.join(name).exists() {
+    if !entry_exists(&dir.join(name)) {
         return name.to_owned();
     }
     let path = Path::new(name);
@@ -501,7 +907,7 @@ fn free_name(dir: &Path, name: &str) -> String {
         .unwrap_or_default();
     (2u32..)
         .map(|n| format!("{stem} ({n}){ext}"))
-        .find(|candidate| !dir.join(candidate).exists())
+        .find(|candidate| !entry_exists(&dir.join(candidate)))
         .unwrap_or_else(|| name.to_owned())
 }
 
@@ -558,15 +964,21 @@ fn migrate_general(old: &Path, new: &Path) -> io::Result<()> {
     let moved = merge_dir(old, new, &[META_FILE])?;
     let old_meta_path = old.join(META_FILE);
     let new_meta_path = new.join(META_FILE);
-    let old_meta = NotesStore::read_meta(old);
-    let new_meta = if new_meta_path.exists() {
-        NotesStore::read_meta(new)
-    } else {
-        Some(FolderMeta {
+    // Hangar Note may change the General area meanwhile; without its lock nothing is merged and
+    // the moved files are adopted on the next sync.
+    let Ok(_lock) = ScopeLock::acquire(new, LOCK_TIMEOUT) else {
+        let _ = fs::remove_dir(old);
+        return Ok(());
+    };
+    let old_meta = NotesStore::read_meta(old).usable();
+    let new_meta = match NotesStore::read_meta(new) {
+        IndexRead::Missing => Some(FolderMeta {
             version: META_VERSION,
             path: None,
             notes: Vec::new(),
-        })
+            extra: Extra::new(),
+        }),
+        read => read.usable(),
     };
     if let (Some(mut old_meta), Some(mut meta)) = (old_meta, new_meta) {
         let mut ids: HashSet<String> = meta.notes.iter().map(|n| n.id.clone()).collect();
@@ -593,12 +1005,13 @@ fn migrate_general(old: &Path, new: &Path) -> io::Result<()> {
                 title: entry.title,
                 file: file.clone(),
                 order,
+                extra: entry.extra,
             });
             order = order.saturating_add(1);
         }
         let json = serde_json::to_vec_pretty(&meta)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        write_atomic(&new_meta_path, &json)?;
+        write_atomic_retrying(&new_meta_path, &json, RENAME_BUDGET)?;
         // Everything it described is now in the new folder.json.
         fs::remove_file(&old_meta_path)?;
     }
@@ -697,6 +1110,16 @@ pub fn merge_hits(
         .collect()
 }
 
+/// How an index that does not parse is treated: a file that is not JSON at all (cut short or
+/// garbled) can only be set aside; valid JSON of another shape may be a newer format and is left
+/// as it is.
+fn index_error<T>(error: &serde_json::Error) -> IndexRead<T> {
+    match error.classify() {
+        serde_json::error::Category::Syntax | serde_json::error::Category::Eof => IndexRead::Broken,
+        serde_json::error::Category::Data | serde_json::error::Category::Io => IndexRead::Unusable,
+    }
+}
+
 /// Title of a trash file without a record: `<millis>-<file>.md` back to `<file>`.
 fn trash_title(file: &str) -> (String, Option<u64>) {
     let stem = Path::new(file)
@@ -721,6 +1144,7 @@ impl NotesStore {
         Self {
             root: app_dir.join(NOTES_DIR),
             guard: Arc::default(),
+            own: OwnWrites::default(),
         }
     }
 
@@ -728,73 +1152,106 @@ impl NotesStore {
         &self.root
     }
 
-    fn read_meta(dir: &Path) -> Option<FolderMeta> {
+    /// What Hangar itself just wrote in the notes folder, for the notes watcher.
+    pub fn own_writes(&self) -> OwnWrites {
+        self.own.clone()
+    }
+
+    fn read_meta(dir: &Path) -> IndexRead<FolderMeta> {
         let path = dir.join(META_FILE);
         let bytes = match read_limited(&path, MAX_META_BYTES) {
             Ok(Some(bytes)) => bytes,
-            Ok(None) => return None,
+            Ok(None) => return IndexRead::Missing,
             Err(reason) => {
-                eprintln!("hangar: ignoring {}: {reason}", path.display());
-                return None;
+                eprintln!("hangar: leaving {} as it is: {reason}", path.display());
+                return IndexRead::Unusable;
             }
         };
         match serde_json::from_slice::<FolderMeta>(&bytes) {
             Ok(mut meta) if meta.version == META_VERSION => {
                 // An entry pointing elsewhere is dropped; a plain `.md` file of the folder comes
-                // back on the next sync under a new ID.
+                // back on the next sync under its stable ID.
                 meta.notes.retain(|n| {
-                    plain_markdown_name(&n.file) && check_id(&n.id).is_ok_and(|id| id == n.id)
+                    trusted_entry_name(&n.file) && check_id(&n.id).is_ok_and(|id| id == n.id)
                 });
-                Some(meta)
+                IndexRead::Usable(meta)
             }
             Ok(_) => {
-                eprintln!("hangar: {} has an unknown version", path.display());
-                None
+                eprintln!(
+                    "hangar: {} has an unknown version; left as it is",
+                    path.display()
+                );
+                IndexRead::Unusable
             }
             Err(error) => {
                 eprintln!(
-                    "hangar: ignoring {}: JSON error ({:?}) on line {}",
+                    "hangar: {}: JSON error ({:?}) on line {}",
                     path.display(),
                     error.classify(),
                     error.line()
                 );
-                None
+                index_error(&error)
             }
         }
     }
 
-    /// Opens the scope. With `create` it is created; otherwise the result is `None` if it is missing.
-    /// An unusable `folder.json` is set aside and rebuilt from the files.
+    /// Opens the scope and holds its lock until the returned [`Folder`] drops. With `create` it
+    /// is created; otherwise the result is `None` if it is missing (a link where the scope folder
+    /// belongs counts as missing and is never followed). A `folder.json` that is not JSON at all
+    /// is set aside and rebuilt from the files; an unusable one is left as it is and the scope
+    /// is read from its files only.
     fn open(&self, folder: &NoteFolder, create: bool) -> Result<Option<Folder>, NotesError> {
-        let dir = self.root.join(folder_key(folder)?);
-        if !dir.is_dir() {
+        let key = folder_key(folder)?;
+        let dir = self.root.join(&key);
+        if !is_real_dir(&dir) {
             if !create {
                 return Ok(None);
             }
+            if entry_exists(&dir) {
+                return Err(NotesError::InvalidFolder("not a plain folder"));
+            }
             create_private_dir(&dir).map_err(io_error(&dir))?;
         }
+        let lock = ScopeLock::acquire(&dir, LOCK_TIMEOUT)
+            .map_err(|error| NotesError::of_lock(&dir.join(crate::notes_lock::LOCK_FILE), error))?;
+        // Looked at again under the lock: the folder may have been swapped for a link meanwhile.
+        if !is_real_dir(&dir) {
+            return Err(NotesError::InvalidFolder("not a plain folder"));
+        }
         let meta_path = dir.join(META_FILE);
-        let (meta, mut changed) = match Self::read_meta(&dir) {
-            Some(meta) => (meta, false),
-            None => {
-                if meta_path.exists() {
-                    let aside = dir.join(format!(
-                        "{META_FILE}.broken-{}",
-                        millis(SystemTime::now()).unwrap_or(0)
-                    ));
-                    fs::rename(&meta_path, &aside).map_err(io_error(&meta_path))?;
-                }
-                let meta = FolderMeta {
-                    version: META_VERSION,
-                    path: folder.path.clone(),
-                    notes: Vec::new(),
-                };
-                (meta, true)
+        let empty = || FolderMeta {
+            version: META_VERSION,
+            path: folder.path.clone(),
+            notes: Vec::new(),
+            extra: Extra::new(),
+        };
+        let (meta, writable, mut changed) = match Self::read_meta(&dir) {
+            IndexRead::Usable(meta) => (meta, true, false),
+            IndexRead::Unusable => (empty(), false, false),
+            IndexRead::Missing => (empty(), true, true),
+            IndexRead::Broken => {
+                set_aside(&self.own, &meta_path)?;
+                (empty(), true, true)
             }
         };
-        let mut opened = Folder { dir, meta };
+        if writable {
+            remove_stale_temps(&dir);
+            // Never through a linked trash: its target lies outside the notes folder.
+            let trash = dir.join(TRASH_DIR);
+            if is_real_dir(&trash) {
+                remove_stale_temps(&trash);
+            }
+        }
+        let mut opened = Folder {
+            key,
+            dir,
+            meta,
+            writable,
+            own: self.own.clone(),
+            _lock: lock,
+        };
         changed |= opened.sync()?;
-        if changed {
+        if changed && opened.writable {
             opened.save()?;
         }
         Ok(Some(opened))
@@ -824,19 +1281,19 @@ impl NotesStore {
                 continue;
             };
             let dir = entry.path();
-            if !is_folder_key(&key) || !dir.is_dir() {
+            if !is_folder_key(&key) || !is_real_dir(&dir) {
                 continue;
             }
             // Read only: an overview must not rewrite anything. Without a readable folder.json the
             // original path is unknown; the scope shows up as soon as it is opened again.
-            let Some(meta) = Self::read_meta(&dir) else {
+            let Some(meta) = Self::read_meta(&dir).usable() else {
                 continue;
             };
             let files: Vec<PathBuf> = meta
                 .notes
                 .iter()
                 .map(|n| dir.join(&n.file))
-                .filter(|p| p.is_file())
+                .filter(|p| is_plain_file(p))
                 .collect();
             let info = FolderInfo {
                 folder_key: key.clone(),
@@ -857,7 +1314,6 @@ impl NotesStore {
     }
 
     pub fn list_notes(&self, folder: &NoteFolder) -> Result<Vec<NoteInfo>, NotesError> {
-        let _guard = lock(&self.guard);
         let Some(opened) = self.open(folder, false)? else {
             return Ok(Vec::new());
         };
@@ -878,7 +1334,17 @@ impl NotesStore {
     }
 
     pub fn read_note(&self, folder: &NoteFolder, id: &str) -> Result<String, NotesError> {
-        let _guard = lock(&self.guard);
+        self.read_note_versioned(folder, id)
+            .map(|text| text.content)
+    }
+
+    /// The text of a note with its version, which the editor hands back on saving
+    /// ([`Self::write_note_checked`]). Text and version come from the same bytes.
+    pub fn read_note_versioned(
+        &self,
+        folder: &NoteFolder,
+        id: &str,
+    ) -> Result<NoteText, NotesError> {
         let opened = self.opened(folder)?;
         let path = opened.file(opened.entry(id)?);
         let Some(bytes) = read_capped(&path, MAX_NOTE_BYTES).map_err(io_error(&path))? else {
@@ -892,37 +1358,92 @@ impl NotesStore {
                 max: MAX_NOTE_BYTES,
             });
         };
-        String::from_utf8(bytes).map_err(|_| NotesError::NotText)
+        let version = version_of(&bytes);
+        let content = String::from_utf8(bytes).map_err(|_| NotesError::NotText)?;
+        Ok(NoteText {
+            content,
+            version: Some(version),
+        })
     }
 
+    /// Writes a note without a version check (Hangar's own new notes, the daily review, moves).
     pub fn write_note(
         &self,
         folder: &NoteFolder,
         id: &str,
         content: &str,
     ) -> Result<(), NotesError> {
+        self.write_note_checked(folder, id, content, None)
+            .map(|_| ())
+    }
+
+    /// Writes a note. With `expected` (the version the editor read) only while the file is still
+    /// at that version: otherwise nothing is written and the answer is [`NoteWrite::Changed`]
+    /// with the version on disk, or `None` when the note is gone. Comparing and writing happen
+    /// under the scope lock, so Hangar Note cannot write in between when it takes the lock too.
+    /// A text already on disk as given is not written again.
+    pub fn write_note_checked(
+        &self,
+        folder: &NoteFolder,
+        id: &str,
+        content: &str,
+        expected: Option<&str>,
+    ) -> Result<NoteWrite, NotesError> {
         if content.len() > MAX_NOTE_BYTES {
             return Err(NotesError::TooLarge {
                 size: content.len(),
                 max: MAX_NOTE_BYTES,
             });
         }
-        let _guard = lock(&self.guard);
-        let opened = self.opened(folder)?;
-        let path = opened.file(opened.entry(id)?);
-        write_atomic(&path, content.as_bytes()).map_err(io_error(&path))
+        if expected.is_some_and(|version| !is_version(version)) {
+            return Err(NotesError::InvalidVersion);
+        }
+        let gone = NoteWrite::Changed { version: None };
+        let opened = match self.opened(folder) {
+            Err(NotesError::UnknownNote) if expected.is_some() => return Ok(gone),
+            other => other?,
+        };
+        let entry = match opened.entry(id) {
+            Err(NotesError::UnknownNote) if expected.is_some() => return Ok(gone),
+            other => other?,
+        };
+        opened.check_writable()?;
+        let path = opened.file(entry);
+        let version = version_of(content.as_bytes());
+        if let Some(expected) = expected {
+            match file_version(&path).map_err(io_error(&path))? {
+                None => return Ok(gone),
+                Some(current) if current == version => {
+                    return Ok(NoteWrite::Saved {
+                        version: Some(current),
+                    })
+                }
+                Some(current) if current != expected => {
+                    return Ok(NoteWrite::Changed {
+                        version: Some(current),
+                    })
+                }
+                Some(_) => {}
+            }
+        }
+        write_file(&self.own, &path, content.as_bytes())?;
+        Ok(NoteWrite::Saved {
+            version: Some(version),
+        })
     }
 
     /// Creates an empty note and returns its ID.
     pub fn create_note(&self, folder: &NoteFolder, title: &str) -> Result<String, NotesError> {
         let title = validate_title(title)?;
-        let _guard = lock(&self.guard);
         let mut opened = self
             .open(folder, true)?
             .ok_or(NotesError::InvalidFolder("cannot be created"))?;
+        opened.check_writable()?;
         let file = opened.free_file_name(&title, None);
         let path = opened.dir.join(&file);
-        write_atomic(&path, b"").map_err(io_error(&path))?;
+        // Created new, never over a file that appeared under this name meanwhile.
+        create_private_file(&path).map_err(io_error(&path))?;
+        self.own.wrote(&path);
         let id = new_id();
         let order = opened.next_order();
         opened.meta.notes.push(NoteEntry {
@@ -930,6 +1451,7 @@ impl NotesStore {
             title,
             file,
             order,
+            extra: Extra::new(),
         });
         opened.save()?;
         Ok(id)
@@ -943,13 +1465,16 @@ impl NotesStore {
         title: &str,
     ) -> Result<(), NotesError> {
         let title = validate_title(title)?;
-        let _guard = lock(&self.guard);
         let mut opened = self.opened(folder)?;
+        opened.check_writable()?;
         let entry = opened.entry(id)?.clone();
         let file = opened.free_file_name(&title, Some(&entry.file));
         if file != entry.file {
-            let from = opened.dir.join(&entry.file);
-            fs::rename(&from, opened.dir.join(&file)).map_err(io_error(&from))?;
+            move_file(
+                &self.own,
+                &opened.dir.join(&entry.file),
+                &opened.dir.join(&file),
+            )?;
         }
         if let Some(note) = opened.meta.notes.iter_mut().find(|n| n.id == entry.id) {
             note.title = title;
@@ -960,112 +1485,200 @@ impl NotesStore {
 
     /// Moves the file to `.trash/`; nothing is ever deleted for good.
     pub fn delete_note(&self, folder: &NoteFolder, id: &str) -> Result<(), NotesError> {
-        let _guard = lock(&self.guard);
+        self.delete_note_checked(folder, id, None).map(|_| ())
+    }
+
+    /// [`Self::delete_note`]; with `expected` only while the file is still at that version, so
+    /// dropping an empty note never takes text Hangar Note wrote into it meanwhile.
+    pub fn delete_note_checked(
+        &self,
+        folder: &NoteFolder,
+        id: &str,
+        expected: Option<&str>,
+    ) -> Result<NoteDelete, NotesError> {
+        if expected.is_some_and(|version| !is_version(version)) {
+            return Err(NotesError::InvalidVersion);
+        }
         let mut opened = self.opened(folder)?;
+        opened.check_writable()?;
         let entry = opened.entry(id)?.clone();
-        let trash = opened.dir.join(TRASH_DIR);
-        create_private_dir(&trash).map_err(io_error(&trash))?;
-        let stamp = millis(SystemTime::now()).unwrap_or(0);
         let from = opened.file(&entry);
-        let file = free_name(&trash, &format!("{stamp}-{}", entry.file));
-        let to = trash.join(&file);
-        fs::rename(&from, &to).map_err(io_error(&from))?;
+        if let Some(expected) = expected {
+            if file_version(&from).map_err(io_error(&from))?.as_deref() != Some(expected) {
+                return Ok(NoteDelete::Changed);
+            }
+        }
+        let trash = opened.dir.join(TRASH_DIR);
+        Self::ensure_trash(&trash)?;
+        let stamp = millis(SystemTime::now()).unwrap_or(0);
+        let file = free_name(&trash, &trash_file_name(stamp, &entry.file));
+        move_file(&self.own, &from, &trash.join(&file))?;
         opened.meta.notes.retain(|n| n.id != entry.id);
         opened.save()?;
-        // Without the record the file is still adopted by `list_trash`, only under a new ID.
-        let mut items = Self::read_trash(&trash);
-        items.push(TrashEntry {
+        // Without the record the file is still adopted by `list_trash`, only under its stable ID.
+        let record = TrashEntry {
             id: entry.id,
             title: entry.title,
             file,
             deleted_at: Some(stamp),
-        });
-        if let Err(error) = Self::save_trash(&trash, items) {
-            eprintln!("hangar: trash record not saved: {error}");
+            extra: Extra::new(),
+        };
+        match Self::load_trash(&trash, &self.own) {
+            Ok(Some(mut meta)) => {
+                meta.items.push(record);
+                if let Err(error) = Self::save_trash(&trash, &meta, &self.own) {
+                    eprintln!("hangar: trash record not saved: {error}");
+                }
+            }
+            Ok(None) => eprintln!("hangar: trash record not saved: trash.json left as it is"),
+            Err(error) => eprintln!("hangar: trash record not saved: {error}"),
         }
-        Ok(())
+        Ok(NoteDelete::Deleted)
+    }
+
+    /// The scope's trash folder, created if needed; a link in its place is refused.
+    fn ensure_trash(trash: &Path) -> Result<(), NotesError> {
+        if entry_exists(trash) && !is_real_dir(trash) {
+            return Err(NotesError::InvalidFolder("the trash is not a plain folder"));
+        }
+        create_private_dir(trash).map_err(io_error(trash))
     }
 
     /// A record names a plain `.md` file inside `.trash/` and carries a valid ID and title.
     /// `trash.json` is a file on disk like any other: a record pointing elsewhere (`../x.md`)
     /// must never move a foreign file into the notes. A dropped record's file is adopted again
-    /// by [`Self::synced_trash`] under a new ID.
+    /// by [`Self::synced_trash`] under its stable ID.
     fn trusted_entry(entry: &TrashEntry) -> bool {
-        plain_markdown_name(&entry.file)
+        trusted_entry_name(&entry.file)
             && check_id(&entry.id).is_ok_and(|id| id == entry.id)
             && validate_title(&entry.title).is_ok_and(|title| title == entry.title)
     }
 
-    fn read_trash(trash: &Path) -> Vec<TrashEntry> {
+    fn read_trash(trash: &Path) -> IndexRead<TrashMeta> {
         let path = trash.join(TRASH_META_FILE);
-        match read_limited(&path, MAX_META_BYTES) {
-            Ok(Some(bytes)) => match serde_json::from_slice::<TrashMeta>(&bytes) {
-                Ok(meta) if meta.version == TRASH_META_VERSION => {
-                    meta.items.into_iter().filter(Self::trusted_entry).collect()
-                }
-                _ => {
-                    eprintln!("hangar: ignoring unreadable {}", path.display());
-                    Vec::new()
-                }
-            },
-            Ok(None) => Vec::new(),
+        let bytes = match read_limited(&path, MAX_META_BYTES) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return IndexRead::Missing,
             Err(reason) => {
-                eprintln!("hangar: ignoring {}: {reason}", path.display());
-                Vec::new()
+                eprintln!("hangar: leaving {} as it is: {reason}", path.display());
+                return IndexRead::Unusable;
+            }
+        };
+        match serde_json::from_slice::<TrashMeta>(&bytes) {
+            Ok(mut meta) if meta.version == TRASH_META_VERSION => {
+                meta.items.retain(Self::trusted_entry);
+                IndexRead::Usable(meta)
+            }
+            Ok(_) => {
+                eprintln!(
+                    "hangar: {} has an unknown version; left as it is",
+                    path.display()
+                );
+                IndexRead::Unusable
+            }
+            Err(error) => {
+                eprintln!(
+                    "hangar: {}: JSON error ({:?})",
+                    path.display(),
+                    error.classify()
+                );
+                index_error(&error)
             }
         }
     }
 
-    fn save_trash(trash: &Path, items: Vec<TrashEntry>) -> Result<(), NotesError> {
-        let path = trash.join(TRASH_META_FILE);
-        let meta = TrashMeta {
+    /// The trash index to change, under the scope lock: a missing one is empty, one that is not
+    /// JSON at all is set aside first. `None` while it is unusable: it is then left as it is.
+    fn load_trash(trash: &Path, own: &OwnWrites) -> Result<Option<TrashMeta>, NotesError> {
+        let empty = TrashMeta {
             version: TRASH_META_VERSION,
-            items,
+            items: Vec::new(),
+            extra: Extra::new(),
         };
-        let json = serde_json::to_vec_pretty(&meta)
-            .map_err(|e| io_error(&path)(io::Error::new(io::ErrorKind::InvalidData, e)))?;
-        write_atomic(&path, &json).map_err(io_error(&path))
+        match Self::read_trash(trash) {
+            IndexRead::Usable(meta) => Ok(Some(meta)),
+            IndexRead::Unusable => Ok(None),
+            IndexRead::Missing => Ok(Some(empty)),
+            IndexRead::Broken => {
+                set_aside(own, &trash.join(TRASH_META_FILE))?;
+                Ok(Some(empty))
+            }
+        }
     }
 
-    /// The trash records matched with the files: records without a file are dropped, `.md`
-    /// files without a record (deleted before records existed) are adopted with a new ID.
-    fn synced_trash(trash: &Path) -> Result<Vec<TrashEntry>, NotesError> {
-        let mut items = Self::read_trash(trash);
-        let before = items.clone();
-        items.retain(|item| trash.join(&item.file).is_file());
-        let known: HashSet<String> = items.iter().map(|i| i.file.to_lowercase()).collect();
+    fn save_trash(trash: &Path, meta: &TrashMeta, own: &OwnWrites) -> Result<(), NotesError> {
+        let path = trash.join(TRASH_META_FILE);
+        let json = serde_json::to_vec_pretty(meta)
+            .map_err(|e| io_error(&path)(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        write_file(own, &path, &json)
+    }
+
+    /// The trash records matched with the files, under the scope lock: records without a file
+    /// are dropped, `.md` files without a record (deleted before records existed, or by a store
+    /// that could not write the record) are adopted under their stable ID. Saved when that
+    /// changed something and the index is usable; the flag says whether it is.
+    fn synced_trash(
+        key: &str,
+        trash: &Path,
+        own: &OwnWrites,
+    ) -> Result<(TrashMeta, bool), NotesError> {
+        let loaded = Self::load_trash(trash, own)?;
+        let writable = loaded.is_some();
+        let mut meta = loaded.unwrap_or_else(|| TrashMeta {
+            version: TRASH_META_VERSION,
+            items: Vec::new(),
+            extra: Extra::new(),
+        });
+        let before = meta.items.clone();
+        meta.items
+            .retain(|item| is_plain_file(&trash.join(&item.file)));
+        let known: HashSet<String> = meta.items.iter().map(|i| i.file.to_lowercase()).collect();
         let mut found: Vec<String> = fs::read_dir(trash)
             .map_err(io_error(trash))?
             .flatten()
             .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
             .filter_map(|e| e.file_name().into_string().ok())
-            .filter(|name| is_markdown(name) && !known.contains(&name.to_lowercase()))
+            .filter(|name| plain_markdown_name(name) && !known.contains(&name.to_lowercase()))
             .collect();
         found.sort();
+        found.truncate(MAX_ADOPT);
+        let scope = format!("{key}/{TRASH_DIR}");
+        let mut ids: HashSet<String> = meta.items.iter().map(|item| item.id.clone()).collect();
         for file in found {
             let (title, stamp) = trash_title(&file);
             let deleted_at = stamp.or_else(|| modified(&trash.join(&file)));
-            items.push(TrashEntry {
-                id: new_id(),
+            let id = free_stable_id(&scope, &file, &ids);
+            ids.insert(id.clone());
+            meta.items.push(TrashEntry {
+                id,
                 title,
                 file,
                 deleted_at,
+                extra: Extra::new(),
             });
         }
-        if items != before {
-            Self::save_trash(trash, items.clone())?;
+        if writable && meta.items != before {
+            Self::save_trash(trash, &meta, own)?;
         }
-        Ok(items)
+        Ok((meta, writable))
     }
 
     /// Deleted notes of the scope, the most recently deleted first; `[]` without a trash.
     pub fn list_trash(&self, folder: &NoteFolder) -> Result<Vec<TrashInfo>, NotesError> {
-        let trash = self.root.join(folder_key(folder)?).join(TRASH_DIR);
-        let _guard = lock(&self.guard);
-        if !trash.is_dir() {
+        let key = folder_key(folder)?;
+        let dir = self.root.join(&key);
+        let trash = dir.join(TRASH_DIR);
+        if !is_real_dir(&dir) || !is_real_dir(&trash) {
             return Ok(Vec::new());
         }
-        let mut list: Vec<TrashInfo> = Self::synced_trash(&trash)?
+        let _lock = ScopeLock::acquire(&dir, LOCK_TIMEOUT)
+            .map_err(|error| NotesError::of_lock(&dir.join(crate::notes_lock::LOCK_FILE), error))?;
+        if !is_real_dir(&dir) || !is_real_dir(&trash) {
+            return Ok(Vec::new());
+        }
+        let mut list: Vec<TrashInfo> = Self::synced_trash(&key, &trash, &self.own)?
+            .0
+            .items
             .into_iter()
             .map(|item| TrashInfo {
                 id: item.id,
@@ -1081,21 +1694,21 @@ impl NotesStore {
     /// one, unless a note with that ID exists again.
     pub fn restore_note(&self, folder: &NoteFolder, id: &str) -> Result<String, NotesError> {
         let id = check_id(id)?;
-        let _guard = lock(&self.guard);
         let mut opened = self.opened(folder)?;
+        opened.check_writable()?;
         let trash = opened.dir.join(TRASH_DIR);
-        if !trash.is_dir() {
+        if !is_real_dir(&trash) {
             return Err(NotesError::UnknownNote);
         }
-        let mut items = Self::synced_trash(&trash)?;
-        let index = items
+        let (mut meta, trash_writable) = Self::synced_trash(&opened.key, &trash, &self.own)?;
+        let index = meta
+            .items
             .iter()
             .position(|item| item.id == id)
             .ok_or(NotesError::UnknownNote)?;
-        let item = items.remove(index);
+        let item = meta.items.remove(index);
         let file = opened.free_file_name(&item.title, None);
-        let from = trash.join(&item.file);
-        fs::rename(&from, opened.dir.join(&file)).map_err(io_error(&from))?;
+        move_file(&self.own, &trash.join(&item.file), &opened.dir.join(&file))?;
         let restored = if opened.meta.notes.iter().any(|n| n.id == item.id) {
             new_id()
         } else {
@@ -1107,9 +1720,12 @@ impl NotesStore {
             title: item.title,
             file,
             order,
+            extra: Extra::new(),
         });
         opened.save()?;
-        Self::save_trash(&trash, items)?;
+        if trash_writable {
+            Self::save_trash(&trash, &meta, &self.own)?;
+        }
         Ok(restored)
     }
 
@@ -1120,7 +1736,6 @@ impl NotesStore {
         id: &str,
     ) -> Result<(String, String), NotesError> {
         let content = self.read_note(folder, id)?;
-        let _guard = lock(&self.guard);
         let opened = self.opened(folder)?;
         let title = opened.entry(id)?.title.clone();
         Ok((title, content))
@@ -1128,7 +1743,6 @@ impl NotesStore {
 
     /// Full path of the note's file, for showing it in the file manager.
     pub fn note_path(&self, folder: &NoteFolder, id: &str) -> Result<PathBuf, NotesError> {
-        let _guard = lock(&self.guard);
         let opened = self.opened(folder)?;
         Ok(opened.file(opened.entry(id)?))
     }
@@ -1165,7 +1779,10 @@ impl NotesStore {
             keys.into_iter()
                 .filter_map(|key| {
                     let dir = self.root.join(&key);
-                    let meta = Self::read_meta(&dir)?;
+                    if !is_real_dir(&dir) {
+                        return None;
+                    }
+                    let meta = Self::read_meta(&dir).usable()?;
                     let path = if key == GENERAL_KEY { None } else { meta.path };
                     Some((key, dir, path, meta.notes))
                 })
@@ -1228,7 +1845,6 @@ impl NotesStore {
             .iter()
             .map(|id| check_id(id))
             .collect::<Result<_, _>>()?;
-        let _guard = lock(&self.guard);
         let mut opened = self.opened(folder)?;
         // More IDs than notes means repeats: the order names every note once at most.
         if ids.len() > opened.meta.notes.len()
@@ -1258,7 +1874,6 @@ impl NotesStore {
 
     /// Folder of the scope (created if needed), for example to open it in the file manager.
     pub fn folder_dir(&self, folder: &NoteFolder) -> Result<PathBuf, NotesError> {
-        let _guard = lock(&self.guard);
         let opened = self
             .open(folder, true)?
             .ok_or(NotesError::InvalidFolder("cannot be created"))?;
@@ -2051,5 +2666,821 @@ mod tests {
         assert_eq!(mode(&dir), 0o700);
         assert_eq!(mode(&dir.join("x.md")), 0o600);
         assert_eq!(mode(&dir.join(META_FILE)), 0o600);
+    }
+
+    // Contract "notes-shared 1" (ADR 0022): Hangar Note writes the same folder at the same time.
+
+    fn scope_dir(t: &TempNotes, folder: &NoteFolder) -> PathBuf {
+        t.0.root().join(folder_key(folder).unwrap())
+    }
+
+    fn json_of(path: &Path) -> serde_json::Value {
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_save_never_overwrites_a_change_made_elsewhere() {
+        let t = TempNotes::new("conflict");
+        let folder = project();
+        let id = t.0.create_note(&folder, "Plan").unwrap();
+        t.0.write_note(&folder, &id, "first").unwrap();
+        let read = t.0.read_note_versioned(&folder, &id).unwrap();
+        assert_eq!(read.content, "first");
+        let base = read.version.unwrap();
+        assert_eq!(base, version_of(b"first"));
+
+        // Hangar Note writes the same note, same length as Hangar's text below.
+        let path = t.0.note_path(&folder, &id).unwrap();
+        fs::write(&path, "other").unwrap();
+        let answer =
+            t.0.write_note_checked(&folder, &id, "mine!", Some(&base))
+                .unwrap();
+        assert_eq!(
+            answer,
+            NoteWrite::Changed {
+                version: Some(version_of(b"other"))
+            }
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "other");
+
+        // With the version on disk the save goes through and answers the new version.
+        let answer =
+            t.0.write_note_checked(&folder, &id, "mine!", Some(&version_of(b"other")))
+                .unwrap();
+        assert_eq!(
+            answer,
+            NoteWrite::Saved {
+                version: Some(version_of(b"mine!"))
+            }
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "mine!");
+        // The text already on disk is no conflict, whatever version the editor holds.
+        assert_eq!(
+            t.0.write_note_checked(&folder, &id, "mine!", Some(&base))
+                .unwrap(),
+            NoteWrite::Saved {
+                version: Some(version_of(b"mine!"))
+            }
+        );
+        // Deleted elsewhere: a conflict without version, and nothing is created.
+        fs::remove_file(&path).unwrap();
+        assert_eq!(
+            t.0.write_note_checked(&folder, &id, "late", Some(&base))
+                .unwrap(),
+            NoteWrite::Changed { version: None }
+        );
+        assert!(!path.exists());
+        // A version that is not one is refused before anything is read.
+        assert!(matches!(
+            t.0.write_note_checked(&folder, &id, "x", Some("../../x")),
+            Err(NotesError::InvalidVersion)
+        ));
+        let json = serde_json::to_value(NoteWrite::Changed { version: None }).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "kind": "changed", "version": null })
+        );
+    }
+
+    #[test]
+    fn a_checked_delete_keeps_a_note_written_elsewhere() {
+        let t = TempNotes::new("delete-checked");
+        let folder = general();
+        let id = t.0.create_note(&folder, "Empty").unwrap();
+        let empty =
+            t.0.read_note_versioned(&folder, &id)
+                .unwrap()
+                .version
+                .unwrap();
+        let path = t.0.note_path(&folder, &id).unwrap();
+        fs::write(&path, "typed in Hangar Note").unwrap();
+        assert_eq!(
+            t.0.delete_note_checked(&folder, &id, Some(&empty)).unwrap(),
+            NoteDelete::Changed
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "typed in Hangar Note");
+        let now = version_of(b"typed in Hangar Note");
+        assert_eq!(
+            t.0.delete_note_checked(&folder, &id, Some(&now)).unwrap(),
+            NoteDelete::Deleted
+        );
+        assert!(!path.exists());
+        assert_eq!(t.0.list_trash(&folder).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn unknown_fields_survive_every_rewrite() {
+        let t = TempNotes::new("extra-fields");
+        let folder = project();
+        let id = t.0.create_note(&folder, "Kept").unwrap();
+        let other = t.0.create_note(&folder, "Gone").unwrap();
+        let dir = scope_dir(&t, &folder);
+        let meta_path = dir.join(META_FILE);
+        let mut meta = json_of(&meta_path);
+        meta["colorNames"] = serde_json::json!({ "red": "Urgent" });
+        for note in meta["notes"].as_array_mut().unwrap() {
+            note["color"] = serde_json::json!("red");
+            note["sticky"] = serde_json::json!({ "x": 10, "y": 20 });
+        }
+        fs::write(&meta_path, meta.to_string()).unwrap();
+
+        // Every kind of rewrite: rename, reorder, a new note, a delete.
+        t.0.rename_note(&folder, &id, "Kept, renamed").unwrap();
+        t.0.reorder_notes(&folder, std::slice::from_ref(&other))
+            .unwrap();
+        t.0.create_note(&folder, "New").unwrap();
+        t.0.delete_note(&folder, &other).unwrap();
+
+        let meta = json_of(&meta_path);
+        assert_eq!(meta["colorNames"]["red"], "Urgent");
+        let kept = meta["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id.as_str())
+            .unwrap();
+        assert_eq!(kept["title"], "Kept, renamed");
+        assert_eq!(kept["color"], "red");
+        assert_eq!(kept["sticky"]["y"], 20);
+
+        // The trash index keeps its unknown fields too.
+        let trash_path = dir.join(TRASH_DIR).join(TRASH_META_FILE);
+        let mut trash = json_of(&trash_path);
+        trash["by"] = serde_json::json!("hangar-note");
+        trash["items"][0]["color"] = serde_json::json!("blue");
+        fs::write(&trash_path, trash.to_string()).unwrap();
+        let again = t.0.create_note(&folder, "Again").unwrap();
+        t.0.delete_note(&folder, &again).unwrap();
+        let trash = json_of(&trash_path);
+        assert_eq!(trash["by"], "hangar-note");
+        assert_eq!(trash["items"].as_array().unwrap().len(), 2);
+        assert!(trash["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["color"] == "blue"));
+    }
+
+    #[test]
+    fn an_index_hangar_cannot_use_is_never_rewritten() {
+        let t = TempNotes::new("unusable");
+        let folder = general();
+        let id = t.0.create_note(&folder, "Note").unwrap();
+        t.0.write_note(&folder, &id, "text").unwrap();
+        let dir = scope_dir(&t, &folder);
+        let meta_path = dir.join(META_FILE);
+        // A newer format, and valid JSON of an unexpected shape.
+        let newer = r#"{"version":2,"path":null,"notes":{"layout":"new"}}"#;
+        let shaped = r#"{"version":1,"path":null,"notes":"not a list"}"#;
+        for text in [newer, shaped] {
+            fs::write(&meta_path, text).unwrap();
+            // Listed and read from the files, under a stable ID.
+            let listed = t.0.list_notes(&folder).unwrap();
+            assert_eq!(listed.len(), 1, "{text}");
+            assert_eq!(t.0.list_notes(&folder).unwrap()[0].id, listed[0].id);
+            assert_eq!(t.0.read_note(&folder, &listed[0].id).unwrap(), "text");
+            // Every change is refused; nothing is set aside or written.
+            assert!(matches!(
+                t.0.create_note(&folder, "x"),
+                Err(NotesError::IndexUnusable)
+            ));
+            assert!(matches!(
+                t.0.write_note(&folder, &listed[0].id, "changed"),
+                Err(NotesError::IndexUnusable)
+            ));
+            assert!(matches!(
+                t.0.delete_note(&folder, &listed[0].id),
+                Err(NotesError::IndexUnusable)
+            ));
+            assert_eq!(fs::read_to_string(&meta_path).unwrap(), text);
+            assert_eq!(fs::read_to_string(dir.join("Note.md")).unwrap(), "text");
+            assert!(!names(&dir).iter().any(|n| n.contains(".broken-")));
+        }
+    }
+
+    #[test]
+    fn a_broken_trash_index_is_set_aside_not_overwritten() {
+        let t = TempNotes::new("trash-broken");
+        let folder = general();
+        let id = t.0.create_note(&folder, "a").unwrap();
+        t.0.delete_note(&folder, &id).unwrap();
+        let trash = scope_dir(&t, &folder).join(TRASH_DIR);
+        fs::write(trash.join(TRASH_META_FILE), "{ cut sho").unwrap();
+        assert_eq!(t.0.list_trash(&folder).unwrap().len(), 1);
+        let aside: Vec<String> = names(&trash)
+            .into_iter()
+            .filter(|n| n.starts_with("trash.json.broken-"))
+            .collect();
+        assert_eq!(aside.len(), 1);
+        assert_eq!(
+            fs::read_to_string(trash.join(&aside[0])).unwrap(),
+            "{ cut sho"
+        );
+        // A trash index of a newer version stays exactly as it is.
+        let newer = r#"{"version":9,"items":[]}"#;
+        fs::write(trash.join(TRASH_META_FILE), newer).unwrap();
+        let other = t.0.create_note(&folder, "b").unwrap();
+        t.0.delete_note(&folder, &other).unwrap();
+        assert_eq!(t.0.list_trash(&folder).unwrap().len(), 2);
+        assert_eq!(
+            fs::read_to_string(trash.join(TRASH_META_FILE)).unwrap(),
+            newer
+        );
+    }
+
+    #[test]
+    fn adopted_files_get_the_id_hangar_note_derives() {
+        let id = stable_id("general", "Idea.md");
+        assert_eq!(id, stable_id("general", "idea.MD"));
+        assert_ne!(id, stable_id("0123456789abcdef0123456789abcdef", "Idea.md"));
+        let parsed = uuid::Uuid::parse_str(&id).unwrap();
+        assert_eq!(parsed.get_version_num(), 4);
+        assert_eq!(check_id(&id).unwrap(), id);
+        // Fixed value: Hangar Note derives the same (SHA-256 of "general\nidea.md", first 16
+        // bytes, version and variant bits set as for a random UUID).
+        let digest = Sha256::digest(b"general\nidea.md");
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        assert_eq!(id, uuid::Uuid::from_bytes(bytes).to_string());
+        let taken: HashSet<String> = [id.clone()].into();
+        assert_ne!(free_stable_id("general", "Idea.md", &taken), id);
+    }
+
+    #[test]
+    fn temporary_files_and_the_lock_are_never_notes() {
+        let t = TempNotes::new("temp-names");
+        let folder = general();
+        let id = t.0.create_note(&folder, "Real").unwrap();
+        t.0.write_note(&folder, &id, "x").unwrap();
+        let dir = scope_dir(&t, &folder);
+        // As Hangar Note leaves them after a crash in the middle of a write.
+        fs::write(dir.join(".Real.md.4711.3.tmp"), "half").unwrap();
+        fs::write(dir.join(".folder.json.4711.4.tmp"), "{").unwrap();
+        let listed = t.0.list_notes(&folder).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert!(dir.join(crate::notes_lock::LOCK_FILE).is_file());
+        // Hangar's own writes leave no temporary file behind.
+        let own_temp = names(&dir)
+            .into_iter()
+            .filter(|n| n.ends_with(".tmp") && !n.contains("4711"))
+            .count();
+        assert_eq!(own_temp, 0);
+    }
+
+    #[test]
+    fn a_scope_held_by_the_other_app_answers_busy() {
+        let t = TempNotes::new("busy");
+        let folder = general();
+        let id = t.0.create_note(&folder, "a").unwrap();
+        let held = ScopeLock::acquire(&scope_dir(&t, &folder), LOCK_TIMEOUT).unwrap();
+        let started = std::time::Instant::now();
+        assert!(matches!(
+            t.0.rename_note(&folder, &id, "b"),
+            Err(NotesError::Busy)
+        ));
+        assert!(started.elapsed() >= LOCK_TIMEOUT);
+        drop(held);
+        t.0.rename_note(&folder, &id, "b").unwrap();
+    }
+
+    /// The window translates these by their code (backendError.ts).
+    #[test]
+    fn sharing_errors_carry_a_stable_code_for_the_window() {
+        for (error, code) in [
+            (NotesError::Busy, "[notes_busy] "),
+            (NotesError::IndexUnusable, "[notes_index_unusable] "),
+            (NotesError::LockNotRegular, "[notes_lock_not_regular] "),
+        ] {
+            let text = serde_json::to_value(&error).unwrap();
+            assert!(text.as_str().unwrap().starts_with(code), "{text}");
+        }
+    }
+
+    /// Two stores on one folder (two apps, each with its own in-process guard) create notes at
+    /// the same time: without the scope lock one would write `folder.json` from a stale copy and
+    /// lose the other's entries.
+    #[test]
+    fn parallel_writers_lose_no_entry() {
+        let t = TempNotes::new("parallel");
+        let folder = general();
+        let other = NotesStore::new(&t.1);
+        const EACH: usize = 25;
+        let a = t.0.clone();
+        let b = other.clone();
+        let fa = folder.clone();
+        let fb = folder.clone();
+        let one = std::thread::spawn(move || {
+            (0..EACH)
+                .map(|n| a.create_note(&fa, &format!("A {n}")).unwrap())
+                .collect::<Vec<_>>()
+        });
+        let two = std::thread::spawn(move || {
+            (0..EACH)
+                .map(|n| b.create_note(&fb, &format!("B {n}")).unwrap())
+                .collect::<Vec<_>>()
+        });
+        let mut ids = one.join().unwrap();
+        ids.extend(two.join().unwrap());
+        let listed: HashSet<String> =
+            t.0.list_notes(&folder)
+                .unwrap()
+                .into_iter()
+                .map(|n| n.id)
+                .collect();
+        assert_eq!(listed.len(), 2 * EACH);
+        assert!(ids.iter().all(|id| listed.contains(id)));
+        // Every entry kept the ID its creator handed out, so no file was adopted anew.
+        let meta = json_of(&scope_dir(&t, &folder).join(META_FILE));
+        assert_eq!(meta["notes"].as_array().unwrap().len(), 2 * EACH);
+    }
+
+    const CHILD_ROOT: &str = "HANGAR_TEST_NOTES_CHILD_ROOT";
+    const CHILD_PREFIX: &str = "HANGAR_TEST_NOTES_CHILD_PREFIX";
+    const CHILD_NOTES: usize = 15;
+
+    /// The other process of [`separate_processes_lose_no_entry`]; does nothing on its own.
+    #[test]
+    fn child_writer() {
+        let (Some(root), Some(prefix)) = (
+            std::env::var_os(CHILD_ROOT),
+            std::env::var(CHILD_PREFIX).ok(),
+        ) else {
+            return;
+        };
+        let store = NotesStore::new(Path::new(&root));
+        for n in 0..CHILD_NOTES {
+            let id = store
+                .create_note(&general(), &format!("{prefix} {n}"))
+                .unwrap();
+            store
+                .write_note(&general(), &id, &format!("{prefix} {n}"))
+                .unwrap();
+        }
+    }
+
+    /// Two real processes and this one write the same `folder.json`: the OS lock keeps them
+    /// apart (the in-process guard cannot).
+    #[test]
+    fn separate_processes_lose_no_entry() {
+        let t = TempNotes::new("processes");
+        // The scope exists before the children start, so all three race on the same index.
+        t.0.create_note(&general(), "Start").unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let children: Vec<std::process::Child> = ["P", "Q"]
+            .iter()
+            .map(|prefix| {
+                std::process::Command::new(&exe)
+                    .args(["notes::tests::child_writer", "--exact", "--test-threads=1"])
+                    .env(CHILD_ROOT, &t.1)
+                    .env(CHILD_PREFIX, prefix)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        for n in 0..CHILD_NOTES {
+            t.0.create_note(&general(), &format!("R {n}")).unwrap();
+        }
+        for mut child in children {
+            assert!(child.wait().unwrap().success());
+        }
+        let titles: HashSet<String> =
+            t.0.list_notes(&general())
+                .unwrap()
+                .into_iter()
+                .map(|n| n.title)
+                .collect();
+        assert_eq!(titles.len(), 3 * CHILD_NOTES + 1, "{titles:?}");
+        for prefix in ["P", "Q", "R"] {
+            for n in 0..CHILD_NOTES {
+                assert!(titles.contains(&format!("{prefix} {n}")), "{prefix} {n}");
+            }
+        }
+        let p =
+            t.0.list_notes(&general())
+                .unwrap()
+                .into_iter()
+                .find(|n| n.title == "P 3")
+                .unwrap();
+        assert_eq!(t.0.read_note(&general(), &p.id).unwrap(), "P 3");
+    }
+
+    /// Windows refuses a rename onto a file another program holds open without sharing delete;
+    /// the save waits for it briefly and then succeeds, or fails cleanly after the budget.
+    #[cfg(windows)]
+    #[test]
+    fn a_save_waits_briefly_for_a_file_held_open() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let t = TempNotes::new("held-open");
+        let folder = general();
+        let id = t.0.create_note(&folder, "Held").unwrap();
+        let path = t.0.note_path(&folder, &id).unwrap();
+        let open_exclusive = |path: &Path| {
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0x1) // FILE_SHARE_READ only
+                .open(path)
+                .unwrap()
+        };
+        let held = open_exclusive(&path);
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(held);
+        });
+        t.0.write_note(&folder, &id, "after the wait").unwrap();
+        releaser.join().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "after the wait");
+
+        let held = open_exclusive(&path);
+        let error = t.0.write_note(&folder, &id, "too long").unwrap_err();
+        drop(held);
+        assert!(matches!(error, NotesError::Io { .. }), "{error}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "after the wait");
+        let dir = scope_dir(&t, &folder);
+        assert!(!names(&dir).iter().any(|n| n.ends_with(".tmp")));
+    }
+
+    /// Makes `link` point to the folder `target`: a symbolic link where allowed, else a junction
+    /// on Windows (no right needed). `false` when neither can be made here.
+    fn link_dir(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, link).is_ok()
+        }
+        #[cfg(windows)]
+        {
+            if std::os::windows::fs::symlink_dir(target, link).is_ok() {
+                return true;
+            }
+            std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success())
+        }
+    }
+
+    #[test]
+    fn linked_scope_and_trash_folders_are_never_followed() {
+        let t = TempNotes::new("links");
+        let outside = t.1.join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("secret.md"), "outside the notes").unwrap();
+        fs::create_dir_all(t.0.root()).unwrap();
+        let scope = t.0.root().join(GENERAL_KEY);
+        if !link_dir(&outside, &scope) {
+            eprintln!("skipped: no folder link could be made");
+            return;
+        }
+        assert!(t.0.list_notes(&general()).unwrap().is_empty());
+        assert!(t.0.search("outside").unwrap().is_empty());
+        assert!(matches!(
+            t.0.create_note(&general(), "x"),
+            Err(NotesError::InvalidFolder(_))
+        ));
+        assert_eq!(t.0.list_folders().unwrap()[0].note_count, 0);
+        assert_eq!(names(&outside), ["secret.md"]);
+
+        // A linked trash inside a real scope: deleting refuses, listing shows nothing.
+        let folder = project();
+        let id = t.0.create_note(&folder, "Mine").unwrap();
+        let trash = scope_dir(&t, &folder).join(TRASH_DIR);
+        assert!(link_dir(&outside, &trash));
+        assert!(t.0.list_trash(&folder).unwrap().is_empty());
+        assert!(matches!(
+            t.0.delete_note(&folder, &id),
+            Err(NotesError::InvalidFolder(_))
+        ));
+        assert_eq!(names(&outside), ["secret.md"]);
+        assert_eq!(t.0.list_notes(&folder).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn entries_naming_streams_or_control_characters_are_not_trusted() {
+        assert!(!plain_markdown_name("note:stream.md"));
+        assert!(!plain_markdown_name("a\u{7}b.md"));
+        assert!(!plain_markdown_name("a?.md"));
+        assert!(plain_markdown_name("Plan_ Q4.md"));
+        let t = TempNotes::new("streams");
+        let folder = general();
+        t.0.create_note(&folder, "own").unwrap();
+        let meta_path = scope_dir(&t, &folder).join(META_FILE);
+        let mut meta = json_of(&meta_path);
+        meta["notes"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "id": "00000000-0000-4000-8000-000000000001",
+                "title": "stream",
+                "file": "own.md:hidden.md",
+                "order": 5
+            }));
+        fs::write(&meta_path, meta.to_string()).unwrap();
+        assert_eq!(t.0.list_notes(&folder).unwrap().len(), 1);
+    }
+
+    /// A file grown above the limit elsewhere is never read whole for its version, and a save
+    /// with the editor's version is refused; reading it then answers "too large".
+    #[test]
+    fn a_note_grown_too_large_elsewhere_is_a_conflict() {
+        let t = TempNotes::new("grown");
+        let folder = general();
+        let id = t.0.create_note(&folder, "Big").unwrap();
+        let base =
+            t.0.read_note_versioned(&folder, &id)
+                .unwrap()
+                .version
+                .unwrap();
+        let path = t.0.note_path(&folder, &id).unwrap();
+        fs::write(&path, "x".repeat(MAX_NOTE_BYTES + 10)).unwrap();
+        let answer =
+            t.0.write_note_checked(&folder, &id, "mine", Some(&base))
+                .unwrap();
+        let NoteWrite::Changed {
+            version: Some(version),
+        } = answer
+        else {
+            panic!("{answer:?}");
+        };
+        assert!(is_version(&version));
+        assert_ne!(version, version_of("x".repeat(MAX_NOTE_BYTES).as_bytes()));
+        assert_eq!(
+            fs::metadata(&path).unwrap().len(),
+            (MAX_NOTE_BYTES + 10) as u64
+        );
+        assert!(matches!(
+            t.0.read_note(&folder, &id),
+            Err(NotesError::TooLarge { .. })
+        ));
+    }
+
+    /// A move never replaces a file another program put at the target, in one operation.
+    #[test]
+    fn a_move_never_replaces_a_file_at_the_target() {
+        let t = TempNotes::new("no-replace");
+        let dir = t.1.join("plain");
+        fs::create_dir_all(&dir).unwrap();
+        let own = OwnWrites::default();
+        fs::write(dir.join("a.md"), "mine").unwrap();
+        fs::write(dir.join("b.md"), "theirs").unwrap();
+        let error = move_file(&own, &dir.join("a.md"), &dir.join("b.md")).unwrap_err();
+        assert!(
+            matches!(&error, NotesError::Io { source, .. } if source.kind() == io::ErrorKind::AlreadyExists),
+            "{error}"
+        );
+        assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "mine");
+        assert_eq!(fs::read_to_string(dir.join("b.md")).unwrap(), "theirs");
+        move_file(&own, &dir.join("a.md"), &dir.join("c.md")).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("c.md")).unwrap(), "mine");
+        // A change of case only renames the file itself.
+        move_file(&own, &dir.join("c.md"), &dir.join("C.md")).unwrap();
+        assert!(names(&dir).contains(&"C.md".to_owned()));
+        // Two broken indexes in one millisecond get two names.
+        fs::write(dir.join(META_FILE), "{").unwrap();
+        set_aside(&own, &dir.join(META_FILE)).unwrap();
+        fs::write(dir.join(META_FILE), "{ again").unwrap();
+        set_aside(&own, &dir.join(META_FILE)).unwrap();
+        let aside = names(&dir)
+            .into_iter()
+            .filter(|n| n.starts_with("folder.json.broken-"))
+            .count();
+        assert_eq!(aside, 2);
+    }
+
+    /// The other app holding one scope never holds up work on another.
+    #[test]
+    fn a_busy_scope_does_not_hold_up_another() {
+        let t = TempNotes::new("busy-other");
+        t.0.create_note(&general(), "a").unwrap();
+        let held = ScopeLock::acquire(&scope_dir(&t, &general()), LOCK_TIMEOUT).unwrap();
+        let store = t.0.clone();
+        let blocked = std::thread::spawn(move || store.create_note(&general(), "waits"));
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let started = std::time::Instant::now();
+        t.0.create_note(&project(), "free").unwrap();
+        t.0.list_notes(&project()).unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_millis(1000));
+        drop(held);
+        blocked.join().unwrap().unwrap();
+    }
+
+    #[test]
+    fn adopted_files_get_distinct_orders() {
+        let t = TempNotes::new("adopt-order");
+        let folder = general();
+        t.0.create_note(&folder, "own").unwrap();
+        let dir = scope_dir(&t, &folder);
+        for n in 0..5 {
+            fs::write(dir.join(format!("outside {n}.md")), "x").unwrap();
+        }
+        let orders: HashSet<u32> =
+            t.0.list_notes(&folder)
+                .unwrap()
+                .into_iter()
+                .map(|n| n.order)
+                .collect();
+        assert_eq!(orders.len(), 6);
+    }
+
+    /// The window never gets a path: the folder names the person, the file name is the title.
+    #[test]
+    fn errors_reach_the_window_without_a_path() {
+        let error = NotesError::Io {
+            path: PathBuf::from(r"C:\Users\Someone\AppData\notes\general\Secret plan.md"),
+            source: io::Error::from(io::ErrorKind::PermissionDenied),
+        };
+        let shown = serde_json::to_value(&error).unwrap();
+        let shown = shown.as_str().unwrap();
+        assert!(
+            shown.starts_with("The note file cannot be read or written"),
+            "{shown}"
+        );
+        assert!(
+            !shown.contains("Someone") && !shown.contains("Secret"),
+            "{shown}"
+        );
+        assert!(error.to_string().contains("Secret plan.md"));
+    }
+
+    #[test]
+    fn stale_temporary_files_are_removed_on_opening() {
+        let t = TempNotes::new("stale-temp");
+        let folder = general();
+        t.0.create_note(&folder, "a").unwrap();
+        let dir = scope_dir(&t, &folder);
+        let old = dir.join(".a.md.4711.1.tmp");
+        let fresh = dir.join(".a.md.4711.2.tmp");
+        let other = dir.join(".not-ours.tmp");
+        for path in [&old, &fresh, &other] {
+            fs::write(path, "half").unwrap();
+        }
+        let long_ago = SystemTime::now() - STALE_TEMP - std::time::Duration::from_secs(60);
+        fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(long_ago)
+            .unwrap();
+        t.0.list_notes(&folder).unwrap();
+        assert!(!old.exists());
+        assert!(fresh.exists());
+        assert!(other.exists());
+        assert!(is_temp_name(".folder.json.12.0.tmp"));
+        assert!(!is_temp_name(".x.tmp"));
+        assert!(!is_temp_name("a.md.1.2.tmp"));
+    }
+
+    /// The shared test vector of ADR 0022: Hangar Note checks the same three values.
+    #[test]
+    fn stable_ids_match_the_shared_test_vector() {
+        assert_eq!(
+            stable_id("general", "Idea.md"),
+            "ac27f523-b8fe-4881-8d5d-7d91b6d8f214"
+        );
+        assert_eq!(
+            stable_id("0123456789abcdef0123456789abcdef", "Plan (2).md"),
+            "4d02da19-af23-46b3-ae54-9be992402315"
+        );
+        assert_eq!(
+            stable_id("general/.trash", "1700000000000-Old idea.md"),
+            "f73a68fe-c535-43ce-871c-cdb806e41527"
+        );
+    }
+
+    /// Hangar Note's entry rules as it reported them (contract "notes-shared 1"), written out
+    /// independently of Hangar's own check: it drops an entry that breaks one.
+    fn hangar_note_accepts(file: &str, id: &str) -> bool {
+        let canonical_id = id.len() == 36
+            && id.bytes().enumerate().all(|(i, b)| match i {
+                8 | 13 | 18 | 23 => b == b'-',
+                _ => b.is_ascii_digit() || (b'a'..=b'f').contains(&b),
+            });
+        let device = file.split('.').next().unwrap_or_default().trim_end();
+        canonical_id
+            && !file.is_empty()
+            && file.len() <= 255
+            && file != ".."
+            && !file.starts_with('.')
+            && !file.contains(['/', '\\'])
+            && !file
+                .chars()
+                .any(|c| c.is_control() || "<>:\"|?*".contains(c))
+            && !RESERVED_NAMES
+                .iter()
+                .any(|r| r.eq_ignore_ascii_case(device))
+    }
+
+    #[test]
+    fn every_name_and_id_hangar_writes_passes_hangar_notes_rules() {
+        let t = TempNotes::new("shared-rules");
+        let folder = general();
+        let titles = [
+            "Plan".to_owned(),
+            ".hidden".to_owned(),
+            "CON".to_owned(),
+            "a/b\\c:d".to_owned(),
+            "😀".repeat(MAX_TITLE_CHARS),
+            "ä".repeat(MAX_TITLE_CHARS),
+            "x".repeat(MAX_TITLE_CHARS),
+            "End. . ".to_owned(),
+        ];
+        let mut ids = Vec::new();
+        for title in &titles {
+            // Twice, so the second gets a ` (2)` name.
+            ids.push(t.0.create_note(&folder, title).unwrap());
+            ids.push(t.0.create_note(&folder, title).unwrap());
+        }
+        let dir = scope_dir(&t, &folder);
+        fs::write(dir.join("From outside.md"), "x").unwrap();
+        fs::write(dir.join(".dotfile.md"), "x").unwrap();
+        t.0.list_notes(&folder).unwrap();
+        for id in ids.iter().take(6) {
+            t.0.delete_note(&folder, id).unwrap();
+        }
+        t.0.list_trash(&folder).unwrap();
+
+        let meta = json_of(&dir.join(META_FILE));
+        let notes = meta["notes"].as_array().unwrap();
+        assert_eq!(notes.len(), 2 * titles.len() - 6 + 1, "{notes:?}");
+        for note in notes {
+            let (file, id) = (note["file"].as_str().unwrap(), note["id"].as_str().unwrap());
+            assert!(hangar_note_accepts(file, id), "{file} {id}");
+        }
+        // The dotfile is not adopted: Hangar Note skips every dotfile.
+        assert!(!notes.iter().any(|n| n["file"] == ".dotfile.md"));
+        let trash = json_of(&dir.join(TRASH_DIR).join(TRASH_META_FILE));
+        let items = trash["items"].as_array().unwrap();
+        assert_eq!(items.len(), 6);
+        for item in items {
+            let (file, id) = (item["file"].as_str().unwrap(), item["id"].as_str().unwrap());
+            assert!(hangar_note_accepts(file, id), "{file} {id}");
+        }
+        assert!(hangar_note_accepts("a.md", &new_id()));
+        assert!(hangar_note_accepts("a.md", &stable_id("general", "A.md")));
+        // A name taken from a very long title still fits the trash prefix.
+        let long = format!("{}.md", "😀".repeat(MAX_STEM_CHARS));
+        assert!(trash_file_name(1_700_000_000_000, &long).len() <= 255 - 8);
+    }
+
+    /// The same version rule in both apps: lowercase hex SHA-256 of the bytes, an empty file the
+    /// hash of the empty input. Sizes as in Hangar Note: 1 MiB per note, 4 MiB per index.
+    #[test]
+    fn versions_and_limits_match_hangar_note() {
+        let t = TempNotes::new("shared-version");
+        let id = t.0.create_note(&general(), "empty").unwrap();
+        assert_eq!(
+            t.0.read_note_versioned(&general(), &id)
+                .unwrap()
+                .version
+                .unwrap(),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(MAX_NOTE_BYTES, 1024 * 1024);
+        assert_eq!(MAX_META_BYTES, 4 * 1024 * 1024);
+    }
+
+    /// Cleaning up stale temporary files never reaches through a linked trash: a file of the
+    /// temporary name in the link's target, however old, stays.
+    #[test]
+    fn stale_temp_cleanup_never_follows_a_linked_trash() {
+        let t = TempNotes::new("stale-link");
+        let folder = general();
+        t.0.create_note(&folder, "a").unwrap();
+        let outside = t.1.join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        let victim = outside.join(".important.md.4711.1.tmp");
+        fs::write(&victim, "not ours").unwrap();
+        let long_ago = SystemTime::now() - STALE_TEMP - std::time::Duration::from_secs(60);
+        fs::File::options()
+            .write(true)
+            .open(&victim)
+            .unwrap()
+            .set_modified(long_ago)
+            .unwrap();
+        if !link_dir(&outside, &scope_dir(&t, &folder).join(TRASH_DIR)) {
+            eprintln!("skipped: no folder link could be made");
+            return;
+        }
+        t.0.list_notes(&folder).unwrap();
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "not ours");
+    }
+
+    /// On Unix a move takes regular files only, never a link (its target would get a name).
+    #[cfg(unix)]
+    #[test]
+    fn a_move_refuses_a_link() {
+        let t = TempNotes::new("move-link");
+        let dir = t.1.join("plain");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(t.1.join("target.md"), "elsewhere").unwrap();
+        std::os::unix::fs::symlink(t.1.join("target.md"), dir.join("a.md")).unwrap();
+        assert!(move_file(&OwnWrites::default(), &dir.join("a.md"), &dir.join("b.md")).is_err());
+        assert!(!dir.join("b.md").exists());
     }
 }

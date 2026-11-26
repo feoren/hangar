@@ -61,7 +61,8 @@ use crate::manager::{
     EventSink, ManagerError, SessionEvent, SessionManager, StartRequest, TermSize,
 };
 use crate::notes::{
-    FolderInfo, NoteFolder, NoteInfo, NotesError, NotesStore, SearchHit, TrashInfo,
+    FolderInfo, NoteDelete, NoteFolder, NoteInfo, NoteText, NoteWrite, NotesError, NotesStore,
+    SearchHit, TrashInfo,
 };
 use crate::notify::{self, Notifier};
 use crate::panel_window::{self, PanelMessage, PanelScope, PanelWindowError};
@@ -1446,18 +1447,43 @@ pub async fn read_note(
     shared: State<'_, ProjectNotes>,
     folder: NoteFolder,
     id: String,
-) -> Result<String, NotesError> {
+) -> Result<NoteText, NotesError> {
     notes_in_scope(window.label(), &scope, &folder)?;
     notes_blocking(store, shared, move |n| {
         n.dispatch(
             &folder,
-            |s| s.read_note(&folder, &id),
-            |p| p.read_note(&folder, &id),
+            |s| s.read_note_versioned(&folder, &id),
+            |p| {
+                p.read_note(&folder, &id).map(|content| NoteText {
+                    content,
+                    version: None,
+                })
+            },
         )
     })
     .await
 }
 
+/// Why the window gave up saving a note's text (ADR 0022): a fixed word, nothing of the note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SaveGivenUp {
+    /// The notes stayed busy in the other app through every try.
+    Busy,
+    /// The store refused the save with a code that trying again does not change.
+    Refused,
+    /// Any other failure.
+    Failed,
+}
+
+/// The window could not save a note's text even after every try and a copy into the General
+/// area. Only the reason is logged: no title, no path, no content.
+#[tauri::command]
+pub fn note_save_given_up(reason: SaveGivenUp) {
+    eprintln!("hangar: a note's text could not be saved after every try ({reason:?})");
+}
+
+#[allow(clippy::too_many_arguments)] // One Tauri command: its states and one argument per field.
 #[tauri::command]
 pub async fn write_note(
     window: tauri::Window,
@@ -1467,13 +1493,18 @@ pub async fn write_note(
     folder: NoteFolder,
     id: String,
     content: String,
-) -> Result<(), NotesError> {
+    expected: Option<String>,
+) -> Result<NoteWrite, NotesError> {
     notes_in_scope(window.label(), &scope, &folder)?;
     notes_blocking(store, shared, move |n| {
         n.dispatch(
             &folder,
-            |s| s.write_note(&folder, &id, &content),
-            |p| p.write_note(&folder, &id, &content),
+            |s| s.write_note_checked(&folder, &id, &content, expected.as_deref()),
+            // The shared notes carry no version: Git keeps both sides of a conflict (ADR 0006).
+            |p| {
+                p.write_note(&folder, &id, &content)
+                    .map(|()| NoteWrite::Saved { version: None })
+            },
         )
     })
     .await
@@ -1531,13 +1562,14 @@ pub async fn delete_note(
     shared: State<'_, ProjectNotes>,
     folder: NoteFolder,
     id: String,
-) -> Result<(), NotesError> {
+    expected: Option<String>,
+) -> Result<NoteDelete, NotesError> {
     notes_in_scope(window.label(), &scope, &folder)?;
     notes_blocking(store, shared, move |n| {
         n.dispatch(
             &folder,
-            |s| s.delete_note(&folder, &id),
-            |p| p.delete_note(&folder, &id),
+            |s| s.delete_note_checked(&folder, &id, expected.as_deref()),
+            |p| p.delete_note(&folder, &id).map(|()| NoteDelete::Deleted),
         )
     })
     .await

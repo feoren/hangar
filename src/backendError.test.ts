@@ -23,6 +23,18 @@ describe("backendErrorText", () => {
     ).toBe(t("files.tooManyViewers"));
   });
 
+  it("shows the errors of notes shared with Hangar Note in the window's own words", () => {
+    // `NotesError::Busy`, `IndexUnusable`, `LockNotRegular` (notes.rs, ADR 0022).
+    const codes: [string, MessageKey][] = [
+      ["notes_busy", "notes.busy"],
+      ["notes_index_unusable", "notes.indexUnusable"],
+      ["notes_lock_not_regular", "notes.lockNotRegular"],
+    ];
+    for (const [code, key] of codes) {
+      expect(backendErrorText(`[${code}] English text`)).toBe(t(key));
+    }
+  });
+
   it("shows a missing folder in the window's own words", () => {
     expect(backendErrorText("[bad_cwd] Working folder '/gone' does not exist")).toBe(
       t("terminal.missingFolder"),

@@ -21,6 +21,7 @@ import {
   api,
   errorText,
   LINK_GROUPS_CHANGED,
+  NOTES_CHANGED_OUTSIDE,
   NOTIFICATION_ACTIVATED,
   PARTNER_MESSAGES_CHANGED,
   parseActivatedSession,
@@ -259,7 +260,7 @@ import {
   type SideTab,
   type SidebarGroup,
 } from "./layout";
-import { parseNoteFolders, parseNotes, type NoteFolderInfo } from "./notes";
+import { parseNoteFolders, parseNotes, parseNoteText, type NoteFolderInfo } from "./notes";
 import {
   loadWindowPrefs,
   PANEL_COMMAND,
@@ -3759,6 +3760,8 @@ export function App() {
   /** After an update session: a calm notice with the outcome, and fresh versions. */
   /** Panel window events: the current handlers, for the listener attached once below. */
   const notesChangedRef = useRef<() => void>(() => undefined);
+  /** Notes changed outside Hangar (`NOTES_CHANGED_OUTSIDE`). */
+  const notesOutsideRef = useRef<() => void>(() => undefined);
   /** The panel window loaded: it gets the context now. */
   const panelReadyRef = useRef<() => void>(() => undefined);
   const sendFromNotesRef = useRef<(text: string, sessionId: number | null) => void>(
@@ -3794,6 +3797,11 @@ export function App() {
         .then(keep)
         .catch(() => undefined);
       listen(TRAY_QUIT, () => void quitRef.current())
+        .then(keep)
+        .catch(() => undefined);
+      listen(NOTES_CHANGED_OUTSIDE, () => {
+        notesOutsideRef.current();
+      })
         .then(keep)
         .catch(() => undefined);
       listen(PANEL_MESSAGE, (event) => {
@@ -3968,6 +3976,14 @@ export function App() {
       emitTo(PANEL_WINDOW_LABEL, PANEL_COMMAND, { kind: "refresh" }).catch(() => undefined);
     }
   }, [refreshNoteFolders]);
+
+  // Notes changed outside Hangar (Hangar Note): this window's notes and the panel window's reload.
+  useEffect(() => {
+    notesOutsideRef.current = () => {
+      notesChangedHere();
+      setNotesRefresh((value) => value + 1);
+    };
+  });
 
   // What the detached panel shows, computed here: this window stays the single source of truth.
   const activeCwd = activeSession?.cwd ?? null;
@@ -6156,7 +6172,7 @@ export function App() {
     const noteTexts = await Promise.all(
       noteList.map(async (note) => {
         const value = await api.readNote({ path: session.cwd }, note.id).catch(() => null);
-        const content = typeof value === "string" ? value : "";
+        const content = parseNoteText(value)?.content ?? "";
         return { title: note.title, excerpt: noteExcerpt(content, note.title) };
       }),
     );

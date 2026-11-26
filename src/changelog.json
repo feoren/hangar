@@ -4,6 +4,20 @@
     "date": null,
     "items": [
       {
+        "de": "Hangar und Hangar Note bearbeiten deine Notizen jetzt gleichzeitig. Wurde eine Notiz woanders geändert, fragt Hangar, statt sie zu überschreiben.",
+        "en": "Hangar and Hangar Note now edit your notes at the same time. If a note was changed elsewhere, Hangar asks instead of overwriting it.",
+        "el": "Το Hangar και το Hangar Note επεξεργάζονται τώρα μαζί τις σημειώσεις σου. Αν μια σημείωση άλλαξε αλλού, το Hangar ρωτά αντί να την αντικαταστήσει.",
+        "es": "Hangar y Hangar Note editan ahora tus notas a la vez. Si una nota cambió en otro lugar, Hangar pregunta en vez de sobrescribirla.",
+        "fr": "Hangar et Hangar Note modifient désormais tes notes en même temps. Si une note a changé ailleurs, Hangar demande au lieu de l'écraser.",
+        "it": "Hangar e Hangar Note ora modificano insieme le tue note. Se una nota è cambiata altrove, Hangar chiede invece di sovrascriverla.",
+        "ja": "Hangar と Hangar Note でメモを同時に編集できるようになりました。別の場所で変更されたメモは上書きせずに確認します。",
+        "pl": "Hangar i Hangar Note edytują teraz twoje notatki jednocześnie. Gdy notatka zmieniła się gdzie indziej, Hangar pyta, zamiast ją nadpisać.",
+        "pt": "Hangar e Hangar Note agora editam suas notas ao mesmo tempo. Se uma nota mudou em outro lugar, o Hangar pergunta em vez de sobrescrevê-la.",
+        "ru": "Hangar и Hangar Note теперь правят твои заметки одновременно. Если заметка изменилась в другом месте, Hangar спросит, а не перезапишет её.",
+        "tr": "Hangar ve Hangar Note artık notlarını aynı anda düzenliyor. Bir not başka yerde değiştiyse Hangar üzerine yazmak yerine sorar.",
+        "zh": "Hangar 和 Hangar Note 现在可以同时编辑你的笔记。如果笔记在别处被修改，Hangar 会先询问，而不会覆盖。"
+      },
+      {
         "de": "Verbünde kommen nach dem Neustart wieder, wenn du zustimmst. Größere Verbünde senden mehr von selbst, und „Weiter erlauben“ löst die Bremse ganz.",
         "en": "Link groups come back after a restart once you agree. Larger link groups send more on their own, and “Allow to go on” releases the brake fully.",
         "el": "Τα δίκτυα επιστρέφουν μετά την επανεκκίνηση, αν συμφωνήσεις. Τα μεγάλα δίκτυα στέλνουν περισσότερα μόνα τους, και το «Να συνεχίσει» λύνει όλο το φρένο.",

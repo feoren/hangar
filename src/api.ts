@@ -410,14 +410,24 @@ export const api = {
   listNoteFolders: () => invoke<unknown>("list_note_folders"),
   /** Check with `parseNotes`. */
   listNotes: (folder: NoteFolder) => invoke<unknown>("list_notes", { folder }),
+  /** Check with `parseNoteText`: the text and the version it was read at. */
   readNote: (folder: NoteFolder, id: string) => invoke<unknown>("read_note", { folder, id }),
-  writeNote: (folder: NoteFolder, id: string, content: string) =>
-    invoke<null>("write_note", { folder, id, content }),
+  /**
+   * Check with `parseNoteWrite`. With `expected` (the version read), nothing is written when the
+   * file changed elsewhere meanwhile; the answer is then `changed`.
+   */
+  writeNote: (folder: NoteFolder, id: string, content: string, expected?: string | null) =>
+    invoke<unknown>("write_note", { folder, id, content, expected: expected ?? null }),
+  /** A note's text could not be saved after every try (ADR 0022); logged with this reason only. */
+  noteSaveGivenUp: (reason: "busy" | "refused" | "failed") =>
+    invoke<null>("note_save_given_up", { reason }),
   createNote: (folder: NoteFolder, title: string) =>
     invoke<unknown>("create_note", { folder, title }),
   renameNote: (folder: NoteFolder, id: string, title: string) =>
     invoke<null>("rename_note", { folder, id, title }),
-  deleteNote: (folder: NoteFolder, id: string) => invoke<null>("delete_note", { folder, id }),
+  /** Check with `parseNoteDelete`; with `expected`, a note written elsewhere stays (`changed`). */
+  deleteNote: (folder: NoteFolder, id: string, expected?: string | null) =>
+    invoke<unknown>("delete_note", { folder, id, expected: expected ?? null }),
   reorderNotes: (folder: NoteFolder, ids: string[]) =>
     invoke<null>("reorder_notes", { folder, ids }),
   revealNotesFolder: (folder: NoteFolder) => invoke<null>("reveal_notes_folder", { folder }),
@@ -1063,6 +1073,11 @@ export interface TrayLabels {
 export const NOTIFICATION_ACTIVATED = "notification-activated";
 /** Event sent by the notification area menu item Quit. */
 export const TRAY_QUIT = "tray-quit";
+/**
+ * Signal without payload: notes changed outside Hangar (Hangar Note, an editor), once per burst
+ * (notes_watch.rs). The notes are read again; input not saved yet is never replaced.
+ */
+export const NOTES_CHANGED_OUTSIDE = "notes-changed-outside";
 /** Event with the sessions' context use (`parseContextSnapshot` in contextUsage.ts). */
 export const CONTEXT_USAGE_CHANGED = "context-usage-changed";
 /** Event with the sessions' running sub-agents (`parseSubAgentCounts` in subAgentCounts.ts). */

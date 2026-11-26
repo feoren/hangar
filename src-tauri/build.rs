@@ -30,6 +30,7 @@ const COMMANDS: &[&str] = &[
     "list_notes",
     "read_note",
     "write_note",
+    "note_save_given_up",
     "create_note",
     "rename_note",
     "delete_note",

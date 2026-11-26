@@ -6,7 +6,7 @@ superseded_by:
 tags: [notes, persistence, markdown]
 sources: []
 created: 2026-11-07
-updated: 2026-11-10
+updated: 2026-11-26
 ---
 
 # ADR 0004: Notes per working folder
@@ -63,6 +63,11 @@ Option 4. Stored under `app_local_data_dir()/notes/<key>/` (Windows `%LOCALAPPDA
 The stored folder names are now English: the key for notes without a folder is `general` (was
 `allgemein`), and the trash folder is `.trash` (was `.papierkorb`). On startup a one-time migration renames
 existing folders, so that notes written by earlier versions remain available.
+
+## Addendum (2026-11-26): written together with Hangar Note
+Hangar Note writes these folders at the same time as Hangar. The scope lock, note versions,
+tolerant parsing and the folder watcher are recorded in [[0022-notes-shared-with-hangar-note]];
+adopted files now get an ID derived from scope and file name instead of a random one.
 
 ## Evidence
 - Our own tests in `src-tauri/src/notes.rs` (normalization, file names, reconciliation, trash).

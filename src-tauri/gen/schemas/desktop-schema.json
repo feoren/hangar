@@ -807,6 +807,12 @@
           "markdownDescription": "Enables the move_note command without any pre-configured scope."
         },
         {
+          "description": "Enables the note_save_given_up command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-note-save-given-up",
+          "markdownDescription": "Enables the note_save_given_up command without any pre-configured scope."
+        },
+        {
           "description": "Enables the notify_session command without any pre-configured scope.",
           "type": "string",
           "const": "allow-notify-session",
@@ -2125,6 +2131,12 @@
           "type": "string",
           "const": "deny-move-note",
           "markdownDescription": "Denies the move_note command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the note_save_given_up command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-note-save-given-up",
+          "markdownDescription": "Denies the note_save_given_up command without any pre-configured scope."
         },
         {
           "description": "Denies the notify_session command without any pre-configured scope.",

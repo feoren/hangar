@@ -275,6 +275,96 @@ export function parseSearchHits(value: unknown): SearchHit[] {
   return result;
 }
 
+/**
+ * A note's text with the version it was read at (ADR 0022): opaque, handed back on saving so the
+ * backend never overwrites a change made elsewhere (Hangar Note). `null` for the shared notes.
+ */
+export interface NoteText {
+  content: string;
+  version: string | null;
+}
+
+function optionalText(value: unknown): string | null {
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+/** `read_note`'s answer, `null` when it is not one. */
+export function parseNoteText(value: unknown): NoteText | null {
+  const entry = record(value);
+  if (!entry) return null;
+  const content = field(entry, "content");
+  if (typeof content !== "string") return null;
+  return { content, version: optionalText(field(entry, "version")) };
+}
+
+/**
+ * `write_note`'s answer. `changed`: nothing was written, the file moved on elsewhere; `version`
+ * is the one on disk, `null` when the note is gone. `null` when the answer is not one of these.
+ */
+export type NoteWrite =
+  { kind: "saved"; version: string | null } | { kind: "changed"; version: string | null };
+
+export function parseNoteWrite(value: unknown): NoteWrite | null {
+  const entry = record(value);
+  if (!entry) return null;
+  const kind = field(entry, "kind");
+  const version = optionalText(field(entry, "version"));
+  if (kind === "saved") return { kind, version };
+  if (kind === "changed") return { kind, version };
+  return null;
+}
+
+/** How often a failed save is tried again on its own while its panel is open. */
+export const SAVE_RETRIES = 6;
+
+/** Pause before try `attempt` (from 0) of a failed save: 0.5 s, 1 s, 2 s … at most 8 s. */
+export function saveRetryDelay(attempt: number): number {
+  return Math.min(500 * 2 ** Math.max(0, attempt), 8000);
+}
+
+/**
+ * Whether a failed save is tried again on its own: the notes were busy in the other app
+ * (`notes_busy`) or the file could not be written (an I/O error, which carries no code). A
+ * refusal with another code (an index Hangar cannot change, a lock that is no plain file) stays
+ * until the person acts; trying again would only repeat it.
+ */
+export function retriesSave(error: unknown): boolean {
+  if (typeof error !== "string") return false;
+  const code = /^\[([a-z_]+)\] /.exec(error)?.[1] ?? null;
+  return code === null || code === "notes_busy";
+}
+
+/**
+ * Whether a reread from disk may replace the editor: no input waits for saving, no conflict is
+ * open, no quick note is being created, nothing was typed since the read began, and the editor
+ * shows exactly the text known to be on disk. After a failed save the editor holds text that is
+ * not on disk, so it is never replaced (ADR 0022).
+ */
+export function mayReplaceEditor(state: {
+  pending: boolean;
+  conflict: boolean;
+  creating: boolean;
+  typedSince: boolean;
+  text: string;
+  saved: string | undefined;
+}): boolean {
+  return (
+    !state.pending &&
+    !state.conflict &&
+    !state.creating &&
+    !state.typedSince &&
+    state.saved !== undefined &&
+    state.text === state.saved
+  );
+}
+
+/** `delete_note`'s answer: `changed` means the note was written elsewhere and stays. */
+export function parseNoteDelete(value: unknown): "deleted" | "changed" | null {
+  const entry = record(value);
+  const kind = entry ? field(entry, "kind") : undefined;
+  return kind === "deleted" || kind === "changed" ? kind : null;
+}
+
 export function parseTrash(value: unknown): TrashItem[] {
   if (!Array.isArray(value)) return [];
   const result: TrashItem[] = [];

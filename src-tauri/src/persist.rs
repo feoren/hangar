@@ -600,6 +600,16 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 /// a single rename operation (Windows). Concurrent calls do not interfere thanks to unique
 /// names; the one renamed last wins.
 pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
+    write_atomic_retrying(path, data, std::time::Duration::ZERO)
+}
+
+/// [`write_atomic`] whose final rename is tried again for up to `budget` while another program
+/// holds the target open ([`rename_retrying`]). The temporary file is removed on every failure.
+pub(crate) fn write_atomic_retrying(
+    path: &Path,
+    data: &[u8],
+    budget: std::time::Duration,
+) -> io::Result<()> {
     let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -618,12 +628,173 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
         file.write_all(data)?;
         file.sync_all()?;
         drop(file);
-        fs::rename(&temp, path)
+        rename_retrying(&temp, path, budget)
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temp);
     }
     result
+}
+
+/// Pause between two tries of [`rename_retrying`].
+const RENAME_PAUSE: std::time::Duration = std::time::Duration::from_millis(25);
+
+/// `fs::rename`, tried again for up to `budget` when Windows refuses it because another program
+/// holds the source or target open without sharing delete (access denied, sharing or lock
+/// violation). Another app that reads the same notes folder does that for a moment while it reads
+/// a file. Every other error, and every error on Unix (where a rename never waits for readers),
+/// is returned at once.
+pub(crate) fn rename_retrying(
+    from: &Path,
+    to: &Path,
+    budget: std::time::Duration,
+) -> io::Result<()> {
+    let deadline = std::time::Instant::now() + budget;
+    loop {
+        match fs::rename(from, to) {
+            Err(error) if held_open(&error) && std::time::Instant::now() < deadline => {
+                std::thread::sleep(RENAME_PAUSE);
+            }
+            other => return other,
+        }
+    }
+}
+
+/// ERROR_ACCESS_DENIED (5), ERROR_SHARING_VIOLATION (32), ERROR_LOCK_VIOLATION (33), winerror.h.
+fn held_open(error: &io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// [`rename_no_replace`], tried again for up to `budget` while Windows refuses it because another
+/// program holds the file open ([`rename_retrying`]).
+pub(crate) fn rename_no_replace_retrying(
+    from: &Path,
+    to: &Path,
+    budget: std::time::Duration,
+) -> io::Result<()> {
+    let deadline = std::time::Instant::now() + budget;
+    loop {
+        match rename_no_replace(from, to) {
+            Err(error) if held_open(&error) && std::time::Instant::now() < deadline => {
+                std::thread::sleep(RENAME_PAUSE);
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Renames `from` to `to` and fails with `AlreadyExists` instead of replacing a file at `to`,
+/// in one operation where the platform has one, so a file another program creates there between
+/// a check and the rename is never overwritten. The same rule as Hangar Note's
+/// `rename_no_replace`, so both apps move notes alike:
+/// - Windows: `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`. A change of case only renames
+///   the file itself.
+/// - Unix: `hard_link` (fails if `to` exists), then `remove_file(from)`. A change of case only on
+///   a file system that ignores case finds `to` taken by the file itself and renames it in place.
+///   Without hard links (FAT, some shares) a check and `rename` remain, the one short window.
+pub(crate) fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+        let from_wide = wide_verbatim(from)?;
+        let to_wide = wide_verbatim(to)?;
+        // SAFETY: both buffers are NUL-terminated UTF-16 strings that live until the call
+        // returns; flags 0 means: fail if the target exists, never copy across volumes.
+        let moved = unsafe { MoveFileExW(from_wide.as_ptr(), to_wide.as_ptr(), 0) };
+        if moved == 0 {
+            let error = io::Error::last_os_error();
+            // ERROR_FILE_EXISTS (80), ERROR_ALREADY_EXISTS (183).
+            if matches!(error.raw_os_error(), Some(80 | 183)) {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        // Only a regular file is moved: `hard_link` of a symbolic link would give its target a
+        // second name on some systems, and a folder cannot be hard linked anyway.
+        if !fs::symlink_metadata(from)?.file_type().is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "not a regular file",
+            ));
+        }
+        match fs::hard_link(from, to) {
+            Ok(()) => {
+                if let Err(error) = fs::remove_file(from) {
+                    // Undo the second name, so the note is not listed twice.
+                    let _ = fs::remove_file(to);
+                    return Err(error);
+                }
+                Ok(())
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                if only_case_differs(from, to) && same_file(from, to)? {
+                    fs::rename(from, to)
+                } else {
+                    Err(error)
+                }
+            }
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::Unsupported | io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                if fs::symlink_metadata(to).is_ok() {
+                    return Err(io::ErrorKind::AlreadyExists.into());
+                }
+                fs::rename(from, to)
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// `path` as a NUL-terminated verbatim path (`\\?\C:\...`, `\\?\UNC\server\share\...`), which
+/// `MoveFileExW` takes beyond 260 characters; made absolute first, since a verbatim path is used
+/// exactly as written.
+#[cfg(windows)]
+fn wide_verbatim(path: &Path) -> io::Result<Vec<u16>> {
+    use std::os::windows::ffi::OsStrExt;
+    let full = std::path::absolute(path)?;
+    let wide: Vec<u16> = full.as_os_str().encode_wide().collect();
+    if wide.contains(&0) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "path with a NUL character",
+        ));
+    }
+    let utf16 = |text: &str| text.encode_utf16().collect::<Vec<u16>>();
+    let (prefix, rest) = if wide.starts_with(&utf16(r"\\?\")) || wide.starts_with(&utf16(r"\\.\")) {
+        (Vec::new(), &wide[..])
+    } else if wide.starts_with(&utf16(r"\\")) {
+        (utf16(r"\\?\UNC\"), &wide[2..])
+    } else {
+        (utf16(r"\\?\"), &wide[..])
+    };
+    let mut out = Vec::with_capacity(prefix.len() + rest.len() + 1);
+    out.extend_from_slice(&prefix);
+    out.extend_from_slice(rest);
+    out.push(0);
+    Ok(out)
+}
+
+/// Same folder, and the names differ in case only.
+#[cfg(not(windows))]
+fn only_case_differs(from: &Path, to: &Path) -> bool {
+    let name = |path: &Path| path.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    from.parent() == to.parent() && from != to && name(from).is_some() && name(from) == name(to)
+}
+
+/// Whether both names lead to the same file, without following a link.
+#[cfg(not(windows))]
+fn same_file(a: &Path, b: &Path) -> io::Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let (a, b) = (fs::symlink_metadata(a)?, fs::symlink_metadata(b)?);
+    Ok(a.dev() == b.dev() && a.ino() == b.ino())
 }
 
 pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {

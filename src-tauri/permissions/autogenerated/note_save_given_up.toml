@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-note-save-given-up"
+description = "Enables the note_save_given_up command without any pre-configured scope."
+commands.allow = ["note_save_given_up"]
+
+[[permission]]
+identifier = "deny-note-save-given-up"
+description = "Denies the note_save_given_up command without any pre-configured scope."
+commands.deny = ["note_save_given_up"]

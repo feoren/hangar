@@ -146,6 +146,9 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Bereichs-Chips                                  | scope chips                       | "This project", "All", "General" above the notes list; `notesScope.ts`               |
 | Seite (Notizen: Privat oder Geteilt)            | notes side                        | `NotesSide`; switch above the notes list, `notesSide.ts`                             |
 | Schnelle Notiz                                  | quick note                        | Ctrl+Shift+N; created once it has content, an empty one is dropped                   |
+| Bereichssperre                                  | scope lock                        | OS file lock on `notes/<scope>/.lock`, shared with Hangar Note; `notes_lock.rs`      |
+| Notizfassung                                    | note version                      | SHA-256 of a note file's bytes; a save carries the version it read                   |
+| Änderung von außen (Notizen)                    | change made elsewhere             | by Hangar Note or another program; `notes_watch.rs`, conflict in the editor          |
 | Eigenes Notizfenster                            | detached window                   | window label `notes`; `NotesWindow.tsx`, `notesBridge.ts`                            |
 | Rechter Bereich                                 | right panel                       | tabs Notes and Changes; `SidePanel.tsx`                                              |
 | Wartehinweis am Listenrand                      | waiting edge hint                 | "1 waiting" above or below the session list; `waitingHint.ts`                        |

@@ -4,9 +4,15 @@ import {
   cleanTitle,
   byLastChange,
   isUntitled,
+  mayReplaceEditor,
+  retriesSave,
+  saveRetryDelay,
   noteKey,
+  parseNoteDelete,
   parseNoteFolders,
   parseNotes,
+  parseNoteText,
+  parseNoteWrite,
   parseSearchHits,
   parseTrash,
   sameFolder,
@@ -201,5 +207,73 @@ describe("oldKeyQuestion", () => {
     // Without an old key nothing asks.
     expect(oldKeyQuestion(false, send)).toBeNull();
     expect(oldKeyQuestion(false, toLocal)).toBeNull();
+  });
+});
+
+describe("note versions (ADR 0022)", () => {
+  const version = "a".repeat(64);
+
+  it("reads the text with its version, or without one for the shared notes", () => {
+    expect(parseNoteText({ content: "# Plan", version })).toEqual({ content: "# Plan", version });
+    expect(parseNoteText({ content: "", version: null })).toEqual({ content: "", version: null });
+    expect(parseNoteText({ content: "x", version: 5 })).toEqual({ content: "x", version: null });
+    // The old answer (a bare string) and anything else is not a note.
+    expect(parseNoteText("text")).toBeNull();
+    expect(parseNoteText({ version })).toBeNull();
+    expect(parseNoteText(null)).toBeNull();
+  });
+
+  it("tells a save from a change made elsewhere", () => {
+    expect(parseNoteWrite({ kind: "saved", version })).toEqual({ kind: "saved", version });
+    expect(parseNoteWrite({ kind: "changed", version })).toEqual({ kind: "changed", version });
+    // Deleted elsewhere: a change without version.
+    expect(parseNoteWrite({ kind: "changed", version: null })).toEqual({
+      kind: "changed",
+      version: null,
+    });
+    expect(parseNoteWrite({ kind: "other" })).toBeNull();
+    expect(parseNoteWrite(null)).toBeNull();
+  });
+
+  it("tells a delete from a note that stays", () => {
+    expect(parseNoteDelete({ kind: "deleted" })).toBe("deleted");
+    expect(parseNoteDelete({ kind: "changed" })).toBe("changed");
+    expect(parseNoteDelete(null)).toBeNull();
+    expect(parseNoteDelete({ kind: "saved" })).toBeNull();
+  });
+});
+
+describe("saving next to Hangar Note (ADR 0022)", () => {
+  const idle = {
+    pending: false,
+    conflict: false,
+    creating: false,
+    typedSince: false,
+    text: "on disk",
+    saved: "on disk",
+  };
+
+  it("replaces the editor only while it shows exactly what is on disk", () => {
+    expect(mayReplaceEditor(idle)).toBe(true);
+    // A save failed: nothing waits any more in the old code, but the text is not on disk.
+    expect(mayReplaceEditor({ ...idle, text: "typed, not saved" })).toBe(false);
+    expect(mayReplaceEditor({ ...idle, saved: undefined })).toBe(false);
+    for (const flag of ["pending", "conflict", "creating", "typedSince"] as const) {
+      expect(mayReplaceEditor({ ...idle, [flag]: true })).toBe(false);
+    }
+  });
+
+  it("tries a busy or failed write again, a refused format not", () => {
+    expect(retriesSave("[notes_busy] The notes are busy")).toBe(true);
+    expect(retriesSave("The note file cannot be read or written: denied")).toBe(true);
+    expect(retriesSave("[notes_index_unusable] left as it is")).toBe(false);
+    expect(retriesSave("[notes_lock_not_regular] lock")).toBe(false);
+    expect(retriesSave(new Error("x"))).toBe(false);
+  });
+
+  it("backs off up to eight seconds", () => {
+    expect([0, 1, 2, 3, 4, 5, 9].map(saveRetryDelay)).toEqual([
+      500, 1000, 2000, 4000, 8000, 8000, 8000,
+    ]);
   });
 });

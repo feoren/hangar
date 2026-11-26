@@ -65,6 +65,8 @@ pub mod md_agents;
 pub mod model_prices;
 pub mod no_links;
 pub mod notes;
+pub mod notes_lock;
+pub mod notes_watch;
 pub mod notify;
 pub mod output;
 pub mod panel_window;
@@ -410,6 +412,17 @@ pub fn run() -> tauri::Result<()> {
             ));
             let notes = notes::NotesStore::new(&local_dir);
             notes.migrate_legacy_layout();
+            // Hangar Note writes the same folder (ADR 0022): changes made outside Hangar reach
+            // the main window as a signal without payload, once per burst.
+            let events = app.handle().clone();
+            match notes_watch::start(notes.root(), notes.own_writes(), move || {
+                let _ = events.emit_to(panel_window::MAIN_LABEL, notes_watch::EVENT, ());
+            }) {
+                Ok(watch) => {
+                    app.manage(watch);
+                }
+                Err(error) => eprintln!("hangar: notes are read again on focus only: {error}"),
+            }
             app.manage(notes);
             // Shared project notes (ADR 0006): key rings in the keychain, trash next to the
             // private notes.
@@ -731,6 +744,7 @@ pub fn run() -> tauri::Result<()> {
             commands::list_notes,
             commands::read_note,
             commands::write_note,
+            commands::note_save_given_up,
             commands::create_note,
             commands::rename_note,
             commands::delete_note,

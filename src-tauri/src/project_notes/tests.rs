@@ -1975,3 +1975,25 @@ fn a_vault_conflict_judges_a_former_solo_vault_by_the_teams_newest_key() {
         .contains("00000000000000000000000000000001"));
     assert_eq!(fs::read(&planted_path).unwrap(), planted_file);
 }
+
+/// A private note changed elsewhere (Hangar Note) after it was copied stays in place, so that
+/// change is not taken to the trash (ADR 0022); unchanged, it goes.
+#[test]
+fn a_move_keeps_a_private_source_changed_meanwhile() {
+    let dir = TempDir::new("pn-move-changed");
+    let private_store = NotesStore::new(&dir.path().join("app"));
+    let mine = private(&dir.path().join("work"));
+    let id = private_store.create_note(&mine, "Mine").unwrap();
+    private_store.write_note(&mine, &id, "copied").unwrap();
+    let read = private_store.read_note_versioned(&mine, &id).unwrap();
+    let path = private_store.note_path(&mine, &id).unwrap();
+    std::fs::write(&path, "changed in Hangar Note").unwrap();
+    assert!(!drop_private_source(&private_store, &mine, &id, read.version.as_deref()).unwrap());
+    assert_eq!(
+        private_store.read_note(&mine, &id).unwrap(),
+        "changed in Hangar Note"
+    );
+    let now = private_store.read_note_versioned(&mine, &id).unwrap();
+    assert!(drop_private_source(&private_store, &mine, &id, now.version.as_deref()).unwrap());
+    assert!(private_store.list_notes(&mine).unwrap().is_empty());
+}
