@@ -9,7 +9,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator, I18nContext } from "./i18n";
-import { flushNotes, NotesPanel, rescue, type NotesHandle, type NotesRequest } from "./NotesPanel";
+import {
+  flushNotes,
+  NotesPanel,
+  noteSaves,
+  type NotesHandle,
+  type NotesRequest,
+} from "./NotesPanel";
 
 const backend = vi.hoisted(() => ({
   readNote: vi.fn<(folder: unknown, id: string) => Promise<unknown>>(),
@@ -78,6 +84,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   editor.loaded = [];
+  noteSaves.clear();
   backend.listNotes.mockResolvedValue([{ id, title: "Plan", updatedAt: 1, order: 0 }]);
   backend.readNote.mockResolvedValue({ content: "on disk", version: "a".repeat(64) });
   backend.noteSaveGivenUp.mockResolvedValue(null);
@@ -232,7 +239,8 @@ describe("NotesPanel next to Hangar Note", () => {
       editor.type("B typed");
     });
     await advance(600);
-    await advance(2000);
+    // A keeps trying on its own along the ladder (0.5, 1, 2 s after its failures).
+    await advance(4000);
     const writes = backend.writeNote.mock.calls;
     const toB = writes.filter((call) => call[1] === other);
     expect(toB.at(-1)?.[2]).toBe("B typed");
@@ -273,32 +281,5 @@ describe("NotesPanel next to Hangar Note", () => {
     await advance(50);
     expect(backend.createNote).toHaveBeenCalledTimes(1);
     expect(backend.writeNote.mock.calls.at(-1)?.slice(1, 3)).toEqual([made, "mine"]);
-  });
-});
-
-describe("rescue", () => {
-  it("stops at a refusal that does not pass and keeps the text in General", async () => {
-    const work = vi
-      .fn<() => Promise<void>>()
-      .mockRejectedValue("[notes_index_unusable] left as it is");
-    backend.createNote.mockResolvedValue("00000000-0000-4000-8000-000000000004");
-    backend.writeNote.mockResolvedValue({ kind: "saved", version: null });
-    rescue(work, "kept text", "Plan (my version)");
-    await flushNotes();
-    expect(work).toHaveBeenCalledTimes(1);
-    expect(backend.createNote).toHaveBeenCalledWith({ path: null }, "Plan (my version)");
-    expect(backend.writeNote.mock.calls.at(-1)?.[2]).toBe("kept text");
-    expect(backend.noteSaveGivenUp).not.toHaveBeenCalled();
-  });
-
-  it("tells the backend, without the text, when even the copy fails", async () => {
-    const work = vi
-      .fn<() => Promise<void>>()
-      .mockRejectedValue("[notes_index_unusable] left as it is");
-    backend.createNote.mockRejectedValue("[notes_busy] busy");
-    rescue(work, "secret text", "Plan (my version)");
-    await flushNotes();
-    expect(backend.noteSaveGivenUp).toHaveBeenCalledWith("refused");
-    expect(JSON.stringify(backend.noteSaveGivenUp.mock.calls)).not.toContain("secret");
   });
 });

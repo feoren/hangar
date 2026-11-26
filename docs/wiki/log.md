@@ -1817,3 +1817,10 @@ another, stops early at a refusal, lands in General as a last resort and is logg
 without content when even that fails (`note_save_given_up`); stale temporary files are cleaned
 only in a real trash folder; moves on Unix take regular files only; the lock identity uses the
 128-bit file ID on Windows. Updated [[0022-notes-shared-with-hangar-note]].
+
+## [2026-11-27] ingest | notes-shared 1: save coordinator
+The notes panel's single slot for unsaved text kept producing races (a save on its way lost when
+the person switched notes and typed). Saving moved to `src/noteSaves.ts`: one slot per note with
+its own retries, a brief wait on leaving, copies of unanswered conflicts made once, the General
+copy as the last step, and a quit that tries once and copies at once. Updated
+[[0022-notes-shared-with-hangar-note]].

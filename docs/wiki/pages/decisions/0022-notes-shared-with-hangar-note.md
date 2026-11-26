@@ -87,7 +87,8 @@ Hangar Note's session on 2026-11-26 (its report, not read in its code).
 
 ### Hangar's side
 Code: `src-tauri/src/notes.rs`, `notes_lock.rs`, `notes_watch.rs`, `persist.rs`
-(`write_atomic_retrying`, `rename_no_replace`); frontend `src/NotesPanel.tsx`, `src/notes.ts`.
+(`write_atomic_retrying`, `rename_no_replace`); frontend `src/noteSaves.ts` (the save
+coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
 
 1. **Scope lock.** Every operation that may write a scope holds an exclusive OS lock on
    `notes/<scope>/.lock` from reading `folder.json` (and `.trash/trash.json`) until it wrote
@@ -144,19 +145,29 @@ Code: `src-tauri/src/notes.rs`, `notes_lock.rs`, `notes_watch.rs`, `persist.rs`
    note with the same title). Leaving the note, or closing the panel, without an answer keeps the
    person's text as a note of its own ("<title> (my version)") next to the other version, so
    neither is lost. While "Keep my version" is on its way, leaving makes no second copy.
-   **A failed save** (busy in the other app, a file that could not be written) keeps its text
-   waiting and is tried again on its own after 0.5, 1, 2, 4 and 8 s (six times); a refusal with
-   another code is not. A save or copy that fails after the panel closed is tried again without
-   it the same way; a save that fails while Hangar quits, and an answer to a conflict still on its
-   way, are handled like that too, and quitting waits up to 5 s for all of them. A failed save of
-   a note the person leaves, or one still waiting when they type in another note, goes on without
-   the editor (into its note at the version read, or as a copy when it changed elsewhere), so the
-   next note's input never replaces it. Such a save stops early at a refusal that trying again does
-   not change; when it cannot succeed, the text is kept as a new note in the General area, and
-   only when that fails too is it given up: the backend logs that with a fixed reason (`busy`,
-   `refused`, `failed`), never with a title, path or content. "Keep my version" for a note
-   deleted elsewhere remembers the note it made, so a second try writes into it instead of making
-   another.
+   **Saving lives outside the panel** (`src/noteSaves.ts`, since the third security review):
+   a single slot for the whole panel let a failed save of one note be replaced by input in the
+   next, so each note (folder and id) has its own slot with its newest unsaved text, the version
+   its next write expects and at most one write on its way. Typing puts text into that note's slot
+   only; the panel writes after a 500 ms pause. Leaving a note writes it at once and waits for
+   that one attempt, at most 1.5 s; what still waits then goes on alone, so switching notes never
+   stalls and never drops a save that was on its way when the person left.
+   **A failed save** (busy in the other app, a file that could not be written) keeps its text and
+   is tried again by its slot after 0.5, 1, 2, 4 and 8 s (six times); a refusal with another code
+   is not. A slot whose editor is gone ends, when trying again is over, with the text as a new
+   note in the General area; only when that fails too is it given up, and the backend logs that
+   with a fixed reason (`busy`, `refused`, `failed`), never with a title, path or content. An
+   unanswered conflict of a slot without editor is kept as "<title> (my version)" in its folder.
+   Opening such a note again while its copy is on its way shows the person's text with the
+   question again; once the copy is made, the slot keeps the version the text was based on, so the
+   next write meets the other version as a conflict and never overwrites it unchecked.
+   Every note a slot makes (that copy, or the new home "Keep my version" gives a note deleted
+   elsewhere) is made once and reused on every later try; if only the General copy succeeds, a
+   copy made but never written goes to the trash, so no empty note is left.
+   **Quitting** gives every note one more attempt and, when it fails, the General copy at once,
+   not the long ladder; it waits at most 7 s (one attempt with up to 2 s for the scope lock, then
+   making and writing the copy in the General area, each up to 2 s, and a margin). An answer to a
+   conflict still on its way is awaited the same way.
 4. **Changes made elsewhere.** `notes_watch.rs` watches the notes folder recursively with
    `notify` (already a dependency for the file claims, [[0005-team-collaboration]]), links not
    followed. It reports only foreign changes: temporary files, `.lock`, folders, everything outside
@@ -241,3 +252,10 @@ Code: `src-tauri/src/notes.rs`, `notes_lock.rs`, `notes_watch.rs`, `persist.rs`
   its note, "Keep my version" for a deleted note makes the new note once, and the last-resort
   copy goes to General before the backend is told, without the text. Each of these tests fails
   without its fix (checked once).
+- The save coordinator (`src/noteSaves.test.ts`, fake timers): a save of one note on its way when
+  the person types in another is kept and saved; quitting with the note's scope locked for good
+  ends within its wait with one attempt and the General copy; an unanswered conflict is copied
+  once and the copy reused; only General working leaves no empty copy; two notes failing in turn
+  stay apart; a note opened again during its copy meets the other version as a conflict; input typed during a save follows right after it; a deleted note kept as mine is
+  made once across tries; a refusal goes to General after one try and is given up without the
+  text only when that fails. Disabling the rule behind each makes its test fail (checked once).
