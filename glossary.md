@@ -346,3 +346,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Mit Hangar Drive sichern                        | back up with Hangar Drive         | hands a project folder to Hangar Drive, which asks to confirm; not a `.bak` backup               |
 | Ordnerliste (Hangar Drive)                      | folder list                       | Hangar Drive's public `folders.json`, read only; `hangar_drive.rs`                               |
 | Hangar-Drive-Logo (Sidebar)                     | Hangar Drive logo                 | sidebar mark: logo with "+" backs up, with a check Drive holds it; `drivePlace`                  |
+| Hangar Note                                     | Hangar Note                       | the separate notes app; a product name, never translated; ADR 0025, ADR 0026                     |
+| Installationsdatei (Hangar Note)                | install file                      | Hangar Note's `install.json`, information only; `hangar_note.rs`                                 |
+| Lokaler Kanal (Hangar Note)                     | local channel                     | loopback HTTP to Hangar Note, contract 1; `hangar_note_channel.rs`                               |
+| Serverbeweis                                    | server proof                      | `X-Channel-Proof`, HMAC over nonce, path, status and body; before the token is sent              |

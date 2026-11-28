@@ -50,6 +50,8 @@ pub mod git_history;
 pub mod git_snapshots;
 pub mod gpu;
 pub mod hangar_drive;
+pub mod hangar_note;
+pub mod hangar_note_channel;
 pub mod hook_http;
 pub mod hook_recipes;
 pub mod icon;
@@ -974,6 +976,8 @@ pub fn run() -> tauri::Result<()> {
             commands::telemetry_open_info,
             commands::hangar_drive_status,
             commands::hangar_drive_add_folder,
+            commands::hangar_note_status,
+            commands::hangar_note_open,
         ])
         .build(tauri::generate_context!())?;
 

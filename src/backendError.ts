@@ -1,5 +1,6 @@
 // Backend errors with a stable code: `[code] English text` (ManagerError in manager.rs,
-// ArenaError in arena.rs, FileViewerError in file_viewer.rs, NotesError in notes.rs), and for errors that name a path or a reason
+// ArenaError in arena.rs, FileViewerError in file_viewer.rs, NotesError in notes.rs, HangarNoteError
+// in hangar_note.rs, ChannelError in hangar_note_channel.rs), and for errors that name a path or a reason
 // `[code] English text\n<detail>` (SnapshotError in git_snapshots.rs). Known codes are shown in
 // the window's own words; the English text is the fallback for codes this window does not know
 // yet. Arena codes are translated by `arenaErrorText` (arena.ts), snapshot codes by
@@ -54,6 +55,17 @@ const MESSAGES: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ["notes_index_unusable", "notes.indexUnusable"],
   ["notes_lock_not_regular", "notes.lockNotRegular"],
   ["notes_index_full", "notes.indexFull"],
+  // Hangar Note: HangarNoteError in hangar_note.rs, ChannelError in hangar_note_channel.rs.
+  ["hangar_note_missing", "hangarNote.missing"],
+  ["hangar_note_invalid", "hangarNote.invalid"],
+  ["hangar_note_start", "hangarNote.start"],
+  ["hangar_note_not_running", "hangarNote.notRunning"],
+  ["hangar_note_busy", "hangarNote.busy"],
+  ["hangar_note_unconfirmed", "hangarNote.unconfirmed"],
+  ["hangar_note_read_only", "hangarNote.readOnly"],
+  ["hangar_note_too_large", "hangarNote.tooLarge"],
+  ["hangar_note_storage", "hangarNote.storage"],
+  ["hangar_note_refused", "hangarNote.refused"],
 ]);
 
 export interface BackendError {

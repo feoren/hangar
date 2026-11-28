@@ -16,6 +16,20 @@
         "ru": "Hangar и Hangar Note теперь правят твои заметки одновременно. Если заметка изменилась в другом месте, Hangar спросит, а не перезапишет её.",
         "tr": "Hangar ve Hangar Note artık notlarını aynı anda düzenliyor. Bir not başka yerde değiştiyse Hangar üzerine yazmak yerine sorar.",
         "zh": "Hangar 和 Hangar Note 现在可以同时编辑你的笔记。如果笔记在别处被修改，Hangar 会先询问，而不会覆盖。"
+      },
+      {
+        "de": "Ist Hangar Note installiert, öffnest du eine Notiz oder den ganzen Ordner über das Notizmenü direkt dort.",
+        "en": "With Hangar Note installed, the notes menu opens a note or the whole folder right there.",
+        "el": "Με εγκατεστημένο το Hangar Note, το μενού σημειώσεων ανοίγει μια σημείωση ή όλο τον φάκελο απευθείας εκεί.",
+        "es": "Con Hangar Note instalado, el menú de notas abre una nota o la carpeta entera directamente allí.",
+        "fr": "Avec Hangar Note installé, le menu des notes ouvre une note ou tout le dossier directement dedans.",
+        "it": "Con Hangar Note installato, il menu delle note apre una nota o l'intera cartella direttamente lì.",
+        "ja": "Hangar Note がインストールされていれば、メモのメニューからメモやフォルダー全体をそのまま Hangar Note で開けます。",
+        "pl": "Gdy Hangar Note jest zainstalowany, menu notatek otwiera w nim notatkę albo cały folder.",
+        "pt": "Com o Hangar Note instalado, o menu de notas abre uma nota ou a pasta inteira direto nele.",
+        "ru": "Если установлен Hangar Note, меню заметок открывает в нём заметку или всю папку.",
+        "tr": "Hangar Note yüklüyse notlar menüsü bir notu ya da tüm klasörü doğrudan orada açar.",
+        "zh": "安装了 Hangar Note 后，可以从笔记菜单直接在其中打开一条笔记或整个文件夹。"
       }
     ]
   },

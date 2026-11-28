@@ -27,6 +27,8 @@ const backend = vi.hoisted(() => ({
   noteSaveGivenUp: vi.fn<(reason: string) => Promise<unknown>>(),
   exportNote: vi.fn<(folder: unknown, id: string) => Promise<unknown>>(),
   moveNote: vi.fn<(from: unknown, id: string, to: unknown) => Promise<unknown>>(),
+  hangarNoteStatus: vi.fn<() => Promise<unknown>>(),
+  hangarNoteOpen: vi.fn<(folder: unknown, id: string | null) => Promise<unknown>>(),
 }));
 
 /** What the stand-in editor was last loaded with, and how to type into it. */
@@ -91,6 +93,8 @@ beforeEach(() => {
   backend.listNotes.mockResolvedValue([{ id, title: "Plan", updatedAt: 1, order: 0 }]);
   backend.readNote.mockResolvedValue({ content: "on disk", version: "a".repeat(64) });
   backend.noteSaveGivenUp.mockResolvedValue(null);
+  backend.hangarNoteStatus.mockResolvedValue(false);
+  backend.hangarNoteOpen.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -419,5 +423,70 @@ describe("NotesPanel next to Hangar Note", () => {
     // Never unchecked: the first write expects the empty note, so the other text stays.
     expect(writes.map((call) => call[3])).toEqual(writes.map(() => EMPTY_VERSION));
     expect(noteSaves.held({ folder: general, id: made })).toBe(true);
+  });
+});
+
+describe("NotesPanel next to an installed Hangar Note (ADR 0026)", () => {
+  /** The note menu's entries after opening the note `id` in the General area and typing. */
+  async function noteMenu(token: number, typed: string | null): Promise<HTMLElement[]> {
+    act(() => {
+      root.render(panel(0, { token, kind: "openNote", folder: general, id }));
+    });
+    await advance(50);
+    if (typed !== null) {
+      act(() => {
+        editor.type(typed);
+      });
+    }
+    const more = [...host.querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-label") === t("notes.more"),
+    );
+    act(() => {
+      more?.click();
+    });
+    return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  }
+
+  it("opens the current note in Hangar Note once its text is saved", async () => {
+    vi.useFakeTimers();
+    backend.hangarNoteStatus.mockResolvedValue(true);
+    backend.hangarNoteOpen.mockResolvedValue(null);
+    backend.writeNote.mockResolvedValue({ kind: "saved", version: "b".repeat(64) });
+    const items = await noteMenu(9_000_000, "typed just now");
+    const open = items.find((item) => item.textContent === t("hangarNote.open"));
+    expect(open).toBeDefined();
+    act(() => {
+      open?.click();
+    });
+    await advance(50);
+    expect(backend.hangarNoteOpen).toHaveBeenCalledWith(general, id);
+    const written = backend.writeNote.mock.calls.findIndex((call) => call[2] === "typed just now");
+    expect(written).toBeGreaterThanOrEqual(0);
+    const writtenAt = backend.writeNote.mock.invocationCallOrder[written] ?? Infinity;
+    expect(writtenAt).toBeLessThan(backend.hangarNoteOpen.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("does not open a note in Hangar Note whose text is not saved yet", async () => {
+    vi.useFakeTimers();
+    backend.hangarNoteStatus.mockResolvedValue(true);
+    backend.writeNote.mockRejectedValue("[notes_busy] The notes are busy in another program");
+    const items = await noteMenu(9_200_000, "typed, not saved");
+    await advance(600);
+    const open = items.find((item) => item.textContent === t("hangarNote.open"));
+    expect(open).toBeDefined();
+    act(() => {
+      open?.click();
+    });
+    await advance(50);
+    expect(backend.hangarNoteOpen).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(t("notes.stillSaving"));
+  });
+
+  it("offers nothing of Hangar Note while it is not installed", async () => {
+    vi.useFakeTimers();
+    backend.hangarNoteStatus.mockResolvedValue(false);
+    const items = await noteMenu(9_100_000, null);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.some((item) => item.textContent === t("hangarNote.open"))).toBe(false);
   });
 });

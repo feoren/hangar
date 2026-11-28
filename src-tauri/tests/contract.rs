@@ -336,6 +336,10 @@ fn panel_window_capability_is_narrow() {
         // The commit history in the panel counts its use for the usage statistics: a fixed
         // feature name, nothing the panel could fill with text.
         "allow-telemetry-count",
+        // Hangar Note (ADR 0026): whether it is installed, and opening the private notes of a
+        // folder or one note there through its command line, checked arguments only.
+        "allow-hangar-note-status",
+        "allow-hangar-note-open",
     ];
     expected.sort_unstable();
     assert_eq!(permissions, expected);

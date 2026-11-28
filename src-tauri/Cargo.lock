@@ -1897,6 +1897,7 @@ dependencies = [
  "cpal",
  "dirs",
  "futures-util",
+ "getrandom 0.4.3",
  "hangar-team-crypto",
  "hangar-team-protocol",
  "keyring",

@@ -1941,3 +1941,21 @@ to [[0025-notes-shared-with-hangar-note]] and pointed every wikilink and every "
 meant the notes decision (code comments, tests, wiki) at 0025; mentions of the models decision
 stay 0022. Earlier entries of this log link the new name. Pages changed:
 [[0025-notes-shared-with-hangar-note]], [[0004-notes-per-working-folder]], [[notes]], index.
+
+## [2026-11-28] ingest | Hangar Note's local channel, contract 1 (Hangar as a client)
+Read Hangar Note's contract (`local-channel.md`, its ADR 0002 sections "Detection and start",
+"Local channel", "Phases") and its channel, install and CLI code, read only. Checked in the Tauri
+2.12.7 source that `app_local_data_dir` is `data_local_dir/<identifier>`. Filed the decision:
+detection through `install.json`, start through the command line as checked argv, a client that
+sends its token only after a proven hello on the same connection, typed error codes, "Open in
+Hangar Note" in the notes menus. The contract's known answers are pinned as tests; one read-only
+search ran proven against the running Hangar Note 0.2.0+53. Routing the daily review, capture and
+search is left for step 2. Pages changed: [[0026-hangar-note-channel]], index.
+
+## [2026-11-28] lint | Hangar Note channel: findings of the security review
+Recorded the hardening after the review: shares and device paths refused by their text before any
+look, the program checked for type, owner and mode on Unix, `install.json` and `endpoint.json`
+read as regular files with `O_NOFOLLOW | O_NONBLOCK`, a 1 KiB hello body, strict header lines, the
+start folder, the unwiped hasher state as an accepted limit; the unsaved text check of "Open in
+Hangar Note"; and the rules for routing the daily review, capture and search later. Pages
+changed: [[0026-hangar-note-channel]].

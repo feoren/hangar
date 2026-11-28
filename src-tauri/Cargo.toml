@@ -89,6 +89,11 @@ url = "2"
 # (hangar_drive.rs, `config_local_dir`), which Tauri's path resolver does not name. Already in the
 # tree at this version through tauri (dirs-dev, MIT/Apache-2.0), so this adds no code.
 dirs = "7"
+# Hangar Note's local channel (hangar_note_channel.rs, ADR 0026): the 32 random bytes of each
+# nonce straight from the operating system, as the contract asks. Already in the tree at this
+# version through hangar-team-crypto, so this adds no code; MIT/Apache-2.0, rust-random. The
+# alternative, two UUID v4 as in the gate's token, gives 244 random bits, not 256.
+getrandom = "0.4"
 # Checking for new program versions. Same crates and features as tauri-plugin-updater
 # (rustls with ring, system proxy), so no extra code in the build; MIT/Apache-2.0.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }

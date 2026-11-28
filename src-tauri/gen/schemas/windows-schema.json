@@ -651,6 +651,18 @@
           "markdownDescription": "Enables the hangar_drive_status command without any pre-configured scope."
         },
         {
+          "description": "Enables the hangar_note_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hangar-note-open",
+          "markdownDescription": "Enables the hangar_note_open command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hangar_note_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hangar-note-status",
+          "markdownDescription": "Enables the hangar_note_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hangar_worktree_size command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hangar-worktree-size",
@@ -1999,6 +2011,18 @@
           "type": "string",
           "const": "deny-hangar-drive-status",
           "markdownDescription": "Denies the hangar_drive_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hangar_note_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hangar-note-open",
+          "markdownDescription": "Denies the hangar_note_open command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hangar_note_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hangar-note-status",
+          "markdownDescription": "Denies the hangar_note_status command without any pre-configured scope."
         },
         {
           "description": "Denies the hangar_worktree_size command without any pre-configured scope.",

@@ -45,6 +45,7 @@ use crate::git_snapshots::{
 };
 use crate::gpu::GpuMonitor;
 use crate::hangar_drive::{self, DriveError, DriveStatus};
+use crate::hangar_note::{self, HangarNoteError};
 use crate::icon::{self, IconCache};
 use crate::install_source::{self, SystemProbe};
 use crate::instructions::{self, StartPrompt};
@@ -4971,6 +4972,44 @@ pub async fn hangar_drive_add_folder(
     tauri::async_runtime::spawn_blocking(move || hangar_drive::add_folder(&path))
         .await
         .map_err(|error| DriveError::Task(error.to_string()))?
+}
+
+/// The windows with a notes area: the main window and the detached panel.
+fn notes_window(label: &str) -> Result<(), HangarNoteError> {
+    if label == panel_window::MAIN_LABEL || label == panel_window::LABEL {
+        Ok(())
+    } else {
+        Err(HangarNoteError::WrongWindow)
+    }
+}
+
+/// Whether Hangar Note is installed (ADR 0026), so the notes area offers to open a note there.
+#[tauri::command]
+pub async fn hangar_note_status(window: tauri::Window) -> Result<bool, HangarNoteError> {
+    notes_window(window.label())?;
+    tauri::async_runtime::spawn_blocking(hangar_note::installed)
+        .await
+        .map_err(|error| HangarNoteError::Task(error.to_string()))
+}
+
+/// Opens the private notes of `folder` in Hangar Note, with the note `id` when given; starts it
+/// when it is not running. Only from the focused notes area, since it follows a click.
+#[tauri::command]
+pub async fn hangar_note_open(
+    window: tauri::WebviewWindow,
+    scope: State<'_, PanelScope>,
+    folder: NoteFolder,
+    id: Option<String>,
+) -> Result<(), HangarNoteError> {
+    notes_window(window.label())?;
+    notes_in_scope(window.label(), &scope, &folder).map_err(|_| HangarNoteError::WrongWindow)?;
+    if !window.is_focused().unwrap_or(false) {
+        return Err(HangarNoteError::NotFocused);
+    }
+    let launch = hangar_note::open_launch(&folder, id.as_deref())?;
+    tauri::async_runtime::spawn_blocking(move || hangar_note::start(&launch))
+        .await
+        .map_err(|error| HangarNoteError::Task(error.to_string()))?
 }
 
 #[cfg(test)]

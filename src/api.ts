@@ -1095,6 +1095,12 @@ export const api = {
   hangarDriveStatus: (paths: string[]) => invoke<unknown>("hangar_drive_status", { paths }),
   /** Hands a local folder to Hangar Drive, which asks the person to confirm. */
   hangarDriveAddFolder: (path: string) => invoke<null>("hangar_drive_add_folder", { path }),
+
+  /** Whether Hangar Note is installed (`true`; anything else means no). ADR 0026. */
+  hangarNoteStatus: () => invoke<unknown>("hangar_note_status"),
+  /** Opens the private notes of `folder` in Hangar Note, with the note `id` when given. */
+  hangarNoteOpen: (folder: NoteFolder, id: string | null) =>
+    invoke<null>("hangar_note_open", { folder, id }),
 };
 
 /** Headings of a session report in the window's language (Rust: `Labels` in report/mod.rs). */

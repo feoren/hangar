@@ -6,7 +6,8 @@
 //! Web pages ([`open_url`]) are only http(s) addresses the backend checked: the account's pages,
 //! a local dev server a session printed ([`local_dev_url`]) and an address clicked in the
 //! terminal (`path_links::web_url`). The one other address is Hangar Drive's add-folder link,
-//! which only hangar_drive.rs can build ([`open_drive_link`]).
+//! which only hangar_drive.rs can build ([`open_drive_link`]). The one program started directly is
+//! Hangar Note, with a command line only hangar_note.rs can build ([`start_hangar_note`]).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -169,6 +170,31 @@ pub fn open_drive_link(link: &crate::hangar_drive::DriveLink) -> io::Result<()> 
         command.arg(link.as_str());
         spawn_detached(command)
     }
+}
+
+/// Starts Hangar Note with a command line only hangar_note.rs can build: the program named by its
+/// `install.json` and checked arguments, as an argv array without a shell. Hangar Note is a window
+/// app; on Windows without a console window, which a debug build of it would otherwise open.
+pub fn start_hangar_note(launch: &crate::hangar_note::LaunchCommand) -> io::Result<()> {
+    spawn_detached(hangar_note_command(launch))
+}
+
+/// The process [`start_hangar_note`] starts, separate so it can be tested.
+fn hangar_note_command(launch: &crate::hangar_note::LaunchCommand) -> Command {
+    let mut command = Command::new(launch.program());
+    command.args(launch.args());
+    // Its own folder, not Hangar's working folder: a program that looks next to the current
+    // folder for libraries finds only its own, and no project folder stays held open by it.
+    if let Some(folder) = launch.program().parent() {
+        command.current_dir(folder);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
 }
 
 /// Opens a file in its default program. On Windows through `ShellExecuteW` like [`open_url`]:
@@ -393,6 +419,21 @@ mod tests {
         ] {
             assert!(local_dev_url(refused).is_none(), "{refused}");
         }
+    }
+
+    /// Hangar Note starts in its own folder with exactly the checked argv.
+    #[test]
+    fn hangar_note_starts_in_its_own_folder() {
+        let exe = crate::test_support::tmp_root()
+            .join("Hangar Note")
+            .join("hangar-note.exe");
+        let launch =
+            crate::hangar_note::command(&exe, &crate::hangar_note::Launch::Quick { folder: None })
+                .unwrap();
+        let command = hangar_note_command(&launch);
+        assert_eq!(command.get_program(), exe.as_os_str());
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["quick"]);
+        assert_eq!(command.get_current_dir(), exe.parent());
     }
 
     #[test]

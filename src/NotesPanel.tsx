@@ -375,6 +375,29 @@ export function NotesPanel(props: Props) {
     };
   });
 
+  // Hangar Note is offered only while it is installed (ADR 0026); looked at again whenever the
+  // window gets the focus, since it may have been installed or removed meanwhile.
+  const [noteApp, setNoteApp] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const look = () => {
+      api
+        .hangarNoteStatus()
+        .then((installed) => {
+          if (alive) setNoteApp(installed === true);
+        })
+        .catch(() => {
+          if (alive) setNoteApp(false);
+        });
+    };
+    look();
+    window.addEventListener("focus", look);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", look);
+    };
+  }, []);
+
   const shownScope = effectiveScope(scope, sessionFolder);
   const project = projectFolder(scope, sessionFolder);
   const projectId = project === null ? null : folderId(project);
@@ -1539,6 +1562,32 @@ export function NotesPanel(props: Props) {
                       });
                   },
                 },
+                ...(noteApp
+                  ? [
+                      {
+                        type: "action" as const,
+                        key: "hangar-note",
+                        label: t("hangarNote.open"),
+                        run: () => {
+                          const note = currentRef.current;
+                          if (note?.id == null) return;
+                          const id = note.id;
+                          // Hangar Note reads the file: the text typed here goes to disk first.
+                          void saveNow()
+                            .then(async (saved) => {
+                              if (!saved) {
+                                setError(t("notes.stillSaving"));
+                                return;
+                              }
+                              await api.hangarNoteOpen(note.folder, id);
+                            })
+                            .catch((e: unknown) => {
+                              setError(errorText(e));
+                            });
+                        },
+                      },
+                    ]
+                  : []),
               ]),
           { type: "separator", key: "sep" },
           {
@@ -1565,6 +1614,23 @@ export function NotesPanel(props: Props) {
               });
             },
           },
+          ...(noteApp
+            ? [
+                {
+                  type: "action" as const,
+                  key: "hangar-note",
+                  label: t("hangarNote.open"),
+                  run: () => {
+                    // The open note's text goes to disk first, so Hangar Note lists it as typed.
+                    void saveNow()
+                      .then(() => api.hangarNoteOpen(privateTarget, null))
+                      .catch((e: unknown) => {
+                        setError(errorText(e));
+                      });
+                  },
+                },
+              ]
+            : []),
         ]
       : []),
   ];

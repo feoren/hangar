@@ -36,6 +36,25 @@ describe("backendErrorText", () => {
     }
   });
 
+  it("shows Hangar Note's errors in the window's own words", () => {
+    // `HangarNoteError` (hangar_note.rs) and `ChannelError` (hangar_note_channel.rs), ADR 0026.
+    const codes: [string, MessageKey][] = [
+      ["hangar_note_missing", "hangarNote.missing"],
+      ["hangar_note_invalid", "hangarNote.invalid"],
+      ["hangar_note_start", "hangarNote.start"],
+      ["hangar_note_not_running", "hangarNote.notRunning"],
+      ["hangar_note_busy", "hangarNote.busy"],
+      ["hangar_note_unconfirmed", "hangarNote.unconfirmed"],
+      ["hangar_note_read_only", "hangarNote.readOnly"],
+      ["hangar_note_too_large", "hangarNote.tooLarge"],
+      ["hangar_note_storage", "hangarNote.storage"],
+      ["hangar_note_refused", "hangarNote.refused"],
+    ];
+    for (const [code, key] of codes) {
+      expect(backendErrorText(`[${code}] English text`)).toBe(t(key));
+    }
+  });
+
   it("shows a missing folder in the window's own words", () => {
     expect(backendErrorText("[bad_cwd] Working folder '/gone' does not exist")).toBe(
       t("terminal.missingFolder"),

@@ -242,6 +242,9 @@ fn blocking_commands_run_off_the_main_thread() {
         "telemetry_settings",
         "telemetry_count",
         "telemetry_open_info",
+        // Hangar Note: reading its install.json, starting its program.
+        "hangar_note_status",
+        "hangar_note_open",
     ] {
         let body = command_body(&commands, name);
         assert!(body.contains("spawn_blocking"), "{name} runs on the caller");

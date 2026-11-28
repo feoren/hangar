@@ -227,6 +227,8 @@ const COMMANDS: &[&str] = &[
     "telemetry_open_info",
     "hangar_drive_status",
     "hangar_drive_add_folder",
+    "hangar_note_status",
+    "hangar_note_open",
 ];
 
 fn main() {
