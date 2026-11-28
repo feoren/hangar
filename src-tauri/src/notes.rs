@@ -3475,34 +3475,46 @@ mod tests {
     /// Two stores on one folder (two apps, each with its own in-process guard) create notes at
     /// the same time: without the scope lock one would write `folder.json` from a stale copy and
     /// lose the other's entries.
+    ///
+    /// Each writer pauses between two notes, as a person between two clicks. The scope lock is
+    /// not fair: a writer that takes it again at once keeps it for its whole run while the other
+    /// polls every 10 ms, so without the pause the notes landed as 25 of one writer, then 25 of
+    /// the other (no interleaving tested at all), and under a fully loaded test run the waiting
+    /// writer ran out of its 2 s and failed with "busy".
     #[test]
     fn parallel_writers_lose_no_entry() {
         let t = TempNotes::new("parallel");
         let folder = general();
         let other = NotesStore::new(&t.1);
         const EACH: usize = 25;
-        let a = t.0.clone();
-        let b = other.clone();
-        let fa = folder.clone();
-        let fb = folder.clone();
-        let one = std::thread::spawn(move || {
-            (0..EACH)
-                .map(|n| a.create_note(&fa, &format!("A {n}")).unwrap())
-                .collect::<Vec<_>>()
-        });
-        let two = std::thread::spawn(move || {
-            (0..EACH)
-                .map(|n| b.create_note(&fb, &format!("B {n}")).unwrap())
-                .collect::<Vec<_>>()
-        });
+        // Longer than the lock's 10 ms poll, so the other writer gets its turn.
+        const BETWEEN: std::time::Duration = std::time::Duration::from_millis(25);
+        let writer = |store: NotesStore, folder: NoteFolder, prefix: &'static str| {
+            std::thread::spawn(move || {
+                (0..EACH)
+                    .map(|n| {
+                        let id = store
+                            .create_note(&folder, &format!("{prefix} {n}"))
+                            .unwrap();
+                        std::thread::sleep(BETWEEN);
+                        id
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        let one = writer(t.0.clone(), folder.clone(), "A");
+        let two = writer(other.clone(), folder.clone(), "B");
         let mut ids = one.join().unwrap();
         ids.extend(two.join().unwrap());
-        let listed: HashSet<String> =
-            t.0.list_notes(&folder)
-                .unwrap()
-                .into_iter()
-                .map(|n| n.id)
-                .collect();
+        let mut rows = t.0.list_notes(&folder).unwrap();
+        // The two writers really took turns on the index, so a stale copy would have lost entries.
+        rows.sort_by_key(|n| n.order);
+        let turns = rows
+            .windows(2)
+            .filter(|pair| pair[0].title[..1] != pair[1].title[..1])
+            .count();
+        assert!(turns >= 2, "the writers never interleaved");
+        let listed: HashSet<String> = rows.into_iter().map(|n| n.id).collect();
         assert_eq!(listed.len(), 2 * EACH);
         assert!(ids.iter().all(|id| listed.contains(id)));
         // Every entry kept the ID its creator handed out, so no file was adopted anew.
