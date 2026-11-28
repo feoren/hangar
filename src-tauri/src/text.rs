@@ -49,7 +49,7 @@ const JOINERS: [char; 2] = ['\u{200C}', '\u{200D}'];
 
 /// `text` without its [`is_invisible`] characters, except where one is part of what the text
 /// shows: emoji sequences and Persian or Indic spelling would otherwise fall apart into other
-/// characters. The same rule as Hangar Note's `naming::without_invisible` (ADR 0022, contract
+/// characters. The same rule as Hangar Note's `naming::without_invisible` (ADR 0025, contract
 /// "notes-shared 1"), so both apps show a title from the shared notes folder alike. Kept are:
 ///
 /// - a joiner ([`JOINERS`]) between two visible characters beyond Latin, Greek, Cyrillic and

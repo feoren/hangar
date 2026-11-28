@@ -281,7 +281,7 @@ fn panel_window_capability_is_narrow() {
         "allow-list-notes",
         "allow-read-note",
         "allow-write-note",
-        // Logs only a fixed reason when a note's text could not be saved (ADR 0022).
+        // Logs only a fixed reason when a note's text could not be saved (ADR 0025).
         "allow-note-save-given-up",
         "allow-create-note",
         "allow-rename-note",

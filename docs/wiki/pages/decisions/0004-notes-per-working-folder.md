@@ -66,7 +66,7 @@ existing folders, so that notes written by earlier versions remain available.
 
 ## Addendum (2026-11-26): written together with Hangar Note
 Hangar Note writes these folders at the same time as Hangar. The scope lock, note versions,
-tolerant parsing and the folder watcher are recorded in [[0022-notes-shared-with-hangar-note]];
+tolerant parsing and the folder watcher are recorded in [[0025-notes-shared-with-hangar-note]];
 adopted files now get an ID derived from scope and file name instead of a random one.
 
 ## Evidence

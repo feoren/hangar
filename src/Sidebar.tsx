@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import type { AgentCommand, Profile } from "./api";
+import type { AgentCommand, Profile, SessionModel } from "./api";
 import { AppMenu, type MenuGroup } from "./AppMenu";
 import type { AttentionReason, AttentionState } from "./attention";
 import { Badge } from "./Badge";
@@ -40,7 +40,6 @@ import {
   ClockIcon,
   CloseIcon,
   DownloadIcon,
-  EditIcon,
   FolderIcon,
   GlobeIcon,
   HangarLogo,
@@ -52,6 +51,7 @@ import {
   StopIcon,
   TeamIcon,
 } from "./icons";
+import { ProgramList, ProgramRow } from "./ProgramRow";
 import { ProgramUpdateOffer } from "./ProgramUpdateOffer";
 import { targetTooltip, type StartTarget, type WorktreeChance } from "./startTarget";
 import { isTeamSession, listedFor, teamPossible, type StartMode } from "./startMode";
@@ -60,6 +60,7 @@ import type { BadgeLook } from "./programPrefs";
 import type { SessionView } from "./sessions";
 import { labelWithVersion, type ProgramVersions } from "./programs";
 import { offerShowsInstalled, runnableUpdate, type ProgramUpdates } from "./programUpdates";
+import { modelBadge, modelNote, modelSections, type LocalLlmState } from "./localLlm";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import { markerColorText } from "./SessionMarker";
 import { SessionPeek, useSessionPeek } from "./SessionPeek";
@@ -115,7 +116,7 @@ import { useClock } from "./useClock";
 import type { UpdateState } from "./useUpdater";
 import { useWaitingEdges } from "./useWaitingEdges";
 import { resourceParts } from "./resources";
-import { contextHint } from "./contextUsage";
+import { contextHint, outputRateHint } from "./contextUsage";
 import { isOneLine, oneLineLabelKey } from "./oneLineRows";
 import {
   isPlaced,
@@ -133,8 +134,16 @@ import {
   SubAgentCountMark,
   useRunningSubAgents,
 } from "./SubAgentCount";
-import { useSessionContext } from "./useContextUsage";
+import { useSessionContext, useSessionOutputRate } from "./useContextUsage";
 import { CompactAction } from "./CompactAction";
+import { DriveMarkView } from "./DriveMark";
+import {
+  driveMarkAt,
+  effectiveDrivePlace,
+  headerDrive,
+  type DriveMark,
+  type DrivePlace,
+} from "./hangarDrive";
 import { commandBusy, sessionCommands } from "./agentCommands";
 import { useSessionCost, useSessionCostText } from "./useCosts";
 import { useSessionResources } from "./useSessionResources";
@@ -214,8 +223,6 @@ interface Props {
   placements: ReadonlyMap<number, PanePlacement>;
   /** Newest local dev server address per session (devServer.ts); missing: none. */
   devServers: ReadonlyMap<number, string>;
-  /** The globe on a row: opens that session's dev server in the browser. */
-  onOpenDevServer: (id: number) => void;
   /** UI language, for the compact durations. */
   language: string;
   /** Session whose name is being edited in the sidebar right now. */
@@ -231,8 +238,15 @@ interface Props {
   onHome: () => void;
   onMenuClose: () => void;
   onActivate: (id: number) => void;
-  /** Starts a program in the target, as the switch says (private or team session). */
-  onStart: (profile: Profile) => void;
+  /**
+   * Starts a program in the target, as the switch says (private or team session); `model`: with
+   * that model instead of the program's default (ADR 0022).
+   */
+  onStart: (profile: Profile, model?: SessionModel) => void;
+  /** A program row of "New session" was moved to `toIndex` among the shown ids. */
+  onMoveProgram: (id: string, toIndex: number, shown: readonly string[]) => void;
+  /** Ollama's and LM Studio's state for the rows' model menus; `null` while unknown. */
+  localLlm: LocalLlmState | null;
   /** Recently opened sessions not open now, most recent first (recentlyOpened.ts `shownRecent`). */
   recentSessions: readonly RecentSession[];
   /** Starts that session again: same program, folder, title and conversation. */
@@ -278,6 +292,15 @@ interface Props {
   onRename: (id: number, title: string) => void;
   /** Right click or context menu key on a session: the session menu at this point. */
   onSessionMenu: (id: number, x: number, y: number) => void;
+  /**
+   * Hangar Drive's logo per session (hangarDrive.ts `driveMark`) for the folder the session menu
+   * would hand over; a session without an entry shows none.
+   */
+  driveMarks: ReadonlyMap<number, DriveMark>;
+  /** Where the sidebar shows the logo (settings `drivePlace`). */
+  drivePlace: DrivePlace;
+  /** The logo's "+": hands the session's project folder to Hangar Drive, as the menu does. */
+  onBackUpWithDrive: (id: number) => void;
   /** The compact button of a row: types the program's compact command into that session. */
   onAgentCommand: (id: number, command: AgentCommand, at: number) => void;
   /** A session row is being dragged: which one, and where the drop line shows. */
@@ -681,6 +704,8 @@ export function Sidebar(props: Props) {
       props.reasons.get(session.id) ?? null,
       runsAgent(profileById.get(session.profileId)?.command, session.kind),
     );
+  // The peek says the output rate in words (rows have no tooltip): live, or the last response's.
+  const peekSpeed = useSessionOutputRate(peekSession?.id ?? -1);
   const toggleLabel = collapsed ? t("sidebar.expand") : t("sidebar.collapse");
   /** Round button on the sidebar's right edge; the same place collapsed and expanded. */
   const edgeToggle = (
@@ -745,9 +770,11 @@ export function Sidebar(props: Props) {
                   peekContext === undefined ? null : contextHint(peekContext, props.language, t),
               }
             : {}),
+          speed: peekSpeed === undefined ? null : outputRateHint(peekSpeed, props.language, t),
           cost: costNote(peekCost, props.language, t),
           devServer: props.devServers.get(peekSession.id),
           program: programLine(profileById.get(peekSession.profileId), versions),
+          model: modelNote(peekSession.model, profileById.get(peekSession.profileId), t),
           cwd: peekSession.cwd,
         })}
         badge={
@@ -1096,6 +1123,23 @@ export function Sidebar(props: Props) {
     const rect = from.getBoundingClientRect();
     setGroupingMenu({ x: rect.left + 24, y: rect.bottom, from });
   };
+  /** Hangar Drive's logo at the end of a project group's header (hangarDrive.ts `headerDrive`). */
+  const groupDrive = (groupSessions: readonly SessionView[]) => {
+    const shown = headerDrive(
+      props.drivePlace,
+      groupSessions.map((session) => session.id),
+      props.driveMarks,
+    );
+    return shown === null ? null : (
+      <DriveMarkView
+        mark={shown.mark}
+        className="in-header"
+        onBackUp={() => {
+          props.onBackUpWithDrive(shown.id);
+        }}
+      />
+    );
+  };
   /**
    * The sessions, one group per program or project folder whose rows hang off its header like a
    * tree; the sub-agent tree hangs below the active row.
@@ -1133,6 +1177,7 @@ export function Sidebar(props: Props) {
           holdsActive={!open && agents.sessions.some((s) => s.id === activeId)}
           onToggle={props.onToggleAgentGroup}
           onMenu={openGroupingMenu}
+          drive={project === null ? null : groupDrive(agents.sessions)}
         >
           {flow.end !== null && <TreeFlowTrunk live={flow.live} />}
           {groupRows.map((session, index) => {
@@ -1212,7 +1257,6 @@ export function Sidebar(props: Props) {
                       generation={props.cardsKey}
                       language={props.language}
                       session={session.id}
-                      badgeFor={badgeFor}
                       pasteOnly={false}
                       stack={{
                         onSendAll: (messageIds) => {
@@ -1387,6 +1431,7 @@ export function Sidebar(props: Props) {
             entries={props.recentSessions}
             badgeFor={badgeFor}
             programName={(id) => profileById.get(id)?.name ?? id}
+            profileFor={(id) => profileById.get(id)}
             language={props.language}
             now={now}
             onReopen={props.onReopenRecent}
@@ -1428,7 +1473,8 @@ export function Sidebar(props: Props) {
               <FolderIcon size={16} />
             </span>
             <span className="cwd-text">
-              <span className="cwd-label">{t("sidebar.projectFolder")}</span>
+              {/* The card says what it is by its look; the word stays for screen readers. */}
+              <span className="sr-only">{t("sidebar.projectFolder")}</span>
               <span className="cwd-name">{targetName}</span>
               {(targetParent !== null || targetBranch !== null) && (
                 <span className="cwd-sub">
@@ -1513,34 +1559,27 @@ export function Sidebar(props: Props) {
           !startable.some((profile) => listedFor(mode, profile)) && (
             <p className="hint group-hint">{t("start.noTeamAgents")}</p>
           )}
-        <ul className="profile-list">
+        <ProgramList onMove={props.onMoveProgram}>
           {startable
             .filter((profile) => !teamPlanShown && listedFor(mode, profile))
             .map((profile) => {
               const version = versions.get(profile.id);
               const programUpdate = props.updates.get(profile.id);
               return (
-                <li key={profile.id} className="profile-row">
-                  <button
-                    type="button"
-                    className="profile"
-                    title={[profile.command, ...profile.args].join(" ")}
-                    onClick={() => {
-                      props.onStart(profile);
-                    }}
-                  >
-                    <Badge look={badgeFor(profile.id)} />
-                    <span className="profile-name">{profile.name}</span>
-                    {version && !offerShowsInstalled(programUpdate) && (
-                      <span className="profile-version">
-                        <span aria-hidden="true">·</span> {version}
-                      </span>
-                    )}
-                    {programUpdate?.updateAvailable === true && (
-                      <span className="dot update profile-update-dot" aria-hidden="true" />
-                    )}
-                    <PlusIcon />
-                  </button>
+                <ProgramRow
+                  key={profile.id}
+                  id={profile.id}
+                  name={profile.name}
+                  commandLine={[profile.command, ...profile.args].join(" ")}
+                  badge={badgeFor(profile.id)}
+                  version={version && !offerShowsInstalled(programUpdate) ? version : null}
+                  updateAvailable={programUpdate?.updateAvailable === true}
+                  models={modelSections(profile, props.localLlm)}
+                  onStart={(model) => {
+                    props.onStart(profile, model);
+                  }}
+                  onMenuClose={props.onMenuClose}
+                >
                   {programUpdate !== undefined && (
                     <ProgramUpdateOffer
                       className="in-sidebar"
@@ -1557,10 +1596,10 @@ export function Sidebar(props: Props) {
                       onCancel={props.onCancelUpdate}
                     />
                   )}
-                </li>
+                </ProgramRow>
               );
             })}
-        </ul>
+        </ProgramList>
         {mode === "team" && !teamPlanShown && <TeamUnavailable profiles={startable} />}
       </GroupSection>
 
@@ -1651,6 +1690,7 @@ export function AgentGroupSection({
   holdsActive,
   onToggle,
   onMenu,
+  drive = null,
   children,
 }: {
   groupKey: string;
@@ -1668,6 +1708,8 @@ export function AgentGroupSection({
   holdsActive: boolean;
   onToggle: (key: string) => void;
   onMenu: (event: React.MouseEvent<HTMLElement>) => void;
+  /** Hangar Drive's logo at the header's right end (DriveMark.tsx); `null`: none. */
+  drive?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const t = useT();
@@ -1677,7 +1719,13 @@ export function AgentGroupSection({
   const activeText = t("sidebar.agentGroupHoldsActive");
   return (
     <li className={open ? "agent-group" : "agent-group closed"}>
-      <h2 className="section-title group-title agent-group-title">
+      <h2
+        className={
+          drive === null
+            ? "section-title group-title agent-group-title"
+            : "section-title group-title agent-group-title has-drive"
+        }
+      >
         <button
           type="button"
           className={
@@ -1721,6 +1769,7 @@ export function AgentGroupSection({
             </span>
           )}
         </button>
+        {drive}
       </h2>
       <ul id={bodyId} className="agent-rows" hidden={!hasRows}>
         {children}
@@ -1950,7 +1999,6 @@ function SessionItem({
   filesOpen,
   onToggleFiles,
   devServers,
-  onOpenDevServer,
   language,
   queued: queuedMessages,
   profiles,
@@ -1962,6 +2010,9 @@ function SessionItem({
   selected,
   bracket,
   onSelectClick,
+  driveMarks,
+  drivePlace,
+  onBackUpWithDrive,
 }: ItemProps) {
   const t = useT();
   // Read here rather than in the context line: the ring and the small bars show it too. Only this
@@ -1984,8 +2035,8 @@ function SessionItem({
   const gateOff = gateHint(session.gate, t);
   const devServer = devServers.get(session.id);
   const queued = queuedMessages.has(session.id);
-  const programName =
-    profiles.find((profile) => profile.id === session.profileId)?.name ?? session.profileId;
+  const profile = profiles.find((each) => each.id === session.profileId);
+  const programName = profile?.name ?? session.profileId;
   // Only while the setting is on and the window visible; the third line shows the numbers, the
   // title line a mark for an outlier, the peek says why.
   const resources = useSessionResources(session.id);
@@ -1994,11 +2045,29 @@ function SessionItem({
   const gpuColumn = useGpuColumn();
   // The tree flow's rate on the row: a cell kept while the session runs, the numbers while it works.
   const showRate = useTreeFlow()?.showRate === true && !exited;
-  const openDevServer =
-    devServer === undefined ? null : t("session.openDevServer", { url: devServer });
   const link = links.get(session.id);
   // Read only where the row shows it, so other rows never re-render for a new cost.
   const cost = useSessionCostText(isPlaced(plan.layout, "cost") ? session.id : -1, language);
+  // Always once measured: live while responses end, then the last one, quieter (RowSpeed).
+  const speed = useSessionOutputRate(isPlaced(plan.layout, "speed") ? session.id : -1) ?? null;
+  // Hangar Drive's logo where the setting puts it on or beside this row; the header's is the
+  // group's (AgentGroupSection).
+  const driveMark = driveMarks.get(session.id) ?? null;
+  const rowDrivePlace = effectiveDrivePlace(drivePlace, isPlaced(plan.layout, "folder"));
+  const backUp = () => {
+    onBackUpWithDrive(session.id);
+  };
+  const driveAt = (at: DrivePlace, className: string, inRow = false) => {
+    const mark = driveMarkAt(rowDrivePlace, at, driveMark);
+    return mark === null ? null : (
+      <DriveMarkView mark={mark} onBackUp={backUp} inRow={inRow} className={className} />
+    );
+  };
+  const modelText = modelBadge(session.model, profile, t);
+  const modelFact =
+    modelText === null
+      ? null
+      : { text: modelText, title: modelNote(session.model, profile, t) ?? modelText };
   const className = [
     "session",
     active ? "active" : "",
@@ -2010,6 +2079,8 @@ function SessionItem({
     lookClass(rowLook(session, state, chip)),
     edgeClass(rowEdge(session, state, chip)),
     last ? "tree-last" : "",
+    // Beside the rows, every row leaves the logo's column free, so the rows stay one width.
+    rowDrivePlace === "besideCard" && driveMarks.size > 0 ? "drive-beside" : "",
     dragClass,
   ]
     .filter(Boolean)
@@ -2030,6 +2101,7 @@ function SessionItem({
       </span>
       {/* A member of a link group: the group's bracket, left of the tree's guide. */}
       {bracket !== null && <LinkBracketLine piece={bracket} />}
+      {driveAt("leftGutter", "left-gutter")}
       {editing ? (
         <div className="session-main">
           <input
@@ -2099,7 +2171,10 @@ function SessionItem({
             runtime={where.runtime}
             context={context}
             cost={cost}
+            speed={speed}
+            model={modelFact}
             language={language}
+            drive={driveAt("sessionCard", "in-card", true)}
             badgeCount={
               subAgents > 0 ? <SubAgentCountMark running={subAgents} place="badge" /> : null
             }
@@ -2174,16 +2249,6 @@ function SessionItem({
             onRun={onAgentCommand}
           />
         )}
-        {openDevServer !== null && !editing && (
-          <IconButton
-            label={openDevServer}
-            onClick={() => {
-              onOpenDevServer(session.id);
-            }}
-          >
-            <GlobeIcon />
-          </IconButton>
-        )}
         {active && !editing && (
           <button
             type="button"
@@ -2195,16 +2260,6 @@ function SessionItem({
           >
             <FolderIcon />
           </button>
-        )}
-        {!editing && (
-          <IconButton
-            label={t("session.rename")}
-            onClick={() => {
-              onRenameStart(session.id);
-            }}
-          >
-            <EditIcon />
-          </IconButton>
         )}
         {exited ? (
           <IconButton
@@ -2234,6 +2289,7 @@ function SessionItem({
           <CloseIcon />
         </IconButton>
       </div>
+      {driveAt("besideCard", "beside-card")}
     </li>
   );
 }

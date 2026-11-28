@@ -276,7 +276,7 @@ export function parseSearchHits(value: unknown): SearchHit[] {
 }
 
 /**
- * A note's text with the version it was read at (ADR 0022): opaque, handed back on saving so the
+ * A note's text with the version it was read at (ADR 0025): opaque, handed back on saving so the
  * backend never overwrites a change made elsewhere (Hangar Note). `null` for the shared notes.
  */
 export interface NoteText {
@@ -338,7 +338,7 @@ export function retriesSave(error: unknown): boolean {
  * Whether a reread from disk may replace the editor: no input waits for saving, no conflict is
  * open, no quick note is being created, nothing was typed since the read began, and the editor
  * shows exactly the text known to be on disk. After a failed save the editor holds text that is
- * not on disk, so it is never replaced (ADR 0022).
+ * not on disk, so it is never replaced (ADR 0025).
  */
 export function mayReplaceEditor(state: {
   pending: boolean;

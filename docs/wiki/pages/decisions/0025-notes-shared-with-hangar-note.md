@@ -1,5 +1,5 @@
 ---
-title: "ADR 0022: Private notes shared with Hangar Note (contract notes-shared 1)"
+title: "ADR 0025: Private notes shared with Hangar Note (contract notes-shared 1)"
 type: decision
 status: accepted
 superseded_by:
@@ -9,7 +9,7 @@ created: 2026-11-26
 updated: 2026-11-28
 ---
 
-# ADR 0022: Private notes shared with Hangar Note (contract notes-shared 1)
+# ADR 0025: Private notes shared with Hangar Note (contract notes-shared 1)
 
 ## Context
 Hangar Note is a separate notes app by the same owner. It reads and writes Hangar's private notes

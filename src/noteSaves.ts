@@ -1,4 +1,4 @@
-// Saving private notes next to Hangar Note (ADR 0022): one slot per note, outside every panel.
+// Saving private notes next to Hangar Note (ADR 0025): one slot per note, outside every panel.
 //
 // Each note (folder and id) has its own slot with the newest text not yet on disk, the version a
 // write expects, and at most one write on its way. Typing in one note never touches another
@@ -56,7 +56,7 @@ export type SaveEvent =
   | { kind: "givenUp"; note: NoteRef };
 
 /**
- * The version of an empty note: SHA-256 of the empty input, as both apps compute it (ADR 0022,
+ * The version of an empty note: SHA-256 of the empty input, as both apps compute it (ADR 0025,
  * "Shared rules"). A note a slot made is empty until written; removing it with this version
  * leaves it alone once the other app wrote into it.
  */

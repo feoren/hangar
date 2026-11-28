@@ -2262,7 +2262,7 @@ pub fn move_note(
     to: &NoteFolder,
 ) -> Result<String, NotesError> {
     // A private note's version is kept, so its deletion below takes only the text that was
-    // copied: one Hangar Note changed meanwhile stays where it is (ADR 0022).
+    // copied: one Hangar Note changed meanwhile stays where it is (ADR 0025).
     let (title, body, version) = if from.shared {
         let (title, body) = shared.note_for_export(from, id)?;
         (title, body, None)

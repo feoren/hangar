@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-// The notes panel next to Hangar Note (ADR 0022): a save the backend refuses (the other app holds
+// The notes panel next to Hangar Note (ADR 0025): a save the backend refuses (the other app holds
 // the notes) keeps the text in the editor, and a signal that the notes changed outside Hangar does
 // not read over it; the save is tried again on its own.
 

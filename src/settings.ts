@@ -2,7 +2,7 @@
 // Layout and font size live separately in layout.ts. Stored per machine in localStorage; if storage
 // is missing or its content is invalid, the defaults apply. The security switches (claims, gate,
 // command guard), the protected settings (paste warning, automatic updates, HANGAR.md,
-// snippets), the notice settings (session restore, attention, taskbar flash, desktop
+// Hangar's status line, snippets), the notice settings (session restore, attention, taskbar flash, desktop
 // notifications, chime, quiet hours, daily budget) and whether the dictation key is on are the exception: the panel and file viewer windows share
 // this localStorage, so the backend keeps them for the main window alone (mainStore.ts); they are
 // neither read from nor written to localStorage here.
@@ -15,6 +15,7 @@ import { clamp } from "./layout";
 import { isLanguage, type Language } from "./i18n";
 import { DEFAULT_PROGRAM_PREFS, parseProgramPrefs, type ProgramPrefs } from "./programPrefs";
 import { DEFAULT_ROW_LAYOUT, parseRowLayout, type RowLayout } from "./rowLayout";
+import { DEFAULT_DRIVE_PLACE, parseDrivePlace, type DrivePlace } from "./hangarDrive";
 import { DEFAULT_TREE_FLOW, parseTreeFlow, type TreeFlowPrefs } from "./treeFlow";
 import { defaultSnippets, parseSnippets, type Snippet } from "./snippets";
 import {
@@ -53,7 +54,13 @@ export type SecuritySwitches = Record<SecuritySwitchKey, boolean>;
  * a viewer that could write them could switch the paste warning or updates off, or plant a
  * snippet that is later pasted into an agent session.
  */
-export const PROTECTED_KEYS = ["warnMultilinePaste", "autoUpdate", "hangarMd", "snippets"] as const;
+export const PROTECTED_KEYS = [
+  "warnMultilinePaste",
+  "autoUpdate",
+  "hangarMd",
+  "statusLine",
+  "snippets",
+] as const;
 
 export type ProtectedKey = (typeof PROTECTED_KEYS)[number];
 
@@ -208,6 +215,18 @@ export interface Settings {
    */
   hangarMd: boolean;
   /**
+   * Claude Code and Qwen Code sessions started from Hangar show Hangar's status line instead of
+   * their own, and Codex CLI shows its built-in fields in Hangar's order (backend). The user's own
+   * settings files stay untouched; applies from the next start of a session. Protected: it decides
+   * what command an agent runs to draw its status line.
+   */
+  statusLine: boolean;
+  /**
+   * Hangar's own bar above the terminal (HangarBar.tsx) for agent sessions whose program does not
+   * show Hangar's status line itself. Display only, so it lives in localStorage.
+   */
+  hangarBar: boolean;
+  /**
    * An agent started in a fresh worktree first checks whether the base branch has new commits
    * upstream and asks before pulling them, where its program takes a first prompt.
    */
@@ -229,6 +248,11 @@ export interface Settings {
   viewerTheme: ViewerTheme;
   /** The sidebar groups the sessions by program or by project folder (sessionGroups.ts). */
   sessionGrouping: SessionGrouping;
+  /**
+   * Where the sidebar shows Hangar Drive's logo (hangarDrive.ts `DrivePlace`); the session
+   * menu's entry stays in every case. Display only, so it lives in localStorage.
+   */
+  drivePlace: DrivePlace;
   /** Stored texts for agents (snippets.ts); seeded in the language of the first start. */
   snippets: Snippet[];
   /**
@@ -273,6 +297,8 @@ type Flag =
   | "gateEnabled"
   | "commandGuardEnabled"
   | "hangarMd"
+  | "statusLine"
+  | "hangarBar"
   | "worktreeUpstreamCheck"
   | "warnMultilinePaste"
   | "cursorBlink";
@@ -311,6 +337,8 @@ export function defaultSettings(language: Language): Settings {
     gateEnabled: true,
     commandGuardEnabled: true,
     hangarMd: true,
+    statusLine: true,
+    hangarBar: true,
     worktreeUpstreamCheck: true,
     warnMultilinePaste: true,
     programs: DEFAULT_PROGRAM_PREFS,
@@ -320,6 +348,7 @@ export function defaultSettings(language: Language): Settings {
     cursorBlink: DEFAULT_TERMINAL_LOOK.cursorBlink,
     viewerTheme: DEFAULT_VIEWER_THEME,
     sessionGrouping: "program",
+    drivePlace: DEFAULT_DRIVE_PLACE,
     snippets: defaultSnippets(language),
     dailyBudget: null,
     budgetEarlyPercent: DEFAULT_EARLY_PERCENT,
@@ -429,6 +458,8 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     gateEnabled: defaults.gateEnabled,
     commandGuardEnabled: defaults.commandGuardEnabled,
     hangarMd: defaults.hangarMd,
+    statusLine: defaults.statusLine,
+    hangarBar: flag("hangarBar"),
     worktreeUpstreamCheck: flag("worktreeUpstreamCheck"),
     warnMultilinePaste: defaults.warnMultilinePaste,
     programs: parseProgramPrefs(get("programs")),
@@ -438,6 +469,7 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     cursorBlink: flag("cursorBlink"),
     viewerTheme: parseViewerTheme(viewerTheme) ?? defaults.viewerTheme,
     sessionGrouping: isSessionGrouping(grouping) ? grouping : defaults.sessionGrouping,
+    drivePlace: parseDrivePlace(get("drivePlace")),
     snippets: defaultSnippets(chosenLanguage),
     // Never from localStorage either: the backend keeps it with the notices (mainStore.ts).
     dailyBudget: defaults.dailyBudget,
@@ -492,6 +524,7 @@ export function protectedOf(settings: ProtectedSettings): ProtectedSettings {
     warnMultilinePaste: settings.warnMultilinePaste,
     autoUpdate: settings.autoUpdate,
     hangarMd: settings.hangarMd,
+    statusLine: settings.statusLine,
     snippets: settings.snippets,
   };
 }
@@ -519,6 +552,8 @@ export function legacyProtected(text: string | null, language: Language): Protec
     warnMultilinePaste: flag("warnMultilinePaste"),
     autoUpdate: flag("autoUpdate"),
     hangarMd: flag("hangarMd"),
+    // Came after the move to the backend: no older version kept it here.
+    statusLine: defaults.statusLine,
     snippets: parseSnippets(
       "snippets" in raw ? Reflect.get(raw, "snippets") : undefined,
       isLanguage(storedLanguage) ? storedLanguage : language,

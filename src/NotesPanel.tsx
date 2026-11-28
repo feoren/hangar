@@ -199,7 +199,7 @@ const details = new Map<
 const flushers = new Set<() => Promise<void>>();
 
 /**
- * Every note's saving, outside the panel (noteSaves.ts, ADR 0022): one slot per note, its own
+ * Every note's saving, outside the panel (noteSaves.ts, ADR 0025): one slot per note, its own
  * retries, and the copies when nobody is left to ask. Exported for the tests, which start each
  * case with an empty one.
  */
@@ -247,7 +247,7 @@ interface TrashRow extends TrashItem {
 
 /**
  * A save the backend refused because the note changed elsewhere meanwhile (Hangar Note, ADR
- * 0022), as the window shows it; the text waits in `noteSaves` until the person answers.
+ * 0025), as the window shows it; the text waits in `noteSaves` until the person answers.
  * `version`: the one on disk now, `null` when the note was deleted there.
  */
 interface Conflict {

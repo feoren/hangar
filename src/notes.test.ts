@@ -210,7 +210,7 @@ describe("oldKeyQuestion", () => {
   });
 });
 
-describe("note versions (ADR 0022)", () => {
+describe("note versions (ADR 0025)", () => {
   const version = "a".repeat(64);
 
   it("reads the text with its version, or without one for the shared notes", () => {
@@ -243,7 +243,7 @@ describe("note versions (ADR 0022)", () => {
   });
 });
 
-describe("saving next to Hangar Note (ADR 0022)", () => {
+describe("saving next to Hangar Note (ADR 0025)", () => {
   const idle = {
     pending: false,
     conflict: false,

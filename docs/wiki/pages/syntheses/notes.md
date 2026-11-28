@@ -19,7 +19,7 @@ All commands run in a blocking thread in the backend; errors arrive as readable 
 | `list_note_folders` | none | `[{ folderKey, path \| null, noteCount, updatedAt \| null }]`; "General" always first, then scopes with notes, most recent first |
 | `list_notes` | `folder` | `[{ id, title, updatedAt \| null, order }]`, sorted by `order`; if the scope does not exist: `[]` |
 | `read_note` | `folder`, `id` | `{ content, version \| null }`: Markdown and its version (SHA-256 hex of the bytes, opaque; `null` for shared notes) |
-| `write_note` | `folder`, `id`, `content` (at most 1 MiB UTF-8), `expected?` (version read) | `{ kind: "saved", version }` or `{ kind: "changed", version \| null }`: with `expected`, Hangar re-reads the file under the scope lock and writes nothing when it changed elsewhere (`null`: deleted there); atomic. Race-free against Hangar Note only while it, too, writes notes under the scope lock, a duty of both apps ([[0022-notes-shared-with-hangar-note]], "Shared rules") |
+| `write_note` | `folder`, `id`, `content` (at most 1 MiB UTF-8), `expected?` (version read) | `{ kind: "saved", version }` or `{ kind: "changed", version \| null }`: with `expected`, Hangar re-reads the file under the scope lock and writes nothing when it changed elsewhere (`null`: deleted there); atomic. Race-free against Hangar Note only while it, too, writes notes under the scope lock, a duty of both apps ([[0025-notes-shared-with-hangar-note]], "Shared rules") |
 | `create_note` | `folder`, `title` | `id` (UUID); creates the scope if needed, the new note goes to the end |
 | `rename_note` | `folder`, `id`, `title` | `null`; the file is renamed along with it, `id` stays |
 | `delete_note` | `folder`, `id`, `expected?` | `{ kind: "deleted" }` or `{ kind: "changed" }` (with `expected`, a note written elsewhere stays); the file moves to `.trash/`, ID and title are kept in `.trash/trash.json` |
@@ -39,10 +39,10 @@ All commands run in a blocking thread in the backend; errors arrive as readable 
 - Errors: invalid title, invalid ID (not a UUID), "note not found", path not absolute,
   too large, not UTF-8, I/O error. Error texts never contain note content. Coded, shown in the
   window's own words: `[notes_busy] ` (scope lock held elsewhere for 2 s), `[notes_index_unusable] `
-  (index of another format, read only), `[notes_lock_not_regular] ` ([[0022-notes-shared-with-hangar-note]]).
+  (index of another format, read only), `[notes_lock_not_regular] ` ([[0025-notes-shared-with-hangar-note]]).
 - Concurrent calls are safe: every call on a scope holds the scope lock `notes/<scope>/.lock`,
   which also keeps Hangar Note out while both follow the shared rules of
-  [[0022-notes-shared-with-hangar-note]] (lock around every index and note write, lowercase hex
+  [[0025-notes-shared-with-hangar-note]] (lock around every index and note write, lowercase hex
   SHA-256 versions, `.<name>.<pid>.<n>.tmp` temporary files, moves that never replace a file,
   entry names and IDs both accept, 1 MiB per note and 4 MiB per index, the `stable_id` test
   vector). A busy scope answers `[notes_busy] ` after 2 s; the window tries such a save again on

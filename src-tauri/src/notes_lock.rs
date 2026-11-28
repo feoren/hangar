@@ -1,4 +1,4 @@
-//! Sharing the private notes folder with Hangar Note (ADR 0022, contract "notes-shared 1").
+//! Sharing the private notes folder with Hangar Note (ADR 0025, contract "notes-shared 1").
 //!
 //! Hangar and Hangar Note read, change and delete the same notes at the same time. Three things
 //! keep that safe:

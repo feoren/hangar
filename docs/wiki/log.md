@@ -1799,7 +1799,7 @@ The owner decided that Hangar and Hangar Note read, change and delete the privat
 same time, in place. Built Hangar's side of the contract notes-shared 1: scope lock, atomic
 writes with a rename retry, SHA-256 note versions with a conflict choice in the editor, a folder
 watcher for changes made elsewhere, tolerant index parsing, link and stream name hardening.
-Created [[0022-notes-shared-with-hangar-note]]; updated [[notes]] (contract of `read_note`,
+Created [[0025-notes-shared-with-hangar-note]]; updated [[notes]] (contract of `read_note`,
 `write_note`, `delete_note`), [[0004-notes-per-working-folder]] in the index, index.
 
 ## [2026-11-26] ingest | notes-shared 1: security review and shared rules
@@ -1808,7 +1808,7 @@ tried again, the lock is refused as a hard link and checked for identity after l
 never replace a file, a version check reads at most 1 MiB + 1 byte, no process-wide wait for a
 busy scope, bounded adoption, moves keep a source changed elsewhere, errors without paths. Wrote
 the rules both apps follow, with the `stable_id` test vector, into
-[[0022-notes-shared-with-hangar-note]] ("Shared rules") and [[notes]]; compare-and-write is
+[[0025-notes-shared-with-hangar-note]] ("Shared rules") and [[notes]]; compare-and-write is
 stated as a duty of both apps, not as a guarantee.
 
 ## [2026-11-26] ingest | notes-shared 1: second security review
@@ -1816,20 +1816,84 @@ A failed save is handed on without the editor when the person leaves its note or
 another, stops early at a refusal, lands in General as a last resort and is logged by the backend
 without content when even that fails (`note_save_given_up`); stale temporary files are cleaned
 only in a real trash folder; moves on Unix take regular files only; the lock identity uses the
-128-bit file ID on Windows. Updated [[0022-notes-shared-with-hangar-note]].
+128-bit file ID on Windows. Updated [[0025-notes-shared-with-hangar-note]].
 
 ## [2026-11-27] ingest | notes-shared 1: save coordinator
 The notes panel's single slot for unsaved text kept producing races (a save on its way lost when
 the person switched notes and typed). Saving moved to `src/noteSaves.ts`: one slot per note with
 its own retries, a brief wait on leaving, copies of unanswered conflicts made once, the General
 copy as the last step, and a quit that tries once and copies at once. Updated
-[[0022-notes-shared-with-hangar-note]].
+[[0025-notes-shared-with-hangar-note]].
 
 ## [2026-11-27] ingest | notes-shared 1: fourth security review
 The save coordinator shows a note's text still on its way when it is reopened, reports nothing
 for a dropped note, and removes an empty leftover copy only at the empty version; moving and
 exporting a note wait for its save and refuse with a short hint while it is not on disk. Updated
-[[0022-notes-shared-with-hangar-note]].
+[[0025-notes-shared-with-hangar-note]].
+
+## [2026-11-27] ingest | Model choice per start and local LLM servers
+New decision [[0022-models-and-local-llm-servers]]: the vendor models of Claude Code, Codex CLI and
+Gemini CLI and the models of a running Ollama or LM Studio can be picked per start; Hermes Agent
+and OpenClaw join the catalog. Facts from the official docs of Ollama, LM Studio, Claude Code,
+Codex CLI, Gemini CLI, Aider, Hermes Agent and OpenClaw (URLs in the decision).
+
+## [2026-11-27] ingest | Models per start: catalog page, restore without a lost model
+[[catalog]] gains the fields `models`, `model_args` and `local` and the entries Hermes Agent and
+OpenClaw. [[0022-models-and-local-llm-servers]] now says that a stored model a file cannot use
+costs only the model, that a restore whose model is gone starts with the program's default, and
+that `codex resume` takes `-m`, `--oss` and `--local-provider` (source read in the Codex
+repository).
+
+## [2026-11-27] ingest | Output rate of a Claude Code session
+Own measurement [[output-rate-measurement]] (raw `2026-11-27-output-rate-measurement.md`): final
+`output_tokens` on every record of a response, `user` records as the start of a response,
+response times and output rates of three main transcripts. [[context-window-measurement]] notes
+the poll that now runs every second while a transcript grows.
+
+## [2026-11-27] query | Local models per agent
+Checked every catalog agent without a `local` entry, and Hermes against Ollama, in the official
+docs and source: which interactive sessions start against Ollama or LM Studio from argv and env
+alone. Offered now: Hermes Agent (Ollama as its custom endpoint), Qwen Code and Oh My Pi (both
+servers), Copilot CLI (Ollama). New: [[local-models-per-agent]]. Updated: [[catalog]],
+[[0022-models-and-local-llm-servers]], index.
+
+## [2026-11-27] query | Local models: {model} in env, Goose
+The `local` rule now accepts `{model}` in the args or in at least one env value. Goose joins
+against Ollama (`GOOSE_PROVIDER`, `GOOSE_MODEL`, `OLLAMA_HOST`, no args); Goose with LM Studio and
+Kimi Code CLI stay out (provider id undocumented; first-launch `/login` not ruled out). Updated:
+[[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[catalog]], index.
+
+## [2026-11-27] query | Local models: review of the new entries
+Re-read the cited sources for Hermes, Copilot CLI, Qwen Code, Oh My Pi and Goose; every entry
+holds. Added from source: Hermes' TUI refusal of `--base-url` and its first-run prompt when no
+provider is configured, Qwen Code's startup auth dialog only without a resolved auth type, and
+Goose keeping the saved provider and model on a resume (its source has `--provider` and
+`--model` on `goose session`, its docs do not). Updated: [[local-models-per-agent]].
+
+## [2026-11-27] update | Output rate stays on the row
+The row's output rate no longer fades: once a session had a measured response, the rate of the
+last window with one stays, flagged as not live (dimmed on the row, "Last response" in the peek),
+in every state; it survives a fresh read and another conversation id. Below a 260 px title line
+the state word gives up its fixed cell before the rate steps back (225 px), so the rate shows at
+the default sidebar width. Updated: [[output-rate-measurement]].
+
+## [2026-11-27] update | Reasoning effort per start
+ADR 0022 amended: a vendor model may carry `efforts` and `default_effort`, a program `effort_args`
+with `{effort}`. Claude Code offers `--effort` low to max for Fable, Opus and Sonnet (not Haiku,
+not documented), Codex CLI the levels and default of its own model list through `-c
+model_reasoning_effort=<level>`. The flyout opens a model's levels in a submenu; the badge names
+the level. Updated: [[0022-models-and-local-llm-servers]].
+
+## [2026-11-27] ingest | Hangar status line
+ADR 0023: Claude Code, Qwen Code and Codex CLI started from Hangar show Hangar's status line
+(`hangar status-line`, Codex's built-in items in Hangar's order), every other agent a Hangar bar
+above the terminal. Measured Codex's `tui.status_line` override, its item ids and the renderer's
+timing. New: [[0023-hangar-status-line]], [[status-line-measurement]].
+
+## [2026-11-27] schema | Status line in the owner's look
+ADR 0023 amended: the renderer now matches the owner's Claude Code status line (emoji labels,
+`[model]`, ` | `, e-mail, cold cache word in the interface language, cache miss causes).
+Pages changed: [[0023-hangar-status-line]].
 
 ## [2026-11-28] ingest | notes-shared 1: reading rules of Hangar Note's ADR 0005
 Hangar reads the shared folder as Hangar Note does since its security review of 2026-11-27: at
@@ -1838,7 +1902,7 @@ written (`[notes_index_full] `), the first of two entries with the same ID or fi
 titles from `folder.json` and `trash.json` are cleaned of invisible and direction characters in
 memory, an unusable one replaced by the file's name while the ID stays. The scope lock opens with
 the same share mode as Hangar Note's; on Unix it gained `O_NONBLOCK`. Updated
-[[0022-notes-shared-with-hangar-note]].
+[[0025-notes-shared-with-hangar-note]].
 
 ## [2026-11-28] ingest | notes-shared 1: security review of 2026-11-28
 Four low findings fixed: a rename or restore checks the index size before the file moves (N1);
@@ -1846,4 +1910,34 @@ the first write into a note just made expects the empty version and later ones t
 answered, a changed one gets a new note instead of being overwritten (N2); the legacy migration
 follows no link, moves without replacing and runs under the scope lock, skipping a held scope
 (N3); listing, searching and migrating scopes take Hangar Note's `scope_keys` bound (N4). Hangar
-Drive as a third writer of the notes folder noted. Updated [[0022-notes-shared-with-hangar-note]].
+Drive as a third writer of the notes folder noted. Updated [[0025-notes-shared-with-hangar-note]].
+
+## [2026-11-28] query | README scenes for 0.17.0
+The 0.17.0 screenshots replace `team-notes`, `home-glyphs`, `waiting-message` and `secret-guard`
+with `model-menu`, `status-line`, `team` and `team-decisions`; `link-groups` now shows two
+groups picked with Ctrl+click to merge, `sub-agents` the red count on the row, and the overview
+model pills, the output rate, the status line and the Hangar bar. Updated: [[release-rollout]].
+
+## [2026-11-28] ingest | ADR 0024: back up project folders with Hangar Drive
+Filed the contract agreed with the separate Hangar Drive app: detection through its
+`hangar-drive` scheme, the add-folder link with a checked local folder (Hangar Drive confirms),
+its public `folders.json` read on window focus and matched part by part, the session menu entry
+and the quiet line on each project card, the threat model and what was not verified live
+(Hangar Drive's side not built yet). New: [[0024-hangar-drive-integration]]. Updated: index.
+
+## [2026-11-28] ingest | ADR 0024 amended: Hangar Drive 0.2.0 rules
+Hangar now offers Hangar Drive only when its scheme is registered and its public `folders.json`
+(under `data_local_dir`) carries `drive-folders 1` with `setUp: true`, since 0.1.0 drops links
+silently. Mirrored the refusals of Hangar Drive's security review: parts starting with a dot, the
+home folder and its direct children, hidden or system folders on Windows (the folder and its
+parents below home). The link fires once per click; Hangar Drive's growing pauses stay its own.
+Threat model: the list is information, never a permission. Evidence: a read-only check against
+Hangar Drive 0.2.0. Pages changed: [[0024-hangar-drive-integration]], index.
+
+## [2026-11-28] lint | Notes ADR renumbered to 0025
+Merging main brought [[0022-models-and-local-llm-servers]], [[0023-hangar-status-line]] and
+[[0024-hangar-drive-integration]], so the notes decision moved from 0022 to 0025. Renamed the page
+to [[0025-notes-shared-with-hangar-note]] and pointed every wikilink and every "ADR 0022" that
+meant the notes decision (code comments, tests, wiki) at 0025; mentions of the models decision
+stay 0022. Earlier entries of this log link the new name. Pages changed:
+[[0025-notes-shared-with-hangar-note]], [[0004-notes-per-working-folder]], [[notes]], index.

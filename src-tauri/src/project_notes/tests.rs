@@ -1977,7 +1977,7 @@ fn a_vault_conflict_judges_a_former_solo_vault_by_the_teams_newest_key() {
 }
 
 /// A private note changed elsewhere (Hangar Note) after it was copied stays in place, so that
-/// change is not taken to the trash (ADR 0022); unchanged, it goes.
+/// change is not taken to the trash (ADR 0025); unchanged, it goes.
 #[test]
 fn a_move_keeps_a_private_source_changed_meanwhile() {
     let dir = TempDir::new("pn-move-changed");

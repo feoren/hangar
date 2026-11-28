@@ -1,5 +1,5 @@
 //! Watches the private notes folder for changes made outside Hangar (Hangar Note, a text editor,
-//! a sync client) and tells the main window once per burst (ADR 0022, contract "notes-shared 1").
+//! a sync client) and tells the main window once per burst (ADR 0025, contract "notes-shared 1").
 //!
 //! - **Only foreign changes.** Temporary files of atomic writes (`.<name>.<pid>.<n>.tmp`), the
 //!   scope locks, folders, everything outside the scope folders (Hangar Note's writer lock, the

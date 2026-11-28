@@ -83,6 +83,40 @@ export interface Profile {
    * subAgentLibrary.ts). Older backends send none.
    */
   takesAgent?: boolean;
+  /**
+   * The vendor's models the start menu offers, in the catalog's order (ADR 0022); empty or
+   * missing: none. Read them with `profileModels` (localLlm.ts).
+   */
+  models?: ProfileModel[];
+  /**
+   * The local servers the program can run against (ADR 0022); missing: none. Read them with
+   * `profileLocalSources` (localLlm.ts).
+   */
+  localSources?: LocalServerId[];
+}
+
+/** Rust `ModelOption`: a vendor model of a program; `id` goes into the start, `label` is shown. */
+export interface ProfileModel {
+  id: string;
+  label: string;
+  /** The reasoning efforts a start can pick for this model, in menu order; missing: none. */
+  efforts?: string[];
+  /** The effort the program uses on its own, one of `efforts`; missing: not known. */
+  defaultEffort?: string;
+}
+
+/** A local model server Hangar watches (Rust `local_llm.rs`). */
+export type LocalServerId = "ollama" | "lmstudio";
+
+/** Where a chosen model comes from: the program's vendor or a local server. */
+export type ModelSource = "provider" | LocalServerId;
+
+/** Rust `ModelChoice`: the model a session starts with (`create_session`, ADR 0022). */
+export interface SessionModel {
+  source: ModelSource;
+  id: string;
+  /** The reasoning effort, one of the model's `efforts`; missing: the program's default. */
+  effort?: string;
 }
 
 /** Rust `LabelKey`: a command label Hangar translates (`agentCommand.<key>` in i18n.ts). */
@@ -161,6 +195,14 @@ export interface SessionInfo {
   mode?: SessionMode;
   /** The sub-agent definition the session runs as (`--agent`); kept across restarts. */
   subAgent?: string | null;
+  /** The model chosen at the start (ADR 0022), `null` for the program's own default. */
+  model?: SessionModel | null;
+  /**
+   * The running process shows Hangar's status line inside the program itself (Claude Code, Qwen
+   * Code, Codex CLI, depending on the setting and the launcher). Older backends send none: read
+   * a missing field as `false`.
+   */
+  statusLine?: boolean;
 }
 
 /**
@@ -236,6 +278,8 @@ export interface StartOptions {
   startPrompt: StartPrompt | null;
   /** Start as this sub-agent definition; only for profiles with `takesAgent`. */
   subAgent?: string | null;
+  /** Start with this model instead of the program's default (ADR 0022). */
+  model?: SessionModel | null;
 }
 
 export const NO_START_OPTIONS: StartOptions = { instructions: false, startPrompt: null };
@@ -270,6 +314,7 @@ export const api = {
       instructions: options.instructions,
       startPrompt: options.startPrompt,
       subAgent: options.subAgent ?? null,
+      model: options.model ?? null,
     }),
   /** Opens HANGAR.md in the default editor; the backend creates it from a template if missing. */
   openHangarMd: () => invoke<null>("open_hangar_md"),
@@ -418,7 +463,7 @@ export const api = {
    */
   writeNote: (folder: NoteFolder, id: string, content: string, expected?: string | null) =>
     invoke<unknown>("write_note", { folder, id, content, expected: expected ?? null }),
-  /** A note's text could not be saved after every try (ADR 0022); logged with this reason only. */
+  /** A note's text could not be saved after every try (ADR 0025); logged with this reason only. */
   noteSaveGivenUp: (reason: "busy" | "refused" | "failed") =>
     invoke<null>("note_save_given_up", { reason }),
   createNote: (folder: NoteFolder, title: string) =>
@@ -701,6 +746,10 @@ export const api = {
   systemUsage: () => invoke<unknown>("system_usage"),
   /** Battery or AC, read afresh (power.ts parses it). */
   powerState: () => invoke<unknown>("power_state"),
+  /** Whether Ollama and LM Studio run and their models; check with `parseLocalLlmState`. */
+  localLlmStatus: () => invoke<unknown>("local_llm_status"),
+  /** Probes both servers at once and answers with the new state, as `localLlmStatus`. */
+  localLlmRefresh: () => invoke<unknown>("local_llm_refresh"),
   /** Linux: the waiting sessions on the launcher icon; 0 hides the count (launcher_badge.rs). */
   setLauncherCount: (count: number) => invoke<unknown>("set_launcher_count", { count }),
   /** Push settings and which secrets are stored, never their values (phonePush.ts parses it). */
@@ -1041,6 +1090,11 @@ export const api = {
   telemetryCount: (feature: UsageFeature) => invoke<null>("telemetry_count", { feature }),
   /** Opens the public list of every field a report carries in the browser. */
   telemetryOpenInfo: () => invoke<null>("telemetry_open_info"),
+
+  /** Whether Hangar Drive can take a folder, and each path's state in it (`parseDriveStatus`). */
+  hangarDriveStatus: (paths: string[]) => invoke<unknown>("hangar_drive_status", { paths }),
+  /** Hands a local folder to Hangar Drive, which asks the person to confirm. */
+  hangarDriveAddFolder: (path: string) => invoke<null>("hangar_drive_add_folder", { path }),
 };
 
 /** Headings of a session report in the window's language (Rust: `Labels` in report/mod.rs). */
@@ -1086,6 +1140,8 @@ export const SUB_AGENT_COUNTS_CHANGED = "sub-agent-counts-changed";
 export const COST_USAGE_CHANGED = "cost-usage-changed";
 /** Event with the new power state, sent only on a change (`parsePowerState` in power.ts). */
 export const POWER_CHANGED = "power-changed";
+/** Event with the local servers' state, sent only on a change (`parseLocalLlmState`). */
+export const LOCAL_LLM_CHANGED = "local-llm-changed";
 /**
  * Signal without payload: the claims changed; the main window reads `claimsSnapshot` (any window
  * could listen to a payload).

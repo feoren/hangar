@@ -639,6 +639,18 @@
           "markdownDescription": "Enables the git_unstage command without any pre-configured scope."
         },
         {
+          "description": "Enables the hangar_drive_add_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hangar-drive-add-folder",
+          "markdownDescription": "Enables the hangar_drive_add_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hangar_drive_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hangar-drive-status",
+          "markdownDescription": "Enables the hangar_drive_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hangar_worktree_size command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hangar-worktree-size",
@@ -781,6 +793,18 @@
           "type": "string",
           "const": "allow-load-workspace",
           "markdownDescription": "Enables the load_workspace command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the local_llm_refresh command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-local-llm-refresh",
+          "markdownDescription": "Enables the local_llm_refresh command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the local_llm_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-local-llm-status",
+          "markdownDescription": "Enables the local_llm_status command without any pre-configured scope."
         },
         {
           "description": "Enables the log_work_phase command without any pre-configured scope.",
@@ -1965,6 +1989,18 @@
           "markdownDescription": "Denies the git_unstage command without any pre-configured scope."
         },
         {
+          "description": "Denies the hangar_drive_add_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hangar-drive-add-folder",
+          "markdownDescription": "Denies the hangar_drive_add_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hangar_drive_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hangar-drive-status",
+          "markdownDescription": "Denies the hangar_drive_status command without any pre-configured scope."
+        },
+        {
           "description": "Denies the hangar_worktree_size command without any pre-configured scope.",
           "type": "string",
           "const": "deny-hangar-worktree-size",
@@ -2107,6 +2143,18 @@
           "type": "string",
           "const": "deny-load-workspace",
           "markdownDescription": "Denies the load_workspace command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the local_llm_refresh command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-local-llm-refresh",
+          "markdownDescription": "Denies the local_llm_refresh command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the local_llm_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-local-llm-status",
+          "markdownDescription": "Denies the local_llm_status command without any pre-configured scope."
         },
         {
           "description": "Denies the log_work_phase command without any pre-configured scope.",

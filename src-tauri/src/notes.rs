@@ -19,7 +19,7 @@
 //! an ID derived from its scope and name ([`stable_id`], the same one Hangar Note derives).
 //! Contents are never logged. Permissions as for scrollback (persist.rs).
 //!
-//! **Shared with Hangar Note** (ADR 0022, contract "notes-shared 1"). Hangar Note reads and
+//! **Shared with Hangar Note** (ADR 0025, contract "notes-shared 1"). Hangar Note reads and
 //! writes the same folders at the same time. Every operation that may write a scope holds its
 //! scope lock (`notes_lock.rs`) from reading `folder.json` and `trash.json` until it wrote them;
 //! files are replaced atomically (temporary file `.<name>.<pid>.<n>.tmp`, never listed, then a
@@ -76,7 +76,7 @@ const FALLBACK_STEM: &str = "Note";
 const TRASH_META_FILE: &str = "trash.json";
 const TRASH_META_VERSION: u32 = 1;
 /// At most this many notes in one scope's `folder.json` and records in its `trash.json`, as
-/// Hangar Note holds them (ADR 0022, "Reading the shared folder"): files beyond it are not
+/// Hangar Note holds them (ADR 0025, "Reading the shared folder"): files beyond it are not
 /// adopted, and a new note, a restore or a delete into a full index is refused before anything
 /// moves.
 const MAX_SCOPE_NOTES: usize = 5000;
@@ -3178,7 +3178,7 @@ mod tests {
         assert_eq!(mode(&dir.join(META_FILE)), 0o600);
     }
 
-    // Contract "notes-shared 1" (ADR 0022): Hangar Note writes the same folder at the same time.
+    // Contract "notes-shared 1" (ADR 0025): Hangar Note writes the same folder at the same time.
 
     fn scope_dir(t: &TempNotes, folder: &NoteFolder) -> PathBuf {
         t.0.root().join(folder_key(folder).unwrap())
@@ -3853,7 +3853,7 @@ mod tests {
         assert!(!is_temp_name("a.md.1.2.tmp"));
     }
 
-    /// The shared test vector of ADR 0022: Hangar Note checks the same three values.
+    /// The shared test vector of ADR 0025: Hangar Note checks the same three values.
     #[test]
     fn stable_ids_match_the_shared_test_vector() {
         assert_eq!(

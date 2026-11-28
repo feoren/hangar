@@ -64,6 +64,8 @@ const COMMANDS: &[&str] = &[
     "session_resources",
     "system_usage",
     "power_state",
+    "local_llm_status",
+    "local_llm_refresh",
     "set_launcher_count",
     "push_settings",
     "push_save",
@@ -223,6 +225,8 @@ const COMMANDS: &[&str] = &[
     "telemetry_settings",
     "telemetry_count",
     "telemetry_open_info",
+    "hangar_drive_status",
+    "hangar_drive_add_folder",
 ];
 
 fn main() {

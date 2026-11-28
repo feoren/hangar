@@ -1,4 +1,4 @@
-// The save coordinator next to Hangar Note (ADR 0022): one slot per note, its own retries, the
+// The save coordinator next to Hangar Note (ADR 0025): one slot per note, its own retries, the
 // copy of a conflict nobody can answer, the General copy as the last step, and quitting.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
