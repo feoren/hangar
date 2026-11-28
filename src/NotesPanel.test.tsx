@@ -482,6 +482,37 @@ describe("NotesPanel next to an installed Hangar Note (ADR 0026)", () => {
     expect(host.textContent).toContain(t("notes.stillSaving"));
   });
 
+  it("opens the shown folder in Hangar Note from the list's menu", async () => {
+    vi.useFakeTimers();
+    backend.hangarNoteStatus.mockResolvedValue(true);
+    act(() => {
+      root.render(panel(9_300_000, { token: 9_300_000, kind: "openNote", folder: general, id }));
+    });
+    await advance(50);
+    const back = [...host.querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-label") === t("notes.backToList"),
+    );
+    act(() => {
+      back?.click();
+    });
+    await advance(50);
+    const more = [...host.querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-label") === t("notes.more"),
+    );
+    act(() => {
+      more?.click();
+    });
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(items.some((item) => item.textContent === t("notes.openFolder"))).toBe(true);
+    const open = items.find((item) => item.textContent === t("hangarNote.open"));
+    expect(open).toBeDefined();
+    act(() => {
+      open?.click();
+    });
+    await advance(50);
+    expect(backend.hangarNoteOpen).toHaveBeenCalledWith(general, null);
+  });
+
   it("offers nothing of Hangar Note while it is not installed", async () => {
     vi.useFakeTimers();
     backend.hangarNoteStatus.mockResolvedValue(false);
