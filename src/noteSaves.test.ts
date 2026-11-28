@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GENERAL_FOLDER } from "./notes";
 import {
   EMPTY_VERSION,
+  MAX_FRESH_NOTES,
   QUIT_WAIT_MS,
   SaveCoordinator,
   type NoteRef,
   type SaveEvent,
+  writeNewNote,
 } from "./noteSaves";
 
 const folder = { path: "C:\\work" };
@@ -349,5 +351,150 @@ describe("SaveCoordinator", () => {
     expect(write).toHaveBeenCalledTimes(2);
     expect(saves.held(a)).toBe(false);
     expect(saves.pending(b)).toBe(false);
+  });
+});
+
+// Security review N2: a note made for a text is written only while it is still empty. Between
+// making it and the first write Hangar Note (its watcher) or a sync may write into it; that text
+// is never overwritten, and the own text goes into another new note instead of being lost.
+describe("notes made for a text", () => {
+  const made = (n: number) => `00000000-0000-4000-8000-0000000000d${String(n)}`;
+  const changed = { kind: "changed", version: v("o") };
+  const saved = { kind: "saved", version: v("s") };
+  /** Every write into a note this test made, as [id, text, expected]. */
+  const madeWrites = () =>
+    write.mock.calls
+      .filter((call) => call[1].startsWith("00000000-0000-4000-8000-0000000000d"))
+      .map((call) => [call[1], call[2], call[3]]);
+
+  it("copies a conflict into a new note only while it is empty, else into another", async () => {
+    open(a, v("a"));
+    let n = 0;
+    create.mockImplementation(() => Promise.resolve(made(++n)));
+    write.mockImplementation((_f, id) =>
+      Promise.resolve(id === a.id || id === made(1) ? changed : saved),
+    );
+    saves.put(a, "mine");
+    saves.flush(a);
+    await advance(0);
+    saves.release(a);
+    await advance(0);
+    expect(madeWrites()).toEqual([
+      [made(1), "mine", EMPTY_VERSION],
+      [made(2), "mine", EMPTY_VERSION],
+    ]);
+    expect(events.at(-1)).toMatchObject({ kind: "copied", copy: { id: made(2) } });
+  });
+
+  it("keeps a version deleted elsewhere in a new note only while it is empty", async () => {
+    open(a, v("a"));
+    let n = 0;
+    create.mockImplementation(() => Promise.resolve(made(++n)));
+    write
+      .mockResolvedValueOnce({ kind: "changed", version: null })
+      .mockResolvedValueOnce(changed)
+      .mockResolvedValue(saved);
+    saves.put(a, "mine");
+    saves.flush(a);
+    await advance(0);
+    await saves.keepMine(a);
+    expect(madeWrites()).toEqual([
+      [made(1), "mine", EMPTY_VERSION],
+      [made(2), "mine", EMPTY_VERSION],
+    ]);
+    expect(events.at(-1)).toMatchObject({ kind: "replaced", by: { id: made(2) } });
+    // The slot lives on under the new note with the version its write answered.
+    expect(saves.version({ folder, id: made(2) })).toBe(v("s"));
+  });
+
+  it("writes the General copy only while it is empty, else into another", async () => {
+    open(a, v("a"));
+    let n = 0;
+    create.mockImplementation(() => Promise.resolve(made(++n)));
+    write.mockImplementation((f, id) => {
+      if (f !== GENERAL_FOLDER) return refusal("[notes_index_unusable] left as it is");
+      return Promise.resolve(id === made(1) ? changed : saved);
+    });
+    saves.put(a, "kept text");
+    saves.flush(a);
+    await advance(0);
+    saves.release(a);
+    await advance(0);
+    expect(madeWrites()).toEqual([
+      [made(1), "kept text", EMPTY_VERSION],
+      [made(2), "kept text", EMPTY_VERSION],
+    ]);
+    expect(events.at(-1)).toMatchObject({ kind: "copied", copy: { id: made(2) } });
+    expect(givenUp).not.toHaveBeenCalled();
+  });
+
+  it("writes a note made for another app's text only while it is empty", async () => {
+    let n = 0;
+    create.mockImplementation(() => Promise.resolve(made(++n)));
+    write.mockResolvedValueOnce(changed).mockResolvedValue(saved);
+    const id = await writeNewNote({ write, create }, folder, "Review", "the day");
+    expect(id).toBe(made(2));
+    expect(madeWrites()).toEqual([
+      [made(1), "the day", EMPTY_VERSION],
+      [made(2), "the day", EMPTY_VERSION],
+    ]);
+  });
+
+  it("keeps the text and the question when every note made for it changed elsewhere", async () => {
+    open(a, v("a"));
+    let n = 0;
+    create.mockImplementation(() => Promise.resolve(made(++n)));
+    write.mockResolvedValueOnce({ kind: "changed", version: null }).mockResolvedValue(changed);
+    saves.put(a, "mine");
+    saves.flush(a);
+    await advance(0);
+    await saves.keepMine(a);
+    expect(create).toHaveBeenCalledTimes(MAX_FRESH_NOTES);
+    expect(madeWrites().every((call) => call[1] === "mine" && call[2] === EMPTY_VERSION)).toBe(
+      true,
+    );
+    // Nothing was written over, and the text still waits with its question.
+    expect(saves.pending(a)).toBe(true);
+    expect(saves.conflictOf(a)).toBeNull();
+    expect(events.at(-1)).toMatchObject({ kind: "conflict", text: "mine", version: null });
+  });
+
+  it("ends a copy whose new notes all changed elsewhere in the General area", async () => {
+    open(a, v("a"));
+    let n = 0;
+    create.mockImplementation(() => Promise.resolve(made(++n)));
+    write.mockImplementation((f, id) =>
+      Promise.resolve(f === GENERAL_FOLDER || id === made(4) ? saved : changed),
+    );
+    saves.put(a, "mine");
+    saves.flush(a);
+    await advance(0);
+    saves.release(a);
+    await advance(0);
+    // Three copies changed elsewhere, the third tried once more, then the General copy.
+    expect(madeWrites()).toEqual([
+      [made(1), "mine", EMPTY_VERSION],
+      [made(2), "mine", EMPTY_VERSION],
+      [made(3), "mine", EMPTY_VERSION],
+      [made(3), "mine", EMPTY_VERSION],
+      [made(4), "mine", EMPTY_VERSION],
+    ]);
+    expect(events.at(-1)).toMatchObject({
+      kind: "copied",
+      copy: { folder: GENERAL_FOLDER, id: made(4) },
+    });
+    // Only an empty note may go to the trash; the backend keeps one the other app wrote into.
+    expect(remove).toHaveBeenCalledWith(folder, made(3), EMPTY_VERSION);
+    expect(givenUp).not.toHaveBeenCalled();
+    expect(saves.pending(a)).toBe(false);
+  });
+
+  it("gives up making new notes after a bound, never writing unchecked", async () => {
+    let n = 0;
+    create.mockImplementation(() => Promise.resolve(made(++n)));
+    write.mockResolvedValue(changed);
+    await expect(writeNewNote({ write, create }, folder, "Review", "the day")).rejects.toThrow();
+    expect(create).toHaveBeenCalledTimes(MAX_FRESH_NOTES);
+    expect(madeWrites().every((call) => call[2] === EMPTY_VERSION)).toBe(true);
   });
 });

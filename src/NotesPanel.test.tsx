@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator, I18nContext } from "./i18n";
+import { EMPTY_VERSION } from "./noteSaves";
 import {
   flushNotes,
   NotesPanel,
@@ -397,5 +398,26 @@ describe("NotesPanel next to Hangar Note", () => {
     await advance(50);
     expect(backend.moveNote).not.toHaveBeenCalled();
     expect(host.textContent).toContain(t("notes.stillSaving"));
+  });
+
+  it("writes a note it just made only while it is still empty (security review N2)", async () => {
+    vi.useFakeTimers();
+    const made = "00000000-0000-4000-8000-000000000004";
+    backend.listNotes.mockResolvedValue([]);
+    backend.createNote.mockResolvedValue(made);
+    // Hangar Note wrote into the new note between making it and the first write.
+    backend.writeNote.mockResolvedValue({ kind: "changed", version: "c".repeat(64) });
+    act(() => {
+      root.render(
+        panel(0, { token: 8_000_000, kind: "capture", text: "marker-output", source: "Shell" }),
+      );
+    });
+    await advance(600);
+    expect(backend.createNote).toHaveBeenCalledTimes(1);
+    const writes = backend.writeNote.mock.calls.filter((call) => call[1] === made);
+    expect(writes.length).toBeGreaterThan(0);
+    // Never unchecked: the first write expects the empty note, so the other text stays.
+    expect(writes.map((call) => call[3])).toEqual(writes.map(() => EMPTY_VERSION));
+    expect(noteSaves.held({ folder: general, id: made })).toBe(true);
   });
 });

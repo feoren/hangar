@@ -79,9 +79,9 @@ Hangar Note's session on 2026-11-26 (its report, not read in its code).
     and are not adopted: a sync looks at the first 20000 entries of the folder listing
     (`MAX_DIR_ENTRIES`), adopts the first by name while there is room, and keeps a byte budget
     (each adopted entry's size estimated, 32 bytes of slack), so a scope with very long names can
-    still be made smaller by deleting. Creating a note, restoring one and deleting into a full
-    trash are refused before anything moves; a new note whose index cannot be written takes its
-    empty file away again.
+    still be made smaller by deleting. Creating a note, renaming one, restoring one and deleting
+    into a full trash are refused before anything moves; a new note whose index cannot be written
+    takes its empty file away again.
   - **Duplicate entries** (the same ID, or the same file name compared without case) are dropped;
     the first wins. The file of a dropped duplicate ID comes back as a note of its own under its
     `stable_id`.
@@ -248,6 +248,36 @@ coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
 - No note content reaches a log line; log lines name the index file and the scope key only.
 - **Adopted IDs** follow the shared `stable_id` rule (test vector above), so both apps give an
   adopted file the same ID and an index that cannot be written still lists stable IDs.
+- **Security review of 2026-11-28** (four low findings, fixed):
+  - **N1, a move before the index check.** A rename or a restore whose index would grow past the
+    4 MiB write limit moved the file first and then failed to write `folder.json`, so the note
+    was on disk under its new name without an entry (a restore also lost its trash record). Both
+    now encode the changed index first (`Folder::encode`), move the file only when it fits, and
+    then write exactly those bytes.
+  - **N2, the first write into a note just made.** A quick note, the daily review's "Add to
+    notes", "Keep my version" for a note deleted elsewhere, the copy of an unanswered conflict and
+    the General copy wrote their first text unchecked. Hangar Note (its watcher) or a sync can
+    write into a note between its creation and that write, which was then overwritten. The first
+    write now expects `EMPTY_VERSION`, later ones the version the last write answered
+    (`MadeNote.version` in `src/noteSaves.ts`). A quick note that changed meanwhile meets the typed
+    text as a conflict; a note made by the coordinator or the review is left to the other writer
+    and the text goes into a new one, at most three (`MAX_FRESH_NOTES`), then the attempt fails
+    and the text waits: with its question for "Keep my version", in the General copy for a copy
+    nobody answers. Foreign text is never overwritten. Only when the General copy also fails (its
+    three new notes changed elsewhere, as for any failed General copy) is the text given up, the
+    last step that already existed.
+  - **N3, the legacy migration.** `allgemein/` and `.papierkorb/` were checked with `is_dir`, which
+    follows links, and merged with `fs::rename`, which replaces a target on Windows; the General
+    merge took the scope lock only after moving the files. Now a link on either side is skipped
+    and logged (`movable`, links inside a legacy folder stay where they are), every file moves with
+    `rename_no_replace` and looks for the next free name when its name was taken meanwhile
+    (`move_to_free_name`), and a scope's legacy trash and the General merge run under the scope
+    lock, taken before anything moves. A scope whose lock cannot be had is skipped and migrated on
+    a later start, as in Hangar Note.
+  - **N4, unbounded scope listings.** `list_folders`, `search` and the migration listed every
+    entry of the notes root. They use Hangar Note's `scope_keys` now: at most 20000 entries of the
+    listing looked at, General first, then the other keys sorted, at most 1000 scopes
+    (`MAX_SCOPES`). Cleaning stale temporary files looks at most at 20000 entries.
 
 ## Consequences
 - Supersedes the single writer and the handover marker of Hangar Note's first plan: Hangar writes
@@ -263,6 +293,17 @@ coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
   an unknown shape makes the index unusable (left as it is, changes refused) where Hangar Note
   skips that entry; and Hangar keeps the looser name check for entries already in its index
   (Security). Both only make Hangar more careful; neither lets it write what Hangar Note refuses.
+- **Hangar Drive is a third writer** (Hangar Note's ADR 0005, addendum of 2026-11-28, contract
+  "drive-local 1"): it syncs the notes folder in place, takes the scope lock around every rename
+  that changes a scope or its trash, and writes only plain `.md` notes, `folder.json`, `.trash/`
+  and `trash.json` in scope folders. `folder.json`, `trash.json` and every `.md` may therefore come
+  from another device; Hangar already reads them as untrusted input under the rules above
+  (limits, title cleaning, duplicate rule, set-aside of non-JSON indexes, no link followed), and
+  the first write into a new note (N2) also covers a sync writing there. `.hangar-drive` at the
+  notes root is no scope: `is_folder_key` accepts only `general` or 32 hex digits, so
+  `scope_keys` and the watcher (`notes_watch.rs`) skip it. `folder.json.path` reaches only
+  `FolderInfo.path` and `SearchHit.path` for display in `notes.rs`; every file access goes through
+  `<root>/<key>`.
 - Hangar's scope lock is opened like Hangar Note's: on Windows `FILE_SHARE_READ |
   FILE_SHARE_WRITE` without `FILE_SHARE_DELETE` and `FILE_FLAG_OPEN_REPARSE_POINT`, on Unix
   `O_NOFOLLOW | O_NONBLOCK`. Both ask for read and write access, so neither app's open ever meets
@@ -272,7 +313,9 @@ coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
 > [!question] Unverified
 > Whether `notify`'s Windows backend reports every rename inside a recursive watch under heavy
 > load; the focus reread stays as a fallback either way. macOS and Linux: built and tested on
-> Windows only; the lock, link and rename code has a Unix branch that runs in CI.
+> Windows only; the lock, link and rename code has a Unix branch that runs in CI. Whether the
+> window uses `folder.json.path` for anything beyond display (Hangar Drive addendum) was checked
+> in `notes.rs` only, not in every frontend path.
 
 ## Evidence
 - Tests with real files under `tests/.tmp/` (notes.rs, notes_lock.rs, notes_watch.rs): two stores
@@ -316,3 +359,14 @@ coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
   `index_findings_are_logged_once_per_file`, `a_typed_title_loses_its_invisible_characters`, and
   in `text.rs` the joiner vectors of Hangar Note's `naming.rs`. The title, duplicate and full-trash
   tests fail without their rule (checked once).
+- Security review of 2026-11-28: `a_rename_past_the_index_limit_is_refused_and_moves_nothing`,
+  `a_restore_past_the_index_limit_is_refused_and_moves_nothing` (N1);
+  `src/noteSaves.test.ts` "notes made for a text" (copy, "Keep my version", General copy, the
+  daily review's note, the bound of new notes, the text kept after the bound for "Keep my
+  version" and for a copy) and `src/NotesPanel.test.tsx` "writes a note it
+  just made only while it is still empty" (N2);
+  `migration_never_follows_a_linked_legacy_folder` (junctions on Windows),
+  `migration_skips_a_scope_whose_lock_is_held`,
+  `a_migration_move_never_replaces_a_file_that_took_its_name` (N3);
+  `scope_listings_are_bounded_and_keep_general`, Hangar Note's test unchanged (N4). The N1, N2
+  and first two N3 tests fail without their fix (checked once).

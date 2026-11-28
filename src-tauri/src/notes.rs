@@ -47,7 +47,7 @@ use crate::notes_lock::{
 };
 use crate::persist::{
     create_private_dir, create_private_file, normalize_key, open_regular, read_limited,
-    rename_no_replace_retrying, write_atomic_retrying,
+    rename_no_replace, rename_no_replace_retrying, write_atomic_retrying,
 };
 
 /// Fields of an index entry Hangar does not know, kept as they are when it writes the index back.
@@ -83,6 +83,10 @@ const MAX_SCOPE_NOTES: usize = 5000;
 /// At most this many entries of one folder listing are looked at before sorting, so a folder
 /// flooded with files cannot make a sync unbounded; Hangar Note's limit, so both adopt the same.
 const MAX_DIR_ENTRIES: usize = 4 * MAX_SCOPE_NOTES;
+/// At most this many scope folders are listed, searched and migrated, as in Hangar Note; the
+/// rest are left out. General always counts; the others are the first by name among the
+/// [`MAX_DIR_ENTRIES`] entries the listing looked at.
+const MAX_SCOPES: usize = 1000;
 /// Bytes kept free in an index on top of the estimates of [`entry_bytes`]: the brackets of a
 /// list that was empty, and a ` (n)` suffix a free name may add to a trash file.
 const INDEX_SLACK: usize = 32;
@@ -433,6 +437,34 @@ pub fn folder_key(folder: &NoteFolder) -> Result<String, NotesError> {
 
 pub fn is_folder_key(name: &str) -> bool {
     name == GENERAL_KEY || (name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// The scope folder names under `root`: General first if present, then the other keys sorted,
+/// at most [`MAX_SCOPES`] in all, from at most [`MAX_DIR_ENTRIES`] entries of the listing, so a
+/// root flooded with folders cannot make a listing unbounded. The same rule as Hangar Note's
+/// `scope_keys`. Names only; callers still check that each one is a plain folder.
+fn scope_keys(root: &Path) -> io::Result<Vec<String>> {
+    scope_keys_capped(root, MAX_DIR_ENTRIES, MAX_SCOPES)
+}
+
+fn scope_keys_capped(
+    root: &Path,
+    max_entries: usize,
+    max_scopes: usize,
+) -> io::Result<Vec<String>> {
+    let mut keys: Vec<String> = fs::read_dir(root)?
+        .take(max_entries)
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|key| key != GENERAL_KEY && is_folder_key(key))
+        .collect();
+    keys.sort();
+    // Looked up by name, so a flooded listing never pushes the General area out.
+    if fs::symlink_metadata(root.join(GENERAL_KEY)).is_ok() {
+        keys.insert(0, GENERAL_KEY.to_owned());
+    }
+    keys.truncate(max_scopes);
+    Ok(keys)
 }
 
 /// Check and clean up a display title: invisible characters ([`crate::text::without_invisible`],
@@ -903,12 +935,22 @@ impl Folder {
     }
 
     fn save(&self) -> Result<(), NotesError> {
+        let json = self.encode(&self.meta)?;
+        self.write_index(&json)
+    }
+
+    /// The bytes `meta` is written as, refused while the index is unusable or when they would
+    /// not fit its limit. A change that moves a file encodes first, so a refused index never
+    /// leaves the file moved without its entry.
+    fn encode(&self, meta: &FolderMeta) -> Result<Vec<u8>, NotesError> {
         if !self.writable {
             return Err(NotesError::IndexUnusable);
         }
-        let path = self.dir.join(META_FILE);
-        let json = index_json(&path, &self.meta, self.limits.index_bytes)?;
-        write_file(&self.own, &path, &json)
+        index_json(&self.dir.join(META_FILE), meta, self.limits.index_bytes)
+    }
+
+    fn write_index(&self, json: &[u8]) -> Result<(), NotesError> {
+        write_file(&self.own, &self.dir.join(META_FILE), json)
     }
 
     /// Refuses a new entry once the scope holds [`MAX_SCOPE_NOTES`], before anything moves.
@@ -1062,7 +1104,7 @@ fn remove_stale_temps(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
-    for entry in entries.flatten() {
+    for entry in entries.take(MAX_DIR_ENTRIES).flatten() {
         let Ok(name) = entry.file_name().into_string() else {
             continue;
         };
@@ -1122,11 +1164,67 @@ fn free_name(dir: &Path, name: &str) -> String {
         .unwrap_or_else(|| name.to_owned())
 }
 
+/// How often a move looks for another free name after the one it found was taken in between.
+const MAX_MOVE_ATTEMPTS: usize = 16;
+
+/// Moves `from` into `dir` under the name `pick` returns, never over a file that is already
+/// there: a name found free can be taken before the rename, and `fs::rename` would replace that
+/// file on Windows. On [`io::ErrorKind::AlreadyExists`] `pick` is asked again (it sees the new
+/// file), at most [`MAX_MOVE_ATTEMPTS`] times. The same rule as Hangar Note's migration.
+fn move_to_free_name(
+    from: &Path,
+    dir: &Path,
+    mut pick: impl FnMut() -> String,
+) -> io::Result<String> {
+    for _ in 0..MAX_MOVE_ATTEMPTS {
+        let name = pick();
+        match rename_no_replace(from, &dir.join(&name)) {
+            Ok(()) => return Ok(name),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "no free file name",
+    ))
+}
+
+fn log_link(path: &Path) {
+    eprintln!(
+        "hangar: skipping a link in the notes folder: {}",
+        path.display()
+    );
+}
+
+/// A symbolic link or junction at `path` (`is_symlink` covers both on Windows), logged.
+fn is_link(path: &Path) -> bool {
+    let link = fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
+    if link {
+        log_link(path);
+    }
+    link
+}
+
+/// Whether `old` may be moved to `new` at all: `old` is a real folder and `new` is not a link.
+/// A link on either side is skipped, so the migration never reads or writes through one.
+fn movable(old: &Path, new: &Path) -> bool {
+    !is_link(old) && is_real_dir(old) && !is_link(new)
+}
+
+fn lock_io(error: LockError) -> io::Error {
+    match error {
+        LockError::Io(error) => error,
+        other => io::Error::other(other),
+    }
+}
+
 /// Moves the entries of `old` into the existing folder `new` without overwriting anything.
 /// Subfolders are merged the same way. Returns the moved files as (old name, new name). Names
-/// that are not valid UTF-8 and the names in `skip` stay in `old`.
+/// that are not valid UTF-8, the names in `skip` and links stay in `old`.
 fn merge_dir(old: &Path, new: &Path, skip: &[&str]) -> io::Result<Vec<(String, String)>> {
     let mut names: Vec<String> = fs::read_dir(old)?
+        .take(MAX_DIR_ENTRIES)
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| !skip.contains(&n.as_str()))
@@ -1135,13 +1233,17 @@ fn merge_dir(old: &Path, new: &Path, skip: &[&str]) -> io::Result<Vec<(String, S
     let mut moved = Vec::new();
     for name in names {
         let from = old.join(&name);
-        // Without following links: a linked folder moves as the link, never with its target.
-        if fs::symlink_metadata(&from)?.is_dir() {
+        // Without following links: a link stays where it is, its target is never touched.
+        let kind = fs::symlink_metadata(&from)?.file_type();
+        if kind.is_symlink() {
+            log_link(&from);
+            continue;
+        }
+        if kind.is_dir() {
             move_dir(&from, &new.join(&name))?;
             continue;
         }
-        let target = free_name(new, &name);
-        fs::rename(&from, new.join(&target))?;
+        let target = move_to_free_name(&from, new, || free_name(new, &name))?;
         moved.push((name, target));
     }
     Ok(moved)
@@ -1150,10 +1252,10 @@ fn merge_dir(old: &Path, new: &Path, skip: &[&str]) -> io::Result<Vec<(String, S
 /// Renames `old` to `new`, or merges it into `new` if that already exists. Missing `old` is
 /// not an error. `old` is removed only once it is empty; `remove_dir` never deletes contents.
 fn move_dir(old: &Path, new: &Path) -> io::Result<()> {
-    if !old.is_dir() {
+    if !movable(old, new) {
         return Ok(());
     }
-    if !new.exists() {
+    if !entry_exists(new) {
         return fs::rename(old, new);
     }
     merge_dir(old, new, &[])?;
@@ -1165,22 +1267,22 @@ fn move_dir(old: &Path, new: &Path) -> io::Result<()> {
 /// moved notes keep their IDs, titles and relative order. An unreadable old `folder.json`, or
 /// an unreadable one in `new`, stays untouched; the moved `.md` files are then adopted with a
 /// new ID on the next sync, as for files added from outside.
+///
+/// A merge reads and rewrites the new `folder.json`, so it runs under the scope lock of `new`
+/// (contract "notes-shared 1"), taken before anything moves and held until the old index is
+/// gone. When the lock cannot be had, its error is returned and nothing is changed; the next
+/// start tries again.
 fn migrate_general(old: &Path, new: &Path) -> io::Result<()> {
-    if !old.is_dir() {
+    if !movable(old, new) {
         return Ok(());
     }
-    if !new.exists() {
+    if !entry_exists(new) {
         return fs::rename(old, new);
     }
+    let _lock = ScopeLock::acquire(new, LOCK_TIMEOUT).map_err(lock_io)?;
     let moved = merge_dir(old, new, &[META_FILE])?;
     let old_meta_path = old.join(META_FILE);
     let new_meta_path = new.join(META_FILE);
-    // Hangar Note may change the General area meanwhile; without its lock nothing is merged and
-    // the moved files are adopted on the next sync.
-    let Ok(_lock) = ScopeLock::acquire(new, LOCK_TIMEOUT) else {
-        let _ = fs::remove_dir(old);
-        return Ok(());
-    };
     let old_meta = NotesStore::read_meta(old).usable();
     let new_meta = match NotesStore::read_meta(new) {
         IndexRead::Missing => Some(FolderMeta {
@@ -1494,17 +1596,14 @@ impl NotesStore {
             updated_at: None,
         };
         let mut others = Vec::new();
-        let entries = match fs::read_dir(&self.root) {
-            Ok(entries) => entries,
+        let keys = match scope_keys(&self.root) {
+            Ok(keys) => keys,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(vec![general]),
             Err(error) => return Err(io_error(&self.root)(error)),
         };
-        for entry in entries.flatten() {
-            let Ok(key) = entry.file_name().into_string() else {
-                continue;
-            };
-            let dir = entry.path();
-            if !is_folder_key(&key) || !is_real_dir(&dir) {
+        for key in keys {
+            let dir = self.root.join(&key);
+            if !is_real_dir(&dir) {
                 continue;
             }
             // Read only: an overview must not rewrite anything. Without a readable folder.json the
@@ -1700,6 +1799,13 @@ impl NotesStore {
         opened.check_writable()?;
         let entry = opened.entry(id)?.clone();
         let file = opened.free_file_name(&title, Some(&entry.file));
+        let mut meta = opened.meta.clone();
+        if let Some(note) = meta.notes.iter_mut().find(|n| n.id == entry.id) {
+            note.title = title;
+            note.file.clone_from(&file);
+        }
+        // Refused before the file moves, so a too large index never loses the note's entry.
+        let json = opened.encode(&meta)?;
         if file != entry.file {
             move_file(
                 &self.own,
@@ -1707,11 +1813,8 @@ impl NotesStore {
                 &opened.dir.join(&file),
             )?;
         }
-        if let Some(note) = opened.meta.notes.iter_mut().find(|n| n.id == entry.id) {
-            note.title = title;
-            note.file = file;
-        }
-        opened.save()
+        opened.meta = meta;
+        opened.write_index(&json)
     }
 
     /// Moves the file to `.trash/`; nothing is ever deleted for good.
@@ -1976,21 +2079,24 @@ impl NotesStore {
             .ok_or(NotesError::UnknownNote)?;
         let item = meta.items.remove(index);
         let file = opened.free_file_name(&item.title, None);
-        move_file(&self.own, &trash.join(&item.file), &opened.dir.join(&file))?;
         let restored = if opened.meta.notes.iter().any(|n| n.id == item.id) {
             new_id()
         } else {
             item.id
         };
-        let order = opened.next_order();
-        opened.meta.notes.push(NoteEntry {
+        let mut notes = opened.meta.clone();
+        notes.notes.push(NoteEntry {
             id: restored.clone(),
             title: item.title,
-            file,
-            order,
+            file: file.clone(),
+            order: opened.next_order(),
             extra: Extra::new(),
         });
-        opened.save()?;
+        // Refused before the file leaves the trash, so it keeps the note and its record.
+        let json = opened.encode(&notes)?;
+        move_file(&self.own, &trash.join(&item.file), &opened.dir.join(&file))?;
+        opened.meta = notes;
+        opened.write_index(&json)?;
         if trash_writable {
             self.save_trash(&trash, &meta)?;
         }
@@ -2033,17 +2139,11 @@ impl NotesStore {
         // search never blocks saving a note.
         let scopes = {
             let _guard = lock(&self.guard);
-            let entries = match fs::read_dir(&self.root) {
-                Ok(entries) => entries,
+            let keys = match scope_keys(&self.root) {
+                Ok(keys) => keys,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
                 Err(error) => return Err(io_error(&self.root)(error)),
             };
-            let mut keys: Vec<String> = entries
-                .flatten()
-                .filter_map(|e| e.file_name().into_string().ok())
-                .filter(|key| is_folder_key(key))
-                .collect();
-            keys.sort();
             keys.into_iter()
                 .filter_map(|key| {
                     let dir = self.root.join(&key);
@@ -2157,25 +2257,39 @@ impl NotesStore {
     /// the old folder.
     pub fn migrate_legacy_layout(&self) {
         let _guard = lock(&self.guard);
-        let Ok(entries) = fs::read_dir(&self.root) else {
+        let Ok(mut names) = scope_keys(&self.root) else {
             return;
         };
-        let dirs: Vec<PathBuf> = entries
-            .flatten()
-            .filter(|e| {
-                e.file_name()
-                    .to_str()
-                    .is_some_and(|n| is_folder_key(n) || n == LEGACY_GENERAL_KEY)
-            })
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
+        names.push(LEGACY_GENERAL_KEY.to_owned());
+        let dirs: Vec<(bool, PathBuf)> = names
+            .into_iter()
+            .map(|name| (name != LEGACY_GENERAL_KEY, self.root.join(name)))
+            .filter(|(_, dir)| !is_link(dir) && is_real_dir(dir))
             .collect();
         // Trash first, so that merging the General area below already finds `.trash` on both sides.
-        for dir in dirs {
+        // A scope's trash moves under that scope's lock (contract "notes-shared 1"); a scope whose
+        // lock cannot be had is skipped and tried again on the next start. The legacy General
+        // folder is no scope of the contract: nobody but a migration writes there.
+        for (is_scope, dir) in dirs {
             let old = dir.join(LEGACY_TRASH_DIR);
+            if !entry_exists(&old) {
+                continue;
+            }
+            let held = if is_scope {
+                match ScopeLock::acquire(&dir, LOCK_TIMEOUT) {
+                    Ok(held) => Some(held),
+                    Err(error) => {
+                        log_migration_error(&dir, &lock_io(error));
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
             if let Err(error) = move_dir(&old, &dir.join(TRASH_DIR)) {
                 log_migration_error(&old, &error);
             }
+            drop(held);
         }
         let old = self.root.join(LEGACY_GENERAL_KEY);
         if let Err(error) = migrate_general(&old, &self.root.join(GENERAL_KEY)) {
@@ -2658,6 +2772,134 @@ mod tests {
         assert_eq!(first[0].id, id);
         assert_eq!(names(t.0.root()), [GENERAL_KEY]);
         assert_eq!(names(&t.0.root().join(GENERAL_KEY).join(TRASH_DIR)), trash);
+    }
+
+    /// Security review N3: the legacy migration never follows a link. A legacy trash that is a
+    /// link and a legacy General area that is one stay as they are, and nothing of their targets
+    /// moves into the notes.
+    #[test]
+    fn migration_never_follows_a_linked_legacy_folder() {
+        let t = TempNotes::new("migrate-links");
+        let folder = project();
+        let gone = t.0.create_note(&folder, "gone").unwrap();
+        t.0.delete_note(&folder, &gone).unwrap();
+        t.0.create_note(&general(), "own").unwrap();
+        let (trash_target, general_target) = (t.1.join("outside-a"), t.1.join("outside-b"));
+        for target in [&trash_target, &general_target] {
+            fs::create_dir_all(target).unwrap();
+            fs::write(target.join("1-x.md"), "marker-outside-3c1").unwrap();
+        }
+        let before = (
+            snapshot_except(&trash_target, &[]),
+            snapshot_except(&general_target, &[]),
+        );
+        let scope = scope_dir(&t, &folder);
+        if !link_dir(&trash_target, &scope.join(LEGACY_TRASH_DIR)) {
+            eprintln!("skipped: no folder link could be made");
+            return;
+        }
+        let legacy = t.0.root().join(LEGACY_GENERAL_KEY);
+        assert!(link_dir(&general_target, &legacy));
+
+        t.0.migrate_legacy_layout();
+
+        let after = (
+            snapshot_except(&trash_target, &[]),
+            snapshot_except(&general_target, &[]),
+        );
+        assert_eq!(after, before);
+        assert!(!scope.join(TRASH_DIR).join("1-x.md").exists());
+        assert!(!scope_dir(&t, &general()).join("1-x.md").exists());
+        assert_eq!(t.0.list_notes(&general()).unwrap().len(), 1);
+        assert_eq!(t.0.list_trash(&folder).unwrap().len(), 1);
+        assert!(
+            entry_exists(&scope.join(LEGACY_TRASH_DIR)),
+            "the link stays"
+        );
+        assert!(entry_exists(&legacy), "the link stays");
+    }
+
+    /// Security review N3: the legacy migration changes `folder.json` and the trash only under
+    /// the scope lock, as Hangar Note does; a scope whose lock is held is skipped and migrated on
+    /// a later start.
+    #[test]
+    fn migration_skips_a_scope_whose_lock_is_held() {
+        let lock = crate::notes_lock::LOCK_FILE;
+        let t = TempNotes::new("migrate-locked");
+        let old_id = t.0.create_note(&general(), "old").unwrap();
+        let gone = t.0.create_note(&project(), "gone").unwrap();
+        t.0.delete_note(&project(), &gone).unwrap();
+        make_legacy(t.0.root());
+        t.0.create_note(&general(), "new").unwrap();
+        let general_dir = scope_dir(&t, &general());
+        let project_dir = scope_dir(&t, &project());
+        let legacy = t.0.root().join(LEGACY_GENERAL_KEY);
+
+        let held = (
+            ScopeLock::acquire(&general_dir, LOCK_TIMEOUT).unwrap(),
+            ScopeLock::acquire(&project_dir, LOCK_TIMEOUT).unwrap(),
+        );
+        let before = snapshot_except(t.0.root(), &[lock]);
+        t.0.migrate_legacy_layout();
+        assert_eq!(
+            snapshot_except(t.0.root(), &[lock]),
+            before,
+            "nothing moved under a held lock"
+        );
+        assert!(project_dir.join(LEGACY_TRASH_DIR).is_dir());
+        assert!(legacy.is_dir());
+
+        drop(held);
+        t.0.migrate_legacy_layout();
+        assert!(!legacy.exists());
+        assert!(!project_dir.join(LEGACY_TRASH_DIR).exists());
+        assert!(project_dir.join(TRASH_DIR).is_dir());
+        let notes = t.0.list_notes(&general()).unwrap();
+        assert!(notes.iter().any(|n| n.id == old_id), "{notes:?}");
+    }
+
+    /// Security review N3: a migration move never replaces a file that took the free name
+    /// between the check and the rename; it looks for the next free name instead.
+    #[test]
+    fn a_migration_move_never_replaces_a_file_that_took_its_name() {
+        let t = TempNotes::new("merge-race");
+        let (old, new) = (t.1.join("old"), t.1.join("new"));
+        fs::create_dir_all(&old).unwrap();
+        fs::create_dir_all(&new).unwrap();
+        fs::write(old.join("a.md"), "moved").unwrap();
+        fs::write(new.join("a.md"), "already there").unwrap();
+        // The first pick names the taken file, as a name found free and taken meanwhile would.
+        let mut picks = vec!["a (2).md", "a.md"];
+        let name =
+            move_to_free_name(&old.join("a.md"), &new, || picks.pop().unwrap().to_owned()).unwrap();
+        assert_eq!(name, "a (2).md");
+        assert_eq!(
+            fs::read_to_string(new.join("a.md")).unwrap(),
+            "already there"
+        );
+        assert_eq!(fs::read_to_string(new.join("a (2).md")).unwrap(), "moved");
+        assert!(!old.join("a.md").exists());
+    }
+
+    /// Security review N4: the scopes listed, searched and migrated are bounded and the same on
+    /// every pass; General is never pushed out. The same test as Hangar Note's.
+    #[test]
+    fn scope_listings_are_bounded_and_keep_general() {
+        let t = TempNotes::new("scope-cap");
+        let root = t.0.root();
+        let keys: Vec<String> = (0..5).map(|n| format!("{n:032x}")).collect();
+        for key in keys.iter().rev().chain([&GENERAL_KEY.to_owned()]) {
+            fs::create_dir_all(root.join(key)).unwrap();
+        }
+        fs::create_dir_all(root.join("not a scope")).unwrap();
+        let capped = scope_keys_capped(root, 100, 3).unwrap();
+        assert_eq!(capped, [GENERAL_KEY, keys[0].as_str(), keys[1].as_str()]);
+        assert_eq!(scope_keys_capped(root, 100, 3).unwrap(), capped);
+        // A listing cut short still finds General by its name.
+        let cut = scope_keys_capped(root, 1, 10).unwrap();
+        assert_eq!(cut[0], GENERAL_KEY);
+        assert!(cut.len() <= 2, "{cut:?}");
+        assert_eq!(scope_keys(root).unwrap().len(), 6);
     }
 
     #[test]
@@ -3316,8 +3558,11 @@ mod tests {
         for n in 0..CHILD_NOTES {
             t.0.create_note(&general(), &format!("R {n}")).unwrap();
         }
-        for mut child in children {
-            assert!(child.wait().unwrap().success());
+        // Every child is waited for before any check: a failed check would otherwise remove the
+        // test folder while a child still writes, which recreates it and leaves it behind.
+        let statuses: Vec<_> = children.into_iter().map(|mut c| c.wait()).collect();
+        for status in statuses {
+            assert!(status.unwrap().success());
         }
         let titles: HashSet<String> =
             t.0.list_notes(&general())
@@ -4059,6 +4304,56 @@ mod tests {
         let refused = store.delete_note(&folder, &id).unwrap_err();
         assert!(matches!(refused, NotesError::IndexFull(_)), "{refused}");
         assert_eq!(snapshot_except(&dir, &[lock]), before);
+    }
+
+    /// Security review N1: a rename whose index would grow past its byte limit is refused before
+    /// the file moves, so the note keeps its name and stays in the list.
+    #[test]
+    fn a_rename_past_the_index_limit_is_refused_and_moves_nothing() {
+        let lock = crate::notes_lock::LOCK_FILE;
+        let t = TempNotes::new("rename-full");
+        let folder = general();
+        let id = t.0.create_note(&folder, "a").unwrap();
+        let dir = scope_dir(&t, &folder);
+        let limit = usize::try_from(fs::metadata(dir.join(META_FILE)).unwrap().len()).unwrap() + 20;
+        let store = t.0.clone().with_limits(MAX_SCOPE_NOTES, limit);
+        let before = snapshot_except(&dir, &[lock]);
+        let refused = store
+            .rename_note(&folder, &id, &"b".repeat(MAX_TITLE_CHARS))
+            .unwrap_err();
+        assert!(matches!(refused, NotesError::IndexFull(_)), "{refused}");
+        assert_eq!(snapshot_except(&dir, &[lock]), before);
+        let notes = store.list_notes(&folder).unwrap();
+        assert_eq!((notes.len(), notes[0].id.as_str()), (1, id.as_str()));
+        // A rename that fits still goes through.
+        store.rename_note(&folder, &id, "c").unwrap();
+        assert!(dir.join("c.md").is_file());
+    }
+
+    /// Security review N1: a restore whose entry would not fit the scope's index is refused
+    /// before the file leaves the trash; the trash keeps the note and its record.
+    #[test]
+    fn a_restore_past_the_index_limit_is_refused_and_moves_nothing() {
+        let lock = crate::notes_lock::LOCK_FILE;
+        let t = TempNotes::new("restore-full");
+        let folder = general();
+        let gone =
+            t.0.create_note(&folder, &"g".repeat(MAX_TITLE_CHARS))
+                .unwrap();
+        t.0.delete_note(&folder, &gone).unwrap();
+        t.0.create_note(&folder, "own").unwrap();
+        let dir = scope_dir(&t, &folder);
+        let limit = usize::try_from(fs::metadata(dir.join(META_FILE)).unwrap().len()).unwrap() + 50;
+        let store = t.0.clone().with_limits(MAX_SCOPE_NOTES, limit);
+        let before = snapshot_except(&dir, &[lock]);
+        let refused = store.restore_note(&folder, &gone).unwrap_err();
+        assert!(matches!(refused, NotesError::IndexFull(_)), "{refused}");
+        assert_eq!(snapshot_except(&dir, &[lock]), before);
+        assert_eq!(store.list_notes(&folder).unwrap().len(), 1);
+        let trashed = store.list_trash(&folder).unwrap();
+        assert_eq!((trashed.len(), trashed[0].id.as_str()), (1, gone.as_str()));
+        // With room again it comes back under its ID.
+        assert_eq!(t.0.restore_note(&folder, &gone).unwrap(), gone);
     }
 
     /// A skipped or replaced entry is logged once per index file and process, not on every read.

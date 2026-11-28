@@ -1839,3 +1839,11 @@ titles from `folder.json` and `trash.json` are cleaned of invisible and directio
 memory, an unusable one replaced by the file's name while the ID stays. The scope lock opens with
 the same share mode as Hangar Note's; on Unix it gained `O_NONBLOCK`. Updated
 [[0022-notes-shared-with-hangar-note]].
+
+## [2026-11-28] ingest | notes-shared 1: security review of 2026-11-28
+Four low findings fixed: a rename or restore checks the index size before the file moves (N1);
+the first write into a note just made expects the empty version and later ones the version
+answered, a changed one gets a new note instead of being overwritten (N2); the legacy migration
+follows no link, moves without replacing and runs under the scope lock, skipping a held scope
+(N3); listing, searching and migrating scopes take Hangar Note's `scope_keys` bound (N4). Hangar
+Drive as a third writer of the notes folder noted. Updated [[0022-notes-shared-with-hangar-note]].

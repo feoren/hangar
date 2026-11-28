@@ -261,6 +261,7 @@ import {
   type SidebarGroup,
 } from "./layout";
 import { parseNoteFolders, parseNotes, parseNoteText, type NoteFolderInfo } from "./notes";
+import { writeNewNote } from "./noteSaves";
 import {
   loadWindowPrefs,
   PANEL_COMMAND,
@@ -4272,9 +4273,20 @@ export function App() {
    */
   const saveReviewNote = async (title: string, markdown: string) => {
     const folder: NoteFolder = { path: null };
-    const id = await api.createNote(folder, title);
-    if (typeof id !== "string") throw new Error(t("error.unknown"));
-    await api.writeNote(folder, id, markdown);
+    // Written only while the new note is still empty: never over text Hangar Note put there.
+    await writeNewNote(
+      {
+        create: (into, name) => api.createNote(into, name),
+        write: (into, id, text, expected) => api.writeNote(into, id, text, expected),
+      },
+      folder,
+      title,
+      markdown,
+    ).catch((error: unknown) => {
+      // The backend's refusals pass as they are; the helper's own (no id, every new note
+      // changed elsewhere) carry no text for the window.
+      throw error instanceof Error ? new Error(t("error.unknown")) : error;
+    });
     notesChangedHere();
     setNotesRefresh((value) => value + 1);
   };

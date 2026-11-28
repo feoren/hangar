@@ -65,11 +65,79 @@ export const EMPTY_VERSION = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca4
 /** One attempt, then the General copy, then giving up: the longest a quit waits. */
 export const QUIT_WAIT_MS = 7000;
 
-interface Made {
+/**
+ * At most this many new notes are made for one text when each changed elsewhere before the text
+ * was in it; then the attempt fails and the text waits for the next one.
+ */
+export const MAX_FRESH_NOTES = 3;
+
+/** A note made for a text. */
+interface MadeNote {
   id: string;
+  /**
+   * The version its next write expects: the empty note at first, then what the last write
+   * answered. Never unchecked, so text another writer put there meanwhile is never overwritten.
+   */
+  version: string | null;
+  written: boolean;
+}
+
+interface Made extends MadeNote {
   /** `replace`: the new home of a note deleted elsewhere; `copy`: "my version" next to it. */
   purpose: "replace" | "copy";
-  written: boolean;
+}
+
+type WriteCall = SaveBackend["write"];
+
+/**
+ * Writes `text` into `made`, a note made for it (security review N2). Between making it and the
+ * first write Hangar Note (its watcher) or a sync may write into it; the write expects
+ * `made.version`, so that text is never overwritten. The note is then left to the other writer and
+ * `renew` makes another one for the text, up to `MAX_FRESH_NOTES` in all.
+ */
+async function writeMade<M extends MadeNote>(
+  write: WriteCall,
+  folder: NoteFolder,
+  first: M,
+  text: string,
+  renew: () => Promise<M>,
+): Promise<M> {
+  let made = first;
+  for (let count = 1; ; count += 1) {
+    const answer = parseNoteWrite(await write(folder, made.id, text, made.version));
+    if (answer?.kind !== "changed") {
+      made.version = answer?.version ?? null;
+      made.written = true;
+      return made;
+    }
+    if (count >= MAX_FRESH_NOTES) throw new Error("every new note changed elsewhere");
+    made = await renew();
+  }
+}
+
+/** A new, empty note in `folder` to write into. */
+async function createEmpty(
+  backend: Pick<SaveBackend, "create">,
+  folder: NoteFolder,
+  title: string,
+): Promise<MadeNote> {
+  const id = await backend.create(folder, title);
+  if (typeof id !== "string") throw new Error("no note id");
+  return { id, version: EMPTY_VERSION, written: false };
+}
+
+/**
+ * A new note in `folder` with `text` (the daily review's "Add to notes"), written only while it is
+ * still empty; its id.
+ */
+export async function writeNewNote(
+  backend: Pick<SaveBackend, "create" | "write">,
+  folder: NoteFolder,
+  title: string,
+  text: string,
+): Promise<string> {
+  const made = () => createEmpty(backend, folder, title);
+  return (await writeMade(backend.write, folder, await made(), text, made)).id;
 }
 
 interface Slot {
@@ -245,14 +313,9 @@ export class SaveCoordinator {
     const work = (async () => {
       try {
         if (conflict.version === null) {
-          const made = await this.make(slot, "replace", slot.title);
+          const made = await this.writeIntoMade(slot, "replace", slot.title, text);
           if (!this.live(slot)) return;
-          const answer = parseNoteWrite(
-            await this.backend.write(slot.note.folder, made.id, text, null),
-          );
-          made.written = true;
-          if (!this.live(slot)) return;
-          this.moveTo(slot, made.id, text, answer?.version ?? null);
+          this.moveTo(slot, made.id, text, made.version);
           return;
         }
         const answer = parseNoteWrite(
@@ -501,10 +564,26 @@ export class SaveCoordinator {
   /** Makes the note for a slot's text once; later tries reuse it. */
   private async make(slot: Slot, purpose: Made["purpose"], title: string): Promise<Made> {
     if (slot.made !== null) return slot.made;
-    const id = await this.backend.create(slot.note.folder, title);
-    if (typeof id !== "string") throw new Error("no note id");
-    slot.made = { id, purpose, written: false };
+    const made = await createEmpty(this.backend, slot.note.folder, title);
+    slot.made = { ...made, purpose };
     return slot.made;
+  }
+
+  /**
+   * Writes `text` into the note made for the slot (made now if needed), never over text another
+   * writer put there; such a note is left to it and the slot makes another (`writeMade`).
+   */
+  private async writeIntoMade(
+    slot: Slot,
+    purpose: Made["purpose"],
+    title: string,
+    text: string,
+  ): Promise<Made> {
+    const first = await this.make(slot, purpose, title);
+    return writeMade(this.backend.write, slot.note.folder, first, text, async () => {
+      slot.made = null;
+      return this.make(slot, purpose, title);
+    });
   }
 
   /** A conflict with nobody to ask: the text is kept as "my version" next to the other one. */
@@ -512,10 +591,7 @@ export class SaveCoordinator {
     const text = slot.waiting ?? slot.onDisk ?? "";
     slot.inFlight = (async () => {
       try {
-        const made = await this.make(slot, "copy", slot.copyTitle);
-        if (!this.live(slot)) return;
-        await this.backend.write(slot.note.folder, made.id, text, null);
-        made.written = true;
+        const made = await this.writeIntoMade(slot, "copy", slot.copyTitle, text);
         if (!this.live(slot)) return;
         if (slot.waiting === text) slot.waiting = null;
         slot.conflict = null;
@@ -549,19 +625,30 @@ export class SaveCoordinator {
       try {
         if (made !== null) {
           try {
-            await this.backend.write(slot.note.folder, made.id, text, null);
-            made.written = true;
-            if (!this.live(slot)) return;
-            this.finish(slot, text, { folder: slot.note.folder, id: made.id });
-            return;
+            const answer = parseNoteWrite(
+              await this.backend.write(slot.note.folder, made.id, text, made.version),
+            );
+            // Changed elsewhere: that note is the other writer's now; the General area next.
+            if (answer?.kind !== "changed") {
+              made.version = answer?.version ?? null;
+              made.written = true;
+              if (!this.live(slot)) return;
+              this.finish(slot, text, { folder: slot.note.folder, id: made.id });
+              return;
+            }
           } catch {
             // The General area next.
           }
         }
         if (!this.live(slot)) return;
-        const id = await this.backend.create(GENERAL_FOLDER, slot.copyTitle);
-        if (typeof id !== "string") throw new Error("no note id");
-        await this.backend.write(GENERAL_FOLDER, id, text, null);
+        const general = () => createEmpty(this.backend, GENERAL_FOLDER, slot.copyTitle);
+        const { id } = await writeMade(
+          this.backend.write,
+          GENERAL_FOLDER,
+          await general(),
+          text,
+          general,
+        );
         if (made !== null && !made.written) {
           // Only while still empty: a copy the other app wrote into stays.
           await this.backend

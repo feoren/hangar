@@ -27,7 +27,7 @@ import {
 } from "./icons";
 import type { MarkdownEditor } from "./markdownEditor";
 import { NoteEditor } from "./NoteEditor";
-import { SaveCoordinator, type NoteRef as SaveRef } from "./noteSaves";
+import { EMPTY_VERSION, SaveCoordinator, type NoteRef as SaveRef } from "./noteSaves";
 import {
   byLastChange,
   cleanTitle,
@@ -610,9 +610,11 @@ export function NotesPanel(props: Props) {
           setCurrent(created);
           lastOpen = { folder: note.folder, id };
         }
-        // Made just now and empty; its first write needs no version.
+        // Made just now and empty: the first write expects it empty, so text Hangar Note or a
+        // sync put there meanwhile meets the typed text as a conflict instead of being replaced.
         const ref = { folder: note.folder, id };
-        noteSaves.open(ref, { version: null, text: "", title, copyTitle: copyTitleOf(title) });
+        const read = { version: EMPTY_VERSION, text: "", title, copyTitle: copyTitleOf(title) };
+        noteSaves.open(ref, read);
         noteSaves.put(ref, textRef.current, title, copyTitleOf(title));
         noteSaves.flush(ref);
         onChangedRef.current(note.folder);
