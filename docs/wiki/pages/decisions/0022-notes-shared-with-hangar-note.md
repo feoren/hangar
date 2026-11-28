@@ -6,7 +6,7 @@ superseded_by:
 tags: [notes, persistence, concurrency, locking, security, watcher, compatibility]
 sources: []
 created: 2026-11-26
-updated: 2026-11-26
+updated: 2026-11-28
 ---
 
 # ADR 0022: Private notes shared with Hangar Note (contract notes-shared 1)
@@ -71,6 +71,29 @@ Hangar Note's session on 2026-11-26 (its report, not read in its code).
   characters and 200 bytes; the trash name `<millis>-<file>` shortens the stem to stay within the
   limit.
 - **Sizes:** a note at most 1 MiB, an index at most 4 MiB (the same in both apps).
+- **Reading the shared folder** (Hangar Note's ADR 0005, security review of 2026-11-27; both apps
+  read alike, so they show the same list for the same folder):
+  - **Limits:** a scope holds at most 5000 notes and its trash at most 5000 records
+    (`MAX_SCOPE_NOTES`), and no index larger than the 4 MiB both apps read back is ever written
+    (`index_json`, error `[notes_index_full] `). Files beyond the limit stay on disk untouched
+    and are not adopted: a sync looks at the first 20000 entries of the folder listing
+    (`MAX_DIR_ENTRIES`), adopts the first by name while there is room, and keeps a byte budget
+    (each adopted entry's size estimated, 32 bytes of slack), so a scope with very long names can
+    still be made smaller by deleting. Creating a note, restoring one and deleting into a full
+    trash are refused before anything moves; a new note whose index cannot be written takes its
+    empty file away again.
+  - **Duplicate entries** (the same ID, or the same file name compared without case) are dropped;
+    the first wins. The file of a dropped duplicate ID comes back as a note of its own under its
+    `stable_id`.
+  - **Titles are cleaned when read**, in `folder.json` and `trash.json`, by the rule for typed
+    titles (`validate_title`): invisible characters (`text::without_invisible`: Unicode
+    `Default_Ignorable_Code_Point` and category Cf, the direction marks among them; joiners and
+    variation selectors stay only inside emoji sequences and Persian or Indic spelling) and outer
+    whitespace go; a title then empty, longer than 200 characters or with a control character is
+    replaced by the one its file name gives (for the trash without the `<millis>-` prefix), else
+    "Note". The entry keeps its ID, so the note keeps its color and sticky place in Hangar Note.
+    Only in memory: reading alone never rewrites an index, the next change writes the cleaned
+    titles. Each finding is logged once per index file and process, by number, never a title.
 - **Broken index:** an index an app cannot use is never rewritten as empty. Hangar Note lists from
   disk and refuses changes; Hangar does the same for JSON it does not understand, and sets a file
   that is not JSON at all aside as `<name>.broken-<millis>` before rebuilding (fine for Hangar Note).
@@ -163,7 +186,15 @@ coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
    next write meets the other version as a conflict and never overwrites it unchecked.
    Every note a slot makes (that copy, or the new home "Keep my version" gives a note deleted
    elsewhere) is made once and reused on every later try; if only the General copy succeeds, a
-   copy made but never written goes to the trash, so no empty note is left.
+   copy made but never written goes to the trash, so no empty note is left; it is removed only
+   at the version of an empty file (`EMPTY_VERSION`), so a copy the other app wrote into stays.
+   **Reopening a note whose write is still on its way** shows that text, not the older one on
+   disk, with the version that write will give; otherwise the next input would be written over
+   it at the new version. **A dropped note** (the person deleted it) reports nothing and starts
+   nothing more: a write still on its way finishes silently, so no stale conflict blocks the
+   editor. **Moving and exporting** a note read its file on disk: both wait for the save and do
+   nothing, with a short hint ("The note is still being saved. Try again in a moment."), while
+   its text is not on disk yet; showing it in the file manager only waits.
    **Quitting** gives every note one more attempt and, when it fails, the General copy at once,
    not the long ladder; it waits at most 7 s (one attempt with up to 2 s for the scope lock, then
    making and writing the copy in the General area, each up to 2 s, and a margin). An answer to a
@@ -212,7 +243,8 @@ coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
   link are dropped; note files are read through `persist::open_regular` (no link at the last
   component, regular files only); existence checks for free names use `symlink_metadata`.
 - Size limits stay: notes at most 1 MiB (`read_capped`), indexes at most 4 MiB; a version check
-  reads at most 1 MiB + 1 byte. A scope adopts at most 10000 files per opening.
+  reads at most 1 MiB + 1 byte. A scope and its trash adopt files only up to 5000 entries and
+  the 4 MiB write limit ("Reading the shared folder" above).
 - No note content reaches a log line; log lines name the index file and the scope key only.
 - **Adopted IDs** follow the shared `stable_id` rule (test vector above), so both apps give an
   adopted file the same ID and an index that cannot be written still lists stable IDs.
@@ -222,9 +254,20 @@ coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
   no `.handover.json` and never stops writing notes.
 - Both apps carry the shared rules as duties; a change to one of them is a new contract version
   and goes through both sessions.
-- The busy, unusable-format and lock-entry errors carry a stable code (`[notes_busy] `,
-  `[notes_index_unusable] `, `[notes_lock_not_regular] `), so the window shows them in its own
-  words (`src/backendError.ts`); every other notes error arrives as English text ([[notes]]).
+- The busy, unusable-format, lock-entry and full-index errors carry a stable code
+  (`[notes_busy] `, `[notes_index_unusable] `, `[notes_lock_not_regular] `,
+  `[notes_index_full] `), so the window shows them in its own words (`src/backendError.ts`);
+  every other notes error arrives as English text ([[notes]]). A save coordinator that meets a
+  full folder does not try again: its copy goes to the General area.
+- Two differences in reading stay on purpose: Hangar parses an index as a whole, so an entry of
+  an unknown shape makes the index unusable (left as it is, changes refused) where Hangar Note
+  skips that entry; and Hangar keeps the looser name check for entries already in its index
+  (Security). Both only make Hangar more careful; neither lets it write what Hangar Note refuses.
+- Hangar's scope lock is opened like Hangar Note's: on Windows `FILE_SHARE_READ |
+  FILE_SHARE_WRITE` without `FILE_SHARE_DELETE` and `FILE_FLAG_OPEN_REPARSE_POINT`, on Unix
+  `O_NOFOLLOW | O_NONBLOCK`. Both ask for read and write access, so neither app's open ever meets
+  a sharing violation from the other; a sharing violation (from a third program) fails the
+  operation at once in both apps.
 
 > [!question] Unverified
 > Whether `notify`'s Windows backend reports every rename inside a recursive watch under heavy
@@ -259,3 +302,17 @@ coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
   stay apart; a note opened again during its copy meets the other version as a conflict; input typed during a save follows right after it; a deleted note kept as mine is
   made once across tries; a refusal goes to General after one try and is given up without the
   text only when that fails. Disabling the rule behind each makes its test fail (checked once).
+- After the fourth review: a note reopened during its write shows that text and the next input
+  keeps it (coordinator and window), a dropped note reports nothing after its write, a move and an
+  export wait for the save and refuse while the text is not on disk, and the empty copy is removed only
+  at the empty version. Each test fails without its fix (checked once).
+- Reading rules of Hangar Note's ADR 0005 (2026-11-28, `notes.rs`, `text.rs`), ported with Hangar
+  Note's own test cases: `foreign_titles_are_normalized_and_the_note_keeps_its_id`,
+  `duplicate_index_entries_are_dropped_and_the_first_wins` (also for trash records),
+  `an_index_too_large_to_read_back_is_not_written`,
+  `a_full_scope_adopts_no_more_files_and_refuses_new_notes`,
+  `adoption_keeps_the_index_below_its_byte_limit`,
+  `a_delete_into_a_full_trash_is_refused_and_moves_nothing`,
+  `index_findings_are_logged_once_per_file`, `a_typed_title_loses_its_invisible_characters`, and
+  in `text.rs` the joiner vectors of Hangar Note's `naming.rs`. The title, duplicate and full-trash
+  tests fail without their rule (checked once).

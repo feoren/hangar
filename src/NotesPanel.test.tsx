@@ -24,6 +24,8 @@ const backend = vi.hoisted(() => ({
   listNotes: vi.fn<(folder: unknown) => Promise<unknown>>(),
   createNote: vi.fn<(folder: unknown, title: string) => Promise<unknown>>(),
   noteSaveGivenUp: vi.fn<(reason: string) => Promise<unknown>>(),
+  exportNote: vi.fn<(folder: unknown, id: string) => Promise<unknown>>(),
+  moveNote: vi.fn<(from: unknown, id: string, to: unknown) => Promise<unknown>>(),
 }));
 
 /** What the stand-in editor was last loaded with, and how to type into it. */
@@ -281,5 +283,119 @@ describe("NotesPanel next to Hangar Note", () => {
     await advance(50);
     expect(backend.createNote).toHaveBeenCalledTimes(1);
     expect(backend.writeNote.mock.calls.at(-1)?.slice(1, 3)).toEqual([made, "mine"]);
+  });
+
+  it("reopens a note with its text still on its way, so typing keeps it (N7)", async () => {
+    vi.useFakeTimers();
+    const other = "00000000-0000-4000-8000-000000000002";
+    backend.listNotes.mockResolvedValue([
+      { id, title: "Plan", updatedAt: 1, order: 0 },
+      { id: other, title: "Other", updatedAt: 2, order: 1 },
+    ]);
+    backend.readNote.mockImplementation((_folder, note) =>
+      Promise.resolve(
+        note === id
+          ? { content: "A on disk", version: "a".repeat(64) }
+          : { content: "B on disk", version: "b".repeat(64) },
+      ),
+    );
+    let firstToA = true;
+    backend.writeNote.mockImplementation((_folder, note) => {
+      if (note === id && firstToA) {
+        firstToA = false;
+        // The other app holds the notes for a while: this write takes three seconds.
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            resolve({ kind: "saved", version: "1".repeat(64) });
+          }, 3000);
+        });
+      }
+      return Promise.resolve({ kind: "saved", version: "2".repeat(64) });
+    });
+    act(() => {
+      root.render(panel(0, { token: 5_000_000, kind: "openNote", folder: general, id }));
+    });
+    await advance(50);
+    act(() => {
+      editor.type("A typed");
+    });
+    await advance(600);
+    act(() => {
+      root.render(panel(0, { token: 5_000_001, kind: "openNote", folder: general, id: other }));
+    });
+    await advance(1600);
+    expect(editor.loaded.at(-1)).toBe("B on disk");
+    // Back to A while its write is still on its way: the disk still has the older text.
+    act(() => {
+      root.render(panel(0, { token: 5_000_002, kind: "openNote", folder: general, id }));
+    });
+    await advance(50);
+    expect(editor.loaded.at(-1)).toBe("A typed");
+    await advance(2000);
+    act(() => {
+      editor.type("A typed, more");
+    });
+    await advance(600);
+    const toA = backend.writeNote.mock.calls.filter((call) => call[1] === id);
+    expect(toA.at(-1)?.slice(2, 4)).toEqual(["A typed, more", "1".repeat(64)]);
+  });
+
+  it("does not export a note whose text is not saved yet (N8)", async () => {
+    vi.useFakeTimers();
+    act(() => {
+      root.render(panel(0, { token: 6_000_000, kind: "openNote", folder: general, id }));
+    });
+    await advance(50);
+    backend.writeNote.mockRejectedValue("[notes_busy] The notes are busy in another program");
+    act(() => {
+      editor.type("typed, not saved");
+    });
+    await advance(600);
+    const more = [...host.querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-label") === t("notes.more"),
+    );
+    act(() => {
+      more?.click();
+    });
+    const exportItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === t("notes.export"),
+    );
+    expect(exportItem).toBeDefined();
+    act(() => {
+      exportItem?.click();
+    });
+    await advance(50);
+    expect(backend.exportNote).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(t("notes.stillSaving"));
+  });
+
+  it("does not move a note whose text is not saved yet", async () => {
+    vi.useFakeTimers();
+    const shared = { path: "C:\\work", shared: true };
+    act(() => {
+      root.render(panel(0, { token: 7_000_000, kind: "openNote", folder: shared, id }));
+    });
+    await advance(50);
+    backend.writeNote.mockRejectedValue("[notes_busy] The notes are busy in another program");
+    act(() => {
+      editor.type("typed, not saved");
+    });
+    await advance(600);
+    const more = [...host.querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-label") === t("notes.more"),
+    );
+    act(() => {
+      more?.click();
+    });
+    const moveItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === t("sharedNotes.moveToLocal"),
+    );
+    expect(moveItem).toBeDefined();
+    act(() => {
+      moveItem?.click();
+    });
+    await advance(50);
+    expect(backend.moveNote).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(t("notes.stillSaving"));
   });
 });

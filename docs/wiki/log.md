@@ -1824,3 +1824,18 @@ the person switched notes and typed). Saving moved to `src/noteSaves.ts`: one sl
 its own retries, a brief wait on leaving, copies of unanswered conflicts made once, the General
 copy as the last step, and a quit that tries once and copies at once. Updated
 [[0022-notes-shared-with-hangar-note]].
+
+## [2026-11-27] ingest | notes-shared 1: fourth security review
+The save coordinator shows a note's text still on its way when it is reopened, reports nothing
+for a dropped note, and removes an empty leftover copy only at the empty version; moving and
+exporting a note wait for its save and refuse with a short hint while it is not on disk. Updated
+[[0022-notes-shared-with-hangar-note]].
+
+## [2026-11-28] ingest | notes-shared 1: reading rules of Hangar Note's ADR 0005
+Hangar reads the shared folder as Hangar Note does since its security review of 2026-11-27: at
+most 5000 notes per scope and 5000 records per trash, no index above the 4 MiB read limit
+written (`[notes_index_full] `), the first of two entries with the same ID or file name wins, and
+titles from `folder.json` and `trash.json` are cleaned of invisible and direction characters in
+memory, an unusable one replaced by the file's name while the ID stays. The scope lock opens with
+the same share mode as Hangar Note's; on Unix it gained `O_NONBLOCK`. Updated
+[[0022-notes-shared-with-hangar-note]].

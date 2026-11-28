@@ -43,6 +43,63 @@ pub fn is_invisible(c: char) -> bool {
     )
 }
 
+/// Zero width non-joiner and joiner: kept between two characters that use them (see
+/// [`without_invisible`]).
+const JOINERS: [char; 2] = ['\u{200C}', '\u{200D}'];
+
+/// `text` without its [`is_invisible`] characters, except where one is part of what the text
+/// shows: emoji sequences and Persian or Indic spelling would otherwise fall apart into other
+/// characters. The same rule as Hangar Note's `naming::without_invisible` (ADR 0022, contract
+/// "notes-shared 1"), so both apps show a title from the shared notes folder alike. Kept are:
+///
+/// - a joiner ([`JOINERS`]) between two visible characters beyond Latin, Greek, Cyrillic and
+///   Armenian (from U+0590: Hebrew, Arabic, Indic scripts, symbols, emoji) or after an emoji
+///   variation selector. Between Latin letters it would only make two names look alike;
+/// - a variation selector U+FE0E or U+FE0F right after a symbol (U+00A9, U+00AE or from U+2000),
+///   or U+FE0F between `0` to `9`, `#` or `*` and the keycap mark U+20E3.
+///
+/// Everything else invisible is dropped wherever it stands: direction marks, embeddings,
+/// overrides and isolates, zero width space, word joiner, the byte order mark, soft hyphen, tag
+/// characters and the other variation selectors.
+pub fn without_invisible(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut kept = String::with_capacity(text.len());
+    let mut previous: Option<char> = None;
+    for (index, &c) in chars.iter().enumerate() {
+        let next = chars.get(index + 1).copied();
+        let keep = !is_invisible(c)
+            || if JOINERS.contains(&c) {
+                previous.is_some_and(|p| p == '\u{FE0F}' || uses_joiners(p))
+                    && next.is_some_and(uses_joiners)
+            } else if c == '\u{FE0E}' || c == '\u{FE0F}' {
+                previous.is_some_and(takes_emoji_variation)
+                    || (c == '\u{FE0F}'
+                        && previous.is_some_and(|p| matches!(p, '0'..='9' | '#' | '*'))
+                        && next == Some('\u{20E3}'))
+            } else {
+                false
+            };
+        if keep {
+            kept.push(c);
+            previous = Some(c);
+        }
+    }
+    kept
+}
+
+/// A visible character of a script or symbol block in which a joiner changes what is shown.
+fn uses_joiners(c: char) -> bool {
+    u32::from(c) >= 0x0590 && !is_invisible(c) && !c.is_whitespace() && !c.is_control()
+}
+
+/// A visible symbol that may be followed by a text or emoji variation selector.
+fn takes_emoji_variation(c: char) -> bool {
+    (matches!(c, '\u{A9}' | '\u{AE}') || u32::from(c) >= 0x2000)
+        && !is_invisible(c)
+        && !c.is_whitespace()
+        && !c.is_control()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,6 +159,60 @@ mod tests {
             '\u{FFFC}',
         ] {
             assert!(!is_invisible(c), "U+{:04X}", u32::from(c));
+        }
+    }
+
+    #[test]
+    fn invisible_characters_are_dropped() {
+        assert_eq!(without_invisible("a\u{202E}b\u{200B}c\u{FEFF}"), "abc");
+        assert_eq!(without_invisible("Café ñ 😀"), "Café ñ 😀");
+    }
+
+    /// The vectors of Hangar Note's `joiners_stay_where_they_form_what_is_shown`: both apps clean
+    /// a title of the shared notes folder the same way.
+    #[test]
+    fn joiners_stay_where_they_form_what_is_shown() {
+        for kept in [
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+            "\u{2764}\u{FE0F}",
+            "\u{2764}\u{FE0F}\u{200D}\u{1F525}",
+            "\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}\u{FE0F}",
+            "\u{1F469}\u{1F3FD}\u{200D}\u{1F4BB}",
+            "1\u{FE0F}\u{20E3}",
+            "#\u{FE0F}\u{20E3}",
+            "\u{A9}\u{FE0F}",
+            "\u{2603}\u{FE0E}",
+            "\u{0645}\u{06CC}\u{200C}\u{062E}\u{0648}\u{0627}\u{0647}\u{0645}",
+            "\u{0915}\u{094D}\u{200D}\u{0937}",
+            "Plan \u{1F468}\u{200D}\u{1F4BB} Q3",
+        ] {
+            assert_eq!(without_invisible(kept), kept, "{kept:?}");
+        }
+        for (spoofed, visible) in [
+            ("ad\u{200D}min", "admin"),
+            ("ad\u{200C}min", "admin"),
+            ("a\u{FE0F}", "a"),
+            ("1\u{FE0F}", "1"),
+            ("\u{200D}\u{1F600}", "\u{1F600}"),
+            ("\u{1F600}\u{200D}", "\u{1F600}"),
+            ("\u{1F600}\u{200D} \u{1F600}", "\u{1F600} \u{1F600}"),
+            (
+                "\u{1F600}\u{200D}\u{200D}\u{1F600}",
+                "\u{1F600}\u{200D}\u{1F600}",
+            ),
+            ("\u{2764}\u{FE0F}\u{FE0F}", "\u{2764}\u{FE0F}"),
+            // The override goes; the joiner it stood next to still joins two emoji.
+            (
+                "\u{1F600}\u{202E}\u{200D}\u{1F600}",
+                "\u{1F600}\u{200D}\u{1F600}",
+            ),
+            ("\u{1F600}\u{200D}\u{202E}\u{1F600}", "\u{1F600}\u{1F600}"),
+            ("\u{1F600}\u{200B}\u{FE0F}", "\u{1F600}\u{FE0F}"),
+            ("\u{1F3F4}\u{E0067}\u{E0062}\u{E007F}", "\u{1F3F4}"),
+            ("\u{1F600}\u{FE00}", "\u{1F600}"),
+            ("\u{200D}\u{FE0F}", ""),
+        ] {
+            assert_eq!(without_invisible(spoofed), visible, "{spoofed:?}");
         }
     }
 }

@@ -24,11 +24,12 @@ describe("backendErrorText", () => {
   });
 
   it("shows the errors of notes shared with Hangar Note in the window's own words", () => {
-    // `NotesError::Busy`, `IndexUnusable`, `LockNotRegular` (notes.rs, ADR 0022).
+    // `NotesError::Busy`, `IndexUnusable`, `LockNotRegular`, `IndexFull` (notes.rs, ADR 0022).
     const codes: [string, MessageKey][] = [
       ["notes_busy", "notes.busy"],
       ["notes_index_unusable", "notes.indexUnusable"],
       ["notes_lock_not_regular", "notes.lockNotRegular"],
+      ["notes_index_full", "notes.indexFull"],
     ];
     for (const [code, key] of codes) {
       expect(backendErrorText(`[${code}] English text`)).toBe(t(key));

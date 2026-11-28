@@ -33,7 +33,8 @@ export interface SaveBackend {
     expected: string | null,
   ) => Promise<unknown>;
   create: (folder: NoteFolder, title: string) => Promise<unknown>;
-  remove: (folder: NoteFolder, id: string) => Promise<unknown>;
+  /** Moves a note to the trash only while it is still at `expected` (never a written one). */
+  remove: (folder: NoteFolder, id: string, expected: string) => Promise<unknown>;
   givenUp: (reason: "busy" | "refused" | "failed") => Promise<unknown>;
 }
 
@@ -54,6 +55,13 @@ export type SaveEvent =
   /** Nothing worked, not even the General copy; the backend was told without the text. */
   | { kind: "givenUp"; note: NoteRef };
 
+/**
+ * The version of an empty note: SHA-256 of the empty input, as both apps compute it (ADR 0022,
+ * "Shared rules"). A note a slot made is empty until written; removing it with this version
+ * leaves it alone once the other app wrote into it.
+ */
+export const EMPTY_VERSION = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
 /** One attempt, then the General copy, then giving up: the longest a quit waits. */
 export const QUIT_WAIT_MS = 7000;
 
@@ -70,6 +78,8 @@ interface Slot {
   copyTitle: string;
   /** Newest text not on disk yet; `null` when nothing waits. */
   waiting: string | null;
+  /** The text of the write on its way, `null` without one. An editor opened meanwhile shows it. */
+  sending: string | null;
   /** The version the next write expects; `null`: unknown, written unchecked. */
   base: string | null;
   /** The text known to be on disk. */
@@ -130,7 +140,9 @@ export class SaveCoordinator {
     slot.title = read.title;
     slot.copyTitle = read.copyTitle;
     if (slot.waiting !== null || slot.conflict !== null || slot.inFlight !== null) {
-      return slot.waiting;
+      // The newest text of the note: what waits, else what is on its way. Showing the older disk
+      // text here would let the next input write over the text on its way once it is saved.
+      return slot.waiting ?? slot.sending;
     }
     slot.base = read.version;
     slot.onDisk = read.text;
@@ -193,7 +205,10 @@ export class SaveCoordinator {
     return false;
   }
 
-  /** The person deleted the note: nothing of it is saved any more. */
+  /**
+   * The person deleted the note: nothing of it is saved any more. A write still on its way
+   * finishes, but reports nothing and starts nothing after it (`live`).
+   */
   drop(note: NoteRef): void {
     const slot = this.slots.get(noteKey(note));
     if (slot === undefined) return;
@@ -226,20 +241,24 @@ export class SaveCoordinator {
     slot.resolving = true;
     const text = slot.waiting ?? slot.onDisk ?? "";
     slot.waiting = null;
+    slot.sending = text;
     const work = (async () => {
       try {
         if (conflict.version === null) {
           const made = await this.make(slot, "replace", slot.title);
+          if (!this.live(slot)) return;
           const answer = parseNoteWrite(
             await this.backend.write(slot.note.folder, made.id, text, null),
           );
           made.written = true;
+          if (!this.live(slot)) return;
           this.moveTo(slot, made.id, text, answer?.version ?? null);
           return;
         }
         const answer = parseNoteWrite(
           await this.backend.write(slot.note.folder, slot.note.id, text, conflict.version),
         );
+        if (!this.live(slot)) return;
         if (answer?.kind === "changed") {
           slot.waiting ??= text;
           slot.conflict = { version: answer.version };
@@ -254,6 +273,7 @@ export class SaveCoordinator {
         slot.conflict = null;
         this.saved(slot, text, answer?.version ?? null);
       } catch (error) {
+        if (!this.live(slot)) return;
         slot.waiting ??= text;
         this.emit({ kind: "failed", note: slot.note, error });
         // The question comes back; a slot left meanwhile copies the text instead.
@@ -266,6 +286,7 @@ export class SaveCoordinator {
       } finally {
         slot.resolving = false;
         slot.inFlight = null;
+        slot.sending = null;
       }
       this.next(slot);
     })();
@@ -343,6 +364,7 @@ export class SaveCoordinator {
         title,
         copyTitle,
         waiting: null,
+        sending: null,
         base: null,
         onDisk: undefined,
         inFlight: null,
@@ -358,6 +380,11 @@ export class SaveCoordinator {
       this.slots.set(key, slot);
     }
     return slot;
+  }
+
+  /** The slot is still the note's (not dropped or ended): only then may it report or go on. */
+  private live(slot: Slot): boolean {
+    return this.slots.get(noteKey(slot.note)) === slot;
   }
 
   private busy(slot: Slot): boolean {
@@ -390,11 +417,13 @@ export class SaveCoordinator {
     }
     const text = slot.waiting;
     slot.waiting = null;
+    slot.sending = text;
     slot.inFlight = (async () => {
       try {
         const answer = parseNoteWrite(
           await this.backend.write(slot.note.folder, slot.note.id, text, slot.base),
         );
+        if (!this.live(slot)) return;
         if (answer?.kind === "changed") {
           slot.waiting ??= text;
           slot.conflict = { version: answer.version };
@@ -408,11 +437,13 @@ export class SaveCoordinator {
           this.saved(slot, text, answer?.version ?? slot.base);
         }
       } catch (error) {
+        if (!this.live(slot)) return;
         // Newer input wins; without it the failed text waits again. Never dropped.
         slot.waiting ??= text;
         this.failed(slot, error);
       } finally {
         slot.inFlight = null;
+        slot.sending = null;
       }
       this.next(slot);
     })();
@@ -447,6 +478,7 @@ export class SaveCoordinator {
    * alone. Only decides; the step itself starts in `next`, once the attempt has ended.
    */
   private failed(slot: Slot, error: unknown): void {
+    if (!this.live(slot)) return;
     slot.failure ??= error;
     this.emit({ kind: "failed", note: slot.note, error });
     if (this.quitting) {
@@ -481,8 +513,10 @@ export class SaveCoordinator {
     slot.inFlight = (async () => {
       try {
         const made = await this.make(slot, "copy", slot.copyTitle);
+        if (!this.live(slot)) return;
         await this.backend.write(slot.note.folder, made.id, text, null);
         made.written = true;
+        if (!this.live(slot)) return;
         if (slot.waiting === text) slot.waiting = null;
         slot.conflict = null;
         this.settle(slot);
@@ -517,20 +551,27 @@ export class SaveCoordinator {
           try {
             await this.backend.write(slot.note.folder, made.id, text, null);
             made.written = true;
+            if (!this.live(slot)) return;
             this.finish(slot, text, { folder: slot.note.folder, id: made.id });
             return;
           } catch {
             // The General area next.
           }
         }
+        if (!this.live(slot)) return;
         const id = await this.backend.create(GENERAL_FOLDER, slot.copyTitle);
         if (typeof id !== "string") throw new Error("no note id");
         await this.backend.write(GENERAL_FOLDER, id, text, null);
         if (made !== null && !made.written) {
-          await this.backend.remove(slot.note.folder, made.id).catch(() => undefined);
+          // Only while still empty: a copy the other app wrote into stays.
+          await this.backend
+            .remove(slot.note.folder, made.id, EMPTY_VERSION)
+            .catch(() => undefined);
         }
+        if (!this.live(slot)) return;
         this.finish(slot, text, { folder: GENERAL_FOLDER, id });
       } catch {
+        if (!this.live(slot)) return;
         this.slots.delete(noteKey(slot.note));
         this.emit({ kind: "givenUp", note: slot.note });
         await this.backend.givenUp(givenUpReason(slot.failure)).catch(() => undefined);

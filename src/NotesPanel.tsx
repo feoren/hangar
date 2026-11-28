@@ -206,7 +206,7 @@ const flushers = new Set<() => Promise<void>>();
 export const noteSaves = new SaveCoordinator({
   write: (folder, id, text, expected) => api.writeNote(folder, id, text, expected),
   create: (folder, title) => api.createNote(folder, title),
-  remove: (folder, id) => api.deleteNote(folder, id),
+  remove: (folder, id, expected) => api.deleteNote(folder, id, expected),
   givenUp: (reason) => api.noteSaveGivenUp(reason),
 });
 
@@ -525,11 +525,14 @@ export function NotesPanel(props: Props) {
     if (open?.id != null) noteSaves.flush({ folder: open.folder, id: open.id });
   }, []);
 
-  /** Writes the open note now and waits briefly for it, before something reads its file. */
-  const saveNow = useCallback(async () => {
+  /**
+   * Writes the open note now and waits briefly for it, before something reads its file. `false`
+   * while its text is still not on disk (the other app holds the notes, or a conflict waits).
+   */
+  const saveNow = useCallback(async (): Promise<boolean> => {
     flush();
     const open = openRef();
-    if (open !== null) await noteSaves.drain(open, LEAVE_WAIT_MS);
+    return open === null || (await noteSaves.drain(open, LEAVE_WAIT_MS));
   }, [flush]);
 
   // What the saves report: errors, conflicts of the open note, copies kept, a note replaced.
@@ -1385,7 +1388,11 @@ export function NotesPanel(props: Props) {
     const from = note.folder;
     const id = note.id;
     try {
-      await saveNow();
+      // Moving copies the file on disk and drops what still waits: never before it is saved.
+      if (!(await saveNow())) {
+        setError(t("notes.stillSaving"));
+        return;
+      }
       const moved = await api.moveNote(from, id, to);
       if (typeof moved !== "string") return;
       noteSaves.drop({ folder: from, id });
@@ -1495,9 +1502,14 @@ export function NotesPanel(props: Props) {
               const note = currentRef.current;
               if (note?.id == null) return;
               const id = note.id;
+              // The export is the file on disk: only once the text is saved.
               void saveNow()
-                .then(() => api.exportNote(note.folder, id))
-                .then((path) => {
+                .then(async (saved) => {
+                  if (!saved) {
+                    setError(t("notes.stillSaving"));
+                    return;
+                  }
+                  const path = await api.exportNote(note.folder, id);
                   if (typeof path === "string")
                     showToast({ message: t("notes.exported", { path }) });
                 })

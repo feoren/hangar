@@ -75,8 +75,17 @@ const MAX_NAME_BYTES: usize = 255;
 const FALLBACK_STEM: &str = "Note";
 const TRASH_META_FILE: &str = "trash.json";
 const TRASH_META_VERSION: u32 = 1;
-/// Files without an entry adopted per opening of a scope or its trash at most.
-const MAX_ADOPT: usize = 10_000;
+/// At most this many notes in one scope's `folder.json` and records in its `trash.json`, as
+/// Hangar Note holds them (ADR 0022, "Reading the shared folder"): files beyond it are not
+/// adopted, and a new note, a restore or a delete into a full index is refused before anything
+/// moves.
+const MAX_SCOPE_NOTES: usize = 5000;
+/// At most this many entries of one folder listing are looked at before sorting, so a folder
+/// flooded with files cannot make a sync unbounded; Hangar Note's limit, so both adopt the same.
+const MAX_DIR_ENTRIES: usize = 4 * MAX_SCOPE_NOTES;
+/// Bytes kept free in an index on top of the estimates of [`entry_bytes`]: the brackets of a
+/// list that was empty, and a ` (n)` suffix a free name may add to a trash file.
+const INDEX_SLACK: usize = 32;
 /// A temporary file of an atomic write older than this is left over from a crash (of either app)
 /// and is removed when its scope is opened for writing.
 const STALE_TEMP: std::time::Duration = std::time::Duration::from_secs(10 * 60);
@@ -299,6 +308,12 @@ pub enum NotesError {
         "[notes_index_unusable] This folder's notes index has a format Hangar cannot change; it is left as it is"
     )]
     IndexUnusable,
+    /// The scope or its trash holds [`MAX_SCOPE_NOTES`] already, or its index would grow larger
+    /// than both apps read back ([`MAX_META_BYTES`]): nothing was moved or written.
+    #[error(
+        "[notes_index_full] This folder holds as many notes as it can ({0}); delete some first"
+    )]
+    IndexFull(&'static str),
     #[error("Invalid note version")]
     InvalidVersion,
     #[error(
@@ -420,9 +435,14 @@ pub fn is_folder_key(name: &str) -> bool {
     name == GENERAL_KEY || (name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// Check and clean up a display title (outer whitespace removed).
+/// Check and clean up a display title: invisible characters ([`crate::text::without_invisible`],
+/// the direction marks among them, while emoji sequences and Persian or Indic spelling keep their
+/// joiners) and outer whitespace are dropped, as they could reorder or hide what the list shows.
+/// Hangar Note's rule, which titles read from the shared folder go through as well
+/// ([`normalize_titles`]), so both apps show the same title.
 pub fn validate_title(title: &str) -> Result<String, NotesError> {
-    let title = title.trim();
+    let visible = crate::text::without_invisible(title);
+    let title = visible.trim();
     if title.is_empty() {
         return Err(NotesError::InvalidTitle("must not be empty"));
     }
@@ -651,6 +671,164 @@ fn file_version(path: &Path) -> io::Result<Option<String>> {
     Ok(Some(version_of(&bytes)))
 }
 
+/// How many entries an index may hold and how large it may be written: [`MAX_SCOPE_NOTES`] and
+/// [`MAX_META_BYTES`], smaller in tests.
+#[derive(Debug, Clone, Copy)]
+struct Limits {
+    notes: usize,
+    index_bytes: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            notes: MAX_SCOPE_NOTES,
+            index_bytes: MAX_META_BYTES,
+        }
+    }
+}
+
+/// The JSON of an index file as it is written, refused when it is larger than both apps read
+/// back ([`MAX_META_BYTES`]): written, it would lock the scope out of every change from the next
+/// read on. Nothing is written then.
+fn index_json<T: Serialize>(path: &Path, value: &T, max: usize) -> Result<Vec<u8>, NotesError> {
+    let json = serde_json::to_vec_pretty(value)
+        .map_err(|e| io_error(path)(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+    if json.len() > max {
+        eprintln!(
+            "hangar: not writing {}: {} bytes, larger than the read limit",
+            path.display(),
+            json.len()
+        );
+        return Err(NotesError::IndexFull("larger than the read limit"));
+    }
+    Ok(json)
+}
+
+/// The bytes of `value` written pretty, as [`index_json`] writes it.
+fn pretty_len<T: Serialize>(value: &T) -> usize {
+    serde_json::to_vec_pretty(value).map_or(usize::MAX, |json| json.len())
+}
+
+/// An upper bound of the bytes `entry` adds to its index written pretty: the entry on its own,
+/// each of its lines indented four more (it sits two levels deep), and the separator. One entry
+/// is serialized, never the whole index again, so adopting n files stays linear.
+fn entry_bytes<T: Serialize>(entry: &T) -> usize {
+    serde_json::to_vec_pretty(entry).map_or(usize::MAX, |json| {
+        let lines = json.iter().filter(|b| **b == b'\n').count() + 1;
+        json.len() + 4 * lines + 2
+    })
+}
+
+/// An entry of `folder.json` or a record of `trash.json`, for [`unique_entries`] and
+/// [`normalize_titles`].
+trait IndexEntry {
+    fn id(&self) -> &str;
+    fn file(&self) -> &str;
+    fn title_mut(&mut self) -> &mut String;
+    /// The title the entry's file would be adopted with, for an unusable own title.
+    fn title_from_file(&self) -> String;
+}
+
+impl IndexEntry for NoteEntry {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn file(&self) -> &str {
+        &self.file
+    }
+    fn title_mut(&mut self) -> &mut String {
+        &mut self.title
+    }
+    fn title_from_file(&self) -> String {
+        adopted_title(&self.file)
+    }
+}
+
+impl IndexEntry for TrashEntry {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn file(&self) -> &str {
+        &self.file
+    }
+    fn title_mut(&mut self) -> &mut String {
+        &mut self.title
+    }
+    fn title_from_file(&self) -> String {
+        trash_title(&self.file).0
+    }
+}
+
+/// The title of a note file adopted without an entry: its stem cleaned up like a typed title,
+/// else [`FALLBACK_STEM`].
+fn adopted_title(file: &str) -> String {
+    let stem = Path::new(file)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    validate_title(&stem).unwrap_or_else(|_| FALLBACK_STEM.to_owned())
+}
+
+/// Drops every entry with the ID or the file (compared without case, as Windows and macOS do) of
+/// an earlier one: two entries for one note would give it two editors. The first wins, as in
+/// Hangar Note. The number dropped is logged against `path` once, never their content.
+fn unique_entries<T: IndexEntry>(path: &Path, entries: &mut Vec<T>) {
+    let before = entries.len();
+    let mut ids: HashSet<String> = HashSet::new();
+    let mut files: HashSet<String> = HashSet::new();
+    entries.retain(|entry| {
+        let new_id = !ids.contains(entry.id());
+        let new_file = !files.contains(&entry.file().to_lowercase());
+        if new_id && new_file {
+            ids.insert(entry.id().to_owned());
+            files.insert(entry.file().to_lowercase());
+        }
+        new_id && new_file
+    });
+    if entries.len() < before {
+        let cause = format!("{} duplicate entries skipped", before - entries.len());
+        log_once(path, "duplicates", &cause);
+    }
+}
+
+/// Replaces every title of `entries` that [`validate_title`] changes or refuses by the title
+/// cleaned up, else the one its file name gives ([`IndexEntry::title_from_file`]). In memory only:
+/// reading alone never rewrites an index, the next change writes the cleaned titles. The entry
+/// keeps its ID, so the note keeps its color and sticky place in Hangar Note.
+fn normalize_titles<T: IndexEntry>(path: &Path, entries: &mut [T]) {
+    let mut changed = 0usize;
+    for entry in entries.iter_mut() {
+        let shown = validate_title(entry.title_mut()).unwrap_or_else(|_| entry.title_from_file());
+        if shown != *entry.title_mut() {
+            *entry.title_mut() = shown;
+            changed += 1;
+        }
+    }
+    if changed > 0 {
+        log_once(
+            path,
+            "titles",
+            &format!("{changed} unusable titles replaced"),
+        );
+    }
+}
+
+/// Logs a finding about an index file once per file, `kind` of finding and process: the index is
+/// read on every list, and the same finding would otherwise fill the log every second. Never a
+/// title. Returns whether it logged.
+fn log_once(index: &Path, kind: &'static str, cause: &str) -> bool {
+    static LOGGED: Mutex<Option<HashSet<(PathBuf, &'static str)>>> = Mutex::new(None);
+    let mut logged = lock(&LOGGED);
+    let first = logged
+        .get_or_insert_with(HashSet::new)
+        .insert((index.to_path_buf(), kind));
+    if first {
+        eprintln!("hangar: {}: {cause}", index.display());
+    }
+    first
+}
+
 /// Storage of all notes. The scope lock keeps every operation on a scope apart, Hangar's own
 /// threads as well as Hangar Note (each open handle locks on its own), so waiting for one scope
 /// never holds up another. `guard` only keeps the read-only overviews and the startup migration
@@ -660,6 +838,7 @@ pub struct NotesStore {
     root: PathBuf,
     guard: Arc<Mutex<()>>,
     own: OwnWrites,
+    limits: Limits,
 }
 
 /// An opened scope. While it lives, the scope lock is held.
@@ -670,6 +849,7 @@ struct Folder {
     /// `false` while the scope's `folder.json` is [`IndexRead::Unusable`]: nothing is written.
     writable: bool,
     own: OwnWrites,
+    limits: Limits,
     _lock: ScopeLock,
 }
 
@@ -727,9 +907,16 @@ impl Folder {
             return Err(NotesError::IndexUnusable);
         }
         let path = self.dir.join(META_FILE);
-        let json = serde_json::to_vec_pretty(&self.meta)
-            .map_err(|e| io_error(&path)(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        let json = index_json(&path, &self.meta, self.limits.index_bytes)?;
         write_file(&self.own, &path, &json)
+    }
+
+    /// Refuses a new entry once the scope holds [`MAX_SCOPE_NOTES`], before anything moves.
+    fn check_room(&self) -> Result<(), NotesError> {
+        if self.meta.notes.len() >= self.limits.notes {
+            return Err(NotesError::IndexFull("too many notes"));
+        }
+        Ok(())
     }
 
     /// Fails before anything moves when the scope's index cannot be written back afterwards.
@@ -741,7 +928,10 @@ impl Folder {
         }
     }
 
-    /// Sync with the folder: missing files are dropped, foreign `.md` files are added.
+    /// Sync with the folder: missing files are dropped, foreign `.md` files are added under their
+    /// [`stable_id`] until the scope holds [`MAX_SCOPE_NOTES`] or its index would grow too large to
+    /// write, as Hangar Note does. The files left out are the last by name among the
+    /// [`MAX_DIR_ENTRIES`] entries looked at, logged once by number; they stay on disk untouched.
     fn sync(&mut self) -> Result<bool, NotesError> {
         let before = self.meta.notes.len();
         let dir = self.dir.clone();
@@ -757,7 +947,8 @@ impl Folder {
             .map(|n| n.file.to_lowercase())
             .collect();
         let mut found: Vec<String> = Vec::new();
-        for entry in fs::read_dir(&self.dir).map_err(io_error(&self.dir))? {
+        let listing = fs::read_dir(&self.dir).map_err(io_error(&self.dir))?;
+        for entry in listing.take(MAX_DIR_ENTRIES) {
             let Ok(entry) = entry else { continue };
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
@@ -768,26 +959,37 @@ impl Folder {
             }
         }
         found.sort();
-        // At most this many files are adopted per opening (a folder of a million files does not
-        // stall one call); the rest follow on the next.
-        found.truncate(MAX_ADOPT);
+        let index = self.dir.join(META_FILE);
+        let room = self.limits.notes.saturating_sub(self.meta.notes.len());
+        if found.len() > room {
+            log_index_full(&index, found.len() - room);
+            found.truncate(room);
+        }
+        if found.is_empty() {
+            return Ok(changed);
+        }
+        // Adopted only while the index written back stays below its limit, so the save after a
+        // read never fails for size, and deleting a note can always shrink the scope again.
+        let mut bytes = pretty_len(&self.meta);
         let mut ids: HashSet<String> = self.meta.notes.iter().map(|n| n.id.clone()).collect();
         let mut order = self.next_order();
-        for name in found {
-            let stem = Path::new(&name)
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let title = validate_title(&stem).unwrap_or_else(|_| FALLBACK_STEM.to_owned());
-            let id = free_stable_id(&self.key, &name, &ids);
-            ids.insert(id.clone());
-            self.meta.notes.push(NoteEntry {
-                id,
-                title,
+        let total = found.len();
+        for (adopted, name) in found.into_iter().enumerate() {
+            let entry = NoteEntry {
+                id: free_stable_id(&self.key, &name, &ids),
+                title: adopted_title(&name),
                 file: name,
                 order,
                 extra: Extra::new(),
-            });
+            };
+            let size = entry_bytes(&entry);
+            if bytes.saturating_add(size).saturating_add(INDEX_SLACK) > self.limits.index_bytes {
+                log_index_full(&index, total - adopted);
+                break;
+            }
+            bytes += size;
+            ids.insert(entry.id.clone());
+            self.meta.notes.push(entry);
             order = order.saturating_add(1);
             changed = true;
         }
@@ -811,6 +1013,15 @@ fn move_file(own: &OwnWrites, from: &Path, to: &Path) -> Result<(), NotesError> 
     own.removed(from);
     own.wrote(to);
     Ok(())
+}
+
+/// Logs that an index is full and `left_out` files were not adopted into it, once ([`log_once`]).
+fn log_index_full(index: &Path, left_out: usize) {
+    log_once(
+        index,
+        "full",
+        &format!("full, {left_out} note files not adopted"),
+    );
 }
 
 /// Moves an index that is not JSON at all aside as `<name>.broken-<millis>` (a counter keeps two
@@ -1009,8 +1220,8 @@ fn migrate_general(old: &Path, new: &Path) -> io::Result<()> {
             });
             order = order.saturating_add(1);
         }
-        let json = serde_json::to_vec_pretty(&meta)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let json = index_json(&new_meta_path, &meta, MAX_META_BYTES)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
         write_atomic_retrying(&new_meta_path, &json, RENAME_BUDGET)?;
         // Everything it described is now in the new folder.json.
         fs::remove_file(&old_meta_path)?;
@@ -1145,7 +1356,15 @@ impl NotesStore {
             root: app_dir.join(NOTES_DIR),
             guard: Arc::default(),
             own: OwnWrites::default(),
+            limits: Limits::default(),
         }
+    }
+
+    /// The same store with smaller limits, so a test can fill a scope or an index.
+    #[cfg(test)]
+    fn with_limits(mut self, notes: usize, index_bytes: usize) -> Self {
+        self.limits = Limits { notes, index_bytes };
+        self
     }
 
     pub fn root(&self) -> &Path {
@@ -1170,10 +1389,13 @@ impl NotesStore {
         match serde_json::from_slice::<FolderMeta>(&bytes) {
             Ok(mut meta) if meta.version == META_VERSION => {
                 // An entry pointing elsewhere is dropped; a plain `.md` file of the folder comes
-                // back on the next sync under its stable ID.
+                // back on the next sync under its stable ID. Then the rules both apps read by:
+                // the first of two entries for one note wins, a title is cleaned up.
                 meta.notes.retain(|n| {
                     trusted_entry_name(&n.file) && check_id(&n.id).is_ok_and(|id| id == n.id)
                 });
+                unique_entries(&path, &mut meta.notes);
+                normalize_titles(&path, &mut meta.notes);
                 IndexRead::Usable(meta)
             }
             Ok(_) => {
@@ -1248,6 +1470,7 @@ impl NotesStore {
             meta,
             writable,
             own: self.own.clone(),
+            limits: self.limits,
             _lock: lock,
         };
         changed |= opened.sync()?;
@@ -1439,6 +1662,7 @@ impl NotesStore {
             .open(folder, true)?
             .ok_or(NotesError::InvalidFolder("cannot be created"))?;
         opened.check_writable()?;
+        opened.check_room()?;
         let file = opened.free_file_name(&title, None);
         let path = opened.dir.join(&file);
         // Created new, never over a file that appeared under this name meanwhile.
@@ -1453,7 +1677,14 @@ impl NotesStore {
             order,
             extra: Extra::new(),
         });
-        opened.save()?;
+        if let Err(error) = opened.save() {
+            // The empty file made above has no entry now; while it is still empty nobody wrote
+            // into it, so it goes again instead of showing up as an adopted note.
+            if fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() == 0) {
+                let _ = fs::remove_file(&path);
+            }
+            return Err(error);
+        }
         Ok(id)
     }
 
@@ -1512,26 +1743,44 @@ impl NotesStore {
         Self::ensure_trash(&trash)?;
         let stamp = millis(SystemTime::now()).unwrap_or(0);
         let file = free_name(&trash, &trash_file_name(stamp, &entry.file));
-        move_file(&self.own, &from, &trash.join(&file))?;
-        opened.meta.notes.retain(|n| n.id != entry.id);
-        opened.save()?;
         // Without the record the file is still adopted by `list_trash`, only under its stable ID.
         let record = TrashEntry {
-            id: entry.id,
-            title: entry.title,
-            file,
+            id: entry.id.clone(),
+            title: entry.title.clone(),
+            file: file.clone(),
             deleted_at: Some(stamp),
             extra: Extra::new(),
         };
-        match Self::load_trash(&trash, &self.own) {
-            Ok(Some(mut meta)) => {
-                meta.items.push(record);
-                if let Err(error) = Self::save_trash(&trash, &meta, &self.own) {
-                    eprintln!("hangar: trash record not saved: {error}");
+        // Read under the scope lock `opened` holds and checked before anything moves: a record
+        // the trash cannot take refuses the delete, so the note stays in its list instead of going
+        // without a record. An unusable trash.json is left as it is; the note goes without one.
+        let index = match Self::load_trash(&trash, &self.own) {
+            Ok(Some(meta)) => {
+                let bytes = pretty_len(&meta)
+                    .saturating_add(entry_bytes(&record))
+                    .saturating_add(INDEX_SLACK);
+                if meta.items.len() >= self.limits.notes || bytes > self.limits.index_bytes {
+                    return Err(NotesError::IndexFull("the trash is full"));
                 }
+                Some(meta)
             }
-            Ok(None) => eprintln!("hangar: trash record not saved: trash.json left as it is"),
-            Err(error) => eprintln!("hangar: trash record not saved: {error}"),
+            Ok(None) => {
+                eprintln!("hangar: trash record not saved: trash.json left as it is");
+                None
+            }
+            Err(error) => {
+                eprintln!("hangar: trash record not saved: {error}");
+                None
+            }
+        };
+        move_file(&self.own, &from, &trash.join(&file))?;
+        opened.meta.notes.retain(|n| n.id != entry.id);
+        opened.save()?;
+        if let Some(mut meta) = index {
+            meta.items.push(record);
+            if let Err(error) = self.save_trash(&trash, &meta) {
+                eprintln!("hangar: trash record not saved: {error}");
+            }
         }
         Ok(NoteDelete::Deleted)
     }
@@ -1544,14 +1793,13 @@ impl NotesStore {
         create_private_dir(trash).map_err(io_error(trash))
     }
 
-    /// A record names a plain `.md` file inside `.trash/` and carries a valid ID and title.
-    /// `trash.json` is a file on disk like any other: a record pointing elsewhere (`../x.md`)
-    /// must never move a foreign file into the notes. A dropped record's file is adopted again
-    /// by [`Self::synced_trash`] under its stable ID.
+    /// A record names a plain `.md` file inside `.trash/` and carries a valid ID. `trash.json` is
+    /// a file on disk like any other: a record pointing elsewhere (`../x.md`) must never move a
+    /// foreign file into the notes. A dropped record's file is adopted again by
+    /// [`Self::synced_trash`] under its stable ID. The title is not checked here: an unusable one
+    /// is replaced on reading ([`normalize_titles`]), so the record keeps its ID.
     fn trusted_entry(entry: &TrashEntry) -> bool {
-        trusted_entry_name(&entry.file)
-            && check_id(&entry.id).is_ok_and(|id| id == entry.id)
-            && validate_title(&entry.title).is_ok_and(|title| title == entry.title)
+        trusted_entry_name(&entry.file) && check_id(&entry.id).is_ok_and(|id| id == entry.id)
     }
 
     fn read_trash(trash: &Path) -> IndexRead<TrashMeta> {
@@ -1567,6 +1815,8 @@ impl NotesStore {
         match serde_json::from_slice::<TrashMeta>(&bytes) {
             Ok(mut meta) if meta.version == TRASH_META_VERSION => {
                 meta.items.retain(Self::trusted_entry);
+                unique_entries(&path, &mut meta.items);
+                normalize_titles(&path, &mut meta.items);
                 IndexRead::Usable(meta)
             }
             Ok(_) => {
@@ -1606,23 +1856,20 @@ impl NotesStore {
         }
     }
 
-    fn save_trash(trash: &Path, meta: &TrashMeta, own: &OwnWrites) -> Result<(), NotesError> {
+    fn save_trash(&self, trash: &Path, meta: &TrashMeta) -> Result<(), NotesError> {
         let path = trash.join(TRASH_META_FILE);
-        let json = serde_json::to_vec_pretty(meta)
-            .map_err(|e| io_error(&path)(io::Error::new(io::ErrorKind::InvalidData, e)))?;
-        write_file(own, &path, &json)
+        let json = index_json(&path, meta, self.limits.index_bytes)?;
+        write_file(&self.own, &path, &json)
     }
 
     /// The trash records matched with the files, under the scope lock: records without a file
     /// are dropped, `.md` files without a record (deleted before records existed, or by a store
-    /// that could not write the record) are adopted under their stable ID. Saved when that
-    /// changed something and the index is usable; the flag says whether it is.
-    fn synced_trash(
-        key: &str,
-        trash: &Path,
-        own: &OwnWrites,
-    ) -> Result<(TrashMeta, bool), NotesError> {
-        let loaded = Self::load_trash(trash, own)?;
+    /// that could not write the record) are adopted under their stable ID, as in a scope only
+    /// until the trash holds [`MAX_SCOPE_NOTES`] records or its index would grow too large to
+    /// write. Saved when that changed something and the index is usable; the flag says whether
+    /// it is.
+    fn synced_trash(&self, key: &str, trash: &Path) -> Result<(TrashMeta, bool), NotesError> {
+        let loaded = Self::load_trash(trash, &self.own)?;
         let writable = loaded.is_some();
         let mut meta = loaded.unwrap_or_else(|| TrashMeta {
             version: TRASH_META_VERSION,
@@ -1635,30 +1882,49 @@ impl NotesStore {
         let known: HashSet<String> = meta.items.iter().map(|i| i.file.to_lowercase()).collect();
         let mut found: Vec<String> = fs::read_dir(trash)
             .map_err(io_error(trash))?
+            .take(MAX_DIR_ENTRIES)
             .flatten()
             .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
             .filter_map(|e| e.file_name().into_string().ok())
             .filter(|name| plain_markdown_name(name) && !known.contains(&name.to_lowercase()))
             .collect();
         found.sort();
-        found.truncate(MAX_ADOPT);
+        let index = trash.join(TRASH_META_FILE);
+        let room = self.limits.notes.saturating_sub(meta.items.len());
+        if found.len() > room {
+            log_index_full(&index, found.len() - room);
+            found.truncate(room);
+        }
         let scope = format!("{key}/{TRASH_DIR}");
+        // The same byte budget as in a scope.
+        let mut bytes = if found.is_empty() {
+            0
+        } else {
+            pretty_len(&meta)
+        };
         let mut ids: HashSet<String> = meta.items.iter().map(|item| item.id.clone()).collect();
-        for file in found {
+        let total = found.len();
+        for (adopted, file) in found.into_iter().enumerate() {
             let (title, stamp) = trash_title(&file);
             let deleted_at = stamp.or_else(|| modified(&trash.join(&file)));
-            let id = free_stable_id(&scope, &file, &ids);
-            ids.insert(id.clone());
-            meta.items.push(TrashEntry {
-                id,
+            let item = TrashEntry {
+                id: free_stable_id(&scope, &file, &ids),
                 title,
                 file,
                 deleted_at,
                 extra: Extra::new(),
-            });
+            };
+            let size = entry_bytes(&item);
+            if bytes.saturating_add(size).saturating_add(INDEX_SLACK) > self.limits.index_bytes {
+                log_index_full(&index, total - adopted);
+                break;
+            }
+            bytes += size;
+            ids.insert(item.id.clone());
+            meta.items.push(item);
         }
         if writable && meta.items != before {
-            Self::save_trash(trash, &meta, own)?;
+            self.save_trash(trash, &meta)?;
         }
         Ok((meta, writable))
     }
@@ -1676,7 +1942,8 @@ impl NotesStore {
         if !is_real_dir(&dir) || !is_real_dir(&trash) {
             return Ok(Vec::new());
         }
-        let mut list: Vec<TrashInfo> = Self::synced_trash(&key, &trash, &self.own)?
+        let mut list: Vec<TrashInfo> = self
+            .synced_trash(&key, &trash)?
             .0
             .items
             .into_iter()
@@ -1700,7 +1967,8 @@ impl NotesStore {
         if !is_real_dir(&trash) {
             return Err(NotesError::UnknownNote);
         }
-        let (mut meta, trash_writable) = Self::synced_trash(&opened.key, &trash, &self.own)?;
+        opened.check_room()?;
+        let (mut meta, trash_writable) = self.synced_trash(&opened.key, &trash)?;
         let index = meta
             .items
             .iter()
@@ -1724,7 +1992,7 @@ impl NotesStore {
         });
         opened.save()?;
         if trash_writable {
-            Self::save_trash(&trash, &meta, &self.own)?;
+            self.save_trash(&trash, &meta)?;
         }
         Ok(restored)
     }
@@ -2952,6 +3220,10 @@ mod tests {
             (NotesError::Busy, "[notes_busy] "),
             (NotesError::IndexUnusable, "[notes_index_unusable] "),
             (NotesError::LockNotRegular, "[notes_lock_not_regular] "),
+            (
+                NotesError::IndexFull("too many notes"),
+                "[notes_index_full] ",
+            ),
         ] {
             let text = serde_json::to_value(&error).unwrap();
             assert!(text.as_str().unwrap().starts_with(code), "{text}");
@@ -3482,5 +3754,321 @@ mod tests {
         std::os::unix::fs::symlink(t.1.join("target.md"), dir.join("a.md")).unwrap();
         assert!(move_file(&OwnWrites::default(), &dir.join("a.md"), &dir.join("b.md")).is_err());
         assert!(!dir.join("b.md").exists());
+    }
+
+    // Reading the shared folder as Hangar Note does (its ADR 0005, security review of
+    // 2026-11-27): the same tests, so both apps show the same list for the same folder.
+
+    /// Adds raw entries to a scope's `folder.json`, as another program could write them.
+    fn push_entries(dir: &Path, entries: &[serde_json::Value]) {
+        let path = dir.join(META_FILE);
+        let mut meta = json_of(&path);
+        meta["notes"]
+            .as_array_mut()
+            .unwrap()
+            .extend(entries.iter().cloned());
+        fs::write(&path, meta.to_string()).unwrap();
+    }
+
+    /// Every file below `dir` with its bytes, the names in `except` left out.
+    fn snapshot_except(dir: &Path, except: &[&str]) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut found = Vec::new();
+        let mut open = vec![dir.to_path_buf()];
+        while let Some(next) = open.pop() {
+            for entry in fs::read_dir(&next).unwrap().flatten() {
+                let path = entry.path();
+                if except.iter().any(|name| entry.file_name() == *name) {
+                    continue;
+                }
+                if path.is_dir() {
+                    open.push(path);
+                } else {
+                    found.push((path.clone(), fs::read(&path).unwrap()));
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn a_typed_title_loses_its_invisible_characters() {
+        assert_eq!(validate_title(" a\u{202E}b\u{200B} ").unwrap(), "ab");
+        assert_eq!(
+            validate_title("Plan \u{1F468}\u{200D}\u{1F4BB}").unwrap(),
+            "Plan \u{1F468}\u{200D}\u{1F4BB}"
+        );
+        assert!(validate_title("\u{202E}\u{200B}").is_err());
+    }
+
+    /// A title from `folder.json` is cleaned up on reading like a typed one, so no direction
+    /// override or overlong title reaches the list or the search, and deleting the note keeps its
+    /// ID in the trash record instead of losing it there.
+    #[test]
+    fn foreign_titles_are_normalized_and_the_note_keeps_its_id() {
+        let t = TempNotes::new("foreign-titles");
+        let folder = general();
+        t.0.create_note(&folder, "own").unwrap();
+        let dir = scope_dir(&t, &folder);
+        fs::write(dir.join("Bidi.md"), "marker-bidi-1e4").unwrap();
+        fs::write(dir.join("Long.md"), "marker-long-7c9").unwrap();
+        let bidi = "00000000-0000-4000-8000-000000000201";
+        let long = "00000000-0000-4000-8000-000000000202";
+        let overlong = "x".repeat(MAX_TITLE_CHARS + 1);
+        push_entries(
+            &dir,
+            &[
+                serde_json::json!({ "id": bidi, "title": "abc\u{202E}gpj.md", "file": "Bidi.md", "order": 1 }),
+                serde_json::json!({ "id": long, "title": overlong, "file": "Long.md", "order": 2 }),
+            ],
+        );
+        let before = fs::read(dir.join(META_FILE)).unwrap();
+
+        let listed = t.0.list_notes(&folder).unwrap();
+        let title = |id: &str| listed.iter().find(|n| n.id == id).unwrap().title.clone();
+        assert_eq!(title(bidi), "abcgpj.md");
+        assert_eq!(title(long), "Long", "the file's stem stands in");
+        for note in &listed {
+            assert!(validate_title(&note.title).is_ok_and(|ok| ok == note.title));
+        }
+        let hits = t.0.search("marker-bidi").unwrap();
+        assert_eq!(hits[0].title, "abcgpj.md");
+        assert_eq!(
+            fs::read(dir.join(META_FILE)).unwrap(),
+            before,
+            "reading alone rewrites nothing"
+        );
+
+        t.0.delete_note(&folder, bidi).unwrap();
+        t.0.delete_note(&folder, long).unwrap();
+        // A trash record another program wrote with such a title keeps its ID too.
+        let trash_meta = dir.join(TRASH_DIR).join(TRASH_META_FILE);
+        let mut records = json_of(&trash_meta);
+        for item in records["items"].as_array_mut().unwrap() {
+            if item["id"] == bidi {
+                item["title"] = serde_json::Value::from("x\u{202E}y\u{7}");
+            }
+        }
+        fs::write(&trash_meta, records.to_string()).unwrap();
+        let trashed = t.0.list_trash(&folder).unwrap();
+        let ids: HashSet<&str> = trashed.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, HashSet::from([bidi, long]), "{trashed:?}");
+        for record in &trashed {
+            assert!(validate_title(&record.title).is_ok_and(|ok| ok == record.title));
+        }
+        assert_eq!(t.0.restore_note(&folder, bidi).unwrap(), bidi);
+    }
+
+    /// Two entries for one note (the same ID, or the same file in another case) would give it two
+    /// editors; the first entry wins, the others are dropped.
+    #[test]
+    fn duplicate_index_entries_are_dropped_and_the_first_wins() {
+        let t = TempNotes::new("duplicate-entries");
+        let folder = general();
+        let own = t.0.create_note(&folder, "own").unwrap();
+        let dir = scope_dir(&t, &folder);
+        fs::write(dir.join("other.md"), "marker-other-3d1").unwrap();
+        let second = "00000000-0000-4000-8000-000000000301";
+        push_entries(
+            &dir,
+            &[
+                serde_json::json!({ "id": second, "title": "again", "file": "OWN.md", "order": 5 }),
+                serde_json::json!({ "id": own, "title": "same id", "file": "other.md", "order": 6 }),
+            ],
+        );
+        let listed = t.0.list_notes(&folder).unwrap();
+        assert_eq!(listed.len(), 2, "{listed:?}");
+        assert_eq!(listed[0].id, own);
+        assert_eq!(listed[0].title, "own");
+        // The duplicate ID's file comes back as a note of its own, under its derived ID.
+        assert_eq!(listed[1].id, stable_id(GENERAL_KEY, "other.md"));
+        assert!(matches!(
+            t.0.read_note(&folder, second),
+            Err(NotesError::UnknownNote)
+        ));
+        assert_eq!(t.0.read_note(&folder, &own).unwrap(), "");
+
+        // The same rule for the trash records.
+        t.0.delete_note(&folder, &own).unwrap();
+        let trash_meta = dir.join(TRASH_DIR).join(TRASH_META_FILE);
+        let mut records = json_of(&trash_meta);
+        let first = records["items"][0].clone();
+        let mut twin = first.clone();
+        twin["title"] = serde_json::Value::from("twin");
+        records["items"].as_array_mut().unwrap().push(twin);
+        fs::write(&trash_meta, records.to_string()).unwrap();
+        let trashed = t.0.list_trash(&folder).unwrap();
+        assert_eq!(trashed.len(), 1, "{trashed:?}");
+        assert_eq!(trashed[0].title, "own");
+    }
+
+    /// An index whose rewrite would be larger than both apps read back is refused with
+    /// `notes_index_full` and left as it is, so the scope does not lock itself out.
+    #[test]
+    fn an_index_too_large_to_read_back_is_not_written() {
+        let t = TempNotes::new("index-too-large");
+        let folder = general();
+        t.0.create_note(&folder, "own").unwrap();
+        let path = scope_dir(&t, &folder).join(META_FILE);
+        let mut meta = json_of(&path);
+        // Compact this is below the read limit; written back pretty it is far above it.
+        meta["marker-padding"] =
+            serde_json::Value::Array(vec![serde_json::Value::from(1); MAX_META_BYTES / 3]);
+        let compact = serde_json::to_vec(&meta).unwrap();
+        assert!(compact.len() < MAX_META_BYTES);
+        fs::write(&path, &compact).unwrap();
+
+        assert_eq!(t.0.list_notes(&folder).unwrap().len(), 1);
+        let refused = t.0.create_note(&folder, "next").unwrap_err();
+        assert!(matches!(refused, NotesError::IndexFull(_)), "{refused}");
+        assert_eq!(fs::read(&path).unwrap(), compact);
+        assert!(
+            !scope_dir(&t, &folder).join("next.md").exists(),
+            "the empty file went again"
+        );
+        assert_eq!(t.0.list_notes(&folder).unwrap().len(), 1, "still readable");
+    }
+
+    /// A scope adopts files only up to its limit, the same ones on every read (the first by
+    /// name); a new note or a restore at the limit is refused, and the index stays readable.
+    #[test]
+    fn a_full_scope_adopts_no_more_files_and_refuses_new_notes() {
+        let t = TempNotes::new("scope-full");
+        let store = t.0.clone().with_limits(3, MAX_META_BYTES);
+        let folder = general();
+        let gone = store.create_note(&folder, "gone").unwrap();
+        store.delete_note(&folder, &gone).unwrap();
+        let dir = scope_dir(&t, &folder);
+        for name in ["d.md", "a.md", "c.md", "b.md"] {
+            fs::write(dir.join(name), "marker-flood-5f0").unwrap();
+        }
+        let titles = |store: &NotesStore| -> Vec<String> {
+            store
+                .list_notes(&folder)
+                .unwrap()
+                .into_iter()
+                .map(|n| n.title)
+                .collect()
+        };
+        assert_eq!(titles(&store), ["a", "b", "c"]);
+        assert_eq!(titles(&store), ["a", "b", "c"], "the same ones again");
+        let refused = store.create_note(&folder, "new").unwrap_err();
+        assert!(matches!(refused, NotesError::IndexFull(_)), "{refused}");
+        assert!(!dir.join("new.md").exists());
+        assert!(matches!(
+            store.restore_note(&folder, &gone),
+            Err(NotesError::IndexFull(_))
+        ));
+        assert!(
+            dir.join(TRASH_DIR).read_dir().unwrap().count() >= 2,
+            "the deleted note stays in the trash"
+        );
+        let orders: Vec<u32> = store
+            .list_notes(&folder)
+            .unwrap()
+            .iter()
+            .map(|n| n.order)
+            .collect();
+        assert_eq!(orders, [0, 1, 2]);
+        // Below the limit again, the next file is adopted.
+        let first = store.list_notes(&folder).unwrap()[0].id.clone();
+        store.delete_note(&folder, &first).unwrap();
+        assert_eq!(titles(&store), ["b", "c", "d"]);
+    }
+
+    /// Files are adopted only while the index stays below its byte limit, so a scope of long
+    /// names never locks itself out: deleting a note still works, and the room it frees takes the
+    /// next file.
+    #[test]
+    fn adoption_keeps_the_index_below_its_byte_limit() {
+        let t = TempNotes::new("index-bytes");
+        let folder = general();
+        t.0.create_note(&folder, "own").unwrap();
+        let dir = scope_dir(&t, &folder);
+        let base = usize::try_from(fs::metadata(dir.join(META_FILE)).unwrap().len()).unwrap();
+        let limit = base + 1200;
+        let store = t.0.clone().with_limits(MAX_SCOPE_NOTES, limit);
+        let names: Vec<String> = (0..6)
+            .map(|n| format!("{n}{}.md", "x".repeat(200)))
+            .collect();
+        for name in &names {
+            fs::write(dir.join(name), "marker-long-6a2").unwrap();
+        }
+        let files = |store: &NotesStore| -> Vec<String> {
+            let listed = store.list_notes(&folder).unwrap().len();
+            let meta = json_of(&dir.join(META_FILE));
+            let notes = meta["notes"].as_array().unwrap();
+            assert_eq!(listed, notes.len());
+            notes
+                .iter()
+                .map(|n| n["file"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let adopted = files(&store);
+        let long = adopted.len() - 1;
+        assert!(long >= 1 && long < names.len(), "{adopted:?}");
+        let written = usize::try_from(fs::metadata(dir.join(META_FILE)).unwrap().len()).unwrap();
+        assert!(written <= limit, "{written} > {limit}");
+        assert_eq!(adopted[1..], names[..long], "the first by name");
+
+        let first = store.list_notes(&folder).unwrap()[1].id.clone();
+        store.delete_note(&folder, &first).unwrap();
+        let after = files(&store);
+        assert_eq!(
+            after.len(),
+            adopted.len(),
+            "the freed room took the next file"
+        );
+        assert!(after.contains(&names[long]), "{after:?}");
+    }
+
+    /// A delete whose trash record would not fit (too many records, or too many bytes) is refused
+    /// before anything moves; the note stays.
+    #[test]
+    fn a_delete_into_a_full_trash_is_refused_and_moves_nothing() {
+        let lock = crate::notes_lock::LOCK_FILE;
+        let t = TempNotes::new("trash-full");
+        let store = t.0.clone().with_limits(2, MAX_META_BYTES);
+        let folder = general();
+        let a = store.create_note(&folder, "a").unwrap();
+        let b = store.create_note(&folder, "b").unwrap();
+        store.delete_note(&folder, &a).unwrap();
+        store.delete_note(&folder, &b).unwrap();
+        let c = store.create_note(&folder, "c").unwrap();
+        let dir = scope_dir(&t, &folder);
+        let before = snapshot_except(&dir, &[lock]);
+        let refused = store.delete_note(&folder, &c).unwrap_err();
+        assert!(matches!(refused, NotesError::IndexFull(_)), "{refused}");
+        assert_eq!(snapshot_except(&dir, &[lock]), before);
+        assert_eq!(store.list_notes(&folder).unwrap()[0].id, c);
+        assert_eq!(store.list_trash(&folder).unwrap().len(), 2);
+
+        // The same when the record would make trash.json too large.
+        let t = TempNotes::new("trash-bytes");
+        let id = t.0.create_note(&folder, "d").unwrap();
+        let gone = t.0.create_note(&folder, "e").unwrap();
+        t.0.delete_note(&folder, &gone).unwrap();
+        let dir = scope_dir(&t, &folder);
+        let trash_index = dir.join(TRASH_DIR).join(TRASH_META_FILE);
+        let mut record = json_of(&trash_index);
+        record["marker-padding"] = serde_json::Value::from("p".repeat(2000));
+        fs::write(&trash_index, serde_json::to_vec_pretty(&record).unwrap()).unwrap();
+        let limit = usize::try_from(fs::metadata(&trash_index).unwrap().len()).unwrap() + 50;
+        let store = t.0.clone().with_limits(MAX_SCOPE_NOTES, limit);
+        let before = snapshot_except(&dir, &[lock]);
+        let refused = store.delete_note(&folder, &id).unwrap_err();
+        assert!(matches!(refused, NotesError::IndexFull(_)), "{refused}");
+        assert_eq!(snapshot_except(&dir, &[lock]), before);
+    }
+
+    /// A skipped or replaced entry is logged once per index file and process, not on every read.
+    #[test]
+    fn index_findings_are_logged_once_per_file() {
+        let t = TempNotes::new("log-once");
+        let path = t.1.join(META_FILE);
+        assert!(log_once(&path, "marker-kind", "x"));
+        assert!(!log_once(&path, "marker-kind", "x"));
+        assert!(log_once(&path, "marker-other", "x"));
+        assert!(log_once(&t.1.join("other.json"), "marker-kind", "x"));
     }
 }

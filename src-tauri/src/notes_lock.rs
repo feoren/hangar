@@ -105,7 +105,9 @@ fn open_lock_file(path: &Path) -> Result<File, LockError> {
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
-        options.custom_flags(libc::O_NOFOLLOW);
+        // O_NONBLOCK: a FIFO swapped in after the look above cannot hang the open (as Hangar Note
+        // opens it); it has no effect on a regular file.
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     #[cfg(windows)]
     {

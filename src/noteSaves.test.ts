@@ -4,7 +4,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GENERAL_FOLDER } from "./notes";
-import { QUIT_WAIT_MS, SaveCoordinator, type NoteRef, type SaveEvent } from "./noteSaves";
+import {
+  EMPTY_VERSION,
+  QUIT_WAIT_MS,
+  SaveCoordinator,
+  type NoteRef,
+  type SaveEvent,
+} from "./noteSaves";
 
 const folder = { path: "C:\\work" };
 const a: NoteRef = { folder, id: "00000000-0000-4000-8000-00000000000a" };
@@ -15,7 +21,7 @@ const v = (char: string) => char.repeat(64);
 type Write = (f: unknown, id: string, text: string, expected: string | null) => Promise<unknown>;
 const write = vi.fn<Write>();
 const create = vi.fn<(f: unknown, title: string) => Promise<unknown>>();
-const remove = vi.fn<(f: unknown, id: string) => Promise<unknown>>();
+const remove = vi.fn<(f: unknown, id: string, expected: string) => Promise<unknown>>();
 const givenUp = vi.fn<(reason: string) => Promise<unknown>>();
 let saves: SaveCoordinator;
 let events: SaveEvent[];
@@ -201,7 +207,8 @@ describe("SaveCoordinator", () => {
     await advance(60_000);
     // The copy was made once and tried again, then General took the text; the empty copy left.
     expect(create.mock.calls.map((call) => call[0])).toEqual([folder, GENERAL_FOLDER]);
-    expect(remove).toHaveBeenCalledWith(folder, copy);
+    // Only while still empty: a copy the other app wrote into would stay.
+    expect(remove).toHaveBeenCalledWith(folder, copy, EMPTY_VERSION);
     expect(write.mock.calls.at(-1)?.slice(1, 3)).toEqual([general, "mine"]);
     expect(givenUp).not.toHaveBeenCalled();
   });
@@ -297,5 +304,50 @@ describe("SaveCoordinator", () => {
     expect(givenUp).toHaveBeenCalledWith("refused");
     expect(JSON.stringify(givenUp.mock.calls)).not.toContain("secret");
     expect(events.at(-1)?.kind).toBe("givenUp");
+  });
+
+  it("shows a reopened note's text still on its way, so the next input keeps it (N7)", async () => {
+    open(a, v("a"));
+    write
+      .mockImplementationOnce(() => later(1000, { kind: "saved", version: v("1") }))
+      .mockResolvedValue({ kind: "saved", version: v("2") });
+    saves.put(a, "first");
+    saves.flush(a);
+    saves.release(a);
+    // Reopened while the write is on its way: the disk still has the older text.
+    const shown = saves.open(a, {
+      version: v("a"),
+      text: "on disk",
+      title: "Plan",
+      copyTitle: "Plan (my version)",
+    });
+    expect(shown).toBe("first");
+    await advance(1000);
+    saves.put(a, `${shown ?? ""} and more`);
+    saves.flush(a);
+    await advance(0);
+    expect(writesTo(a).map((call) => [call[2], call[3]])).toEqual([
+      ["first", v("a")],
+      ["first and more", v("1")],
+    ]);
+  });
+
+  it("reports nothing and goes on with nothing after a note was dropped (N9)", async () => {
+    open(a, v("a"));
+    open(b, v("b"));
+    write.mockImplementation((_f, id) =>
+      id === a.id ? later(500, { kind: "changed", version: v("x") }) : refusedAfter(500, BUSY),
+    );
+    saves.put(a, "deleted anyway");
+    saves.flush(a);
+    saves.put(b, "deleted too");
+    saves.flush(b);
+    saves.drop(a);
+    saves.drop(b);
+    await advance(60_000);
+    expect(events).toEqual([]);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(saves.held(a)).toBe(false);
+    expect(saves.pending(b)).toBe(false);
   });
 });

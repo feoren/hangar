@@ -268,6 +268,8 @@ describe("saving next to Hangar Note (ADR 0022)", () => {
     expect(retriesSave("The note file cannot be read or written: denied")).toBe(true);
     expect(retriesSave("[notes_index_unusable] left as it is")).toBe(false);
     expect(retriesSave("[notes_lock_not_regular] lock")).toBe(false);
+    // A full folder stays full: a copy goes to the General area instead of trying again.
+    expect(retriesSave("[notes_index_full] full")).toBe(false);
     expect(retriesSave(new Error("x"))).toBe(false);
   });
 
