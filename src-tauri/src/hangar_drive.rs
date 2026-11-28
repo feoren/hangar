@@ -443,16 +443,21 @@ fn resolved_folder(path: &str) -> Result<String, DriveError> {
 /// Whether Hangar Drive refuses the canonical `folder` for where it lies: the home folder or a
 /// direct child of it, or on Windows a hidden or system folder.
 fn guarded(folder: &str, home: Option<&str>) -> bool {
-    if home.is_some_and(|home| home_or_its_child(folder, home, cfg!(windows))) {
-        return true;
-    }
-    #[cfg(windows)]
-    if attribute_targets(Path::new(folder), home)
+    home.is_some_and(|home| home_or_its_child(folder, home, cfg!(windows)))
+        || hidden_or_system_folder(folder, home)
+}
+
+/// Whether the folder, or a folder between it and the home folder, is hidden or a system folder.
+#[cfg(windows)]
+fn hidden_or_system_folder(folder: &str, home: Option<&str>) -> bool {
+    attribute_targets(Path::new(folder), home)
         .iter()
         .any(|target| hidden_or_system(file_attributes(target)))
-    {
-        return true;
-    }
+}
+
+/// Hidden and system folders are a Windows attribute; elsewhere Hangar Drive checks none.
+#[cfg(not(windows))]
+fn hidden_or_system_folder(_folder: &str, _home: Option<&str>) -> bool {
     false
 }
 
