@@ -29,29 +29,12 @@ pub struct ExecAlias {
     pub target: PathBuf,
 }
 
-/// Reserved device names after Microsoft's "Naming Files, Paths, and Namespaces"
-/// (learn.microsoft.com/windows/win32/fileio/naming-a-file): a path component with such a name,
-/// also followed by an extension (`NUL.txt`), opens the device instead of a file.
-const DEVICE_NAMES: &[&str] = &["CON", "PRN", "AUX", "NUL"];
-
+/// A path component naming a Windows device after Microsoft's "Naming Files, Paths, and
+/// Namespaces" (learn.microsoft.com/windows/win32/fileio/naming-a-file): such a name, also
+/// followed by an extension (`NUL.txt`), opens the device instead of a file. The one rule Hangar
+/// uses for device names ([`crate::text::is_reserved_on_windows`]).
 fn is_device_name(component: &str) -> bool {
-    let stem = component
-        .split('.')
-        .next()
-        .unwrap_or(component)
-        .trim_end_matches(' ')
-        .to_uppercase();
-    if DEVICE_NAMES.contains(&stem.as_str()) {
-        return true;
-    }
-    ["COM", "LPT"].iter().any(|prefix| {
-        let mut rest = stem.strip_prefix(prefix).unwrap_or_default().chars();
-        // The superscript digits count as digits too, per the same page.
-        matches!(
-            (rest.next(), rest.next()),
-            (Some('1'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'), None)
-        )
-    })
+    crate::text::is_reserved_on_windows(component)
 }
 
 /// An absolute path on a drive (`X:\...`) whose components are all plain names: none empty, no
@@ -244,6 +227,8 @@ mod tests {
             r"C:\x\lpt9",
             r"C:\x\COM¹.exe",
             r"C:\x\LPT³",
+            r"C:\x\COM0.exe",
+            r"C:\x\CONOUT$",
             r"C:\x\NUL .txt",
             r"C:\x\pwsh.exe\",
             r"C:\",

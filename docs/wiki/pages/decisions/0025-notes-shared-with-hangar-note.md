@@ -278,6 +278,21 @@ coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
     entry of the notes root. They use Hangar Note's `scope_keys` now: at most 20000 entries of the
     listing looked at, General first, then the other keys sorted, at most 1000 scopes
     (`MAX_SCOPES`). Cleaning stale temporary files looks at most at 20000 entries.
+- **Contract amendment of 2026-11-28** (agreed with Hangar Note, same contract version, rules
+  only get stricter):
+  - **N5, short temporary names.** The temporary file of an atomic write carries at most the
+    first 64 bytes of the target's name, cut at a character boundary
+    (`persist::atomic_temp_name`), so `.<name>.<pid>.<n>.tmp` stays at most 101 bytes; before, a
+    note whose name was close to 255 bytes could never be saved. The stale file sweep
+    (`is_temp_name`) matches old full names and new cut ones alike. Uniqueness comes from
+    `<pid>`, `<n>` and `create_new`, never from the name.
+  - **N6, device names.** One rule for note file names and exported file names
+    (`text::is_reserved_on_windows`): `CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, and `COM`
+    or `LPT` with a digit `0` to `9` or a superscript `¹²³`, in any case, with an extension and
+    with trailing dots or spaces.
+  - **H1, separators in titles.** U+2028 and U+2029 count as control characters
+    (`text::is_title_control`): a typed title with one inside is refused, a file name gets `_`,
+    and a foreign index title or file name with one falls back as for any control character.
 
 ## Consequences
 - Supersedes the single writer and the handover marker of Hangar Note's first plan: Hangar writes
@@ -370,3 +385,12 @@ coordinator), `src/NotesPanel.tsx`, `src/notes.ts`.
   `a_migration_move_never_replaces_a_file_that_took_its_name` (N3);
   `scope_listings_are_bounded_and_keep_general`, Hangar Note's test unchanged (N4). The N1, N2
   and first two N3 tests fail without their fix (checked once).
+- Contract amendment of 2026-11-28, with Hangar Note's vectors:
+  `temp_names_carry_at_most_64_bytes_of_the_name`,
+  `a_name_close_to_255_bytes_is_written_atomically`,
+  `a_note_with_a_name_close_to_255_bytes_saves`,
+  `only_exact_temp_names_match_old_and_cut_alike` (N5);
+  `device_names_are_reserved_in_every_spelling` and the device cases in `export.rs`,
+  `exec_alias.rs`, `hangar_drive.rs`, `arena.rs` (N6);
+  `line_and_paragraph_separators_count_as_control_characters`,
+  `line_and_paragraph_separators_never_reach_a_title` (H1).

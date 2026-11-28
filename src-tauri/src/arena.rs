@@ -417,27 +417,9 @@ fn plain_name(part: &str) -> bool {
 }
 
 /// A Windows device name, also with an extension or trailing spaces: `CON`, `nul.txt`, `COM1`,
-/// `lpt²`.
+/// `lpt²` ([`crate::text::is_reserved_on_windows`]).
 fn is_device_name(part: &str) -> bool {
-    let stem = part.split('.').next().unwrap_or(part).trim_end_matches(' ');
-    let upper = stem.to_ascii_uppercase();
-    if matches!(
-        upper.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) {
-        return true;
-    }
-    let Some(number) = upper
-        .strip_prefix("COM")
-        .or_else(|| upper.strip_prefix("LPT"))
-    else {
-        return false;
-    };
-    let mut chars = number.chars();
-    matches!(
-        (chars.next(), chars.next()),
-        (Some('0'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'), None)
-    )
+    crate::text::is_reserved_on_windows(part)
 }
 
 /// The paths of a `git diff --raw -z` whose old or new mode is a symbolic link (120000) or a
@@ -1403,6 +1385,7 @@ mod tests {
             "lpt9.log",
             "com\u{b9}",
             "CONOUT$",
+            "lpt0",
         ] {
             assert_eq!(safe_relative(name).is_none(), cfg!(windows), "{name:?}");
         }

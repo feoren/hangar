@@ -1959,3 +1959,9 @@ read as regular files with `O_NOFOLLOW | O_NONBLOCK`, a 1 KiB hello body, strict
 start folder, the unwiped hasher state as an accepted limit; the unsaved text check of "Open in
 Hangar Note"; and the rules for routing the daily review, capture and search later. Pages
 changed: [[0026-hangar-note-channel]].
+
+## [2026-11-28] ingest | Contract amendment notes-shared 1 (N5, N6, H1)
+Recorded the amendment agreed with Hangar Note: temporary names carry at most 64 bytes of the
+target's name, one device name rule (COM0, LPT0, superscripts, CONIN$, CONOUT$) for notes and
+exports, and U+2028 and U+2029 count as control characters in titles. Pages changed:
+[[0025-notes-shared-with-hangar-note]].

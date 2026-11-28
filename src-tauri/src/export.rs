@@ -72,31 +72,6 @@ pub fn check_size(content: &str) -> Result<(), ExportError> {
     Ok(())
 }
 
-/// Device names Windows reserves in every folder, with or without extension.
-fn is_reserved_on_windows(stem: &str) -> bool {
-    let upper = stem.to_ascii_uppercase();
-    let base = upper.split('.').next().unwrap_or_default().trim_end();
-    matches!(base, "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-        || ["COM", "LPT"].iter().any(|prefix| {
-            base.strip_prefix(prefix).is_some_and(|rest| {
-                matches!(
-                    rest,
-                    "1" | "2"
-                        | "3"
-                        | "4"
-                        | "5"
-                        | "6"
-                        | "7"
-                        | "8"
-                        | "9"
-                        | "\u{B9}"
-                        | "\u{B2}"
-                        | "\u{B3}"
-                )
-            })
-        })
-}
-
 /// A file name that is valid on Windows, macOS and Linux: no path separators or characters
 /// Windows forbids, no control or invisible format characters, no leading or trailing dots and
 /// spaces, no reserved device name, at most [`MAX_STEM_CHARS`], plus the format's extension.
@@ -146,7 +121,7 @@ fn file_name_with(suggested: &str, extension: &str) -> String {
     if stem.is_empty() {
         stem = FALLBACK_STEM.to_owned();
     }
-    if is_reserved_on_windows(&stem) {
+    if crate::text::is_reserved_on_windows(&stem) {
         stem.insert(0, '_');
     }
     format!("{stem}{suffix}")
@@ -204,7 +179,9 @@ mod tests {
         assert_eq!(file_name("...", text), "session.txt");
         assert_eq!(file_name("log.TXT", text), "log.txt");
         assert_eq!(file_name("Größe 😀", text), "Größe 😀.txt");
-        for reserved in ["CON", "nul", "Com1", "LPT9", "aux.tar", "con "] {
+        for reserved in [
+            "CON", "nul", "Com1", "LPT9", "aux.tar", "con ", "COM0", "lpt0", "CONIN$", "conout$",
+        ] {
             let name = file_name(reserved, text);
             assert!(name.starts_with('_'), "{reserved} -> {name}");
         }

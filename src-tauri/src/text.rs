@@ -1,5 +1,6 @@
 //! Text from programs (terminal titles, session names) that Hangar shows outside the terminal:
-//! in desktop notifications (notify.rs) and in suggested file names (export.rs).
+//! in desktop notifications (notify.rs) and in suggested file names (export.rs), and the naming
+//! rules note titles and file names share with Hangar Note (notes.rs, ADR 0025).
 
 /// Characters that are not visible themselves but change how the text around them is shown, or
 /// let two different texts look the same: every character of Unicode category Cf (format: bidi
@@ -100,6 +101,41 @@ fn takes_emoji_variation(c: char) -> bool {
         && !c.is_control()
 }
 
+/// Whether `c` breaks a title the way a control character does: every control character
+/// (category Cc, `char::is_control`) and the line and paragraph separators U+2028 and U+2029
+/// (categories Zl and Zp), which start a new line in many text views and so could make one title
+/// look like two. Hangar Note's `naming::is_title_control` (ADR 0025, contract "notes-shared 1",
+/// amendment of 2026-11-28); the one rule wherever a note title is checked or cleaned up.
+pub fn is_title_control(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
+/// Whether Windows reserves `stem` for a device in every folder: `CON`, `PRN`, `AUX`, `NUL`,
+/// `CONIN$`, `CONOUT$`, `COM` and `LPT` with a digit or a superscript `¹²³`, in any case, also
+/// with an extension and with trailing dots or spaces (`con .txt`, `COM¹..`), which Windows strips
+/// before it compares. `COM0` and `LPT0` count as well: newer versions of Microsoft's naming
+/// documentation list them, and a `_` in front of such a name costs nothing. Hangar Note's
+/// `naming::is_reserved_on_windows` (ADR 0025, contract "notes-shared 1", amendment of
+/// 2026-11-28), used for note file names and exported file names alike.
+pub fn is_reserved_on_windows(stem: &str) -> bool {
+    let upper = stem.to_ascii_uppercase();
+    let base = upper
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches([' ', '.']);
+    matches!(base, "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || ["COM", "LPT"].iter().any(|prefix| {
+            base.strip_prefix(prefix).is_some_and(|rest| {
+                let mut chars = rest.chars();
+                matches!(
+                    (chars.next(), chars.next()),
+                    (Some('0'..='9' | '\u{B9}' | '\u{B2}' | '\u{B3}'), None)
+                )
+            })
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,6 +185,8 @@ mod tests {
             ' ',
             'ä',
             '\u{2010}',
+            // Not invisible, so not dropped: a title with it is refused instead
+            // ([`is_title_control`]), as Hangar Note does.
             '\u{2028}',
             '\u{FFFD}',
             '\u{1F600}',
@@ -159,6 +197,70 @@ mod tests {
             '\u{FFFC}',
         ] {
             assert!(!is_invisible(c), "U+{:04X}", u32::from(c));
+        }
+    }
+
+    /// The vectors of Hangar Note's `device_names_are_reserved_in_every_spelling` (contract
+    /// "notes-shared 1", amendment of 2026-11-28, N6).
+    #[test]
+    fn device_names_are_reserved_in_every_spelling() {
+        for reserved in [
+            "CON",
+            "con",
+            "Prn.md",
+            "aux.tar.gz",
+            "NUL ",
+            "nul . txt",
+            "CONIN$",
+            "conin$.md",
+            "CONOUT$",
+            "ConOut$ ..",
+            "COM1",
+            "com9.md",
+            "COM0",
+            "lpt0",
+            "COM\u{B9}",
+            "com\u{B2}.txt",
+            "LPT\u{B3}",
+            "lpt\u{B9}. .",
+        ] {
+            assert!(is_reserved_on_windows(reserved), "{reserved:?}");
+        }
+        for free in [
+            "CONSOLE",
+            "COM10",
+            "LPT\u{B9}0",
+            "CONOUT",
+            "CONIN$x",
+            "_CON",
+            "xCON",
+            "COM",
+            "COM\u{2074}",
+            "",
+        ] {
+            assert!(!is_reserved_on_windows(free), "{free:?}");
+        }
+    }
+
+    /// The vectors of Hangar Note's `line_and_paragraph_separators_count_as_control_characters`
+    /// (contract "notes-shared 1", amendment of 2026-11-28, H1).
+    #[test]
+    fn line_and_paragraph_separators_count_as_control_characters() {
+        for c in [
+            '\u{0}', '\n', '\r', '\t', '\u{7F}', '\u{85}', '\u{9F}', '\u{2028}', '\u{2029}',
+        ] {
+            assert!(is_title_control(c), "{c:?}");
+        }
+        for c in [
+            'a',
+            ' ',
+            '\u{A0}',
+            '\u{2027}',
+            '\u{202A}',
+            '\u{3000}',
+            '\u{1F600}',
+        ] {
+            assert!(!is_title_control(c), "{c:?}");
         }
     }
 

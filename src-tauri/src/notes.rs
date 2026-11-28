@@ -22,7 +22,8 @@
 //! **Shared with Hangar Note** (ADR 0025, contract "notes-shared 1"). Hangar Note reads and
 //! writes the same folders at the same time. Every operation that may write a scope holds its
 //! scope lock (`notes_lock.rs`) from reading `folder.json` and `trash.json` until it wrote them;
-//! files are replaced atomically (temporary file `.<name>.<pid>.<n>.tmp`, never listed, then a
+//! files are replaced atomically (temporary file `.<name>.<pid>.<n>.tmp` with `<name>` cut to its
+//! first 64 bytes, never listed, then a
 //! rename tried again while the other app holds the target open); a note is overwritten only at
 //! the version the editor read ([`NotesStore::write_note_checked`]). Fields Hangar does not know
 //! are kept when it writes an index back. An index Hangar cannot use (another version, not
@@ -106,11 +107,6 @@ const MAX_SEARCH_BYTES: usize = 64 * 1024 * 1024;
 /// Characters of context before a hit in the excerpt.
 const EXCERPT_CONTEXT: usize = 60;
 const EXCERPT_MAX_CHARS: usize = 160;
-/// Not usable as a file name on Windows, not even with an extension (`CON.md`).
-const RESERVED_NAMES: &[&str] = &[
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-];
 const FORBIDDEN_CHARS: &str = "<>:\"/\\|?*";
 
 /// Argument `folder` of all note commands: `{ "path": "C:\\..." }` or `{ "path": null }` for
@@ -470,8 +466,9 @@ fn scope_keys_capped(
 /// Check and clean up a display title: invisible characters ([`crate::text::without_invisible`],
 /// the direction marks among them, while emoji sequences and Persian or Indic spelling keep their
 /// joiners) and outer whitespace are dropped, as they could reorder or hide what the list shows.
-/// Hangar Note's rule, which titles read from the shared folder go through as well
-/// ([`normalize_titles`]), so both apps show the same title.
+/// A control character inside, the line and paragraph separators U+2028 and U+2029 among them
+/// ([`crate::text::is_title_control`]), refuses it. Hangar Note's rule, which titles read from
+/// the shared folder go through as well ([`normalize_titles`]), so both apps show the same title.
 pub fn validate_title(title: &str) -> Result<String, NotesError> {
     let visible = crate::text::without_invisible(title);
     let title = visible.trim();
@@ -481,7 +478,7 @@ pub fn validate_title(title: &str) -> Result<String, NotesError> {
     if title.chars().count() > MAX_TITLE_CHARS {
         return Err(NotesError::InvalidTitle("too long"));
     }
-    if title.chars().any(char::is_control) {
+    if title.chars().any(crate::text::is_title_control) {
         return Err(NotesError::InvalidTitle("contains control characters"));
     }
     Ok(title.to_owned())
@@ -495,7 +492,7 @@ pub fn file_stem(title: &str) -> String {
     let cleaned: String = title
         .chars()
         .map(|c| {
-            if c.is_control() || FORBIDDEN_CHARS.contains(c) {
+            if crate::text::is_title_control(c) || FORBIDDEN_CHARS.contains(c) {
                 '_'
             } else {
                 c
@@ -511,11 +508,7 @@ pub fn file_stem(title: &str) -> String {
     if stem.is_empty() {
         return FALLBACK_STEM.to_owned();
     }
-    let device = stem.split('.').next().unwrap_or_default().trim_end();
-    if RESERVED_NAMES
-        .iter()
-        .any(|r| r.eq_ignore_ascii_case(device))
-    {
+    if crate::text::is_reserved_on_windows(&stem) {
         stem.insert(0, '_');
     }
     stem
@@ -536,16 +529,13 @@ fn plain_markdown_name(name: &str) -> bool {
         (parts.next(), parts.next()),
         (Some(Component::Normal(part)), None) if part == name
     );
-    let device = name.split('.').next().unwrap_or_default().trim_end();
     single
         && name.len() <= MAX_NAME_BYTES
         && !name.starts_with('.')
         && !name
             .chars()
             .any(|c| c.is_control() || FORBIDDEN_CHARS.contains(c))
-        && !RESERVED_NAMES
-            .iter()
-            .any(|r| r.eq_ignore_ascii_case(device))
+        && !crate::text::is_reserved_on_windows(name)
         && is_markdown(name)
 }
 
@@ -1125,7 +1115,9 @@ fn remove_stale_temps(dir: &Path) {
     }
 }
 
-/// `.<name>.<pid>.<n>.tmp`: the temporary name both apps write with.
+/// `.<name>.<pid>.<n>.tmp`: the temporary name both apps write with, `<name>` the target's
+/// whole name (written before the amendment of 2026-11-28) or its first 64 bytes
+/// ([`crate::persist::atomic_temp_name`]); the pattern is the same.
 fn is_temp_name(name: &str) -> bool {
     let Some(inner) = name.strip_prefix('.').and_then(|n| n.strip_suffix(".tmp")) else {
         return false;
@@ -2412,6 +2404,20 @@ mod tests {
         assert_eq!(file_stem("nul.txt"), "_nul.txt");
         assert_eq!(file_stem("Com1 "), "_Com1");
         assert_eq!(file_stem("CONSOLE"), "CONSOLE");
+        // Hangar Note's device names (contract "notes-shared 1", amendment of 2026-11-28, N6).
+        for device in [
+            "COM0",
+            "lpt0",
+            "COM\u{B9}",
+            "lpt\u{B3}",
+            "CONIN$",
+            "conout$.txt",
+        ] {
+            assert_eq!(file_stem(device), format!("_{device}"), "{device}");
+            assert!(!plain_markdown_name(&format!("{device}.md")), "{device}");
+        }
+        assert_eq!(file_stem("COM10"), "COM10");
+        assert!(plain_markdown_name("COM10.md"));
         assert_eq!(file_stem("line\ttwo"), "line_two");
         assert_eq!(file_stem(&"ä".repeat(300)).chars().count(), MAX_STEM_CHARS);
         assert_eq!(file_stem("Café äöü 😀"), "Café äöü 😀");
@@ -3890,7 +3896,24 @@ mod tests {
                 8 | 13 | 18 | 23 => b == b'-',
                 _ => b.is_ascii_digit() || (b'a'..=b'f').contains(&b),
             });
-        let device = file.split('.').next().unwrap_or_default().trim_end();
+        // Hangar Note's device names, amendment of 2026-11-28 (N6) included.
+        let device = file
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches([' ', '.'])
+            .to_ascii_uppercase();
+        let port = |prefix: &str| {
+            device.strip_prefix(prefix).is_some_and(|rest| {
+                [
+                    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³",
+                ]
+                .contains(&rest)
+            })
+        };
+        let reserved = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&device.as_str())
+            || port("COM")
+            || port("LPT");
         canonical_id
             && !file.is_empty()
             && file.len() <= 255
@@ -3900,9 +3923,7 @@ mod tests {
             && !file
                 .chars()
                 .any(|c| c.is_control() || "<>:\"|?*".contains(c))
-            && !RESERVED_NAMES
-                .iter()
-                .any(|r| r.eq_ignore_ascii_case(device))
+            && !reserved
     }
 
     #[test]
@@ -3913,6 +3934,9 @@ mod tests {
             "Plan".to_owned(),
             ".hidden".to_owned(),
             "CON".to_owned(),
+            "COM0".to_owned(),
+            "conin$".to_owned(),
+            "LPT\u{B9}.md".to_owned(),
             "a/b\\c:d".to_owned(),
             "😀".repeat(MAX_TITLE_CHARS),
             "ä".repeat(MAX_TITLE_CHARS),
@@ -4114,6 +4138,146 @@ mod tests {
             assert!(validate_title(&record.title).is_ok_and(|ok| ok == record.title));
         }
         assert_eq!(t.0.restore_note(&folder, bidi).unwrap(), bidi);
+    }
+
+    /// Contract "notes-shared 1", amendment of 2026-11-28 (H1), Hangar Note's test: the line and
+    /// paragraph separators U+2028 and U+2029 count as control characters on every way a title
+    /// takes. A typed title or a rename with one is refused, a new file name gets `_` for it, an
+    /// index entry with one is shown under its file's name, and a file name with one gives the
+    /// fallback title.
+    #[test]
+    fn line_and_paragraph_separators_never_reach_a_title() {
+        for separator in ['\u{2028}', '\u{2029}'] {
+            let title = format!("Plan{separator}B");
+            assert!(validate_title(&title).is_err(), "{title:?}");
+            assert_eq!(file_stem(&title), "Plan_B");
+            // At the ends they are white space and trimmed away, as a line break is.
+            assert_eq!(
+                validate_title(&format!("{separator}Plan{separator}")).unwrap(),
+                "Plan"
+            );
+        }
+
+        let t = TempNotes::new("title-separators");
+        let folder = general();
+        let own = t.0.create_note(&folder, "own").unwrap();
+        assert!(matches!(
+            t.0.rename_note(&folder, &own, "a\u{2029}b"),
+            Err(NotesError::InvalidTitle(_))
+        ));
+        assert!(matches!(
+            t.0.create_note(&folder, "a\u{2028}b"),
+            Err(NotesError::InvalidTitle(_))
+        ));
+        let title = |listed: &[NoteInfo], id: &str| {
+            listed.iter().find(|n| n.id == id).unwrap().title.clone()
+        };
+        assert_eq!(title(&t.0.list_notes(&folder).unwrap(), &own), "own");
+
+        let dir = scope_dir(&t, &folder);
+        fs::write(dir.join("Line\u{2028}Break.md"), "marker-zl-3b1").unwrap();
+        fs::write(dir.join("Entry.md"), "marker-zp-8d2").unwrap();
+        let entry = "00000000-0000-4000-8000-000000000301";
+        push_entries(
+            &dir,
+            &[
+                serde_json::json!({ "id": entry, "title": "x\u{2029}y", "file": "Entry.md", "order": 1 }),
+            ],
+        );
+        let listed = t.0.list_notes(&folder).unwrap();
+        let by_text = |marker: &str| {
+            listed
+                .iter()
+                .find(|n| t.0.read_note(&folder, &n.id).unwrap() == marker)
+                .unwrap()
+                .title
+                .clone()
+        };
+        assert_eq!(by_text("marker-zl-3b1"), FALLBACK_STEM);
+        assert_eq!(
+            by_text("marker-zp-8d2"),
+            "Entry",
+            "the file's stem stands in"
+        );
+        assert_eq!(title(&listed, entry), "Entry", "the entry keeps its id");
+        for note in &listed {
+            assert!(
+                !note.title.chars().any(crate::text::is_title_control),
+                "{:?}",
+                note.title
+            );
+        }
+    }
+
+    /// Contract "notes-shared 1", amendment of 2026-11-28 (N5), Hangar Note's test: a note whose
+    /// file name is close to 255 bytes, written by another program with umlauts and emoji, is
+    /// adopted and saved.
+    #[test]
+    fn a_note_with_a_name_close_to_255_bytes_saves() {
+        let t = TempNotes::new("long-file-name");
+        let folder = general();
+        t.0.create_note(&folder, "own").unwrap();
+        // Mostly ASCII, so the name is close to 255 in UTF-16 units too, which Windows counts.
+        let stem = format!("Gr\u{F6}\u{DF}e \u{1F600} {}", "z".repeat(239));
+        let name = format!("{stem}.md");
+        assert_eq!(name.len(), MAX_NAME_BYTES);
+        assert_eq!(name.encode_utf16().count(), 251);
+        let dir = scope_dir(&t, &folder);
+        fs::write(dir.join(&name), "marker-long-name-1").unwrap();
+        let listed = t.0.list_notes(&folder).unwrap();
+        // Longer than a title may be, so it is listed under the fallback title.
+        let note = listed
+            .iter()
+            .find(|n| t.0.read_note(&folder, &n.id).unwrap() == "marker-long-name-1")
+            .unwrap();
+        assert_eq!(note.title, FALLBACK_STEM);
+        t.0.write_note(&folder, &note.id, "marker-long-name-2")
+            .unwrap();
+        assert_eq!(
+            t.0.read_note(&folder, &note.id).unwrap(),
+            "marker-long-name-2"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join(&name)).unwrap(),
+            "marker-long-name-2"
+        );
+        let left: Vec<String> = names(&dir)
+            .into_iter()
+            .filter(|n| n.ends_with(".tmp"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+
+    /// N5: the stale temporary file sweep recognizes old full names and new cut ones alike, and
+    /// nothing else (Hangar Note's `only_exact_atomic_temp_names_match`).
+    #[test]
+    fn only_exact_temp_names_match_old_and_cut_alike() {
+        for name in [
+            ".Plan.md.4711.3.tmp",
+            ".folder.json.1.0.tmp",
+            ".a.b.c.md.12.345.tmp",
+        ] {
+            assert!(is_temp_name(name), "{name}");
+        }
+        for name in [
+            "Plan.md.4711.3.tmp",
+            ".Plan.md.4711.tmp",
+            ".Plan.md.x.3.tmp",
+            ".Plan.md.4711.3x.tmp",
+            "..4711.3.tmp",
+            ".Plan.md.4711.3.TMP.bak",
+            ".Plan.md.-1.3.tmp",
+            ".lock",
+            "Old.tmp",
+        ] {
+            assert!(!is_temp_name(name), "{name}");
+        }
+        let long = format!("{}\u{1F600}{}.md", "x".repeat(61), "y".repeat(200));
+        let old = format!(".{long}.4711.3.tmp");
+        let cut = crate::persist::atomic_temp_name(&long, 4711, 3);
+        assert_ne!(old, cut);
+        assert!(is_temp_name(&old), "{old}");
+        assert!(is_temp_name(&cut), "{cut}");
     }
 
     /// Two entries for one note (the same ID, or the same file in another case) would give it two

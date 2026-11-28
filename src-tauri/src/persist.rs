@@ -605,6 +605,27 @@ pub(crate) fn read_limited(path: &Path, max: usize) -> Result<Option<Vec<u8>>, S
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+/// The most bytes of the target's name a temporary file of an atomic write carries (ADR 0025,
+/// contract "notes-shared 1", amendment of 2026-11-28, as in Hangar Note). The whole temporary
+/// name is then at most 1 + 64 + 1 + 10 (`u32` pid) + 1 + 20 (`u64` counter) + 4 = 101 bytes,
+/// far below the 255 every file system allows, also for a target name of 255 bytes. Windows
+/// counts that limit in UTF-16 units, and no character takes more UTF-16 units than UTF-8 bytes
+/// (1 to 3 bytes give one unit, 4 bytes give two), so 64 bytes are at most 64 units there as well.
+pub(crate) const TEMP_NAME_PREFIX_BYTES: usize = 64;
+
+/// The temporary file name `.<name>.<pid>.<n>.tmp` for a write to `name`, with `name` cut to its
+/// first [`TEMP_NAME_PREFIX_BYTES`] bytes at a character boundary. Cutting never makes two writes
+/// share a temporary file: `<pid>` tells the processes on a machine apart and `<n>` the writes of
+/// one process, whatever their names, and the file is created with `create_new`, so even a clash
+/// across machines on a shared folder fails instead of mixing two writes.
+pub(crate) fn atomic_temp_name(name: &str, pid: u32, n: u64) -> String {
+    let mut end = name.len().min(TEMP_NAME_PREFIX_BYTES);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!(".{}.{pid}.{n}.{TEMP_EXT}", &name[..end])
+}
+
 /// Writes to a unique temporary file in the same folder first, then renames it.
 /// `rename` replaces the target on all platforms; within the same folder it is atomic (Unix) or
 /// a single rename operation (Windows). Concurrent calls do not interfere thanks to unique
@@ -627,11 +648,10 @@ pub(crate) fn write_atomic_retrying(
         ));
     };
     create_private_dir(dir)?;
-    let temp = dir.join(format!(
-        ".{}.{}.{}.{TEMP_EXT}",
-        name.to_string_lossy(),
+    let temp = dir.join(atomic_temp_name(
+        &name.to_string_lossy(),
         std::process::id(),
-        TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+        TEMP_COUNTER.fetch_add(1, Ordering::Relaxed),
     ));
     let result = (|| {
         let mut file = create_private_file(&temp)?;
@@ -846,6 +866,74 @@ mod tests {
             self.read.set(self.read.get() + n);
             Ok(n)
         }
+    }
+
+    /// Contract "notes-shared 1", amendment of 2026-11-28 (N5), with Hangar Note's vectors: the
+    /// temporary name carries at most the first 64 bytes of the target's name, cut at a character
+    /// boundary, so it stays far below 255 bytes.
+    #[test]
+    fn temp_names_carry_at_most_64_bytes_of_the_name() {
+        let suffix = format!(".{}.{}.{TEMP_EXT}", u32::MAX, u64::MAX);
+        assert_eq!(atomic_temp_name("Plan.md", 4711, 3), ".Plan.md.4711.3.tmp");
+        let exact = "a".repeat(TEMP_NAME_PREFIX_BYTES);
+        assert_eq!(
+            atomic_temp_name(&exact, 1, 0),
+            format!(".{exact}.1.0.{TEMP_EXT}")
+        );
+        // ASCII, then an umlaut (2 bytes), a CJK character (3 bytes) and an emoji (4 bytes) that
+        // straddle byte 64: each is dropped whole, never split.
+        for (filler, wide) in [
+            (63, "\u{E4}"),
+            (62, "\u{6F22}"),
+            (61, "\u{1F600}"),
+            (60, "\u{1F600}"),
+        ] {
+            let name = format!("{}{}{}.md", "x".repeat(filler), wide, "y".repeat(200));
+            let temp = atomic_temp_name(&name, u32::MAX, u64::MAX);
+            let kept = temp
+                .strip_prefix('.')
+                .and_then(|t| t.strip_suffix(&suffix))
+                .unwrap();
+            assert!(kept.len() <= TEMP_NAME_PREFIX_BYTES, "{temp}");
+            assert!(name.starts_with(kept), "{temp}");
+            let whole = filler + wide.len() <= TEMP_NAME_PREFIX_BYTES;
+            assert_eq!(kept.ends_with(wide), whole, "{temp}");
+            assert!(temp.len() <= 1 + TEMP_NAME_PREFIX_BYTES + suffix.len());
+            assert!(temp.len() <= 255);
+        }
+        // Two names with the same first 64 bytes: the pid and the counter keep their temporary
+        // files apart.
+        let long_a = format!("{}a.md", "p".repeat(80));
+        let long_b = format!("{}b.md", "p".repeat(80));
+        assert_ne!(
+            atomic_temp_name(&long_a, 7, 0),
+            atomic_temp_name(&long_b, 7, 1)
+        );
+        assert_ne!(
+            atomic_temp_name(&long_a, 7, 0),
+            atomic_temp_name(&long_b, 8, 0)
+        );
+    }
+
+    /// N5: a target whose name is close to 255 bytes, with umlauts and emoji, is written; before
+    /// the cut its temporary name grew beyond 255 bytes and every save failed.
+    #[test]
+    fn a_name_close_to_255_bytes_is_written_atomically() {
+        let dir = TempDir::new("persist-long-name");
+        // Mostly ASCII, so the name is close to 255 in UTF-16 units too, which Windows counts.
+        let stem = format!("Gr\u{F6}\u{DF}e \u{1F600} {}", "z".repeat(239));
+        let name = format!("{stem}.md");
+        assert_eq!(name.len(), 255);
+        assert_eq!(name.encode_utf16().count(), 251);
+        let target = dir.path().join(&name);
+        write_atomic(&target, b"marker-long-1").unwrap();
+        write_atomic(&target, b"marker-long-2").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"marker-long-2");
+        let names: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, [name]);
     }
 
     #[test]

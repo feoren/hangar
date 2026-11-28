@@ -34,11 +34,6 @@ const MAX_LINK_LEN: usize = 12_320;
 /// Hangar Drive keeps one proposal open and ignores new ones for 30 s after an outcome without an
 /// add, so the same folder is not handed over again within this time.
 const PROPOSAL_COOLDOWN: Duration = Duration::from_secs(30);
-/// Names Windows keeps for devices, also with an extension (`nul.txt`).
-const RESERVED_NAMES: [&str; 22] = [
-    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
-    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
-];
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum DriveError {
@@ -330,10 +325,7 @@ fn awkward_windows_part(part: &str) -> bool {
     if part.ends_with('.') || part.ends_with(' ') {
         return true;
     }
-    let stem = part.split('.').next().unwrap_or(part).trim_end();
-    RESERVED_NAMES
-        .iter()
-        .any(|name| stem.eq_ignore_ascii_case(name))
+    crate::text::is_reserved_on_windows(part)
 }
 
 /// Whether a path from the window may be offered to Hangar Drive before the file system is asked:
@@ -649,6 +641,9 @@ mod tests {
             r"C:\a\aux.tar.gz",
             r"C:\a\COM1\b",
             r"C:\a\lpt9",
+            r"C:\a\COM0",
+            "C:\\a\\lpt\u{b2}.txt",
+            r"C:\a\conin$",
             r"C:\a\prn .txt",
             r"C:\a\proj.",
             r"C:\a\proj \b",
