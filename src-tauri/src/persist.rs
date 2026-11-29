@@ -672,6 +672,33 @@ pub(crate) fn write_atomic_retrying(
     data: &[u8],
     budget: std::time::Duration,
 ) -> io::Result<()> {
+    write_atomic_with(path, data, budget, create_private_file)
+}
+
+/// [`write_atomic`] for a file only its owner may open: 0600 on Unix (as every file
+/// [`create_private_file`] makes), and on Windows a protected DACL for the user and SYSTEM with a
+/// medium integrity label ([`crate::winsec::create_owner_only`]), which the rename carries over to
+/// the target. For the local channel's `endpoint.json`, which holds its tokens (ADR 0035). The
+/// rename is tried again for [`OWNER_ONLY_RENAME_BUDGET`] while another program holds the target
+/// open ([`rename_retrying`]): Hangar Note may be reading the old file at that moment.
+pub(crate) fn write_atomic_owner_only(path: &Path, data: &[u8]) -> io::Result<()> {
+    #[cfg(windows)]
+    let create: fn(&Path) -> io::Result<File> = crate::winsec::create_owner_only;
+    #[cfg(not(windows))]
+    let create: fn(&Path) -> io::Result<File> = create_private_file;
+    write_atomic_with(path, data, OWNER_ONLY_RENAME_BUDGET, create)
+}
+
+/// How long [`write_atomic_owner_only`] waits for a reader of the old file: a reader holds it for
+/// milliseconds, and the start must not wait long for it.
+const OWNER_ONLY_RENAME_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
+
+fn write_atomic_with(
+    path: &Path,
+    data: &[u8],
+    budget: std::time::Duration,
+    create: fn(&Path) -> io::Result<File>,
+) -> io::Result<()> {
     let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -685,7 +712,7 @@ pub(crate) fn write_atomic_retrying(
         TEMP_COUNTER.fetch_add(1, Ordering::Relaxed),
     ));
     let result = (|| {
-        let mut file = create_private_file(&temp)?;
+        let mut file = create(&temp)?;
         file.write_all(data)?;
         file.sync_all()?;
         drop(file);

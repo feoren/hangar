@@ -16,6 +16,8 @@ pub mod avatar;
 pub mod batch;
 pub mod bounded_output;
 pub mod bundled_agents;
+pub mod channel_http;
+pub mod channel_slots;
 pub mod child_env;
 pub mod civil;
 pub mod claims;
@@ -53,6 +55,7 @@ pub mod git_history;
 pub mod git_snapshots;
 pub mod github;
 pub mod gpu;
+pub mod hangar_channel;
 pub mod hangar_drive;
 pub mod hangar_note;
 pub mod hangar_note_channel;
@@ -76,6 +79,7 @@ pub mod manager;
 pub mod md_agents;
 pub mod model_prices;
 pub mod no_links;
+pub mod note_sends;
 pub mod notes;
 pub mod notes_lock;
 pub mod notes_watch;
@@ -134,6 +138,8 @@ pub mod tray;
 pub mod unattended;
 pub mod updates;
 pub mod version;
+#[cfg(windows)]
+pub mod winsec;
 pub mod work_log;
 pub mod worktree;
 pub mod worktree_cleanup;
@@ -728,6 +734,40 @@ pub fn run() -> tauri::Result<()> {
                 ));
             app.manage(links);
             app.manage(gate);
+            // Hangar's own local channel for Hangar Note (ADR 0035): release builds outside a
+            // sync root only. A send only ever becomes a waiting card below its session's row;
+            // only a signal again, the texts come from `note_sends`, a main window command.
+            let instance = hangar_channel::new_instance().unwrap_or_else(|error| {
+                eprintln!("hangar: channel instance from the clock: {error}");
+                hangar_channel::fallback_instance()
+            });
+            let events = app.handle().clone();
+            let sends = note_sends::NoteSends::new(instance.clone(), move || {
+                let _ = events.emit_to(panel_window::MAIN_LABEL, note_sends::EVENT, ());
+            });
+            let listed = app.handle().clone();
+            let host: std::sync::Arc<dyn hangar_channel::Host> = std::sync::Arc::new(move || {
+                let manager = listed.state::<SessionManager>();
+                hangar_channel::host_sessions(
+                    manager.list(),
+                    &manager.profile_names(),
+                    &manager.shell_profiles(),
+                )
+            });
+            let channel = hangar_channel::start_at_launch(
+                hangar_channel::serves(
+                    cfg!(debug_assertions),
+                    std::env::var_os(hangar_channel::DEBUG_OPT_IN_ENV).as_deref(),
+                ),
+                sync_root::inside,
+                std::env::current_exe(),
+                app.path().app_local_data_dir().ok().as_deref(),
+                host,
+                sends.clone(),
+                instance,
+            );
+            app.manage(sends);
+            app.manage(hangar_channel::Running(channel));
             // Anonymous usage statistics (ADR 0019): off until the person answers the window's
             // one question; the thread then counts session minutes and sends yesterday's report.
             let transport: std::sync::Arc<dyn telemetry_service::Transport> =
@@ -992,6 +1032,10 @@ pub fn run() -> tauri::Result<()> {
             commands::waiting_messages,
             commands::waiting_message_text,
             commands::close_waiting_message,
+            commands::note_sends,
+            commands::note_send_text,
+            commands::close_note_send,
+            commands::channel_session_states,
             commands::link_state,
             commands::link_sessions,
             commands::add_to_link_group,
@@ -1064,6 +1108,8 @@ pub fn run() -> tauri::Result<()> {
                 .disarm();
             // The microphone closes with the app.
             handle.state::<dictation::DictationService>().stop();
+            // Hangar Note's polls answer at once, and the channel's endpoint.json goes.
+            handle.state::<hangar_channel::Running>().stop();
             // Do not let any agent outlive the app.
             handle.state::<subagents::Watchers>().stop_all();
             handle.state::<context_usage::ContextUsage>().stop();

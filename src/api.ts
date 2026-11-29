@@ -644,6 +644,15 @@ export const api = {
   /** Removes waiting message `id`: pasted into `pastedInto`, or discarded (`null`). */
   closeWaitingMessage: (id: number, pastedInto: number | null) =>
     invoke<null>("close_waiting_message", { id, pastedInto }),
+  /** Texts Hangar Note sent that wait below their session (ADR 0035); check with `parseNoteSends`. */
+  noteSends: () => invoke<unknown>("note_sends"),
+  /**
+   * The text of Hangar Note's waiting send `id` for session `to`, its own session only. The card
+   * keeps waiting until `closeNoteSend`; it is pasted without Enter.
+   */
+  noteSendText: (id: number, to: number) => invoke<string>("note_send_text", { id, to }),
+  /** Removes Hangar Note's waiting send `id`: pasted or discarded; Hangar Note hears which. */
+  closeNoteSend: (id: number, pasted: boolean) => invoke<null>("close_note_send", { id, pasted }),
   /** Link groups, linkable sessions and their messages (ADR 0014); check with `parseLinkState`. */
   linkState: () => invoke<unknown>("link_state"),
   /**
@@ -1091,6 +1100,14 @@ export const api = {
   teamSessionStates: (states: { sessionId: number; state: SessionState }[]) =>
     invoke<undefined>("team_session_states", { states }),
   /**
+   * What each session does and which one is in front, for Hangar's local channel (ADR 0035):
+   * states only, never screen content.
+   */
+  channelSessionStates: (
+    states: { sessionId: number; state: SessionState }[],
+    active: number | null,
+  ) => invoke<undefined>("channel_session_states", { states, active }),
+  /**
    * Links a repository folder (root commit and clone folder) to a shared project, or unlinks it.
    * `folder: null` removes a link from before folders were bound (`on` must be false).
    */
@@ -1253,6 +1270,11 @@ export const PARTNER_MESSAGES_CHANGED = "partner-messages-changed";
  * read them with `linkState`. Other webviews may hear it too, so it carries no text.
  */
 export const LINK_GROUPS_CHANGED = "link-groups-changed";
+/**
+ * Signal without payload: a text Hangar Note sent into a session arrived or went (ADR 0035); read
+ * them with `noteSends`. Other webviews may hear it too, so it carries no text.
+ */
+export const NOTE_SENDS_CHANGED = "note-sends-changed";
 /**
  * Signal without payload: the account state changed; read it with `accountStatus`. Other webviews
  * may hear it too, so it carries nothing.

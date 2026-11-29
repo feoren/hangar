@@ -268,7 +268,7 @@ pub fn is_hex64(text: &str) -> bool {
     text.len() == HEX_LEN && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -279,15 +279,22 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// The proof key of a token: `SHA-256("hangar-channel-server" || token)`.
+pub fn proof_key(token: &str) -> Zeroizing<[u8; OUTPUT]> {
+    proof_key_with(KEY_LABEL, token)
+}
+
+/// The proof key of a token under `label`: `SHA-256(label || token)`. Hangar Note's server uses
+/// [`KEY_LABEL`], Hangar's own (`hangar_channel.rs`) `hangar-app-channel-server`, so an answer of
+/// one app's server never passes as the other's, even with equal tokens.
 ///
 /// The key and the pads are wiped; the hashers' internal state is not, since `sha2` 0.10 has no
 /// `zeroize` support, so its block buffer may leave up to 63 bytes of the token's tail on the
 /// stack. Accepted: only a process that can read Hangar's memory would find them, and such a
 /// process runs as the same user and can read `endpoint.json` (owner only) directly; Hangar Note's
 /// side has the same limit.
-pub fn proof_key(token: &str) -> Zeroizing<[u8; OUTPUT]> {
+pub fn proof_key_with(label: &[u8], token: &str) -> Zeroizing<[u8; OUTPUT]> {
     let mut hasher = Sha256::new();
-    hasher.update(KEY_LABEL);
+    hasher.update(label);
     hasher.update(token.as_bytes());
     let mut key = Zeroizing::new([0u8; OUTPUT]);
     key.copy_from_slice(&hasher.finalize());

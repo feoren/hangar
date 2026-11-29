@@ -106,6 +106,31 @@ describe("WaitingMessages", () => {
     expect(german).toContain('aria-label="Verwerfen"');
   });
 
+  it("offers only Paste for a text from Hangar Note, never Send with its Enter", () => {
+    const html = renderToStaticMarkup(
+      <I18nContext.Provider value={createTranslator("en")}>
+        <WaitingMessages
+          messages={[{ ...message, title: "From Hangar Note: Daily review" }]}
+          sends={new Map()}
+          generation={1}
+          language="en"
+          session={1}
+          enter={false}
+          onSend={() => undefined}
+          onCancel={() => undefined}
+          onDiscard={() => undefined}
+        />
+      </I18nContext.Provider>,
+    );
+    expect(html).toContain(
+      '<span class="waiting-message-from">From Hangar Note: Daily review</span>',
+    );
+    expect(html).toMatch(/class="primary-button waiting-message-send"[^>]*>Paste</);
+    expect(html).not.toContain(">Send<");
+    expect(html).not.toContain(">Paste only<");
+    expect(html).toContain('aria-label="Discard"');
+  });
+
   it("shows the text as plain text with invisible characters marked", () => {
     const html = render();
     // Markup in the text stays text.

@@ -291,6 +291,12 @@
           "markdownDescription": "Enables the arena_run_tests command without any pre-configured scope."
         },
         {
+          "description": "Enables the channel_session_states command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-channel-session-states",
+          "markdownDescription": "Enables the channel_session_states command without any pre-configured scope."
+        },
+        {
           "description": "Enables the check_program_updates command without any pre-configured scope.",
           "type": "string",
           "const": "allow-check-program-updates",
@@ -313,6 +319,12 @@
           "type": "string",
           "const": "allow-close-link-message",
           "markdownDescription": "Enables the close_link_message command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the close_note_send command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-note-send",
+          "markdownDescription": "Enables the close_note_send command without any pre-configured scope."
         },
         {
           "description": "Enables the close_panel_window command without any pre-configured scope.",
@@ -955,6 +967,18 @@
           "type": "string",
           "const": "allow-note-save-given-up",
           "markdownDescription": "Enables the note_save_given_up command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the note_send_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-note-send-text",
+          "markdownDescription": "Enables the note_send_text command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the note_sends command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-note-sends",
+          "markdownDescription": "Enables the note_sends command without any pre-configured scope."
         },
         {
           "description": "Enables the notify_session command without any pre-configured scope.",
@@ -1803,6 +1827,12 @@
           "markdownDescription": "Denies the arena_run_tests command without any pre-configured scope."
         },
         {
+          "description": "Denies the channel_session_states command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-channel-session-states",
+          "markdownDescription": "Denies the channel_session_states command without any pre-configured scope."
+        },
+        {
           "description": "Denies the check_program_updates command without any pre-configured scope.",
           "type": "string",
           "const": "deny-check-program-updates",
@@ -1825,6 +1855,12 @@
           "type": "string",
           "const": "deny-close-link-message",
           "markdownDescription": "Denies the close_link_message command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the close_note_send command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-note-send",
+          "markdownDescription": "Denies the close_note_send command without any pre-configured scope."
         },
         {
           "description": "Denies the close_panel_window command without any pre-configured scope.",
@@ -2467,6 +2503,18 @@
           "type": "string",
           "const": "deny-note-save-given-up",
           "markdownDescription": "Denies the note_save_given_up command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the note_send_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-note-send-text",
+          "markdownDescription": "Denies the note_send_text command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the note_sends command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-note-sends",
+          "markdownDescription": "Denies the note_sends command without any pre-configured scope."
         },
         {
           "description": "Denies the notify_session command without any pre-configured scope.",

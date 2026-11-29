@@ -87,11 +87,16 @@ export class CardSends {
   }
 }
 
-/** The backend no longer has the message: discarded, pasted elsewhere, or its group ended. */
+/**
+ * The backend no longer has the message: discarded, pasted elsewhere, its group ended, or (a text
+ * Hangar Note sent) its session ended.
+ */
 export function messageGone(error: unknown): boolean {
   if (typeof error !== "string") return false;
   const { code } = splitBackendError(error);
-  return code === "link_message_gone" || code === "partner_message_gone";
+  return (
+    code === "link_message_gone" || code === "partner_message_gone" || code === "note_send_gone"
+  );
 }
 
 export interface CardSendDeps {

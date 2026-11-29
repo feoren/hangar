@@ -402,6 +402,14 @@ interface Props {
   onLinkPaste: (sessionId: number, messageId: number, submit: boolean) => void;
   onLinkCancel: (messageId: number) => void;
   onLinkDiscard: (messageId: number) => void;
+  /** Texts Hangar Note sent that wait below their session for a click (noteSends.ts, ADR 0035). */
+  noteSends: ReadonlyMap<number, readonly WaitingMessage[]>;
+  /** Texts from Hangar Note whose paste from their card runs right now (messageCard.ts). */
+  noteSendRuns: ReadonlyMap<number, CardSend>;
+  /** Pastes a text from Hangar Note into session `sessionId`, never with Enter. */
+  onNoteSendPaste: (sessionId: number, sendId: number) => void;
+  onNoteSendCancel: (sendId: number) => void;
+  onNoteSendDiscard: (sendId: number) => void;
   /** A message stack's "Send all": the messages one after another into session `sessionId`. */
   onLinkSendAll: (sessionId: number, messageIds: number[]) => void;
   onLinkDiscardAll: (messageIds: number[]) => void;
@@ -973,7 +981,8 @@ export function Sidebar(props: Props) {
             // Messages from partner projects wait on the row; collapsed, only this mark shows it.
             const waitingCount =
               (props.inbox.get(session.id)?.length ?? 0) +
-              (props.linkInbox.get(session.id)?.length ?? 0);
+              (props.linkInbox.get(session.id)?.length ?? 0) +
+              (props.noteSends.get(session.id)?.length ?? 0);
             const link = props.links.get(session.id);
             const railPiece = railBrackets.get(session.id);
             const className = [
@@ -1333,6 +1342,25 @@ export function Sidebar(props: Props) {
                       }}
                       onCancel={props.onLinkCancel}
                       onDiscard={props.onLinkDiscard}
+                    />
+                  </li>
+                )}
+                {/* Texts Hangar Note sent into this session: "Paste" only, never Enter. */}
+                {props.noteSends.has(session.id) && props.renamingId !== session.id && (
+                  <li className="waiting-messages-row">
+                    {through}
+                    <WaitingMessages
+                      messages={props.noteSends.get(session.id) ?? []}
+                      sends={props.noteSendRuns}
+                      generation={props.cardsKey}
+                      language={props.language}
+                      session={session.id}
+                      enter={false}
+                      onSend={(sendId) => {
+                        props.onNoteSendPaste(session.id, sendId);
+                      }}
+                      onCancel={props.onNoteSendCancel}
+                      onDiscard={props.onNoteSendDiscard}
                     />
                   </li>
                 )}
