@@ -93,6 +93,24 @@ describe("peekNotes", () => {
     ]);
   });
 
+  it("says where the session stands after what needs action, before the queued message", () => {
+    expect(
+      peekNotes({
+        queued: "Queued: commit",
+        task: "Last task: fix the marker",
+        tests: "Tests failed: 2 of 42 · cargo test · 11/29, 02:32 PM",
+        recapQuestion: "A question was open when Hangar quit",
+        exit: "Exit code 1",
+      }),
+    ).toEqual([
+      "Exit code 1",
+      "A question was open when Hangar quit",
+      "Tests failed: 2 of 42 · cargo test · 11/29, 02:32 PM",
+      "Last task: fix the marker",
+      "Queued: commit",
+    ]);
+  });
+
   it("leaves out missing, blank and repeated texts", () => {
     expect(peekNotes({})).toEqual([]);
     expect(peekNotes({ overlap: null, gateOff: "  ", cwd: "/home/me" })).toEqual(["/home/me"]);

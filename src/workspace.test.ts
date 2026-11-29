@@ -403,6 +403,38 @@ describe("parseWorkspace", () => {
   });
 });
 
+describe("recap", () => {
+  const recap = {
+    task: { kind: "shown", text: "fix the marker" },
+    question: "permission",
+    tests: { tool: "vitest", verdict: "failed", failed: 1, passed: 9, at: 1_764_000_000_000 },
+  } as const;
+
+  it("is saved with its session and read back after a restart", () => {
+    const workspace = buildWorkspace([{ ...entry(A), recap }, entry(B)], A);
+    expect(workspace.sessions[0]?.recap).toEqual(recap);
+    expect(workspace.sessions[1] && "recap" in workspace.sessions[1]).toBe(false);
+    const parsed = parseWorkspace(JSON.parse(JSON.stringify(workspace)));
+    expect(parsed?.sessions[0]?.recap).toEqual(recap);
+  });
+
+  it("costs only the broken part, never the session, and is missing in older files", () => {
+    const parsed = parseWorkspace({
+      version: 1,
+      sessions: [
+        { ...entry(A), order: 0, recap: { ...recap, tests: { ...recap.tests, tool: "mocha" } } },
+        { ...entry(B), order: 1, recap: "where" },
+        { ...entry(C), order: 2 },
+      ],
+      activeKey: null,
+    });
+    expect(parsed?.sessions.map((s) => s.key)).toEqual([A, B, C]);
+    expect(parsed?.sessions[0]?.recap).toEqual({ task: recap.task, question: "permission" });
+    expect(parsed?.sessions[1]?.recap).toBeUndefined();
+    expect(parsed?.sessions[2]?.recap).toBeUndefined();
+  });
+});
+
 describe("mergeWorkspace", () => {
   it("keeps the remembered state after reloading and appends new sessions", () => {
     const remembered = buildWorkspace([entry(A, "old 1"), entry(B, "old 2")], B);

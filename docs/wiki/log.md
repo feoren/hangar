@@ -2034,3 +2034,16 @@ Hangar's status line folder, the app reads them for its Claude Code sessions, a 
 offers the handover to another installed program, and a reached limit offers a queued message
 with a start time at the reset plus 2 minutes, kept in the workspace. Pages changed:
 [[0029-limit-rescue]], index.
+
+## [2026-11-29] query | Session recap and test light (ADR 0030)
+Recorded the decision for "Where was I?" and the test light: test runs found in the window's
+output pass from a table of runner patterns, the recap as an explicit type stored with its
+session in `workspace.json`, checked by the secret guard on both sides, and two new row elements
+spelled out in the peek. Measured the Vitest 5.1.0 and cargo test summary lines. Pages changed:
+[[0030-session-recap-and-test-light]], index.
+
+## [2026-11-29] lint | Session recap and test light: findings of the review
+A test run now ends at a runner's start line or the user's input, the 60 s gap is only a
+fallback; the recap is placed at the start of the load's line by default and shows while the
+session does not work and after a restart; consequences corrected (double drawn part lines,
+summaries an agent shows as text). Pages changed: [[0030-session-recap-and-test-light]], index.

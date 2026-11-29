@@ -6,7 +6,10 @@
 // styles.css "Row layout"). The fourteen fixed row styles of earlier versions are presets now, and
 // a stored style becomes its layout once (`parseRowLayout`); a layout stored before the output
 // rate existed gets it once, where the state is (`withSpeed`), and one stored before the model
-// badge existed gets that once, right after the title (`withModelBadge`). Pure.
+// badge existed gets that once, right after the title (`withModelBadge`), and one stored before the
+// test light existed gets that once, beside the state (`withTests`), and "Where was I?" (the
+// recap) once at the start of the load's line (`recapAtLoad`): the recap shows only while the
+// session does not work, when the load says little, so the row never grows for it. Pure.
 
 import type { ResourceParts } from "./resources";
 
@@ -25,6 +28,8 @@ export const ROW_ELEMENTS = [
   "cost",
   "speed",
   "model",
+  "tests",
+  "recap",
 ] as const;
 export type RowElement = (typeof ROW_ELEMENTS)[number];
 
@@ -126,11 +131,13 @@ export interface RowLayout {
 }
 
 /**
- * Revision 2 brought the output rate ("speed"), revision 3 the model badge ("model"). A layout
- * stored before one of them gets it once (the rate where the state is, the model right after the
- * title); one stored since keeps the user's choice, a hidden element included.
+ * Revision 2 brought the output rate ("speed"), revision 3 the model badge ("model"), revision 4
+ * the test light ("tests") and the recap ("recap"). A layout stored before one of them gets it
+ * once (the rate and the test light where the state is, the model right after the title, the
+ * recap at the start of the load's line, none without one); one stored since keeps the user's
+ * choice, a hidden element included.
  */
-export const ROW_LAYOUT_REVISION = 3;
+export const ROW_LAYOUT_REVISION = 4;
 
 const DEFAULT_FORMS: RowForms = {
   state: "word",
@@ -157,7 +164,7 @@ function layout(
     density: "normal",
     revision: ROW_LAYOUT_REVISION,
   };
-  return withModelBadge(withSpeed(value));
+  return recapAtLoad(withTests(withModelBadge(withSpeed(value))));
 }
 
 /**
@@ -177,16 +184,56 @@ export function withModelBadge(value: RowLayout): RowLayout {
  * lines there). A layout that already places it stays as it is.
  */
 export function withSpeed(value: RowLayout): RowLayout {
-  if (isPlaced(value, "speed")) return value;
+  return besideState(value, "speed");
+}
+
+/**
+ * The test light right before the state, like the output rate: both say how the session is
+ * doing. It takes no room until a test run was seen. A layout that already places it stays.
+ */
+export function withTests(value: RowLayout): RowLayout {
+  return besideState(value, "tests");
+}
+
+/**
+ * The recap at the start of the load's line, whichever part the load is in: it shows while the
+ * session rests or waits, and the line is there anyway. A layout without the load, or one that
+ * already places the recap, stays as it is.
+ */
+export function recapAtLoad(value: RowLayout): RowLayout {
+  if (isPlaced(value, "recap")) return value;
+  const load = findElement(value, "load");
+  if (load === null) return value;
+  return placeElement(value, "recap", { line: load.line, side: "left", index: 0 });
+}
+
+/**
+ * The recap where it reads best: at the start of the load's line (`recapAtLoad`); without the
+ * load on the first empty line below the title's, else at the end of the last line's left part.
+ */
+export function withRecap(value: RowLayout): RowLayout {
+  if (isPlaced(value, "recap")) return value;
+  if (isPlaced(value, "load")) return recapAtLoad(value);
+  const titleLine = findElement(value, "title")?.line ?? 0;
+  const empty = value.lines.findIndex(
+    (line, index) => index > titleLine && line.left.length + line.right.length === 0,
+  );
+  const line = empty >= 0 ? empty : ROW_LINES - 1;
+  const length = value.lines[line]?.left.length ?? 0;
+  return placeElement(value, "recap", { line, side: "left", index: length });
+}
+
+function besideState(value: RowLayout, element: "speed" | "tests"): RowLayout {
+  if (isPlaced(value, element)) return value;
   const state = findElement(value, "state");
-  if (state?.side === "right") return placeElement(value, "speed", state);
+  if (state?.side === "right") return placeElement(value, element, state);
   const title = findElement(value, "title");
   const line = title === null ? 0 : title.line;
   const right = value.lines[line]?.right ?? [];
   const last = right[right.length - 1];
   const trailing = line === 0 && spanning(value, last) !== null;
   const index = trailing ? right.length - 1 : right.length;
-  return placeElement(value, "speed", { line, side: "right", index });
+  return placeElement(value, element, { line, side: "right", index });
 }
 
 const TITLE_LINE = ["program", "signs", "title"] as const;
@@ -378,7 +425,8 @@ export function parseRowLayout(value: unknown, legacyStyle?: unknown): RowLayout
     revision: ROW_LAYOUT_REVISION,
   };
   const rated = knew >= 2 ? parsed : withSpeed(parsed);
-  return knew >= 3 ? rated : withModelBadge(rated);
+  const modeled = knew >= 3 ? rated : withModelBadge(rated);
+  return knew >= 4 ? modeled : recapAtLoad(withTests(modeled));
 }
 
 /** Where an element sits: its line, the line's part and its place in that part. */
@@ -444,13 +492,15 @@ export function hideElement(value: RowLayout, element: RowElement): RowLayout {
 
 /**
  * Shows a hidden element where the standard row has it, at the end of that part; the output rate
- * comes back just before the state (`withSpeed`), the model right after the title
- * (`withModelBadge`).
+ * and the test light come back just before the state (`withSpeed`, `withTests`), the model right
+ * after the title (`withModelBadge`), the recap at the start of the load's line (`withRecap`).
  */
 export function showElement(value: RowLayout, element: RowElement): RowLayout {
   if (isPlaced(value, element)) return value;
   if (element === "speed") return withSpeed(value);
+  if (element === "tests") return withTests(value);
   if (element === "model") return withModelBadge(value);
+  if (element === "recap") return withRecap(value);
   const home = findElement(DEFAULT_ROW_LAYOUT, element) ??
     EXTRA_HOMES[element] ?? { line: 0, side: "left" };
   const length = value.lines[home.line]?.[home.side].length ?? 0;

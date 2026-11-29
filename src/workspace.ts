@@ -6,6 +6,7 @@ import type { SessionKind, SessionModel, Worktree } from "./api";
 import { parseSessionModel } from "./localLlm";
 import { normalizeMarkerColor, storedEmoji } from "./marker";
 import { cleanQueuedText } from "./messageQueue";
+import { parseStoredRecap, type StoredRecap } from "./sessionRecap";
 import { validAgentName } from "./subAgentLibrary";
 import { parseWorktree } from "./worktree";
 
@@ -52,6 +53,11 @@ export interface SavedSession {
    * milliseconds; only with a `queuedMessage`, left out without one, so the file reads as before.
    */
   queuedStartAt?: number;
+  /**
+   * "Where was I?" (ADR 0030): the last task, a question open at the last save and the newest
+   * test run, shown again after a restart. Left out without one, so older files read as before.
+   */
+  recap?: StoredRecap;
 }
 
 export interface Workspace {
@@ -91,6 +97,7 @@ export interface SessionEntry {
   model?: SessionModel | null | undefined;
   queuedMessage?: string | null | undefined;
   queuedStartAt?: number | null | undefined;
+  recap?: StoredRecap | null | undefined;
 }
 
 /** A queued message as the backend stores it: cleaned like the editor does, blank is `null`. */
@@ -204,6 +211,7 @@ export function buildWorkspace(
       ...modelField(entry.model),
       queuedMessage,
       ...startField(queuedMessage, entry.queuedStartAt),
+      ...recapField(entry.recap),
     });
   }
   const active = activeKey?.toLowerCase() ?? null;
@@ -212,6 +220,12 @@ export function buildWorkspace(
     sessions,
     activeKey: active !== null && seen.has(active) ? active : null,
   };
+}
+
+/** The `recap` field of a saved session: present only with something to recall. */
+function recapField(value: unknown): { recap?: StoredRecap } {
+  const recap = parseStoredRecap(value);
+  return recap === null ? {} : { recap };
 }
 
 /** The `model` field of a saved session: present only with a valid choice. */
@@ -258,6 +272,8 @@ function savedSession(value: unknown): SavedSession | null {
     queuedMessage,
     // Missing before 0.18.0; a malformed time only costs the timing, not the message.
     ...startField(queuedMessage, field("queuedStartAt")),
+    // Missing before 0.18.0; a broken part only costs that part.
+    ...recapField(field("recap")),
   };
 }
 

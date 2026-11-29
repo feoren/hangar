@@ -104,6 +104,7 @@ pub mod secrets;
 pub mod send_bin;
 pub mod server_check;
 pub mod session;
+pub mod session_recap;
 pub mod single_instance;
 pub mod start_model;
 pub mod status_line;

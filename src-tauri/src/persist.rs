@@ -39,9 +39,10 @@ pub const MAX_QUEUED_MESSAGE_UNITS: usize = 20_000;
 /// A queued message's start time is before the year 3000, in milliseconds since the epoch.
 pub const MAX_QUEUED_START_AT: u64 = 32_503_680_000_000;
 /// Room for the sessions themselves, plus every session's queued message at its longest with
-/// each UTF-16 unit escaped as `\uXXXX` (six bytes). A workspace that passes [`validate`] thus
-/// always fits, and a crafted file stays bounded.
-pub const MAX_WORKSPACE_BYTES: usize = 1024 * 1024 + MAX_SESSIONS * MAX_QUEUED_MESSAGE_UNITS * 6;
+/// each UTF-16 unit escaped as `\uXXXX` (six bytes) and its recap at its longest. A workspace
+/// that passes [`validate`] thus always fits, and a crafted file stays bounded.
+pub const MAX_WORKSPACE_BYTES: usize = 1024 * 1024
+    + MAX_SESSIONS * (MAX_QUEUED_MESSAGE_UNITS * 6 + crate::session_recap::MAX_RECAP_BYTES);
 /// One emoji with modifiers and joiners fits; a sentence does not.
 pub const MAX_EMOJI_BYTES: usize = 16;
 
@@ -104,6 +105,17 @@ pub struct SavedSession {
         deserialize_with = "crate::start_model::lenient_stored"
     )]
     pub model: Option<crate::start_model::StartModel>,
+    /// "Where was I?" (ADR 0030): the last task, a question open at the last save and the newest
+    /// test run, shown on the row again after a restart. Absent in files from before 0.18.0 and
+    /// left out when there is none. Read part by part: a broken part is dropped, the session
+    /// stays, and a task that looks like a secret is kept only as hidden
+    /// ([`crate::session_recap::lenient_stored`]).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::session_recap::lenient_stored"
+    )]
+    pub recap: Option<crate::session_recap::SavedRecap>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -218,6 +230,13 @@ pub fn validate(workspace: &Workspace) -> Result<(), PersistError> {
             if session.queued_message.is_none() || at == 0 || at > MAX_QUEUED_START_AT {
                 return invalid("queuedStartAt needs a queuedMessage and a time before 3000");
             }
+        }
+        if session
+            .recap
+            .as_ref()
+            .is_some_and(|recap| !recap.is_stored_form())
+        {
+            return invalid("recap is not in its stored form");
         }
     }
     if let Some(active) = &workspace.active_key {
@@ -864,6 +883,9 @@ pub(crate) fn create_private_file(path: &Path) -> io::Result<File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session_recap::{
+        OpenQuestion, RecapTask, SavedRecap, SavedTestRun, TestTool, TestVerdict,
+    };
     use crate::test_support::TempDir;
 
     /// Counts what the caller pulled, to prove the limit holds whatever the source holds.
@@ -1114,6 +1136,7 @@ mod tests {
             queued_message: None,
             queued_start_at: None,
             model: None,
+            recap: None,
         }
     }
 
@@ -1450,6 +1473,74 @@ mod tests {
         assert_eq!(store.0.load_workspace(), None);
     }
 
+    /// A recap at its longest: a task of characters that JSON may escape as surrogate pairs.
+    fn longest_recap() -> SavedRecap {
+        SavedRecap {
+            task: Some(RecapTask::Shown {
+                text: "\u{1F680}".repeat(crate::session_recap::MAX_RECAP_TASK_CHARS),
+            }),
+            question: Some(OpenQuestion::Permission),
+            tests: Some(SavedTestRun {
+                tool: TestTool::Nextest,
+                verdict: TestVerdict::Failed,
+                failed: 1_000_000_000,
+                passed: Some(1_000_000_000),
+                at: (1 << 53) - 1,
+            }),
+        }
+    }
+
+    #[test]
+    fn recaps_round_trip_and_stay_out_when_absent() {
+        let store = TempStore::new("ws-recap");
+        let mut w = workspace();
+        w.sessions[0].recap = Some(longest_recap());
+        store.0.save_workspace(&w).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.0.dir().join(WORKSPACE_FILE)).unwrap()).unwrap();
+        assert_eq!(json["sessions"][0]["recap"]["question"], "permission");
+        assert!(json["sessions"][1].get("recap").is_none());
+        assert_eq!(store.0.load_workspace(), Some(w));
+    }
+
+    #[test]
+    fn a_broken_recap_costs_only_itself_on_loading() {
+        let store = TempStore::new("ws-recap-broken");
+        let json = format!(
+            r#"{{"version":1,"sessions":[{{"key":"{KEY}","profileId":"claude","cwd":"C:\\x",
+            "title":"t","order":0,"recap":{{"question":"question","tests":{{"tool":"mocha"}}}}}},
+            {{"key":"{KEY2}","profileId":"claude","cwd":"C:\\x","title":"t","order":1,
+            "recap":{{"tests":{{"tool":"go","verdict":"passed","failed":3,"at":1}}}}}}]}}"#
+        );
+        fs::write(store.0.dir().join(WORKSPACE_FILE), json).unwrap();
+        let loaded = store.0.load_workspace().unwrap();
+        assert_eq!(loaded.sessions.len(), 2);
+        assert_eq!(
+            loaded.sessions[0].recap,
+            Some(SavedRecap {
+                task: None,
+                question: Some(OpenQuestion::Question),
+                tests: None,
+            })
+        );
+        assert_eq!(loaded.sessions[1].recap, None);
+    }
+
+    #[test]
+    fn a_recap_built_by_hand_is_saved_only_in_its_stored_form() {
+        let store = TempStore::new("ws-recap-invalid");
+        let mut w = workspace();
+        w.sessions[0].recap = Some(SavedRecap {
+            task: Some(RecapTask::Shown { text: "  ".into() }),
+            question: None,
+            tests: None,
+        });
+        assert!(matches!(
+            store.0.save_workspace(&w),
+            Err(PersistError::InvalidWorkspace(_))
+        ));
+    }
+
     #[test]
     fn the_largest_valid_workspace_fits_the_file_limit() {
         // Control characters are escaped to six bytes each, the worst case for the file size.
@@ -1458,6 +1549,7 @@ mod tests {
             .map(|i| {
                 let mut s = session(&format!("00000000-0000-4000-8000-{i:012x}"), i as u32);
                 s.queued_message = Some(format!("x{}", &text[1..]));
+                s.recap = Some(longest_recap());
                 s
             })
             .collect();

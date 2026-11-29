@@ -200,6 +200,10 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Projektkarte                                    | project card                      | `projectCards.ts`; a repository with its worktrees, or a plain folder                            |
 | Checkout (einer Projektkarte)                   | checkout                          | a work tree of the project with sessions; `RepoPlace.workTree`                                   |
 | Hover-Vorschau (Session)                        | session peek                      | `peek.ts`, `SessionPeek.tsx`; last lines beside a sidebar row while the mouse rests              |
+| Wo war ich? (Rückblick einer Session)           | recap                             | `sessionRecap.ts`; last task, open question, last test run; stored in `workspace.json`           |
+| Letzte Aufgabe                                  | last task                         | the recap's last prompt worth showing, cut, hidden when it looks like a secret                   |
+| Testlauf                                        | test run                          | `testRuns.ts` `TestRun`; one runner's summary found in the output                                |
+| Test-Ampel                                      | test light                        | green or red dot with the number of failures on the row; row element `tests`                     |
 | Vorgemerkte Nachricht                           | queued message                    | `messageQueue.ts`; sent once the session is done, kept while it asks                             |
 | Rückfragen-Schutz                               | question guard                    | `promptGuard.ts`; a question on screen holds the queued message back                             |
 | Limit-Retter                                    | limit rescue                      | notice above a Claude Code session at a high or reached limit, `limitRescue.ts`, ADR 0029        |

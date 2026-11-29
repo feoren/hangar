@@ -128,6 +128,8 @@ import {
   type RowPlan,
 } from "./rowLayout";
 import { SessionRowBody } from "./SessionRow";
+import { useSessionRecap } from "./recapStore";
+import { recapNotes } from "./sessionRecap";
 import {
   railCountId,
   RailSubAgentCount,
@@ -724,6 +726,8 @@ export function Sidebar(props: Props) {
     );
   // The peek says the output rate in words (rows have no tooltip): live, or the last response's.
   const peekSpeed = useSessionOutputRate(peekSession?.id ?? -1);
+  // Where the session stands, whole: the row cuts the task or leaves the recap out.
+  const peekRecap = recapNotes(useSessionRecap(peekSession?.id ?? null), props.language, t);
   const toggleLabel = collapsed ? t("sidebar.expand") : t("sidebar.collapse");
   /** Round button on the sidebar's right edge; the same place collapsed and expanded. */
   const edgeToggle = (
@@ -767,6 +771,9 @@ export function Sidebar(props: Props) {
           overlap: props.overlaps.get(peekSession.id),
           gateOff: gateHint(peekSession.gate, t),
           exit: exitDetail(peekSession, t),
+          recapQuestion: peekRecap.question,
+          tests: peekRecap.tests,
+          task: peekRecap.task,
           queued: queuedNote(
             props.queued.get(peekSession.id),
             chipOf(peekSession) === "asks",
@@ -2098,6 +2105,10 @@ function SessionItem({
   const cost = useSessionCostText(isPlaced(plan.layout, "cost") ? session.id : -1, language);
   // Always once measured: live while responses end, then the last one, quieter (RowSpeed).
   const speed = useSessionOutputRate(isPlaced(plan.layout, "speed") ? session.id : -1) ?? null;
+  // Read only where the row shows the test light or the recap.
+  const recap = useSessionRecap(
+    isPlaced(plan.layout, "tests") || isPlaced(plan.layout, "recap") ? session.id : null,
+  );
   // Hangar Drive's logo where the setting puts it on or beside this row; the header's is the
   // group's (AgentGroupSection).
   const driveMark = driveMarks.get(session.id) ?? null;
@@ -2240,6 +2251,7 @@ function SessionItem({
             cost={cost}
             speed={speed}
             model={modelFact}
+            recap={recap}
             language={language}
             drive={logosAt("sessionCard", "in-card", true)}
             badgeCount={
