@@ -1,5 +1,6 @@
 // Dragging a session row out of the sidebar: within the list it reorders, over the panes area it
-// places the session in a pane or, through the snap layout bar, in a zone of another layout.
+// places the session in a pane, splits a pane when held near its edge, or, through the snap layout
+// bar, puts it in a zone of another layout.
 //
 // Pointer events with pointer capture instead of HTML5 drag and drop: Tauri's native file drop
 // (`dragDropEnabled`, on by default and needed for dropping files from Explorer onto a terminal)
@@ -24,7 +25,7 @@ import {
 } from "./sessionDrag";
 import { ratiosFor, type PaneRatios } from "./paneRatios";
 import { groupDropIndex } from "./sessionGroups";
-import { isLayoutId, zoneAt, type LayoutId } from "./snapLayouts";
+import { isLayoutId, splitAt, zoneAt, zoneRect, type LayoutId } from "./snapLayouts";
 
 /**
  * Attributes the drag reads from the DOM. The sidebar, the panes area and the snap bar set them
@@ -340,13 +341,17 @@ export class SessionDrag {
     }
     // Between the thumbnails: on the bar, but no target.
     if (hit?.closest(SELECTOR.snapBar)) return { target: null, overBody: true };
-    const zone = zoneAt(
-      this.options.layout,
-      (x - area.left) / area.width,
-      (y - area.top) / area.height,
-      ratiosFor(this.options.ratios ?? {}, this.options.layout),
-    );
-    return { target: zone === null ? null : { kind: "pane", zone }, overBody: true };
+    const shown = this.options.layout;
+    const ratios = ratiosFor(this.options.ratios ?? {}, shown);
+    const fx = (x - area.left) / area.width;
+    const fy = (y - area.top) / area.height;
+    const zone = zoneAt(shown, fx, fy, ratios);
+    if (zone === null) return { target: null, overBody: true };
+    // Near a pane's edge the pane splits and the session takes that side (snapLayouts.ts).
+    const pane = zoneRect(shown, zone, ratios);
+    const split = splitAt(shown, zone, (fx - pane.x) / pane.width, (fy - pane.y) / pane.height);
+    if (split !== null) return { target: { kind: "snap", ...split }, overBody: true };
+    return { target: { kind: "pane", zone }, overBody: true };
   }
 
   private drop(id: number, target: DragTarget) {

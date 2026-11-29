@@ -142,6 +142,68 @@ export function zoneAt(layout: LayoutId, fx: number, fy: number, ratios?: Ratios
   return index < 0 ? null : index;
 }
 
+/** Share of a pane's width or height at each edge where a dragged session splits the pane. */
+export const SPLIT_EDGE = 0.25;
+
+type PaneEdge = "left" | "right" | "top" | "bottom";
+
+/**
+ * Where dropping on one edge of a pane puts the session: the layout one pane larger in which the
+ * session takes that side and every visible session keeps its place in reading order
+ * (split.ts `placeSession` fills the other zones in that order). `null` for an edge no layout
+ * splits that way.
+ */
+const EDGE_SPLITS: Partial<
+  Record<LayoutId, readonly Partial<Record<PaneEdge, { layout: LayoutId; zone: number }>>[]>
+> = {
+  single: [
+    {
+      left: { layout: "pair", zone: 0 },
+      right: { layout: "pair", zone: 1 },
+      top: { layout: "rows", zone: 0 },
+      bottom: { layout: "rows", zone: 1 },
+    },
+  ],
+  pair: [
+    { left: { layout: "triple", zone: 0 }, right: { layout: "triple", zone: 1 } },
+    {
+      left: { layout: "triple", zone: 1 },
+      right: { layout: "triple", zone: 2 },
+      top: { layout: "mainStack", zone: 1 },
+      bottom: { layout: "mainStack", zone: 2 },
+    },
+  ],
+};
+
+/**
+ * A drag over pane `zone` of `layout` at (`fx`, `fy`), fractions of that pane: near an edge the
+ * pane splits and the session takes that side (`{ layout, zone }` of the new arrangement); in the
+ * middle, or at an edge that cannot split, `null`, and the session takes the pane as it is.
+ */
+export function splitAt(
+  layout: LayoutId,
+  zone: number,
+  fx: number,
+  fy: number,
+): { layout: LayoutId; zone: number } | null {
+  const edges = EDGE_SPLITS[layout]?.[zone];
+  if (edges === undefined) return null;
+  const distance: [PaneEdge, number][] = [
+    ["left", fx],
+    ["right", 1 - fx],
+    ["top", fy],
+    ["bottom", 1 - fy],
+  ];
+  const near = distance
+    .filter(([, value]) => value >= 0 && value < SPLIT_EDGE)
+    .sort((a, b) => a[1] - b[1]);
+  for (const [edge] of near) {
+    const split = edges[edge];
+    if (split !== undefined) return split;
+  }
+  return null;
+}
+
 /** Smallest layout for this many sessions (after "Send to several"), at most four. */
 export function layoutForCount(count: number): LayoutId {
   if (count <= 1) return "single";

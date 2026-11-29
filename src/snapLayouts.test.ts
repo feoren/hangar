@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { placeSession } from "./split";
+
 import {
   isLayoutId,
   LAYOUT_IDS,
@@ -11,6 +13,8 @@ import {
   targetIndex,
   zoneAt,
   zoneCount,
+  splitAt,
+  SPLIT_EDGE,
   zonePlace,
   zoneRect,
   zones,
@@ -119,5 +123,49 @@ describe("picker targets", () => {
     expect(stepTarget(5, "Home")).toBe(0);
     expect(stepTarget(5, "End")).toBe(14);
     expect(stepTarget(5, "Enter")).toBeNull();
+  });
+});
+
+describe("splitting a pane at its edge", () => {
+  it("splits one session side by side or stacked, by the nearest edge", () => {
+    expect(splitAt("single", 0, 0.1, 0.5)).toEqual({ layout: "pair", zone: 0 });
+    expect(splitAt("single", 0, 0.9, 0.5)).toEqual({ layout: "pair", zone: 1 });
+    expect(splitAt("single", 0, 0.5, 0.1)).toEqual({ layout: "rows", zone: 0 });
+    expect(splitAt("single", 0, 0.5, 0.9)).toEqual({ layout: "rows", zone: 1 });
+    // In a corner the nearer edge wins.
+    expect(splitAt("single", 0, 0.05, 0.2)).toEqual({ layout: "pair", zone: 0 });
+    expect(splitAt("single", 0, 0.2, 0.05)).toEqual({ layout: "rows", zone: 0 });
+  });
+
+  it("leaves the middle of a pane to taking it over", () => {
+    expect(splitAt("single", 0, 0.5, 0.5)).toBeNull();
+    expect(splitAt("single", 0, SPLIT_EDGE, 0.5)).toBeNull();
+  });
+
+  it("turns two side by side into three columns or a stack on the right", () => {
+    expect(splitAt("pair", 0, 0.1, 0.5)).toEqual({ layout: "triple", zone: 0 });
+    expect(splitAt("pair", 0, 0.9, 0.5)).toEqual({ layout: "triple", zone: 1 });
+    expect(splitAt("pair", 1, 0.1, 0.5)).toEqual({ layout: "triple", zone: 1 });
+    expect(splitAt("pair", 1, 0.9, 0.5)).toEqual({ layout: "triple", zone: 2 });
+    expect(splitAt("pair", 1, 0.5, 0.1)).toEqual({ layout: "mainStack", zone: 1 });
+    expect(splitAt("pair", 1, 0.5, 0.9)).toEqual({ layout: "mainStack", zone: 2 });
+    // The left pane has no layout that stacks it: it is taken over.
+    expect(splitAt("pair", 0, 0.5, 0.1)).toBeNull();
+  });
+
+  it("does not split layouts without a larger one that keeps every pane in place", () => {
+    for (const layout of ["triple", "mainStack", "quad", "rows"] as const) {
+      expect(splitAt(layout, 0, 0.05, 0.5), layout).toBeNull();
+    }
+  });
+
+  it("keeps the visible sessions where they were", () => {
+    const sessions = [1, 2, 3];
+    const one = { slots: [1], focus: 0 };
+    expect(placeSession(one, "rows", 1, 2, sessions).slots).toEqual([1, 2]);
+    expect(placeSession(one, "pair", 0, 2, sessions).slots).toEqual([2, 1]);
+    const two = { slots: [1, 2], focus: 0 };
+    expect(placeSession(two, "mainStack", 2, 3, sessions).slots).toEqual([1, 2, 3]);
+    expect(placeSession(two, "triple", 1, 3, sessions).slots).toEqual([1, 3, 2]);
   });
 });
