@@ -47,7 +47,7 @@ hello's `notesRoot` still stubs ([UNVERIFIED] for the released behavior).
 
 ### Service (`src-tauri/src/hangar_note_routing.rs`)
 - `Delivery { Saved { id }, Started, UseOwn(NotSent), MaybeDelivered, Failed(ErrorCode) }` and
-  `NotSent { NotInstalled, NotRunning, NotProven, NotHangarRoot, Busy, ReadOnly, Invalid, Local }`.
+  `NotSent { NotInstalled, NotRunning, NotProven, NotHangarRoot, Busy, ReadOnly, Invalid, Local, Refused }`.
   `classify(&ChannelError) -> Delivery` is the core:
 
 | Channel answer | Delivery |
@@ -56,6 +56,7 @@ hello's `notesRoot` still stubs ([UNVERIFIED] for the released behavior).
 | `NotHangarRoot` (proven hello without `notesRoot: "hangar"`) | own way |
 | `Busy`, `Refused(busy)` | asked once more after 250 ms, then own way |
 | `Refused(read-only)` | own way: Hangar Note wrote nothing |
+| `Refused(bad-request)`, `Refused(unsupported-version)`, `Refused(invalid)` | own way: answered before anything is written (an older Hangar Note refuses `source` or a capture without a folder this way) |
 | `Invalid`, `Io` (both before anything is sent) | own way |
 | `Unconfirmed`, `Unexpected` (a proven 200 not understood) | maybe delivered |
 | `TooLarge` before sending, `Refused(any other code)` | failed, shown |
@@ -72,8 +73,9 @@ hello's `notesRoot` still stubs ([UNVERIFIED] for the released behavior).
   starts `hangar-note capture [--folder P] [--source S]` with the text on stdin only, never in argv,
   stdout and stderr to null, `CREATE_NO_WINDOW`, `child_env::scrub`, in Hangar Note's own folder
   (`desktop::run_hangar_note_capture`). The text is written on a thread of its own. Exit 0 saved,
-  3 own way (read only), 4 maybe delivered, 1 failed, 2 failed (invalid), any other code or a lost
-  process maybe delivered. `Started` (the process became the app and shows the text; never
+  3 own way (read only), 1 and 2 own way (refused, the channel broke before the text, or a wrong
+  call: Hangar Note wrote nothing, as its agent confirmed on 2026-11-29), 4 maybe delivered (sent,
+  not confirmed: the note may be on disk), any other code or a lost process maybe delivered. `Started` (the process became the app and shows the text; never
   repeated, never written by Hangar too) counts only while the process still runs **and**
   `endpoint.json` names another run than before the start (pid, port and token compared, since an
   AppImage or a reused port may keep pid or port) **and** that run answers a proven hello

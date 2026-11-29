@@ -52,6 +52,10 @@ pub enum NotSent {
     Invalid,
     /// A local failure before anything was sent (no random nonce, no connection, no process).
     Local,
+    /// Hangar Note refused it before writing anything: a proven `bad-request`,
+    /// `unsupported-version` or `invalid` (an older Hangar Note does not know `source` or a
+    /// capture without a folder), or its command line ended with 1 or 2.
+    Refused,
 }
 
 /// Where a capture or a new note ended up.
@@ -80,6 +84,10 @@ pub fn classify(error: &ChannelError) -> Delivery {
             Delivery::UseOwn(NotSent::Busy)
         }
         ChannelError::Refused(ErrorCode::ReadOnly) => Delivery::UseOwn(NotSent::ReadOnly),
+        // The contract answers these before anything is written.
+        ChannelError::Refused(
+            ErrorCode::BadRequest | ErrorCode::UnsupportedVersion | ErrorCode::Invalid,
+        ) => Delivery::UseOwn(NotSent::Refused),
         ChannelError::Refused(code) => Delivery::Failed(*code),
         // A proven 200 that Hangar does not understand may well have written the note.
         ChannelError::Unconfirmed | ChannelError::Unexpected => Delivery::MaybeDelivered,
@@ -96,8 +104,8 @@ pub fn cli_exit(run: CaptureRun) -> Delivery {
     match run {
         CaptureRun::Exited(Some(EXIT_SAVED)) => Delivery::Saved { id: None },
         CaptureRun::Exited(Some(EXIT_READ_ONLY)) => Delivery::UseOwn(NotSent::ReadOnly),
-        CaptureRun::Exited(Some(EXIT_FAILED)) => Delivery::Failed(ErrorCode::Other),
-        CaptureRun::Exited(Some(EXIT_USAGE)) => Delivery::Failed(ErrorCode::Invalid),
+        // Refused, or the channel broke before the text; a wrong call or input: nothing written.
+        CaptureRun::Exited(Some(EXIT_FAILED | EXIT_USAGE)) => Delivery::UseOwn(NotSent::Refused),
         CaptureRun::Running => Delivery::Started,
         // Exit 4 (sent, not confirmed), a code this version does not know, a signal, or a
         // process Hangar lost sight of: the text may have arrived.
@@ -474,10 +482,20 @@ mod tests {
         for (error, expected) in cases {
             assert_eq!(classify(&error), expected, "{error:?}");
         }
-        // Every other refusal is an error to show, never the own way.
+        // Refusals that Hangar Note's contract answers before anything is written: the own way.
         for code in [
             ErrorCode::BadRequest,
             ErrorCode::UnsupportedVersion,
+            ErrorCode::Invalid,
+        ] {
+            assert_eq!(
+                classify(&ChannelError::Refused(code)),
+                Delivery::UseOwn(NotSent::Refused),
+                "{code:?}"
+            );
+        }
+        // Every other refusal is an error to show, never the own way.
+        for code in [
             ErrorCode::Unauthorized,
             ErrorCode::Forbidden,
             ErrorCode::UnknownRoute,
@@ -488,7 +506,6 @@ mod tests {
             ErrorCode::HeadersTooLarge,
             ErrorCode::NotImplemented,
             ErrorCode::UnknownNote,
-            ErrorCode::Invalid,
             ErrorCode::Internal,
             ErrorCode::Denied,
             ErrorCode::DiskFull,
@@ -510,13 +527,15 @@ mod tests {
             cli_exit(CaptureRun::Exited(Some(0))),
             Delivery::Saved { id: None }
         );
+        // Hangar Note's command line wrote nothing on 1 (refused, or the channel broke before
+        // the text) and on 2 (call or input wrong): Hangar keeps the note itself.
         assert_eq!(
             cli_exit(CaptureRun::Exited(Some(1))),
-            Delivery::Failed(ErrorCode::Other)
+            Delivery::UseOwn(NotSent::Refused)
         );
         assert_eq!(
             cli_exit(CaptureRun::Exited(Some(2))),
-            Delivery::Failed(ErrorCode::Invalid)
+            Delivery::UseOwn(NotSent::Refused)
         );
         assert_eq!(
             cli_exit(CaptureRun::Exited(Some(3))),
