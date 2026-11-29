@@ -417,8 +417,9 @@ impl Git {
             .ok_or(GitError::NotFound)
     }
 
-    /// The same git with transports allowed, for test fixtures that clone.
-    #[cfg(test)]
+    /// The same git with transports allowed: for test fixtures that clone, and for the one push
+    /// the user starts with a click before a pull request is created (github.rs), which names the
+    /// protocols it allows itself.
     pub(crate) fn with_network(&self) -> Self {
         Self {
             network: true,
@@ -728,7 +729,7 @@ pub fn is_git_variable(name: &OsStr) -> bool {
 /// child writing into a full pipe blocks. Keeps `keep` bytes. With `stop`, it reads one byte more
 /// and then stops, so the caller can tell that the limit was exceeded; without, it reads on to
 /// EOF and drops the rest.
-fn drain(
+pub(crate) fn drain(
     stream: impl Read + Send + 'static,
     index: usize,
     keep: usize,
@@ -751,7 +752,7 @@ fn drain(
         .is_ok()
 }
 
-fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
+pub(crate) fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return Some(status),
@@ -761,7 +762,7 @@ fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
     }
 }
 
-fn terminate(tree: Option<&ProcTree>, child: &mut Child) {
+pub(crate) fn terminate(tree: Option<&ProcTree>, child: &mut Child) {
     if let Ok(Some(_)) = child.try_wait() {
         return;
     }

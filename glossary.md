@@ -230,6 +230,9 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Laufzeit (Session)                              | run time                          | since the process started                                                                        |
 | Taskleisten-Zähler                              | taskbar badge                     | `taskbarBadge.ts`; overlay icon on Windows                                                       |
 | Eigener Worktree (Session)                      | own worktree                      | `worktree.ts`; branch `hangar/<slug>` per session                                                |
+| Issue-Session                                   | issue session                     | session started from a GitHub issue in a worktree `hangar/issue-<n>-…`; `github.rs`, `github.ts` |
+| Issue-Inhalt (im Prompt)                        | issue content                     | the issue's foreign text between `<issue-content>` markers in the first prompt                   |
+| Pull-Request-Angebot                            | pull request offer                | an own worktree branch with commits ahead, GitHub ready; `PrOffer`                               |
 | Worktree-Aufräumer                              | worktree cleanup                  | dialog listing Hangar's own worktrees; `worktree_cleanup.rs`, `worktreeCleanup.ts`               |
 | Private Session                                 | private session                   | starts in the folder, no agent gate, never shared; ADR 0008                                      |
 | Team-Session                                    | team session                      | own worktree, agent gate, shared with the team; `SessionMode`                                    |

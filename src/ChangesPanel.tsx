@@ -67,6 +67,11 @@ interface Props {
   focusCommit?: CommitFocus | null;
   /** UI language, for relative times and dates. */
   language: string;
+  /**
+   * The active session's own worktree branch has commits ahead of `base` and GitHub works for its
+   * repository (github.ts): "Create pull request …" opens the dialog. Missing otherwise.
+   */
+  pullRequest?: { ahead: number; base: string; onOpen: () => void } | null;
 }
 
 const VIEW_LABELS = {
@@ -344,6 +349,16 @@ export function ChangesPanel(props: Props) {
           </label>
         ))}
       </div>
+      {props.pullRequest != null && (
+        <div className="changes-pr">
+          <span className="muted">
+            {t("github.prAhead", { count: props.pullRequest.ahead, base: props.pullRequest.base })}
+          </span>
+          <button type="button" className="secondary-button" onClick={props.pullRequest.onOpen}>
+            {t("github.prMenu")}
+          </button>
+        </div>
+      )}
       {view === "open" ? (
         <>
           {sessionId !== null && cwd !== null && mode !== "none" && (

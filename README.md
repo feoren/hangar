@@ -246,6 +246,11 @@ your own accounts, on your own machine. The desktop app is open source under the
   rules live in a plain file you can edit. It is a safety net against mistakes, not a sandbox.
 - **Worktree cleanup.** One dialog lists the worktrees Hangar created with their state and size and
   removes the safe ones. A worktree with changes, ignored files or unmerged commits stays.
+- **From issue to pull request.** With the [GitHub CLI](https://cli.github.com/) signed in, pick
+  an open issue of your repository and Hangar starts an agent in a worktree with a branch for it,
+  after showing you the first prompt, which marks the issue's text as someone else's. Once the
+  branch has commits, "Create pull request" in the session menu or the Changes tab suggests a
+  title and text; Hangar pushes the branch only when you click, never with a force push.
 - **Overlap warnings.** Hangar notices when two sessions change the same file or even the same
   lines, also across worktrees of the same repository.
 - **The agent arena.** Give one task to two to four agents, each in its own worktree from the same

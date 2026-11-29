@@ -6,6 +6,33 @@ import { queueOffer, sessionMenuEntries, stallOffer, type QueueOffer } from "./s
 const t = createTranslator("en");
 
 describe("sessionMenuEntries", () => {
+  it("offers a pull request only where the branch can become one, before Hangar Drive", () => {
+    const keys = (pullRequest: boolean | undefined) =>
+      sessionMenuEntries({ status: "running" }, t, false, {
+        queue: null,
+        stall: null,
+        drive: true,
+        ...(pullRequest === undefined ? {} : { pullRequest }),
+      }).map((entry) => entry.key);
+    expect(keys(undefined)).not.toContain("pullRequest");
+    expect(keys(false)).not.toContain("pullRequest");
+    expect(keys(true)).toEqual([
+      "rename",
+      "marker",
+      "pullRequest",
+      "drive",
+      "sep",
+      "kill",
+      "close",
+    ]);
+    const entry = sessionMenuEntries({ status: "exited" }, createTranslator("de"), false, {
+      queue: null,
+      stall: null,
+      pullRequest: true,
+    })[2];
+    expect(entry?.type === "action" ? entry.label : "").toBe("Pull Request erstellen …");
+  });
+
   it("offers backing up with Hangar Drive only where it can take the folder", () => {
     const keys = (drive: boolean | undefined) =>
       sessionMenuEntries({ status: "running" }, t, false, {

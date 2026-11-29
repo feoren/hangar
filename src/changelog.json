@@ -4,6 +4,34 @@
     "date": null,
     "items": [
       {
+        "de": "Ein offenes GitHub-Issue wird zur Session: Hangar legt einen Worktree mit Branch dafür an, zeigt dir den Prompt und startet den Agenten. Braucht die GitHub-CLI.",
+        "en": "Turn an open GitHub issue into a session: Hangar makes a worktree with a branch for it, shows you the prompt and starts the agent. Needs the GitHub CLI.",
+        "el": "Ένα ανοιχτό issue του GitHub γίνεται συνεδρία: worktree με branch, το prompt για έλεγχο και έναρξη του agent. Χρειάζεται το GitHub CLI.",
+        "es": "Un issue abierto de GitHub se vuelve sesión: Hangar crea un worktree con rama, te muestra el prompt e inicia el agente. Requiere la CLI de GitHub.",
+        "fr": "Une issue GitHub ouverte devient une session : worktree avec branche, prompt à vérifier, puis l'agent démarre. Il faut la CLI GitHub.",
+        "it": "Una issue aperta di GitHub diventa una sessione: worktree con branch, prompt da controllare, poi parte l'agente. Serve la CLI di GitHub.",
+        "ja": "開いている GitHub の Issue からセッションを作れます。Hangar が Issue 用のブランチを持つ worktree を作り、最初のプロンプトを確認用に表示してからエージェントを起動します。サインイン済みの GitHub CLI (gh) が必要です。",
+        "pl": "Otwarte issue z GitHuba staje się sesją: worktree z gałęzią, prompt do sprawdzenia i start agenta. Wymaga GitHub CLI.",
+        "pt": "Uma issue aberta do GitHub vira sessão: worktree com branch, prompt para conferir e o agente começa. Requer a CLI do GitHub.",
+        "ru": "Открытый issue GitHub становится сессией: worktree с веткой, промпт для проверки и запуск агента. Нужен GitHub CLI.",
+        "tr": "Açık bir GitHub issue'su oturum olur: branch'li worktree, kontrol için prompt ve ajan başlar. GitHub CLI gerekir.",
+        "zh": "把一个打开的 GitHub issue 变成会话：Hangar 会创建带有该 issue 分支的 worktree，先让你检查第一条提示，再启动代理。需要已登录的 GitHub CLI (gh)。"
+      },
+      {
+        "de": "„Pull Request erstellen“ im Session-Menü oder im Tab Änderungen schlägt Titel und Text vor. Gepusht wird erst nach deinem Klick, nie mit Force-Push.",
+        "en": "“Create pull request” in the session menu or the Changes tab suggests a title and text. Hangar pushes only after your click, never with force.",
+        "el": "Η «Δημιουργία pull request» στο μενού ή στις Αλλαγές προτείνει τίτλο και κείμενο. Push μόνο μετά το κλικ σου, ποτέ force push.",
+        "es": "«Crear pull request» en el menú de la sesión o en Cambios propone título y texto. Push solo tras tu clic, nunca con force push.",
+        "fr": "« Créer une pull request » dans le menu ou Modifications propose titre et texte. Push seulement après ton clic, jamais en force.",
+        "it": "«Crea pull request» nel menu o in Modifiche propone titolo e testo. Push solo dopo il tuo clic, mai con force push.",
+        "ja": "セッションのブランチにコミットがあると、セッションメニューや変更タブの「プルリクエストを作成」から、Issue またはコミットをもとにした提案でプルリクエストを作れます。push はクリックした後だけで、force push はしません。",
+        "pl": "„Utwórz pull request” w menu sesji lub w Zmianach proponuje tytuł i opis. Push dopiero po kliknięciu, nigdy force push.",
+        "pt": "“Criar pull request” no menu ou em Alterações sugere título e texto. Push só após seu clique, nunca com force push.",
+        "ru": "«Создать pull request» в меню сессии или во «Изменениях» предлагает заголовок и текст. Отправка только после щелчка, без force push.",
+        "tr": "Oturum menüsündeki veya Değişiklikler'deki “Pull request oluştur” başlık ve metin önerir. Gönderim yalnızca tıklamandan sonra, force push yok.",
+        "zh": "会话的分支有提交时，会话菜单或“更改”标签页中的“创建拉取请求”会根据 issue 或提交给出建议并创建拉取请求。只有在你点击后 Hangar 才会推送，绝不强制推送。"
+      },
+      {
         "de": "Mit neuerer Hangar Note landen „Auswahl zur Notiz hinzufügen“ und „In Notizen übernehmen“ dort. Ist in Hangar eine Notiz offen, kommt die Auswahl in sie.",
         "en": "With a newer Hangar Note, “Add selection to note” and “Add to notes” go straight there. With a note open in Hangar, the selection goes into it.",
         "el": "Με νεότερο Hangar Note, η «Προσθήκη επιλογής σε σημείωση» και η «Προσθήκη στις σημειώσεις» πάνε εκεί. Με ανοιχτή σημείωση στο Hangar, η επιλογή πάει σε αυτήν.",

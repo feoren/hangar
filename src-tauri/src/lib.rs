@@ -50,6 +50,7 @@ pub mod git_actions;
 pub mod git_activity;
 pub mod git_history;
 pub mod git_snapshots;
+pub mod github;
 pub mod gpu;
 pub mod hangar_drive;
 pub mod hangar_note;
@@ -880,6 +881,11 @@ pub fn run() -> tauri::Result<()> {
             commands::file_viewer_open_link,
             commands::create_worktree,
             commands::remove_worktree,
+            commands::github_status,
+            commands::github_issues,
+            commands::github_pr_offer,
+            commands::github_pr_draft,
+            commands::github_create_pr,
             commands::list_hangar_worktrees,
             commands::hangar_worktree_size,
             commands::remove_hangar_worktree,

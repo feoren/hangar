@@ -2047,3 +2047,24 @@ A test run now ends at a runner's start line or the user's input, the 60 s gap i
 fallback; the recap is placed at the start of the load's line by default and shows while the
 session does not work and after a restart; consequences corrected (double drawn part lines,
 summaries an agent shows as text). Pages changed: [[0030-session-recap-and-test-light]], index.
+
+## [2026-11-29] ingest | GitHub issues and pull requests (ADR 0032)
+Read gh 2.106.0's help texts (filed as a measurement) and recorded the decision: GitHub through
+the user's GitHub CLI, issues as sessions in an issue worktree with an editable first prompt that
+marks the issue's text as foreign content, and pull requests pushed only after the click in the
+dialog. Pages changed: [[gh-cli-help-measurement]], [[0032-github-issues-and-pull-requests]],
+index.
+
+## [2026-11-29] ingest | gh pr create outside a repository (review of ADR 0032)
+Measured with gh 2.106.0, no credentials and a proxy that refuses every connection, that
+`gh pr create --repo --head` runs outside a git repository; the open question of the ADR is
+settled. The review also put the issue title inside the prompt's markers, widened the cleaned
+characters and limited the push to the branch. Pages changed:
+[[gh-pr-create-outside-repo-measurement]], [[0032-github-issues-and-pull-requests]], index.
+
+## [2026-11-29] lint | GitHub pull requests: findings of the review
+The push now checks every push URL against the pull request's repository and refuses programs or
+rewrites the repository's own config names for a push; a branch already pushed in the terminal is
+not pushed again; a "signed in" counts 60 minutes and ends on a sign-in error of gh; old body
+files are cleared; the offers ask only changed sessions, batched. Pages changed:
+[[0032-github-issues-and-pull-requests]].
