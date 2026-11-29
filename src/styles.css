@@ -222,7 +222,7 @@
   --active-tint-strong: color-mix(in srgb, var(--accent) 13%, transparent);
   --row-hover-shade: color-mix(in srgb, #000 6%, transparent);
   --ok: #1a7f37;
-  --warn: #9a6700;
+  --warn: #8f5f00;
   /* Darker on the light sidebar, so the chain keeps 3 : 1 against it. */
   --link-0: #8250df;
   --link-1: #0f7f76;
