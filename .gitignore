@@ -25,3 +25,6 @@ src-tauri/tests/.tmp/
 
 # Sync folder of Hangar Drive, created in every synced folder
 .hangar-drive/
+
+# TypeScript build info, written by an incremental tsc run
+*.tsbuildinfo
