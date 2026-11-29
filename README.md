@@ -17,6 +17,7 @@
 <p align="center">
   <a href="https://github.com/feoren/hangar/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/feoren/hangar/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/feoren/hangar/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/feoren/hangar"></a>
+  <a href="#status"><img alt="Status: beta" src="https://img.shields.io/badge/status-beta-orange"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <a href="https://buymeacoffee.com/feoren"><img alt="Buy me a coffee" src="https://img.shields.io/badge/buy%20me%20a%20coffee-support-ffdd00?logo=buymeacoffee&logoColor=black"></a>
 </p>
@@ -32,6 +33,12 @@ shared with the team is end-to-end encrypted, and Hangar works just as well for 
 
 Hangar brings no model and makes no API calls of its own: it runs the tools you already use, with
 your own accounts, on your own machine. The desktop app is open source under the MIT license.
+
+<a id="status"></a>
+
+> [!NOTE]
+> **Hangar is in beta.** It is used every day, but features and settings may still change between
+> versions, and some rough edges remain. Please [report what you run into](https://github.com/feoren/hangar/issues).
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-light.png">
