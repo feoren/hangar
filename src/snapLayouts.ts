@@ -4,7 +4,7 @@
 
 import type { MessageKey, Translate } from "./i18n";
 
-export const LAYOUT_IDS = ["single", "pair", "triple", "mainStack", "quad"] as const;
+export const LAYOUT_IDS = ["single", "pair", "triple", "mainStack", "quad", "rows"] as const;
 export type LayoutId = (typeof LAYOUT_IDS)[number];
 
 /** Position of a zone as fractions of the panes area (left, top, width, height). */
@@ -17,7 +17,16 @@ export interface Zone {
 
 /** Where a zone sits, for its name in the UI ("left", "top right"). */
 export type ZonePlace =
-  "full" | "left" | "center" | "right" | "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
+  | "full"
+  | "left"
+  | "center"
+  | "right"
+  | "topLeft"
+  | "topRight"
+  | "bottomLeft"
+  | "bottomRight"
+  | "top"
+  | "bottom";
 
 interface PlacedZone extends Zone {
   place: ZonePlace;
@@ -28,7 +37,8 @@ interface PlacedZone extends Zone {
  * - pair: the column split;
  * - triple: the two column splits, left to right;
  * - mainStack: the split between the main zone and the stack, then the row split in the stack;
- * - quad: the column split, then the row split (one line each, so the grid stays aligned).
+ * - quad: the column split, then the row split (one line each, so the grid stays aligned);
+ * - rows: the row split between the top and the bottom pane.
  * paneRatios.ts clamps and stores them; here they only turn into zones.
  */
 export type Ratios = readonly number[];
@@ -39,6 +49,7 @@ export const DEFAULT_RATIOS: Record<LayoutId, Ratios> = {
   triple: [1 / 3, 2 / 3],
   mainStack: [0.6, 0.5],
   quad: [0.5, 0.5],
+  rows: [0.5],
 };
 
 /** Ratios of the right length for this layout; anything else falls back to the default. */
@@ -77,6 +88,11 @@ function placedZones(layout: LayoutId, ratios?: Ratios): readonly PlacedZone[] {
         { place: "topRight", x: a, y: 0, width: 1 - a, height: b },
         { place: "bottomLeft", x: 0, y: b, width: a, height: 1 - b },
         { place: "bottomRight", x: a, y: b, width: 1 - a, height: 1 - b },
+      ];
+    case "rows":
+      return [
+        { place: "top", x: 0, y: 0, width: 1, height: a },
+        { place: "bottom", x: 0, y: a, width: 1, height: 1 - a },
       ];
   }
 }
@@ -183,6 +199,7 @@ export const LAYOUT_NAMES: Record<LayoutId, MessageKey> = {
   triple: "layout.triple",
   mainStack: "layout.mainStack",
   quad: "layout.quad",
+  rows: "layout.rows",
 };
 
 const PLACE_NAMES: Record<ZonePlace, MessageKey> = {
@@ -194,6 +211,8 @@ const PLACE_NAMES: Record<ZonePlace, MessageKey> = {
   topRight: "zone.topRight",
   bottomLeft: "zone.bottomLeft",
   bottomRight: "zone.bottomRight",
+  top: "zone.top",
+  bottom: "zone.bottom",
 };
 
 export function placeName(t: Translate, layout: LayoutId, zone: number): string {

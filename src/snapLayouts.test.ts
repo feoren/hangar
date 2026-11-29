@@ -17,9 +17,9 @@ import {
 } from "./snapLayouts";
 
 describe("layouts", () => {
-  it("offer the five presets in picker order", () => {
-    expect(LAYOUT_IDS).toEqual(["single", "pair", "triple", "mainStack", "quad"]);
-    expect(LAYOUT_IDS.map(zoneCount)).toEqual([1, 2, 3, 3, 4]);
+  it("offer the six presets in picker order", () => {
+    expect(LAYOUT_IDS).toEqual(["single", "pair", "triple", "mainStack", "quad", "rows"]);
+    expect(LAYOUT_IDS.map(zoneCount)).toEqual([1, 2, 3, 3, 4, 2]);
   });
 
   it("cover the whole area without overlap", () => {
@@ -48,6 +48,12 @@ describe("layouts", () => {
     expect(zonePlace("triple", 1)).toBe("center");
     expect(zonePlace("mainStack", 1)).toBe("topRight");
     expect(zonePlace("quad", 2)).toBe("bottomLeft");
+    expect(zonePlace("rows", 0)).toBe("top");
+    expect(zonePlace("rows", 1)).toBe("bottom");
+    expect(zones("rows")).toEqual([
+      { x: 0, y: 0, width: 1, height: 0.5 },
+      { x: 0, y: 0.5, width: 1, height: 0.5 },
+    ]);
   });
 
   it("finds the zone under a point and nothing outside the area", () => {
@@ -68,7 +74,7 @@ describe("migrateLayoutId", () => {
   });
 
   it("rejects anything else", () => {
-    expect(migrateLayoutId("rows")).toBeNull();
+    expect(migrateLayoutId("stack")).toBeNull();
     expect(migrateLayoutId(2)).toBeNull();
     expect(migrateLayoutId(undefined)).toBeNull();
     expect(isLayoutId("grid")).toBe(false);
@@ -90,9 +96,10 @@ describe("layoutForCount", () => {
 
 describe("picker targets", () => {
   it("list every zone of every layout once", () => {
-    expect(SNAP_TARGETS).toHaveLength(13);
+    expect(SNAP_TARGETS).toHaveLength(15);
     expect(SNAP_TARGETS[0]).toEqual({ layout: "single", zone: 0 });
     expect(SNAP_TARGETS[12]).toEqual({ layout: "quad", zone: 3 });
+    expect(SNAP_TARGETS[14]).toEqual({ layout: "rows", zone: 1 });
     expect(targetIndex({ layout: "pair", zone: 1 })).toBe(2);
     expect(targetIndex({ layout: "pair", zone: 5 })).toBe(-1);
   });
@@ -108,9 +115,9 @@ describe("picker targets", () => {
     expect(stepTarget(1, "ArrowDown")).toBe(2);
     expect(stepTarget(2, "ArrowLeft")).toBe(1);
     expect(stepTarget(0, "ArrowUp")).toBe(0);
-    expect(stepTarget(12, "ArrowRight")).toBe(12);
+    expect(stepTarget(14, "ArrowRight")).toBe(14);
     expect(stepTarget(5, "Home")).toBe(0);
-    expect(stepTarget(5, "End")).toBe(12);
+    expect(stepTarget(5, "End")).toBe(14);
     expect(stepTarget(5, "Enter")).toBeNull();
   });
 });

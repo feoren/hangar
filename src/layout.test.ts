@@ -175,7 +175,7 @@ describe("parseLayout", () => {
     expect(parseLayout(JSON.stringify({ splitMode: "columns" })).snapLayout).toBe("pair");
     expect(parseLayout(JSON.stringify({ splitMode: "grid" })).snapLayout).toBe("quad");
     expect(parseLayout(JSON.stringify({ splitMode: "quad" })).snapLayout).toBe("quad");
-    expect(parseLayout(JSON.stringify({ splitMode: "rows" })).snapLayout).toBe("single");
+    expect(parseLayout(JSON.stringify({ splitMode: "stack" })).snapLayout).toBe("single");
     // A stored layout wins over the old field.
     expect(
       parseLayout(JSON.stringify({ splitMode: "grid", snapLayout: "triple" })).snapLayout,

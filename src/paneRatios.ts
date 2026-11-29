@@ -84,10 +84,13 @@ export function splitters(layout: LayoutId, ratios: Ratios): ZoneSplitter[] {
         { index: 0, orientation: "vertical", at: a, from: 0, to: 1 },
         { index: 1, orientation: "horizontal", at: b, from: 0, to: 1 },
       ];
+    case "rows":
+      return [{ index: 0, orientation: "horizontal", at: a, from: 0, to: 1 }];
   }
 }
 
 function orientationOf(layout: LayoutId, index: number): "vertical" | "horizontal" {
+  if (layout === "rows") return "horizontal";
   if ((layout === "mainStack" || layout === "quad") && index === 1) return "horizontal";
   return "vertical";
 }

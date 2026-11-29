@@ -308,6 +308,7 @@ describe("buildLauncherItems", () => {
       "view:triple",
       "view:mainStack",
       "view:quad",
+      "view:rows",
     ]);
     expect(buildLauncherItems(context()).find((item) => item.key === "snap")?.disabled).toBe(true);
     const openSnapPicker = vi.fn();

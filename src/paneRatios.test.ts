@@ -61,6 +61,17 @@ describe("splitters", () => {
       ["horizontal", 0.7, 0, 1],
     ]);
   });
+
+  it("splits two stacked panes with one row splitter across the area", () => {
+    expect(splitters("rows", [0.4])).toEqual([
+      { index: 0, orientation: "horizontal", at: 0.4, from: 0, to: 1 },
+    ]);
+    expect(stepRatio("rows", [0.5], 0, "ArrowDown", WIDE)?.[0]).toBeCloseTo(
+      0.5 + KEY_STEP_SHARE,
+      10,
+    );
+    expect(stepRatio("rows", [0.5], 0, "ArrowRight", WIDE)).toBeNull();
+  });
 });
 
 describe("zones follow the ratios", () => {
