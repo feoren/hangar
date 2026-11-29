@@ -60,10 +60,12 @@
   --scrim: rgb(0 0 0 / 38%);
   --danger: #b3392f;
   --danger-hover: #c4453a;
-  /* The round count of running sub-agents on a session row: white on red, 5.9 : 1 here and
-     5.4 : 1 in light mode. */
-  --subagent-count-bg: var(--danger);
-  --subagent-count-fg: #ffffff;
+  /* The pill with the number of running sub-agents on a session row: calm accent, no alarm
+     colour, since running sub-agents are work, not a problem. About 7 : 1 here and 5.6 : 1 in
+     light mode (overridden there). */
+  --subagent-count-bg: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  --subagent-count-fg: #9ccbff;
+  --subagent-count-edge: color-mix(in srgb, var(--accent) 45%, var(--panel));
   /* Notes: Markdown highlighting and preview */
   --md-heading: #e6edf3;
   --md-code: #e0b4ff;
@@ -218,6 +220,9 @@
   --text: #1f2328;
   --muted: #59636e;
   --accent: #0969da;
+  --subagent-count-bg: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  --subagent-count-fg: #0550ae;
+  --subagent-count-edge: color-mix(in srgb, var(--accent) 35%, var(--panel));
   --worktree: #17673f;
   --active-tint-strong: color-mix(in srgb, var(--accent) 13%, transparent);
   --row-hover-shade: color-mix(in srgb, #000 6%, transparent);
@@ -799,28 +804,47 @@ h2 .beta-badge {
   display: none;
 }
 
-/* Sub-agent count (SubAgentCount.tsx): a round red dot with the number of running sub-agents,
-   "9+" from ten on, cut free by a ring in the sidebar's color. Always outside the flow, so it
-   never takes width from the row's lines (their right parts stay in line with the next rows and
-   the title line's container queries do not switch). Still, no animation: it changes only when a
-   sub-agent starts or ends. Below the hover actions (z-index 2), which lie over it. */
+/* Sub-agent count (SubAgentCount.tsx): a small pill with a group glyph and the number of running
+   sub-agents ("9+" from ten on), cut free by a ring in the sidebar's color. Always outside the
+   flow, so it never takes width from the row's lines (their right parts stay in line with the
+   next rows and the title line's container queries do not switch). No animation: it changes only
+   when a sub-agent starts or ends. Below the hover actions (z-index 2), which lie over it. */
 .subagent-count {
   position: absolute;
   z-index: 1;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   box-sizing: border-box;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px 0 4px;
+  border: 1px solid var(--subagent-count-edge);
   border-radius: 8px;
   background: var(--subagent-count-bg);
   color: var(--subagent-count-fg);
   box-shadow: 0 0 0 1.5px var(--panel);
-  font-size: 9px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.subagent-count svg {
+  flex: none;
+  display: block;
+}
+
+/* On a badge or the narrow rail the number alone, as a round dot, so the badge stays visible. */
+.subagent-count.badge-count,
+.subagent-count.rail-subagents {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  font-size: 9px;
 }
 
 /* The program's badge in the row carries the dot on its top right corner (the state dot of an

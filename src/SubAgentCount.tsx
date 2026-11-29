@@ -1,4 +1,4 @@
-// The round red count of running sub-agents on a session's sidebar row and its rail button
+// The count of running sub-agents on a session's sidebar row and its rail button
 // (styles.css, "Sub-agent count"). Nothing shows while none runs or once the session has ended.
 // The visible dot always lies outside the flow (on the badge's corner, else the row's corner), so
 // it never takes width from the row; the spoken text stays at the end of the row's button.
@@ -32,12 +32,28 @@ const PLACE_CLASS: Record<CountPlace, string> = {
   rail: "subagent-count rail-subagents",
 };
 
-/** The visible dot, decorative: the label below (or the rail's description) says it in words. */
+/**
+ * Two small heads, one behind the other: "a group of agents". Only on the row's corner, where the
+ * pill has room; on a badge or the rail the number stands alone.
+ */
+function GroupGlyph() {
+  return (
+    <svg width="10" height="9" viewBox="0 0 10 9" fill="currentColor" aria-hidden="true">
+      <circle cx="6.6" cy="2.2" r="1.7" opacity="0.55" />
+      <path d="M3.6 9a3 3 0 0 1 6 0Z" opacity="0.55" />
+      <circle cx="3.6" cy="3" r="1.9" />
+      <path d="M0.2 9a3.4 3.4 0 0 1 6.8 0Z" />
+    </svg>
+  );
+}
+
+/** The visible mark, decorative: the label below (or the rail's description) says it in words. */
 export function SubAgentCountMark({ running, place }: { running: number; place: CountPlace }) {
   const t = useT();
   if (running <= 0) return null;
   return (
     <span className={PLACE_CLASS[place]} title={badgeLabel(running, t)} aria-hidden="true">
+      {place === "corner" && <GroupGlyph />}
       {badgeText(running)}
     </span>
   );

@@ -106,13 +106,15 @@ describe("SubAgentCountMark and SubAgentCountLabel", () => {
     expect(render(<SubAgentCountLabel running={0} />)).toBe("");
   });
 
-  it("show a decorative dot with a hover text and a spoken text", () => {
+  it("show a decorative mark with a hover text and a spoken text", () => {
     expect(render(<SubAgentCountMark running={3} place="badge" />)).toBe(
       '<span class="subagent-count badge-count" title="Laufende Sub-Agents: 3" aria-hidden="true">3</span>',
     );
-    expect(render(<SubAgentCountMark running={3} place="corner" />)).toContain(
-      'class="subagent-count row-corner"',
-    );
+    const corner = render(<SubAgentCountMark running={3} place="corner" />);
+    expect(corner).toContain('class="subagent-count row-corner"');
+    // Only the row's corner has room for the group glyph beside the number.
+    expect(corner).toContain("<svg");
+    expect(corner).toContain(">3</span>");
     expect(render(<SubAgentCountLabel running={3} />)).toBe(
       '<span class="sr-only">Laufende Sub-Agents: 3</span>',
     );
