@@ -9,6 +9,7 @@ pub mod agent_defs;
 pub mod agent_figures;
 pub mod agent_models;
 pub mod agent_provision;
+pub mod agent_turns;
 pub mod app_menu;
 pub mod arena;
 pub mod avatar;
@@ -583,8 +584,8 @@ pub fn run() -> tauri::Result<()> {
                     let _ = events.emit_to(panel_window::MAIN_LABEL, gate_service::EVENT, ());
                 },
             );
-            // Dialog notices (ADR 0016): a signal only, like the gate's; the main window reads the
-            // waiting sessions through `permission_waiting`.
+            // Dialog and prompt notices (ADR 0016, ADR 0014): a signal only, like the gate's; the
+            // main window reads the sessions through `permission_waiting` and `agents_at_prompt`.
             let events = app.handle().clone();
             gate.set_permission_signal(move || {
                 let _ =
@@ -650,6 +651,19 @@ pub fn run() -> tauri::Result<()> {
             ));
             let asked = links.clone();
             gate.set_members(move |from| link_service::answer_members(&asked, from));
+            // An automatic paste takes the target's prompt until its agent's next `Stop`, and
+            // gives it back when it is held without its Enter. Looked
+            // up through the app, not a clone: the gate already holds the links, and a clone here
+            // would make the two keep each other alive.
+            let prompts = app.handle().clone();
+            links.set_auto_claimed(move |to, what| {
+                if let Some(gate) = prompts.try_state::<gate_service::GateService>() {
+                    match what {
+                        link_service::AutoClaim::Claimed => gate.prompt_taken(to),
+                        link_service::AutoClaim::Held => gate.prompt_given_back(to),
+                    }
+                }
+            });
             let receiver = inbox.clone();
             let linked = links.clone();
             let sessions = app.handle().clone();
@@ -868,6 +882,7 @@ pub fn run() -> tauri::Result<()> {
             commands::gate_snapshot,
             commands::permission_waiting,
             commands::permission_answered,
+            commands::agents_at_prompt,
             commands::answer_gate,
             commands::gate_rules,
             commands::delete_gate_rule,

@@ -956,6 +956,11 @@ export const api = {
    * (ADR 0016); check with `parsePermissionWaiting`. Main window only.
    */
   permissionWaiting: () => invoke<unknown>("permission_waiting"),
+  /**
+   * The sessions whose agent ended its turn and waits at its prompt, as its report-only hooks
+   * tell (ADR 0014); check with `parsePermissionWaiting`. Main window only.
+   */
+  agentsAtPrompt: () => invoke<unknown>("agents_at_prompt"),
   /** The person answered the reported dialog of session `id` with a key (ADR 0016). */
   permissionAnswered: (id: number) => invoke<null>("permission_answered", { id }),
   /** `false`: the decision no longer waits (answered elsewhere, timed out, session ended). */
@@ -1156,8 +1161,9 @@ export const CLAIMS_CHANGED = "claims-changed";
 /** Signal without a payload: the gate changed; read it with `api.gateSnapshot`. */
 export const GATE_CHANGED = "gate-changed";
 /**
- * Signal without payload: the sessions whose agent shows a permission or input dialog changed
- * (ADR 0016); read them with `permissionWaiting`.
+ * Signal without payload: the sessions whose agent shows a permission or input dialog, or waits
+ * at its prompt, changed (ADR 0016, ADR 0014); read them with `permissionWaiting` and
+ * `agentsAtPrompt`.
  */
 export const PERMISSION_WAITS_CHANGED = "permission-waits-changed";
 /**

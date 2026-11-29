@@ -506,7 +506,8 @@ fn file_viewer_capability_is_narrow() {
     }
 }
 
-/// The dialog notices of ADR 0016: a signal without payload, a command that checks its caller.
+/// The dialog and prompt notices of ADR 0016 and ADR 0014: a signal without payload, commands
+/// that check their caller.
 #[test]
 fn permission_signal_carries_no_payload_and_its_command_checks_the_window() {
     let lib = read("src/lib.rs");
@@ -517,14 +518,22 @@ fn permission_signal_carries_no_payload_and_its_command_checks_the_window() {
         "{event} must be emitted without payload"
     );
     let commands = read("src/commands.rs");
-    for name in ["permission_waiting", "permission_answered"] {
+    for name in [
+        "permission_waiting",
+        "permission_answered",
+        "agents_at_prompt",
+    ] {
         assert!(
             command_body(&commands, name).contains("panel_window::check_main(window.label())?;"),
             "{name} does not check the caller"
         );
     }
     for path in ["capabilities/panel.json", "capabilities/file-viewer.json"] {
-        for permission in ["allow-permission-waiting", "allow-permission-answered"] {
+        for permission in [
+            "allow-permission-waiting",
+            "allow-permission-answered",
+            "allow-agents-at-prompt",
+        ] {
             assert!(
                 !read(path).contains(permission),
                 "{path} grants {permission}"

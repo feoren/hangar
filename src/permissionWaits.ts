@@ -6,7 +6,10 @@
 
 import type { AttentionView } from "./gate";
 
-/** The backend's answer to `permission_waiting`; anything malformed reads as none. */
+/**
+ * The backend's answer to `permission_waiting` (or `agents_at_prompt`, the same shape); anything
+ * malformed reads as none.
+ */
 export function parsePermissionWaiting(value: unknown): ReadonlySet<number> {
   if (!Array.isArray(value)) return new Set();
   return new Set(

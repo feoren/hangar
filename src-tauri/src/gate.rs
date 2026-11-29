@@ -168,9 +168,13 @@ pub const NOTIFY_ASK_TYPES: &[&str] = &[
 /// `Notification` types that mean the MCP server's question was answered.
 pub const NOTIFY_CLEAR_TYPES: &[&str] = &["elicitation_response", "elicitation_complete"];
 /// Events after which no dialog of the agent waits any more (measured: `PostToolUse` after an
-/// allowed tool, `Stop` after a denied one, `UserPromptSubmit` before every turn).
+/// allowed tool, `Stop` after a denied one, `UserPromptSubmit` before every turn). `PreToolUse`
+/// comes before a tool's dialog, so it clears nothing that stands; it is here because it starts
+/// a turn's work even when no `UserPromptSubmit` came (`agent_turns.rs`). A sub-agent's event
+/// (with `agent_id`) clears nothing ([`notice_counts`]).
 pub const NOTIFY_CLEAR_EVENTS: &[&str] = &[
     "UserPromptSubmit",
+    "PreToolUse",
     "PostToolUse",
     "PostToolUseFailure",
     "Stop",
@@ -191,7 +195,8 @@ pub fn claude_notifies(version: Option<&str>) -> bool {
 /// The notice hooks for Claude Code (ADR 0016): report-only http hooks that tell Hangar when a
 /// permission or input dialog appears and when it is gone. None of them decides or blocks: the
 /// routes answer an empty 200 (no decision), and a failed hook lets Claude Code go on as without
-/// it. No `PreToolUse`: a private session's tool calls are never held.
+/// it. Their `PreToolUse` only reports: its route never answers with a decision, so a private
+/// session's tool calls are never held or denied, and a gate session's gate decides alone.
 fn notify_hooks(port: u16) -> serde_json::Map<String, serde_json::Value> {
     let hook = |route: &str| {
         serde_json::json!({
@@ -216,7 +221,7 @@ fn notify_hooks(port: u16) -> serde_json::Map<String, serde_json::Value> {
         ]),
     );
     for event in NOTIFY_CLEAR_EVENTS {
-        let entry = if event.starts_with("PostToolUse") {
+        let entry = if event.ends_with("ToolUse") || event.ends_with("ToolUseFailure") {
             serde_json::json!({ "matcher": "*", "hooks": [hook(ROUTE_NOTIFY_CLEAR)] })
         } else {
             serde_json::json!({ "hooks": [hook(ROUTE_NOTIFY_CLEAR)] })
@@ -534,52 +539,99 @@ pub fn parse_prompt_submit(reader: impl Read) -> Result<Option<String>, HookErro
     body.session_id.map(checked).transpose()
 }
 
-/// What a notice hook's body says, as far as Hangar looks: the event and, for `Notification`, its
-/// type. Nothing else of the body is read into memory, and the text of a notification never
-/// leaves this function.
+/// What a notice hook's body says, as far as Hangar looks: the event, for `Notification` its
+/// type, and whether a sub-agent sent it. Nothing else of the body is read into memory, and the
+/// text of a notification never leaves this function.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NoticeBody {
     pub event: Option<String>,
     pub notification_type: Option<String>,
+    /// The body carries `agent_id`: the hook fired inside a sub-agent, which runs in the main
+    /// agent's session (measured for `PreToolUse`,
+    /// docs/wiki/raw/2026-11-22-claude-hook-agent-id-measurement.md). Only its presence is kept,
+    /// never the id.
+    pub sub_agent: bool,
 }
 
-#[derive(Deserialize)]
-struct NoticeFields {
-    hook_event_name: Option<String>,
-    notification_type: Option<String>,
-}
+/// The top-level fields of a notice body, taken in the order they come. A body cut off at
+/// [`MAX_NOTIFY_BODY_BYTES`] still gives what came before the cut: Claude Code writes the event's
+/// name and `agent_id` before `tool_input` and `tool_response` (measured, see [`NoticeBody`]),
+/// which are what makes a tool hook's body large.
+struct NoticeScan<'a>(&'a mut NoticeBody);
 
-/// Reads a notice hook's body: at most [`MAX_NOTIFY_BODY_BYTES`] of `length` are kept and parsed,
-/// the rest is read and dropped. A body that is too long or no JSON object of that shape gives an
-/// empty [`NoticeBody`]: the route alone then says what happened.
-pub fn parse_notice(mut reader: impl Read, length: u64) -> NoticeBody {
-    if length > MAX_NOTIFY_BODY_BYTES {
-        let _ = std::io::copy(&mut reader, &mut std::io::sink());
-        return NoticeBody::default();
+impl<'de> serde::de::Visitor<'de> for NoticeScan<'_> {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("a hook body object")
     }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+        use serde::de::IgnoredAny;
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "hook_event_name" => self.0.event = map.next_value()?,
+                "notification_type" => self.0.notification_type = map.next_value()?,
+                "agent_id" => {
+                    self.0.sub_agent = map.next_value::<Option<IgnoredAny>>()?.is_some();
+                }
+                _ => {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Reads a notice hook's body: at most [`MAX_NOTIFY_BODY_BYTES`] of it are kept and looked at,
+/// the rest is read and dropped. The fields that came before a cut or a syntax error count; a
+/// body that is no JSON object gives an empty [`NoticeBody`], and the route alone then says what
+/// happened.
+pub fn parse_notice(mut reader: impl Read, length: u64) -> NoticeBody {
+    use serde::Deserializer as _;
     let mut body = Vec::new();
-    if reader
+    let read = reader
         .by_ref()
         .take(MAX_NOTIFY_BODY_BYTES)
-        .read_to_end(&mut body)
-        .is_err()
-    {
+        .read_to_end(&mut body);
+    if length > MAX_NOTIFY_BODY_BYTES {
+        let _ = std::io::copy(&mut reader, &mut std::io::sink());
+    }
+    if read.is_err() {
         return NoticeBody::default();
     }
+    let mut notice = NoticeBody::default();
+    let whole = serde_json::Deserializer::from_slice(&body)
+        .deserialize_map(NoticeScan(&mut notice))
+        .is_ok();
+    // A `Notification` cut off or broken before its type is no "other type", which
+    // [`notice_counts`] ignores: like any body Hangar cannot read, the route decides, so a dialog
+    // on the asks route is never missed.
+    if !whole
+        && notice.notification_type.is_none()
+        && notice.event.as_deref() == Some("Notification")
+    {
+        notice.event = None;
+    }
     let short = |value: Option<String>| value.filter(|text| text.len() <= 64);
-    match serde_json::from_slice::<NoticeFields>(&body) {
-        Ok(fields) => NoticeBody {
-            event: short(fields.hook_event_name),
-            notification_type: short(fields.notification_type),
-        },
-        Err(_) => NoticeBody::default(),
+    NoticeBody {
+        event: short(notice.event),
+        notification_type: short(notice.notification_type),
+        sub_agent: notice.sub_agent,
     }
 }
 
 /// Whether a notice on the asks route (`asks`) or the clear route changes the session's signal.
 /// The route decides; a body that names a `Notification` of another type (Claude Code ignoring a
-/// matcher, an unknown type) is ignored.
+/// matcher, an unknown type) is ignored. A sub-agent's event on the clear route says nothing about
+/// a dialog of the main agent and clears nothing; any dialog on the asks route counts, whoever
+/// shows it. A sub-agent's own dialog therefore stays signalled after its answer until the
+/// person's key, a main agent event or [`crate::permission_wait::SIGNAL_TTL`], the safe direction.
 pub fn notice_counts(body: &NoticeBody, asks: bool) -> bool {
+    if body.sub_agent && !asks {
+        return false;
+    }
     match (body.event.as_deref(), body.notification_type.as_deref()) {
         (Some("Notification"), Some(kind)) => {
             let types = if asks {
@@ -2347,10 +2399,18 @@ mod tests {
     fn private_sessions_get_report_only_hooks_without_any_gate() {
         let json: serde_json::Value = serde_json::from_str(&claude_notify_settings(4711)).unwrap();
         let hooks = hook_list(&json);
-        // No PreToolUse: nothing can hold or deny a tool call of a private session.
-        assert!(hooks.iter().all(|(event, _, _)| event != "PreToolUse"));
         let asks = "http://127.0.0.1:4711/v1/notification/asks";
         let clear = "http://127.0.0.1:4711/v1/notification/clear";
+        // PreToolUse reports to the clear route only, which never decides: nothing can hold or
+        // deny a tool call of a private session.
+        let pre: Vec<_> = hooks
+            .iter()
+            .filter(|(event, _, _)| event == "PreToolUse")
+            .collect();
+        assert_eq!(
+            pre,
+            [&("PreToolUse".to_owned(), "*".to_owned(), clear.to_owned())]
+        );
         assert!(hooks.iter().all(|(_, _, url)| url == asks || url == clear));
         assert!(hooks.contains(&("PermissionRequest".into(), "*".into(), asks.into())));
         assert!(hooks.contains(&(
@@ -2387,11 +2447,29 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_str(&claude_settings(4711, true, true, true)).unwrap();
         let hooks = hook_list(&json);
-        assert!(hooks.contains(&(
-            "PreToolUse".into(),
-            "*".into(),
-            "http://127.0.0.1:4711/v1/pre-tool-use".into()
-        )));
+        // The gate's tool hook comes first and keeps its matcher and `onFailure`; the notice hook
+        // joins it as a group of its own that only reports.
+        let pre: Vec<(&String, &String)> = hooks
+            .iter()
+            .filter(|(event, _, _)| event == "PreToolUse")
+            .map(|(_, matcher, url)| (matcher, url))
+            .collect();
+        assert_eq!(pre.len(), 2);
+        assert_eq!(pre[0].1, "http://127.0.0.1:4711/v1/pre-tool-use");
+        assert_eq!(
+            pre[1],
+            (
+                &"*".to_owned(),
+                &"http://127.0.0.1:4711/v1/notification/clear".to_owned()
+            )
+        );
+        assert_eq!(
+            json["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"],
+            "block"
+        );
+        assert!(json["hooks"]["PreToolUse"][1]["hooks"][0]
+            .get("onFailure")
+            .is_none());
         // The context hook and the notice hook share UserPromptSubmit.
         let prompt: Vec<&String> = hooks
             .iter()
@@ -2432,6 +2510,7 @@ mod tests {
             NoticeBody {
                 event: Some("Notification".into()),
                 notification_type: Some("permission_prompt".into()),
+                sub_agent: false,
             }
         );
         assert!(!format!("{notice:?}").contains("needs your permission"));
@@ -2440,12 +2519,14 @@ mod tests {
         let idle = NoticeBody {
             event: Some("Notification".into()),
             notification_type: Some("idle_prompt".into()),
+            sub_agent: false,
         };
         assert!(!notice_counts(&idle, true));
         assert!(!notice_counts(&idle, false));
         let answered = NoticeBody {
             event: Some("Notification".into()),
             notification_type: Some("elicitation_response".into()),
+            sub_agent: false,
         };
         assert!(notice_counts(&answered, false));
         // Other events and bodies Hangar does not read: the route decides.
@@ -2465,6 +2546,127 @@ mod tests {
         assert_eq!(
             parse_notice(overlong.as_bytes(), overlong.len() as u64).event,
             None
+        );
+    }
+
+    #[test]
+    fn a_sub_agents_notice_is_marked_and_clears_nothing() {
+        // As measured for PreToolUse: `agent_id` and `agent_type` before the event's name.
+        let body = br#"{"session_id":"s","agent_id":"aaafc28bb29131913","agent_type":"general-purpose","hook_event_name":"PostToolUse","tool_name":"Write"}"#;
+        let notice = parse_notice(&body[..], body.len() as u64);
+        assert_eq!(
+            notice,
+            NoticeBody {
+                event: Some("PostToolUse".into()),
+                notification_type: None,
+                sub_agent: true,
+            }
+        );
+        // The id itself is not kept.
+        assert!(!format!("{notice:?}").contains("aaafc28"));
+        assert!(!notice_counts(&notice, false));
+        // A dialog counts whoever shows it.
+        assert!(notice_counts(&notice, true));
+        // The main agent's body has no `agent_id`; `null` is none either.
+        for body in [
+            &br#"{"hook_event_name":"PostToolUse"}"#[..],
+            &br#"{"agent_id":null,"hook_event_name":"PostToolUse"}"#[..],
+        ] {
+            let notice = parse_notice(body, body.len() as u64);
+            assert!(!notice.sub_agent);
+            assert!(notice_counts(&notice, false));
+        }
+    }
+
+    #[test]
+    fn a_large_tool_body_still_gives_its_event_and_sender() {
+        // The tool's output follows the event's name and makes the body larger than what is read.
+        let body = format!(
+            r#"{{"agent_id":"a1","hook_event_name":"PostToolUse","tool_response":"{}"}}"#,
+            "x".repeat((MAX_NOTIFY_BODY_BYTES * 2) as usize)
+        );
+        let mut reader = body.as_bytes();
+        let notice = parse_notice(&mut reader, body.len() as u64);
+        assert_eq!(notice.event.as_deref(), Some("PostToolUse"));
+        assert!(notice.sub_agent);
+        // Read to its end all the same.
+        assert!(reader.is_empty());
+        let main = format!(
+            r#"{{"hook_event_name":"PreToolUse","tool_input":{{"content":"{}"}}}}"#,
+            "x".repeat((MAX_NOTIFY_BODY_BYTES * 2) as usize)
+        );
+        let notice = parse_notice(main.as_bytes(), main.len() as u64);
+        assert_eq!(notice.event.as_deref(), Some("PreToolUse"));
+        assert!(!notice.sub_agent);
+    }
+
+    #[test]
+    fn a_notification_cut_off_before_its_type_still_counts_on_the_asks_route() {
+        // A long message comes before `notification_type`: the cut leaves only the event's name,
+        // and the route must decide as for any body Hangar cannot read, never "another type".
+        let body = format!(
+            r#"{{"hook_event_name":"Notification","message":"{}","notification_type":"elicitation_dialog"}}"#,
+            "x".repeat((MAX_NOTIFY_BODY_BYTES * 2) as usize)
+        );
+        let notice = parse_notice(body.as_bytes(), body.len() as u64);
+        assert_eq!(notice.event, None);
+        assert!(notice_counts(&notice, true));
+        // Broken off by a syntax error in the same place: the same.
+        let broken = br#"{"hook_event_name":"Notification","message":"a" "notification_type":"x"}"#;
+        let notice = parse_notice(&broken[..], broken.len() as u64);
+        assert!(notice_counts(&notice, true));
+        // A whole Notification without a type is still ignored, as before.
+        let whole = br#"{"hook_event_name":"Notification","message":"a"}"#;
+        assert!(!notice_counts(
+            &parse_notice(&whole[..], whole.len() as u64),
+            true
+        ));
+    }
+
+    #[test]
+    fn odd_notice_bodies_never_panic() {
+        for body in [
+            &br#"{"hook_event_name":"Stop","hook_event_name":"PostToolUse"}"#[..],
+            br#"{"hook_event_name":"Stop"}"#,
+            br#"{"hook_event_name":"St\"op"}"#,
+            br#"{"hook_event_name":"Sto"#,
+            br#"{"hook_event_name":5}"#,
+            br#"{"tool_input":{"hook_event_name":"Stop","agent_id":"a"}}"#,
+            br#"[{"hook_event_name":"Stop"}]"#,
+            b"{\"hook_event_name\":\"\xff\xfe\"}",
+            b"",
+        ] {
+            let notice = parse_notice(body, body.len() as u64);
+            assert!(!notice.sub_agent, "{body:?}");
+        }
+        // The last of two names counts; an escaped key is the same key; nested fields are no
+        // top-level fields.
+        let twice = br#"{"hook_event_name":"Stop","hook_event_name":"PostToolUse"}"#;
+        assert_eq!(
+            parse_notice(&twice[..], twice.len() as u64)
+                .event
+                .as_deref(),
+            Some("PostToolUse")
+        );
+        let escaped = br#"{"hook_event_name":"Stop"}"#;
+        assert_eq!(
+            parse_notice(&escaped[..], escaped.len() as u64)
+                .event
+                .as_deref(),
+            Some("Stop")
+        );
+        let nested = br#"{"tool_input":{"hook_event_name":"Stop"}}"#;
+        assert_eq!(parse_notice(&nested[..], nested.len() as u64).event, None);
+        // Deep nesting hits serde_json's recursion limit, no stack overflow.
+        let deep = format!(
+            r#"{{"hook_event_name":"Stop","x":{}}}"#,
+            "[".repeat(100_000)
+        );
+        assert_eq!(
+            parse_notice(deep.as_bytes(), deep.len() as u64)
+                .event
+                .as_deref(),
+            Some("Stop")
         );
     }
 

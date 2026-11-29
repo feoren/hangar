@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_POLL_MS,
   autoReadiness,
+  afterDelivery,
   deliverAutomatically,
+  followPrompts,
+  promptWaits,
+  releasePrompt,
+  takePrompt,
   deliveryPatience,
   EMPTY_LINKS,
   INTRO_PATIENCE_MS,
@@ -37,6 +42,7 @@ import {
   type LinkGroup,
   type LinkMessage,
   type LinkState,
+  type TakenPrompts,
   type TargetFacts,
 } from "./links";
 
@@ -527,6 +533,27 @@ describe("autoReadiness", () => {
     expect(autoReadiness({ ...QUIET, permissionPending: false })).toBe("ready");
   });
 
+  it("is ready when the agent's hooks report its prompt waiting, whatever the output does", () => {
+    // A background sub-agent's progress line keeps the state working while the prompt waits.
+    const busy = { ...QUIET, state: "working" as const, reason: null, endedBy: null };
+    expect(autoReadiness({ ...busy, atPrompt: true })).toBe("ready");
+    expect(
+      autoReadiness({ ...QUIET, state: "idle", reason: null, endedBy: null, atPrompt: true }),
+    ).toBe("ready");
+    // Without the signal, or with it off, the attention state decides as before.
+    expect(autoReadiness(busy)).toBe("wait");
+    expect(autoReadiness({ ...busy, atPrompt: false })).toBe("wait");
+    // A draft, typing, a question, a gate decision or a reported dialog still win.
+    expect(autoReadiness({ ...busy, atPrompt: true, draft: true })).toBe("draft");
+    expect(autoReadiness({ ...busy, atPrompt: true, typedAgoMs: 0 })).toBe("typing");
+    expect(autoReadiness({ ...busy, atPrompt: true, asks: true })).toBe("wait");
+    expect(autoReadiness({ ...busy, atPrompt: true, gatePending: true })).toBe("wait");
+    expect(autoReadiness({ ...busy, atPrompt: true, permissionPending: true })).toBe("wait");
+    expect(
+      autoReadiness({ ...QUIET, state: "attention", reason: "permission", atPrompt: true }),
+    ).toBe("wait");
+  });
+
   it("waits while the person types", () => {
     expect(autoReadiness({ ...QUIET, typedAgoMs: TYPING_PAUSE_MS - 1 })).toBe("typing");
     expect(autoReadiness({ ...QUIET, typedAgoMs: TYPING_PAUSE_MS })).toBe("ready");
@@ -717,6 +744,90 @@ describe("deliverAutomatically", () => {
     expect(lost.log).toEqual(["take"]);
   });
 
+  it("pastes into a target at its prompt whose output never goes quiet", async () => {
+    // Measured: a background agent redraws its progress line while the prompt waits.
+    const redrawing = { ...QUIET, state: "working" as const, reason: null, endedBy: null };
+    const box = fake({ quietFor: () => 0 }, { ...redrawing, atPrompt: true });
+    expect(await deliverAutomatically(box.deps, PATIENT, 10)).toBe("pasted");
+    expect(box.log).toEqual(["take", "paste:[Message]\n| hi", "enter", "close"]);
+    // Bracketed paste is still needed.
+    const noPaste = fake(
+      { quietFor: () => 0, bracketedPaste: () => false },
+      { ...redrawing, atPrompt: true },
+    );
+    expect(
+      await deliverAutomatically(noPaste.deps, { ...PATIENT, waitWhileWorking: false }, 10),
+    ).toBe("timeout");
+    expect(noPaste.log).toEqual([]);
+  });
+
+  it("pastes nothing at the prompt while a draft, typing, a dialog or a question holds it", async () => {
+    const redrawing = { ...QUIET, state: "working" as const, reason: null, endedBy: null };
+    for (const held of [
+      { draft: true },
+      { typedAgoMs: 0 },
+      { permissionPending: true },
+      { asks: true },
+      { gatePending: true },
+    ]) {
+      const box = fake({ quietFor: () => 0 }, { ...redrawing, atPrompt: true, ...held });
+      let polls = 0;
+      box.deps.wait = () => {
+        polls += 1;
+        return Promise.resolve();
+      };
+      // A draft, and anything else while the state says working, waits without a limit.
+      box.deps.cancelled = () => polls > 100;
+      expect(await deliverAutomatically(box.deps, PATIENT, 10)).not.toBe("pasted");
+      expect(box.log).toEqual([]);
+    }
+  });
+
+  it("without the hook signal keeps waiting for a quiet output as before", async () => {
+    const redrawing = { ...QUIET, state: "working" as const, reason: null, endedBy: null };
+    const box = fake({ quietFor: () => 0 }, redrawing);
+    let polls = 0;
+    box.deps.wait = () => {
+      polls += 1;
+      return Promise.resolve();
+    };
+    box.deps.cancelled = () => polls > 400;
+    expect(await deliverAutomatically(box.deps, PATIENT, 10)).toBe("cancelled");
+    expect(box.log).toEqual([]);
+    // Ready but never quiet: nothing goes either.
+    const loud = fake({ quietFor: () => 0 });
+    expect(await deliverAutomatically(loud.deps, PATIENT, 10)).toBe("timeout");
+    expect(loud.log).toEqual([]);
+  });
+
+  it("keeps the Enter back when a dialog came up between the paste and the Enter", async () => {
+    for (const held of [
+      { permissionPending: true },
+      { gatePending: true },
+      { asks: true },
+      { state: "attention" as const, reason: "permission" as const },
+      { state: "attention" as const, reason: "gate" as const },
+    ]) {
+      const box = fake(
+        {
+          keptAsDraft: () => {
+            box.log.push("draft");
+          },
+        },
+        { ...QUIET, atPrompt: true },
+      );
+      box.deps.paste = (text) => {
+        box.log.push(`paste:${text}`);
+        box.facts.current = { ...QUIET, atPrompt: true, ...held };
+        return Promise.resolve();
+      };
+      expect(await deliverAutomatically(box.deps, PATIENT, 10)).toBe("held");
+      // No Enter and no close: the message becomes a card, and the pasted text stands as a
+      // draft that no later Enter sends along.
+      expect(box.log).toEqual(["take", "paste:[Message]\n| hi", "draft"]);
+    }
+  });
+
   it("needs bracketed paste and a quiet output, and stops for a gone target", async () => {
     const noPaste = fake({ bracketedPaste: () => false });
     expect(await deliverAutomatically(noPaste.deps, PATIENT, 10)).toBe("timeout");
@@ -726,6 +837,96 @@ describe("deliverAutomatically", () => {
     // A failed close leaves the message claimed; the delivery still counts as pasted.
     const stuck = fake({ close: () => Promise.reject(new Error("gone")) });
     expect(await deliverAutomatically(stuck.deps, PATIENT, 10)).toBe("pasted");
+  });
+});
+
+describe("taken prompts", () => {
+  it("frees a taken prompt only after the set dropped it and held it again", () => {
+    let taken = takePrompt(new Map(), 2, 10);
+    // The delivery that took it keeps it for its own checks; another one does not.
+    expect(promptWaits(2, 10, new Set([2]), taken)).toBe(true);
+    expect(promptWaits(2, 11, new Set([2]), taken)).toBe(false);
+    // A read from before the claim still holds the target: nothing frees it.
+    taken = followPrompts(taken, new Set([2]));
+    expect(promptWaits(2, 11, new Set([2]), taken)).toBe(false);
+    taken = followPrompts(taken, new Set());
+    expect(promptWaits(2, 11, new Set(), taken)).toBe(false);
+    // The agent's next Stop.
+    taken = followPrompts(taken, new Set([2]));
+    expect(taken.size).toBe(0);
+    expect(promptWaits(2, 11, new Set([2]), taken)).toBe(true);
+    // Other targets are untouched.
+    expect(promptWaits(3, 11, new Set([3]), takePrompt(new Map(), 2, 10))).toBe(true);
+  });
+
+  it("gives a refused claim's prompt back, and only that one's", () => {
+    const taken = takePrompt(new Map(), 2, 10);
+    expect(releasePrompt(taken, 2, 11)).toBe(taken);
+    expect(releasePrompt(taken, 2, 10).size).toBe(0);
+  });
+
+  it("counts the prompt as waiting again after a claim that sent no Enter", () => {
+    for (const result of ["failed", "held"] as const) {
+      const taken = afterDelivery(takePrompt(new Map(), 2, 10), 2, 10, result);
+      expect(promptWaits(2, 11, new Set([2]), taken)).toBe(true);
+    }
+    // After an Enter the next Stop decides.
+    const sent = afterDelivery(takePrompt(new Map(), 2, 10), 2, 10, "pasted");
+    expect(promptWaits(2, 11, new Set([2]), sent)).toBe(false);
+  });
+
+  it("delivers the second message at the prompt only after the agent's next Stop", async () => {
+    // Background work keeps the output and the state busy the whole time.
+    const redrawing = { ...QUIET, state: "working" as const, reason: null, endedBy: null };
+    let atPrompt: ReadonlySet<number> = new Set([2]);
+    let taken: TakenPrompts = new Map();
+    const run = (id: number, onPoll: (poll: number) => void) => {
+      const box = fake({
+        quietFor: () => 0,
+        facts: () => ({ ...redrawing, atPrompt: promptWaits(2, id, atPrompt, taken) }),
+        take: () => {
+          taken = takePrompt(taken, 2, id);
+          box.log.push("take");
+          return Promise.resolve(`m${String(id)}`);
+        },
+      });
+      let polls = 0;
+      box.deps.wait = () => {
+        polls += 1;
+        onPoll(polls);
+        return Promise.resolve();
+      };
+      return box;
+    };
+    const first = run(10, () => undefined);
+    expect(await deliverAutomatically(first.deps, PATIENT, 10)).toBe("pasted");
+    expect(first.log).toEqual(["take", "paste:m10", "enter", "close"]);
+    // The window still holds the old set: the second message waits.
+    let lastPoll = 0;
+    const second = run(11, (poll) => {
+      lastPoll = poll;
+      // The claim's signal: the backend dropped the target.
+      if (poll === 20) {
+        atPrompt = new Set();
+        taken = followPrompts(taken, atPrompt);
+      }
+      // The first message's turn ended.
+      if (poll === 40) {
+        atPrompt = new Set([2]);
+        taken = followPrompts(taken, atPrompt);
+      }
+    });
+    let pastedAt = 0;
+    second.deps.paste = (text) => {
+      second.log.push(`paste:${text}`);
+      pastedAt = lastPoll;
+      return Promise.resolve();
+    };
+    expect(await deliverAutomatically(second.deps, PATIENT, 10)).toBe("pasted");
+    expect(second.log).toEqual(["take", "paste:m11", "enter", "close"]);
+    // It went only after the Stop, and took the prompt in its turn.
+    expect(pastedAt).toBe(40);
+    expect(taken.get(2)?.by).toBe(11);
   });
 });
 

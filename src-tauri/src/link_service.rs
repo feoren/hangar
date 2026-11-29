@@ -226,6 +226,8 @@ struct State {
     /// Remembered groups not decided yet after a restart, each with the id its offer carries.
     offers: Vec<(u64, RememberedGroup)>,
     next_offer: u64,
+    /// Messages claimed for an automatic paste and not held or closed since.
+    auto_claims: BTreeSet<u64>,
 }
 
 struct Inner {
@@ -234,7 +236,22 @@ struct Inner {
     /// always of the newest state (lock order: this one first, then `state`).
     memory: Mutex<()>,
     changed: Box<dyn Fn() + Send + Sync>,
+    /// Told the target of every automatic claim and of its hold, once the app set it
+    /// ([`LinkService::set_auto_claimed`]).
+    auto_claimed: Mutex<Option<AutoClaimed>>,
 }
+
+/// What happened to a message claimed for an automatic paste.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutoClaim {
+    /// Claimed: its paste and Enter follow.
+    Claimed,
+    /// Held while still claimed: nothing was sent with Enter.
+    Held,
+}
+
+/// Hears the target of a message claimed for an automatic paste, and what happened to it.
+type AutoClaimed = Arc<dyn Fn(SessionId, AutoClaim) + Send + Sync>;
 
 /// The link groups of this Hangar instance; changes are announced with `changed`.
 #[derive(Clone)]
@@ -249,7 +266,24 @@ impl LinkService {
                 state: Mutex::new(State::default()),
                 memory: Mutex::new(()),
                 changed: Box::new(changed),
+                auto_claimed: Mutex::new(None),
             }),
+        }
+    }
+
+    /// Who hears that a message was claimed for an automatic paste into a session, and that such
+    /// a claim was held without its Enter: the gate service, which counts that session's prompt
+    /// as taken until its agent's next `Stop` and gives it back on the hold (ADR 0014). A
+    /// callback, like the gate's `set_members` in the other direction, so neither service knows
+    /// the other's type.
+    pub fn set_auto_claimed(&self, heard: impl Fn(SessionId, AutoClaim) + Send + Sync + 'static) {
+        *lock(&self.inner.auto_claimed) = Some(Arc::new(heard));
+    }
+
+    fn tell_auto_claim(&self, to: SessionId, what: AutoClaim) {
+        let heard = lock(&self.inner.auto_claimed).clone();
+        if let Some(heard) = heard {
+            heard(to, what);
         }
     }
 
@@ -718,8 +752,18 @@ impl LinkService {
             state.links.person_acted(message.group)?;
         }
         state.queue.claim(id, now)?;
+        // An automatic claim that ran out and is now claimed by the person's click is theirs: its
+        // hold gives no prompt back.
+        if automatic {
+            state.auto_claims.insert(id);
+        } else {
+            state.auto_claims.remove(&id);
+        }
         drop(state);
         self.signal();
+        if automatic {
+            self.tell_auto_claim(to, AutoClaim::Claimed);
+        }
         let from = message
             .from
             .map(|_| (message.from_name.as_str(), message.from_role));
@@ -741,10 +785,25 @@ impl LinkService {
     /// Message `id` waits for a click from now on, and its claim is released (the window could not
     /// paste it).
     pub fn hold(&self, id: u64) -> Result<(), LinkServiceError> {
-        if !lock(&self.inner.state).queue.hold(id) {
-            return Err(LinkError::MessageGone.into());
-        }
+        let given_back = {
+            let mut state = lock(&self.inner.state);
+            let auto = state.auto_claims.remove(&id);
+            // Still claimed: its claim neither ran out nor was the message closed, so no Enter
+            // went out with it.
+            let held = state
+                .queue
+                .get(id)
+                .filter(|message| auto && message.claimed)
+                .map(|message| message.to);
+            if !state.queue.hold(id) {
+                return Err(LinkError::MessageGone.into());
+            }
+            held
+        };
         self.signal();
+        if let Some(to) = given_back {
+            self.tell_auto_claim(to, AutoClaim::Held);
+        }
         Ok(())
     }
 
@@ -758,6 +817,7 @@ impl LinkService {
     ) -> Result<LinkMessage, LinkServiceError> {
         let message = {
             let mut state = lock(&self.inner.state);
+            state.auto_claims.remove(&id);
             let message = state.queue.remove(id).ok_or(LinkError::MessageGone)?;
             if state.links.group(message.group).is_some() {
                 let outcome = if delivered {
@@ -2050,6 +2110,82 @@ mod tests {
             links.text_for(ids[1], 2, &sessions(), true, 2),
             Err(LinkServiceError::Link(LinkError::Held))
         ));
+    }
+
+    #[test]
+    fn an_automatic_claim_tells_who_takes_the_prompt() {
+        let (links, _) = service();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let told = Arc::clone(&heard);
+        links.set_auto_claimed(move |to, what| told.lock().unwrap().push((to, what)));
+        let group = links
+            .link(&[1, 2], &sessions(), &facts, 0, &LinkRequest::default())
+            .unwrap();
+        take_all(&links);
+        links.receive(1, &request("web", "first"), 1);
+        links.receive(1, &request("web", "second"), 1);
+        links.receive(1, &request("web", "third"), 1);
+        let ids: Vec<u64> = links
+            .snapshot(1, &attended)
+            .messages
+            .iter()
+            .map(|m| m.id)
+            .collect();
+        assert!(links.text_for(ids[0], 2, &sessions(), true, 2).is_ok());
+        assert_eq!(*heard.lock().unwrap(), [(2, AutoClaim::Claimed)]);
+        // Held while claimed: nothing went out with Enter.
+        links.hold(ids[0]).unwrap();
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [(2, AutoClaim::Claimed), (2, AutoClaim::Held)]
+        );
+        // Held again, unclaimed now: nothing to give back.
+        links.hold(ids[0]).unwrap();
+        // A click is the person's own paste, and its hold gives nothing back; a refused claim
+        // takes nothing.
+        assert!(links.text_for(ids[1], 2, &sessions(), false, 2).is_ok());
+        links.hold(ids[1]).unwrap();
+        edit(&links, group.id, &[], true).unwrap();
+        assert!(links.text_for(ids[2], 2, &sessions(), true, 2).is_err());
+        assert_eq!(heard.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_closed_automatic_claim_gives_nothing_back() {
+        let (links, _) = service();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let told = Arc::clone(&heard);
+        links.set_auto_claimed(move |to, what| told.lock().unwrap().push((to, what)));
+        links
+            .link(&[1, 2], &sessions(), &facts, 0, &LinkRequest::default())
+            .unwrap();
+        take_all(&links);
+        links.receive(1, &request("web", "first"), 1);
+        let id = links.snapshot(1, &attended).messages[0].id;
+        assert!(links.text_for(id, 2, &sessions(), true, 2).is_ok());
+        links.close(id, true, 3).unwrap();
+        assert!(links.hold(id).is_err());
+        assert_eq!(*heard.lock().unwrap(), [(2, AutoClaim::Claimed)]);
+    }
+
+    #[test]
+    fn a_click_after_a_run_out_automatic_claim_gives_nothing_back() {
+        let (links, _) = service();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let told = Arc::clone(&heard);
+        links.set_auto_claimed(move |to, what| told.lock().unwrap().push((to, what)));
+        links
+            .link(&[1, 2], &sessions(), &facts, 0, &LinkRequest::default())
+            .unwrap();
+        take_all(&links);
+        links.receive(1, &request("web", "first"), 1);
+        let id = links.snapshot(1, &attended).messages[0].id;
+        assert!(links.text_for(id, 2, &sessions(), true, 2).is_ok());
+        // The automatic claim ran out; the person's click claims it now and its paste fails.
+        let later = 2 + crate::links::CLAIM_TIMEOUT_MS;
+        assert!(links.text_for(id, 2, &sessions(), false, later).is_ok());
+        links.hold(id).unwrap();
+        assert_eq!(*heard.lock().unwrap(), [(2, AutoClaim::Claimed)]);
     }
 
     #[test]

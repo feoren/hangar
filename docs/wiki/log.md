@@ -1965,3 +1965,27 @@ Recorded the amendment agreed with Hangar Note: temporary names carry at most 64
 target's name, one device name rule (COM0, LPT0, superscripts, CONIN$, CONOUT$) for notes and
 exports, and U+2028 and U+2029 count as control characters in titles. Pages changed:
 [[0025-notes-shared-with-hangar-note]].
+
+## [2026-11-29] ingest | Link messages to a member at its prompt during background work
+Recorded the cause of link messages that never reached a Claude Code member with a background
+sub-agent: its transcript shows the turns ending (`stop_hook_summary`) while the background
+agent's progress line kept the attention state "working", so the delivery waited without a limit
+for quiet output. Filed the fix: the existing notice hooks also feed an "at prompt" signal
+(`Stop` in, a new turn, a tool or a dialog out), read with `agents_at_prompt`, which makes the
+target ready without quiet output. Whether a turn Claude Code starts on its own sends
+`UserPromptSubmit` stays unverified. Pages changed: [[0014-session-links]],
+[[0016-permission-notices]], index.
+
+## [2026-11-29] lint | Prompt signal: sub-agents, PreToolUse, Enter check, claim
+Recorded the review's findings on the prompt signal: events with `agent_id` (background
+sub-agents) change neither the prompt nor the main agent's dialog signal, and a cut-off body
+still gives the event and `agent_id`; the notice hooks also report `PreToolUse`, which takes the
+prompt away before a tool's dialog; the delivery looks for a dialog again before its Enter; an
+automatic claim takes the target's prompt until the next `Stop`, in the backend and the window.
+Pages changed: [[0014-session-links]], [[0016-permission-notices]].
+
+## [2026-11-29] lint | Prompt signal: held pastes and prompts given back
+A paste whose Enter stayed back (`held`) now counts as the person's draft, so no later delivery
+sends it along. A claim that sent no Enter gives the prompt back, in the window and, on the
+message's hold, in the backend, unless a notice of that session came since the claim. Pages
+changed: [[0014-session-links]], [[0016-permission-notices]].

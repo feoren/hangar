@@ -119,6 +119,7 @@ const COMMANDS: &[&str] = &[
     "gate_snapshot",
     "permission_waiting",
     "permission_answered",
+    "agents_at_prompt",
     "answer_gate",
     "gate_rules",
     "delete_gate_rule",

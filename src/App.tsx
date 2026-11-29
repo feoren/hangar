@@ -166,6 +166,11 @@ import {
   nextDeliveries,
   parseLinkHistory,
   parseLinkState,
+  afterDelivery,
+  followPrompts,
+  promptWaits,
+  releasePrompt,
+  takePrompt,
   templateGroup,
   templateLinkRequest,
   templateMembers,
@@ -175,6 +180,7 @@ import {
   type LinkState,
   type SelectionPlan,
   type StartedMember,
+  type TakenPrompts,
 } from "./links";
 import { memberAliases, type AliasSource } from "./linkAliases";
 import { modelBadge, modelNote, withModel } from "./localLlm";
@@ -514,7 +520,7 @@ import {
 import { gateReady, useGate } from "./useGate";
 import { withPermission } from "./permissionWaits";
 import { secretLabels } from "./secretScan";
-import { usePermissionWaits } from "./usePermissionWaits";
+import { useAgentsAtPrompt, usePermissionWaits } from "./usePermissionWaits";
 import { useRuleNotes } from "./useRuleNotes";
 import {
   decisionText,
@@ -1974,6 +1980,16 @@ export function App() {
   useEffect(() => {
     permissionWaitingRef.current = permissionWaits;
   }, [permissionWaits]);
+  // Sessions whose agent's hooks report its prompt waiting after a turn (ADR 0014): a link
+  // message goes in even while a background task keeps the output, and so the state, busy.
+  const agentsAtPrompt = useAgentsAtPrompt();
+  const atPromptRef = useRef<ReadonlySet<number>>(new Set());
+  // Prompts an automatic delivery took: free again with the agent's next `Stop` (links.ts).
+  const takenPromptsRef = useRef<TakenPrompts>(new Map());
+  useEffect(() => {
+    atPromptRef.current = agentsAtPrompt;
+    takenPromptsRef.current = followPrompts(takenPromptsRef.current, agentsAtPrompt);
+  }, [agentsAtPrompt]);
   // A session waiting for a decision looks like any waiting session, with the reason "gate"; one
   // whose agent shows a dialog, with the reason "permission".
   const { attention, reasons } = useMemo(
@@ -6616,6 +6632,12 @@ export function App() {
             asks: sessionAsksRef.current(message.to),
             gatePending: gateWaitingRef.current.has(message.to),
             permissionPending: permissionWaitingRef.current.has(message.to),
+            atPrompt: promptWaits(
+              message.to,
+              message.id,
+              atPromptRef.current,
+              takenPromptsRef.current,
+            ),
             ...terminal.personInput(),
           }),
           gone,
@@ -6624,7 +6646,19 @@ export function App() {
             const last = terminal.activity().lastOutput;
             return last === null ? null : Date.now() - last;
           },
-          take: () => api.linkMessageText(message.id, message.to, true),
+          // Taken before the claim: the backend drops the target's prompt with it, and a set
+          // read before that must not free the prompt for the next message.
+          take: () => {
+            takenPromptsRef.current = takePrompt(takenPromptsRef.current, message.to, message.id);
+            return api.linkMessageText(message.id, message.to, true).catch((error: unknown) => {
+              takenPromptsRef.current = releasePrompt(
+                takenPromptsRef.current,
+                message.to,
+                message.id,
+              );
+              throw error;
+            });
+          },
           // Its Enter follows at once: the paste is no draft of the person's (terminal.ts).
           paste: (text) => terminal.pasteToSubmit(text),
           submit: () => {
@@ -6633,12 +6667,21 @@ export function App() {
           close: () => api.closeLinkMessage(message.id, message.to).then(() => undefined),
           wait: delay,
           draftWait: showDraftWait,
+          keptAsDraft: () => {
+            terminal.keepPasteAsDraft();
+          },
           // Sent by hand, discarded, or gone with its group while a draft held it.
           cancelled: () =>
             stopped || !linkStateRef.current.messages.some((entry) => entry.id === message.id),
         },
         deliveryPatience(message, terminal.attention.finishedTask),
         BROADCAST_ENTER_DELAY_MS,
+      );
+      takenPromptsRef.current = afterDelivery(
+        takenPromptsRef.current,
+        message.to,
+        message.id,
+        result,
       );
       if (result === "pasted") {
         // An older introduction still waiting as a card says less than this one: it goes.
@@ -6647,7 +6690,12 @@ export function App() {
         }
       } else {
         await api.holdLinkMessage(message.id).catch(() => undefined);
-        if (result === "timeout" || result === "typing" || result === "failed") {
+        if (
+          result === "timeout" ||
+          result === "typing" ||
+          result === "failed" ||
+          result === "held"
+        ) {
           setStartHint(t("links.notReady", { session: titleOf(message.to) }));
         }
       }

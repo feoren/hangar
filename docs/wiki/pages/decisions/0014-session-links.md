@@ -6,7 +6,7 @@ superseded_by:
 tags: [sessions, agents, hooks, security, pty, sidebar]
 sources: ["[[0012-cross-project-messages]]", "[[cross-project-paste-measurement]]", "[[paste-opencode-gemini-measurement]]", "[[unattended-settings-reading]]"]
 created: 2026-11-19
-updated: 2026-11-26
+updated: 2026-11-29
 ---
 
 # ADR 0014: Linked sessions that work together
@@ -562,6 +562,82 @@ still send the draft.
   its Enter is the person's keys, so the Enter stays back and the message stays in the input line.
 - Partner messages and every other send (cards, "Send to several", agent commands) go only on the
   person's click, so the guard applies to link messages, the only automatic delivery.
+
+### At the prompt by the agent's hooks (2026-11-29)
+Messages to a Claude Code member never went in while it ran a background sub-agent or background
+task, although its prompt waited for input: three messages stayed "on their way" without a limit.
+Measured cause: the member's transcript shows its turn ending (`stop_hook_summary`) at 10:02,
+10:05, 10:08 and 10:14, and the person even typed prompts there, but the background agent's
+progress line kept redrawing, so the attention tracker (`src/attention.ts`) saw continuous output
+and kept the state "working" from 10:04 on. A member's message waits for a working target without
+a limit, and the delivery also needed the output quiet for `READY_QUIET_MS`, which never came.
+
+- The notice hooks of [[0016-permission-notices]] already reach Hangar for every Claude Code
+  session from 2.1.268. `src-tauri/src/agent_turns.rs` reads them as a second signal: `Stop` puts
+  the session "at prompt"; `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
+  `SessionEnd` and any dialog on the asks route take it out; an answered MCP question or an
+  unknown event change nothing. The process end clears it, and a notice that arrives after the
+  end sets nothing (the same token check under the gate's lock as the dialog signal). It has no
+  time limit: a prompt may wait for hours.
+- **Sub-agents.** A background sub-agent's tool hooks run in the main agent's session and carry
+  `agent_id` (measured for `PreToolUse`, `raw/2026-11-22-claude-hook-agent-id-measurement.md`).
+  Without a look at it, the sub-agent's next `PostToolUse` would take the prompt away again
+  seconds after the `Stop`, and the fault would stay. `gate::parse_notice` keeps only whether
+  `agent_id` is there, never the id; such an event changes neither the prompt nor, on the clear
+  route, the dialog signal. A dialog on the asks route counts whoever shows it. The fields are
+  taken in their order, so a body cut off at 64 KiB by a large `tool_input` or `tool_response`
+  still gives the event's name and `agent_id`, which Claude Code writes first. A `Notification`
+  cut off or broken before its type counts as unreadable, so the route decides as before and a
+  dialog on the asks route is never missed.
+- **`PreToolUse`.** A turn may start without `UserPromptSubmit`, and its first tool may ask in a
+  dialog that an Enter would answer with "Yes". So the notice hooks now also report `PreToolUse`
+  (matcher `*`) to the clear route, which never decides: the main agent's tool call takes the
+  prompt away before its dialog can appear. In a gate session this group joins the gate's own
+  `PreToolUse` group; the gate's hook keeps its matcher, its `onFailure` and its decision.
+- **Taken at the claim.** When the backend claims a message for an automatic paste
+  (`link_message_text` with `automatic`), `LinkService` tells the gate service through a callback
+  set in `lib.rs` (`set_auto_claimed`, looked up through the app so the two services do not keep
+  each other alive), and the target leaves the set until the agent's next `Stop`. The window keeps
+  the same rule (`takePrompt`, `followPrompts`, `promptWaits` in `src/links.ts`): the next message
+  to that target counts the prompt as waiting only after the set dropped it and held it again, so
+  a stale read cannot send a second message into the turn the first one started.
+- **Given back without an Enter.** A claim that ends `failed` or `held` sent no Enter, so no turn
+  starts and no `Stop` comes. The window releases its mark (`afterDelivery`), and holding the
+  message (`hold_link_message`) gives the backend's prompt back (`AgentTurns::give_back`) if the
+  message was still claimed automatically and no notice of that session (a sub-agent's aside)
+  arrived since the claim; a notice since then says where the agent stands instead. After `held`
+  a question or dialog is open, but the prompt coming back is safe: `autoReadiness` checks the
+  dialog signal and the screen's question before `atPrompt`, and the kept draft holds the next
+  message as well.
+- The window reads the set with `agents_at_prompt` (main window only) on the same payload-free
+  `permission-waits-changed` signal and passes it as `TargetFacts.atPrompt`. `autoReadiness` lets
+  a draft, typing, a question, a gate decision and a reported dialog win as before; then
+  `atPrompt` means "ready" whatever the attention state says, and `deliverAutomatically` no longer
+  waits for quiet output for such a target. Bracketed paste is still required, and the check after
+  the backend's claim stays.
+- **Before the Enter** `deliverAutomatically` looks once more: a question, a gate decision or a
+  reported dialog that came up after the paste keeps the Enter back (result `held`); the message
+  is not closed and becomes a card, while its pasted text stays where it went. The delivery's
+  paste is no draft by itself (`pasteToSubmit`), so a `held` text would otherwise go out with the
+  next delivery's Enter: `keepPasteAsDraft` (`InputDraft.contentUnknown`) counts it as a draft
+  until Enter or Ctrl+C, and the next messages wait as cards that say so.
+  Accepted for this rare case (a dialog within the Enter's 80 ms): the card's "Send" pastes the
+  text once more behind the copy in the input line, so the agent gets it twice. The person who
+  sees the text standing there sends it with Enter or clears it with Ctrl+C and then uses the
+  card; no message is lost.
+- Without the signal (other programs, Claude Code before 2.1.268, a session whose working folder
+  switched the hooks off) nothing changes: the attention state and the quiet output decide.
+
+> [!question] Unverified
+> Whether Claude Code sends `UserPromptSubmit` when it starts a turn on its own is not measured:
+> a background task handing its result back, or a `Stop` hook that answers with
+> `"decision": "block"` and so keeps the turn going after its `Stop` was reported. Until that
+> turn's first `PreToolUse` it may still look "at prompt"; a message pasted then lands in Claude
+> Code's own input queue and is taken as the next prompt after the running turn, not lost. A
+> dialog of that turn's first tool comes after its `PreToolUse` and is therefore never answered.
+> That a sub-agent's `PostToolUse` carries `agent_id` like its `PreToolUse`, and that the main
+> agent's hooks never do, follows from the hooks reference and the `PreToolUse` measurement and
+> is not measured for `PostToolUse` itself.
 
 ## Evidence
 - [[cross-project-paste-measurement]]: a bracketed paste with a header line arrives as one prompt,

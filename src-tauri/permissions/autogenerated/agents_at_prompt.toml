@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agents-at-prompt"
+description = "Enables the agents_at_prompt command without any pre-configured scope."
+commands.allow = ["agents_at_prompt"]
+
+[[permission]]
+identifier = "deny-agents-at-prompt"
+description = "Denies the agents_at_prompt command without any pre-configured scope."
+commands.deny = ["agents_at_prompt"]

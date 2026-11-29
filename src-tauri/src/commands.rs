@@ -3517,6 +3517,18 @@ pub fn permission_answered(
     Ok(())
 }
 
+/// The sessions whose agent ended its turn and waits at its prompt, as its notice hooks reported
+/// it (ADR 0014, ADR 0016). Main window only; read again on the same `permission-waits-changed`
+/// signal as `permission_waiting`.
+#[tauri::command]
+pub fn agents_at_prompt(
+    window: tauri::Window,
+    gate: State<'_, GateService>,
+) -> Result<Vec<SessionId>, PanelWindowError> {
+    panel_window::check_main(window.label())?;
+    Ok(gate.agents_at_prompt())
+}
+
 /// The person's answer to a waiting edit; `false` when it no longer waits (answered, timed out,
 /// session ended). On a blocking thread: an "always" answer writes the rules file.
 #[tauri::command]
