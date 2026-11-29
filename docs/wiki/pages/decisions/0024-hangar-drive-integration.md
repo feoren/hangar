@@ -63,7 +63,14 @@ Option 3.
   4096 bytes. Hangar Drive refuses a malformed link silently (it only logs), so Hangar checks
   everything it refuses first; on Windows that includes reserved device names (`CON`, `PRN`,
   `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, also with an extension) and parts ending in a
-  dot or a space, both in the window's path and in the canonical one. Hangar Drive's security
+  dot or a space, both in the window's path and in the canonical one. Also on every platform
+  (added 2026-11-29 after Hangar Drive's session): a path with one of the characters Hangar Drive
+  drops a link for without a word, invisible format and bidi characters, the spaces other than
+  U+0020 (U+00A0, U+1680, U+2000 to U+200A, U+202F, U+205F, U+3000), the line and paragraph
+  separators, variation selectors and the Hangul fillers (`hangar_drive::refused_by_drive`,
+  `refusedByDrive` in `src/hangarDrive.ts`, one list in both, checked against each other by a
+  test); used for the hand-over only, not for shown text (`text::is_invisible`, `invisible.ts`).
+  Hangar Drive's security
   review (its `handover.rs`, `guarded`, applied to the canonical path) refuses three more kinds of
   folder, and Hangar checks them too (`plain_folder`, `guarded`): any part starting with a dot at
   any level (`.git`, `.ssh`, `.config`); a folder directly in the home folder
@@ -93,9 +100,11 @@ Option 3.
   person natively and shows its own notice when it is not set up, or when the folder is already in
   it or inside a synced folder; Hangar never adds a folder silently.
 - **Folder list.** Hangar Drive's release build writes
-  `<dirs::data_local_dir()>/Hangar Drive/public/folders.json` atomically (Windows
-  `%LOCALAPPDATA%`, macOS `~/Library/Application Support`, Linux `$XDG_DATA_HOME` or
-  `~/.local/share`): `{"contract":"drive-folders 1","appVersion":"…","updated":<ms>,"setUp":true,
+  `<dirs::config_local_dir()>/Hangar Drive/public/folders.json` atomically (Windows
+  `%LOCALAPPDATA%`, macOS `~/Library/Application Support`, Linux `$XDG_CONFIG_HOME` or
+  `~/.config`; corrected on 2026-11-29 after Hangar Drive's session: Hangar read it under
+  `data_local_dir`, the same folder on Windows and macOS, but `~/.local/share` on Linux, where it
+  found no list): `{"contract":"drive-folders 1","appVersion":"…","updated":<ms>,"setUp":true,
   "folders":[{"path":"…","name":"…","state":"active|paused|stopped"}]}`. Its debug builds write
   under a `dev` folder, which Hangar never reads. Hangar reads at most 1 MiB and 4096 entries; a
   missing file, broken JSON, another contract or a missing list means no marks; an entry without
@@ -177,7 +186,10 @@ Option 3.
 ## Evidence
 - Unit tests in `src-tauri/src/hangar_drive.rs`: link encoding (spaces, umlauts, `#`, `&`, `%`,
   `?`, `+`, `=`; one parameter, no fragment, the link length limit), path checks (UNC, device,
-  relative, `..`, control characters, length, reserved device names, trailing dots and spaces,
+  relative, `..`, control characters, the invisible characters and other spaces Hangar Drive
+  drops a link for (`refused_by_drive`, the same list as `refusedByDrive` in `src/hangarDrive.ts`,
+  compared code point by code point; added 2026-11-29), length, reserved device names, trailing
+  dots and spaces,
   parts starting with a dot, the home folder and its direct children, hidden and system bits as a
   pure function of the attribute bits, the folders whose attributes count, a real hidden folder
   under `tests/.tmp` on Windows), the 30 s cooldown per folder, the canonical form, real folders

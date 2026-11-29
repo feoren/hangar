@@ -16,6 +16,7 @@ import {
   NO_DRIVE,
   parseDriveStatus,
   driveFolder,
+  refusedByDrive,
 } from "./hangarDrive";
 
 describe("parseDriveStatus", () => {
@@ -85,6 +86,39 @@ describe("isLocalFolder", () => {
       "\\work",
     ]) {
       expect(isLocalFolder(path), path).toBe(false);
+    }
+  });
+
+  it("refuses folders with a character Hangar Drive drops the link for", () => {
+    for (const char of [
+      "\u00a0",
+      "\u200b",
+      "\u00ad",
+      "\u061c",
+      "\u180e",
+      "\u2028",
+      "\u202e",
+      "\u202f",
+      "\u205f",
+      "\u2066",
+      "\u3000",
+      "\u3164",
+      "\ufe0f",
+      "\ufeff",
+      "\u{e0001}",
+      "\u{e0041}",
+      "\u{e0100}",
+      "\u{1d173}",
+    ]) {
+      expect(refusedByDrive(char), char.codePointAt(0)?.toString(16)).toBe(true);
+      expect(isLocalFolder(`C:\\Users\\a\\my${char}proj`)).toBe(false);
+      expect(isLocalFolder(`/home/a/my${char}proj`)).toBe(false);
+    }
+    for (const path of ["C:\\Users\\a\\my proj", "C:\\Users\\a\\Jörg Müller", "/home/a/项目"]) {
+      expect(isLocalFolder(path), path).toBe(true);
+    }
+    for (const char of [" ", "é", "\u17b4", "\u{e0000}", "\ufff0"]) {
+      expect(refusedByDrive(char), char).toBe(false);
     }
   });
 
