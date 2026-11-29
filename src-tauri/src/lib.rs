@@ -22,6 +22,7 @@ pub mod claims;
 pub mod claims_service;
 pub mod cli_session;
 pub mod clipboard_image;
+pub mod closed_scrollback;
 pub mod codex_agents;
 pub mod codex_models;
 pub mod codex_shell_env;
@@ -549,6 +550,12 @@ pub fn run() -> tauri::Result<()> {
                     .state::<git_snapshots::Snapshots>()
                     .clean_up(&env, keep.as_ref());
             });
+            // The text of closed sessions (ADR 0034): local like the scrollback; what is too old
+            // or beyond the caps goes off the main thread.
+            let closed = closed_scrollback::ClosedScrollback::new(&local_dir);
+            let pruned = closed.clone();
+            std::thread::spawn(move || pruned.prune(std::time::SystemTime::now()));
+            app.manage(closed);
             app.manage(persist::Store::new(local_dir));
             app.manage(panel_window::PanelScope::default());
             app.manage(commands::UpdateResults::default());
@@ -802,6 +809,12 @@ pub fn run() -> tauri::Result<()> {
             commands::load_scrollback,
             commands::delete_scrollback,
             commands::clear_scrollbacks,
+            commands::closed_scrollback_enabled,
+            commands::closed_scrollback_set_enabled,
+            commands::closed_scrollback_save,
+            commands::closed_scrollback_search,
+            commands::closed_scrollback_load,
+            commands::closed_scrollback_clear,
             commands::list_note_folders,
             commands::list_notes,
             commands::read_note,

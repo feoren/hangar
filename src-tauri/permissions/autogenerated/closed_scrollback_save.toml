@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-closed-scrollback-save"
+description = "Enables the closed_scrollback_save command without any pre-configured scope."
+commands.allow = ["closed_scrollback_save"]
+
+[[permission]]
+identifier = "deny-closed-scrollback-save"
+description = "Denies the closed_scrollback_save command without any pre-configured scope."
+commands.deny = ["closed_scrollback_save"]

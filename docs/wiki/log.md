@@ -2047,3 +2047,14 @@ A test run now ends at a runner's start line or the user's input, the 60 s gap i
 fallback; the recap is placed at the start of the load's line by default and shows while the
 session does not work and after a restart; consequences corrected (double drawn part lines,
 summaries an agent shows as text). Pages changed: [[0030-session-recap-and-test-light]], index.
+
+## [2026-11-29] query | Search across closed sessions (ADR 0034)
+Recorded the decision to keep the plain text of closed sessions for the search across
+sessions: its own store beside the restore scrollback, cleaned and masked before cutting, bounded
+per entry, in total and by age, searched in the backend with cancellation, opened in a read-only
+view with "Reopen session", on by default. Pages changed: [[0034-search-closed-sessions]], index.
+
+## [2026-11-29] lint | Search across closed sessions: notice after the first kept history
+Added the one notice after the first kept history (unencrypted for 30 days, Keep or Turn off and
+delete), stored as `noticeSeen` in the store's settings and reported once by the backend. Pages
+changed: [[0034-search-closed-sessions]].

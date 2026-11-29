@@ -170,6 +170,20 @@
         "ru": "«На чём я остановился?» показывает последнюю задачу, открытый вопрос и последний запуск тестов, и после перезапуска Hangar.",
         "tr": "“Nerede kalmıştım?” son görevini, açık bir soruyu ve son test çalıştırmasını Hangar yeniden başladıktan sonra da gösterir.",
         "zh": "“我做到哪了？”会显示你的上一个任务、未回答的问题和上一次测试运行，Hangar 重启后也一样。"
+      },
+      {
+        "de": "Die Suche in allen Sessions findet auch Text geschlossener Sessions, mit „Session wieder öffnen“. Standardmäßig an, abschaltbar unter Einstellungen > Allgemein.",
+        "en": "Search across sessions also finds text from closed sessions, under “Closed”, with “Reopen session”. On by default, switch it off in Settings > General.",
+        "el": "Η αναζήτηση σε όλες τις συνεδρίες βρίσκει και κείμενο κλειστών συνεδριών, με «Επανάνοιγμα συνεδρίας». Ενεργή από προεπιλογή, κλείνει στις Ρυθμίσεις > Γενικά.",
+        "es": "La búsqueda en todas las sesiones encuentra también texto de sesiones cerradas, con «Reabrir sesión». Activada por defecto; se desactiva en Ajustes > General.",
+        "fr": "La recherche dans toutes les sessions trouve aussi le texte des sessions fermées, avec « Rouvrir la session ». Activée par défaut, désactivable dans Réglages.",
+        "it": "La ricerca in tutte le sessioni trova anche il testo delle sessioni chiuse, con «Riapri sessione». Attiva di default, si disattiva in Impostazioni > Generale.",
+        "ja": "すべてのセッションの検索で、閉じたセッションのテキストも見つかり、「セッションを再び開く」も使えます。既定でオン、設定 > 一般 でオフにできます。",
+        "pl": "Wyszukiwanie we wszystkich sesjach znajduje też tekst zamkniętych sesji, z „Otwórz sesję ponownie”. Domyślnie włączone, wyłączysz w Ustawienia > Ogólne.",
+        "pt": "A pesquisa em todas as sessões encontra também texto de sessões fechadas, com «Reabrir sessão». Ligada por omissão; desliga-se em Definições > Geral.",
+        "ru": "Поиск по всем сеансам находит и текст закрытых сеансов, с кнопкой «Открыть сеанс снова». Включено по умолчанию, отключается в Настройки > Общие.",
+        "tr": "Tüm oturumlarda arama, kapatılan oturumların metnini de bulur, “Oturumu yeniden aç” ile. Varsayılan olarak açık, Ayarlar > Genel’den kapatılabilir.",
+        "zh": "在所有会话中搜索也能找到已关闭会话的文本，并可“重新打开会话”。默认开启，可在“设置 > 通用”中关闭。"
       }
     ]
   },

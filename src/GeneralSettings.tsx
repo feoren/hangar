@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 
 import { errorText } from "./api";
 import { budgetFromInput, EARLY_PERCENTS, parseEarlyPercent } from "./costs";
-import { isLanguage, LANGUAGE_NAMES, LANGUAGES, useT } from "./i18n";
+import { isLanguage, LANGUAGE_NAMES, LANGUAGES, useT, type MessageKey } from "./i18n";
 import { powerKnown } from "./power";
 import { RangeField } from "./RangeField";
 import { clampScrollbackLines, SCROLLBACK_LINES, type Settings } from "./settings";
@@ -28,6 +28,17 @@ interface Props {
   onUsageConsent: (enabled: boolean) => void;
   /** "What is sent": the public list of every field, in the browser. */
   onOpenUsageInfo: () => void;
+  closedHistory: ClosedHistory;
+}
+
+/** Keeping the text of closed sessions for the search (ADR 0034), kept by the backend. */
+export interface ClosedHistory {
+  /** `undefined` while it is being read. */
+  enabled: boolean | undefined;
+  /** Off deletes every kept history. */
+  onEnabled: (enabled: boolean) => void;
+  /** Deletes every kept history; rejects with a readable error. */
+  onClear: () => Promise<void>;
 }
 
 /**
@@ -41,6 +52,7 @@ export function GeneralSettings({
   usageConsent,
   onUsageConsent,
   onOpenUsageInfo,
+  closedHistory,
 }: Props) {
   const t = useT();
   const power = usePowerState();
@@ -108,7 +120,7 @@ export function GeneralSettings({
               />
             </div>
           </div>
-          <ClearScrollbacks onClear={onClearScrollbacks} />
+          <ClearScrollbacks onClear={onClearScrollbacks} texts={RESTORE_TEXTS} />
         </SwitchRow>
       </SettingsGroup>
 
@@ -178,13 +190,46 @@ export function GeneralSettings({
             />
           )}
         />
+        <SwitchRow
+          label={t("settings.keepClosed")}
+          help={t("settings.keepClosedHelp")}
+          checked={closedHistory.enabled === true}
+          disabled={closedHistory.enabled === undefined}
+          onChange={closedHistory.onEnabled}
+        >
+          <ClearScrollbacks onClear={closedHistory.onClear} texts={CLOSED_TEXTS} />
+        </SwitchRow>
       </SettingsGroup>
     </>
   );
 }
 
+/** The texts of one "Delete histories …" button. */
+interface ClearTexts {
+  action: MessageKey;
+  help: MessageKey;
+  confirm: MessageKey;
+  done: MessageKey;
+}
+
+/** The scrollback that restores open sessions. */
+const RESTORE_TEXTS: ClearTexts = {
+  action: "settings.clearScrollbacks",
+  help: "settings.clearScrollbacksHelp",
+  confirm: "settings.clearConfirm",
+  done: "settings.clearScrollbacksDone",
+};
+
+/** The kept text of closed sessions (ADR 0034). */
+const CLOSED_TEXTS: ClearTexts = {
+  action: "settings.clearClosed",
+  help: "settings.clearClosedHelp",
+  confirm: "settings.clearClosedConfirm",
+  done: "settings.clearClosedDone",
+};
+
 /** "Delete histories …" with the question in its place and the result next to the button. */
-function ClearScrollbacks({ onClear }: { onClear: () => Promise<void> }) {
+function ClearScrollbacks({ onClear, texts }: { onClear: () => Promise<void>; texts: ClearTexts }) {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -201,13 +246,13 @@ function ClearScrollbacks({ onClear }: { onClear: () => Promise<void> }) {
     return (
       <div className="setting">
         <InlineConfirm
-          text={t("settings.clearConfirm")}
+          text={t(texts.confirm)}
           confirm={t("settings.clearYes")}
           onConfirm={() => {
             setConfirming(false);
             onClear()
               .then(() => {
-                setStatus({ ok: true, text: t("settings.clearScrollbacksDone") });
+                setStatus({ ok: true, text: t(texts.done) });
               })
               .catch((error: unknown) => {
                 setStatus({ ok: false, text: errorText(error) });
@@ -224,9 +269,9 @@ function ClearScrollbacks({ onClear }: { onClear: () => Promise<void> }) {
   }
   return (
     <ActionRow
-      status={status ? status.text : t("settings.clearScrollbacksHelp")}
+      status={status ? status.text : t(texts.help)}
       error={status !== null && !status.ok}
-      action={t("settings.clearScrollbacks")}
+      action={t(texts.action)}
       buttonRef={button}
       onAction={() => {
         setStatus(null);

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-closed-scrollback-search"
+description = "Enables the closed_scrollback_search command without any pre-configured scope."
+commands.allow = ["closed_scrollback_search"]
+
+[[permission]]
+identifier = "deny-closed-scrollback-search"
+description = "Denies the closed_scrollback_search command without any pre-configured scope."
+commands.deny = ["closed_scrollback_search"]

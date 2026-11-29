@@ -7,7 +7,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { GeneralSettings } from "./GeneralSettings";
+import { GeneralSettings, type ClosedHistory } from "./GeneralSettings";
 import { createTranslator, I18nContext } from "./i18n";
 import { defaultSettings, type Settings } from "./settings";
 import type { UsageConsent } from "./usageStats";
@@ -45,6 +45,7 @@ function render(
   onChange: (patch: Partial<Settings>) => void = () => undefined,
   onClearScrollbacks: () => Promise<void> = () => Promise.resolve(),
   usage: Usage = {},
+  closed: Partial<ClosedHistory> = {},
 ) {
   act(() => {
     root.render(
@@ -56,6 +57,11 @@ function render(
           usageConsent={"consent" in usage ? usage.consent : null}
           onUsageConsent={usage.onConsent ?? (() => undefined)}
           onOpenUsageInfo={usage.onOpenInfo ?? (() => undefined)}
+          closedHistory={{
+            enabled: "enabled" in closed ? closed.enabled : true,
+            onEnabled: closed.onEnabled ?? (() => undefined),
+            onClear: closed.onClear ?? (() => Promise.resolve()),
+          }}
         />
       </I18nContext.Provider>,
     );
@@ -141,6 +147,41 @@ describe("GeneralSettings", () => {
     });
     expect(host.textContent).not.toContain(t("settings.clearConfirm"));
     expect(document.activeElement).toBe(findButton(t("settings.clearScrollbacks")));
+  });
+
+  it("keeps the history of closed sessions by default, with its own delete button", async () => {
+    const onEnabled = vi.fn();
+    const onClear = vi.fn(() => Promise.resolve());
+    render({}, undefined, undefined, {}, { enabled: true, onEnabled, onClear });
+    expect(switchFor(t("settings.keepClosed"))?.checked).toBe(true);
+    const button = [...host.querySelectorAll("button")].find(
+      (element) => element.textContent === t("settings.clearClosed"),
+    );
+    act(() => {
+      button?.click();
+    });
+    expect(host.textContent).toContain(t("settings.clearClosedConfirm"));
+    const yes = [...host.querySelectorAll("button")].find(
+      (element) => element.textContent === t("settings.clearYes"),
+    );
+    await act(async () => {
+      yes?.click();
+      await Promise.resolve();
+    });
+    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain(t("settings.clearClosedDone"));
+    act(() => {
+      switchFor(t("settings.keepClosed"))?.click();
+    });
+    expect(onEnabled).toHaveBeenCalledWith(false);
+  });
+
+  it("hides the delete button while closed sessions are not kept and waits for the answer", () => {
+    render({}, undefined, undefined, {}, { enabled: false });
+    expect(switchFor(t("settings.keepClosed"))?.checked).toBe(false);
+    expect(host.textContent).not.toContain(t("settings.clearClosed"));
+    render({}, undefined, undefined, {}, { enabled: undefined });
+    expect(switchFor(t("settings.keepClosed"))?.disabled).toBe(true);
   });
 
   it("saves a switch at once", () => {

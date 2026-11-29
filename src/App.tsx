@@ -584,6 +584,20 @@ import { tailLines } from "./overview";
 import { PEEK_LINES } from "./peek";
 import { edgeClass, rowEdge, runsAgent, sessionChip } from "./sessionChip";
 import { SessionSearchDialog } from "./SessionSearchDialog";
+import {
+  closedInput,
+  CLOSED_SEARCH_LIMIT,
+  offeredReopen,
+  parseClosedEntry,
+  parseClosedSearch,
+  parseEnabled,
+  parseSaveOutcome,
+  plainText,
+  type ClosedHit,
+  type ClosedMeta,
+} from "./closedScrollback";
+import { ClosedScrollbackNotice } from "./ClosedScrollbackNotice";
+import { ClosedScrollbackView } from "./ClosedScrollbackView";
 import type { LineMatch } from "./sessionSearch";
 import { useActivityRecorder } from "./activityStore";
 import { localSessionsOf } from "./fileActivity";
@@ -667,6 +681,7 @@ type OpenDialog =
   | "launcher"
   | "broadcast"
   | "searchAll"
+  | "closedScrollback"
   | "overview"
   | "costs"
   | "arena"
@@ -813,6 +828,11 @@ function paneAt(x: number, y: number): number | null {
 let restoreStarted = false;
 /** Placeholder sessions (program missing or start failed) get negative IDs. */
 let nextPlaceholderId = -1;
+
+/** The kept text of a closed session, for its read-only view (ADR 0034). */
+function loadClosedEntry(key: string) {
+  return api.closedScrollbackLoad(key).then(parseClosedEntry);
+}
 
 function isPlaceholder(id: number): boolean {
   return id < 0;
@@ -1302,6 +1322,21 @@ export function App() {
   const [panelWindow, setPanelWindow] = useState<PanelWindowPrefs>(loadWindowPrefs);
   /** The answer about the anonymous usage statistics; `undefined` until the backend told it. */
   const [usageConsent, setUsageConsent] = useState<UsageConsent | undefined>(undefined);
+  /** Keeping the text of closed sessions (ADR 0034); `undefined` until the backend told it. */
+  const [closedEnabled, setClosedEnabled] = useState<boolean | undefined>(undefined);
+  const closedEnabledRef = useRef(closedEnabled);
+  useEffect(() => {
+    closedEnabledRef.current = closedEnabled;
+  }, [closedEnabled]);
+  /** The closed hit whose read-only view is open. */
+  const [closedView, setClosedView] = useState<{ hit: ClosedHit; meta: ClosedMeta } | null>(null);
+  /**
+   * The notice after a kept history (ADR 0034). The backend reports it with every kept history
+   * until the person answers; answered in this run, it does not come back from a save that was
+   * already on its way.
+   */
+  const [closedNotice, setClosedNotice] = useState(false);
+  const closedNoticeAnswered = useRef(false);
   /** Changes tab of the right panel (Ctrl+Shift+D): focus on opening. */
   const [changesFocusToken, setChangesFocusToken] = useState(0);
   /** Uncommitted changes or commits; kept for this window while the tab is closed. */
@@ -1528,6 +1563,38 @@ export function App() {
 
   const showError = useCallback((e: unknown) => {
     setError(errorText(e));
+  }, []);
+
+  useEffect(() => {
+    api
+      .closedScrollbackEnabled()
+      .then((value) => {
+        setClosedEnabled(parseEnabled(value));
+      })
+      .catch(() => {
+        setClosedEnabled(false);
+      });
+  }, []);
+
+  /**
+   * Keeps the text of a session that closes or whose program ended (ADR 0034). Read right away,
+   * before the terminal goes; the backend cleans, masks and stores it off the main thread.
+   */
+  const keepClosed = useCallback((id: number) => {
+    if (closedEnabledRef.current !== true) return;
+    const session = stateRef.current.sessions.find((s) => s.id === id);
+    const terminal = terminals.get(id);
+    if (session === undefined || terminal === undefined) return;
+    const input = closedInput(terminal.key, session, Date.now());
+    if (input === null) return;
+    const text = plainText(terminal.rowSource());
+    if (text === "") return;
+    api
+      .closedScrollbackSave(input, text)
+      .then((value) => {
+        if (parseSaveOutcome(value).notice && !closedNoticeAnswered.current) setClosedNotice(true);
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -2736,6 +2803,7 @@ export function App() {
     (terminal: SessionTerminal, id: number) => {
       terminal.onExit = (code) => {
         dispatch({ type: "exited", id, code });
+        keepClosed(id);
       };
       terminal.onFallback = (fallback) => {
         dispatch({ type: "fellBack", id, ...fallback });
@@ -2929,7 +2997,17 @@ export function App() {
           .catch(() => undefined);
       }
     },
-    [flasher, chimes, pushes, offerDone, takeSnapshot, changeQueue, stallMonitor, confirmPaste],
+    [
+      flasher,
+      chimes,
+      pushes,
+      offerDone,
+      takeSnapshot,
+      changeQueue,
+      stallMonitor,
+      confirmPaste,
+      keepClosed,
+    ],
   );
 
   /**
@@ -3434,6 +3512,8 @@ export function App() {
       }
       // Remove locally even on error: the backend no longer knows the session anyway.
       const terminal = terminals.get(id);
+      // An ended program was kept when it ended; only what still ran is kept here.
+      if (session?.status !== "exited" || isPlaceholder(id)) keepClosed(id);
       if (terminal) {
         // Closed means: it does not come back after a restart either.
         api.deleteScrollback(terminal.key).catch(() => undefined);
@@ -3487,7 +3567,7 @@ export function App() {
         }
       }
     },
-    [showError, forgetAttention, removeSessionWorktree, changeQueue],
+    [showError, forgetAttention, removeSessionWorktree, changeQueue, keepClosed],
   );
 
   /**
@@ -3691,6 +3771,27 @@ export function App() {
     rememberedWorkspace.current = null;
     api.saveWorkspace(EMPTY_WORKSPACE).catch(() => undefined);
     api.clearScrollbacks().catch(() => undefined);
+  }, []);
+
+  /** Off deletes every kept history of closed sessions. */
+  const switchClosed = useCallback(
+    (enabled: boolean) => {
+      api
+        .closedScrollbackSetEnabled(enabled)
+        .then(() => {
+          setClosedEnabled(enabled);
+        })
+        .catch(showError);
+    },
+    [showError],
+  );
+
+  const clearClosed = useCallback(async () => {
+    try {
+      await api.closedScrollbackClear();
+    } catch (e) {
+      throw new Error(errorText(e), { cause: e });
+    }
   }, []);
 
   const clearScrollbacks = useCallback(async () => {
@@ -8472,6 +8573,21 @@ export function App() {
                 setDialog("dailyReview");
               }}
             />
+            {closedNotice && (
+              <ClosedScrollbackNotice
+                onKeep={() => {
+                  // Stored as answered by the backend; until then it comes back after a reload.
+                  closedNoticeAnswered.current = true;
+                  setClosedNotice(false);
+                  switchClosed(true);
+                }}
+                onTurnOff={() => {
+                  closedNoticeAnswered.current = true;
+                  setClosedNotice(false);
+                  switchClosed(false);
+                }}
+              />
+            )}
             <UsageStatsNotice
               consent={prefsReady ? usageConsent : undefined}
               onAnswer={answerUsage}
@@ -8948,6 +9064,44 @@ export function App() {
             }}
             onClose={closeDialog}
             onReveal={revealMatch}
+            closed={
+              closedEnabled === true
+                ? {
+                    search: (query) =>
+                      api
+                        .closedScrollbackSearch(
+                          query,
+                          false,
+                          // Open sessions are searched in their terminals already.
+                          [...terminals.values()].map((terminal) => terminal.key),
+                          CLOSED_SEARCH_LIMIT,
+                        )
+                        .then(parseClosedSearch),
+                    onOpen: (hit, meta) => {
+                      setClosedView({ hit, meta });
+                      setDialog("closedScrollback");
+                    },
+                    language: settings.language,
+                  }
+                : undefined
+            }
+          />
+        )}
+        {dialog === "closedScrollback" && closedView !== null && (
+          <ClosedScrollbackView
+            meta={closedView.meta}
+            hit={closedView.hit}
+            language={settings.language}
+            load={loadClosedEntry}
+            onReopen={
+              offeredReopen(closedView.meta.reopen, state.sessions) === null
+                ? undefined
+                : (entry) => {
+                    setDialog(null);
+                    reopenRecent(entry);
+                  }
+            }
+            onClose={closeDialog}
           />
         )}
         {dialog === "worktreeCleanup" && (
@@ -9183,6 +9337,11 @@ export function App() {
             onClearScrollbacks={clearScrollbacks}
             usageConsent={usageConsent}
             onUsageConsent={answerUsage}
+            closedHistory={{
+              enabled: closedEnabled,
+              onEnabled: switchClosed,
+              onClear: clearClosed,
+            }}
             onOpenUsageInfo={openUsageInfo}
             onOpenProfileFile={openProfileFile}
             onOpenHangarMd={openHangarMd}

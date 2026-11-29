@@ -118,6 +118,12 @@ your own accounts, on your own machine. The desktop app is open source under the
 - **Quick access.** Ctrl+Shift+P finds sessions, programs, projects, files, the text of your notes,
   recent commits, settings and every menu command; Ctrl+Shift+S searches the output of all sessions and Ctrl+Shift+M shows them all as
   live tiles. No shortcut collides with the shells and agents themselves.
+- **Search closed sessions too.** When a session closes or its program ends, Hangar keeps its
+  text, so Ctrl+Shift+S also finds what an agent printed yesterday, under _Closed_ with the
+  session's name, folder and date. A hit opens the history to read, with _Reopen session_ in the
+  same folder. The text stays on this device for 30 days (2 MB per session, 100 MB in all),
+  recognized keys and tokens are masked before it is stored, and _Settings > General > Privacy_
+  switches it off or deletes it.
 - **Workspace templates.** Save the running sessions as a template and start the whole set again
   with one click.
 - **Profiles as files.** Programs, arguments, working folders and environment variables are plain
