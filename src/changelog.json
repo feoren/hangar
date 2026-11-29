@@ -198,6 +198,20 @@
         "ru": "«На чём я остановился?» показывает последнюю задачу, открытый вопрос и последний запуск тестов, и после перезапуска Hangar.",
         "tr": "“Nerede kalmıştım?” son görevini, açık bir soruyu ve son test çalıştırmasını Hangar yeniden başladıktan sonra da gösterir.",
         "zh": "“我做到哪了？”会显示你的上一个任务、未回答的问题和上一次测试运行，Hangar 重启后也一样。"
+      },
+      {
+        "de": "„Projekt einrichten“ legt mit Vorschau eine HANGAR.md mit Prüfbefehlen und Sub-Agenten an. Eine fremde HANGAR.md geht erst an Agenten, wenn du sie gelesen hast.",
+        "en": "“Set up project” writes a HANGAR.md with check commands and sub-agents, after a preview. A HANGAR.md from elsewhere reaches agents only once you have read it.",
+        "el": "Η «Ρύθμιση έργου» γράφει HANGAR.md με εντολές ελέγχου και υποπράκτορες, με προεπισκόπηση. Ξένο HANGAR.md φτάνει στους πράκτορες μόνο αφού το διαβάσεις.",
+        "es": "«Configurar proyecto» crea un HANGAR.md con comandos de comprobación y subagentes, con vista previa. Uno ajeno llega a los agentes solo cuando lo hayas leído.",
+        "fr": "« Configurer le projet » écrit un HANGAR.md avec vérifications et sous-agents, après aperçu. Un HANGAR.md étranger n'atteint les agents qu'une fois lu par toi.",
+        "it": "«Configura progetto» scrive un HANGAR.md con comandi di controllo e sub-agenti, con anteprima. Uno altrui raggiunge gli agenti solo dopo che l'hai letto.",
+        "ja": "「プロジェクトをセットアップ」はプレビューの後、チェックコマンドとサブエージェントを記した HANGAR.md を作成します。他人の HANGAR.md は、読んで確認するまでエージェントに渡されません。",
+        "pl": "„Skonfiguruj projekt” tworzy HANGAR.md z poleceniami kontrolnymi i podagentami, z podglądem. Cudzy HANGAR.md trafia do agentów dopiero, gdy go przeczytasz.",
+        "pt": "“Configurar projeto” cria um HANGAR.md com comandos de verificação e subagentes, com prévia. Um HANGAR.md alheio só chega aos agentes depois que você o ler.",
+        "ru": "«Настроить проект» создаёт HANGAR.md с командами проверки и субагентами, с предпросмотром. Чужой HANGAR.md дойдёт до агентов, только когда ты его прочитаешь.",
+        "tr": "“Projeyi kur”, önizlemeden sonra denetim komutları ve alt ajanlarla bir HANGAR.md yazar. Başkasının HANGAR.md dosyası ajanlara sen okuduktan sonra ulaşır.",
+        "zh": "“设置项目”会在预览后创建 HANGAR.md，写入检查命令和子代理。来自他人仓库的 HANGAR.md，只有在你读过之后才会传给代理。"
       }
     ]
   },

@@ -93,6 +93,8 @@ pub mod proctree;
 pub mod profile;
 pub mod profile_edit;
 pub mod project_notes;
+pub mod project_setup;
+pub mod project_trust;
 pub mod push;
 #[cfg(unix)]
 pub mod quit_signal;
@@ -797,6 +799,12 @@ pub fn run() -> tauri::Result<()> {
             commands::reload_profiles,
             commands::open_profile_file,
             commands::open_hangar_md,
+            commands::project_setup_status,
+            commands::project_setup_plan,
+            commands::project_setup_apply,
+            commands::project_instructions_review,
+            commands::project_instructions_allow,
+            commands::open_project_setup_template,
             commands::save_workspace,
             commands::load_workspace,
             commands::last_exit_was_clean,

@@ -963,6 +963,12 @@
           "markdownDescription": "Enables the open_profile_file command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_project_setup_template command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-project-setup-template",
+          "markdownDescription": "Enables the open_project_setup_template command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_sub_agent command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-sub-agent",
@@ -1045,6 +1051,36 @@
           "type": "string",
           "const": "allow-program-icons",
           "markdownDescription": "Enables the program_icons command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_instructions_allow command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-instructions-allow",
+          "markdownDescription": "Enables the project_instructions_allow command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_instructions_review command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-instructions-review",
+          "markdownDescription": "Enables the project_instructions_review command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_setup_apply command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-setup-apply",
+          "markdownDescription": "Enables the project_setup_apply command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_setup_plan command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-setup-plan",
+          "markdownDescription": "Enables the project_setup_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_setup_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-setup-status",
+          "markdownDescription": "Enables the project_setup_status command without any pre-configured scope."
         },
         {
           "description": "Enables the protected_settings command without any pre-configured scope.",
@@ -2403,6 +2439,12 @@
           "markdownDescription": "Denies the open_profile_file command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_project_setup_template command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-project-setup-template",
+          "markdownDescription": "Denies the open_project_setup_template command without any pre-configured scope."
+        },
+        {
           "description": "Denies the open_sub_agent command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-sub-agent",
@@ -2485,6 +2527,36 @@
           "type": "string",
           "const": "deny-program-icons",
           "markdownDescription": "Denies the program_icons command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_instructions_allow command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-instructions-allow",
+          "markdownDescription": "Denies the project_instructions_allow command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_instructions_review command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-instructions-review",
+          "markdownDescription": "Denies the project_instructions_review command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_setup_apply command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-setup-apply",
+          "markdownDescription": "Denies the project_setup_apply command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_setup_plan command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-setup-plan",
+          "markdownDescription": "Denies the project_setup_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_setup_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-setup-status",
+          "markdownDescription": "Denies the project_setup_status command without any pre-configured scope."
         },
         {
           "description": "Denies the protected_settings command without any pre-configured scope.",

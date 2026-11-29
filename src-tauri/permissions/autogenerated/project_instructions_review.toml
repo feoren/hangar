@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-project-instructions-review"
+description = "Enables the project_instructions_review command without any pre-configured scope."
+commands.allow = ["project_instructions_review"]
+
+[[permission]]
+identifier = "deny-project-instructions-review"
+description = "Denies the project_instructions_review command without any pre-configured scope."
+commands.deny = ["project_instructions_review"]

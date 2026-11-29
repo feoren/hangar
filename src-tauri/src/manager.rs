@@ -837,6 +837,7 @@ impl<'a> Launch<'a> {
                 sub_agent,
                 hint: None,
                 model,
+                project: None,
             },
         }
     }
@@ -872,6 +873,10 @@ pub struct StartExtras {
     pub hint: Option<String>,
     /// The chosen model's arguments and variables, every process of the session.
     pub model: Option<ModelLaunch>,
+    /// The allowed copy of the project's `HANGAR.md` ([`instructions::project_file`],
+    /// [`crate::project_trust::allowed_copy`]), looked up at every process start while
+    /// `instructions` is set, never stored with the session.
+    pub project: Option<PathBuf>,
 }
 
 /// Arguments `extras` adds for `agent` started as `program`: the instructions go before the start
@@ -889,12 +894,18 @@ pub fn extra_args(
     };
     let before = match (&agent.prompting.instruction_args, &extras.instructions) {
         (Some(spec), Some(path)) => {
-            instructions::with_hint(instructions::read(path), extras.hint.as_deref(), path, spec)
-                .map_or_else(Vec::new, |text| {
+            let file = instructions::combine(
+                instructions::read(path),
+                extras.project.as_deref().and_then(instructions::read),
+            );
+            instructions::with_hint(file, extras.hint.as_deref(), path, spec).map_or_else(
+                Vec::new,
+                |text| {
                     let args = instructions::instruction_args(spec, &text);
                     instructions::check_launcher(program, spec, args)
                         .unwrap_or_else(|skipped| leave_out(instructions::FILE_NAME, skipped))
-                })
+                },
+            )
         }
         _ => Vec::new(),
     };
@@ -1501,6 +1512,7 @@ impl SessionManager {
             sub_agent: request.sub_agent,
             hint: None,
             model: None,
+            project: None,
         };
         let stored = cli_session_id.map(cli_session::validate).transpose()?;
         let agent = self.agent(profile_id)?;
@@ -2153,6 +2165,13 @@ fn spawn(
     let extra = if launch.kind == SessionKind::Agent {
         let extras = StartExtras {
             hint: send.hint.clone(),
+            // The project's own HANGAR.md rides along with the global one only, and only as the
+            // copy of a text the person allowed (ADR 0033, project_trust.rs): a cloned
+            // repository's file never reaches the agent's system instructions unread.
+            project: launch.extras.instructions.as_deref().and_then(|global| {
+                let file = instructions::project_file(cwd, global)?;
+                crate::project_trust::allowed_copy(global.parent()?, &file)
+            }),
             ..launch.extras.clone()
         };
         let (before, after) = extra_args(agent, &program, &extras);
@@ -2633,6 +2652,7 @@ mod tests {
             sub_agent: None,
             hint: None,
             model: None,
+            project: None,
         };
         let both = prompted_agent(
             "instruction_args = ['--append-system-prompt', '{text}']\nprompt_args = ['{prompt}']\n",
@@ -2701,6 +2721,47 @@ mod tests {
     }
 
     #[test]
+    fn the_project_file_follows_the_global_one() {
+        let tmp = crate::test_support::TempDir::new("manager-project");
+        let global = tmp.path().join(instructions::FILE_NAME);
+        let project = tmp.path().join("repo").join(instructions::FILE_NAME);
+        std::fs::create_dir_all(project.parent().unwrap()).unwrap();
+        std::fs::write(&global, "Global.\n").unwrap();
+        std::fs::write(&project, "<!-- note -->\nProject.\n").unwrap();
+        let program = Path::new("/bin/p");
+        let inline = prompted_agent("instruction_args = ['--append-system-prompt', '{text}']\n");
+        let extras = |global: Option<PathBuf>| StartExtras {
+            instructions: global,
+            project: Some(project.clone()),
+            ..StartExtras::default()
+        };
+        assert_eq!(
+            extra_args(&inline, program, &extras(Some(global.clone()))).0,
+            strings(&["--append-system-prompt", "Global.\n\nProject."])
+        );
+        // An empty global file: the project's text alone.
+        std::fs::write(&global, "<!-- only the template -->\n").unwrap();
+        assert_eq!(
+            extra_args(&inline, program, &extras(Some(global.clone()))).0,
+            strings(&["--append-system-prompt", "Project."])
+        );
+        // The switch off: neither file.
+        assert!(extra_args(&inline, program, &extras(None)).0.is_empty());
+        // A program that reads files gets both.
+        std::fs::write(&global, "Global.\n").unwrap();
+        let by_file = prompted_agent("instruction_args = ['--read', '{file}']\n");
+        assert_eq!(
+            extra_args(&by_file, program, &extras(Some(global.clone()))).0,
+            vec![
+                "--read".to_owned(),
+                global.to_string_lossy().into_owned(),
+                "--read".to_owned(),
+                project.to_string_lossy().into_owned(),
+            ]
+        );
+    }
+
+    #[test]
     fn the_send_folder_goes_last_on_path() {
         let dir = Path::new(if cfg!(windows) {
             r"C:\data\bin"
@@ -2751,6 +2812,7 @@ mod tests {
             sub_agent: Some("backend".into()),
             hint: None,
             model: None,
+            project: None,
         };
         assert_eq!(
             extra_args(&agent, program, &extras),

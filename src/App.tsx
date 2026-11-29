@@ -535,6 +535,11 @@ import { canBackUp, driveFolder, driveMark, handOverFolder, type DriveMark } fro
 import { noteFolder } from "./hangarNote";
 import { HangarNoteLogo } from "./NoteMark";
 import { useHangarNoteInstalled } from "./useHangarNote";
+import { ProjectInstructionsDialog } from "./ProjectInstructionsDialog";
+import { ProjectSetupDialog } from "./ProjectSetupDialog";
+import { ProjectSetupNotice } from "./ProjectSetupNotice";
+import { setupFolder } from "./projectSetup";
+import { useProjectSetup } from "./useProjectSetup";
 import { TeamWindow } from "./TeamWindow";
 import {
   clockTime,
@@ -6414,6 +6419,66 @@ export function App() {
   // Hangar Note (ADR 0026): while it is installed, a session with a local working folder offers a
   // new note there, in the sidebar and in the session menu.
   const noteInstalled = useHangarNoteInstalled();
+  // "Set up project" (ADR 0033): the folder of each session that could take a setup, the quiet
+  // offer above running agent sessions and the dialog. Only while HANGAR.md is on: the project's
+  // file reaches the agents through it alone (only offer what works).
+  const setupFolders = new Map<number, string>();
+  for (const session of settings.hangarMd ? state.sessions : []) {
+    const folder = setupFolder(session, currentPlatform());
+    if (folder !== null) setupFolders.set(session.id, folder);
+  }
+  const projectSetup = useProjectSetup(
+    state.sessions
+      .filter(
+        (session) =>
+          session.status === "running" &&
+          runsAgent(profileById.get(session.profileId)?.command, session.kind),
+      )
+      .flatMap((session) => {
+        const folder = setupFolders.get(session.id);
+        return folder === undefined ? [] : [folder];
+      }),
+  );
+  const [setupDialogFolder, setSetupDialogFolder] = useState<string | null>(null);
+  // The review of a project's own HANGAR.md: its text reaches the agents only once passed on
+  // there (ADR 0033, "Trust").
+  const [reviewDialogFolder, setReviewDialogFolder] = useState<string | null>(null);
+  /**
+   * The offer above a running agent session: read the project's HANGAR.md the agents do not get
+   * yet, else set up a project that has no setup.
+   */
+  const setupNoticeFor = (session: SessionView): React.ReactNode => {
+    const folder = setupFolders.get(session.id);
+    if (folder === undefined || session.status !== "running") return null;
+    const profile = profileById.get(session.profileId);
+    // Quietly above programs that get the file; the menu offers it everywhere.
+    if (!runsAgent(profile?.command, session.kind) || profile?.instructions !== "yes") return null;
+    if (projectSetup.reviewOffered(folder)) {
+      return (
+        <ProjectSetupNotice
+          offer="review"
+          onAction={() => {
+            setReviewDialogFolder(folder);
+          }}
+          onDismiss={() => {
+            projectSetup.dismissReview(folder);
+          }}
+        />
+      );
+    }
+    if (!projectSetup.offered(folder)) return null;
+    return (
+      <ProjectSetupNotice
+        offer="setup"
+        onAction={() => {
+          setSetupDialogFolder(folder);
+        }}
+        onDismiss={() => {
+          projectSetup.dismiss(folder);
+        }}
+      />
+    );
+  };
   const hangarNoteFolders = new Map<number, string>();
   if (noteInstalled) {
     const platform = currentPlatform();
@@ -6542,6 +6607,11 @@ export function App() {
       case "note":
         newHangarNote(id);
         break;
+      case "setup": {
+        const folder = setupFolders.get(id);
+        if (folder !== undefined) setSetupDialogFolder(folder);
+        break;
+      }
       case "commands":
         if (sessionMenu !== null) setCommandMenu({ ...sessionMenu, id });
         break;
@@ -6597,6 +6667,8 @@ export function App() {
           note: hangarNoteFolders.has(menuSession.id),
           // Only an own worktree branch with commits ahead, GitHub ready (ADR 0032).
           pullRequest: prOffers.has(menuSession.id),
+          // Only for a session with a local project folder.
+          setup: setupFolders.has(menuSession.id),
         }).map((entry): PopupItem => {
           if (entry.type === "separator") return entry;
           const action = entry.key;
@@ -8089,6 +8161,7 @@ export function App() {
                       <>
                         {hangarBarFor(session)}
                         {limitNoticeFor(session)}
+                        {setupNoticeFor(session)}
                       </>
                     }
                     crew={
@@ -9074,6 +9147,34 @@ export function App() {
             }}
             onClose={closeDialog}
             onReveal={revealMatch}
+          />
+        )}
+        {setupDialogFolder !== null && (
+          <ProjectSetupDialog
+            folder={setupDialogFolder}
+            onClose={() => {
+              setSetupDialogFolder(null);
+              focusActive();
+            }}
+            onWritten={() => {
+              projectSetup.refresh(setupDialogFolder);
+            }}
+            onReview={() => {
+              setReviewDialogFolder(setupDialogFolder);
+              setSetupDialogFolder(null);
+            }}
+          />
+        )}
+        {reviewDialogFolder !== null && (
+          <ProjectInstructionsDialog
+            folder={reviewDialogFolder}
+            onClose={() => {
+              setReviewDialogFolder(null);
+              focusActive();
+            }}
+            onAllowed={() => {
+              projectSetup.refresh(reviewDialogFolder);
+            }}
           />
         )}
         {dialog === "worktreeCleanup" && (

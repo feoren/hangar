@@ -23,6 +23,7 @@ export type SessionAction =
   | "pullRequest"
   | "drive"
   | "note"
+  | "setup"
   | "subAgents"
   | "crew"
   | "queue"
@@ -116,6 +117,11 @@ export interface SessionMenuExtras {
    * repository (github.ts, `usePrOffers`), so "Create pull request …" opens the dialog.
    */
   pullRequest?: boolean;
+  /**
+   * The session has a local project folder (projectSetup.ts `setupFolder`), so "Set up project"
+   * opens the setup dialog there; also once the project has a setup, to add what is missing.
+   */
+  setup?: boolean;
 }
 
 const NO_EXTRAS: SessionMenuExtras = { queue: null, stall: null };
@@ -127,7 +133,8 @@ const NO_EXTRAS: SessionMenuExtras = { queue: null, stall: null };
  * agentCommands.ts), export as report (only for programs whose transcript Hangar reads), create a
  * pull request (only for an own worktree branch GitHub can take, `pullRequest`), back up
  * with Hangar Drive (only where it can take the folder and does not hold it yet), a new note in
- * Hangar Note (only while it is installed and the session has a local folder), then show
+ * Hangar Note (only while it is installed and the session has a local folder), set up the
+ * project (only for a local project folder), then show
  * or hide the sub-agents (only for sessions that have them), then the stall hint's help (last
  * lines, Ctrl+C) and the queued message, then restart (ended) or end process (running), then
  * close. `subAgentsShown`: the sub-agent view of this session is open, so the entry hides it.
@@ -231,6 +238,9 @@ export function sessionMenuEntries(
             icon: "hangarNote",
           } as const,
         ]
+      : []),
+    ...(extras.setup === true
+      ? [{ type: "action", key: "setup", label: t("setup.menu") } as const]
       : []),
     ...subAgents,
     ...stall,

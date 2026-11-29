@@ -568,6 +568,43 @@ fn family_commands_check_the_main_window() {
     assert!(!command_body(&commands, "family_open_page").contains("url: String"));
 }
 
+/// Project setup and the project's own HANGAR.md (ADR 0033): the commands that write or allow
+/// check the calling window, and the panel and file viewer windows get none of them.
+#[test]
+fn project_setup_commands_check_the_main_window() {
+    let commands = read("src/commands.rs");
+    for name in [
+        "project_instructions_allow",
+        "project_setup_apply",
+        "open_project_setup_template",
+    ] {
+        assert!(
+            command_body(&commands, name).contains("check_main(window.label())"),
+            "{name} does not check the caller"
+        );
+    }
+    for capability in ["capabilities/panel.json", "capabilities/file-viewer.json"] {
+        let text = read(capability);
+        for prefix in ["project-setup", "project-instructions"] {
+            assert!(!text.contains(prefix), "{capability} grants {prefix}");
+        }
+    }
+    let main = read("capabilities/default.json");
+    for permission in [
+        "allow-project-setup-status",
+        "allow-project-setup-plan",
+        "allow-project-setup-apply",
+        "allow-project-instructions-review",
+        "allow-project-instructions-allow",
+        "allow-open-project-setup-template",
+    ] {
+        assert!(
+            main.contains(&format!("\"{permission}\"")),
+            "{permission} missing"
+        );
+    }
+}
+
 /// The dialog and prompt notices of ADR 0016 and ADR 0014: a signal without payload, commands
 /// that check their caller.
 #[test]

@@ -97,6 +97,31 @@ describe("sessionMenuEntries", () => {
     expect(german?.type === "action" ? german.label : "").toBe("Neue Notiz in Hangar Note");
   });
 
+  it("offers to set up the project only for a local project folder, after the note", () => {
+    const keys = (extras: { setup?: boolean; note?: boolean }) =>
+      sessionMenuEntries({ status: "running" }, t, false, {
+        queue: null,
+        stall: null,
+        ...extras,
+      }).map((entry) => entry.key);
+    expect(keys({})).not.toContain("setup");
+    expect(keys({ setup: true, note: true })).toEqual([
+      "rename",
+      "marker",
+      "note",
+      "setup",
+      "sep",
+      "kill",
+      "close",
+    ]);
+    const entry = sessionMenuEntries({ status: "exited" }, t, false, {
+      queue: null,
+      stall: null,
+      setup: true,
+    }).find((item) => item.key === "setup");
+    expect(entry?.type === "action" ? entry.label : "").toBe(t("setup.menu"));
+  });
+
   it("offers end process for a running session", () => {
     const entries = sessionMenuEntries({ status: "running" }, t);
     expect(entries.map((entry) => entry.key)).toEqual(["rename", "marker", "sep", "kill", "close"]);

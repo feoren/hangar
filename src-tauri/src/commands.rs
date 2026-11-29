@@ -80,6 +80,7 @@ use crate::persist::{PersistError, Store, Workspace};
 use crate::profile::{self, ProfileProblem};
 use crate::profile_edit::{self, EditError, ProfileInput};
 use crate::project_notes::{self, ProjectNotes, ProjectNotesError, SharedStatus};
+use crate::project_setup;
 use crate::push::{self, PushError, PushEvent, PushInput, PushService, PushView};
 use crate::report::{self, ReportError};
 use crate::resources::{ResourceMonitor, SessionResources};
@@ -674,6 +675,161 @@ pub async fn open_hangar_md(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let load = app.state::<ProfileLoad>();
         let path = instructions::ensure_file(&load.dir)
+            .map_err(|error| format!("{} cannot be created: {error}", load.dir.display()))?;
+        desktop::open_text_file(&path)
+            .map_err(|error| format!("{} cannot be opened: {error}", path.display()))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// The project folder `folder` names, checked: one the backend knows ([`known_folders`]) and on
+/// this machine; the setup goes to its repository root ([`project_setup::checked_root`]).
+fn setup_root(
+    folder: &std::path::Path,
+    manager: &SessionManager,
+    store: &MainStore,
+    data: &Store,
+) -> Result<PathBuf, project_setup::SetupError> {
+    let known = known_folders(session_folders(manager), &worktrees_dir(data), store);
+    if agent_provision::permitted(&[folder.to_path_buf()], &known).is_empty() {
+        return Err(project_setup::SetupError::UnknownFolder(
+            folder.to_path_buf(),
+        ));
+    }
+    project_setup::checked_root(folder)
+}
+
+/// Whether the project of a known folder shows an agent setup (ADR 0033), for the quiet offer.
+#[tauri::command]
+pub async fn project_setup_status(
+    app: tauri::AppHandle,
+    folder: PathBuf,
+) -> Result<project_setup::Status, project_setup::SetupError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = setup_root(
+            &folder,
+            &app.state::<SessionManager>(),
+            &app.state::<MainStore>(),
+            &app.state::<Store>(),
+        )?;
+        let dir = &app.state::<ProfileLoad>().dir;
+        let (template, _) = project_setup::load_template(dir);
+        Ok(project_setup::status(&root, &template).with_instructions(dir))
+    })
+    .await
+    .map_err(|error| project_setup::SetupError::Task(error.to_string()))?
+}
+
+/// What "Set up project" would write for a known folder: every file with its action and
+/// preview. Writes nothing.
+#[tauri::command]
+pub async fn project_setup_plan(
+    app: tauri::AppHandle,
+    folder: PathBuf,
+) -> Result<project_setup::Plan, project_setup::SetupError> {
+    tauri::async_runtime::spawn_blocking(move || setup_plan(&app, &folder))
+        .await
+        .map_err(|error| project_setup::SetupError::Task(error.to_string()))?
+}
+
+fn setup_plan(
+    app: &tauri::AppHandle,
+    folder: &std::path::Path,
+) -> Result<project_setup::Plan, project_setup::SetupError> {
+    let manager = app.state::<SessionManager>();
+    let root = setup_root(
+        folder,
+        &manager,
+        &app.state::<MainStore>(),
+        &app.state::<Store>(),
+    )?;
+    let dir = &app.state::<ProfileLoad>().dir;
+    let (template, info) = project_setup::load_template(dir);
+    let available = project_setup::available_roles(manager.home());
+    let mut plan = project_setup::plan(&root, &template, info, &available);
+    plan.status = plan.status.with_instructions(dir);
+    Ok(plan)
+}
+
+/// Writes the files the person chose in the dialog, each only when a fresh plan still shows the
+/// preview it saw. Only from the main window.
+#[tauri::command]
+pub async fn project_setup_apply(
+    window: tauri::Window,
+    folder: PathBuf,
+    choices: Vec<project_setup::Choice>,
+) -> Result<Vec<project_setup::Written>, project_setup::SetupError> {
+    main_store::check_main(window.label()).map_err(|_| project_setup::SetupError::WrongWindow)?;
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let plan = setup_plan(&app, &folder)?;
+        let written = project_setup::apply(&plan, &choices)?;
+        // The files are written either way; a text not allowed shows its review offer instead.
+        if let Err(error) =
+            project_setup::allow_written(&plan, &written, &app.state::<ProfileLoad>().dir)
+        {
+            eprintln!("hangar: the new HANGAR.md cannot be marked as allowed: {error}");
+        }
+        Ok(written)
+    })
+    .await
+    .map_err(|error| project_setup::SetupError::Task(error.to_string()))?
+}
+
+/// The project's `HANGAR.md` of a known folder as the agents would get it, for the review dialog
+/// (ADR 0033, `project_trust.rs`). Reads only the file [`project_setup::review`] finds, never a
+/// path from the window.
+#[tauri::command]
+pub async fn project_instructions_review(
+    app: tauri::AppHandle,
+    folder: PathBuf,
+) -> Result<project_setup::Review, project_setup::SetupError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = setup_root(
+            &folder,
+            &app.state::<SessionManager>(),
+            &app.state::<MainStore>(),
+            &app.state::<Store>(),
+        )?;
+        project_setup::review(&root, &app.state::<ProfileLoad>().dir)
+    })
+    .await
+    .map_err(|error| project_setup::SetupError::Task(error.to_string()))?
+}
+
+/// Lets the text the review dialog showed reach the agents: only when the file still has the
+/// fingerprint the person saw. Only from the main window.
+#[tauri::command]
+pub async fn project_instructions_allow(
+    window: tauri::Window,
+    folder: PathBuf,
+    fingerprint: String,
+) -> Result<(), project_setup::SetupError> {
+    main_store::check_main(window.label()).map_err(|_| project_setup::SetupError::WrongWindow)?;
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = setup_root(
+            &folder,
+            &app.state::<SessionManager>(),
+            &app.state::<MainStore>(),
+            &app.state::<Store>(),
+        )?;
+        project_setup::allow_reviewed(&root, &app.state::<ProfileLoad>().dir, &fingerprint)
+    })
+    .await
+    .map_err(|error| project_setup::SetupError::Task(error.to_string()))?
+}
+
+/// Opens the setup template (`project-setup.toml` in the config folder) in the default editor,
+/// written from the bundled one when missing. Takes no path.
+#[tauri::command]
+pub async fn open_project_setup_template(window: tauri::Window) -> Result<(), String> {
+    main_store::check_main(window.label()).map_err(|error| error.to_string())?;
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let load = app.state::<ProfileLoad>();
+        let path = project_setup::ensure_template(&load.dir)
             .map_err(|error| format!("{} cannot be created: {error}", load.dir.display()))?;
         desktop::open_text_file(&path)
             .map_err(|error| format!("{} cannot be opened: {error}", path.display()))

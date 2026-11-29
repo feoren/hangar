@@ -85,6 +85,13 @@ your own accounts, on your own machine. The desktop app is open source under the
   to every agent that accepts extra instructions (Claude Code, Codex CLI, Aider), without touching
   your repository. An agent started in a fresh worktree first checks for new upstream commits and
   asks before pulling them.
+- **Set up a project in one click.** For a folder without agent instructions, "Set up project"
+  writes a HANGAR.md into the project with the check commands Hangar finds (package.json scripts,
+  Cargo, Go, Python tools, Makefile targets) and the sub-agents that fit. Hangar hands it to every
+  agent after your own HANGAR.md. A preview shows every file first; an existing file is only added
+  to when you tick it. The template is a file of its own that you can edit. A HANGAR.md that
+  comes with a cloned repository reaches the agents only after you have read it, and again after
+  every change.
 - **Agent commands in one click.** The session menu and quick access send an agent's own commands
   such as `/compact`, `/clear` or `/model`, and commands that start over ask first. Add your own
   commands to a profile.
