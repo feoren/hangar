@@ -73,6 +73,12 @@ export interface PeekNoteSources {
   gateOff?: string | null | undefined;
   /** Exit code of a session that failed (format.ts exitDetail). */
   exit?: string | null | undefined;
+  /** A question that was open when Hangar quit (sessionRecap.ts recapNotes). */
+  recapQuestion?: string | null | undefined;
+  /** The newest test run with its runner and time (sessionRecap.ts testSummary). */
+  tests?: string | null | undefined;
+  /** The last task, whole (sessionRecap.ts taskText). */
+  task?: string | null | undefined;
   /** The queued message (messageQueue.ts), with when it goes out. */
   queued?: string | null | undefined;
   /** Why the session is marked as an outlier. */
@@ -97,7 +103,8 @@ export interface PeekNoteSources {
 
 /**
  * The muted lines under the peek's title: what needs action first (overlap, gate, exit code),
- * then the queued message, the outlier note, the load and context a compact row leaves out, the
+ * then where the session stands (a question open when Hangar quit, the last test run, the last
+ * task), then the queued message, the outlier note, the load and context a compact row leaves out, the
  * output rate, the tokens and estimated cost, the dev server, the program and its model, then the working folder. Empty and
  * repeated texts are left out.
  */
@@ -107,6 +114,9 @@ export function peekNotes(sources: PeekNoteSources): string[] {
     sources.overlap,
     sources.gateOff,
     sources.exit,
+    sources.recapQuestion,
+    sources.tests,
+    sources.task,
     sources.queued,
     sources.outlier,
     sources.load,

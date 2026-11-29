@@ -47,6 +47,7 @@ import {
   type RowSpot,
   type RowStep,
 } from "./rowLayout";
+import type { SessionRecap } from "./sessionRecap";
 import { edgeClass, type ChipKind } from "./sessionChip";
 import { SessionRowBody } from "./SessionRow";
 import { AgentGroupSection } from "./Sidebar";
@@ -85,6 +86,8 @@ export const ROW_ELEMENT_NAMES: Record<RowElement, MessageKey> = {
   cost: "rowElement.cost",
   speed: "rowElement.speed",
   model: "rowElement.model",
+  tests: "rowElement.tests",
+  recap: "rowElement.recap",
 };
 
 type FormName = RowForms[keyof RowForms];
@@ -706,6 +709,28 @@ interface PreviewRow {
   speed: OutputRate | null;
   /** The model badge, or `null` for the program's default. */
   model: { text: string; title: string } | null;
+  /** The last task (translated) and the newest test run's failures; `null`: a passed run. */
+  task: MessageKey;
+  failed: number | null;
+}
+
+/** A fixed moment for the preview's test runs; the preview never says it. */
+const PREVIEW_RUN_AT = Date.UTC(2026, 10, 29, 13, 32);
+
+function previewRecap(row: PreviewRow, t: (key: MessageKey) => string): SessionRecap {
+  const failed = row.failed ?? 0;
+  return {
+    task: { kind: "shown", text: t(row.task) },
+    question: row.chip === "asks" ? { kind: "question", restored: false } : null,
+    tests: {
+      tool: "cargo",
+      verdict: failed > 0 ? "failed" : "passed",
+      failed,
+      passed: 40,
+      at: PREVIEW_RUN_AT,
+    },
+    restored: false,
+  };
 }
 
 const PREVIEW_ROWS: readonly PreviewRow[] = [
@@ -723,6 +748,8 @@ const PREVIEW_ROWS: readonly PreviewRow[] = [
     cost: 3.42,
     speed: { value: 84, live: true },
     model: { text: "Opus 5.5", title: "Model: Opus 5.5" },
+    task: "rowPreview.taskOne",
+    failed: null,
   },
   {
     id: 2,
@@ -738,6 +765,8 @@ const PREVIEW_ROWS: readonly PreviewRow[] = [
     cost: 0.38,
     speed: null,
     model: null,
+    task: "rowPreview.taskTwo",
+    failed: 2,
   },
 ];
 
@@ -810,6 +839,7 @@ export function RowLayoutPreview({ plan, language }: { plan: RowPlan; language: 
                     cost={`~${formatUsd(row.cost, language)}`}
                     speed={row.speed}
                     model={row.model}
+                    recap={previewRecap(row, t)}
                     language={language}
                   />
                 </span>

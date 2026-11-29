@@ -6,6 +6,7 @@ import type { SessionKind, SessionModel, Worktree } from "./api";
 import { parseSessionModel } from "./localLlm";
 import { normalizeMarkerColor, storedEmoji } from "./marker";
 import { cleanQueuedText } from "./messageQueue";
+import { parseStoredRecap, type StoredRecap } from "./sessionRecap";
 import { validAgentName } from "./subAgentLibrary";
 import { parseWorktree } from "./worktree";
 
@@ -47,6 +48,11 @@ export interface SavedSession {
    * MAX_QUEUED_CHARS; else `null`. Comes back disarmed after a restart.
    */
   queuedMessage: string | null;
+  /**
+   * "Where was I?" (ADR 0030): the last task, a question open at the last save and the newest
+   * test run, shown again after a restart. Left out without one, so older files read as before.
+   */
+  recap?: StoredRecap;
 }
 
 export interface Workspace {
@@ -85,6 +91,7 @@ export interface SessionEntry {
   subAgent?: string | null | undefined;
   model?: SessionModel | null | undefined;
   queuedMessage?: string | null | undefined;
+  recap?: StoredRecap | null | undefined;
 }
 
 /** A queued message as the backend stores it: cleaned like the editor does, blank is `null`. */
@@ -173,6 +180,7 @@ export function buildWorkspace(
       subAgent: validAgentName(entry.subAgent) ? entry.subAgent : null,
       ...modelField(entry.model),
       queuedMessage: storedQueuedMessage(entry.queuedMessage),
+      ...recapField(entry.recap),
     });
   }
   const active = activeKey?.toLowerCase() ?? null;
@@ -181,6 +189,12 @@ export function buildWorkspace(
     sessions,
     activeKey: active !== null && seen.has(active) ? active : null,
   };
+}
+
+/** The `recap` field of a saved session: present only with something to recall. */
+function recapField(value: unknown): { recap?: StoredRecap } {
+  const recap = parseStoredRecap(value);
+  return recap === null ? {} : { recap };
 }
 
 /** The `model` field of a saved session: present only with a valid choice. */
@@ -224,6 +238,8 @@ function savedSession(value: unknown): SavedSession | null {
     ...modelField(field("model")),
     // Missing before 0.14.0; a malformed message only costs the message.
     queuedMessage: storedQueuedMessage(field("queuedMessage")),
+    // Missing before 0.18.0; a broken part only costs that part.
+    ...recapField(field("recap")),
   };
 }
 

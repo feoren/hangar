@@ -20,6 +20,7 @@ import {
 import { RowLayoutField, RowLayoutPreview, RowLayoutSetting } from "./RowLayoutSettings";
 import { SessionRowBody, type RowBodyProps } from "./SessionRow";
 import { SessionLoad } from "./SessionLoad";
+import { EMPTY_RECAP, type SessionRecap } from "./sessionRecap";
 
 const english = createTranslator("en");
 
@@ -319,15 +320,15 @@ describe("the builder", () => {
   });
 
   it("gives every element a chip with its form and a way to hide it, the title none", () => {
-    // Twelve placed elements and the cost, which no template shows, among the hidden ones.
-    expect(count(html, "row-chip")).toBe(13);
+    // Fourteen placed elements and the cost, which no template shows, among the hidden ones.
+    expect(count(html, "row-chip")).toBe(15);
     expect(html).toContain('aria-label="Form of Context"');
     expect(html).toContain('aria-label="Hide State"');
     expect(html).not.toContain('aria-label="Hide Title"');
     expect(html).toContain('aria-label="Show Cost"');
     const everything = render(
       <RowLayoutField
-        value={showElement(DEFAULT_ROW_LAYOUT, "cost")}
+        value={showElement(showElement(DEFAULT_ROW_LAYOUT, "cost"), "recap")}
         language="en"
         onChange={() => undefined}
       />,
@@ -460,6 +461,128 @@ describe("the output rate on the row", () => {
     const html = render(<RowLayoutPreview plan={planRow(DEFAULT_ROW_LAYOUT)} language="en" />);
     expect(count(html, "session-speed")).toBe(1);
     expect(html).toContain(">84 tok/s<");
+  });
+});
+
+describe("the test light on the row", () => {
+  const at = new Date(2026, 10, 29, 14, 32).getTime();
+  const failed: SessionRecap = {
+    ...EMPTY_RECAP,
+    tests: { tool: "cargo", verdict: "failed", failed: 2, passed: 40, at },
+  };
+  const passed: SessionRecap = {
+    ...EMPTY_RECAP,
+    tests: { tool: "vitest", verdict: "passed", failed: 0, passed: 12, at },
+  };
+
+  it("shows a red dot with the number of failures beside the state, the summary for screen readers", () => {
+    const html = row(DEFAULT_ROW_LAYOUT, { recap: failed });
+    expect(html).toContain('class="session-tests row-fact failed"');
+    expect(html).toMatch(/class="tests-count" aria-hidden="true">2</);
+    expect(html).toContain("Tests failed: 2 of 42 · cargo test · 11/29, 02:32 PM");
+    const title = /class="row-line session-title-row">([\s\S]*?)<\/span><span class="row-line/.exec(
+      html,
+    );
+    expect(title?.[1]).toMatch(/session-tests[\s\S]*session-state/);
+  });
+
+  it("shows a green dot without a number after a passed run", () => {
+    const html = row(DEFAULT_ROW_LAYOUT, { recap: passed });
+    expect(html).toContain('class="session-tests row-fact passed"');
+    expect(count(html, "tests-count")).toBe(0);
+    expect(html).toContain("Tests passed: 12 · Vitest");
+  });
+
+  it("shows nothing before a test run, and nothing while it is hidden", () => {
+    expect(count(row(DEFAULT_ROW_LAYOUT), "session-tests")).toBe(0);
+    expect(count(row(DEFAULT_ROW_LAYOUT, { recap: EMPTY_RECAP }), "session-tests")).toBe(0);
+    const hidden = hideElement(DEFAULT_ROW_LAYOUT, "tests");
+    expect(count(row(hidden, { recap: failed }), "session-tests")).toBe(0);
+  });
+});
+
+describe("where was I on the row", () => {
+  const withRecap = DEFAULT_ROW_LAYOUT;
+  const resting = { chip: "paused" } as const;
+  const recap: SessionRecap = {
+    task: { kind: "shown", text: "Fix the marker in the drag preview" },
+    question: null,
+    tests: null,
+    restored: false,
+  };
+
+  it("shows in the standard row at the start of the load's line while the session rests", () => {
+    const html = row(DEFAULT_ROW_LAYOUT, { ...resting, recap });
+    // The load's line was there anyway: the row does not grow.
+    expect(lineClasses(html)).toHaveLength(4);
+    const third = html.split('class="row-line')[3] ?? "";
+    expect(third).toMatch(/session-recap[\s\S]*session-load/);
+    expect(html).toContain(">Fix the marker in the drag preview<");
+    expect(html).toContain("Last task: Fix the marker in the drag preview");
+  });
+
+  it("stays away while the session works, unless it was read back after a restart", () => {
+    expect(count(row(DEFAULT_ROW_LAYOUT, { recap }), "session-recap")).toBe(0);
+    const restored = row(DEFAULT_ROW_LAYOUT, { recap: { ...recap, restored: true } });
+    expect(count(restored, "session-recap")).toBe(1);
+    for (const chip of ["asks", "done", "ended", "failed"] as const) {
+      expect(count(row(DEFAULT_ROW_LAYOUT, { chip, recap }), "session-recap"), chip).toBe(1);
+    }
+    // Without the load (an ended session) the line holds the recap alone.
+    const ended = row(DEFAULT_ROW_LAYOUT, { chip: "ended", usage: null, recap });
+    expect(lineClasses(ended)).toHaveLength(4);
+    expect(lineClasses(row(DEFAULT_ROW_LAYOUT, { usage: null, recap }))).toHaveLength(3);
+  });
+
+  it("keeps the row's height between responses when the load is off", () => {
+    // A running session without the load: the recap would stand alone on its line and make the
+    // row grow at every pause, so it waits for a restart or the process's end.
+    for (const chip of ["paused", "done", "asks"] as const) {
+      const html = row(DEFAULT_ROW_LAYOUT, { chip, usage: null, recap });
+      expect(count(html, "session-recap"), chip).toBe(0);
+      expect(lineClasses(html), chip).toHaveLength(3);
+    }
+    const restored = row(DEFAULT_ROW_LAYOUT, {
+      chip: "done",
+      usage: null,
+      recap: { ...recap, restored: true },
+    });
+    expect(count(restored, "session-recap")).toBe(1);
+    expect(
+      count(row(DEFAULT_ROW_LAYOUT, { chip: "failed", usage: null, recap }), "session-recap"),
+    ).toBe(1);
+  });
+
+  it("rings a bell while a question is open, quieter for one open when Hangar quit", () => {
+    const live = row(withRecap, {
+      chip: "asks",
+      recap: { ...recap, question: { kind: "permission", restored: false } },
+    });
+    expect(live).toContain('class="session-recap row-fact asks"');
+    expect(live).toContain("Waiting for your permission. Last task:");
+    const before = row(withRecap, {
+      ...resting,
+      recap: { ...recap, question: { kind: "question", restored: true } },
+    });
+    expect(before).toContain('class="session-recap row-fact asked"');
+    expect(before).toContain("A question was open when Hangar quit");
+  });
+
+  it("names a hidden task without its text, and shows nothing without a task or question", () => {
+    const hidden = row(withRecap, { ...resting, recap: { ...recap, task: { kind: "hidden" } } });
+    expect(hidden).toContain(">Task hidden<");
+    expect(count(row(withRecap, { ...resting, recap: EMPTY_RECAP }), "session-recap")).toBe(0);
+    expect(count(row(withRecap, resting), "session-recap")).toBe(0);
+    const off = hideElement(DEFAULT_ROW_LAYOUT, "recap");
+    expect(count(row(off, { ...resting, recap }), "session-recap")).toBe(0);
+  });
+
+  it("shows in the settings' preview for the waiting session only, with its red test light", () => {
+    const html = render(<RowLayoutPreview plan={planRow(withRecap)} language="en" />);
+    expect(count(html, "session-recap")).toBe(1);
+    expect(html).toContain("Update the pricing table");
+    expect(html).not.toContain("Fix dragging in the row builder");
+    expect(count(html, "tests-count")).toBe(1);
   });
 });
 

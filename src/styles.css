@@ -14427,6 +14427,61 @@ body.session-dragging .session-actions {
   white-space: nowrap;
 }
 
+/* --- Test light and recap on the row (SessionRow.tsx RowTests, RowRecap; ADR 0030) ---
+   The test light is a small dot in the OK or error color; a failed run adds its number of
+   failures in the error color, so red and green differ by more than color. "Where was I?" is one
+   quiet line: a speech bubble (a bell while a question is open, in the text color while it is
+   live, muted for one that was open when Hangar quit), then the last task, cut with an ellipsis.
+   The peek shows both whole. */
+.session-tests {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
+.tests-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.session-tests.failed .tests-dot {
+  background: var(--error);
+}
+
+.tests-count {
+  color: var(--error);
+  font-weight: 600;
+}
+
+/* Beside the load on its line the recap takes the room the load leaves, at least a few words;
+   the load then drops the cells that no longer fit, whole, as it does in a narrow sidebar. */
+.session-recap {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 5px;
+  min-width: 6em;
+  overflow: hidden;
+}
+
+.session-recap-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.session-recap.asks .session-recap-icon {
+  color: var(--text);
+}
+
+.session-recap-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* --- Output rate on the row (SessionRow.tsx RowSpeed) ---
    From Claude Code's first measured response on: a quiet fact in a cell of fixed width with
    right-aligned tabular digits, so the state beside it stays put when "8 tok/s" becomes

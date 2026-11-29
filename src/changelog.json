@@ -30,6 +30,34 @@
         "ru": "Если установлен Hangar Note, меню заметок открывает в нём заметку или всю папку.",
         "tr": "Hangar Note yüklüyse notlar menüsü bir notu ya da tüm klasörü doğrudan orada açar.",
         "zh": "安装了 Hangar Note 后，可以从笔记菜单直接在其中打开一条笔记或整个文件夹。"
+      },
+      {
+        "de": "Eine Test-Ampel in der Session-Zeile zeigt das Ergebnis des letzten Testlaufs: grün, oder rot mit der Zahl der Fehlschläge.",
+        "en": "A test light on the session row shows the last test run's result: green, or red with the number of failures.",
+        "el": "Ένα φανάρι tests στη γραμμή της συνεδρίας δείχνει το αποτέλεσμα του τελευταίου ελέγχου: πράσινο, ή κόκκινο με τον αριθμό αποτυχιών.",
+        "es": "Un semáforo de tests en la fila de la sesión muestra el resultado de la última ejecución: verde, o rojo con el número de fallos.",
+        "fr": "Un voyant de tests sur la ligne de session montre le résultat du dernier lancement : vert, ou rouge avec le nombre d'échecs.",
+        "it": "Una spia dei test nella riga della sessione mostra l'esito dell'ultima esecuzione: verde, o rossa con il numero di fallimenti.",
+        "ja": "セッション行のテストランプが最後のテスト結果を表示します。緑、または失敗数付きの赤です。",
+        "pl": "Lampka testów w wierszu sesji pokazuje wynik ostatniego uruchomienia: zielona albo czerwona z liczbą błędów.",
+        "pt": "Um semáforo de testes na linha da sessão mostra o resultado da última execução: verde, ou vermelho com o número de falhas.",
+        "ru": "Индикатор тестов в строке сессии показывает итог последнего запуска: зелёный или красный с числом ошибок.",
+        "tr": "Oturum satırındaki test lambası son test çalıştırmasının sonucunu gösterir: yeşil ya da hata sayısıyla kırmızı.",
+        "zh": "会话行中的测试指示灯显示上一次测试运行的结果：绿色，或带失败数量的红色。"
+      },
+      {
+        "de": "„Wo war ich?“ nennt deine letzte Aufgabe, eine offene Frage und den letzten Testlauf, auch nach einem Neustart von Hangar.",
+        "en": "“Where was I?” names your last task, an open question and the last test run, also after Hangar restarts.",
+        "el": "Το «Πού είχα μείνει;» δείχνει την τελευταία εργασία, μια ανοιχτή ερώτηση και τον τελευταίο έλεγχο, και μετά από επανεκκίνηση.",
+        "es": "«¿Dónde me quedé?» muestra tu última tarea, una pregunta abierta y la última ejecución de tests, también tras reiniciar Hangar.",
+        "fr": "« Où en étais-je ? » rappelle ta dernière tâche, une question en attente et le dernier test, même après un redémarrage de Hangar.",
+        "it": "«Dov'ero rimasto?» mostra l'ultima attività, una domanda aperta e l'ultimo test, anche dopo il riavvio di Hangar.",
+        "ja": "「どこまでやった？」で、最後のタスク、未回答の質問、最後のテスト結果を Hangar の再起動後も確認できます。",
+        "pl": "„Gdzie skończyłem?” pokazuje ostatnie zadanie, otwarte pytanie i ostatni test, także po ponownym uruchomieniu Hangara.",
+        "pt": "“Onde eu parei?” mostra sua última tarefa, uma pergunta em aberto e o último teste, também após reiniciar o Hangar.",
+        "ru": "«На чём я остановился?» показывает последнюю задачу, открытый вопрос и последний запуск тестов, и после перезапуска Hangar.",
+        "tr": "“Nerede kalmıştım?” son görevini, açık bir soruyu ve son test çalıştırmasını Hangar yeniden başladıktan sonra da gösterir.",
+        "zh": "“我做到哪了？”会显示你的上一个任务、未回答的问题和上一次测试运行，Hangar 重启后也一样。"
       }
     ]
   },

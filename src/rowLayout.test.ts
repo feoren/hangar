@@ -37,9 +37,9 @@ function placed(value: RowLayout): RowElement[] {
 describe("the standard row", () => {
   it("is today's four lines with every element in its long-standing form", () => {
     expect(lines(DEFAULT_ROW_LAYOUT)).toEqual([
-      "program signs title model | speed state",
+      "program signs title model | speed tests state",
       "folder | branch",
-      "load |",
+      "recap load |",
       "runtime context | tokens",
     ]);
     expect(DEFAULT_ROW_LAYOUT.forms).toEqual({
@@ -151,29 +151,29 @@ describe("moving a stored row style to its layout once", () => {
 
   it("builds every preset as the old style showed it, as close as elements allow", () => {
     expect(lines(presetLayout("ring"))).toEqual([
-      "context program signs title model | speed state",
+      "context program signs title model | speed tests state",
       "folder | branch",
-      "load | runtime",
+      "recap load | runtime",
       "|",
     ]);
     expect(presetLayout("ring").forms.context).toBe("ring");
     expect(lines(presetLayout("compact"))).toEqual([
-      "program signs title model | speed state",
+      "program signs title model | speed tests state",
       "folder | branch context",
       "|",
       "|",
     ]);
     expect(lines(presetLayout("accordion"))).toEqual([
-      "program signs title model | context speed state",
+      "program signs title model | context speed tests state",
       "|",
       "|",
       "|",
     ]);
     expect(lines(presetLayout("counters"))[0]).toBe(
-      "program signs state title model | runtime speed",
+      "program signs state title model | runtime speed tests",
     );
     expect(lines(presetLayout("columns"))[0]).toBe(
-      "program signs state title model | context runtime speed",
+      "program signs state title model | context runtime speed tests",
     );
     expect(presetLayout("columns").forms).toMatchObject({ state: "symbol", context: "number" });
     expect(presetLayout("card")).toMatchObject({
@@ -202,9 +202,9 @@ describe("moving a stored row style to its layout once", () => {
     const hangar = presetLayout("hangar");
     expect(ROW_PRESETS[0]).toBe("hangar");
     expect(lines(hangar)).toEqual([
-      "title model signs | speed state",
+      "title model signs | speed tests state",
       "folder | branch runtime",
-      "load | tokens",
+      "recap load | tokens",
       "context |",
     ]);
     // Exactly what Hangar 0.8.0 stored for the row the owner built: the output rate joins it.
@@ -247,18 +247,18 @@ describe("moving a stored row style to its layout once", () => {
 describe("moving elements", () => {
   it("puts an element before the one at a place, also within its own part", () => {
     const moved = placeElement(DEFAULT_ROW_LAYOUT, "title", { line: 0, side: "left", index: 0 });
-    expect(lines(moved)[0]).toBe("title program signs model | speed state");
+    expect(lines(moved)[0]).toBe("title program signs model | speed tests state");
     // At the part's end: back where it was.
     const back = placeElement(moved, "title", { line: 0, side: "left", index: 3 });
-    expect(lines(back)[0]).toBe("program signs title model | speed state");
+    expect(lines(back)[0]).toBe("program signs title model | speed tests state");
   });
 
   it("moves an element to another line and part", () => {
     const moved = placeElement(DEFAULT_ROW_LAYOUT, "tokens", { line: 1, side: "left", index: 1 });
     expect(lines(moved)).toEqual([
-      "program signs title model | speed state",
+      "program signs title model | speed tests state",
       "folder tokens | branch",
-      "load |",
+      "recap load |",
       "runtime context |",
     ]);
   });
@@ -268,7 +268,7 @@ describe("moving elements", () => {
     const moved = placeElement(hidden, "load", { line: 9, side: "right", index: 99 });
     expect(lines(moved)[3]).toBe("runtime context | tokens load");
     expect(lines(placeElement(hidden, "load", { line: -2, side: "left", index: -1 }))[0]).toBe(
-      "load program signs title model | speed state",
+      "load program signs title model | speed tests state",
     );
   });
 
@@ -282,27 +282,27 @@ describe("moving elements", () => {
 
   it("shows a hidden element where the standard row has it, at the end of that part", () => {
     const value = hideElement(hideElement(DEFAULT_ROW_LAYOUT, "signs"), "state");
-    expect(lines(showElement(value, "signs"))[0]).toBe("program title model signs | speed");
-    expect(lines(showElement(value, "state"))[0]).toBe("program title model | speed state");
+    expect(lines(showElement(value, "signs"))[0]).toBe("program title model signs | speed tests");
+    expect(lines(showElement(value, "state"))[0]).toBe("program title model | speed tests state");
     expect(showElement(DEFAULT_ROW_LAYOUT, "state")).toBe(DEFAULT_ROW_LAYOUT);
   });
 
   it("steps left and right through the line, across from one part into the other", () => {
     const right = stepElement(DEFAULT_ROW_LAYOUT, "signs", "right");
-    expect(lines(right)[0]).toBe("program title signs model | speed state");
+    expect(lines(right)[0]).toBe("program title signs model | speed tests state");
     const beyond = stepElement(right, "signs", "right");
-    expect(lines(beyond)[0]).toBe("program title model signs | speed state");
+    expect(lines(beyond)[0]).toBe("program title model signs | speed tests state");
     const across = stepElement(beyond, "signs", "right");
-    expect(lines(across)[0]).toBe("program title model | signs speed state");
+    expect(lines(across)[0]).toBe("program title model | signs speed tests state");
     const further = stepElement(across, "signs", "right");
-    expect(lines(further)[0]).toBe("program title model | speed signs state");
-    const last = stepElement(further, "signs", "right");
-    expect(lines(last)[0]).toBe("program title model | speed state signs");
+    expect(lines(further)[0]).toBe("program title model | speed signs tests state");
+    const last = stepElement(stepElement(further, "signs", "right"), "signs", "right");
+    expect(lines(last)[0]).toBe("program title model | speed tests state signs");
     expect(lines(stepElement(last, "signs", "right"))[0]).toBe(
-      "program title model | speed state signs",
+      "program title model | speed tests state signs",
     );
     expect(lines(stepElement(across, "signs", "left"))[0]).toBe(
-      "program title model signs | speed state",
+      "program title model signs | speed tests state",
     );
     expect(stepElement(DEFAULT_ROW_LAYOUT, "program", "left")).toBe(DEFAULT_ROW_LAYOUT);
   });
@@ -310,11 +310,11 @@ describe("moving elements", () => {
   it("steps up and down to the same part, at the same place where there is one", () => {
     const down = stepElement(DEFAULT_ROW_LAYOUT, "state", "down");
     expect(lines(down).slice(0, 2)).toEqual([
-      "program signs title model | speed",
+      "program signs title model | speed tests",
       "folder | branch state",
     ]);
     const up = stepElement(DEFAULT_ROW_LAYOUT, "context", "up");
-    expect(lines(up).slice(2)).toEqual(["load context |", "runtime | tokens"]);
+    expect(lines(up).slice(2)).toEqual(["recap context load |", "runtime | tokens"]);
     expect(stepElement(DEFAULT_ROW_LAYOUT, "title", "up")).toBe(DEFAULT_ROW_LAYOUT);
     expect(stepElement(DEFAULT_ROW_LAYOUT, "tokens", "down")).toBe(DEFAULT_ROW_LAYOUT);
     expect(stepElement(hideElement(DEFAULT_ROW_LAYOUT, "load"), "load", "up")).toEqual(
@@ -353,7 +353,7 @@ describe("the plan for drawing", () => {
     expect(ring.lines.map((line) => line.beside)).toEqual([1, 2, null]);
     const card = planRow(presetLayout("card"));
     expect(card).toMatchObject({ lead: "avatar", trail: "ring", avatar: true, state: "pill" });
-    expect(card.lines[0]?.right).toEqual(["speed", "state"]);
+    expect(card.lines[0]?.right).toEqual(["speed", "tests", "state"]);
     // A ring in the middle of a line stays where it is.
     const middle = planRow(setFormByName(DEFAULT_ROW_LAYOUT, "context", "ring"));
     expect(middle.lead).toBeNull();
@@ -413,7 +413,7 @@ describe("the cost element", () => {
     const stored = parseRowLayout(JSON.parse(JSON.stringify(shown)));
     expect(sameLayout(stored, shown)).toBe(true);
     const moved = placeElement(shown, "cost", { line: 0, side: "right", index: 0 });
-    expect(lines(moved)[0]).toBe("program signs title model | cost speed state");
+    expect(lines(moved)[0]).toBe("program signs title model | cost speed tests state");
     expect(isPlacedOnce(moved, "cost")).toBe(true);
     expect(findElement(hideElement(moved, "cost"), "cost")).toBeNull();
   });
@@ -433,17 +433,17 @@ describe("the output rate element", () => {
 
   it("joins a layout stored before it once, and stays hidden once the user hid it", () => {
     const old = { lines: [{ left: ["title"], right: ["state"] }] };
-    expect(lines(parseRowLayout(old))[0]).toBe("title model | speed state");
+    expect(lines(parseRowLayout(old))[0]).toBe("title model | speed tests state");
     // The state on the left: the rate goes to the right end of the title's line.
     const left = { lines: [{ left: ["state", "title"], right: ["runtime"] }] };
-    expect(lines(parseRowLayout(left))[0]).toBe("state title model | runtime speed");
+    expect(lines(parseRowLayout(left))[0]).toBe("state title model | runtime speed tests");
     // A ring at the title line's end keeps spanning the first two lines.
     const ring = {
       lines: [{ left: ["title"], right: ["context"] }],
       forms: { context: "ring" },
     };
     const parsed = parseRowLayout(ring);
-    expect(lines(parsed)[0]).toBe("title model | speed context");
+    expect(lines(parsed)[0]).toBe("title model | speed tests context");
     expect(planRow(parsed).trail).toBe("ring");
     // Stored since: what the user chose stays, a hidden rate included.
     const hidden = hideElement(DEFAULT_ROW_LAYOUT, "speed");
@@ -453,11 +453,13 @@ describe("the output rate element", () => {
 
   it("brings the model badge once after the title to a layout of revision 2, then keeps it hidden", () => {
     const two = { lines: [{ left: ["program", "title"], right: ["speed", "state"] }], revision: 2 };
-    expect(lines(parseRowLayout(two))[0]).toBe("program title model | speed state");
+    expect(lines(parseRowLayout(two))[0]).toBe("program title model | speed tests state");
     const hidden = hideElement(DEFAULT_ROW_LAYOUT, "model");
     expect(parseRowLayout(JSON.parse(JSON.stringify(hidden)))).toEqual(hidden);
     expect(hiddenElements(hidden)).toEqual(["cost", "model"]);
-    expect(lines(showElement(hidden, "model"))[0]).toBe("program signs title model | speed state");
+    expect(lines(showElement(hidden, "model"))[0]).toBe(
+      "program signs title model | speed tests state",
+    );
   });
 
   it("joins the owner's own layout once, just before the state pill", () => {
@@ -473,9 +475,9 @@ describe("the output rate element", () => {
     };
     const migrated = parseRowLayout(stored);
     expect(lines(migrated)).toEqual([
-      "program title model signs | speed state",
+      "program title model signs | speed tests state",
       "folder | runtime branch",
-      "load |",
+      "recap load |",
       "context | tokens cost",
     ]);
     expect(migrated.forms).toMatchObject(stored.forms);
@@ -483,13 +485,82 @@ describe("the output rate element", () => {
     // Saved again and read back: the migration does not run a second time.
     const moved = placeElement(migrated, "speed", { line: 3, side: "right", index: 0 });
     const again = parseRowLayout(JSON.parse(JSON.stringify(moved)));
-    expect(lines(again)[0]).toBe("program title model signs | state");
+    expect(lines(again)[0]).toBe("program title model signs | tests state");
     expect(lines(again)[3]).toBe("context | speed tokens cost");
   });
 
   it("comes back before the state when shown again", () => {
     const hidden = hideElement(DEFAULT_ROW_LAYOUT, "speed");
-    expect(lines(showElement(hidden, "speed"))[0]).toBe("program signs title model | speed state");
-    expect(lines(hidden)[0]).toBe("program signs title model | state");
+    expect(lines(showElement(hidden, "speed"))[0]).toBe(
+      "program signs title model | tests speed state",
+    );
+    expect(lines(hidden)[0]).toBe("program signs title model | tests state");
+  });
+});
+
+describe("the test light and the recap", () => {
+  it("puts the test light just before the state in the standard row and every template", () => {
+    expect(findElement(DEFAULT_ROW_LAYOUT, "tests")).toEqual({ line: 0, side: "right", index: 1 });
+    for (const preset of ROW_PRESETS) {
+      expect(findElement(presetLayout(preset), "tests"), preset).not.toBeNull();
+    }
+  });
+
+  it("puts the recap at the start of the load's line in every template that has one", () => {
+    expect(findElement(DEFAULT_ROW_LAYOUT, "recap")).toEqual({ line: 2, side: "left", index: 0 });
+    for (const preset of ROW_PRESETS) {
+      const value = presetLayout(preset);
+      const load = findElement(value, "load");
+      const recap = findElement(value, "recap");
+      if (load === null) expect(recap, preset).toBeNull();
+      else expect(recap, preset).toEqual({ line: load.line, side: "left", index: 0 });
+    }
+    expect(findElement(presetLayout("compact"), "recap")).toBeNull();
+    expect(lines(presetLayout("hangar"))[2]).toBe("recap load | tokens");
+  });
+
+  it("joins a layout of revision 3 at the load's line once, and stays hidden once hidden", () => {
+    const three = {
+      lines: [
+        { left: ["title"], right: ["speed", "state"] },
+        { left: ["folder"], right: [] },
+        { left: [], right: ["load"] },
+      ],
+      revision: 3,
+    };
+    expect(lines(parseRowLayout(three))[2]).toBe("recap | load");
+    const noLoad = { lines: [{ left: ["title"], right: ["state"] }], revision: 3 };
+    expect(isPlaced(parseRowLayout(noLoad), "recap")).toBe(false);
+    const hidden = hideElement(DEFAULT_ROW_LAYOUT, "recap");
+    expect(parseRowLayout(JSON.parse(JSON.stringify(hidden)))).toEqual(hidden);
+    expect(hiddenElements(hidden)).toEqual(["cost", "recap"]);
+    expect(lines(showElement(hidden, "recap"))[2]).toBe("recap load |");
+  });
+
+  it("joins a layout of revision 3 once, and stays hidden once the user hid it", () => {
+    const three = {
+      lines: [{ left: ["program", "title", "model"], right: ["speed", "state"] }],
+      revision: 3,
+    };
+    expect(lines(parseRowLayout(three))[0]).toBe("program title model | speed tests state");
+    const hidden = hideElement(DEFAULT_ROW_LAYOUT, "tests");
+    expect(parseRowLayout(JSON.parse(JSON.stringify(hidden)))).toEqual(hidden);
+    expect(hiddenElements(hidden)).toEqual(["cost", "tests"]);
+    expect(lines(showElement(hidden, "tests"))[0]).toBe(
+      "program signs title model | speed tests state",
+    );
+  });
+
+  it("shows the recap without a load on the first empty line, else at the end of the last", () => {
+    expect(lines(showElement(presetLayout("compact"), "recap"))[2]).toBe("recap |");
+    const full = hideElement(
+      placeElement(DEFAULT_ROW_LAYOUT, "load", { line: 3, side: "left", index: 0 }),
+      "recap",
+    );
+    const noLoad = hideElement(full, "load");
+    const filled = placeElement(noLoad, "folder", { line: 2, side: "left", index: 0 });
+    expect(lines(showElement(filled, "recap"))[3]).toBe("runtime context recap | tokens");
+    const shown = showElement(filled, "recap");
+    expect(sameLayout(parseRowLayout(JSON.parse(JSON.stringify(shown))), shown)).toBe(true);
   });
 });

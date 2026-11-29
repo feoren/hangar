@@ -224,6 +224,17 @@ import { noteExcerpt } from "./noteText";
 import { queueOffer, sessionMenuEntries, stallOffer, type SessionAction } from "./sessionMenu";
 import { canExportReport, reportLabels, utcOffsetMinutes } from "./sessionReport";
 import {
+  bindRecap,
+  forgetRecap,
+  noteAttention,
+  noteTask,
+  noteTestRun,
+  recapOf,
+  seedRecap,
+  subscribeRecaps,
+} from "./recapStore";
+import { restoredRecap, storeRecap } from "./sessionRecap";
+import {
   asksQuestion,
   awaitsAnswer,
   commandBusy,
@@ -2692,11 +2703,20 @@ export function App() {
           return map;
         });
       };
+      // Where the session stands, for its row and the workspace (ADR 0030).
+      bindRecap(id, terminal.key);
+      terminal.onTask = (text) => {
+        noteTask(terminal.key, text);
+      };
+      terminal.onTestRun = (run) => {
+        noteTestRun(terminal.key, run);
+      };
       // Only state changes arrive here, never individual output chunks. A change of the reason
       // alone (a bell or an exit while already waiting) does not flash or notify again.
       let previous: AttentionState = "idle";
       let previousReason: AttentionReason | null = null;
       terminal.setAttentionListener((next, reason) => {
+        noteAttention(terminal.key, next, reason);
         const entered = previous !== "attention" || next !== "attention";
         const notices = noticesAt(settingsRef.current, new Date());
         const session = stateRef.current.sessions.find((s) => s.id === id);
@@ -3138,6 +3158,8 @@ export function App() {
         scrollback: config.scrollback,
         key: saved.key,
       });
+      // Where the session stood when Hangar quit, on its row before it even starts.
+      seedRecap(saved.key, restoredRecap(saved.recap));
       // Same width as when the process starts, so long lines wrap correctly.
       terminal.term.resize(INITIAL_SIZE.cols, INITIAL_SIZE.rows);
       let data: string | null;
@@ -3317,6 +3339,7 @@ export function App() {
       }
       terminals.delete(id);
       forgetFile(id);
+      forgetRecap(id);
       // Only once the process is gone: a still running one holds the conversation. Replaces the
       // entry of its start with the final title, marker and conversation.
       const entry = closed && session !== undefined ? recentEntry(session, Date.now()) : null;
@@ -3415,6 +3438,7 @@ export function App() {
               subAgent: session.subAgent ?? null,
               model: session.model ?? null,
               queuedMessage: queueRef.current.get(terminal.key)?.text ?? null,
+              recap: storeRecap(recapOf(terminal.key)),
             },
           ]
         : [];
@@ -3668,6 +3692,22 @@ export function App() {
       window.clearTimeout(timer);
     };
   }, [state.sessions, state.activeId, queue, restored, settings.restoreSessions, saveWorkspaceNow]);
+
+  // A new task, question or test run is saved with its session, so it is there after a restart.
+  useEffect(() => {
+    if (!restored || !settings.restoreSessions) return;
+    let timer: number | undefined;
+    const stop = subscribeRecaps(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        saveWorkspaceNow().catch(() => undefined);
+      }, WORKSPACE_SAVE_DELAY_MS);
+    });
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+    };
+  }, [restored, settings.restoreSessions, saveWorkspaceNow]);
 
   useEffect(() => {
     if (!restored || !settings.restoreSessions) return;

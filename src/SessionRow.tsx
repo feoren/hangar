@@ -16,7 +16,7 @@ import {
   type SessionContext,
 } from "./contextUsage";
 import { useT } from "./i18n";
-import { BranchIcon, FolderIcon, TeamIcon } from "./icons";
+import { BellIcon, BranchIcon, CommentIcon, FolderIcon, TeamIcon } from "./icons";
 import { revealInvisible } from "./invisible";
 import type { Marker } from "./marker";
 import type { BadgeLook } from "./programPrefs";
@@ -27,6 +27,7 @@ import type { ChipKind } from "./sessionChip";
 import { SessionLoad } from "./SessionLoad";
 import { SessionLook } from "./SessionLook";
 import { SessionMarker } from "./SessionMarker";
+import { questionText, taskText, testSummary, type SessionRecap } from "./sessionRecap";
 import type { StatusLine } from "./statusLine";
 import { StatusChip } from "./StatusChip";
 import { shortBranch } from "./worktree";
@@ -67,6 +68,11 @@ export interface RowBodyProps {
    * tooltip (localLlm.ts `modelBadge`, `modelNote`); missing or `null`: the program's default.
    */
   model?: { text: string; title: string } | null;
+  /**
+   * "Where was I?" (sessionRecap.ts): the last task, an open question and the newest test run,
+   * also read back after a restart. Missing or `null`: nothing to recall.
+   */
+  recap?: SessionRecap | null;
   language: string;
   /**
    * What decides a sub-agent session's figure (SessionLook.tsx): with `subAgent` the figure
@@ -158,7 +164,36 @@ function present(element: RowElement, props: RowBodyProps): boolean {
       return props.speed !== undefined && props.speed !== null;
     case "model":
       return props.model !== undefined && props.model !== null;
+    case "tests":
+      return (props.recap?.tests ?? null) !== null;
+    case "recap": {
+      const line = plan.lines.find((l) => l.left.includes("recap") || l.right.includes("recap"));
+      const shared =
+        line !== undefined &&
+        [...line.left, ...line.right].some((other) => other !== "recap" && present(other, props));
+      return recapShows(props.recap ?? null, props.chip, shared);
+    }
   }
+}
+
+/**
+ * "Where was I?" shows while the session rests, waits or has ended, and after a restart until
+ * the first new task, also while the program that started again works. While the session works
+ * its line stays as it was (the load), so the row never grows for the recap.
+ *
+ * `shared`: another element of the recap's line shows too. Without one (the load turned off or
+ * not measured yet) a recap that came and went with every response would make the row one line
+ * taller at each pause and shorter at each start, so it then shows only where that happens once:
+ * after a restart, and once the process has ended.
+ */
+export function recapShows(
+  recap: SessionRecap | null,
+  chip: ChipKind | null,
+  shared = true,
+): boolean {
+  if (recap === null || (recap.task === null && recap.question === null)) return false;
+  if (recap.restored || chip === "ended" || chip === "failed") return true;
+  return chip !== "working" && shared;
 }
 
 /** Which planned line takes the rate cell; -1: none shows. */
@@ -325,7 +360,77 @@ function RowElementView({ element, ...props }: { element: RowElement } & RowBody
           <span aria-hidden="true">{props.model.text}</span>
         </span>
       );
+    case "tests":
+      return <RowTests recap={props.recap ?? null} language={props.language} />;
+    case "recap":
+      return <RowRecap recap={props.recap ?? null} />;
   }
+}
+
+/**
+ * The test light: a green dot after a passed run, a red one with the number of failures after a
+ * failed one, so the two differ by more than color. The sentence with the runner and the time is
+ * for screen readers here and spelled out in the peek.
+ */
+function RowTests({ recap, language }: { recap: SessionRecap | null; language: string }) {
+  const t = useT();
+  const run = recap?.tests ?? null;
+  if (run === null) return null;
+  return (
+    <span className={`session-tests row-fact ${run.verdict}`}>
+      <span className="tests-dot" aria-hidden="true" />
+      {run.verdict === "failed" && (
+        <span className="tests-count" aria-hidden="true">
+          {run.failed}
+        </span>
+      )}
+      <span className="sr-only">{testSummary(run, language, t)}</span>
+    </span>
+  );
+}
+
+/**
+ * "Where was I?" in one line: a bell while a question is open (quieter for one that was open when
+ * Hangar quit), then the last task, cut to the row's width; the peek shows it whole.
+ */
+function RowRecap({ recap }: { recap: SessionRecap | null }) {
+  const t = useT();
+  if (recap === null || (recap.task === null && recap.question === null)) return null;
+  const question = recap.question;
+  const className = [
+    "session-recap",
+    "row-fact",
+    question === null ? "" : question.restored ? "asked" : "asks",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const task = recap.task;
+  const shown =
+    task === null
+      ? question === null
+        ? ""
+        : questionText(question, t)
+      : task.kind === "shown"
+        ? task.text
+        : t("recap.taskHiddenShort");
+  return (
+    <span className={className}>
+      <span className="session-recap-icon" aria-hidden="true">
+        {question === null ? <CommentIcon size={11} /> : <BellIcon size={11} />}
+      </span>
+      <span className="session-recap-text" aria-hidden="true">
+        {shown}
+      </span>
+      <span className="sr-only">
+        {[
+          question === null ? null : questionText(question, t),
+          recap.task === null ? null : taskText(recap.task, t),
+        ]
+          .filter(Boolean)
+          .join(". ")}
+      </span>
+    </span>
+  );
 }
 
 /**

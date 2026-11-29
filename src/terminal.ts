@@ -32,6 +32,7 @@ import { answersDialog } from "./permissionWaits";
 import { PathChecker } from "./pathCheck";
 import { SubmittedLines } from "./handover";
 import { StepPrompt } from "./timeline";
+import { TestRunDetector, type TestRun } from "./testRuns";
 import { PtySizeSync } from "./ptySize";
 import { SCROLLBACK_LINES } from "./settings";
 import { noteOutput } from "./treeFlowStore";
@@ -206,6 +207,8 @@ export class SessionTerminal {
     line: (line, agent) => {
       this.submitted.record(line, agent);
       this.stepPrompt.submitted(line, this.attention.state, this.cursorRow());
+      // What the input starts is a new test run, also for runners without a start line (go).
+      this.testRuns.startRun();
     },
     lastPrompts: (texts) => {
       this.trackLastPrompt(texts);
@@ -225,6 +228,14 @@ export class SessionTerminal {
    */
   onDevServer: ((url: string | null) => void) | null = null;
   private readonly devServer = new DevServerDetector();
+  /**
+   * The newest test run in the output changed (testRuns.ts); called on changes only. The run
+   * outlives the process: it is the session's last result until another run replaces it.
+   */
+  onTestRun: ((run: TestRun) => void) | null = null;
+  private readonly testRuns = new TestRunDetector();
+  /** The user sent a prompt worth showing (lastPrompt.ts): the session's last task. */
+  onTask: ((text: string) => void) | null = null;
   /** The user typed, pasted or sent text since `takeTyped` last asked. */
   private typedSinceTaken = false;
   /** When the person last pressed a key here (wall clock), `null` before any. */
@@ -1070,6 +1081,8 @@ export class SessionTerminal {
       // The cursor still stands on the prompt's line: the program has not answered yet.
       this.lastPromptEntry = { text, marker: this.term.registerMarker(0) };
     }
+    const newest = texts[texts.length - 1];
+    if (newest !== undefined) this.onTask?.(newest);
     for (const listener of this.lastPromptListeners) listener();
   }
 
@@ -1233,6 +1246,8 @@ export class SessionTerminal {
     this.lastPromptEntry?.marker?.dispose();
     this.lastPromptListeners.clear();
     this.onDevServer = null;
+    this.onTestRun = null;
+    this.onTask = null;
     this.attentionListener = null;
     this.searchListener = null;
     this.ptySize.dispose();
@@ -1263,6 +1278,8 @@ export class SessionTerminal {
       this.attention.output(event.bytes);
       noteOutput(this.id, event.bytes);
       if (this.devServer.feed(event.data)) this.onDevServer?.(this.devServer.url);
+      const run = this.testRuns.feed(event.data);
+      if (run !== null) this.onTestRun?.(run);
       // Acknowledge as soon as xterm has processed the chunk: this is the backpressure to the backend.
       this.term.write(event.data, () => {
         this.acknowledge(event.bytes);
