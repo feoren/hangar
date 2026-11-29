@@ -1149,6 +1149,10 @@ class GithubReleaseTest(unittest.TestCase):
             "https://github.com/feoren/hangar/releases/download/v0.2.0",
         )
 
+    def test_the_title_says_beta_only_while_the_major_version_is_0(self):
+        self.assertEqual(release.release_title("0.18.0+900"), "Hangar 0.18.0-900 Beta")
+        self.assertEqual(release.release_title("1.0.0+1200"), "Hangar 1.0.0-1200")
+
     def test_commands_publish_only_after_the_files_are_attached(self):
         target = Path("release with space") / "0.2.0-31"
         commands = release.github_release_commands(
@@ -1160,7 +1164,8 @@ class GithubReleaseTest(unittest.TestCase):
         self.assertIn("--draft", create)
         self.assertIn(str(target / "latest.json"), create)
         self.assertIn(str(target / "Hangar_0.2.0-31_x64-setup.exe"), create)
-        self.assertEqual(create[create.index("--title") + 1], "Hangar 0.2.0-31")
+        # Beta while the major version is 0, as the app's version badge says.
+        self.assertEqual(create[create.index("--title") + 1], "Hangar 0.2.0-31 Beta")
         files = create[4 : create.index("--repo")]
         self.assertEqual(
             files,

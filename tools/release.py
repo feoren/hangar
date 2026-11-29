@@ -732,6 +732,13 @@ def display(internal):
     return internal.replace("+", "-")
 
 
+def release_title(version):
+    """The GitHub release's title: "Hangar 0.18.0-900 Beta" while the major version is 0, the
+    same rule as the app's beta badge (src/VersionText.tsx)."""
+    title = "Hangar %s" % display(version)
+    return title + " Beta" if version.split(".", 1)[0] == "0" else title
+
+
 def github_tag(base_version):
     """0.2.0 -> v0.2.0. The tag names the release, not the build, so it stays stable."""
     return "v%s" % base_version
@@ -809,7 +816,7 @@ def github_release_commands(base_version, version, target, setup_name, notes_fil
             "gh", "release", "create", tag, *files,
             "--repo", GITHUB_REPO,
             "--target", "main",
-            "--title", "Hangar %s" % display(version),
+            "--title", release_title(version),
             "--notes-file", str(notes_file),
             "--draft",
         ],
