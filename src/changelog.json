@@ -240,6 +240,20 @@
         "ru": "Hangar Note теперь видит запущенные сеансы и может отправить текст в один из них. Он ждёт карточкой, пока ты не вставишь его кликом, без Enter.",
         "tr": "Hangar Note artık çalışan oturumlarını görür ve birine metin gönderebilir. Metin, tek tıkla yapıştırana kadar kart olarak bekler, asla Enter ile değil.",
         "zh": "Hangar Note 现在能看到你正在运行的会话，并可向其中一个发送文本。文本以卡片形式等待，由你一键粘贴，绝不按回车。"
+      },
+      {
+        "de": "Neue Anordnung „Zwei untereinander“. Zieh eine Session an den Rand eines Bereichs, Hangar zeigt die Teilung schon beim Ziehen und teilt dort beim Loslassen.",
+        "el": "Νέα διάταξη «Δύο η μία κάτω από την άλλη». Σύρε μια συνεδρία στην άκρη ενός πλαισίου: το Hangar δείχνει τον διαχωρισμό και χωρίζει εκεί.",
+        "en": "New layout “Two stacked”. Drag a session to the edge of a pane: Hangar previews the split while you drag and splits there when you let go.",
+        "es": "Nueva disposición «Dos una encima de otra». Arrastra una sesión al borde de un panel: Hangar muestra la división mientras arrastras y divide ahí al soltar.",
+        "fr": "Nouvelle disposition « Deux l’une sous l’autre ». Glisse une session au bord d’un volet : Hangar montre la division et divise là au relâchement.",
+        "it": "Nuova disposizione “Due una sotto l’altra”. Trascina una sessione sul bordo di un riquadro: Hangar mostra la divisione e divide lì al rilascio.",
+        "ja": "新しいレイアウト「2 つを縦に並べる」。セッションをペインの端までドラッグすると、ドラッグ中に分割位置を表示し、離した位置で分割します。",
+        "pl": "Nowy układ „Dwie jedna pod drugą”. Przeciągnij sesję do krawędzi panelu: Hangar pokazuje podział w trakcie przeciągania i dzieli tam po puszczeniu.",
+        "pt": "Novo layout “Duas uma sobre a outra”. Arraste uma sessão até a borda de um painel: o Hangar mostra a divisão enquanto você arrasta e divide ali ao soltar.",
+        "ru": "Новая раскладка «Два друг под другом». Перетащите сессию к краю панели: Hangar показывает разделение во время перетаскивания и делит там, где вы отпустите.",
+        "tr": "Yeni düzen “İki alt alta”. Bir oturumu bir bölmenin kenarına sürükle: Hangar sürüklerken bölmeyi gösterir ve bıraktığın yerde böler.",
+        "zh": "新布局“上下两个”。把会话拖到窗格边缘：拖动时 Hangar 会预览分割位置，松开后就在那里分割。"
       }
     ]
   },
