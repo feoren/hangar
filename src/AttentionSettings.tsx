@@ -18,6 +18,7 @@ import {
   type Settings,
 } from "./settings";
 import { Advanced, SettingsGroup, SwitchRow } from "./SettingsParts";
+import { SpeechSettings } from "./SpeechSettings";
 import {
   chosenSwatch,
   clampPulseSeconds,
@@ -175,6 +176,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
               </div>
             </div>
           </SwitchRow>
+          <SpeechSettings settings={settings} onChange={onChange} />
         </SettingsGroup>
       )}
 

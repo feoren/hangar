@@ -100,6 +100,20 @@
         "ru": "Сообщения в связке теперь доходят до Claude Code, даже пока там в фоне работает sub-agent.",
         "tr": "Ağdaki mesajlar artık Claude Code'da arka planda bir sub-agent çalışırken de ulaşıyor.",
         "zh": "关联中的消息现在即使在 Claude Code 后台有子代理工作时也能送达。"
+      },
+      {
+        "de": "Hangar liest auf Wunsch vor, welche Session wartet und was sie fragt. Mit Diktieren geht das freihändig. Unter Einstellungen > Benachrichtigungen.",
+        "en": "Hangar can read aloud which session is waiting and what it asks. With dictation that is hands free. In Settings > Notifications.",
+        "el": "Το Hangar διαβάζει φωναχτά ποια συνεδρία περιμένει και τι ρωτά. Με υπαγόρευση, χωρίς χέρια. Στις Ρυθμίσεις > Ειδοποιήσεις.",
+        "es": "Hangar puede leer en voz alta qué sesión espera y qué pregunta. Con el dictado, sin manos. En Configuración > Notificaciones.",
+        "fr": "Hangar peut lire à voix haute quelle session attend et ce qu’elle demande. Avec la dictée, sans les mains. Dans Paramètres > Notifications.",
+        "it": "Hangar può leggere ad alta voce quale sessione aspetta e cosa chiede. Con la dettatura, a mani libere. In Impostazioni > Notifiche.",
+        "ja": "どのセッションが待っていて何を尋ねているかを読み上げられるようになりました。音声入力と合わせて手を使わずに操作できます。設定 > 通知 から。",
+        "pl": "Hangar może czytać na głos, która sesja czeka i o co pyta. Z dyktowaniem bez rąk. W Ustawienia > Powiadomienia.",
+        "pt": "O Hangar lê em voz alta qual sessão está esperando e o que ela pergunta. Com o ditado, sem as mãos. Em Configurações > Notificações.",
+        "ru": "Hangar может читать вслух, какой сеанс ждёт и о чём спрашивает. С диктовкой без рук. В Настройки > Уведомления.",
+        "tr": "Hangar hangi oturumun beklediğini ve ne sorduğunu sesli okuyabilir. Dikteyle eller serbest. Ayarlar > Bildirimler bölümünde.",
+        "zh": "Hangar 可以朗读哪个会话在等待以及它在问什么。配合语音输入即可解放双手。在 设置 > 通知 中开启。"
       }
     ]
   },

@@ -2005,6 +2005,7 @@ After the review: a started `hangar-note capture` counts as started only while i
 run's `endpoint.json` answers a proven hello; until then its exit code is awaited for up to 40 s
 (Hangar Note's client waits up to 37 s itself), else not confirmed. One "Save in Hangar instead"
 notice per capture, and a "Handing over" hint. Pages changed: [[0027-routing-notes-to-hangar-note]].
+
 ## [2026-11-29] ingest | Hangar family in the settings, new note from the sidebar
 Recorded the Hangar family in Settings > Updates (Hangar Note and Hangar Drive, "Open" or "Learn
 more", fixed product pages through `family_open_page`), the new start of Hangar Drive's window
@@ -2019,3 +2020,10 @@ Recorded the contract Hangar writes for Hangar Note and Hangar Drive: `install.j
 and `dirs` 7 source), atomic and only on change, release builds only, the AppImage image file as
 the program, left behind on uninstall. Pages changed: [[0028-hangar-install-file]] (new),
 [[0026-hangar-note-channel]] (reference), index.
+
+## [2026-11-29] ingest | ADR 0031: read waiting sessions aloud
+Recorded the decision to read waiting sessions aloud through the webview's speech synthesis:
+what is spoken per reason, once per state with interrupting, quiet hours, background only,
+naming by program and number, the voice filter, storage in localStorage, and the open check of
+`speechSynthesis` in WebView2, WKWebView and WebKitGTK. Pages changed:
+[[0031-read-questions-aloud]], index.

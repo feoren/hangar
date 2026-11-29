@@ -532,6 +532,7 @@ import { gateReady, useGate } from "./useGate";
 import { withPermission } from "./permissionWaits";
 import { secretLabels } from "./secretScan";
 import { useAgentsAtPrompt, usePermissionWaits } from "./usePermissionWaits";
+import { useSpokenQuestions } from "./useSpokenQuestions";
 import { useRuleNotes } from "./useRuleNotes";
 import {
   decisionText,
@@ -2028,6 +2029,16 @@ export function App() {
       ),
     [trackedAttention, trackedReasons, gate.enabled, pendingGate, permissionWaits],
   );
+  // Reading waiting sessions aloud, if turned on (ADR 0031).
+  useSpokenQuestions({
+    attention,
+    reasons,
+    pending: pendingGate,
+    sessions: state.sessions,
+    settings,
+    programName: (profileId) => profilesRef.current.find((p) => p.id === profileId)?.name,
+    screenOf: (id) => terminals.get(id)?.screenLines() ?? [],
+  });
   /** Overlaps per session, grouped once per snapshot. */
   const overlapsById = useMemo(() => overlapsBySession(claims), [claims]);
   // Shared projects (team service step F part 2b): the teammates' sessions that collide with

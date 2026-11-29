@@ -29,6 +29,7 @@ import {
   type TerminalFont,
 } from "./terminalLook";
 import { DEFAULT_QUIET_HOURS, parseQuietHours, type QuietHours } from "./quietHours";
+import { DEFAULT_SPEECH, parseSpeechPrefs, type SpeechPrefs } from "./speakQuestions";
 import { isSessionGrouping, type SessionGrouping } from "./sessionGroups";
 import { clampStallMinutes, STALL_MINUTES } from "./stall";
 import { clampWaitMinutes, WAIT_MINUTES } from "./waitHint";
@@ -282,6 +283,12 @@ export interface Settings {
    * (main-window commands).
    */
   dictation: DictationPrefs;
+  /**
+   * Reading waiting sessions aloud (speakQuestions.ts); off by default. Kept in localStorage: it
+   * only adds a notice on top of the protected ones, which another window cannot silence
+   * (ADR 0031).
+   */
+  speech: SpeechPrefs;
 }
 
 type Flag =
@@ -362,6 +369,7 @@ export function defaultSettings(language: Language): Settings {
     morningReview: true,
     dictationEnabled: false,
     dictation: DEFAULT_DICTATION,
+    speech: DEFAULT_SPEECH,
   };
 }
 
@@ -486,6 +494,7 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     // Never from localStorage, like the switches: the backend keeps it (mainStore.ts).
     dictationEnabled: defaults.dictationEnabled,
     dictation: parseDictationPrefs(get("dictation")),
+    speech: parseSpeechPrefs(get("speech")),
   };
 }
 
