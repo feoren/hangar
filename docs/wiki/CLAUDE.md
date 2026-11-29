@@ -62,12 +62,12 @@ updated: YYYY-MM-DD
 
 ### Ingest (process a new source)
 1. Read the source in `raw/` in full. Save URLs to `raw/` as Markdown first.
-2. Briefly discuss the key points with the human; name their relevance to Hangar.
-3. Create `pages/sources/<name>.md`: summary, key points, significance for Hangar.
-4. Create or update the affected pages. Check new data against existing statements.
-5. If the source touches a decision, update the affected `decisions/` page or
+2. Create `pages/sources/<name>.md`: summary, key points, significance for Hangar. Mention the
+   key points in the report to the human; do not wait for a reply.
+3. Create or update the affected pages. Check new data against existing statements.
+4. If the source touches a decision, update the affected `decisions/` page or
    propose a new decision as `proposed`.
-6. Update `pages/overview.md`, `index.md` and `log.md`.
+5. Update `pages/overview.md`, `index.md` and `log.md`.
 
 ### Query (answer a question)
 1. Read `index.md` first, then the relevant pages.
@@ -76,7 +76,8 @@ updated: YYYY-MM-DD
 4. If the wiki is not enough: say so clearly, propose sources or a measurement experiment.
 
 ### Lint (health check)
-Report first, fix after approval:
+Fix what is clear and verifiable; report what needs a decision (a contradiction between
+sources, a decision whose evidence changed). Check for:
 - Contradictions, outdated statements (new versions), unverified statements without follow-up work.
 - Orphans, broken `[[...]]` links, pages missing from the index, missing frontmatter.
 - Decisions whose evidence has changed.
