@@ -37,6 +37,39 @@ describe("sessionMenuEntries", () => {
     expect(icons).toEqual([["drive", "hangarDrive"]]);
   });
 
+  it("offers a new note in Hangar Note only where it can start one, after Hangar Drive", () => {
+    const entries = (note: boolean | undefined) =>
+      sessionMenuEntries({ status: "running" }, t, false, {
+        queue: null,
+        stall: null,
+        drive: true,
+        ...(note === undefined ? {} : { note }),
+      });
+    expect(entries(undefined).map((entry) => entry.key)).not.toContain("note");
+    expect(entries(false).map((entry) => entry.key)).not.toContain("note");
+    const shown = entries(true);
+    expect(shown.map((entry) => entry.key)).toEqual([
+      "rename",
+      "marker",
+      "drive",
+      "note",
+      "sep",
+      "kill",
+      "close",
+    ]);
+    const entry = shown[3];
+    expect(entry?.type === "action" ? [entry.label, entry.icon] : []).toEqual([
+      "New note in Hangar Note",
+      "hangarNote",
+    ]);
+    const german = sessionMenuEntries({ status: "running" }, createTranslator("de"), false, {
+      queue: null,
+      stall: null,
+      note: true,
+    })[2];
+    expect(german?.type === "action" ? german.label : "").toBe("Neue Notiz in Hangar Note");
+  });
+
   it("offers end process for a running session", () => {
     const entries = sessionMenuEntries({ status: "running" }, t);
     expect(entries.map((entry) => entry.key)).toEqual(["rename", "marker", "sep", "kill", "close"]);

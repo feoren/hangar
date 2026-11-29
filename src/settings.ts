@@ -16,6 +16,7 @@ import { isLanguage, type Language } from "./i18n";
 import { DEFAULT_PROGRAM_PREFS, parseProgramPrefs, type ProgramPrefs } from "./programPrefs";
 import { DEFAULT_ROW_LAYOUT, parseRowLayout, type RowLayout } from "./rowLayout";
 import { DEFAULT_DRIVE_PLACE, parseDrivePlace, type DrivePlace } from "./hangarDrive";
+import { DEFAULT_NOTE_PLACE, parseNotePlace, type NotePlace } from "./hangarNote";
 import { DEFAULT_TREE_FLOW, parseTreeFlow, type TreeFlowPrefs } from "./treeFlow";
 import { defaultSnippets, parseSnippets, type Snippet } from "./snippets";
 import {
@@ -253,6 +254,11 @@ export interface Settings {
    * menu's entry stays in every case. Display only, so it lives in localStorage.
    */
   drivePlace: DrivePlace;
+  /**
+   * Where the sidebar shows Hangar Note's logo for a new note (hangarNote.ts `NotePlace`); the
+   * session menu's entry stays in every case. Display only, so it lives in localStorage.
+   */
+  notePlace: NotePlace;
   /** Stored texts for agents (snippets.ts); seeded in the language of the first start. */
   snippets: Snippet[];
   /**
@@ -349,6 +355,7 @@ export function defaultSettings(language: Language): Settings {
     viewerTheme: DEFAULT_VIEWER_THEME,
     sessionGrouping: "program",
     drivePlace: DEFAULT_DRIVE_PLACE,
+    notePlace: DEFAULT_NOTE_PLACE,
     snippets: defaultSnippets(language),
     dailyBudget: null,
     budgetEarlyPercent: DEFAULT_EARLY_PERCENT,
@@ -470,6 +477,7 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     viewerTheme: parseViewerTheme(viewerTheme) ?? defaults.viewerTheme,
     sessionGrouping: isSessionGrouping(grouping) ? grouping : defaults.sessionGrouping,
     drivePlace: parseDrivePlace(get("drivePlace")),
+    notePlace: parseNotePlace(get("notePlace")),
     snippets: defaultSnippets(chosenLanguage),
     // Never from localStorage either: the backend keeps it with the notices (mainStore.ts).
     dailyBudget: defaults.dailyBudget,

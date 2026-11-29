@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hangar-note-quick"
+description = "Enables the hangar_note_quick command without any pre-configured scope."
+commands.allow = ["hangar_note_quick"]
+
+[[permission]]
+identifier = "deny-hangar-note-quick"
+description = "Denies the hangar_note_quick command without any pre-configured scope."
+commands.deny = ["hangar_note_quick"]

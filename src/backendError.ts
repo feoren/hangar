@@ -1,6 +1,6 @@
 // Backend errors with a stable code: `[code] English text` (ManagerError in manager.rs,
 // ArenaError in arena.rs, FileViewerError in file_viewer.rs, NotesError in notes.rs, HangarNoteError
-// in hangar_note.rs, ChannelError in hangar_note_channel.rs), and for errors that name a path or a reason
+// in hangar_note.rs, ChannelError in hangar_note_channel.rs, DriveError in hangar_drive.rs), and for errors that name a path or a reason
 // `[code] English text\n<detail>` (SnapshotError in git_snapshots.rs). Known codes are shown in
 // the window's own words; the English text is the fallback for codes this window does not know
 // yet. Arena codes are translated by `arenaErrorText` (arena.ts), snapshot codes by
@@ -55,6 +55,9 @@ const MESSAGES: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ["notes_index_unusable", "notes.indexUnusable"],
   ["notes_lock_not_regular", "notes.lockNotRegular"],
   ["notes_index_full", "notes.indexFull"],
+  // Hangar Drive: DriveError in hangar_drive.rs.
+  ["hangar_drive_missing", "drive.missing"],
+  ["hangar_drive_start", "drive.start"],
   // Hangar Note: HangarNoteError in hangar_note.rs, ChannelError in hangar_note_channel.rs.
   ["hangar_note_missing", "hangarNote.missing"],
   ["hangar_note_invalid", "hangarNote.invalid"],

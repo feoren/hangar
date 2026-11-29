@@ -36,6 +36,7 @@ pub mod exe_image;
 pub mod exec_alias;
 pub mod exit_marker;
 pub mod export;
+pub mod family;
 pub mod file_tree;
 pub mod file_viewer;
 pub mod filecache;
@@ -978,6 +979,10 @@ pub fn run() -> tauri::Result<()> {
             commands::hangar_drive_add_folder,
             commands::hangar_note_status,
             commands::hangar_note_open,
+            commands::hangar_note_quick,
+            commands::hangar_drive_can_open,
+            commands::hangar_drive_open,
+            commands::family_open_page,
         ])
         .build(tauri::generate_context!())?;
 

@@ -70,7 +70,7 @@ export function driveMarkKey(state: DriveState): MessageKey {
   }
 }
 
-function hasControl(text: string): boolean {
+export function hasControl(text: string): boolean {
   for (let index = 0; index < text.length; index++) {
     const code = text.charCodeAt(index);
     if (code < 0x20 || code === 0x7f) return true;

@@ -491,6 +491,9 @@ import { projectNamesOf } from "./sharedNotes";
 import { useTeam } from "./useTeam";
 import { useHangarDrive, useRepoRoots } from "./useHangarDrive";
 import { canBackUp, driveFolder, driveMark, handOverFolder, type DriveMark } from "./hangarDrive";
+import { noteFolder } from "./hangarNote";
+import { HangarNoteLogo } from "./NoteMark";
+import { useHangarNoteInstalled } from "./useHangarNote";
 import { TeamWindow } from "./TeamWindow";
 import {
   clockTime,
@@ -6049,6 +6052,22 @@ export function App() {
     const mark = driveMark(drive, handOverFolder(session, driveRoots));
     if (mark !== null) driveMarks.set(session.id, mark);
   }
+  // Hangar Note (ADR 0026): while it is installed, a session with a local working folder offers a
+  // new note there, in the sidebar and in the session menu.
+  const noteInstalled = useHangarNoteInstalled();
+  const hangarNoteFolders = new Map<number, string>();
+  if (noteInstalled) {
+    const platform = currentPlatform();
+    for (const session of state.sessions) {
+      const folder = noteFolder(session, platform);
+      if (folder !== null) hangarNoteFolders.set(session.id, folder);
+    }
+  }
+  /** Starts a new note in Hangar Note in the session's working folder. */
+  const newHangarNote = (id: number) => {
+    const folder = hangarNoteFolders.get(id);
+    if (folder !== undefined) api.hangarNoteQuick(folder).catch(showError);
+  };
   /** Queued message per session id, for the rows, the menu and quick access. */
   const queuedById = new Map<number, QueuedMessage>();
   for (const session of state.sessions) {
@@ -6152,6 +6171,9 @@ export function App() {
       case "drive":
         backUpWithDrive(id);
         break;
+      case "note":
+        newHangarNote(id);
+        break;
       case "commands":
         if (sessionMenu !== null) setCommandMenu({ ...sessionMenu, id });
         break;
@@ -6203,6 +6225,8 @@ export function App() {
           crewShown: settings.crewColumn,
           // Only while Hangar Drive can take the folder and does not hold it yet.
           drive: canBackUp(drive, handOverFolder(menuSession, driveRoots)),
+          // Only while Hangar Note is installed and the session has a local folder.
+          note: hangarNoteFolders.has(menuSession.id),
         }).map((entry): PopupItem => {
           if (entry.type === "separator") return entry;
           const action = entry.key;
@@ -6213,6 +6237,7 @@ export function App() {
             ...shown,
             // A leading icon only where the menu marks an entry out (sessionMenu.ts `icon`).
             ...(icon === "hangarDrive" ? { icon: <HangarDriveLogo size={14} /> } : {}),
+            ...(icon === "hangarNote" ? { icon: <HangarNoteLogo size={14} /> } : {}),
             run: () => {
               runSessionAction(action, id, anchor);
             },
@@ -7431,6 +7456,9 @@ export function App() {
           driveMarks={driveMarks}
           drivePlace={settings.drivePlace}
           onBackUpWithDrive={backUpWithDrive}
+          noteFolders={hangarNoteFolders}
+          notePlace={settings.notePlace}
+          onNewHangarNote={newHangarNote}
           onAgentCommand={compactFromRow}
           drag={
             sessionDragView === null
@@ -8842,6 +8870,7 @@ export function App() {
             }}
             onChange={updateSettings}
             driveReady={drive.ready}
+            noteInstalled={noteInstalled}
             onClearScrollbacks={clearScrollbacks}
             usageConsent={usageConsent}
             onUsageConsent={answerUsage}

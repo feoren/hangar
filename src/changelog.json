@@ -4,6 +4,34 @@
     "date": null,
     "items": [
       {
+        "de": "Ist Hangar Note installiert, startet sein Logo neben der Session eine neue Notiz im Projektordner. Den Ort wählst du unter Einstellungen > Darstellung.",
+        "en": "With Hangar Note installed, its logo beside a session starts a new note in the project folder. Choose its place in Settings > Appearance.",
+        "el": "Με το Hangar Note, το λογότυπό του δίπλα στη συνεδρία ξεκινά νέα σημείωση στον φάκελο του έργου. Τη θέση τη διαλέγεις στις Ρυθμίσεις > Εμφάνιση.",
+        "es": "Con Hangar Note instalado, su logo junto a la sesión crea una nota nueva en la carpeta del proyecto. Elige el lugar en Configuración > Apariencia.",
+        "fr": "Avec Hangar Note installé, son logo près d’une session crée une note dans le dossier du projet. Choisis sa place dans Paramètres > Apparence.",
+        "it": "Con Hangar Note installato, il suo logo accanto alla sessione crea una nuova nota nella cartella del progetto. Scegli dove in Impostazioni > Aspetto.",
+        "ja": "Hangar Note がインストールされていれば、セッションの横のロゴからプロジェクトフォルダーに新しいメモを作れます。場所は 設定 > 外観 で選べます。",
+        "pl": "Gdy Hangar Note jest zainstalowany, jego logo obok sesji tworzy nową notatkę w folderze projektu. Miejsce wybierzesz w Ustawienia > Wygląd.",
+        "pt": "Com o Hangar Note instalado, o logo ao lado da sessão cria uma nota nova na pasta do projeto. Escolha o lugar em Configurações > Aparência.",
+        "ru": "С Hangar Note его логотип рядом с сеансом создаёт новую заметку в папке проекта. Место выбери в Настройки > Оформление.",
+        "tr": "Hangar Note yüklüyse, oturumun yanındaki logosu proje klasöründe yeni bir not başlatır. Yerini Ayarlar > Görünüm bölümünden seçersin.",
+        "zh": "安装 Hangar Note 后，会话旁的标志可在项目文件夹中新建笔记。位置可在 设置 > 外观 中选择。"
+      },
+      {
+        "de": "Unter Einstellungen > Updates stellt die Hangar-Familie Hangar Note und Hangar Drive vor: Öffnen, wenn die App installiert ist, sonst Mehr erfahren.",
+        "en": "Settings > Updates now presents the Hangar family, Hangar Note and Hangar Drive: Open when the app is installed, Learn more otherwise.",
+        "el": "Οι Ρυθμίσεις > Ενημερώσεις δείχνουν την Οικογένεια Hangar, Hangar Note και Hangar Drive: Άνοιγμα αν είναι εγκατεστημένα, αλλιώς Μάθε περισσότερα.",
+        "es": "Configuración > Actualizaciones presenta ahora la Familia Hangar, Hangar Note y Hangar Drive: Abrir si la app está instalada, si no Más información.",
+        "fr": "Paramètres > Mises à jour présente désormais la Famille Hangar, Hangar Note et Hangar Drive : Ouvrir si l’app est installée, sinon En savoir plus.",
+        "it": "Impostazioni > Aggiornamenti presenta ora la Famiglia Hangar, Hangar Note e Hangar Drive: Apri se l’app è installata, altrimenti Scopri di più.",
+        "ja": "設定 > アップデート に Hangar ファミリー（Hangar Note と Hangar Drive）が表示されるようになりました。インストール済みなら 開く、未インストールなら 詳しく見る。",
+        "pl": "Ustawienia > Aktualizacje przedstawiają teraz Rodzinę Hangar, Hangar Note i Hangar Drive: Otwórz, gdy aplikacja jest zainstalowana, inaczej Dowiedz się więcej.",
+        "pt": "Configurações > Atualizações agora apresenta a Família Hangar, Hangar Note e Hangar Drive: Abrir quando o app está instalado, senão Saiba mais.",
+        "ru": "В Настройки > Обновления теперь есть Семейство Hangar, Hangar Note и Hangar Drive: Открыть, если приложение установлено, иначе Подробнее.",
+        "tr": "Ayarlar > Güncellemeler artık Hangar ailesini, Hangar Note ve Hangar Drive’ı tanıtıyor: Uygulama yüklüyse Aç, değilse Daha fazla bilgi.",
+        "zh": "设置 > 更新 中现在介绍 Hangar 家族：Hangar Note 和 Hangar Drive。已安装时显示 打开，否则显示 了解更多。"
+      },
+      {
         "de": "Hangar und Hangar Note bearbeiten deine Notizen jetzt gleichzeitig. Wurde eine Notiz woanders geändert, fragt Hangar, statt sie zu überschreiben.",
         "en": "Hangar and Hangar Note now edit your notes at the same time. If a note was changed elsewhere, Hangar asks instead of overwriting it.",
         "el": "Το Hangar και το Hangar Note επεξεργάζονται τώρα μαζί τις σημειώσεις σου. Αν μια σημείωση άλλαξε αλλού, το Hangar ρωτά αντί να την αντικαταστήσει.",

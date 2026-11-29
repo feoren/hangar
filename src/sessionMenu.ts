@@ -21,6 +21,7 @@ export type SessionAction =
   | "commands"
   | "report"
   | "drive"
+  | "note"
   | "subAgents"
   | "crew"
   | "queue"
@@ -40,9 +41,10 @@ export type SessionMenuEntry =
       shortcut?: string;
       /**
        * A leading icon that marks the entry out, the same one the sidebar shows for it
-       * ("hangarDrive": Hangar Drive's logo, DriveMark.tsx); the caller draws it.
+       * ("hangarDrive": Hangar Drive's logo, DriveMark.tsx; "hangarNote": Hangar Note's,
+       * NoteMark.tsx); the caller draws it.
        */
-      icon?: "hangarDrive";
+      icon?: "hangarDrive" | "hangarNote";
     }
   | { type: "separator"; key: string };
 
@@ -103,6 +105,11 @@ export interface SessionMenuExtras {
    * `canBackUp`), so "Back up with Hangar Drive" hands it over.
    */
   drive?: boolean;
+  /**
+   * Hangar Note is installed and the session has a local folder for a note (hangarNote.ts
+   * `noteFolder`), so "New note in Hangar Note" starts one there.
+   */
+  note?: boolean;
 }
 
 const NO_EXTRAS: SessionMenuExtras = { queue: null, stall: null };
@@ -112,7 +119,8 @@ const NO_EXTRAS: SessionMenuExtras = { queue: null, stall: null };
  * where the project has partners, `partner`), link with other sessions or edit and unlink the
  * session's group (`link`), then the program's commands (only while the session offers some,
  * agentCommands.ts), export as report (only for programs whose transcript Hangar reads), back up
- * with Hangar Drive (only where it can take the folder and does not hold it yet), then show
+ * with Hangar Drive (only where it can take the folder and does not hold it yet), a new note in
+ * Hangar Note (only while it is installed and the session has a local folder), then show
  * or hide the sub-agents (only for sessions that have them), then the stall hint's help (last
  * lines, Ctrl+C) and the queued message, then restart (ended) or end process (running), then
  * close. `subAgentsShown`: the sub-agent view of this session is open, so the entry hides it.
@@ -203,6 +211,16 @@ export function sessionMenuEntries(
       : []),
     ...(extras.drive === true
       ? [{ type: "action", key: "drive", label: t("drive.backUp"), icon: "hangarDrive" } as const]
+      : []),
+    ...(extras.note === true
+      ? [
+          {
+            type: "action",
+            key: "note",
+            label: t("hangarNote.newNote"),
+            icon: "hangarNote",
+          } as const,
+        ]
       : []),
     ...subAgents,
     ...stall,

@@ -6,7 +6,7 @@ superseded_by:
 tags: [hangar-note, notes, ipc, cli, security, loopback, hmac]
 sources: []
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # ADR 0026: Finding, starting and asking Hangar Note (contract 1, Hangar as a client)
@@ -145,6 +145,28 @@ Rules for a later connection of these routes:
   nothing in Hangar needs `excerpts` yet.
 - Hangar's own endpoint (`sessions`, `send`, the event stream) and the `team/*` routes.
 
+## Addendum 2026-11-29: a new note beside a session, and the Hangar family
+- **Sidebar logo.** While Hangar Note is installed (`hangar_note_status`, asked once and on every
+  window focus, `useHangarNote.ts`), a session whose working folder is local and absolute
+  (`noteFolder`: a drive letter on Windows, `/` elsewhere; no WSL or share path, no update
+  session) shows Hangar Note's logo as a button. A click starts `hangar-note quick --folder <cwd>`:
+  `quick_launch` in `hangar_note.rs` refuses a relative path, a share or device path and anything
+  that is not an existing folder, then the same starter as `open` (`desktop::start_hangar_note`,
+  argv, no shell, the program from `install.json`). Hangar Note's `cli.rs` and `requests.rs` (read
+  only) make `quick --folder P` set "This project" to `P` and start a quick note there
+  (`HubRequest::Quick`), with the notes area in front. The command `hangar_note_quick` takes the
+  folder from the main window only and only while it is focused, since it follows a click.
+- **Places.** The setting `notePlace` (localStorage, like `drivePlace`) offers the same five places
+  as Hangar Drive's logo (ADR 0024), default "In the session row". "Only in the session menu"
+  shows no logo; the session menu's "New note in Hangar Note" is there in every case while the
+  session can take a note. Where both logos show in one place, Hangar Drive's comes first; the left
+  edge holds one logo, so the note logo goes beside the row while Hangar Drive's is there. The
+  setting itself shows only while Hangar Note is installed.
+- **Hangar family.** Settings > Updates lists Hangar Note and Hangar Drive with one button each:
+  "Open" (Hangar Note on its General area, `hangar_note_open` without a folder) while installed,
+  otherwise "Learn more", which opens the fixed product page (`family_open_page`, `family.rs`: the
+  window names an app, never an address). Hangar Drive's side is in ADR 0024's addendum.
+
 ## Consequences
 - Hangar shows Hangar Note only while its `install.json` names an existing program; after an
   uninstall that leaves the file behind, the entry disappears once the program is gone.
@@ -190,4 +212,7 @@ Rules for a later connection of these routes:
 > Not run live: starting Hangar Note through `open` from Hangar's window (the argv follows
 > `cli.rs`, and the single instance takes it over per Hangar Note's own manual run), the routes
 > `capture`, `create` and `flush` against the real app, and macOS and Linux (the paths follow
-> `dirs`, the start is the same `std::process::Command`).
+> `dirs`, the start is the same `std::process::Command`). Also not run live: `quick --folder`
+> from the sidebar and "Open" in the Hangar family (unit tests in `hangar_note.rs`,
+> `src/hangarNote.test.ts`, `src/NoteMark.test.tsx`, `src/sessionMenu.test.ts`,
+> `src/HangarFamily.test.tsx`).

@@ -279,6 +279,18 @@ pub fn open_launch(folder: &NoteFolder, note: Option<&str>) -> Result<Launch, Ha
     })
 }
 
+/// What "New note in Hangar Note" on a session starts: a quick note in the session's working
+/// folder, which must be an existing local absolute folder (a WSL or share path never gets the
+/// offer; Hangar Note refuses shares itself).
+pub fn quick_launch(folder: &Path) -> Result<Launch, HangarNoteError> {
+    if !folder.is_absolute() || network_or_device(folder) || !folder.is_dir() {
+        return Err(HangarNoteError::Invalid);
+    }
+    Ok(Launch::Quick {
+        folder: Some(folder.to_owned()),
+    })
+}
+
 /// Starts Hangar Note with `launch`; a running one takes it over and brings its window up.
 pub fn start(launch: &Launch) -> Result<(), HangarNoteError> {
     let install = install().ok_or(HangarNoteError::NotInstalled)?;
@@ -587,5 +599,41 @@ mod tests {
             shared: true,
         };
         assert_eq!(open_launch(&shared, None), Err(HangarNoteError::Invalid));
+    }
+
+    /// A session's new note goes to an existing local absolute folder only, and its argv is
+    /// `quick --folder <folder>`.
+    #[test]
+    fn a_quick_note_starts_in_an_existing_local_folder() {
+        let dir = TempDir::new("note quick (1)");
+        let launch = quick_launch(dir.path()).unwrap();
+        assert_eq!(
+            launch,
+            Launch::Quick {
+                folder: Some(dir.path().to_owned())
+            }
+        );
+        let exe = PathBuf::from(program(program_name()));
+        let expected = vec![
+            "quick".to_owned(),
+            "--folder".to_owned(),
+            dir.path().display().to_string(),
+        ];
+        assert_eq!(strings(&command(&exe, &launch).unwrap()), expected);
+
+        let file = dir.path().join("note.md");
+        fs::write(&file, "x").unwrap();
+        for refused in [PathBuf::from("relative"), dir.path().join("missing"), file] {
+            assert_eq!(
+                quick_launch(&refused),
+                Err(HangarNoteError::Invalid),
+                "{refused:?}"
+            );
+        }
+        #[cfg(windows)]
+        assert_eq!(
+            quick_launch(Path::new(r"\\wsl.localhost\Ubuntu\home\a")),
+            Err(HangarNoteError::Invalid)
+        );
     }
 }

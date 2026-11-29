@@ -6,7 +6,7 @@ superseded_by:
 tags: [hangar-drive, backup, url-scheme, registry, project-overview, session-menu]
 sources: []
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # ADR 0024: Back up project folders with Hangar Drive
@@ -123,6 +123,20 @@ Option 3.
   Each project card in the project overview ends with one quiet line: "In Hangar Drive" (with
   "paused" or "stopped" where it does not sync), or the same "Back up with Hangar Drive …" as a
   text button. Update sessions and network folders get neither.
+
+## Addendum 2026-11-29: opening Hangar Drive from the Hangar family
+- Settings > Updates presents Hangar Drive in the Hangar family with "Open" or "Learn more"
+  (ADR 0026's addendum has the section). "Open" brings up Hangar Drive's window by starting the
+  program its link scheme names (`hangar_drive::program`, the same registry value and checks as
+  detection: an absolute `.exe`, not on a share, existing) without any argument; the `%1` of the
+  open command is never filled in. The program is only ever the one `DriveProgram` holds, started
+  as an argv array without a shell from its own folder (`desktop::start_hangar_drive`). Commands:
+  `hangar_drive_can_open` (main window) and `hangar_drive_open` (main window, focused).
+- Hangar Drive's own code (read only, `src-tauri/src/lib.rs`): a start without its `--autostart`
+  argument shows the main window, and a second start reaches the running one through its single
+  instance plugin, which shows the main window too.
+- Windows only. On Linux `xdg-mime` names a desktop entry, not a program, and macOS has no Hangar
+  Drive, so there the line shows "Learn more" (only offer what works).
 
 ## Consequences
 - Threat model: any web page or program can fire a `hangar-drive://add-folder` link, not only

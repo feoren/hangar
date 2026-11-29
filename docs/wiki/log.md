@@ -1965,3 +1965,11 @@ Recorded the amendment agreed with Hangar Note: temporary names carry at most 64
 target's name, one device name rule (COM0, LPT0, superscripts, CONIN$, CONOUT$) for notes and
 exports, and U+2028 and U+2029 count as control characters in titles. Pages changed:
 [[0025-notes-shared-with-hangar-note]].
+
+## [2026-11-29] ingest | Hangar family in the settings, new note from the sidebar
+Recorded the Hangar family in Settings > Updates (Hangar Note and Hangar Drive, "Open" or "Learn
+more", fixed product pages through `family_open_page`), the new start of Hangar Drive's window
+(its scheme's program without arguments, Windows only; Hangar Drive's single instance and start
+behavior read in its code) and Hangar Note's logo beside a session, which starts `quick --folder`
+in the session's local folder (Hangar Note's `cli.rs` and `requests.rs` read), with its place
+setting. Pages changed: [[0024-hangar-drive-integration]], [[0026-hangar-note-channel]], index.

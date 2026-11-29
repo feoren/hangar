@@ -3,7 +3,8 @@
 //! reads the public list of the folders it syncs, to mark the project cards. Hangar Drive asks the
 //! person to confirm every folder itself; nothing here adds a folder or writes a file of Hangar
 //! Drive. The list is information only, never a permission: any program of the same user can write
-//! it.
+//! it. The settings also bring up Hangar Drive's window ([`open`]): its program, as its link scheme
+//! names it, started without arguments.
 
 use std::collections::HashMap;
 use std::fs;
@@ -53,6 +54,10 @@ pub enum DriveError {
     Task(String),
     #[error("Hangar Drive did not open: {0}")]
     Open(String),
+    #[error("[hangar_drive_missing] Hangar Drive is not installed")]
+    NotInstalled,
+    #[error("[hangar_drive_start] Hangar Drive did not start")]
+    Start,
 }
 
 impl Serialize for DriveError {
@@ -173,6 +178,26 @@ pub fn command_program(command: &str) -> Option<PathBuf> {
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
     (exe && absolute(program, true)).then_some(path)
+}
+
+/// Hangar Drive's program, as the open command of its link scheme names it. Only
+/// [`DriveProgram::from_open_command`] makes one, so the starter in desktop.rs can never be handed
+/// another program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct DriveProgram(PathBuf);
+
+impl DriveProgram {
+    /// The program of the scheme's open command ([`command_program`]: an absolute `.exe`, not on a
+    /// share), judged by its text alone.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn from_open_command(command: &str) -> Option<Self> {
+        command_program(command).map(Self)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
 }
 
 /// The parts of a local absolute path, for comparing; `None` for anything else (relative, UNC
@@ -489,11 +514,10 @@ fn with_proposals<T>(action: impl FnOnce(&mut Proposals) -> T) -> T {
 
 static PROPOSALS: Mutex<Option<Proposals>> = Mutex::new(None);
 
-/// Whether the release build of Hangar Drive is installed for this user.
-///
-/// Windows: the open command of its link scheme in `HKCU\Software\Classes` names an existing
-/// program. Linux: `xdg-mime` names a handler for the scheme. macOS: not shipped yet, so never.
-pub fn installed() -> bool {
+/// The existing program the open command of Hangar Drive's link scheme in
+/// `HKCU\Software\Classes` names. Windows only: on Linux `xdg-mime` names a desktop entry, not a
+/// program, and macOS has no Hangar Drive yet, so neither has a program Hangar could start.
+pub fn program() -> Option<DriveProgram> {
     #[cfg(windows)]
     {
         use crate::install_source::registry::{open, raw_string_value};
@@ -502,8 +526,24 @@ pub fn installed() -> bool {
         let key = format!(r"Software\Classes\{SCHEME}\shell\open\command");
         open(HKEY_CURRENT_USER, &key, 0)
             .and_then(|key| raw_string_value(&key, ""))
-            .and_then(|command| command_program(&command))
-            .is_some_and(|program| program.is_file())
+            .and_then(|command| DriveProgram::from_open_command(&command))
+            .filter(|program| program.path().is_file())
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// Whether the release build of Hangar Drive is installed for this user.
+///
+/// Windows: the open command of its link scheme in `HKCU\Software\Classes` names an existing
+/// program ([`program`]). Linux: `xdg-mime` names a handler for the scheme. macOS: not shipped
+/// yet, so never.
+pub fn installed() -> bool {
+    #[cfg(windows)]
+    {
+        program().is_some()
     }
     #[cfg(target_os = "macos")]
     {
@@ -560,6 +600,17 @@ pub fn add_folder(path: &str) -> Result<(), DriveError> {
     crate::desktop::open_drive_link(&link).map_err(|error| {
         with_proposals(|proposals| proposals.forget(&folder));
         DriveError::Open(error.to_string())
+    })
+}
+
+/// Brings up Hangar Drive's window: starts its [`program`] without arguments. A running Hangar
+/// Drive takes the second start over through its single instance and shows its window; a first
+/// start without its autostart argument shows the window as well. Called once per click.
+pub fn open() -> Result<(), DriveError> {
+    let program = program().ok_or(DriveError::NotInstalled)?;
+    crate::desktop::start_hangar_drive(&program).map_err(|error| {
+        eprintln!("hangar: Hangar Drive did not start: {error}");
+        DriveError::Start
     })
 }
 
@@ -1086,6 +1137,30 @@ mod tests {
             "\"C:\\x\\hangar\u{1}drive.exe\" \"%1\"",
         ] {
             assert_eq!(command_program(command), None, "{command:?}");
+        }
+    }
+
+    #[test]
+    fn the_program_to_start_is_the_one_of_the_open_command() {
+        let program = DriveProgram::from_open_command(
+            r#""C:\Users\Jörg Müller\AppData\Local\Hangar Drive\hangar-drive.exe" "%1""#,
+        );
+        assert_eq!(
+            program.as_ref().map(DriveProgram::path),
+            Some(Path::new(
+                r"C:\Users\Jörg Müller\AppData\Local\Hangar Drive\hangar-drive.exe"
+            ))
+        );
+        for command in [
+            r#""C:\x\hangar-drive.cmd" "%1""#,
+            r#""\\server\share\hangar-drive.exe" "%1""#,
+            r#""hangar-drive.exe" "%1""#,
+        ] {
+            assert_eq!(
+                DriveProgram::from_open_command(command),
+                None,
+                "{command:?}"
+            );
         }
     }
 

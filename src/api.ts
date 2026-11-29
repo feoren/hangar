@@ -1101,7 +1101,19 @@ export const api = {
   /** Opens the private notes of `folder` in Hangar Note, with the note `id` when given. */
   hangarNoteOpen: (folder: NoteFolder, id: string | null) =>
     invoke<null>("hangar_note_open", { folder, id }),
+  /** Starts a new note in Hangar Note in a session's local working folder (`quick --folder`). */
+  hangarNoteQuick: (folder: string) => invoke<null>("hangar_note_quick", { folder }),
+
+  /** Whether Hangar can bring up Hangar Drive's window (`true`; anything else means no). */
+  hangarDriveCanOpen: () => invoke<unknown>("hangar_drive_can_open"),
+  /** Brings up Hangar Drive's window, starting it when it is not running. */
+  hangarDriveOpen: () => invoke<null>("hangar_drive_open"),
+  /** Opens the public product page of an app of the Hangar family in the browser. */
+  familyOpenPage: (app: FamilyApp) => invoke<null>("family_open_page", { app }),
 };
+
+/** The other desktop apps of the Hangar family (Rust: `FamilyApp` in family.rs). */
+export type FamilyApp = "note" | "drive";
 
 /** Headings of a session report in the window's language (Rust: `Labels` in report/mod.rs). */
 export interface ReportLabels {

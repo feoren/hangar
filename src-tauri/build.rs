@@ -229,6 +229,10 @@ const COMMANDS: &[&str] = &[
     "hangar_drive_add_folder",
     "hangar_note_status",
     "hangar_note_open",
+    "hangar_note_quick",
+    "hangar_drive_can_open",
+    "hangar_drive_open",
+    "family_open_page",
 ];
 
 fn main() {

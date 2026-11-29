@@ -144,6 +144,8 @@ import {
   type DriveMark,
   type DrivePlace,
 } from "./hangarDrive";
+import { effectiveNotePlace, headerNote, noteShownAt, type NotePlace } from "./hangarNote";
+import { NoteMarkView } from "./NoteMark";
 import { commandBusy, sessionCommands } from "./agentCommands";
 import { useSessionCost, useSessionCostText } from "./useCosts";
 import { useSessionResources } from "./useSessionResources";
@@ -301,6 +303,15 @@ interface Props {
   drivePlace: DrivePlace;
   /** The logo's "+": hands the session's project folder to Hangar Drive, as the menu does. */
   onBackUpWithDrive: (id: number) => void;
+  /**
+   * Per session the folder a new note in Hangar Note goes to (hangarNote.ts `noteFolder`), only
+   * while Hangar Note is installed; a session without an entry shows no Hangar Note logo.
+   */
+  noteFolders: ReadonlyMap<number, string>;
+  /** Where the sidebar shows Hangar Note's logo (settings `notePlace`). */
+  notePlace: NotePlace;
+  /** The logo's click: a new note in Hangar Note in the session's folder, as the menu does. */
+  onNewHangarNote: (id: number) => void;
   /** The compact button of a row: types the program's compact command into that session. */
   onAgentCommand: (id: number, command: AgentCommand, at: number) => void;
   /** A session row is being dragged: which one, and where the drop line shows. */
@@ -1123,21 +1134,42 @@ export function Sidebar(props: Props) {
     const rect = from.getBoundingClientRect();
     setGroupingMenu({ x: rect.left + 24, y: rect.bottom, from });
   };
-  /** Hangar Drive's logo at the end of a project group's header (hangarDrive.ts `headerDrive`). */
+  /**
+   * Hangar Drive's and Hangar Note's logos at the end of a project group's header
+   * (hangarDrive.ts `headerDrive`, hangarNote.ts `headerNote`).
+   */
   const groupDrive = (groupSessions: readonly SessionView[]) => {
     const shown = headerDrive(
       props.drivePlace,
       groupSessions.map((session) => session.id),
       props.driveMarks,
     );
-    return shown === null ? null : (
-      <DriveMarkView
-        mark={shown.mark}
-        className="in-header"
-        onBackUp={() => {
-          props.onBackUpWithDrive(shown.id);
-        }}
-      />
+    const noteId = headerNote(
+      props.notePlace,
+      groupSessions.map((session) => session.id),
+      props.noteFolders,
+    );
+    if (shown === null && noteId === null) return null;
+    return (
+      <>
+        {shown !== null && (
+          <DriveMarkView
+            mark={shown.mark}
+            className="in-header"
+            onBackUp={() => {
+              props.onBackUpWithDrive(shown.id);
+            }}
+          />
+        )}
+        {noteId !== null && (
+          <NoteMarkView
+            className="in-header"
+            onNewNote={() => {
+              props.onNewHangarNote(noteId);
+            }}
+          />
+        )}
+      </>
     );
   };
   /**
@@ -2013,6 +2045,9 @@ function SessionItem({
   driveMarks,
   drivePlace,
   onBackUpWithDrive,
+  noteFolders,
+  notePlace,
+  onNewHangarNote,
 }: ItemProps) {
   const t = useT();
   // Read here rather than in the context line: the ring and the small bars show it too. Only this
@@ -2057,10 +2092,28 @@ function SessionItem({
   const backUp = () => {
     onBackUpWithDrive(session.id);
   };
-  const driveAt = (at: DrivePlace, className: string, inRow = false) => {
+  // Hangar Note's logo the same way; it leaves the left edge to Hangar Drive's (hangarNote.ts).
+  const noteFolder = noteFolders.get(session.id) ?? null;
+  const rowNotePlace = effectiveNotePlace(
+    notePlace,
+    isPlaced(plan.layout, "folder"),
+    rowDrivePlace === "leftGutter" && driveMarks.size > 0,
+  );
+  const newNote = () => {
+    onNewHangarNote(session.id);
+  };
+  /** The logos the place `at` shows, Hangar Drive's first; `null` for none. */
+  const logosAt = (at: DrivePlace, className: string, inRow = false) => {
     const mark = driveMarkAt(rowDrivePlace, at, driveMark);
-    return mark === null ? null : (
-      <DriveMarkView mark={mark} onBackUp={backUp} inRow={inRow} className={className} />
+    const note = noteShownAt(rowNotePlace, at, noteFolder);
+    if (mark === null && !note) return null;
+    return (
+      <>
+        {mark !== null && (
+          <DriveMarkView mark={mark} onBackUp={backUp} inRow={inRow} className={className} />
+        )}
+        {note && <NoteMarkView onNewNote={newNote} inRow={inRow} className={className} />}
+      </>
     );
   };
   const modelText = modelBadge(session.model, profile, t);
@@ -2081,6 +2134,7 @@ function SessionItem({
     last ? "tree-last" : "",
     // Beside the rows, every row leaves the logo's column free, so the rows stay one width.
     rowDrivePlace === "besideCard" && driveMarks.size > 0 ? "drive-beside" : "",
+    rowNotePlace === "besideCard" && noteFolders.size > 0 ? "note-beside" : "",
     dragClass,
   ]
     .filter(Boolean)
@@ -2101,7 +2155,7 @@ function SessionItem({
       </span>
       {/* A member of a link group: the group's bracket, left of the tree's guide. */}
       {bracket !== null && <LinkBracketLine piece={bracket} />}
-      {driveAt("leftGutter", "left-gutter")}
+      {logosAt("leftGutter", "left-gutter")}
       {editing ? (
         <div className="session-main">
           <input
@@ -2174,7 +2228,7 @@ function SessionItem({
             speed={speed}
             model={modelFact}
             language={language}
-            drive={driveAt("sessionCard", "in-card", true)}
+            drive={logosAt("sessionCard", "in-card", true)}
             badgeCount={
               subAgents > 0 ? <SubAgentCountMark running={subAgents} place="badge" /> : null
             }
@@ -2289,7 +2343,7 @@ function SessionItem({
           <CloseIcon />
         </IconButton>
       </div>
-      {driveAt("besideCard", "beside-card")}
+      {logosAt("besideCard", "beside-card")}
     </li>
   );
 }
