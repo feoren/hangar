@@ -10,6 +10,11 @@ interface Props {
   title: string;
   /** Installed agents that can take over (handover.ts `handoverTargets`). */
   targets: readonly Profile[];
+  /**
+   * The program the limit rescue suggests (limitRescue.ts `rescueTarget`): listed first and
+   * focused. Missing or unknown: the list's own order, the first focused.
+   */
+  preferred?: string | null;
   badgeFor: (profileId: string) => BadgeLook;
   /** The old agent runs and is idle: it can be asked for a summary first. */
   canSummarize: boolean;
@@ -25,6 +30,7 @@ interface Props {
 export function HandoverDialog({
   title,
   targets,
+  preferred = null,
   badgeFor,
   canSummarize,
   onSummarize,
@@ -32,6 +38,13 @@ export function HandoverDialog({
   onClose,
 }: Props) {
   const t = useT();
+  const shown =
+    preferred === null
+      ? targets
+      : [
+          ...targets.filter((profile) => profile.id === preferred),
+          ...targets.filter((profile) => profile.id !== preferred),
+        ];
   return (
     <Dialog labelledBy="handover-title" className="handover-dialog" onClose={onClose}>
       <div className="dialog-header">
@@ -54,7 +67,7 @@ export function HandoverDialog({
         <p className="muted">{t("handover.noTargets")}</p>
       ) : (
         <ul className="handover-list">
-          {targets.map((profile, index) => (
+          {shown.map((profile, index) => (
             <li key={profile.id}>
               <button
                 type="button"

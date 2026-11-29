@@ -138,6 +138,7 @@ const COMMANDS: &[&str] = &[
     "focus_sub_agent",
     "unwatch_sub_agents",
     "context_usage",
+    "session_limits",
     "sub_agent_counts",
     "cost_report",
     "account_status",

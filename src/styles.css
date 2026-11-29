@@ -3277,6 +3277,56 @@ button.last-prompt:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* The limit rescue (LimitNotice.tsx): one quiet line above the terminal, like the Hangar bar. A
+   reached limit shows its text in the warning color; the buttons stay plain. */
+.limit-notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: 26px;
+  margin: 0 8px 6px 0;
+  padding: 0 4px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.limit-notice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.limit-notice.reached .limit-notice-text {
+  color: var(--warn);
+}
+
+.limit-notice-action {
+  flex: none;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+}
+
+.limit-notice-action:hover {
+  background: var(--hover);
+}
+
+.limit-notice-close {
+  flex: none;
+}
+
 .hangar-bar-group {
   display: flex;
   align-items: center;

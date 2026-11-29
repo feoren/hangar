@@ -30,6 +30,34 @@
         "ru": "Если установлен Hangar Note, меню заметок открывает в нём заметку или всю папку.",
         "tr": "Hangar Note yüklüyse notlar menüsü bir notu ya da tüm klasörü doğrudan orada açar.",
         "zh": "安装了 Hangar Note 后，可以从笔记菜单直接在其中打开一条笔记或整个文件夹。"
+      },
+      {
+        "de": "Sind 5-Stunden- oder Wochenlimit von Claude Code fast verbraucht, bietet Hangar an der Session die Übergabe an ein anderes installiertes Agentenprogramm an.",
+        "en": "When Claude Code's 5-hour or weekly limit is almost used up, Hangar offers at the session to hand over to another installed agent program.",
+        "el": "Όταν το όριο 5 ωρών ή το εβδομαδιαίο όριο του Claude Code σχεδόν εξαντληθεί, το Hangar προτείνει στη συνεδρία παράδοση σε άλλο εγκατεστημένο πρόγραμμα agent.",
+        "es": "Cuando el límite de 5 horas o el semanal de Claude Code casi se agota, Hangar ofrece en la sesión pasar el trabajo a otro programa de agente instalado.",
+        "fr": "Quand la limite de 5 heures ou hebdomadaire de Claude Code est presque épuisée, Hangar propose dans la session de passer à un autre programme d'agent installé.",
+        "it": "Quando il limite di 5 ore o settimanale di Claude Code è quasi esaurito, Hangar propone nella sessione di passare a un altro programma agente installato.",
+        "ja": "Claude Code の 5 時間または週間の上限がほぼ尽きると、Hangar はセッションでインストール済みの別のエージェントへの引き継ぎを提案します。",
+        "pl": "Gdy 5-godzinny lub tygodniowy limit Claude Code jest prawie wyczerpany, Hangar proponuje w sesji przekazanie pracy innemu zainstalowanemu agentowi.",
+        "pt": "Quando o limite de 5 horas ou semanal do Claude Code está quase no fim, o Hangar oferece na sessão passar o trabalho para outro agente instalado.",
+        "ru": "Когда 5-часовой или недельный лимит Claude Code почти исчерпан, Hangar предлагает в сессии передать работу другому установленному агенту.",
+        "tr": "Claude Code'un 5 saatlik veya haftalık limiti neredeyse dolduğunda Hangar, oturumda yüklü başka bir ajan programına devretmeyi önerir.",
+        "zh": "当 Claude Code 的 5 小时或每周限额快用完时，Hangar 会在会话上提议移交给另一个已安装的代理程序。"
+      },
+      {
+        "de": "Ist das Limit erreicht, merkst du eine Nachricht vor, die Hangar zur Reset-Zeit selbst sendet. Die Session zeigt „Startet um 18:02“ und du kannst abbrechen.",
+        "en": "Once the limit is reached, queue a message that Hangar sends by itself at the reset time. The session shows “Starts at 18:02”, and you can cancel it.",
+        "el": "Όταν εξαντληθεί το όριο, προγραμμάτισε ένα μήνυμα που στέλνει το Hangar στην επαναφορά. Η συνεδρία δείχνει «Ξεκινά στις 18:02» και ακυρώνεται.",
+        "es": "Al alcanzar el límite, programa un mensaje que Hangar envía solo a la hora del restablecimiento. La sesión muestra «Empieza a las 18:02» y puedes cancelarlo.",
+        "fr": "Limite atteinte ? Prépare un message que Hangar envoie seul à la réinitialisation. La session affiche « Démarre à 18:02 » et tu peux annuler.",
+        "it": "Raggiunto il limite, prepara un messaggio che Hangar invia da solo all'ora dell'azzeramento. La sessione mostra «Parte alle 18:02» e puoi annullarlo.",
+        "ja": "上限に達したら、リセット時刻に Hangar が自動で送るメッセージを予約できます。セッションには「18:02 に開始」と表示され、取り消せます。",
+        "pl": "Po wyczerpaniu limitu zaplanuj wiadomość, którą Hangar sam wyśle o godzinie resetu. Sesja pokazuje „Startuje o 18:02” i możesz to anulować.",
+        "pt": "Quando o limite for atingido, agende uma mensagem que o Hangar envia sozinho na hora do reinício. A sessão mostra “Começa às 18:02” e você pode cancelar.",
+        "ru": "Когда лимит исчерпан, отложи сообщение, которое Hangar сам отправит в момент сброса. Сессия показывает «Стартует в 18:02», и это можно отменить.",
+        "tr": "Limit dolduğunda, Hangar'ın sıfırlanma saatinde kendisi göndereceği bir mesajı sıraya al. Oturum „Saat 18:02 başlar“ gösterir ve iptal edebilirsin.",
+        "zh": "达到限额后，可以预约一条消息，Hangar 会在重置时自动发送。会话显示“18:02 开始”，你也可以取消。"
       }
     ]
   },

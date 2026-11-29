@@ -1161,6 +1161,20 @@ fn now_secs() -> f64 {
         .map_or(0.0, |d| d.as_secs_f64())
 }
 
+/// The two limit windows of `facts`, as the limit rescue reads them.
+fn limits_of(facts: &Facts) -> crate::limit_usage::Limits {
+    let window = |limit: &Option<Limit>| {
+        limit.as_ref().map(|limit| crate::limit_usage::Window {
+            used: limit.used,
+            resets_at: limit.resets_at,
+        })
+    };
+    crate::limit_usage::Limits {
+        five_hour: window(&facts.five_hour),
+        seven_day: window(&facts.seven_day),
+    }
+}
+
 /// Everything after reading: `None` for input that is not a JSON object.
 pub fn run(
     source: Source,
@@ -1175,6 +1189,10 @@ pub fn run(
     }
     let mut facts = facts_from(source, &value);
     let session = text_at(&value, &["session_id"]);
+    // The app reads Claude Code's limits from here for the limit rescue (ADR 0029).
+    if let (Source::Claude, Some(dir), Some(id)) = (source, cache_dir, session.as_deref()) {
+        crate::limit_usage::store(dir, id, limits_of(&facts));
+    }
     enrich_with(&mut facts, source, session.as_deref(), cache_dir, read);
     Some(render_in(
         &facts,
@@ -1714,6 +1732,34 @@ mod tests {
         assert!(later.contains("⚡ 50% cold"), "{later}");
         assert!(!later.contains("Miss"), "{later}");
         assert_eq!(cold_word("fr"), "froid");
+    }
+
+    #[test]
+    fn claude_limits_are_left_for_the_app_per_conversation() {
+        let tmp = crate::test_support::TempDir::new("status-line-limits");
+        let cache = tmp.path().join("cache");
+        let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        let mut input = full_claude();
+        input["session_id"] = Value::from(id);
+        let bytes = input.to_string();
+        run(
+            Source::Claude,
+            bytes.as_bytes(),
+            None,
+            Some(&cache),
+            &no_reads,
+        )
+        .unwrap();
+        let limits = crate::limit_usage::load(&cache, id).unwrap();
+        assert_eq!(
+            limits.five_hour.map(|w| (w.used, w.resets_at)),
+            Some((30.0, Some(4e9)))
+        );
+        assert_eq!(limits.seven_day.map(|w| w.used), Some(12.0));
+        // Qwen Code reports no limits, and no cache folder means no file.
+        let qwen = tmp.path().join("qwen");
+        run(Source::Qwen, bytes.as_bytes(), None, Some(&qwen), &no_reads).unwrap();
+        assert!(crate::limit_usage::load(&qwen, id).is_none());
     }
 
     #[test]

@@ -1965,3 +1965,10 @@ Recorded the amendment agreed with Hangar Note: temporary names carry at most 64
 target's name, one device name rule (COM0, LPT0, superscripts, CONIN$, CONOUT$) for notes and
 exports, and U+2028 and U+2029 count as control characters in titles. Pages changed:
 [[0025-notes-shared-with-hangar-note]].
+
+## [2026-11-29] ingest | Limit rescue and start at the limit reset
+Filed the decision: the status line renderer writes Claude Code's limits per conversation into
+Hangar's status line folder, the app reads them for its Claude Code sessions, a fixed 90 % share
+offers the handover to another installed program, and a reached limit offers a queued message
+with a start time at the reset plus 2 minutes, kept in the workspace. Pages changed:
+[[0029-limit-rescue]], index.

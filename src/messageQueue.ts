@@ -11,6 +11,10 @@
 // - An exit or a stop by the user keeps it but disarms it, as does a restore after a restart: a
 //   freshly started program prints its start-up screen, and that is no task coming to an end.
 //   A disarmed message arms again once work starts that follows the user's own input.
+// - A timed message (the start at a limit reset, ADR 0029) waits for its time instead: no end of
+//   work sends it and no work changes it. At its time `timedDue` sends it to a session that is
+//   ready, else it becomes an ordinary queued message; found long after its time (a machine that
+//   slept), it becomes a disarmed one and nothing goes out on its own.
 
 import type { AttentionReason, AttentionState } from "./attention";
 
@@ -29,6 +33,8 @@ export interface QueuedMessage {
   armed: boolean;
   /** The work ended on a question: the message waits for the answer and the work after it. */
   waiting?: boolean;
+  /** A timed message: Hangar sends it at this time (epoch milliseconds), see `timedDue`. */
+  startAt?: number;
 }
 
 /** Queued messages per session key. */
@@ -94,6 +100,18 @@ export function queueMessage(queue: MessageQueue, key: string, text: string): Me
   return withEntry(queue, key, { text: clean, armed: true });
 }
 
+/** Queues or replaces the session's message to go out at `startAt`; blank text discards it. */
+export function scheduleMessage(
+  queue: MessageQueue,
+  key: string,
+  text: string,
+  startAt: number,
+): MessageQueue {
+  const clean = cleanQueuedText(text);
+  if (clean.trim() === "") return discardMessage(queue, key);
+  return withEntry(queue, key, { text: clean, armed: false, startAt });
+}
+
 export function discardMessage(queue: MessageQueue, key: string): MessageQueue {
   return queue.has(key) ? withEntry(queue, key, null) : queue;
 }
@@ -111,7 +129,7 @@ export function restoredQueue(stored: ReadonlyMap<string, string>): MessageQueue
 /** A working phase started; `byUser`: it follows the user's own input, which arms the message. */
 export function workStarted(queue: MessageQueue, key: string, byUser: boolean): MessageQueue {
   const entry = queue.get(key);
-  if (entry === undefined) return queue;
+  if (entry === undefined || entry.startAt !== undefined) return queue;
   // The answer was given: the message no longer waits for it.
   const armed = entry.armed || byUser;
   if (armed === entry.armed && entry.waiting !== true) return queue;
@@ -129,7 +147,8 @@ export function phaseEnded(
   end: PhaseEnd,
 ): { queue: MessageQueue; send: string | null } {
   const entry = queue.get(key);
-  if (entry === undefined) return { queue, send: null };
+  // A timed message waits for its time: the session that hit the limit just went quiet.
+  if (entry === undefined || entry.startAt !== undefined) return { queue, send: null };
   if (end === "done" && entry.armed)
     return { queue: withEntry(queue, key, null), send: entry.text };
   if (end === "other" && entry.armed) {
@@ -163,11 +182,79 @@ export function saveMessage(
   text: string,
   now: SessionNow,
 ): { queue: MessageQueue; send: string | null } {
+  // Editing a timed message keeps its time.
+  const startAt = queue.get(key)?.startAt;
+  if (startAt !== undefined)
+    return { queue: scheduleMessage(queue, key, text, startAt), send: null };
   const next = queueMessage(queue, key, text);
   if (!now.running || now.working || now.endedBy !== "quiet" || now.gateWaiting) {
     return { queue: next, send: null };
   }
   return phaseEnded(next, key, guardedEnd("done", now.showsQuestion));
+}
+
+/**
+ * Start times read back after a restart (workspace.ts `queuedStartsOf`): a start still ahead of
+ * `now` makes the restored message timed again; one that passed while Hangar was closed leaves it
+ * an ordinary restored message, so nothing goes out on its own hours later.
+ */
+export function restoredStarts(
+  queue: MessageQueue,
+  starts: ReadonlyMap<string, number>,
+  now: number,
+): MessageQueue {
+  let next = queue;
+  for (const [key, startAt] of starts) {
+    const entry = next.get(key);
+    if (entry === undefined || entry.startAt !== undefined || startAt <= now) continue;
+    next = withEntry(next, key, { text: entry.text, armed: false, startAt });
+  }
+  return next;
+}
+
+/** The earliest start time of the timed messages; `null` without any. */
+export function nextStart(queue: MessageQueue): number | null {
+  let earliest: number | null = null;
+  for (const entry of queue.values()) {
+    if (entry.startAt !== undefined && (earliest === null || entry.startAt < earliest)) {
+      earliest = entry.startAt;
+    }
+  }
+  return earliest;
+}
+
+/**
+ * How late a timed message may still go out on its own. The window's timer wakes at least once a
+ * minute, so an awake machine is never this late; a later `now` means the machine slept or Hangar
+ * hung through the start, and then nothing goes out on its own hours later (as after a restart,
+ * `restoredStarts`).
+ */
+export const TIMED_LATE_MS = 10 * 60_000;
+
+/**
+ * What happens to a timed message at `now`. Before its time, nothing. More than TIMED_LATE_MS
+ * after it, it becomes an ordinary disarmed message, like one restored after a restart. Then a running session that
+ * does not work, has no pending decision and shows no question gets it now (the check of
+ * `saveMessage` without `endedBy`: after a restart no work has ended yet). Otherwise it becomes an
+ * ordinary queued message: armed while the session works (the next "done" sends it), waiting
+ * while it asks, disarmed once the program has ended.
+ */
+export function timedDue(
+  queue: MessageQueue,
+  key: string,
+  now: number,
+  session: Omit<SessionNow, "endedBy">,
+): { queue: MessageQueue; send: string | null } {
+  const entry = queue.get(key);
+  if (entry?.startAt === undefined || now < entry.startAt) return { queue, send: null };
+  const { text } = entry;
+  if (now - entry.startAt > TIMED_LATE_MS || !session.running)
+    return { queue: withEntry(queue, key, { text, armed: false }), send: null };
+  if (session.gateWaiting || session.showsQuestion) {
+    return { queue: withEntry(queue, key, { text, armed: true, waiting: true }), send: null };
+  }
+  if (session.working) return { queue: withEntry(queue, key, { text, armed: true }), send: null };
+  return { queue: withEntry(queue, key, null), send: text };
 }
 
 /** Reads the stored texts; anything malformed is dropped, the rest kept. */

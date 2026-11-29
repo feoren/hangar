@@ -875,6 +875,23 @@ pub fn context_usage(
     usage.snapshot()
 }
 
+/// Claude Code's usage limits per session as its status line left them (limit_usage.rs,
+/// ADR 0029); the window asks again every 30 s. A few small files, read off the main thread.
+#[tauri::command]
+pub async fn session_limits(
+    app: tauri::AppHandle,
+) -> Result<Vec<crate::limit_usage::SessionLimits>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let targets = app.state::<SessionManager>().context_targets();
+        crate::limit_usage::snapshot(
+            app.state::<crate::limit_usage::LimitUsage>().dir(),
+            &targets,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 /// Tokens and estimated cost per running session and per local day (cost_service.rs); the
 /// payload-free `cost-usage-changed` signal says when to read it again. Other features read one
 /// session's numbers from `sessions` (or through `CostService::session` in the backend).

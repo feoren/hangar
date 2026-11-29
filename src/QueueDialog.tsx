@@ -16,6 +16,11 @@ interface Props {
   initial: string;
   /** Where the session menu was; `null` (from quick access): centered. */
   anchor: { x: number; y: number } | null;
+  /**
+   * The start at a limit reset (ADR 0029): the time it goes out, as the notice says it. Missing:
+   * an ordinary queued message.
+   */
+  startsAt?: string | null;
   onSave: (text: string) => void;
   /** Only while a message is queued. */
   onDiscard: (() => void) | null;
@@ -28,7 +33,15 @@ interface Props {
  * Enter queues, Shift+Enter makes a new line, Escape cancels. One message per session; saving
  * replaces the one queued before.
  */
-export function QueueDialog({ title, initial, anchor, onSave, onDiscard, onClose }: Props) {
+export function QueueDialog({
+  title,
+  initial,
+  anchor,
+  startsAt = null,
+  onSave,
+  onDiscard,
+  onClose,
+}: Props) {
   const t = useT();
   const [text, setText] = useState(initial);
   const ready = text.trim() !== "";
@@ -54,7 +67,7 @@ export function QueueDialog({ title, initial, anchor, onSave, onDiscard, onClose
     >
       <div className="dialog-header">
         <h2 id="queue-title">
-          {t("queue.title")}
+          {startsAt === null ? t("queue.title") : t("queue.titleAtReset")}
           <span className="marker-dialog-session">{title}</span>
         </h2>
         <button
@@ -100,7 +113,7 @@ export function QueueDialog({ title, initial, anchor, onSave, onDiscard, onClose
         }}
       />
       <p id="queue-help" className="muted">
-        {t("queue.help")}
+        {startsAt === null ? t("queue.help") : t("queue.helpAtReset", { time: startsAt })}
       </p>
       <p id="queue-keys" className="muted">
         {t("queue.keys")}
@@ -115,7 +128,7 @@ export function QueueDialog({ title, initial, anchor, onSave, onDiscard, onClose
           {t("common.cancel")}
         </button>
         <button type="button" className="primary-button" disabled={!ready} onClick={save}>
-          {t("queue.save")}
+          {startsAt === null ? t("queue.save") : t("queue.saveAtReset", { time: startsAt })}
         </button>
       </div>
     </Dialog>

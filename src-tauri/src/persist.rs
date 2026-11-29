@@ -36,6 +36,8 @@ pub const MAX_SESSIONS: usize = 512;
 /// `messageQueue.ts`) and counts the way JavaScript does, so every text it accepts is stored and
 /// nothing longer is. A prompt that long is pasted from a file anyway.
 pub const MAX_QUEUED_MESSAGE_UNITS: usize = 20_000;
+/// A queued message's start time is before the year 3000, in milliseconds since the epoch.
+pub const MAX_QUEUED_START_AT: u64 = 32_503_680_000_000;
 /// Room for the sessions themselves, plus every session's queued message at its longest with
 /// each UTF-16 unit escaped as `\uXXXX` (six bytes). A workspace that passes [`validate`] thus
 /// always fits, and a crafted file stays bounded.
@@ -87,6 +89,11 @@ pub struct SavedSession {
     /// there is none, so such a workspace still reads in an older Hangar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queued_message: Option<String>,
+    /// When Hangar sends the queued message on its own (ADR 0029, the start at a limit reset), in
+    /// milliseconds since the epoch; only with a `queued_message`. Left out when there is none,
+    /// so such a workspace still reads in an older Hangar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued_start_at: Option<u64>,
     /// The model the session started with (`SessionInfo.model`, ADR 0022), started with it again
     /// on restore. Absent in older files and left out when there is none, so such a workspace
     /// still reads in an older Hangar.
@@ -205,6 +212,11 @@ pub fn validate(workspace: &Workspace) -> Result<(), PersistError> {
         if let Some(text) = &session.queued_message {
             if text.trim().is_empty() || text.encode_utf16().count() > MAX_QUEUED_MESSAGE_UNITS {
                 return invalid("queuedMessage must be neither blank nor too long");
+            }
+        }
+        if let Some(at) = session.queued_start_at {
+            if session.queued_message.is_none() || at == 0 || at > MAX_QUEUED_START_AT {
+                return invalid("queuedStartAt needs a queuedMessage and a time before 3000");
             }
         }
     }
@@ -1100,6 +1112,7 @@ mod tests {
             cli_session_id: None,
             sub_agent: None,
             queued_message: None,
+            queued_start_at: None,
             model: None,
         }
     }
@@ -1373,6 +1386,33 @@ mod tests {
         );
         // Without a message the file looks as before, so an older Hangar still reads it.
         assert!(json["sessions"][1].get("queuedMessage").is_none());
+    }
+
+    #[test]
+    fn a_queued_start_time_round_trips_only_with_its_message() {
+        let store = TempStore::new("ws-queued-start");
+        let mut w = workspace();
+        w.sessions[0].queued_message = Some("go on".into());
+        w.sessions[0].queued_start_at = Some(1_800_000_120_000);
+        store.0.save_workspace(&w).unwrap();
+        assert_eq!(store.0.load_workspace(), Some(w.clone()));
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.0.dir().join(WORKSPACE_FILE)).unwrap()).unwrap();
+        assert_eq!(json["sessions"][0]["queuedStartAt"], 1_800_000_120_000_u64);
+        assert!(json["sessions"][1].get("queuedStartAt").is_none());
+        for (message, at) in [
+            (None, Some(1_800_000_120_000)),
+            (Some("go on"), Some(0)),
+            (Some("go on"), Some(MAX_QUEUED_START_AT + 1)),
+        ] {
+            let mut bad = w.clone();
+            bad.sessions[0].queued_message = message.map(str::to_owned);
+            bad.sessions[0].queued_start_at = at;
+            assert!(matches!(
+                store.0.save_workspace(&bad),
+                Err(PersistError::InvalidWorkspace(_))
+            ));
+        }
     }
 
     #[test]

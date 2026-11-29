@@ -370,6 +370,8 @@ export const api = {
   unwatchSubAgents: (sessionId: number) => invoke<boolean>("unwatch_sub_agents", { sessionId }),
   /** The sessions' newest context use; check with `parseContextSnapshot` (contextUsage.ts). */
   contextUsage: () => invoke<unknown>("context_usage"),
+  /** Claude Code's usage limits per session; check with `parseSessionLimits` (limitRescue.ts). */
+  sessionLimits: () => invoke<unknown>("session_limits"),
   /** The sessions' running sub-agents; check with `parseSubAgentCounts` (subAgentCounts.ts). */
   subAgentCounts: () => invoke<unknown>("sub_agent_counts"),
   /**
