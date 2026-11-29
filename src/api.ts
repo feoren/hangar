@@ -318,6 +318,21 @@ export const api = {
     }),
   /** Opens HANGAR.md in the default editor; the backend creates it from a template if missing. */
   openHangarMd: () => invoke<null>("open_hangar_md"),
+  /** Whether a known folder's project shows an agent setup (projectSetup.ts `parseStatus`). */
+  projectSetupStatus: (folder: string) => invoke<unknown>("project_setup_status", { folder }),
+  /** What "Set up project" would write there, with previews (`parsePlan`); writes nothing. */
+  projectSetupPlan: (folder: string) => invoke<unknown>("project_setup_plan", { folder }),
+  /** Writes the chosen files of a fresh plan whose previews match (`parseOutcomes`). */
+  projectSetupApply: (folder: string, choices: { path: string; fingerprint: string }[]) =>
+    invoke<unknown>("project_setup_apply", { folder, choices }),
+  /** A project's HANGAR.md with the text the agents would get (projectSetup.ts `parseReview`). */
+  projectInstructionsReview: (folder: string) =>
+    invoke<unknown>("project_instructions_review", { folder }),
+  /** Lets exactly the reviewed text (by its fingerprint) reach the agents. */
+  projectInstructionsAllow: (folder: string, fingerprint: string) =>
+    invoke<null>("project_instructions_allow", { folder, fingerprint }),
+  /** Opens the setup template in the default editor, written from Hangar's own when missing. */
+  openProjectSetupTemplate: () => invoke<null>("open_project_setup_template"),
   /**
    * Starts the program update as a session of its own. Only the backend picks the command, from
    * its update plan; useful only when `ProgramUpdate.plan` is "run". `expectedPlan` is the

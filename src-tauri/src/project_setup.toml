@@ -1,0 +1,152 @@
+# Project setup template of Hangar ("Set up project", ADR 0033).
+#
+# Hangar uses this file for "Set up project" once it lies in its config folder as
+# project-setup.toml; until then the template that ships with Hangar applies. Hangar never writes a
+# file before the dialog shows it, and an existing file is only added to when you tick it there.
+#
+# The project's HANGAR.md (`instructions`) reaches every agent Hangar starts in the project, after
+# your global HANGAR.md (Settings > Programs). Placeholders:
+#   {project}  the project folder's name
+#   {checks}   the check commands Hangar found ([checks.*] below), or `no_checks`
+#   {roles}    one `role_line` per sub-agent of [[roles]] that fits, or `no_roles`
+# Sections start with "## ". When HANGAR.md exists already, Hangar offers to add the sections whose
+# heading it lacks, at its end.
+
+version = 1
+
+# A folder counts as set up when one of these exists in it (or above it, up to the repository
+# root). Folders end with a slash.
+markers = [
+  "HANGAR.md",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "GEMINI.md",
+  "CONVENTIONS.md",
+  ".claude/agents/",
+  ".codex/agents/",
+  ".github/copilot-instructions.md",
+]
+
+instructions = """
+<!--
+HANGAR.md of this project: Hangar hands it to every agent it starts here (Claude Code, Codex CLI,
+Aider), after your global HANGAR.md. Comments like this one are left out. Edit it freely.
+-->
+
+# Working on {project}
+
+## Way of working
+
+- Read the affected files in full before you change them, and follow the patterns already in the code.
+- Make the smallest complete change that reaches the goal; no unrelated refactoring.
+- Name assumptions and open questions in your report instead of guessing.
+- Never commit, push or delete data unless asked.
+
+## Checks
+
+Run these from the project folder before you call a change done. Fix the cause of a failure;
+never skip or weaken a test.
+
+{checks}
+
+## Sub-agents
+
+Hand work to these sub-agents where it fits:
+
+{roles}
+"""
+
+no_checks = "<!-- Hangar found no check commands. Add the commands that format, lint, test and build this project. -->"
+no_roles = "<!-- None of Hangar's sub-agents is installed. Switch them on in Settings > Sub-agents. -->"
+role_line = "- `{name}`: {use}"
+
+# Roles of Hangar's sub-agent library. A role is named only when its definition is installed
+# (~/.claude/agents) and, with `kinds`, only for those kinds of project: node, rust, python, go,
+# make.
+[[roles]]
+name = "hangar-developer"
+use = "features across several layers, refactorings, debugging"
+
+[[roles]]
+name = "hangar-frontend"
+use = "user interface, copy, accessibility"
+kinds = ["node"]
+
+[[roles]]
+name = "hangar-backend"
+use = "server logic, data model, APIs, jobs"
+kinds = ["rust", "python", "go"]
+
+[[roles]]
+name = "hangar-tester"
+use = "tests and the check suite after every change"
+
+[[roles]]
+name = "hangar-security"
+use = "review of anything that touches input, files, network or secrets"
+
+[[roles]]
+name = "hangar-manager"
+use = "acceptance review before a commit"
+
+# Check commands per kind of project, found in the project folder only. Nothing is run.
+
+[checks.node]
+file = "package.json"
+# Scripts in this order, as far as package.json has them.
+scripts = ["format:check", "fmt:check", "lint", "typecheck", "type-check", "test", "build"]
+# The package manager: `packageManager` in package.json, else the first lock file found.
+lockfiles = [
+  ["pnpm-lock.yaml", "pnpm"],
+  ["yarn.lock", "yarn"],
+  ["bun.lock", "bun"],
+  ["bun.lockb", "bun"],
+]
+default_manager = "npm"
+# How a script runs; {manager} and {script}.
+command = "{manager} run {script}"
+
+[checks.rust]
+file = "Cargo.toml"
+commands = [
+  "cargo fmt --check",
+  "cargo clippy --all-targets -- -D warnings",
+  "cargo test",
+]
+
+[checks.python]
+file = "pyproject.toml"
+# Commands run through the tool of the first lock file found.
+runners = [["uv.lock", "uv run "], ["poetry.lock", "poetry run "]]
+
+[[checks.python.tools]]
+table = "tool.ruff"
+dependency = "ruff"
+commands = ["ruff format --check .", "ruff check ."]
+
+[[checks.python.tools]]
+table = "tool.mypy"
+dependency = "mypy"
+commands = ["mypy ."]
+
+[[checks.python.tools]]
+table = "tool.pytest"
+dependency = "pytest"
+commands = ["pytest"]
+
+[checks.go]
+file = "go.mod"
+commands = ["gofmt -l .", "go vet ./...", "go test ./..."]
+
+[checks.make]
+files = ["GNUmakefile", "makefile", "Makefile"]
+# Targets in this order, as far as the Makefile defines them.
+targets = ["fmt", "format", "lint", "check", "test", "build"]
+command = "make {target}"
+
+# Further files the setup writes, each with a path relative to the project folder:
+# [[files]]
+# path = ".editorconfig"
+# text = """
+# root = true
+# """

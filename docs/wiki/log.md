@@ -2047,3 +2047,30 @@ A test run now ends at a runner's start line or the user's input, the 60 s gap i
 fallback; the recap is placed at the start of the load's line by default and shows while the
 session does not work and after a restart; consequences corrected (double drawn part lines,
 summaries an agent shows as text). Pages changed: [[0030-session-recap-and-test-light]], index.
+
+## [2026-11-29] query | Set up a project in one click (ADR 0033)
+Recorded the decision for "Set up project": a project `HANGAR.md` that the existing instruction
+handover passes after the global one, a template as a data file in the config folder with a
+bundled default, check commands detected per project kind, roles named instead of copied, and a
+plan per file that the dialog previews before anything is written. Pages changed:
+[[0033-project-setup]], [[agent-instructions]], index.
+
+## [2026-11-29] query | Trust for a project HANGAR.md (ADR 0033)
+Review found that any cloned repository's `HANGAR.md` would reach the agents as a system
+instruction, above the weight of its `CLAUDE.md`. Recorded the fix: only texts whose SHA-256 the
+backend allowed (written by Hangar or read in the review dialog) are handed over, as a copy of the
+checked bytes; links are never read. Pages changed: [[0033-project-setup]],
+[[agent-instructions]], index.
+
+## [2026-11-29] lint | Project setup: findings of the security review
+Only the project root's `HANGAR.md` counts at the start as in the dialogs; the copy handed over
+holds the delivered text without comments, and comments are removed to a fixed point; texts with
+invisible or reordering characters cannot be passed on; an unreadable trust store is never
+overwritten and stale copies are removed; residual risk of a process writing to the config
+folder recorded. Pages changed: [[0033-project-setup]], [[agent-instructions]], index.
+
+## [2026-11-29] lint | Project setup: second security review
+Comment removal is capped at 8 passes and a text that still holds a comment counts as hiding
+content; the invisible or reordering block now also covers controls, fillers, separators and
+the variation selectors beyond U+FE0F, and U+FE00 to U+FE0F and the zero width joiner are judged
+by their neighbours. Pages changed: [[0033-project-setup]].

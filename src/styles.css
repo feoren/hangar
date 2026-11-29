@@ -16912,3 +16912,97 @@ button.sub-agent-card:focus-visible {
     transition: none;
   }
 }
+
+/* Set up project (ProjectSetupDialog.tsx, ADR 0033) */
+.dialog.project-setup {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(720px, calc(100vh - 32px));
+}
+
+.setup-facts {
+  margin: 0 0 var(--space-2);
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.setup-files {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.setup-file {
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.setup-file + .setup-file {
+  margin-top: 6px;
+}
+
+.setup-file-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.setup-file-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-file-action {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.setup-file[data-action="blocked"] .setup-file-action {
+  color: var(--warn);
+}
+
+.setup-file-hint {
+  margin: 4px 0 0 24px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.setup-preview {
+  max-height: 260px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.project-setup .setup-template {
+  margin-right: auto;
+}
+
+/* The review of a project's HANGAR.md (ProjectInstructionsDialog.tsx): the text takes the room. */
+.setup-review-text {
+  flex: 1 1 auto;
+  min-height: 80px;
+  max-height: none;
+}

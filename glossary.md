@@ -331,6 +331,11 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Globale Anweisungen (HANGAR.md)                 | global instructions               | `HANGAR.md` in the config folder; `instructions.rs`, `instruction_args`                          |
 | Erster Prompt (beim Start)                      | first prompt                      | user message a fresh start begins with; `StartPrompt`, `prompt_args`                             |
 | Upstream-Prüfung (Worktree)                     | upstream check                    | first prompt of a fresh worktree session; `[start_prompts] worktree`                             |
+| Projekt einrichten                              | project setup                     | writes a project's `HANGAR.md` from a template after a preview; `project_setup.rs`, ADR 0033     |
+| Projektanweisungen                              | project instructions              | `HANGAR.md` in a project, handed over after the global one; `instructions::project_file`         |
+| Einrichtungsvorlage                             | setup template                    | `project-setup.toml` in the config folder, else the bundled `project_setup.toml`                 |
+| Prüfbefehl                                      | check command                     | one command of a project's check suite, found per project kind; `Check`                          |
+| Weitergegebener Text (Projektanweisungen)       | allowed text                      | a project `HANGAR.md` text the agents get, by its SHA-256; `project_trust.rs`                    |
 | Arena (Agenten-Arena)                           | agent arena, arena                | one task for 2 to 4 agents in worktrees from one commit; `arena.rs`, `arena.ts`                  |
 | Teilnehmer (Arena)                              | contestant                        | one agent of an arena with its session and worktree; `Contestant`                                |
 | Übernehmen (Arena)                              | take over                         | the winner's changes into the project folder, uncommitted; `arena_apply`                         |

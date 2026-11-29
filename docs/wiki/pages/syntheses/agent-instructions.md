@@ -4,7 +4,7 @@ type: synthesis
 tags: [agents, instructions, worktree, catalog, settings]
 sources: ["[[agent-instruction-flags-measurement]]", "[[cmd-launcher-measurement]]"]
 created: 2026-11-13
-updated: 2026-11-13
+updated: 2026-11-29
 ---
 
 # Global instructions (HANGAR.md) and the first prompt of a worktree session
@@ -21,6 +21,14 @@ updated: 2026-11-13
   [[0008-private-and-team-sessions]]) gets a first prompt: run `git fetch`, list commits the base
   branch has upstream that the worktree lacks, ask before pulling, or say in one line that it is
   up to date. On by default, switch in the same section. Restores, restarts and resumes never get it.
+
+- **Project HANGAR.md** ([[0033-project-setup]]): a `HANGAR.md` in the project follows the
+  global one behind the same switch. Only the one at the project root, the folder
+  holding `.git` counts (outside a repository only the working folder); inline programs get both
+  texts in one argument, the global one first, a `{file}` program gets the spec once per file
+  (`instructions::project_file`, `combine`). Only a text the person passed on in the review
+  dialog, or one Hangar wrote, goes on, as a copy of the delivered text without comments (`project_trust.rs`); a
+  changed file is held back until it is read again. "Set up project" writes it from a template.
 
 ## Per agent
 
