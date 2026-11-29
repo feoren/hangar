@@ -16,6 +16,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch makes an older run that is still going pointless: it is
+# cancelled, so its runners do not hold up the run that counts.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     strategy:
@@ -25,6 +31,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     # A hung test or install must not hold a runner for the default six hours.
     timeout-minutes: 60
+    # No debug info and no incremental state: CI never debugs, and both made the build folders
+    # several times larger, too large to keep between runs (the cache below).
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       # Third-party actions are pinned to a commit (a tag can be moved); Dependabot proposes updates.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -43,9 +54,26 @@ jobs:
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        id: toolchain
         with:
           toolchain: stable
           components: rustfmt, clippy
+
+      # The crates and the build folders of the last run with the same lock files: without them
+      # every run compiled the app's whole dependency tree (whisper.cpp included) on three
+      # platforms. A changed lock file starts from the closest older cache; the key carries the
+      # rustc version (the toolchain action's cachekey output), so a new stable starts afresh.
+      # The official action (MIT).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            src-tauri/target/
+            crates/*/target/
+          key: cargo-check-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-check-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       # Per the Tauri prerequisites for Linux: WebKitGTK 4.1 and companion libraries. The local
       # dictation builds whisper.cpp from source (CMake, libclang for bindgen) and captures the
@@ -145,6 +173,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+
+      # Only the downloaded crates, checked against Cargo.lock: a bundle that may be published
+      # is always compiled from a clean build folder, never from a cached one.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: cargo-registry-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-registry-${{ runner.os }}-
 
       # The same packages as the check job, plus patchelf for the AppImage tooling.
       - name: Linux dependencies
@@ -312,6 +351,17 @@ jobs:
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
+
+      # Only the downloaded crates, checked against Cargo.lock: a bundle that may be published
+      # is always compiled from a clean build folder, never from a cached one.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: cargo-registry-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-registry-${{ runner.os }}-
 
       - name: macOS whisper.cpp tools
         run: |
