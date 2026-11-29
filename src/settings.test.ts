@@ -88,6 +88,7 @@ describe("parseSettings", () => {
       viewerTheme: "harbor",
       sessionGrouping: "project",
       drivePlace: "leftGutter",
+      notePlace: "projectHeader",
       snippets: [{ id: "mine", text: "Fix the build" }],
       dailyBudget: 12.5,
       dictation: { enabled: true, model: "small", language: "de", key: "f9" },

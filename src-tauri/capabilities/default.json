@@ -239,6 +239,10 @@
     "allow-hangar-note-status",
     "allow-hangar-note-open",
     "allow-hangar-note-capture",
-    "allow-hangar-note-create"
+    "allow-hangar-note-create",
+    "allow-hangar-note-quick",
+    "allow-hangar-drive-can-open",
+    "allow-hangar-drive-open",
+    "allow-family-open-page"
   ]
 }

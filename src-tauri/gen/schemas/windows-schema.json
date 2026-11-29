@@ -537,6 +537,12 @@
           "markdownDescription": "Enables the export_session command without any pre-configured scope."
         },
         {
+          "description": "Enables the family_open_page command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-family-open-page",
+          "markdownDescription": "Enables the family_open_page command without any pre-configured scope."
+        },
+        {
           "description": "Enables the file_viewer_content command without any pre-configured scope.",
           "type": "string",
           "const": "allow-file-viewer-content",
@@ -651,6 +657,18 @@
           "markdownDescription": "Enables the hangar_drive_add_folder command without any pre-configured scope."
         },
         {
+          "description": "Enables the hangar_drive_can_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hangar-drive-can-open",
+          "markdownDescription": "Enables the hangar_drive_can_open command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hangar_drive_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hangar-drive-open",
+          "markdownDescription": "Enables the hangar_drive_open command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hangar_drive_status command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hangar-drive-status",
@@ -673,6 +691,12 @@
           "type": "string",
           "const": "allow-hangar-note-open",
           "markdownDescription": "Enables the hangar_note_open command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hangar_note_quick command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hangar-note-quick",
+          "markdownDescription": "Enables the hangar_note_quick command without any pre-configured scope."
         },
         {
           "description": "Enables the hangar_note_status command without any pre-configured scope.",
@@ -1917,6 +1941,12 @@
           "markdownDescription": "Denies the export_session command without any pre-configured scope."
         },
         {
+          "description": "Denies the family_open_page command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-family-open-page",
+          "markdownDescription": "Denies the family_open_page command without any pre-configured scope."
+        },
+        {
           "description": "Denies the file_viewer_content command without any pre-configured scope.",
           "type": "string",
           "const": "deny-file-viewer-content",
@@ -2031,6 +2061,18 @@
           "markdownDescription": "Denies the hangar_drive_add_folder command without any pre-configured scope."
         },
         {
+          "description": "Denies the hangar_drive_can_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hangar-drive-can-open",
+          "markdownDescription": "Denies the hangar_drive_can_open command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hangar_drive_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hangar-drive-open",
+          "markdownDescription": "Denies the hangar_drive_open command without any pre-configured scope."
+        },
+        {
           "description": "Denies the hangar_drive_status command without any pre-configured scope.",
           "type": "string",
           "const": "deny-hangar-drive-status",
@@ -2053,6 +2095,12 @@
           "type": "string",
           "const": "deny-hangar-note-open",
           "markdownDescription": "Denies the hangar_note_open command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hangar_note_quick command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hangar-note-quick",
+          "markdownDescription": "Denies the hangar_note_quick command without any pre-configured scope."
         },
         {
           "description": "Denies the hangar_note_status command without any pre-configured scope.",

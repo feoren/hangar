@@ -2005,3 +2005,17 @@ After the review: a started `hangar-note capture` counts as started only while i
 run's `endpoint.json` answers a proven hello; until then its exit code is awaited for up to 40 s
 (Hangar Note's client waits up to 37 s itself), else not confirmed. One "Save in Hangar instead"
 notice per capture, and a "Handing over" hint. Pages changed: [[0027-routing-notes-to-hangar-note]].
+## [2026-11-29] ingest | Hangar family in the settings, new note from the sidebar
+Recorded the Hangar family in Settings > Updates (Hangar Note and Hangar Drive, "Open" or "Learn
+more", fixed product pages through `family_open_page`), the new start of Hangar Drive's window
+(its scheme's program without arguments, Windows only; Hangar Drive's single instance and start
+behavior read in its code) and Hangar Note's logo beside a session, which starts `quick --folder`
+in the session's local folder (Hangar Note's `cli.rs` and `requests.rs` read), with its place
+setting. Pages changed: [[0024-hangar-drive-integration]], [[0026-hangar-note-channel]], index.
+
+## [2026-11-29] ingest | Hangar's own install file
+Recorded the contract Hangar writes for Hangar Note and Hangar Drive: `install.json`
+`{version: 1, exe, appVersion}` in `app_local_data_dir` (paths per platform checked in Tauri 2.12.5
+and `dirs` 7 source), atomic and only on change, release builds only, the AppImage image file as
+the program, left behind on uninstall. Pages changed: [[0028-hangar-install-file]] (new),
+[[0026-hangar-note-channel]] (reference), index.

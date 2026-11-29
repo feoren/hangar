@@ -26,6 +26,9 @@ import {
   WideRow,
 } from "./SettingsParts";
 import { HangarDriveLogo } from "./DriveMark";
+import { HangarFamily } from "./HangarFamily";
+import type { NotePlace } from "./hangarNote";
+import { HangarNoteLogo } from "./NoteMark";
 import { DRIVE_PLACES, parseDrivePlace, type DrivePlace } from "./hangarDrive";
 import { treeFlowSupported } from "./treeFlow";
 import { TreeFlowField } from "./TreeFlowSettings";
@@ -96,6 +99,8 @@ interface Props {
   onChange: (patch: Partial<Settings>) => void;
   /** Hangar Drive is set up, so the sidebar can show its logo and the choice where is offered. */
   driveReady: boolean;
+  /** Hangar Note is installed, so the sidebar can show its logo and the choice where is offered. */
+  noteInstalled: boolean;
   /** Deletes all saved scrollback; rejects with a readable error. */
   onClearScrollbacks: () => Promise<void>;
   /** Opens profiles.toml in the default editor (creates it if needed); rejects with an error. */
@@ -409,6 +414,13 @@ function AppearanceSection(props: Props) {
             onChange({ drivePlace });
           }}
         />
+        <NotePlaceField
+          installed={props.noteInstalled}
+          value={settings.notePlace}
+          onChange={(notePlace) => {
+            onChange({ notePlace });
+          }}
+        />
       </SettingsGroup>
       <ViewerThemeGroup {...props} />
       <ResetLayoutLink onReset={props.onResetLayout} />
@@ -440,14 +452,65 @@ export function DrivePlaceField({
   const t = useT();
   if (!ready) return null;
   return (
+    <LogoPlaceField
+      logo={<HangarDriveLogo size={16} />}
+      label={t("settings.drivePlace")}
+      help={t("settings.drivePlaceHelp")}
+      value={value}
+      onChange={onChange}
+    />
+  );
+}
+
+/**
+ * Where the sidebar shows Hangar Note's logo for a new note, with the same places as Hangar
+ * Drive's. Only while Hangar Note is installed (`installed`): without it no logo shows anywhere.
+ */
+export function NotePlaceField({
+  installed,
+  value,
+  onChange,
+}: {
+  installed: boolean;
+  value: NotePlace;
+  onChange: (place: NotePlace) => void;
+}) {
+  const t = useT();
+  if (!installed) return null;
+  return (
+    <LogoPlaceField
+      logo={<HangarNoteLogo size={16} />}
+      label={t("settings.notePlace")}
+      help={t("settings.notePlaceHelp")}
+      value={value}
+      onChange={onChange}
+    />
+  );
+}
+
+function LogoPlaceField({
+  logo,
+  label,
+  help,
+  value,
+  onChange,
+}: {
+  logo: ReactNode;
+  label: string;
+  help: string;
+  value: DrivePlace;
+  onChange: (place: DrivePlace) => void;
+}) {
+  const t = useT();
+  return (
     <SettingRow
       label={
         <span className="drive-place-label">
-          <HangarDriveLogo size={16} />
-          {t("settings.drivePlace")}
+          {logo}
+          {label}
         </span>
       }
-      help={t("settings.drivePlaceHelp")}
+      help={help}
       control={({ labelId, helpId }) => (
         <select
           className="select"
@@ -885,7 +948,7 @@ function ProgramsSection(props: Props) {
   );
 }
 
-/** Hangar's own updates, then the installed programs' (npm, PyPI, GitHub). */
+/** Hangar's own updates, then the installed programs' (npm, PyPI, GitHub), then Hangar's siblings. */
 function UpdatesSection(props: Props) {
   const { settings, onChange, update, version, onCheckUpdates } = props;
   const t = useT();
@@ -918,6 +981,7 @@ function UpdatesSection(props: Props) {
         />
       </SettingsGroup>
       <ProgramUpdatesGroup settings={settings} state={props.programUpdates} onChange={onChange} />
+      <HangarFamily />
     </>
   );
 }

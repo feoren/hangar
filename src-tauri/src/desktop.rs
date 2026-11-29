@@ -4,11 +4,13 @@
 //! exception: a path a session printed and the user clicked in the terminal, which path_links.rs
 //! checks first (local real paths only, only harmless file types open, the rest is revealed).
 //! Web pages ([`open_url`]) are only http(s) addresses the backend checked: the account's pages,
-//! a local dev server a session printed ([`local_dev_url`]) and an address clicked in the
-//! terminal (`path_links::web_url`). The one other address is Hangar Drive's add-folder link,
-//! which only hangar_drive.rs can build ([`open_drive_link`]). The one program started directly is
-//! Hangar Note, with a command line only hangar_note.rs can build ([`start_hangar_note`], and
-//! [`run_hangar_note_capture`] with a captured text on stdin).
+//! a local dev server a session printed ([`local_dev_url`]), an address clicked in the
+//! terminal (`path_links::web_url`) and the fixed product pages of the Hangar family
+//! (family.rs). The one other address is Hangar Drive's add-folder link, which only
+//! hangar_drive.rs can build ([`open_drive_link`]). The programs started directly are Hangar Note,
+//! with a command line only hangar_note.rs can build ([`start_hangar_note`], and
+//! [`run_hangar_note_capture`] with a captured text on stdin), and Hangar Drive, without
+//! arguments and only as the program its link scheme names ([`start_hangar_drive`]).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -303,11 +305,28 @@ fn settle(
 
 /// The process [`start_hangar_note`] starts, separate so it can be tested.
 fn hangar_note_command(launch: &crate::hangar_note::LaunchCommand) -> Command {
-    let mut command = Command::new(launch.program());
+    let mut command = sibling_app_command(launch.program());
     command.args(launch.args());
+    command
+}
+
+/// Brings up Hangar Drive's window by starting the program its link scheme names, without
+/// arguments (hangar_drive.rs, `open`). A window app like Hangar Note.
+pub fn start_hangar_drive(program: &crate::hangar_drive::DriveProgram) -> io::Result<()> {
+    spawn_detached(hangar_drive_command(program))
+}
+
+/// The process [`start_hangar_drive`] starts, separate so it can be tested.
+fn hangar_drive_command(program: &crate::hangar_drive::DriveProgram) -> Command {
+    sibling_app_command(program.path())
+}
+
+/// A window app of the Hangar family, started from its own folder.
+fn sibling_app_command(program: &Path) -> Command {
+    let mut command = Command::new(program);
     // Its own folder, not Hangar's working folder: a program that looks next to the current
     // folder for libraries finds only its own, and no project folder stays held open by it.
-    if let Some(folder) = launch.program().parent() {
+    if let Some(folder) = program.parent() {
         command.current_dir(folder);
     }
     #[cfg(windows)]
@@ -778,6 +797,20 @@ mod tests {
         let run = run_capture(fake("run", &out), "marker".into(), &QUICK, &ready).unwrap();
         assert!(asked.get());
         assert_eq!(run, CaptureRun::Unknown);
+    }
+
+    /// Hangar Drive starts as the program of its scheme's open command, in its own folder and
+    /// without any argument: the `%1` of the open command is never filled in.
+    #[test]
+    fn hangar_drive_starts_without_arguments_in_its_own_folder() {
+        let exe = r"C:\Users\Jörg Müller\AppData\Local\Hangar Drive\hangar-drive.exe";
+        let program =
+            crate::hangar_drive::DriveProgram::from_open_command(&format!(r#""{exe}" "%1""#))
+                .unwrap();
+        let command = hangar_drive_command(&program);
+        assert_eq!(command.get_program(), Path::new(exe).as_os_str());
+        assert_eq!(command.get_args().count(), 0);
+        assert_eq!(command.get_current_dir(), Path::new(exe).parent());
     }
 
     #[test]

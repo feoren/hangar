@@ -347,10 +347,12 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Ordnerliste (Hangar Drive)                      | folder list                       | Hangar Drive's public `folders.json`, read only; `hangar_drive.rs`                               |
 | Hangar-Drive-Logo (Sidebar)                     | Hangar Drive logo                 | sidebar mark: logo with "+" backs up, with a check Drive holds it; `drivePlace`                  |
 | Hangar Note                                     | Hangar Note                       | the separate notes app; a product name, never translated; ADR 0025, ADR 0026                     |
-| Installationsdatei (Hangar Note)                | install file                      | Hangar Note's `install.json`, information only; `hangar_note.rs`                                 |
+| Installationsdatei                              | install file                      | an app's `install.json`, information only; Hangar Note's read, Hangar's written (ADR 0028)       |
 | Lokaler Kanal (Hangar Note)                     | local channel                     | loopback HTTP to Hangar Note, contract 1; `hangar_note_channel.rs`                               |
 | Erfassung (Terminalauswahl)                     | capture                           | "Add selection to note": terminal output into a note; ADR 0027                                   |
 | Weiterleitung an Hangar Note                    | routing to Hangar Note            | capture and daily review written by Hangar Note; `hangar_note_routing.rs`, ADR 0027              |
 | Eigener Weg (Hangar)                            | own way                           | Hangar writes the note itself, only when nothing reached Hangar Note; ADR 0027                   |
 | Vielleicht angekommen                           | maybe delivered                   | sent without a proven answer; only the person may save it in Hangar too; ADR 0027                |
+| Hangar-Note-Logo (Sidebar)                      | Hangar Note logo                  | sidebar button that starts a new note in Hangar Note in the session's folder; `notePlace`        |
+| Hangar-Familie                                  | Hangar family                     | Hangar's sibling desktop apps (Hangar Note, Hangar Drive) in the settings; `family.rs`           |
 | Serverbeweis                                    | server proof                      | `X-Channel-Proof`, HMAC over nonce, path, status and body; before the token is sent              |

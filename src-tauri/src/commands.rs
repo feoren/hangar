@@ -28,6 +28,7 @@ use crate::dictation::whisper::Language;
 use crate::dictation::{self, DictationError, DictationService, DictationStatus, DictationText};
 use crate::exit_marker::{ExitMarker, LastExit};
 use crate::export::{self, ExportError, Format};
+use crate::family::{FamilyApp, FamilyError};
 use crate::file_tree::{self, FileTree, FileTreeError, FolderListing, PathIndex};
 use crate::file_viewer::{
     self, Claim, FileContent, FileStamp, FileViewerError, HeadDiff, Target, Viewers,
@@ -4987,6 +4988,55 @@ pub async fn hangar_drive_add_folder(
         .map_err(|error| DriveError::Task(error.to_string()))?
 }
 
+/// Whether Hangar can bring up Hangar Drive's window (installed on Windows); otherwise the Hangar
+/// family in the settings points to its product page. Only the main window.
+#[tauri::command]
+pub async fn hangar_drive_can_open(window: tauri::Window) -> Result<bool, DriveError> {
+    if window.label() != panel_window::MAIN_LABEL {
+        return Err(DriveError::WrongWindow);
+    }
+    tauri::async_runtime::spawn_blocking(|| hangar_drive::program().is_some())
+        .await
+        .map_err(|error| DriveError::Task(error.to_string()))
+}
+
+/// Brings up Hangar Drive's window, starting it when it is not running. Only from the focused
+/// main window, since it follows a click.
+#[tauri::command]
+pub async fn hangar_drive_open(window: tauri::WebviewWindow) -> Result<(), DriveError> {
+    if window.label() != panel_window::MAIN_LABEL {
+        return Err(DriveError::WrongWindow);
+    }
+    if !window.is_focused().unwrap_or(false) {
+        return Err(DriveError::NotFocused);
+    }
+    tauri::async_runtime::spawn_blocking(hangar_drive::open)
+        .await
+        .map_err(|error| DriveError::Task(error.to_string()))?
+}
+
+/// Opens the public product page of an app of the Hangar family in the browser (family.rs). Takes
+/// an app from a fixed list, never an address; only from the focused main window, since it
+/// follows a click.
+#[tauri::command]
+pub async fn family_open_page(
+    window: tauri::WebviewWindow,
+    app: FamilyApp,
+) -> Result<(), FamilyError> {
+    if window.label() != panel_window::MAIN_LABEL {
+        return Err(FamilyError::WrongWindow);
+    }
+    if !window.is_focused().unwrap_or(false) {
+        return Err(FamilyError::NotFocused);
+    }
+    let url =
+        reqwest::Url::parse(app.page()).map_err(|error| FamilyError::Open(error.to_string()))?;
+    tauri::async_runtime::spawn_blocking(move || desktop::open_url(&url))
+        .await
+        .map_err(|error| FamilyError::Task(error.to_string()))?
+        .map_err(|error| FamilyError::Open(error.to_string()))
+}
+
 /// The windows with a notes area: the main window and the detached panel.
 fn notes_window(label: &str) -> Result<(), HangarNoteError> {
     if label == panel_window::MAIN_LABEL || label == panel_window::LABEL {
@@ -5084,6 +5134,27 @@ pub async fn hangar_note_create(
         })
         .await,
     )
+}
+
+/// Starts a new note in Hangar Note in a session's working folder (`quick --folder`), starting
+/// Hangar Note when it is not running. Only from the focused main window, since it follows a
+/// click on the sidebar's Hangar Note logo or the session menu.
+#[tauri::command]
+pub async fn hangar_note_quick(
+    window: tauri::WebviewWindow,
+    folder: PathBuf,
+) -> Result<(), HangarNoteError> {
+    if window.label() != panel_window::MAIN_LABEL {
+        return Err(HangarNoteError::WrongWindow);
+    }
+    if !window.is_focused().unwrap_or(false) {
+        return Err(HangarNoteError::NotFocused);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        hangar_note::start(&hangar_note::quick_launch(&folder)?)
+    })
+    .await
+    .map_err(|error| HangarNoteError::Task(error.to_string()))?
 }
 
 #[cfg(test)]

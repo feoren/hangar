@@ -232,6 +232,10 @@ const COMMANDS: &[&str] = &[
     "hangar_note_open",
     "hangar_note_capture",
     "hangar_note_create",
+    "hangar_note_quick",
+    "hangar_drive_can_open",
+    "hangar_drive_open",
+    "family_open_page",
 ];
 
 fn main() {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-family-open-page"
+description = "Enables the family_open_page command without any pre-configured scope."
+commands.allow = ["family_open_page"]
+
+[[permission]]
+identifier = "deny-family-open-page"
+description = "Denies the family_open_page command without any pre-configured scope."
+commands.deny = ["family_open_page"]

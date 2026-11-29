@@ -206,6 +206,13 @@ fn commands_are_registered_allowed_and_wired() {
         "dictation_remove_model",
         // Only the main window restores sessions and tells about a crash before.
         "last_exit_was_clean",
+        // The Hangar family in the settings: starting Hangar Drive and opening a product page
+        // follow a click in the main window's settings.
+        "hangar_drive_can_open",
+        "hangar_drive_open",
+        "family_open_page",
+        // A new note in Hangar Note in a session's folder follows a click in the main window.
+        "hangar_note_quick",
     ] {
         assert!(commands.iter().any(|c| c == command), "{command} missing");
         let permission = format!("allow-{}", command.replace('_', "-"));
@@ -531,6 +538,34 @@ fn hangar_note_routing_is_the_main_windows_and_follows_a_click() {
             );
         }
     }
+}
+
+/// The Hangar family in the settings and the sidebar's new note in Hangar Note: every command
+/// checks that the main window called it, those that open something also that it has the focus,
+/// and the page command takes no address.
+#[test]
+fn family_commands_check_the_main_window() {
+    let commands = read("src/commands.rs");
+    for name in [
+        "hangar_drive_can_open",
+        "hangar_drive_open",
+        "family_open_page",
+        "hangar_note_quick",
+    ] {
+        let body = command_body(&commands, name);
+        assert!(
+            body.contains("window.label() != panel_window::MAIN_LABEL"),
+            "{name} does not check the caller"
+        );
+        if name != "hangar_drive_can_open" {
+            assert!(
+                body.contains("window.is_focused()"),
+                "{name} does not check the focus"
+            );
+        }
+    }
+    assert!(command_body(&commands, "family_open_page").contains("app: FamilyApp,"));
+    assert!(!command_body(&commands, "family_open_page").contains("url: String"));
 }
 
 /// The dialog and prompt notices of ADR 0016 and ADR 0014: a signal without payload, commands
