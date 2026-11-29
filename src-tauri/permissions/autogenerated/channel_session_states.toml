@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-channel-session-states"
+description = "Enables the channel_session_states command without any pre-configured scope."
+commands.allow = ["channel_session_states"]
+
+[[permission]]
+identifier = "deny-channel-session-states"
+description = "Denies the channel_session_states command without any pre-configured scope."
+commands.deny = ["channel_session_states"]

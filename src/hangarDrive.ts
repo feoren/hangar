@@ -79,13 +79,62 @@ export function hasControl(text: string): boolean {
 }
 
 /**
+ * The characters Hangar Drive refuses anywhere in a folder's path (Rust:
+ * `hangar_drive::refused_by_drive`): it drops an add-folder link whose path holds one without a
+ * word. Hangar Drive's list, used for the hand-over only; `invisible.ts` keeps its own rule for
+ * shown text. Code point ranges, both ends included.
+ */
+const DRIVE_REFUSED: readonly (readonly [number, number])[] = [
+  [0x00a0, 0x00a0],
+  [0x00ad, 0x00ad],
+  [0x034f, 0x034f],
+  [0x0600, 0x0605],
+  [0x061c, 0x061c],
+  [0x06dd, 0x06dd],
+  [0x070f, 0x070f],
+  [0x0890, 0x0891],
+  [0x08e2, 0x08e2],
+  [0x115f, 0x1160],
+  [0x1680, 0x1680],
+  [0x180e, 0x180e],
+  [0x2000, 0x200f],
+  [0x2028, 0x202f],
+  [0x205f, 0x2064],
+  [0x2066, 0x206f],
+  [0x3000, 0x3000],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff9, 0xfffb],
+  [0x110bd, 0x110bd],
+  [0x110cd, 0x110cd],
+  [0x13430, 0x1343f],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0001, 0xe0001],
+  [0xe0020, 0xe007f],
+  [0xe0100, 0xe01ef],
+];
+
+/** Whether `text` holds a character Hangar Drive refuses in a folder's path. */
+export function refusedByDrive(text: string): boolean {
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    if (DRIVE_REFUSED.some(([first, last]) => code >= first && code <= last)) return true;
+  }
+  return false;
+}
+
+/**
  * A local absolute folder Hangar Drive takes (`C:\…` or `/…`): no network share or device path
- * (`\\server`, `\\?\`), no `..`, no control characters, no part starting with a dot (`.git`), and
- * neither the home folder nor a direct child of it (`home`, when known). The backend checks the
- * same on the canonical path, and on Windows also hidden and system folders.
+ * (`\\server`, `\\?\`), no `..`, no control characters, none of the characters Hangar Drive
+ * refuses (`refusedByDrive`), no part starting with a dot (`.git`), and neither the home folder
+ * nor a direct child of it (`home`, when known). The backend checks the same on the canonical
+ * path, and on Windows also hidden and system folders.
  */
 export function isLocalFolder(path: string, home: string | null = null): boolean {
-  if (path.trim() === "" || hasControl(path)) return false;
+  if (path.trim() === "" || hasControl(path) || refusedByDrive(path)) return false;
   if (path.startsWith("\\\\") || path.startsWith("//")) return false;
   if (!/^(?:[A-Za-z]:(?:[\\/]|$)|\/)/.test(path)) return false;
   const windows = !path.startsWith("/");

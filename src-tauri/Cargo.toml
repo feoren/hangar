@@ -143,20 +143,25 @@ whisper-rs = "=0.16.0"
 # standard audio I/O crate, RustAudio org, Apache-2.0. Linux builds need the ALSA headers.
 cpal = "0.18"
 
-[target.'cfg(windows)'.dev-dependencies]
-# A test binds a second socket with SO_REUSEADDR next to the gate endpoint (gate_service.rs), which
-# std cannot set before a bind. Tests only; already in the tree at this version through tokio, so
-# it adds no code; MIT/Apache-2.0, rust-lang, maintained.
-socket2 = "0.6"
-
 [target.'cfg(windows)'.dependencies]
+# Hangar's own local channel (hangar_channel.rs, ADR 0035) binds its socket with
+# SO_EXCLUSIVEADDRUSE, which std cannot set before a bind; a test of the gate binds a second socket
+# with SO_REUSEADDR next to its endpoint (gate_service.rs). Already in the tree at this version
+# through tokio, so it adds no code; MIT/Apache-2.0, rust-lang, maintained. The alternative,
+# WSASocketW, bind and listen by hand through windows-sys, is the code socket2 maintains.
+socket2 = "0.6"
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   # GetUserDefaultUILanguage: the status line names a cold prompt cache in the user's language
   # (status_line.rs).
   "Win32_Globalization",
   "Win32_Graphics_Gdi",
+  # setsockopt(SO_EXCLUSIVEADDRUSE) for the local channel's socket (winsec.rs). Bindings only.
+  "Win32_Networking_WinSock",
   "Win32_Security",
+  # The SDDL conversions of the channel's owner-only endpoint.json (winsec.rs). Bindings only,
+  # advapi32.dll ships with Windows.
+  "Win32_Security_Authorization",
   # GetDriveTypeW: the gate looks up teammates' paths only on fixed local drives (gate.rs).
   "Win32_Storage_FileSystem",
   # CreateEnvironmentBlock: Hangar Note and Hangar Drive start with the user's own environment,

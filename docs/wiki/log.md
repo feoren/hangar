@@ -2123,3 +2123,18 @@ view with "Reopen session", on by default. Pages changed: [[0034-search-closed-s
 Added the one notice after the first kept history (unencrypted for 30 days, Keep or Turn off and
 delete), stored as `noticeSeen` in the store's settings and reported once by the backend. Pages
 changed: [[0034-search-closed-sessions]].
+
+## [2026-11-29] ingest | Hangar's own local channel for Hangar Note
+Built Hangar's side of contract 1, phase 2, after Hangar Note's `local-channel` page: the server
+with its own proof label, owner-only `endpoint.json`, the contract's checks and slots, and the
+routes `sessions`, `send` (a waiting card only, never Enter) and `events` (a long poll, at most 4
+at once). Known answers computed with Python and pinned in the tests. Pages changed:
+[[0035-hangar-channel-for-hangar-note]], index.
+
+## [2026-11-29] lint | Channel review findings and Hangar Drive's hand-over
+After the review of Hangar's channel: a shell takes no `send` (`invalid`), a stopped channel ends
+its accept thread, `endpoint.json`'s rename waits up to 500 ms for a reader, and the Unix folder
+filter's platform limit is named. After Hangar Drive's session: `folders.json` is read under
+`config_local_dir` (Linux differed), and folders with a character Hangar Drive drops a link for are
+no longer offered (one list in Rust and TypeScript). Pages changed:
+[[0035-hangar-channel-for-hangar-note]], [[0024-hangar-drive-integration]].

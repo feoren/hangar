@@ -16,6 +16,7 @@ import { useArmDelay } from "./useArmDelay";
  * the text cut to a few lines with "More", one clear "Send" (paste plus Enter), "Paste only" as a
  * quiet text button (partner messages only: a link message is a prompt for the agent, not a
  * draft for the person) and discard as a close mark. Nothing reaches the terminal before a click.
+ * A text Hangar Note sent (ADR 0035) has "Paste" as its one button instead: it never presses Enter.
  *
  * Two or more link messages below one row sum up in a message stack: one line with how many wait
  * and from whom, "Send all" and "Discard all", and the single cards on request. A secret hint of
@@ -53,6 +54,11 @@ export function WaitingMessages(props: {
   onDiscard: (id: number) => void;
   /** Offers "Paste only" besides "Send" (partner messages); off for link messages. */
   pasteOnly?: boolean;
+  /**
+   * Offers "Send", which presses Enter after the paste. Off for texts Hangar Note sent (ADR
+   * 0035): their one button is "Paste", and Enter stays the person's.
+   */
+  enter?: boolean;
   /** Sums up two or more cards in a message stack (link messages). */
   stack?: {
     /** Sends the cards one after another, oldest first. */
@@ -60,7 +66,8 @@ export function WaitingMessages(props: {
     onDiscardAll: (ids: number[]) => void;
   };
 }) {
-  const pasteOnly = props.pasteOnly ?? true;
+  const enter = props.enter ?? true;
+  const pasteOnly = enter && (props.pasteOnly ?? true);
   const stacked = props.stack !== undefined && props.messages.length >= STACK_FROM;
   const cards = props.messages.map((message) => (
     <WaitingMessageCard
@@ -70,6 +77,7 @@ export function WaitingMessages(props: {
       generation={props.generation}
       language={props.language}
       session={props.session}
+      enter={enter}
       pasteOnly={pasteOnly}
       announce={!stacked}
       onSend={props.onSend}
@@ -260,6 +268,7 @@ function WaitingMessageCard({
   generation,
   language,
   session,
+  enter,
   pasteOnly,
   announce,
   onSend,
@@ -271,6 +280,8 @@ function WaitingMessageCard({
   generation: string | number;
   language: string;
   session: number | undefined;
+  /** The main button sends (paste and Enter); else it only pastes. */
+  enter: boolean;
   pasteOnly: boolean;
   /** Announces its send's status; off inside a message stack, whose line announces it once. */
   announce: boolean;
@@ -424,10 +435,10 @@ function WaitingMessageCard({
               className="primary-button waiting-message-send"
               aria-disabled={waitArm}
               onClick={guard(() => {
-                onSend(message.id, true);
+                onSend(message.id, enter);
               })}
             >
-              {t("inbox.send")}
+              {t(enter ? "inbox.send" : "inbox.paste")}
             </button>
           )}
           {send === undefined && pasteOnly && (

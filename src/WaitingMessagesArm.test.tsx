@@ -99,4 +99,29 @@ describe("WaitingMessages arm delay", () => {
     paste(2);
     expect(pasted).toEqual([1, 2]);
   });
+
+  it("pastes a text from Hangar Note without Enter", () => {
+    const sent: [number, boolean][] = [];
+    act(() => {
+      root?.render(
+        <I18nContext.Provider value={t}>
+          <WaitingMessages
+            messages={[first]}
+            sends={new Map()}
+            generation={1}
+            language="en"
+            enter={false}
+            onSend={(id, submit) => {
+              sent.push([id, submit]);
+            }}
+            onCancel={() => undefined}
+            onDiscard={() => undefined}
+          />
+        </I18nContext.Provider>,
+      );
+    });
+    wait(ARM_DELAY_MS);
+    paste(1);
+    expect(sent).toEqual([[1, false]]);
+  });
 });

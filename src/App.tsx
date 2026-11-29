@@ -21,6 +21,7 @@ import {
   api,
   errorText,
   LINK_GROUPS_CHANGED,
+  NOTE_SENDS_CHANGED,
   NOTES_CHANGED_OUTSIDE,
   NOTIFICATION_ACTIVATED,
   PARTNER_MESSAGES_CHANGED,
@@ -222,6 +223,7 @@ import {
   sendFromCard,
   type CardSend,
 } from "./messageCard";
+import { noteSendRows, parseNoteSends, type NoteSend } from "./noteSends";
 import { currentPlatform } from "./platform";
 import { deliverMessage, deliveryPlan, parsePartnerTargets } from "./partnerMessage";
 import {
@@ -1139,6 +1141,18 @@ export function App() {
   });
   /** The waiting messages already seen, so an arrival is announced once. */
   const seenWaiting = useRef<Set<number> | null>(null);
+  /** Texts Hangar Note sent into sessions that wait for a click (noteSends.ts, ADR 0035). */
+  const [noteSends, setNoteSends] = useState<NoteSend[]>([]);
+  /** Texts from Hangar Note whose paste from their card runs right now (messageCard.ts). */
+  const [noteSendRuns, setNoteSendRuns] = useState<ReadonlyMap<number, CardSend>>(() => new Map());
+  const [noteRuns] = useState(() => new CardSends(setNoteSendRuns));
+  /** Texts from Hangar Note the person discarded; hidden until the backend no longer lists them. */
+  const [hiddenNoteSends, setHiddenNoteSends] = useState<ReadonlySet<number>>(() => new Set());
+  /** The texts from Hangar Note for the paste, which outlives a render. */
+  const noteSendsRef = useRef(noteSends);
+  useEffect(() => {
+    noteSendsRef.current = noteSends;
+  });
   /** Link groups, linkable sessions and their messages (ADR 0014), as the backend keeps them. */
   const [linkState, setLinkState] = useState<LinkState>(EMPTY_LINKS);
   /** The open link dialog: link a session with others, edit a group, or read its history. */
@@ -1673,6 +1687,29 @@ export function App() {
     ),
   );
 
+  /**
+   * Reads the texts Hangar Note sent (on start, after each `note-sends-changed` and after every
+   * action on their cards), as the waiting messages are read.
+   */
+  const loadNoteSendsRef = useRef(
+    latestOnly(
+      () => api.noteSends(),
+      (value) => {
+        const next = parseNoteSends(value);
+        setNoteSends(next);
+        setHiddenNoteSends((hidden) =>
+          pruneHidden(
+            hidden,
+            next.map((send) => send.id),
+          ),
+        );
+      },
+      (e: unknown) => {
+        setError(errorText(e));
+      },
+    ),
+  );
+
   /** Reads the link groups (on start, after each `link-groups-changed` and after card actions). */
   const loadLinksRef = useRef(
     latestOnly(
@@ -1848,6 +1885,7 @@ export function App() {
       })
       .catch(showError);
     loadWaitingRef.current();
+    loadNoteSendsRef.current();
     loadLinksRef.current();
     getVersion()
       .then(async (v) => {
@@ -2292,16 +2330,21 @@ export function App() {
   const sessionIds = state.sessions.map((session) => session.id).join(",");
   const statesTimer = useRef<number | null>(null);
   const sendStates = useRef<() => void>(() => undefined);
+  // The same states, with the session in front, go to Hangar's local channel for Hangar Note
+  // (ADR 0035): what each session does, never what it shows.
+  const frontId = state.activeId;
   useEffect(() => {
     const ids = sessionIds === "" ? [] : sessionIds.split(",").map(Number);
     sendStates.current = () => {
       statesTimer.current = null;
-      api.teamSessionStates(sessionStates(ids, attention)).catch(() => undefined);
+      const states = sessionStates(ids, attention);
+      api.teamSessionStates(states).catch(() => undefined);
+      api.channelSessionStates(states, frontId).catch(() => undefined);
     };
     statesTimer.current ??= window.setTimeout(() => {
       sendStates.current();
     }, TEAM_STATES_DELAY_MS);
-  }, [sessionIds, attention]);
+  }, [sessionIds, attention, frontId]);
   useEffect(
     () => () => {
       if (statesTimer.current !== null) window.clearTimeout(statesTimer.current);
@@ -4084,6 +4127,12 @@ export function App() {
       // A bare signal: the messages carry an agent's text, so they come from a main-only command.
       listen(PARTNER_MESSAGES_CHANGED, () => {
         loadWaitingRef.current();
+      })
+        .then(keep)
+        .catch(() => undefined);
+      // A bare signal as well: the texts Hangar Note sent come from a main-only command.
+      listen(NOTE_SENDS_CHANGED, () => {
+        loadNoteSendsRef.current();
       })
         .then(keep)
         .catch(() => undefined);
@@ -5978,8 +6027,12 @@ export function App() {
     state.sessions,
     (profileId) => profileById.get(profileId)?.command,
   );
+  /** Where the texts Hangar Note sent wait: below the one session each was sent into. */
+  const noteSendCards = noteSendRows(noteSends, hiddenNoteSends, (source) =>
+    source === null ? t("hangarNote.sentFrom") : t("hangarNote.sentFromSource", { source }),
+  );
   /** Every card on screen, row by row: when one appears or goes, all arm anew. */
-  const cardsKey = [inboxRows, linkInboxRows]
+  const cardsKey = [inboxRows, linkInboxRows, noteSendCards]
     .map((rows) =>
       [...rows]
         .map(([to, list]) => `${String(to)}:${list.map((m) => String(m.id)).join(".")}`)
@@ -7141,6 +7194,37 @@ export function App() {
   };
 
   /**
+   * Pastes the text Hangar Note sent (card `id`) into its session `to` after the person's click
+   * (ADR 0035), the way a partner message's "Paste only" goes: held while the session works,
+   * pasted once it can take a paste, and never followed by Enter.
+   */
+  const pasteNoteSend = (to: number, id: number): Promise<unknown> =>
+    sendCardMessage({
+      runs: noteRuns,
+      to,
+      id,
+      submit: false,
+      listed: () => noteSendsRef.current.some((send) => send.id === id),
+      prepare: () => api.noteSendText(id, to),
+      close: () => api.closeNoteSend(id, true).then(() => undefined),
+      reload: () => {
+        loadNoteSendsRef.current();
+      },
+    });
+
+  /** Discards the text Hangar Note sent (card `id`); Hangar Note hears that it was discarded. */
+  const discardNoteSend = (id: number) => {
+    discardCard(
+      id,
+      setHiddenNoteSends,
+      () => api.closeNoteSend(id, false),
+      () => {
+        loadNoteSendsRef.current();
+      },
+    );
+  };
+
+  /**
    * Delivers a link message on its own, with Enter, once its target went quiet after working and
    * nobody types there (links.ts `autoReadiness`, `deliverAutomatically`). Whatever stops it turns
    * it into a message that waits for a click, so nothing is lost or retried without end. The
@@ -8078,6 +8162,13 @@ export function App() {
           }}
           onInboxCancel={(messageId) => inboxRuns.cancel(messageId)}
           onInboxDiscard={discardWaiting}
+          noteSends={noteSendCards}
+          noteSendRuns={noteSendRuns}
+          onNoteSendPaste={(sessionId, sendId) => {
+            void pasteNoteSend(sessionId, sendId);
+          }}
+          onNoteSendCancel={(sendId) => noteRuns.cancel(sendId)}
+          onNoteSendDiscard={discardNoteSend}
           links={linkMarks(linkState)}
           onLinkGroupMenu={(group, anchor) => {
             if (groupMenu?.group === group) {

@@ -226,6 +226,20 @@
         "ru": "Поиск по всем сеансам находит и текст закрытых сеансов, с кнопкой «Открыть сеанс снова». Включено по умолчанию, отключается в Настройки > Общие.",
         "tr": "Tüm oturumlarda arama, kapatılan oturumların metnini de bulur, “Oturumu yeniden aç” ile. Varsayılan olarak açık, Ayarlar > Genel’den kapatılabilir.",
         "zh": "在所有会话中搜索也能找到已关闭会话的文本，并可“重新打开会话”。默认开启，可在“设置 > 通用”中关闭。"
+      },
+      {
+        "de": "Hangar Note sieht jetzt deine laufenden Sessions und kann Text in eine schicken. Er wartet als Karte, bis du ihn mit einem Klick einfügst, nie mit Enter.",
+        "en": "Hangar Note now sees your running sessions and can send text into one. It waits as a card until you paste it with one click, never with Enter.",
+        "el": "Το Hangar Note βλέπει τις ενεργές συνεδρίες σου και στέλνει κείμενο σε μία. Περιμένει ως κάρτα ώσπου να το επικολλήσεις με ένα κλικ, ποτέ με Enter.",
+        "es": "Hangar Note ya ve tus sesiones activas y puede enviar texto a una. Espera como tarjeta hasta que lo pegues con un clic, nunca con Enter.",
+        "fr": "Hangar Note voit tes sessions actives et peut envoyer du texte dans l'une d'elles. Il attend sur une carte que tu le colles d'un clic, jamais avec Entrée.",
+        "it": "Hangar Note ora vede le tue sessioni attive e può inviare testo in una. Attende come scheda finché lo incolli con un clic, mai con Invio.",
+        "ja": "Hangar Note が実行中のセッションを把握し、そのひとつにテキストを送れるようになりました。テキストはカードとして待ち、クリックで貼り付けます。Enter は押しません。",
+        "pl": "Hangar Note widzi teraz twoje sesje i może wysłać tekst do jednej z nich. Czeka jako karta, aż wkleisz go jednym kliknięciem, nigdy z Enterem.",
+        "pt": "O Hangar Note vê agora as tuas sessões ativas e pode enviar texto para uma. Espera como cartão até o colares com um clique, nunca com Enter.",
+        "ru": "Hangar Note теперь видит запущенные сеансы и может отправить текст в один из них. Он ждёт карточкой, пока ты не вставишь его кликом, без Enter.",
+        "tr": "Hangar Note artık çalışan oturumlarını görür ve birine metin gönderebilir. Metin, tek tıkla yapıştırana kadar kart olarak bekler, asla Enter ile değil.",
+        "zh": "Hangar Note 现在能看到你正在运行的会话，并可向其中一个发送文本。文本以卡片形式等待，由你一键粘贴，绝不按回车。"
       }
     ]
   },

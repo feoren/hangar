@@ -229,11 +229,58 @@ impl DriveProgram {
     }
 }
 
+/// A character Hangar Drive refuses anywhere in a folder's path: it drops an add-folder link
+/// whose decoded path holds one, without a word, so Hangar never offers such a folder. Hangar
+/// Drive's list, not Unicode's: invisible format characters, the bidi controls, the spaces other
+/// than U+0020 (no-break, en, em, thin, ideographic, ...), the line and paragraph separators,
+/// variation selectors and the Hangul fillers. Used for the hand-over only; the general rule for
+/// shown text is `text::is_invisible`, which this list does not change. Mirrored in
+/// `src/hangarDrive.ts` (`refusedByDrive`).
+pub fn refused_by_drive(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00A0}'
+            | '\u{00AD}'
+            | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{1680}'
+            | '\u{180E}'
+            | '\u{2000}'..='\u{200F}'
+            | '\u{2028}'..='\u{202F}'
+            | '\u{205F}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{3000}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{110BD}'
+            | '\u{110CD}'
+            | '\u{13430}'..='\u{1343F}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
+    )
+}
+
 /// The parts of a local absolute path, for comparing; `None` for anything else (relative, UNC
-/// or device paths, `..`). On Windows `/` counts as `\`, a leading `\\?\` before a drive letter is
-/// dropped and the parts are compared without case, as NTFS does.
+/// or device paths, `..`, control characters and the characters of [`refused_by_drive`]). On
+/// Windows `/` counts as `\`, a leading `\\?\` before a drive letter is dropped and the parts are
+/// compared without case, as NTFS does.
 fn parts(path: &str, windows: bool) -> Option<Vec<String>> {
-    if path.is_empty() || path.len() > MAX_PATH_LEN || path.chars().any(char::is_control) {
+    if path.is_empty()
+        || path.len() > MAX_PATH_LEN
+        || path.chars().any(|c| c.is_control() || refused_by_drive(c))
+    {
         return None;
     }
     let parts: Vec<String> = if windows {
@@ -323,10 +370,13 @@ fn parse_entries(list: &[Value]) -> Vec<DriveFolder> {
         .collect()
 }
 
-/// `<data_local_dir>/Hangar Drive/public/folders.json`, the file the release build of Hangar Drive
-/// (0.2.0 and later) writes on every start; its debug builds write elsewhere and are never read.
+/// `<config_local_dir>/Hangar Drive/public/folders.json`, the file the release build of Hangar
+/// Drive (0.2.0 and later) writes on every start; its debug builds write under `dev/public/`,
+/// which is never read. `config_local_dir` is the same folder as `data_local_dir` on Windows
+/// (`%LOCALAPPDATA%`) and macOS (`~/Library/Application Support`), but not on Linux
+/// (`$XDG_CONFIG_HOME` or `~/.config`), where Hangar Drive writes it.
 pub fn folders_file() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|dir| dir.join("Hangar Drive").join("public").join("folders.json"))
+    dirs::config_local_dir().map(|dir| dir.join("Hangar Drive").join("public").join("folders.json"))
 }
 
 /// The list in `file`; `None` when it is missing, too large, unreadable or not [`parse_list`]'s.
@@ -1163,12 +1213,90 @@ mod tests {
 
     #[test]
     fn the_folder_file_sits_in_the_public_folder() {
-        let file = folders_file().unwrap();
-        assert!(file.ends_with(
-            Path::new("Hangar Drive")
-                .join("public")
-                .join("folders.json")
-        ));
+        // Where Hangar Drive writes it: the local config folder, on Linux not the data folder.
+        let expected = dirs::config_local_dir()
+            .unwrap()
+            .join("Hangar Drive")
+            .join("public")
+            .join("folders.json");
+        assert_eq!(folders_file().unwrap(), expected);
+        if cfg!(any(windows, target_os = "macos")) {
+            assert_eq!(dirs::config_local_dir(), dirs::data_local_dir());
+        }
+    }
+
+    /// Hangar Drive drops a link whose path holds one of these without a word, so Hangar never
+    /// offers such a folder: in the folder from the window and in the canonical path alike.
+    #[test]
+    fn folders_with_characters_drive_refuses_are_not_offered() {
+        for c in [
+            '\u{00A0}',
+            '\u{200B}',
+            '\u{00AD}',
+            '\u{061C}',
+            '\u{180E}',
+            '\u{2028}',
+            '\u{202E}',
+            '\u{202F}',
+            '\u{205F}',
+            '\u{2066}',
+            '\u{3000}',
+            '\u{3164}',
+            '\u{FE0F}',
+            '\u{FEFF}',
+            '\u{E0001}',
+            '\u{E0041}',
+            '\u{E0100}',
+            '\u{1D173}',
+        ] {
+            let windows = format!("C:\\Users\\a\\my{c}proj");
+            let unix = format!("/home/a/my{c}proj");
+            assert!(refused_by_drive(c), "{:04X}", c as u32);
+            assert!(!plain_folder(&windows, true), "{:04X}", c as u32);
+            assert!(!plain_folder(&unix, false), "{:04X}", c as u32);
+            assert_eq!(local_form(&format!(r"\\?\{windows}"), true), None);
+            assert_eq!(local_form(&unix, false), None);
+        }
+        // Not on Drive's list, so still offered: a plain space, letters with marks, a CJK name.
+        for path in [
+            r"C:\Users\a\my proj",
+            r"C:\Users\a\Jörg Müller",
+            r"C:\Users\a\项目",
+        ] {
+            assert!(plain_folder(path, true), "{path}");
+        }
+        for c in [' ', 'a', '\u{00E9}', '\u{17B4}', '\u{E0000}', '\u{FFF0}'] {
+            assert!(!refused_by_drive(c), "{:04X}", c as u32);
+        }
+        // The window's copy (`src/hangarDrive.ts`, `DRIVE_REFUSED`) names exactly the same.
+        let source =
+            fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/hangarDrive.ts"))
+                .unwrap();
+        let start = source.find("const DRIVE_REFUSED").unwrap();
+        let end = start + source[start..].find("];").unwrap();
+        let ranges: Vec<(u32, u32)> = source[start..end]
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix('[')?.strip_suffix("],"))
+            .map(|pair| {
+                let (first, last) = pair.split_once(", ").unwrap();
+                let hex =
+                    |text: &str| u32::from_str_radix(text.trim_start_matches("0x"), 16).unwrap();
+                (hex(first), hex(last))
+            })
+            .collect();
+        assert!(ranges.len() >= 20, "{ranges:?}");
+        for code in 0..=0x10FFFF_u32 {
+            let Some(c) = char::from_u32(code) else {
+                continue;
+            };
+            let listed = ranges
+                .iter()
+                .any(|(first, last)| (*first..=*last).contains(&code));
+            assert_eq!(listed, refused_by_drive(c), "{code:04X}");
+        }
+        // `text::is_invisible` keeps its own, wider rule for shown text.
+        assert!(crate::text::is_invisible('\u{17B4}'));
+        assert!(!crate::text::is_invisible('\u{00A0}'));
     }
 
     #[test]

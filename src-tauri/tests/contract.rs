@@ -181,6 +181,11 @@ fn commands_are_registered_allowed_and_wired() {
         "waiting_messages",
         "waiting_message_text",
         "close_waiting_message",
+        // Texts Hangar Note sent over Hangar's local channel wait for a click (ADR 0035).
+        "note_sends",
+        "note_send_text",
+        "close_note_send",
+        "channel_session_states",
         // A link group's history holds what agents wrote each other (ADR 0014), and who is in a
         // group decides which agent's text reaches which session.
         "link_history",
@@ -573,6 +578,45 @@ fn family_commands_check_the_main_window() {
     }
     assert!(command_body(&commands, "family_open_page").contains("app: FamilyApp,"));
     assert!(!command_body(&commands, "family_open_page").contains("url: String"));
+}
+
+/// Texts Hangar Note sends over Hangar's local channel (ADR 0035) are the main window's alone:
+/// every command checks the caller, the cards' signal carries no payload, and the other windows
+/// get none of the permissions.
+#[test]
+fn note_send_commands_check_the_main_window() {
+    let commands = read("src/commands.rs");
+    for name in [
+        "note_sends",
+        "note_send_text",
+        "close_note_send",
+        "channel_session_states",
+    ] {
+        let body = command_body(&commands, name);
+        assert!(
+            body.contains("main_store::check_main(window.label())?"),
+            "{name} does not check the caller"
+        );
+        let permission = format!("allow-{}", name.replace('_', "-"));
+        for path in ["capabilities/panel.json", "capabilities/file-viewer.json"] {
+            assert!(
+                !read(path).contains(&permission),
+                "{path} grants {permission}"
+            );
+        }
+    }
+    let lib = read("src/lib.rs");
+    let emits: Vec<&str> = lib
+        .match_indices("note_sends::EVENT")
+        .map(|(at, _)| {
+            let end = lib[at..].find(')').map_or(lib.len(), |e| at + e);
+            &lib[at..end]
+        })
+        .collect();
+    assert!(!emits.is_empty(), "note_sends::EVENT is never emitted");
+    for emit in emits {
+        assert_eq!(emit, "note_sends::EVENT, (", "carries a payload: {emit}");
+    }
 }
 
 /// Project setup and the project's own HANGAR.md (ADR 0033): the commands that write or allow

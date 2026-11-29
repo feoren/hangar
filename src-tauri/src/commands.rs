@@ -65,6 +65,7 @@ use crate::main_store::{
 use crate::manager::{
     EventSink, ManagerError, SessionEvent, SessionManager, StartRequest, TermSize,
 };
+use crate::note_sends::{self, NoteSend, NoteSendError, NoteSends};
 use crate::notes::{
     FolderInfo, NoteDelete, NoteFolder, NoteInfo, NoteText, NoteWrite, NotesError, NotesStore,
     SearchHit, TrashInfo,
@@ -4720,6 +4721,88 @@ pub async fn close_waiting_message(
     })
     .await
     .map_err(|error| PartnerServiceError::Task(error.to_string()))?
+}
+
+/// The running sessions' ids, for the cards of Hangar Note's sends (ADR 0035).
+fn running_sessions(manager: &SessionManager) -> std::collections::HashSet<SessionId> {
+    manager
+        .list()
+        .into_iter()
+        .filter(|info| info.status != Status::Exited)
+        .map(|info| info.id)
+        .collect()
+}
+
+/// The texts Hangar Note sent into sessions that wait for the person's click (ADR 0035), oldest
+/// first; the cards of sessions that ended go first, as discarded.
+#[tauri::command]
+pub fn note_sends(
+    window: tauri::Window,
+    manager: Manager<'_>,
+    sends: State<'_, NoteSends>,
+) -> Result<Vec<NoteSend>, NoteSendError> {
+    main_store::check_main(window.label())?;
+    let running = running_sessions(&manager);
+    sends.discard_unless(|session| running.contains(&session));
+    Ok(sends.list())
+}
+
+/// The text of Hangar Note's waiting send `id` to paste into session `to`, which must be the
+/// card's own session and still run. The card keeps waiting until `close_note_send`.
+#[tauri::command]
+pub fn note_send_text(
+    window: tauri::Window,
+    manager: Manager<'_>,
+    sends: State<'_, NoteSends>,
+    id: u64,
+    to: SessionId,
+) -> Result<String, NoteSendError> {
+    main_store::check_main(window.label())?;
+    if !running_sessions(&manager).contains(&to) {
+        return Err(NoteSendError::Gone);
+    }
+    sends.text_for(id, to).ok_or(NoteSendError::Gone)
+}
+
+/// Hangar Note's waiting send `id` was pasted or discarded: it goes with its text, and Hangar
+/// Note hears it as `send-settled`.
+#[tauri::command]
+pub fn close_note_send(
+    window: tauri::Window,
+    sends: State<'_, NoteSends>,
+    id: u64,
+    pasted: bool,
+) -> Result<(), NoteSendError> {
+    main_store::check_main(window.label())?;
+    let outcome = if pasted {
+        note_sends::Outcome::Pasted
+    } else {
+        note_sends::Outcome::Discarded
+    };
+    sends
+        .settle(id, outcome)
+        .map(drop)
+        .ok_or(NoteSendError::Gone)
+}
+
+/// What each session does and which one is in front, as the window's attention logic says, for
+/// the local channel's `sessions` (ADR 0035): states only, never screen content.
+#[tauri::command]
+pub fn channel_session_states(
+    window: tauri::Window,
+    sends: State<'_, NoteSends>,
+    states: Vec<SessionStateEntry>,
+    active: Option<SessionId>,
+) -> Result<(), NoteSendError> {
+    main_store::check_main(window.label())?;
+    sends.set_view(note_sends::SessionView {
+        states: states
+            .into_iter()
+            .map(|entry| (entry.session_id, entry.state))
+            .collect(),
+        active,
+    });
+    Ok(())
 }
 
 /// Whether each session's agent runs without asking before tools. The settings files of
