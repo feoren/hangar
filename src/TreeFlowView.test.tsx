@@ -185,7 +185,7 @@ describe("the rate in a session row", () => {
     const html = row(cell);
     // The load's line: its values, then the push to the right edge, then the cell.
     expect(html).toMatch(
-      /session-resource-memory(?:(?!row-line)[\s\S])*<span class="row-push"[^>]*><\/span><span class="rate-cell">/,
+      /session-resource-memory(?:(?!row-line)[\s\S])*<span class="row-push"[^>]*><\/span><span class="row-cell" data-cell="rate"><span class="rate-cell">/,
     );
     expect(html.match(/rate-cell/g)).toHaveLength(1);
   });
@@ -193,7 +193,7 @@ describe("the rate in a session row", () => {
   it("takes the last line without the load", () => {
     const html = row(cell, null);
     expect(html).toMatch(
-      /session-context-tokens(?:(?!row-line)[\s\S])*<span class="rate-cell"><\/span><\/span><span class="sr-only">/,
+      /session-context-tokens(?:(?!row-line)[\s\S])*<span class="row-cell" data-cell="rate"><span class="rate-cell"><\/span><\/span><\/span><span class="sr-only">/,
     );
   });
 

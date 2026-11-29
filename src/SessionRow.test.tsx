@@ -128,7 +128,9 @@ describe("the standard row", () => {
     expect(full).toBeGreaterThan(title);
     expect(state).toBeGreaterThan(full);
     expect(signs).toBeGreaterThan(state);
-    expect(html).toContain('<span class="row-before-title"><span class="session-signs">sign');
+    expect(html).toContain(
+      '<span class="row-before-title"><span class="row-cell" data-cell="signs"><span class="session-signs">sign',
+    );
   });
 
   it("pushes the right part to the edge with one spacer per line that has one", () => {

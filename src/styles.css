@@ -769,6 +769,17 @@ h2 .beta-badge {
   margin-left: auto;
 }
 
+/* Row cells: each element but the title sits in a cell without a box of its own, so its parts
+   stay items of the line. A line that does not fit hides whole cells, the least telling first
+   (rowFit.ts), so nothing runs past the row's edge in any layout. */
+.row-cell {
+  display: contents;
+}
+
+.row-cell[data-dropped] {
+  display: none;
+}
+
 /* First line: what the layout puts before the title (badge, signs, ...), the marker, the title,
    and the state as one word in a cell of fixed width. The DOM order is title, then what follows,
    then what stands before it, for screen readers; `order` puts those in front again. Only the
@@ -14159,7 +14170,7 @@ body.session-dragging .session-actions {
   min-width: 0;
 }
 
-.session-title-row > .session-context-mini .session-context-bar {
+.session-title-row .session-context-mini .session-context-bar {
   flex-basis: 36px;
   width: 36px;
 }

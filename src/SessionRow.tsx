@@ -22,6 +22,7 @@ import type { Marker } from "./marker";
 import type { BadgeLook } from "./programPrefs";
 import type { ResourceParts } from "./resources";
 import { Revealed } from "./Revealed";
+import { useFitLine, type RowCell } from "./rowFit";
 import type { PlannedLine, RowElement, RowPlan } from "./rowLayout";
 import type { ChipKind } from "./sessionChip";
 import { SessionLoad } from "./SessionLoad";
@@ -276,7 +277,9 @@ function RowLineView({
   ...props
 }: { planned: PlannedLine; withRate: boolean } & RowBodyProps) {
   const shows = (element: RowElement) => element === "runtime" || present(element, props);
-  if (![...line.left, ...line.right].some((element) => present(element, props))) return null;
+  const drawn = [...line.left, ...line.right].some((element) => present(element, props));
+  const ref = useFitLine(drawn);
+  if (!drawn) return null;
   const left = line.left.filter(shows);
   const right = line.right.filter(shows);
   const titleAt = line.titleLeft ? left.indexOf("title") : -1;
@@ -289,18 +292,34 @@ function RowLineView({
   ]
     .filter(Boolean)
     .join(" ");
-  const element = (id: RowElement) => (
-    <Fragment key={id}>
-      <RowElementView element={id} {...props} />
-    </Fragment>
-  );
+  // Every element but the title in a cell the line can hide while it does not fit (rowFit.ts);
+  // the title's marker has to stay a direct child of the line (styles.css, "First line").
+  const element = (id: RowElement) =>
+    id === "title" ? (
+      <Fragment key={id}>
+        <RowElementView element={id} {...props} />
+      </Fragment>
+    ) : (
+      <Cell key={id} id={id}>
+        <RowElementView element={id} {...props} />
+      </Cell>
+    );
   return (
-    <span className={className}>
+    <span ref={ref} className={className}>
       {after.map(element)}
       {(right.length > 0 || withRate) && <span className="row-push" aria-hidden="true" />}
       {right.map(element)}
-      {withRate && props.rate}
+      {withRate && <Cell id="rate">{props.rate}</Cell>}
       {before.length > 0 && <span className="row-before-title">{before.map(element)}</span>}
+    </span>
+  );
+}
+
+/** An element's cell: no box of its own (styles.css, "Row cells"), only a handle to hide it. */
+function Cell({ id, children }: { id: RowCell; children: ReactNode }) {
+  return (
+    <span className="row-cell" data-cell={id}>
+      {children}
     </span>
   );
 }
