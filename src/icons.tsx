@@ -564,6 +564,16 @@ export function ArenaIcon(props: IconProps) {
   );
 }
 
+/** An issue: a ring with a dot, as GitHub draws an open issue. */
+export function IssueIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="8" r="5.5" />
+      <circle cx="8" cy="8" r="1.3" fill="currentColor" />
+    </Svg>
+  );
+}
+
 export function PlayIcon(props: IconProps) {
   return (
     <Svg {...props}>

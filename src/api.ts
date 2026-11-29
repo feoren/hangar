@@ -907,6 +907,24 @@ export const api = {
     invoke<unknown>("create_worktree", { cwd, label }),
   /** Never forces; what stays is named in `reason`. Check with `parseRemoval`. */
   removeWorktree: (worktree: Worktree) => invoke<unknown>("remove_worktree", { worktree }),
+  /**
+   * Whether the GitHub functions work for `cwd` (a GitHub remote, the GitHub CLI installed and
+   * signed in); check with `parseReadiness` (github.ts).
+   */
+  githubStatus: (cwd: string) => invoke<unknown>("github_status", { cwd }),
+  /** The open issues of the repository of `cwd`; check with `parseIssues`. */
+  githubIssues: (cwd: string, search: string) =>
+    invoke<unknown>("github_issues", { cwd, search: search.trim() === "" ? null : search }),
+  /** What a Hangar worktree's branch offers for a pull request; check with `parsePrOffer`. */
+  githubPrOffer: (worktree: Worktree) => invoke<unknown>("github_pr_offer", { worktree }),
+  /** The suggested pull request of that branch; check with `parsePrDraft`. */
+  githubPrDraft: (worktree: Worktree) => invoke<unknown>("github_pr_draft", { worktree }),
+  /**
+   * Pushes the worktree's branch (never forced) and creates the pull request; only after the
+   * click in the dialog. Check with `parsePrCreated`.
+   */
+  githubCreatePr: (worktree: Worktree, title: string, body: string) =>
+    invoke<unknown>("github_create_pr", { worktree, title, body }),
   /** Agent arena: one worktree per label from the current commit; check with `parseArena`. */
   arenaCreate: (cwd: string, labels: string[]) => invoke<unknown>("arena_create", { cwd, labels }),
   /** A contestant's changes against the base commit; check with `parseDiffStat`. */

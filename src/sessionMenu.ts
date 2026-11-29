@@ -20,6 +20,7 @@ export type SessionAction =
   | "unlink"
   | "commands"
   | "report"
+  | "pullRequest"
   | "drive"
   | "note"
   | "subAgents"
@@ -110,6 +111,11 @@ export interface SessionMenuExtras {
    * `noteFolder`), so "New note in Hangar Note" starts one there.
    */
   note?: boolean;
+  /**
+   * The session's own worktree branch has commits ahead of its base and GitHub works for its
+   * repository (github.ts, `usePrOffers`), so "Create pull request …" opens the dialog.
+   */
+  pullRequest?: boolean;
 }
 
 const NO_EXTRAS: SessionMenuExtras = { queue: null, stall: null };
@@ -118,7 +124,8 @@ const NO_EXTRAS: SessionMenuExtras = { queue: null, stall: null };
  * Rename, marker, hand over (only agent sessions, `handover`), send to a partner project (only
  * where the project has partners, `partner`), link with other sessions or edit and unlink the
  * session's group (`link`), then the program's commands (only while the session offers some,
- * agentCommands.ts), export as report (only for programs whose transcript Hangar reads), back up
+ * agentCommands.ts), export as report (only for programs whose transcript Hangar reads), create a
+ * pull request (only for an own worktree branch GitHub can take, `pullRequest`), back up
  * with Hangar Drive (only where it can take the folder and does not hold it yet), a new note in
  * Hangar Note (only while it is installed and the session has a local folder), then show
  * or hide the sub-agents (only for sessions that have them), then the stall hint's help (last
@@ -208,6 +215,9 @@ export function sessionMenuEntries(
       : []),
     ...(canExportReport(session)
       ? [{ type: "action", key: "report", label: t("session.exportReport") } as const]
+      : []),
+    ...(extras.pullRequest === true
+      ? [{ type: "action", key: "pullRequest", label: t("github.prMenu") } as const]
       : []),
     ...(extras.drive === true
       ? [{ type: "action", key: "drive", label: t("drive.backUp"), icon: "hangarDrive" } as const]

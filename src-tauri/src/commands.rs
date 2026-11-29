@@ -3229,6 +3229,118 @@ pub async fn remove_worktree(
     .map_err(|error| GitError::Task(error.to_string()))?
 }
 
+// GitHub issues and pull requests through the GitHub CLI (github.rs, ADR 0032). gh and git run
+// on a blocking thread; nothing is pushed except by `github_create_pr`.
+
+/// Whether the GitHub functions work for `cwd`: a GitHub remote, gh installed and signed in.
+#[tauri::command]
+pub async fn github_status(
+    store: State<'_, Store>,
+    cwd: PathBuf,
+) -> Result<crate::github::Readiness, crate::github::GithubError> {
+    use crate::github;
+    let data = store.dir().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Ok(git) = Git::locate() else {
+            return Ok(github::Readiness::NotARepository);
+        };
+        let facts = github::repo_facts(&git, &cwd);
+        let dir = github::work_dir(&data)?;
+        Ok(github::readiness(&facts, github::Gh::locate(), |gh| {
+            github::signed_in(&gh, &dir)
+        }))
+    })
+    .await
+    .map_err(|error| crate::github::GithubError::Task(error.to_string()))?
+}
+
+/// The open issues of the repository of `cwd`, optionally searched.
+#[tauri::command]
+pub async fn github_issues(
+    store: State<'_, Store>,
+    cwd: PathBuf,
+    search: Option<String>,
+) -> Result<Vec<crate::github::Issue>, crate::github::GithubError> {
+    use crate::github::{self, GithubError};
+    let data = store.dir().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || {
+        let gh = github::Gh::locate().ok_or(GithubError::NotInstalled)?;
+        let dir = github::work_dir(&data)?;
+        github::list_issues(&gh, &Git::locate()?, &dir, &cwd, search.as_deref())
+    })
+    .await
+    .map_err(|error| crate::github::GithubError::Task(error.to_string()))?
+}
+
+/// What a Hangar worktree's branch offers for a pull request (session menu, Changes tab).
+#[tauri::command]
+pub async fn github_pr_offer(
+    store: State<'_, Store>,
+    worktree: Worktree,
+) -> Result<crate::github::PrOffer, crate::github::GithubError> {
+    use crate::github;
+    let data = store.dir().to_path_buf();
+    let worktrees = worktrees_dir(&store);
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = github::pr_target(&Git::locate()?, &worktrees, &worktree)?;
+        let dir = github::work_dir(&data)?;
+        Ok(github::pr_offer(state, github::Gh::locate(), |gh| {
+            github::signed_in(&gh, &dir)
+        }))
+    })
+    .await
+    .map_err(|error| crate::github::GithubError::Task(error.to_string()))?
+}
+
+/// The suggested pull request of a worktree's branch: its commits and, for a branch made from an
+/// issue, the issue.
+#[tauri::command]
+pub async fn github_pr_draft(
+    store: State<'_, Store>,
+    worktree: Worktree,
+) -> Result<crate::github::PrDraft, crate::github::GithubError> {
+    use crate::github::{self, GithubError};
+    let data = store.dir().to_path_buf();
+    let worktrees = worktrees_dir(&store);
+    tauri::async_runtime::spawn_blocking(move || {
+        let gh = github::Gh::locate().ok_or(GithubError::NotInstalled)?;
+        let dir = github::work_dir(&data)?;
+        github::pr_draft(&gh, &Git::locate()?, &dir, &worktrees, &worktree)
+    })
+    .await
+    .map_err(|error| crate::github::GithubError::Task(error.to_string()))?
+}
+
+/// The one call that pushes: after the click in the pull request dialog, the branch goes to its
+/// GitHub remote (never forced) and gh creates the pull request.
+#[tauri::command]
+pub async fn github_create_pr(
+    store: State<'_, Store>,
+    worktree: Worktree,
+    title: String,
+    body: String,
+) -> Result<crate::github::PrCreated, crate::github::GithubError> {
+    use crate::github::{self, GithubError};
+    let data = store.dir().to_path_buf();
+    let worktrees = worktrees_dir(&store);
+    tauri::async_runtime::spawn_blocking(move || {
+        let gh = github::Gh::locate().ok_or(GithubError::NotInstalled)?;
+        let dir = github::work_dir(&data)?;
+        github::create_pull_request(
+            &gh,
+            &Git::locate()?,
+            &dir,
+            &worktrees,
+            &worktree,
+            &title,
+            &body,
+            github::GITHUB_PUSH,
+        )
+    })
+    .await
+    .map_err(|error| crate::github::GithubError::Task(error.to_string()))?
+}
+
 // Worktree cleanup (worktree_cleanup.rs). Contract: agent-workflow-features.md, "Worktree
 // cleanup".
 

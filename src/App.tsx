@@ -88,6 +88,10 @@ import {
   type Contestant,
 } from "./arena";
 import { ArenaDialog, type ArenaInput } from "./ArenaDialog";
+import { IssueDialog } from "./IssueDialog";
+import { PullRequestDialog } from "./PullRequestDialog";
+import { issueSessionTitle, issueWorktreeLabel, type GithubIssue } from "./github";
+import { useGithubRepo, usePrOffers } from "./useGithub";
 import { writeClipboard } from "./clipboard";
 import { Dialog } from "./Dialog";
 import {
@@ -670,6 +674,7 @@ type OpenDialog =
   | "overview"
   | "costs"
   | "arena"
+  | "githubIssue"
   | "worktreeCleanup"
   | "dailyReview"
   | null;
@@ -1157,7 +1162,11 @@ export function App() {
   const [unpastedHandover, setUnpastedHandover] = useState<{
     text: string;
     program: string;
+    /** The first prompt of a session started from a GitHub issue, not a handover. */
+    issue?: boolean;
   } | null>(null);
+  /** The session whose worktree branch the pull request dialog proposes (ADR 0032). */
+  const [prSessionId, setPrSessionId] = useState<number | null>(null);
   /**
    * Captures Hangar Note did not confirm (ADR 0027), one notice each: "Save in Hangar instead"
    * writes that capture in Hangar's notes, once.
@@ -5153,6 +5162,103 @@ export function App() {
     setDialog("arena");
   };
 
+  // GitHub issues and pull requests (github.ts, useGithub.ts, backend github.rs, ADR 0032).
+
+  /** `owner/name` while the start folder's issues can be listed (only offer what works). */
+  const githubRepo = useGithubRepo(targetPath);
+  const issueFolder = githubRepo === null || arenaAgents.length === 0 ? null : targetPath;
+  const openIssueDialog =
+    issueFolder === null
+      ? null
+      : () => {
+          setDialog("githubIssue");
+        };
+
+  /**
+   * Starts `profile` for an issue: a worktree whose branch names the issue, the session named
+   * after it, then the prompt the person read in the dialog, pasted and sent once the agent's
+   * input line is up (bracketed paste, as for a handover). Without bracketed paste every line of
+   * the foreign text would submit on its own, so it is offered to copy instead.
+   */
+  const startFromIssue = async (
+    folder: string,
+    profile: Profile,
+    issue: GithubIssue,
+    prompt: string,
+  ) => {
+    setDialog(null);
+    setCreatingWorktree(true);
+    let worktree: Worktree;
+    try {
+      const made = parseWorktree(await api.createWorktree(folder, issueWorktreeLabel(issue)));
+      if (made === null) throw new Error(t("error.unknown"));
+      worktree = made;
+    } catch (e) {
+      setError(createErrorText(e, t));
+      return;
+    } finally {
+      setCreatingWorktree(false);
+    }
+    const id = await start(profile, folder, "private", issueSessionTitle(issue), undefined, {
+      worktree,
+      fresh: true,
+    });
+    if (id === null) return;
+    const terminal = terminals.get(id);
+    if (!terminal) return;
+    const ready = await waitUntilReady(
+      {
+        bracketedPaste: () => terminal.bracketedPaste(),
+        quietFor: () => {
+          const last = terminal.activity().lastOutput;
+          return last === null ? null : Date.now() - last;
+        },
+        gone: () => terminals.get(id) !== terminal,
+      },
+      delay,
+    );
+    if (ready === "gone") return;
+    const blocked =
+      ready === "ready"
+        ? await sendToTargets([terminal], prompt, () => delay(BROADCAST_ENTER_DELAY_MS))
+        : [terminal];
+    if (blocked.length > 0)
+      setUnpastedHandover({ text: prompt, program: profile.name, issue: true });
+  };
+
+  /** Sessions in their own worktree whose branch can become a pull request now. */
+  const worktreeSessions = state.sessions.flatMap((session) =>
+    session.worktree === undefined
+      ? []
+      : [
+          {
+            id: session.id,
+            worktree: session.worktree,
+            state: attention.get(session.id) ?? "idle",
+          },
+        ],
+  );
+  const prOffers = usePrOffers(worktreeSessions);
+  const prSession =
+    prSessionId === null ? undefined : state.sessions.find((s) => s.id === prSessionId);
+  const prWorktree = prSession?.worktree;
+  const activeOffer = activeSession === undefined ? undefined : prOffers.get(activeSession.id);
+  /** The Changes tab's "Create pull request …" for the active session, when it is offered. */
+  const activePrPanel =
+    activeSession === undefined || activeOffer === undefined
+      ? null
+      : {
+          ahead: activeOffer.ahead,
+          base: activeOffer.base,
+          onOpen: () => {
+            setPrSessionId(activeSession.id);
+          },
+        };
+  const closePullRequest = () => {
+    setPrSessionId(null);
+    focusActive();
+  };
+
   /** Changes one contestant; the state stays the same object when nothing changed. */
   const updateContestant = useCallback((id: number, change: (c: Contestant) => Contestant) => {
     setArena((current) => {
@@ -5861,6 +5967,10 @@ export function App() {
         ...(arenaOpenable
           ? [{ type: "action" as const, label: t("arena.menu"), run: openArena }]
           : []),
+        // Only while the start folder's repository is on GitHub and gh is signed in.
+        ...(openIssueDialog !== null
+          ? [{ type: "action" as const, label: t("github.issueMenu"), run: openIssueDialog }]
+          : []),
         {
           type: "action",
           label: t("templates.save"),
@@ -6423,6 +6533,9 @@ export function App() {
       case "report":
         exportReport(id);
         break;
+      case "pullRequest":
+        setPrSessionId(id);
+        break;
       case "drive":
         backUpWithDrive(id);
         break;
@@ -6482,6 +6595,8 @@ export function App() {
           drive: canBackUp(drive, handOverFolder(menuSession, driveRoots)),
           // Only while Hangar Note is installed and the session has a local folder.
           note: hangarNoteFolders.has(menuSession.id),
+          // Only an own worktree branch with commits ahead, GitHub ready (ADR 0032).
+          pullRequest: prOffers.has(menuSession.id),
         }).map((entry): PopupItem => {
           if (entry.type === "separator") return entry;
           const action = entry.key;
@@ -7725,6 +7840,7 @@ export function App() {
           }}
           onSaveTemplate={openSaveTemplate}
           onOpenArena={arenaOpenable ? openArena : null}
+          onStartFromIssue={openIssueDialog}
           grouping={grouping}
           onGrouping={(sessionGrouping) => {
             updateSettings({ sessionGrouping });
@@ -8272,6 +8388,7 @@ export function App() {
                     }
                     nameOf={sessionName}
                     onShowSession={showSession}
+                    pullRequest={activePrPanel}
                     cwd={activeSession?.cwd ?? null}
                     sessionId={activeSession?.id ?? null}
                     agent={
@@ -8367,17 +8484,26 @@ export function App() {
             )}
             {unpastedHandover !== null && (
               <div className="link-notice" role="status">
-                <span>{t("handover.notReady", { program: unpastedHandover.program })}</span>
+                <span>
+                  {t(
+                    unpastedHandover.issue === true ? "github.promptNotReady" : "handover.notReady",
+                    {
+                      program: unpastedHandover.program,
+                    },
+                  )}
+                </span>
                 <div className="link-actions">
                   <button
                     type="button"
                     className="secondary-button"
                     onClick={() => {
-                      const { text } = unpastedHandover;
+                      const { text, issue } = unpastedHandover;
                       setUnpastedHandover(null);
                       writeClipboard(text)
                         .then(() => {
-                          setStartHint(t("handover.copied"));
+                          setStartHint(
+                            t(issue === true ? "github.promptCopied" : "handover.copied"),
+                          );
                         })
                         .catch(showError);
                     }}
@@ -9001,6 +9127,42 @@ export function App() {
             snippets={snippets}
             onSend={sendToSeveral}
             onClose={closeDialog}
+          />
+        )}
+        {dialog === "githubIssue" && issueFolder !== null && githubRepo !== null && (
+          <IssueDialog
+            folder={issueFolder}
+            repo={githubRepo}
+            agents={arenaAgents}
+            initialAgent={nextProgram?.id ?? null}
+            badgeFor={badgeFor}
+            loadIssues={(search) => api.githubIssues(issueFolder, search)}
+            onOpenLink={(url) => {
+              api.openWebUrl(url).catch(showError);
+            }}
+            onStart={(profile, issue, prompt) => {
+              void startFromIssue(issueFolder, profile, issue, prompt);
+            }}
+            onClose={closeDialog}
+          />
+        )}
+        {prSession !== undefined && prWorktree !== undefined && (
+          <PullRequestDialog
+            key={prSession.id}
+            sessionTitle={prSession.title}
+            loadDraft={() => api.githubPrDraft(prWorktree)}
+            create={(title, body) => api.githubCreatePr(prWorktree, title, body)}
+            onOpenLink={(url) => {
+              api.openWebUrl(url).catch(showError);
+            }}
+            onCopyLink={(url) => {
+              writeClipboard(url)
+                .then(() => {
+                  setStartHint(t("github.linkCopied"));
+                })
+                .catch(showError);
+            }}
+            onClose={closePullRequest}
           />
         )}
         {dialog === "arena" && (

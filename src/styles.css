@@ -14754,6 +14754,166 @@ body.session-dragging .session-actions {
 
 /* --- End of cost on the row, group cost, morning summary --- */
 
+/* GitHub (IssueDialog.tsx, PullRequestDialog.tsx, ADR 0032): pick an issue, read its prompt,
+   propose a branch. The issue's text is foreign, so it shows as plain text only. */
+.dialog.issue-dialog,
+.dialog.pr-dialog {
+  width: min(680px, calc(100vw - 32px));
+}
+
+.issue-help,
+.issue-note {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+}
+
+.issue-note {
+  margin: 8px 0 0;
+}
+
+.issue-search {
+  width: 100%;
+}
+
+.issue-status,
+.issue-problem {
+  margin: 12px 0 4px;
+}
+
+.issue-problem {
+  color: var(--error);
+}
+
+.issue-list {
+  max-height: 320px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.issue-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.issue-entry:hover,
+.issue-entry:focus-visible {
+  background: var(--hover);
+}
+
+.issue-number {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-entry-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.issue-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.issue-label {
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.issue-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+
+.issue-chosen-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.issue-agents {
+  margin-top: 4px;
+}
+
+.issue-agent-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue-agent {
+  gap: 8px;
+}
+
+.issue-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.issue-prompt {
+  min-height: 120px;
+  font-family: var(--mono);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.pr-route {
+  margin: 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.pr-created {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.pr-link {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* The Changes tab's offer: commits ahead and the button, between the view switch and the view. */
+.changes-pr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin: 6px 10px 0;
+  font-size: 12px;
+}
+
 /* Hand over to (HandoverDialog.tsx): one row per agent, the summary request below. */
 .handover-help {
   margin: 0 0 10px;
