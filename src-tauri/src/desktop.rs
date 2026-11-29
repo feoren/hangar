@@ -7,10 +7,14 @@
 //! a local dev server a session printed ([`local_dev_url`]), an address clicked in the
 //! terminal (`path_links::web_url`) and the fixed product pages of the Hangar family
 //! (family.rs). The one other address is Hangar Drive's add-folder link, which only
-//! hangar_drive.rs can build ([`open_drive_link`]). The programs started directly are Hangar Note,
-//! with a command line only hangar_note.rs can build ([`start_hangar_note`], and
-//! [`run_hangar_note_capture`] with a captured text on stdin), and Hangar Drive, without
-//! arguments and only as the program its link scheme names ([`start_hangar_drive`]).
+//! hangar_drive.rs can build: on Windows the one argument of Hangar Drive's own start
+//! ([`start_drive_link`]), elsewhere handed to the opener (`open_drive_link`). The programs
+//! started directly are Hangar Note, with a command line only hangar_note.rs can build
+//! ([`start_hangar_note`], and [`run_hangar_note_capture`] with a captured text on stdin), and
+//! Hangar Drive, without arguments or with the add-folder link, and only as the program its link
+//! scheme names ([`start_hangar_drive`], [`start_drive_link`]). Neither
+//! starts from a sync root of Hangar Drive (`sync_root.rs`), and both get the user's own
+//! environment instead of Hangar's (`child_env::sibling`); ADR 0028, "Addendum".
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -159,28 +163,68 @@ pub fn open_url(url: &reqwest::Url) -> io::Result<()> {
     }
 }
 
-/// Opens Hangar Drive's add-folder link with the program registered for its scheme, which asks
-/// the person to confirm. On Windows through `ShellExecuteW` like [`open_url`], elsewhere through
-/// the platform's opener with the link as its one argument.
+/// Opens Hangar Drive's add-folder link through the platform's opener with the link as its one
+/// argument (Linux; macOS has no Hangar Drive), which starts the program registered for the
+/// scheme. That program asks the person to confirm. Windows starts Hangar Drive itself instead
+/// ([`start_drive_link`]).
+#[cfg(not(windows))]
 pub fn open_drive_link(link: &crate::hangar_drive::DriveLink) -> io::Result<()> {
-    #[cfg(windows)]
-    {
-        shell_open(link.as_str())
+    let (program, _) = command_for(Path::new(""), Target::Folder);
+    let mut command = Command::new(program);
+    command.arg(link.as_str());
+    spawn_detached(command)
+}
+
+/// Hands Hangar Drive its add-folder link on Windows: its program, started like
+/// [`start_hangar_drive`] (no sync root, the user's own environment), with the link as its one
+/// argument, which is what its registered open command `"<exe>" "%1"` does. Hangar Drive asks the
+/// person to confirm; a running one takes the link over through its single instance.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn start_drive_link(
+    program: &crate::hangar_drive::DriveProgram,
+    link: &crate::hangar_drive::DriveLink,
+) -> io::Result<()> {
+    outside_sync_roots(program.path())?;
+    spawn_quiet(drive_link_command(program, link)?)
+}
+
+/// The process [`start_drive_link`] starts, separate so it can be tested. Refused unless the
+/// program's open command passes the link and nothing else.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn drive_link_command(
+    program: &crate::hangar_drive::DriveProgram,
+    link: &crate::hangar_drive::DriveLink,
+) -> io::Result<Command> {
+    if !program.takes_link() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Hangar Drive's open command passes more than the link",
+        ));
     }
-    #[cfg(not(windows))]
-    {
-        let (program, _) = command_for(Path::new(""), Target::Folder);
-        let mut command = Command::new(program);
-        command.arg(link.as_str());
-        spawn_detached(command)
-    }
+    let mut command = sibling_app_command(program.path())?;
+    command.arg(link.as_str());
+    Ok(command)
 }
 
 /// Starts Hangar Note with a command line only hangar_note.rs can build: the program named by its
 /// `install.json` and checked arguments, as an argv array without a shell. Hangar Note is a window
 /// app; on Windows without a console window, which a debug build of it would otherwise open.
 pub fn start_hangar_note(launch: &crate::hangar_note::LaunchCommand) -> io::Result<()> {
-    spawn_detached(hangar_note_command(launch))
+    outside_sync_roots(launch.program())?;
+    spawn_quiet(hangar_note_command(launch)?)
+}
+
+/// Refuses a family app that lies in a sync root, or whose place could not be checked. The
+/// readers (`hangar_note::read_install`, `hangar_drive::program`) already leave such an app out;
+/// this second look right before the start narrows the time in which the program could move.
+fn outside_sync_roots(program: &Path) -> io::Result<()> {
+    match crate::sync_root::verdict(program) {
+        crate::sync_root::Verdict::Outside => Ok(()),
+        verdict => Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{} is not started: {verdict:?}", program.display()),
+        )),
+    }
 }
 
 /// How a `hangar-note capture` that Hangar started ended up.
@@ -219,30 +263,30 @@ pub const CAPTURE_WATCH: CaptureWatch = CaptureWatch {
 /// Starts `hangar-note capture` with a command line only hangar_note.rs can build and hands it
 /// `text` on stdin, never in argv (which Windows limits, and which other programs of the user may
 /// read). Like [`start_hangar_note`] without a console window and a shell, in Hangar Note's own
-/// folder, without the agent session's variables, stdout and stderr to null. `ready` tells
-/// whether a new run of Hangar Note proves itself (`hangar_note_routing.rs`). Blocks until the
-/// process ended, `ready` said yes or [`CAPTURE_WATCH`]'s limit is over; called on a blocking
+/// folder, with the user's environment instead of Hangar's, stdout and stderr to null. `ready`
+/// tells whether a new run of Hangar Note proves itself (`hangar_note_routing.rs`). Blocks until
+/// the process ended, `ready` said yes or [`CAPTURE_WATCH`]'s limit is over; called on a blocking
 /// thread.
 pub fn run_hangar_note_capture(
     launch: &crate::hangar_note::LaunchCommand,
     text: String,
     ready: &dyn Fn() -> bool,
 ) -> io::Result<CaptureRun> {
-    run_capture(hangar_note_command(launch), text, &CAPTURE_WATCH, ready)
+    outside_sync_roots(launch.program())?;
+    run_capture(hangar_note_command(launch)?, text, &CAPTURE_WATCH, ready)
 }
 
 /// [`run_hangar_note_capture`] for any command, so a test program can stand in for Hangar Note.
-/// The text is written on a thread of its own (a pipe holds a few KiB, the text up to 1 MiB) and
-/// stdin closed after it, so the program sees its end. A program still running at the end is
-/// reaped on a thread of its own. Only a program that did not start is an error: nothing reached
-/// it.
+/// The command comes with its environment already set ([`sibling_app_command`]). The text is
+/// written on a thread of its own (a pipe holds a few KiB, the text up to 1 MiB) and stdin closed
+/// after it, so the program sees its end. A program still running at the end is reaped on a
+/// thread of its own. Only a program that did not start is an error: nothing reached it.
 fn run_capture(
     mut command: Command,
     text: String,
     watch: &CaptureWatch,
     ready: &dyn Fn() -> bool,
 ) -> io::Result<CaptureRun> {
-    crate::child_env::scrub(&mut command);
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -304,26 +348,30 @@ fn settle(
 }
 
 /// The process [`start_hangar_note`] starts, separate so it can be tested.
-fn hangar_note_command(launch: &crate::hangar_note::LaunchCommand) -> Command {
-    let mut command = sibling_app_command(launch.program());
+fn hangar_note_command(launch: &crate::hangar_note::LaunchCommand) -> io::Result<Command> {
+    let mut command = sibling_app_command(launch.program())?;
     command.args(launch.args());
-    command
+    Ok(command)
 }
 
 /// Brings up Hangar Drive's window by starting the program its link scheme names, without
 /// arguments (hangar_drive.rs, `open`). A window app like Hangar Note.
 pub fn start_hangar_drive(program: &crate::hangar_drive::DriveProgram) -> io::Result<()> {
-    spawn_detached(hangar_drive_command(program))
+    outside_sync_roots(program.path())?;
+    spawn_quiet(hangar_drive_command(program)?)
 }
 
 /// The process [`start_hangar_drive`] starts, separate so it can be tested.
-fn hangar_drive_command(program: &crate::hangar_drive::DriveProgram) -> Command {
+fn hangar_drive_command(program: &crate::hangar_drive::DriveProgram) -> io::Result<Command> {
     sibling_app_command(program.path())
 }
 
-/// A window app of the Hangar family, started from its own folder.
-fn sibling_app_command(program: &Path) -> Command {
+/// A window app of the Hangar family, started from its own folder with the user's environment
+/// instead of Hangar's (`child_env::sibling`). Fails when that environment cannot be had: the app
+/// then does not start at all.
+fn sibling_app_command(program: &Path) -> io::Result<Command> {
     let mut command = Command::new(program);
+    crate::child_env::sibling(&mut command)?;
     // Its own folder, not Hangar's working folder: a program that looks next to the current
     // folder for libraries finds only its own, and no project folder stays held open by it.
     if let Some(folder) = program.parent() {
@@ -335,7 +383,7 @@ fn sibling_app_command(program: &Path) -> Command {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    command
+    Ok(command)
 }
 
 /// Opens a file in its default program. On Windows through `ShellExecuteW` like [`open_url`]:
@@ -509,6 +557,10 @@ fn shell_execute(verb: &str, address: &str) -> Result<(), isize> {
 /// otherwise inherit.
 fn detached(mut command: Command) -> Command {
     crate::child_env::scrub(&mut command);
+    without_streams(command)
+}
+
+fn without_streams(mut command: Command) -> Command {
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -517,7 +569,18 @@ fn detached(mut command: Command) -> Command {
 }
 
 fn spawn_detached(command: Command) -> io::Result<()> {
-    let mut child = detached(command).spawn()?;
+    spawn_reaped(detached(command))
+}
+
+/// A family app: its environment already is the user's ([`sibling_app_command`]), so no scrub
+/// runs over it (that could set again a variable the sibling list leaves out, fixed for an
+/// AppImage).
+fn spawn_quiet(command: Command) -> io::Result<()> {
+    spawn_reaped(without_streams(command))
+}
+
+fn spawn_reaped(mut command: Command) -> io::Result<()> {
+    let mut child = command.spawn()?;
     // Reap it so no zombie remains on Unix; explorer.exe exits right away anyway.
     std::thread::Builder::new()
         .name("open-wait".into())
@@ -571,7 +634,7 @@ mod tests {
         let launch =
             crate::hangar_note::command(&exe, &crate::hangar_note::Launch::Quick { folder: None })
                 .unwrap();
-        let command = hangar_note_command(&launch);
+        let command = hangar_note_command(&launch).unwrap();
         assert_eq!(command.get_program(), exe.as_os_str());
         assert_eq!(command.get_args().collect::<Vec<_>>(), ["quick"]);
         assert_eq!(command.get_current_dir(), exe.parent());
@@ -592,7 +655,7 @@ mod tests {
             },
         )
         .unwrap();
-        let command = hangar_note_command(&launch);
+        let command = hangar_note_command(&launch).unwrap();
         assert_eq!(
             command.get_args().collect::<Vec<_>>(),
             [
@@ -656,6 +719,183 @@ mod tests {
 
     fn never() -> bool {
         false
+    }
+
+    /// Set only in the process that starts the sibling; the sibling must not see it.
+    const ENV_MARKER: &str = "HANGAR_TEST_SIBLING_ENV_MARKER";
+    const ENV_OUT: &str = "HANGAR_TEST_SIBLING_ENV_OUT";
+    /// `parent`: start the sibling the way Hangar does. `child`: write the names it got.
+    const ENV_STAGE: &str = "HANGAR_TEST_SIBLING_ENV_STAGE";
+
+    fn sibling_env_args(command: &mut Command) {
+        command.args([
+            "--exact",
+            "desktop::tests::fake_sibling_env",
+            "--ignored",
+            "--test-threads=1",
+            "-q",
+        ]);
+    }
+
+    /// The test program of [`a_family_app_inherits_nothing_of_hangars_environment`]. As
+    /// `parent` it runs with the marker in its own environment, as Hangar would with an agent
+    /// session's variables, and starts itself again as a family app ([`sibling_app_command`]).
+    /// As `child` it writes the names of its variables, one per line. Does nothing in any other
+    /// run.
+    #[test]
+    #[ignore = "the test program of the sibling environment test"]
+    fn fake_sibling_env() {
+        let Some(out) = std::env::var_os(ENV_OUT) else {
+            return;
+        };
+        match std::env::var(ENV_STAGE).as_deref() {
+            Ok("parent") => {
+                let mut command = sibling_app_command(&std::env::current_exe().unwrap()).unwrap();
+                sibling_env_args(&mut command);
+                command.env(ENV_OUT, &out).env(ENV_STAGE, "child");
+                let status = without_streams(command).status().unwrap();
+                std::process::exit(status.code().unwrap_or(1));
+            }
+            Ok("child") => {
+                let names: Vec<String> = std::env::vars_os()
+                    .map(|(name, _)| name.to_string_lossy().into_owned())
+                    .collect();
+                std::fs::write(out, names.join("\n")).unwrap();
+            }
+            _ => {}
+        }
+    }
+
+    /// A family app gets the user's environment and the variables its starter sets on purpose,
+    /// never one of Hangar's own: the marker set in the starting process does not arrive.
+    #[test]
+    fn a_family_app_inherits_nothing_of_hangars_environment() {
+        let dir = crate::test_support::TempDir::new("sibling-env");
+        let out = dir.path().join("names.txt");
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        sibling_env_args(&mut command);
+        command
+            .env(ENV_MARKER, "marker-5d3")
+            .env(ENV_STAGE, "parent")
+            .env(ENV_OUT, &out);
+        let status = without_streams(command).status().unwrap();
+        assert!(status.success(), "{status:?}");
+        let text = std::fs::read_to_string(&out).unwrap();
+        let names: Vec<&str> = text.lines().collect();
+        let has = |name: &str| names.iter().any(|n| n.eq_ignore_ascii_case(name));
+        assert!(!has(ENV_MARKER), "the marker was inherited: {names:?}");
+        assert!(has(ENV_OUT) && has(ENV_STAGE), "{names:?}");
+        #[cfg(windows)]
+        {
+            assert!(has("SystemRoot") && has("USERPROFILE"), "{names:?}");
+            // Every other name comes from the user's block.
+            let block = crate::child_env::user_environment().unwrap();
+            for name in names
+                .iter()
+                .filter(|n| !n.starts_with('=') && **n != ENV_OUT && **n != ENV_STAGE)
+            {
+                assert!(
+                    block
+                        .iter()
+                        .any(|(key, _)| key.to_string_lossy().eq_ignore_ascii_case(name)),
+                    "{name} is not the user's"
+                );
+            }
+        }
+        #[cfg(not(windows))]
+        for name in names.iter().filter(|n| **n != ENV_OUT && **n != ENV_STAGE) {
+            assert!(crate::child_env::sibling_keeps(name), "{name} came along");
+        }
+    }
+
+    /// A family app in a sync root is refused right before its start, a missing one as well.
+    #[test]
+    fn a_family_app_in_a_sync_root_does_not_start() {
+        let dir = crate::test_support::TempDir::new("sibling-sync");
+        std::fs::create_dir(dir.path().join(crate::sync_root::MARKER)).unwrap();
+        let release = dir.path().join("target").join("release");
+        std::fs::create_dir_all(&release).unwrap();
+        let exe = release.join("hangar-note.exe");
+        std::fs::write(&exe, b"").unwrap();
+        let launch =
+            crate::hangar_note::command(&exe, &crate::hangar_note::Launch::Quick { folder: None })
+                .unwrap();
+        let error = start_hangar_note(&launch).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{error}");
+        let error = run_hangar_note_capture(&launch, "marker".into(), &never).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{error}");
+        let error = outside_sync_roots(&dir.path().join("gone.exe")).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{error}");
+    }
+
+    /// The add-folder link is Hangar Drive's one argument, in its own folder, exactly as built.
+    #[test]
+    fn the_drive_link_is_the_one_argument() {
+        let exe = r"C:\Users\Jörg Müller\AppData\Local\Hangar Drive\hangar-drive.exe";
+        let program =
+            crate::hangar_drive::DriveProgram::from_open_command(&format!(r#""{exe}" "%1""#))
+                .unwrap();
+        let link = crate::hangar_drive::add_folder_link(r"C:\Work\Jörg's project").unwrap();
+        let command = drive_link_command(&program, &link).unwrap();
+        assert_eq!(command.get_program(), Path::new(exe).as_os_str());
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            [std::ffi::OsStr::new(link.as_str())]
+        );
+        assert_eq!(command.get_current_dir(), Path::new(exe).parent());
+    }
+
+    /// An open command with more than `"%1"` gets no link: Hangar would pass something else than
+    /// the shell would.
+    #[test]
+    fn a_drive_open_command_with_more_arguments_gets_no_link() {
+        let exe = r"C:\Apps\Hangar Drive\hangar-drive.exe";
+        let link = crate::hangar_drive::add_folder_link(r"C:\Work\x").unwrap();
+        for command in [
+            format!(r#""{exe}" --flag "%1""#),
+            format!(r#""{exe}" "%1" --flag"#),
+            format!(r#""{exe}""#),
+            format!(r#""{exe}" %1"#),
+        ] {
+            let program = crate::hangar_drive::DriveProgram::from_open_command(&command).unwrap();
+            assert!(!program.takes_link(), "{command}");
+            let error = drive_link_command(&program, &link).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{command}");
+        }
+    }
+
+    /// Like [`a_hangar_drive_in_a_sync_root_does_not_start`], for the start with the link.
+    #[cfg(windows)]
+    #[test]
+    fn a_hangar_drive_in_a_sync_root_gets_no_link() {
+        let dir = crate::test_support::TempDir::new("drive-link-sync");
+        std::fs::create_dir(dir.path().join(crate::sync_root::MARKER)).unwrap();
+        let exe = dir.path().join("hangar-drive.exe");
+        std::fs::write(&exe, b"").unwrap();
+        let program = crate::hangar_drive::DriveProgram::from_open_command(&format!(
+            r#""{}" "%1""#,
+            exe.display()
+        ))
+        .unwrap();
+        let link = crate::hangar_drive::add_folder_link(r"C:\Work\x").unwrap();
+        let error = start_drive_link(&program, &link).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{error}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_hangar_drive_in_a_sync_root_does_not_start() {
+        let dir = crate::test_support::TempDir::new("drive-sync");
+        std::fs::create_dir(dir.path().join(crate::sync_root::MARKER)).unwrap();
+        let exe = dir.path().join("hangar-drive.exe");
+        std::fs::write(&exe, b"").unwrap();
+        let program = crate::hangar_drive::DriveProgram::from_open_command(&format!(
+            r#""{}" "%1""#,
+            exe.display()
+        ))
+        .unwrap();
+        let error = start_hangar_drive(&program).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{error}");
     }
 
     fn fake(code: &str, out: &Path) -> Command {
@@ -807,7 +1047,7 @@ mod tests {
         let program =
             crate::hangar_drive::DriveProgram::from_open_command(&format!(r#""{exe}" "%1""#))
                 .unwrap();
-        let command = hangar_drive_command(&program);
+        let command = hangar_drive_command(&program).unwrap();
         assert_eq!(command.get_program(), Path::new(exe).as_os_str());
         assert_eq!(command.get_args().count(), 0);
         assert_eq!(command.get_current_dir(), Path::new(exe).parent());

@@ -110,6 +110,7 @@ pub mod start_model;
 pub mod status_line;
 pub mod subagent_counts;
 pub mod subagents;
+pub mod sync_root;
 pub mod system_usage;
 pub mod team;
 pub mod team_decisions;

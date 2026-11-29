@@ -180,23 +180,52 @@ pub fn command_program(command: &str) -> Option<PathBuf> {
     (exe && absolute(program, true)).then_some(path)
 }
 
+/// Whether the open command passes the link and nothing else: after its program comes exactly
+/// `"%1"`, the form Hangar Drive registers (`"<exe>" "%1"`). Only then does starting the program
+/// with the link as its one argument ([`crate::desktop::start_drive_link`]) do what the shell
+/// would do for the scheme.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn passes_only_the_link(command: &str) -> bool {
+    let command = command.trim();
+    let rest = if let Some(quoted) = command.strip_prefix('"') {
+        quoted.find('"').map(|end| &quoted[end + 1..])
+    } else {
+        command.find(char::is_whitespace).map(|end| &command[end..])
+    };
+    rest.is_some_and(|rest| rest.starts_with(char::is_whitespace) && rest.trim() == "\"%1\"")
+}
+
 /// Hangar Drive's program, as the open command of its link scheme names it. Only
 /// [`DriveProgram::from_open_command`] makes one, so the starter in desktop.rs can never be handed
 /// another program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(not(windows), allow(dead_code))]
-pub struct DriveProgram(PathBuf);
+pub struct DriveProgram {
+    path: PathBuf,
+    /// [`passes_only_the_link`] for the command it came from.
+    takes_link: bool,
+}
 
 impl DriveProgram {
     /// The program of the scheme's open command ([`command_program`]: an absolute `.exe`, not on a
     /// share), judged by its text alone.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn from_open_command(command: &str) -> Option<Self> {
-        command_program(command).map(Self)
+        command_program(command).map(|path| Self {
+            path,
+            takes_link: passes_only_the_link(command),
+        })
     }
 
     pub fn path(&self) -> &Path {
-        &self.0
+        &self.path
+    }
+
+    /// Whether an add-folder link may be handed to this program as its one argument: its open
+    /// command is exactly `"<exe>" "%1"`. Another form (more arguments) gets no link.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn takes_link(&self) -> bool {
+        self.takes_link
     }
 }
 
@@ -325,7 +354,7 @@ pub fn read_folders(file: &Path) -> Vec<DriveFolder> {
 /// says it is set up. Hangar Drive 0.1.0 writes no list and drops add-folder links silently, and an
 /// uninstall can leave the list behind, so both are needed.
 fn ready_list() -> Option<DriveList> {
-    if !installed() {
+    if !installed() || !takes_links() {
         return None;
     }
     folders_file()
@@ -515,8 +544,11 @@ fn with_proposals<T>(action: impl FnOnce(&mut Proposals) -> T) -> T {
 static PROPOSALS: Mutex<Option<Proposals>> = Mutex::new(None);
 
 /// The existing program the open command of Hangar Drive's link scheme in
-/// `HKCU\Software\Classes` names. Windows only: on Linux `xdg-mime` names a desktop entry, not a
-/// program, and macOS has no Hangar Drive yet, so neither has a program Hangar could start.
+/// `HKCU\Software\Classes` names, unless it lies in a sync root (`sync_root::inside`): another
+/// device of the account could replace it there, so such a Hangar Drive counts as not installed,
+/// and neither its window nor an add-folder link (which the scheme would start it for) is
+/// offered. Windows only: on Linux `xdg-mime` names a desktop entry, not a program, and macOS has
+/// no Hangar Drive yet, so neither has a program Hangar could start.
 pub fn program() -> Option<DriveProgram> {
     #[cfg(windows)]
     {
@@ -527,7 +559,7 @@ pub fn program() -> Option<DriveProgram> {
         open(HKEY_CURRENT_USER, &key, 0)
             .and_then(|key| raw_string_value(&key, ""))
             .and_then(|command| DriveProgram::from_open_command(&command))
-            .filter(|program| program.path().is_file())
+            .filter(|program| program.path().is_file() && !crate::sync_root::inside(program.path()))
     }
     #[cfg(not(windows))]
     {
@@ -597,10 +629,42 @@ pub fn add_folder(path: &str) -> Result<(), DriveError> {
     if !with_proposals(|proposals| proposals.allow(&folder, Instant::now())) {
         return Ok(());
     }
-    crate::desktop::open_drive_link(&link).map_err(|error| {
-        with_proposals(|proposals| proposals.forget(&folder));
-        DriveError::Open(error.to_string())
-    })
+    hand_over(&link).inspect_err(|_| with_proposals(|proposals| proposals.forget(&folder)))
+}
+
+/// Whether an add-folder link can reach Hangar Drive. Windows: its [`program`] takes the link as
+/// its one argument ([`DriveProgram::takes_link`]), since Hangar starts it itself. Elsewhere the
+/// platform's opener hands the link over.
+fn takes_links() -> bool {
+    #[cfg(windows)]
+    {
+        program().is_some_and(|program| program.takes_link())
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
+}
+
+/// Hands `link` to Hangar Drive. Windows: Hangar starts the scheme's [`program`] itself with the
+/// link as its one argument, as the open command `"<exe>" "%1"` would, so the start gets the
+/// second sync root look and the user's own environment like [`open`]; a program in a sync root
+/// or with another open command is refused (`[hangar_drive_start]`). Linux: through `xdg-open`,
+/// which starts the desktop entry `xdg-mime` names with an environment `child_env::scrub`
+/// cleaned, not the sibling one (ADR 0024, addendum).
+fn hand_over(link: &DriveLink) -> Result<(), DriveError> {
+    #[cfg(windows)]
+    {
+        let program = program().ok_or(DriveError::NotInstalled)?;
+        crate::desktop::start_drive_link(&program, link).map_err(|error| {
+            eprintln!("hangar: Hangar Drive did not take the folder: {error}");
+            DriveError::Start
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        crate::desktop::open_drive_link(link).map_err(|error| DriveError::Open(error.to_string()))
+    }
 }
 
 /// Brings up Hangar Drive's window: starts its [`program`] without arguments. A running Hangar

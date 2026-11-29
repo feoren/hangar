@@ -9,7 +9,9 @@
 //! notes. `install.json` is information, never a permission: any program of the same user can
 //! write it, as it can change the registry entry Hangar Drive is found by. So Hangar starts only
 //! an existing absolute local program (on Windows an `.exe`, never a script or a share; on Unix a
-//! regular executable no one else may write) and passes only checked arguments.
+//! regular executable no one else may write) that lies in no sync root of Hangar Drive
+//! (`sync_root.rs`), and passes only checked arguments. A Hangar Note in a sync root counts as not
+//! installed: the Hangar family offers "Learn more" and the sidebar shows no Hangar Note logo.
 
 use std::ffi::OsString;
 use std::fs;
@@ -211,11 +213,18 @@ pub fn data_dir() -> Option<PathBuf> {
 
 /// `install.json` in `dir`, when its program may be started; `None` when the file is missing,
 /// too large, unreadable, not a regular file or not [`parse_install`]'s, or the program is gone
-/// (uninstalled) or unsafe ([`safe_program`]). The path is judged by its text before the file
-/// system is asked about the program.
+/// (uninstalled), unsafe ([`safe_program`]) or in a sync root (`sync_root::inside`, where
+/// another device of the account could replace it). The path is judged by its text before the
+/// file system is asked about the program.
 pub fn read_install(dir: &Path) -> Option<Install> {
+    read_install_with(dir, crate::sync_root::inside)
+}
+
+/// [`read_install`] with the sync root check given, so tests can judge only their own folders.
+fn read_install_with(dir: &Path, in_sync_root: impl Fn(&Path) -> bool) -> Option<Install> {
     let bytes = read_regular(&dir.join(INSTALL_FILE), MAX_INSTALL_BYTES)?;
-    parse_install(&bytes, cfg!(windows)).filter(|install| safe_program(&install.exe))
+    parse_install(&bytes, cfg!(windows))
+        .filter(|install| safe_program(&install.exe) && !in_sync_root(&install.exe))
 }
 
 /// The installed Hangar Note of this user, if any.
@@ -599,7 +608,10 @@ mod tests {
     #[test]
     fn install_json_counts_only_while_its_program_exists() {
         let dir = TempDir::new("note-install");
-        assert_eq!(read_install(dir.path()), None);
+        assert_eq!(
+            read_install_with(dir.path(), crate::sync_root::inside_below(dir.path())),
+            None
+        );
         let exe = dir.path().join(if cfg!(windows) {
             "hangar-note.exe"
         } else {
@@ -607,19 +619,63 @@ mod tests {
         });
         let file = dir.path().join(INSTALL_FILE);
         fs::write(&file, install_json(exe.to_str().unwrap())).unwrap();
-        assert_eq!(read_install(dir.path()), None, "the program is missing");
+        assert_eq!(
+            read_install_with(dir.path(), crate::sync_root::inside_below(dir.path())),
+            None,
+            "the program is missing"
+        );
         fs::write(&exe, b"").unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
         }
-        assert_eq!(read_install(dir.path()).unwrap().exe, exe);
+        assert_eq!(
+            read_install_with(dir.path(), crate::sync_root::inside_below(dir.path()))
+                .unwrap()
+                .exe,
+            exe
+        );
 
         let mut large = install_json(exe.to_str().unwrap()).into_bytes();
         large.resize(usize::try_from(MAX_INSTALL_BYTES).unwrap() + 1, b' ');
         fs::write(&file, &large).unwrap();
-        assert_eq!(read_install(dir.path()), None, "too large");
+        assert_eq!(
+            read_install_with(dir.path(), crate::sync_root::inside_below(dir.path())),
+            None,
+            "too large"
+        );
+    }
+
+    /// A Hangar Note built inside a synced folder is not offered: another device could swap it.
+    #[test]
+    fn a_program_in_a_sync_root_counts_as_not_installed() {
+        let dir = TempDir::new("note-sync");
+        let release = dir.path().join("repo").join("target").join("release");
+        fs::create_dir_all(&release).unwrap();
+        let exe = release.join(program_name());
+        fs::write(&exe, b"").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        fs::write(
+            dir.path().join(INSTALL_FILE),
+            install_json(exe.to_str().unwrap()),
+        )
+        .unwrap();
+        assert_eq!(
+            read_install_with(dir.path(), crate::sync_root::inside_below(dir.path()))
+                .unwrap()
+                .exe,
+            exe
+        );
+        fs::create_dir(dir.path().join("repo").join(crate::sync_root::MARKER)).unwrap();
+        assert_eq!(
+            read_install_with(dir.path(), crate::sync_root::inside_below(dir.path())),
+            None
+        );
     }
 
     #[test]

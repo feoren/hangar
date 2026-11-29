@@ -7,6 +7,11 @@
 //! takes the same removals out of Hangar's own process once at startup. Started from an AppImage
 //! on Linux, both also undo what the image changed for Hangar itself ([`appimage_fixes`]); Hangar's
 //! own process keeps those, its bundled GTK needs them.
+//!
+//! The sibling apps of the Hangar family (Hangar Note, Hangar Drive) inherit nothing of Hangar's
+//! environment at all ([`sibling`]): on Windows they get the user's own environment block as
+//! Windows builds it for a new process, elsewhere a short list of named variables (ADR 0028,
+//! "Addendum: sync roots and the sibling environment").
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -319,6 +324,205 @@ pub fn scrub_own_environment() {
     ) {
         std::env::remove_var(name);
     }
+}
+
+/// Variables a sibling app gets on Linux and macOS, each because starting a window app needs it:
+/// who and where the user is (`HOME`, `USER`, `LOGNAME`), where programs and temporary files are
+/// (`PATH`, `TMPDIR`, which macOS sets per user), the language and time zone (`LANG`,
+/// `LANGUAGE`, `TZ`, every `LC_*`), the display (`DISPLAY` with `XAUTHORITY` for X11,
+/// `WAYLAND_DISPLAY`), the desktop session (every `XDG_*`, among them `XDG_RUNTIME_DIR` where the
+/// Wayland and D-Bus sockets lie) and the session bus (`DBUS_SESSION_BUS_ADDRESS`). Nothing else:
+/// no agent session, gate, editor or library search path of Hangar's reaches the app.
+pub const SIBLING_NAMES: [&str; 12] = [
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "PATH",
+    "TMPDIR",
+    "LANG",
+    "LANGUAGE",
+    "TZ",
+    "DISPLAY",
+    "XAUTHORITY",
+    "WAYLAND_DISPLAY",
+    "DBUS_SESSION_BUS_ADDRESS",
+];
+
+/// Prefixes of the variable families named in [`SIBLING_NAMES`]' reasons.
+pub const SIBLING_PREFIXES: [&str; 2] = ["LC_", "XDG_"];
+
+/// Whether a sibling app on Linux or macOS gets `name`.
+pub fn sibling_keeps(name: &str) -> bool {
+    SIBLING_NAMES.contains(&name)
+        || SIBLING_PREFIXES
+            .iter()
+            .any(|prefix| name.len() > prefix.len() && name.starts_with(prefix))
+}
+
+/// The whole environment of a sibling app on Linux and macOS: the variables of `inherited` that
+/// [`sibling_keeps`], with an AppImage's changes undone ([`appimage_fixes`], judged on all of
+/// `inherited`, since `APPDIR` itself is not kept). Names and values that are not UTF-8 are not
+/// in `inherited` and so never reach the app.
+pub fn sibling_unix_environment(
+    inherited: &[(String, String)],
+    exe: Option<&Path>,
+) -> Vec<(String, String)> {
+    let mut kept: BTreeMap<String, String> = inherited
+        .iter()
+        .filter(|(name, _)| sibling_keeps(name))
+        .cloned()
+        .collect();
+    for (name, value) in
+        appimage_fixes(inherited.iter().map(|(n, v)| (n.as_str(), v.as_str())), exe)
+    {
+        if !kept.contains_key(&name) {
+            continue;
+        }
+        match value {
+            Some(value) => kept.insert(name, value),
+            None => kept.remove(&name),
+        };
+    }
+    kept.into_iter().collect()
+}
+
+/// The entries of a Windows environment block (`NAME=VALUE` strings, each ending in a zero),
+/// given without its final empty string. An entry without `=` after its first character is
+/// skipped, and so are the hidden per-drive entries such as `=C:=C:\`, whose name starts with
+/// `=`.
+#[cfg(windows)]
+pub fn parse_environment_block(units: &[u16]) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    use std::os::windows::ffi::OsStringExt;
+    const EQUALS: u16 = b'=' as u16;
+    units
+        .split(|unit| *unit == 0)
+        .filter(|entry| entry.first().is_some_and(|first| *first != EQUALS))
+        .filter_map(|entry| {
+            let at = entry.iter().position(|unit| *unit == EQUALS)?;
+            Some((
+                std::ffi::OsString::from_wide(&entry[..at]),
+                std::ffi::OsString::from_wide(&entry[at + 1..]),
+            ))
+        })
+        .collect()
+}
+
+/// The user's own environment as Windows builds it for a new process of this user:
+/// `CreateEnvironmentBlock` for the token of Hangar's own process, without inheriting Hangar's
+/// environment (`bInherit` FALSE). So the system and user variables from the registry and the
+/// profile folders, nothing a calling agent session, an editor or Hangar itself set. Every
+/// failure is an error, never a fallback to Hangar's own environment.
+#[cfg(windows)]
+pub fn user_environment() -> std::io::Result<Vec<(std::ffi::OsString, std::ffi::OsString)>> {
+    use std::io;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{TOKEN_DUPLICATE, TOKEN_QUERY};
+    use windows_sys::Win32::System::Environment::{
+        CreateEnvironmentBlock, DestroyEnvironmentBlock,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    struct Token(HANDLE);
+    impl Drop for Token {
+        fn drop(&mut self) {
+            // SAFETY: the handle came from a successful OpenProcessToken and is closed once.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+    struct Block(*mut core::ffi::c_void);
+    impl Block {
+        /// The block's units, borrowed from it, so they cannot outlive the free in `drop`.
+        fn units(&self) -> &[u16] {
+            // SAFETY: the block is Unicode, zero-terminated strings followed by an empty one
+            // (Microsoft Learn, CreateEnvironmentBlock), so the walk ends inside it; the slice
+            // borrows `self` and so ends before the block is freed.
+            unsafe { block_units(self.0.cast::<u16>()) }
+        }
+    }
+    impl Drop for Block {
+        fn drop(&mut self) {
+            // SAFETY: the pointer came from a successful CreateEnvironmentBlock and is freed once.
+            unsafe { DestroyEnvironmentBlock(self.0) };
+        }
+    }
+
+    let mut token: HANDLE = std::ptr::null_mut();
+    // SAFETY: GetCurrentProcess returns a pseudo handle that needs no closing, and `token` is a
+    // valid place for the new handle. CreateEnvironmentBlock needs TOKEN_QUERY, and
+    // TOKEN_DUPLICATE for a primary token such as a process token (Microsoft Learn,
+    // CreateEnvironmentBlock).
+    let ok = unsafe {
+        OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_QUERY | TOKEN_DUPLICATE,
+            &mut token,
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::other(format!(
+            "no token for the user's environment: {}",
+            io::Error::last_os_error()
+        )));
+    }
+    let token = Token(token);
+    let mut block: *mut core::ffi::c_void = std::ptr::null_mut();
+    // SAFETY: `block` is a valid place for the pointer, the token is open with the rights above,
+    // and FALSE asks for the user's environment without Hangar's own.
+    let ok = unsafe { CreateEnvironmentBlock(&mut block, token.0, 0) };
+    if ok == 0 || block.is_null() {
+        return Err(io::Error::other(format!(
+            "no environment block for the user: {}",
+            io::Error::last_os_error()
+        )));
+    }
+    let block = Block(block);
+    // The entries are owned copies; the block is freed right after.
+    let entries = parse_environment_block(block.units());
+    drop(block);
+    if entries.is_empty() {
+        return Err(io::Error::other("the user's environment block is empty"));
+    }
+    Ok(entries)
+}
+
+/// The units of an environment block up to, not including, its final empty string.
+///
+/// # Safety
+/// `block` points to zero-terminated UTF-16 strings followed by an empty one, valid for reads
+/// for as long as the returned slice is used.
+#[cfg(windows)]
+unsafe fn block_units<'a>(block: *const u16) -> &'a [u16] {
+    let mut len = 0;
+    // SAFETY: the caller guarantees the final empty string, so every unit read lies inside the
+    // block: the outer loop stops at it, the inner one at the zero ending each string.
+    while unsafe { *block.add(len) } != 0 {
+        while unsafe { *block.add(len) } != 0 {
+            len += 1;
+        }
+        // The zero that ends this string.
+        len += 1;
+    }
+    // SAFETY: the `len` units read above lie inside the block.
+    unsafe { std::slice::from_raw_parts(block, len) }
+}
+
+/// Gives a sibling app of the Hangar family a fresh environment instead of Hangar's: everything
+/// inherited is cleared, then the user's own environment is set (Windows, [`user_environment`])
+/// or the variables [`sibling_unix_environment`] keeps. Callers may set their own variables after
+/// it. An error means the app must not start; nothing is inherited instead.
+pub fn sibling(command: &mut std::process::Command) -> std::io::Result<()> {
+    #[cfg(windows)]
+    let environment = user_environment()?;
+    #[cfg(not(windows))]
+    let environment = {
+        let exe = std::env::current_exe().ok();
+        sibling_unix_environment(&inherited(), exe.as_deref())
+    };
+    command.env_clear();
+    for (name, value) in environment {
+        command.env(name, value);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -665,6 +869,135 @@ mod tests {
         assert_eq!(
             all.last(),
             Some(&Change::Remove("nodefaultcurrentdirectoryinexepath"))
+        );
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn a_sibling_on_unix_gets_only_the_named_variables() {
+        let inherited = pairs(&[
+            ("HOME", "/home/x"),
+            ("PATH", "/usr/bin:/bin"),
+            ("LANG", "de_DE.UTF-8"),
+            ("LC_TIME", "de_DE.UTF-8"),
+            ("XDG_RUNTIME_DIR", "/run/user/1000"),
+            ("XAUTHORITY", "/run/user/1000/gdm/Xauthority"),
+            ("WAYLAND_DISPLAY", "wayland-0"),
+            ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"),
+            ("CLAUDECODE", "1"),
+            ("HANGAR_TEST_SIBLING_MARKER", "1"),
+            ("LD_LIBRARY_PATH", "/opt/x/lib"),
+            ("VSCODE_GIT_IPC_HANDLE", "/tmp/x.sock"),
+            (crate::gate::TOKEN_ENV, "secret-marker"),
+            ("LC_", "bare prefix"),
+            ("XDG_", "bare prefix"),
+        ]);
+        let names: Vec<String> = sibling_unix_environment(&inherited, None)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "DBUS_SESSION_BUS_ADDRESS",
+                "HOME",
+                "LANG",
+                "LC_TIME",
+                "PATH",
+                "WAYLAND_DISPLAY",
+                "XAUTHORITY",
+                "XDG_RUNTIME_DIR",
+            ]
+        );
+    }
+
+    /// Inside an AppImage the kept variables lose the image's entries, and one with nothing left
+    /// goes; the image's own variables are not kept anyway.
+    #[test]
+    fn a_sibling_from_an_appimage_gets_the_users_paths() {
+        let mount = "/tmp/.mount_HangarAb12";
+        let inherited = pairs(&[
+            ("APPIMAGE", "/home/x/Hangar.AppImage"),
+            ("APPDIR", mount),
+            ("PATH", "/tmp/.mount_HangarAb12/usr/bin:/usr/bin"),
+            ("XDG_DATA_DIRS", "/tmp/.mount_HangarAb12/usr/share"),
+            ("GDK_BACKEND", "x11"),
+            ("HOME", "/home/x"),
+        ]);
+        let exe = Path::new("/tmp/.mount_HangarAb12/usr/bin/hangar");
+        assert_eq!(
+            sibling_unix_environment(&inherited, Some(exe)),
+            pairs(&[("HOME", "/home/x"), ("PATH", "/usr/bin")])
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_environment_block_is_split_into_its_entries() {
+        let text = "=C:=C:\\work\0Path=C:\\Windows;C:\\Tools\0SystemRoot=C:\\Windows\0\
+                    EMPTY=\0NOEQUALS\0A=b=c\0";
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let entries: Vec<(String, String)> = parse_environment_block(&units)
+            .into_iter()
+            .map(|(k, v)| (k.into_string().unwrap(), v.into_string().unwrap()))
+            .collect();
+        assert_eq!(
+            entries,
+            pairs(&[
+                ("Path", "C:\\Windows;C:\\Tools"),
+                ("SystemRoot", "C:\\Windows"),
+                ("EMPTY", ""),
+                ("A", "b=c"),
+            ])
+        );
+        assert!(parse_environment_block(&[]).is_empty());
+    }
+
+    /// The real block: the user's own variables, none Hangar or its test run set for itself.
+    #[cfg(windows)]
+    #[test]
+    fn the_users_environment_block_holds_the_system_variables() {
+        let entries = user_environment().unwrap();
+        let has = |name: &str| {
+            entries
+                .iter()
+                .any(|(key, _)| key.to_string_lossy().eq_ignore_ascii_case(name))
+        };
+        for name in ["SystemRoot", "USERPROFILE", "Path", "LOCALAPPDATA"] {
+            assert!(has(name), "{name} is missing");
+        }
+        // Cargo sets this for the test run only; the user's block never has it.
+        assert!(!has("CARGO_MANIFEST_DIR"));
+    }
+
+    #[test]
+    fn a_sibling_command_starts_from_a_cleared_environment() {
+        let mut command = std::process::Command::new("sibling");
+        command.env("HANGAR_TEST_SIBLING_SET_BEFORE", "1");
+        sibling(&mut command).unwrap();
+        let envs: Vec<(String, Option<String>)> = command
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert!(
+            !envs
+                .iter()
+                .any(|(k, _)| k == "HANGAR_TEST_SIBLING_SET_BEFORE"),
+            "{envs:?}"
+        );
+        assert!(
+            envs.iter().all(|(_, v)| v.is_some()),
+            "only set, never removed"
         );
     }
 }

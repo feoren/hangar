@@ -172,6 +172,17 @@ Rules for a later connection of these routes:
   otherwise "Learn more", which opens the fixed product page (`family_open_page`, `family.rs`: the
   window names an app, never an address). Hangar Drive's side is in ADR 0024's addendum.
 
+## Addendum 2026-11-29: no Hangar Note from a sync root, a fresh environment
+- `read_install` also leaves out a program that lies in a sync root (a folder above it holds a
+  `.hangar-drive` directory, or the check fails): such a Hangar Note counts as not installed, so
+  Open, the quick note, the capture and the sidebar logo are not offered and the family line
+  shows "Learn more". `start_hangar_note` and `run_hangar_note_capture` look again right before
+  the start; a refusal is the existing `[hangar_note_start]`.
+- Hangar Note starts with the user's own environment instead of Hangar's (Windows:
+  `CreateEnvironmentBlock`; elsewhere a short list), never with the inherited one.
+- Reasons, the detection contract and the environment: [[0028-hangar-install-file]], "Addendum:
+  sync roots and the sibling environment".
+
 ## Consequences
 - The other direction, Hangar's own `install.json` for Hangar Note and Hangar Drive, is
   [[0028-hangar-install-file]].

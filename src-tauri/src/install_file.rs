@@ -7,8 +7,10 @@
 //! every start of a release build, atomically and only when the content changes; a failure is
 //! logged and never stops the start. Debug builds (`pnpm tauri dev`, `tauri build --debug`) write
 //! nothing: they run next to the installed Hangar (`single_instance.rs`) and would otherwise point
-//! the other apps at a `target/debug/hangar.exe`. An uninstall leaves the file behind; readers
-//! check that the program still exists.
+//! the other apps at a `target/debug/hangar.exe`. Neither does a program that lies in a sync root
+//! of Hangar Drive (`sync_root.rs`): another device of the account could replace it, and the
+//! other apps would start the replacement. A file already there stays as it is. An uninstall
+//! leaves the file behind; readers check that the program still exists.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -50,6 +52,8 @@ pub enum Outcome {
     Unchanged,
     /// A debug build: nothing was read or written.
     DebugBuild,
+    /// The program lies in a sync root, or the check failed: nothing was read or written.
+    SyncRoot,
 }
 
 #[derive(Serialize)]
@@ -125,10 +129,19 @@ pub fn write_if_changed(dir: &Path, install: Install<'_>) -> Result<Outcome, Ins
     Ok(Outcome::Written)
 }
 
-/// [`write_if_changed`] when `writes` holds ([`WRITES`] in the app), else nothing at all.
-pub fn record(writes: bool, dir: &Path, install: Install<'_>) -> Result<Outcome, InstallFileError> {
+/// [`write_if_changed`] when `writes` holds ([`WRITES`] in the app) and `in_sync_root` says the
+/// program lies outside every sync root (`sync_root::inside` in the app), else nothing at all.
+pub fn record(
+    writes: bool,
+    in_sync_root: impl FnOnce(&Path) -> bool,
+    dir: &Path,
+    install: Install<'_>,
+) -> Result<Outcome, InstallFileError> {
     if !writes {
         return Ok(Outcome::DebugBuild);
+    }
+    if in_sync_root(install.exe) {
+        return Ok(Outcome::SyncRoot);
     }
     write_if_changed(dir, install)
 }
@@ -163,11 +176,16 @@ pub fn record_at_start(dir: Option<&Path>, package_version: &str) {
         exe: &exe,
         app_version: app_version(package_version),
     };
-    if let Err(error) = record(WRITES, dir, install) {
-        eprintln!(
+    match record(WRITES, crate::sync_root::inside, dir, install) {
+        Ok(Outcome::SyncRoot) => eprintln!(
+            "hangar: install file not written: {} lies in a sync root",
+            exe.display()
+        ),
+        Ok(_) => {}
+        Err(error) => eprintln!(
             "hangar: install file {} not written: {error}",
             dir.join(FILE_NAME).display()
-        );
+        ),
     }
 }
 
@@ -330,12 +348,51 @@ mod tests {
         let root = TempDir::new("install-dbg");
         let dir = root.path().join("com.feoren.hangar");
         assert_eq!(
-            record(false, &dir, install(&exe("hangar.exe"))).unwrap(),
+            record(false, |_| false, &dir, install(&exe("hangar.exe"))).unwrap(),
             Outcome::DebugBuild
         );
         assert!(!dir.exists());
         assert_eq!(
-            record(true, &dir, install(&exe("hangar.exe"))).unwrap(),
+            record(true, |_| false, &dir, install(&exe("hangar.exe"))).unwrap(),
+            Outcome::Written
+        );
+    }
+
+    /// A release build in a sync root neither creates the file nor changes one already there.
+    #[test]
+    fn a_program_in_a_sync_root_writes_nothing() {
+        let root = TempDir::new("install-sync");
+        let repo = root.path().join("repo");
+        fs::create_dir_all(repo.join(crate::sync_root::MARKER)).unwrap();
+        let release = repo.join("target").join("release");
+        fs::create_dir_all(&release).unwrap();
+        let program = release.join("hangar.exe");
+        fs::write(&program, b"").unwrap();
+        let dir = root.path().join("com.feoren.hangar");
+        // Only the test's own folders count: the repository may itself be a sync root.
+        let in_sync_root = crate::sync_root::inside_below(root.path());
+
+        assert_eq!(
+            record(true, &in_sync_root, &dir, install(&program)).unwrap(),
+            Outcome::SyncRoot
+        );
+        assert!(!dir.exists());
+
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(FILE_NAME), b"left by the installed Hangar").unwrap();
+        assert_eq!(
+            record(true, &in_sync_root, &dir, install(&program)).unwrap(),
+            Outcome::SyncRoot
+        );
+        assert_eq!(
+            fs::read(dir.join(FILE_NAME)).unwrap(),
+            b"left by the installed Hangar"
+        );
+
+        // The same program outside a sync root is written.
+        fs::remove_dir(repo.join(crate::sync_root::MARKER)).unwrap();
+        assert_eq!(
+            record(true, &in_sync_root, &dir, install(&program)).unwrap(),
             Outcome::Written
         );
     }

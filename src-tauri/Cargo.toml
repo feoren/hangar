@@ -159,6 +159,9 @@ windows-sys = { version = "0.61", features = [
   "Win32_Security",
   # GetDriveTypeW: the gate looks up teammates' paths only on fixed local drives (gate.rs).
   "Win32_Storage_FileSystem",
+  # CreateEnvironmentBlock: Hangar Note and Hangar Drive start with the user's own environment,
+  # not Hangar's (child_env.rs, `sibling`). Bindings only, userenv.dll ships with Windows.
+  "Win32_System_Environment",
   # DeviceIoControl(FSCTL_GET_REPARSE_POINT): the executable behind a Store app's execution
   # alias (exec_alias.rs).
   "Win32_System_IO",

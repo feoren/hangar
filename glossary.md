@@ -362,4 +362,6 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Vielleicht angekommen                           | maybe delivered                   | sent without a proven answer; only the person may save it in Hangar too; ADR 0027                |
 | Hangar-Note-Logo (Sidebar)                      | Hangar Note logo                  | sidebar button that starts a new note in Hangar Note in the session's folder; `notePlace`        |
 | Hangar-Familie                                  | Hangar family                     | Hangar's sibling desktop apps (Hangar Note, Hangar Drive) in the settings; `family.rs`           |
+| Sync-Wurzel                                     | sync root                         | a folder Hangar Drive syncs, marked by a `.hangar-drive` directory; `sync_root.rs`, ADR 0028     |
+| Geschwister-App                                 | sibling app                       | Hangar Note or Hangar Drive as Hangar starts it; `desktop::sibling_app_command`                  |
 | Serverbeweis                                    | server proof                      | `X-Channel-Proof`, HMAC over nonce, path, status and body; before the token is sent              |

@@ -2047,3 +2047,20 @@ A test run now ends at a runner's start line or the user's input, the 60 s gap i
 fallback; the recap is placed at the start of the load's line by default and shows while the
 session does not work and after a restart; consequences corrected (double drawn part lines,
 summaries an agent shows as text). Pages changed: [[0030-session-recap-and-test-light]], index.
+
+## [2026-11-29] query | Sync roots and the sibling environment (ADR 0028 addendum)
+Recorded Hangar Drive's three rules for the Hangar family: no Hangar Note or Hangar Drive started
+from a sync root (a `.hangar-drive` directory in a folder above the canonical program; any failed
+check counts; verbatim and UNC roots), Hangar's own `install.json` written only from outside a
+sync root, and siblings started with the user's own environment (`CreateEnvironmentBlock` on
+Windows, a short list of named variables elsewhere), never Hangar's. Noted that a checkout of this
+repository can itself be a sync root, so the tests judge only their own folders. Pages
+changed: [[0028-hangar-install-file]], [[0024-hangar-drive-integration]],
+[[0026-hangar-note-channel]], index.
+
+## [2026-11-29] lint | Add-folder link on Windows starts Hangar Drive itself
+The review found that the add-folder link still went through `ShellExecuteW`, so Hangar Drive
+inherited Hangar's environment and missed the second sync root look. Recorded that Hangar now
+starts the scheme's program with the link as its one argument, only for the open command
+`"<exe>" "%1"`, and the Linux route through `xdg-open` as a known limit. Pages changed:
+[[0028-hangar-install-file]], [[0024-hangar-drive-integration]].

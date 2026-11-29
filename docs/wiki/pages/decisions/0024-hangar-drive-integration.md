@@ -138,6 +138,24 @@ Option 3.
 - Windows only. On Linux `xdg-mime` names a desktop entry, not a program, and macOS has no Hangar
   Drive, so there the line shows "Learn more" (only offer what works).
 
+## Addendum 2026-11-29: no Hangar Drive from a sync root, a fresh environment
+- A Hangar Drive whose program lies in a sync root (a folder above it holds a `.hangar-drive`
+  directory, or the check fails) counts as not installed: `hangar_drive::program` leaves it out,
+  so the family line shows "Learn more", and neither Open nor the add-folder link (which would
+  have the scheme start that program) nor the card marks are offered. `start_hangar_drive` looks
+  again right before the start and gets the user's own environment instead of Hangar's.
+  Reasons, the detection contract and the environment: [[0028-hangar-install-file]], "Addendum:
+  sync roots and the sibling environment".
+- The add-folder link on Windows no longer goes through `ShellExecuteW`: Hangar starts the
+  scheme's program itself with the link as its one argument (`desktop::start_drive_link`), after
+  the second sync root look and with the user's own environment. This matches the registered
+  open command `"<exe>" "%1"`; when the registry holds another form (more arguments), Hangar hands
+  over no link: no add-folder offer and no marks, and a start that gets there anyway ends with
+  `[hangar_drive_start]`. Details in [[0028-hangar-install-file]]'s addendum.
+- Known limit, Linux: the add-folder link goes through `xdg-open` to the desktop entry `xdg-mime`
+  names, with the environment `child_env::scrub` cleaned, not the sibling environment; that
+  entry's program is not checked for a sync root.
+
 ## Consequences
 - Threat model: any web page or program can fire a `hangar-drive://add-folder` link, not only
   Hangar; the protection is Hangar Drive's own confirmation, not Hangar. Hangar only reads
