@@ -989,6 +989,14 @@ export class SessionTerminal {
     }
   }
 
+  /**
+   * The text of `pasteToSubmit` stays in the input line without its Enter: from now on it counts
+   * as a draft (inputDraft.ts) until Enter or Ctrl+C.
+   */
+  keepPasteAsDraft(): void {
+    this.draft.contentUnknown();
+  }
+
   /** Enter, as if typed: runs what was pasted before. */
   submit(): void {
     this.attention.typed();

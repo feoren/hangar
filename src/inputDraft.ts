@@ -55,6 +55,16 @@ export class InputDraft {
     return this.chars > 0 || this.recalled;
   }
 
+  /**
+   * Text came into the line that was not counted: an automatic delivery's paste whose Enter
+   * stayed back (links.ts `deliverAutomatically`, result `held`). It counts as a draft until
+   * Enter or Ctrl+C, so the next delivery's Enter does not send it along.
+   */
+  contentUnknown(): void {
+    this.recalled = true;
+    this.exact = false;
+  }
+
   /** The line is empty again: a new process started. */
   reset(): void {
     this.clear();

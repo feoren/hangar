@@ -697,6 +697,13 @@ export interface TargetFacts {
    * Enter never goes in, whatever the screen shows.
    */
   permissionPending?: boolean;
+  /**
+   * The agent's own hooks report that its turn ended and its prompt waits (`Stop`, ADR 0014):
+   * a sure sign even while a background sub-agent or task keeps its output going, which holds
+   * the attention state at "working". `undefined` without such hooks (other programs, older
+   * Claude Code): the attention state decides as before.
+   */
+  atPrompt?: boolean;
   /** Milliseconds since the person last typed there, `null` before any key. */
   typedAgoMs: number | null;
   /**
@@ -713,17 +720,100 @@ export interface TargetFacts {
  * dialog its hooks reported or may show a question, never while the person types there
  * (`typing`) and never while a draft of theirs stands in its input line (`draft`), which the
  * delivery's Enter would send along. A target on screen turns "idle" instead of "attention" when
- * it goes quiet; its `endedBy` still says "quiet".
+ * it goes quiet; its `endedBy` still says "quiet". When the agent's hooks report that its turn
+ * ended (`atPrompt`), it is ready whatever its output does: a background sub-agent's progress
+ * line keeps the state "working" while the prompt waits. Draft, typing, a question, a gate
+ * decision and a reported dialog still win over that.
  */
 export function autoReadiness(facts: TargetFacts): "ready" | "wait" | "typing" | "draft" {
   if (facts.draft) return "draft";
   if (facts.typedAgoMs !== null && facts.typedAgoMs < TYPING_PAUSE_MS) return "typing";
-  if (facts.asks || facts.gatePending || facts.permissionPending === true) return "wait";
+  if (asksTheEnter(facts)) return "wait";
+  if (facts.atPrompt === true) return "ready";
   const quietAfterWork =
     facts.state === "attention"
       ? facts.reason === "quiet"
       : facts.state === "idle" && facts.endedBy === "quiet";
   return quietAfterWork ? "ready" : "wait";
+}
+
+/**
+ * The target may show a question, a gate decision or a dialog its hooks reported: an Enter there
+ * would answer it instead of sending a prompt.
+ */
+function asksTheEnter(facts: TargetFacts): boolean {
+  return (
+    facts.asks ||
+    facts.gatePending ||
+    facts.permissionPending === true ||
+    facts.reason === "gate" ||
+    facts.reason === "permission"
+  );
+}
+
+/**
+ * Targets whose prompt an automatic delivery took (ADR 0014), each with the message that took it
+ * and whether the hooks' "at prompt" set has been seen without it since. The backend drops the
+ * target from that set when it claims the message; the window still holds the older set for a
+ * moment, and a read that started before the claim may even bring it back. So the next message
+ * to that target counts the prompt as waiting again only once the set dropped the target and then
+ * held it again, which is the agent's next `Stop`.
+ */
+export type TakenPrompts = ReadonlyMap<number, { by: number; dropped: boolean }>;
+
+/** Message `by` is about to be claimed for an automatic paste into `target`. */
+export function takePrompt(taken: TakenPrompts, target: number, by: number): TakenPrompts {
+  const next = new Map(taken);
+  next.set(target, { by, dropped: false });
+  return next;
+}
+
+/** The claim of message `by` was refused: nothing was pasted, the prompt stays as it was. */
+export function releasePrompt(taken: TakenPrompts, target: number, by: number): TakenPrompts {
+  if (taken.get(target)?.by !== by) return taken;
+  const next = new Map(taken);
+  next.delete(target);
+  return next;
+}
+
+/** A new "at prompt" set came: a taken target that left it and came back is free again. */
+export function followPrompts(taken: TakenPrompts, atPrompt: ReadonlySet<number>): TakenPrompts {
+  if (taken.size === 0) return taken;
+  const next = new Map(taken);
+  for (const [target, entry] of taken) {
+    if (!atPrompt.has(target)) next.set(target, { ...entry, dropped: true });
+    else if (entry.dropped) next.delete(target);
+  }
+  return next;
+}
+
+/**
+ * After the delivery of message `by` to `target` ended with `result`: one that was claimed but
+ * sent no Enter (`failed`, `held`) started no turn, so no `Stop` will come and its prompt is given
+ * back, as the backend does when the message is held. The backend's set then decides again.
+ */
+export function afterDelivery(
+  taken: TakenPrompts,
+  target: number,
+  by: number,
+  result: AutoResult,
+): TakenPrompts {
+  return result === "failed" || result === "held" ? releasePrompt(taken, target, by) : taken;
+}
+
+/**
+ * The fact `atPrompt` for message `by` to `target`. The delivery that took the prompt keeps it
+ * for its own checks after the claim; every other one waits for the agent's next `Stop`.
+ */
+export function promptWaits(
+  target: number,
+  by: number,
+  atPrompt: ReadonlySet<number>,
+  taken: TakenPrompts,
+): boolean {
+  const entry = taken.get(target);
+  if (entry !== undefined) return entry.by === by;
+  return atPrompt.has(target);
 }
 
 /** How patient an automatic delivery is. */
@@ -776,6 +866,11 @@ export interface AutoDeliveryDeps {
   draftWait?: (waiting: boolean) => void;
   /** The person sent the message by hand or discarded it: the delivery stops before its claim. */
   cancelled?: () => boolean;
+  /**
+   * The pasted text stays in the input line without its Enter (result `held`): it counts as a
+   * draft from now on, so no later delivery's Enter sends it along.
+   */
+  keptAsDraft?: () => void;
 }
 
 /**
@@ -783,15 +878,19 @@ export interface AutoDeliveryDeps {
  * `gone` with its target; `cancelled` by the person, who sends or discards it themselves;
  * `refused` by the backend (it waits for a click now); `timeout` or `typing` when the target was
  * not ready in time; `failed` when the target changed between the claim and the paste or the
- * paste did not arrive. Everything but `pasted` and `gone` turns the message into a card.
+ * paste did not arrive; `held` when a question, gate decision or dialog came up between the paste
+ * and its Enter, which therefore stayed back. Everything but `pasted` and `gone` turns the
+ * message into a card.
  */
 export type AutoResult =
-  "pasted" | "gone" | "cancelled" | "refused" | "timeout" | "typing" | "failed";
+  "pasted" | "gone" | "cancelled" | "refused" | "timeout" | "typing" | "failed" | "held";
 
 /**
  * Delivers one link message on its own: waits until the target is ready (`autoReadiness`, then
- * bracketed paste on and output quiet as for the handover), has the backend claim it, checks the
- * target once more, pastes, presses Enter as a write of its own and closes it. A draft of the
+ * bracketed paste on and output quiet as for the handover; a target whose hooks report its
+ * prompt waiting needs no quiet output, its background work may never stop drawing), has the
+ * backend claim it, checks the target once more, pastes, presses Enter as a write of its own
+ * and closes it. A draft of the
  * person's in the target is waited out without a limit, and its time counts against no other
  * patience: the message goes once the person sent or cleared it and the target is ready again.
  * Keys the person types between the paste and the Enter keep the Enter back.
@@ -822,14 +921,8 @@ export async function deliverAutomatically(
     const readiness = autoReadiness(facts);
     showDraft(readiness === "draft");
     const quiet = deps.quietFor();
-    if (
-      readiness === "ready" &&
-      deps.bracketedPaste() &&
-      quiet !== null &&
-      quiet >= READY_QUIET_MS
-    ) {
-      break;
-    }
+    const settled = facts.atPrompt === true || (quiet !== null && quiet >= READY_QUIET_MS);
+    if (readiness === "ready" && deps.bracketedPaste() && settled) break;
     if (readiness === "draft") {
       // Waited for without a limit; the person sees the card and may send it by hand.
     } else if (readiness === "typing") {
@@ -856,8 +949,17 @@ export async function deliverAutomatically(
     return "failed";
   }
   await deps.wait(enterDelayMs);
-  // The paste itself is no draft (terminal.ts `pasteToSubmit`); a draft now is the person's keys.
-  if (!deps.gone() && !deps.facts().draft) deps.submit();
+  if (!deps.gone()) {
+    const after = deps.facts();
+    // A dialog that came up meanwhile would take the Enter as its answer (a "Yes", say).
+    if (asksTheEnter(after)) {
+      deps.keptAsDraft?.();
+      return "held";
+    }
+    // The paste itself is no draft (terminal.ts `pasteToSubmit`); a draft now is the person's
+    // keys.
+    if (!after.draft) deps.submit();
+  }
   await deps.close().catch(() => undefined);
   return "pasted";
 }

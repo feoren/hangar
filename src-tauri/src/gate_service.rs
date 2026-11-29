@@ -22,7 +22,9 @@
 //! of scope [`TokenScope::Notify`] in [`NOTIFY_TOKEN_ENV`]. The routes never decide: they answer
 //! an empty 200, read at most [`gate::MAX_NOTIFY_BODY_BYTES`] of the body and look only at the
 //! event's and the notification's name. The window hears [`PERMISSION_EVENT`] (no payload) and
-//! reads the set with [`GateService::permission_waiting`].
+//! reads the set with [`GateService::permission_waiting`]. The same notices say when the agent's
+//! turn ended and its prompt waits (`agent_turns.rs`, ADR 0014), read with
+//! [`GateService::agents_at_prompt`] on the same signal.
 //!
 //! How the hooks reach one session depends on the program's [`HookFormat`] (recipes in
 //! `hook_recipes.rs`): start arguments, and for some formats files in a folder of the session's
@@ -60,6 +62,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 use crate::agent_catalog::{Agent, HookFormat};
+use crate::agent_turns::{self, AgentTurns};
 use crate::claims::WorktreeClaims;
 use crate::command_guard::{
     self, Hit, Place, RuleProblem, RuleSet, RuleSummary, Style, RULE_HANGAR_CONFIG, RULE_TOO_LONG,
@@ -91,8 +94,9 @@ use crate::team_tasks::TeamTask;
 
 /// Event to the main window with the newest [`GateSnapshot`].
 pub const EVENT: &str = "gate-changed";
-/// Signal to the main window that the sessions waiting for a dialog changed (ADR 0016); no
-/// payload, the window reads them with `permission_waiting`.
+/// Signal to the main window that the sessions waiting for a dialog or at their prompt changed
+/// (ADR 0016, ADR 0014); no payload, the window reads them with `permission_waiting` and
+/// `agents_at_prompt`.
 pub const PERMISSION_EVENT: &str = "permission-waits-changed";
 /// How often old dialog signals are dropped ([`crate::permission_wait::SIGNAL_TTL`]).
 const SIGNAL_EXPIRY_TICK: Duration = Duration::from_secs(30);
@@ -224,7 +228,9 @@ struct Inner {
     members: Mutex<Option<Members>>,
     /// Sessions whose agent shows a permission or input dialog (ADR 0016).
     permission: Mutex<PermissionWaits>,
-    /// Announces a change of [`Inner::permission`], once the app set it.
+    /// Sessions whose agent ended its turn and waits at its prompt (ADR 0014).
+    turns: Mutex<AgentTurns>,
+    /// Announces a change of [`Inner::permission`] or [`Inner::turns`], once the app set it.
     permission_signal: Mutex<Option<Signal>>,
     /// Hangar's status line inside the agents' own (ADR 0023): off until the app reads the
     /// person's setting ([`GateService::set_status_line`]).
@@ -347,6 +353,7 @@ impl GateService {
                 messages: Mutex::new(None),
                 members: Mutex::new(None),
                 permission: Mutex::new(PermissionWaits::default()),
+                turns: Mutex::new(AgentTurns::default()),
                 permission_signal: Mutex::new(None),
                 status_line: AtomicBool::new(false),
                 status_dir: Mutex::new(None),
@@ -482,6 +489,31 @@ impl GateService {
     /// The sessions whose agent shows a permission or input dialog right now (ADR 0016).
     pub fn permission_waiting(&self) -> Vec<SessionId> {
         lock(&self.inner.permission).sessions(Instant::now())
+    }
+
+    /// The sessions whose agent ended its turn and waits at its prompt right now, as its notice
+    /// hooks report it (ADR 0014). A session without the hooks is never in it.
+    pub fn agents_at_prompt(&self) -> Vec<SessionId> {
+        lock(&self.inner.turns).sessions()
+    }
+
+    /// Hangar claimed a link message to paste into `session` with Enter: its prompt counts as
+    /// taken until the agent's next `Stop`, so the window never sends a second message into the
+    /// turn the first one starts before its `UserPromptSubmit` arrives (ADR 0014).
+    pub fn prompt_taken(&self, session: SessionId) {
+        if lock(&self.inner.turns).take(session) {
+            self.inner.permission_changed();
+        }
+    }
+
+    /// The link message claimed for `session` was held without its Enter: no turn started, so
+    /// the prompt comes back unless a notice of the session arrived since the claim (ADR 0014).
+    /// A question or dialog the window saw still holds the next message on its own
+    /// (`autoReadiness` checks it before `atPrompt`).
+    pub fn prompt_given_back(&self, session: SessionId) {
+        if lock(&self.inner.turns).give_back(session) {
+            self.inner.permission_changed();
+        }
     }
 
     /// The person pressed a key that answers a dialog (Enter, Esc, a digit) in `session`: its
@@ -1412,7 +1444,9 @@ impl LaunchGate for GateService {
             self.inner.publish();
         }
         // Under the session lock: the window is told on a signal only, nothing waits here.
-        if lock(&self.inner.permission).clear(session) {
+        let waited = lock(&self.inner.permission).clear(session);
+        let at_prompt = lock(&self.inner.turns).clear(session);
+        if waited || at_prompt {
             self.inner.permission_changed();
         }
     }
@@ -2126,11 +2160,14 @@ impl Inner {
     }
 
     /// A notice hook of `session`: on the asks route a dialog appeared, on the clear route it is
-    /// gone. Answers an empty 200 always, so no notice ever decides or blocks anything.
+    /// gone; `Stop` and the start of a turn also say whether the prompt waits (`agent_turns.rs`).
+    /// Answers an empty 200 always, so no notice ever decides or blocks anything.
     fn notice(&self, session: SessionId, head: &Head, body: &mut impl Read) -> (Status, String) {
         let asks = head.path == ROUTE_NOTIFY_ASKS;
         let notice = gate::parse_notice(body, head.content_length);
-        if gate::notice_counts(&notice, asks) {
+        let counts = gate::notice_counts(&notice, asks);
+        let turn = agent_turns::turn_notice(&notice, asks);
+        if counts || turn.is_some() {
             let changed = {
                 // The process may have ended while the body was read: its `ended` cleared the
                 // signal and dropped the token, and a late notice must not set it again. The
@@ -2140,12 +2177,16 @@ impl Inner {
                 if !gate.holds(session, TokenScope::Notify) {
                     return (Status::Ok, String::new());
                 }
-                let mut waits = lock(&self.permission);
-                if asks {
-                    waits.set(session, Instant::now())
-                } else {
-                    waits.clear(session)
-                }
+                let waited = counts && {
+                    let mut waits = lock(&self.permission);
+                    if asks {
+                        waits.set(session, Instant::now())
+                    } else {
+                        waits.clear(session)
+                    }
+                };
+                let turned = turn.is_some_and(|turn| lock(&self.turns).apply(session, turn));
+                waited || turned
             };
             if changed {
                 self.permission_changed();
@@ -3242,7 +3283,13 @@ mod tests {
         assert_eq!(launch.args[0], "--settings");
         assert!(launch.prepend.is_empty());
         let json: serde_json::Value = serde_json::from_str(&launch.args[1]).unwrap();
-        assert!(json["hooks"].get("PreToolUse").is_none());
+        // Its only tool hook reports to the clear route, which never decides.
+        let pre = json["hooks"]["PreToolUse"].as_array().unwrap();
+        assert_eq!(pre.len(), 1);
+        assert!(pre[0]["hooks"][0]["url"]
+            .as_str()
+            .unwrap()
+            .ends_with(ROUTE_NOTIFY_CLEAR));
         assert!(json["hooks"].get("PermissionRequest").is_some());
         assert!(!launch.args[1].contains(&token));
         // Nothing for another program, an older or unknown Claude Code.
@@ -3356,6 +3403,191 @@ mod tests {
         assert_eq!(signals.load(Ordering::SeqCst), 6);
         // And its token is gone.
         assert_eq!(ask(&token, prompt), 401);
+    }
+
+    #[test]
+    fn notices_say_when_the_agent_waits_at_its_prompt() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        let signals = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&signals);
+        fixture.service.set_permission_signal(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        let (port, token, _) = notice_launch(&fixture, 4);
+        let (_, other, _) = notice_launch(&fixture, 6);
+        let ask = |token: &str, body: &str| post(port, ROUTE_NOTIFY_ASKS, Some(token), body).0;
+        let clear = |token: &str, body: &str| post(port, ROUTE_NOTIFY_CLEAR, Some(token), body).0;
+        let stop = r#"{"hook_event_name":"Stop"}"#;
+        // The turn ended: the prompt waits, and the window hears it.
+        assert_eq!(clear(&token, stop), 200);
+        assert_eq!(fixture.service.agents_at_prompt(), [4]);
+        assert!(fixture.service.permission_waiting().is_empty());
+        assert_eq!(signals.load(Ordering::SeqCst), 1);
+        // A second Stop changes nothing to show.
+        assert_eq!(clear(&token, stop), 200);
+        assert_eq!(signals.load(Ordering::SeqCst), 1);
+        // Another session's notice never changes this one's.
+        assert_eq!(clear(&other, stop), 200);
+        assert_eq!(fixture.service.agents_at_prompt(), [4, 6]);
+        // A new turn, a finished tool or a failed one: busy again.
+        for event in ["UserPromptSubmit", "PostToolUse", "PostToolUseFailure"] {
+            assert_eq!(clear(&token, stop), 200);
+            let body = format!(r#"{{"hook_event_name":"{event}"}}"#);
+            assert_eq!(clear(&token, &body), 200);
+            assert_eq!(fixture.service.agents_at_prompt(), [6], "{event}");
+        }
+        // A dialog is no prompt.
+        assert_eq!(clear(&token, stop), 200);
+        assert_eq!(
+            ask(&token, r#"{"hook_event_name":"PermissionRequest"}"#),
+            200
+        );
+        assert_eq!(fixture.service.agents_at_prompt(), [6]);
+        assert_eq!(fixture.service.permission_waiting(), [4]);
+        // An answered MCP question, an unknown event or no JSON say nothing about the turn.
+        assert_eq!(clear(&token, stop), 200);
+        for body in [
+            r#"{"hook_event_name":"Notification","notification_type":"elicitation_complete"}"#,
+            r#"{"hook_event_name":"SubagentStop"}"#,
+            "{}",
+            "not json",
+        ] {
+            assert_eq!(clear(&token, body), 200);
+            assert_eq!(fixture.service.agents_at_prompt(), [4, 6], "{body}");
+        }
+        // The session ended in the agent, then its process: both go.
+        assert_eq!(clear(&other, r#"{"hook_event_name":"SessionEnd"}"#), 200);
+        assert_eq!(fixture.service.agents_at_prompt(), [4]);
+        let before = signals.load(Ordering::SeqCst);
+        fixture.service.ended(4);
+        assert!(fixture.service.agents_at_prompt().is_empty());
+        assert_eq!(signals.load(Ordering::SeqCst), before + 1);
+        assert_eq!(clear(&token, stop), 401);
+    }
+
+    #[test]
+    fn a_stop_that_arrives_after_its_session_ended_sets_nothing() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        let (port, token, _) = notice_launch(&fixture, 4);
+        let mut stream = connect(port);
+        let body = r#"{"hook_event_name":"Stop"}"#;
+        let head = format!(
+            "POST {ROUTE_NOTIFY_CLEAR} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
+             Authorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        stream.write_all(head.as_bytes()).unwrap();
+        stream.flush().unwrap();
+        thread::sleep(Duration::from_millis(200));
+        fixture.service.ended(4);
+        stream.write_all(body.as_bytes()).unwrap();
+        let (status, _) = read_response(stream);
+        assert_eq!(status, 200);
+        assert!(fixture.service.agents_at_prompt().is_empty());
+    }
+
+    #[test]
+    fn a_background_sub_agents_tools_leave_the_prompt_and_the_dialog_alone() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        let (port, token, _) = notice_launch(&fixture, 4);
+        let ask = |body: &str| post(port, ROUTE_NOTIFY_ASKS, Some(&token), body).0;
+        let clear = |body: &str| post(port, ROUTE_NOTIFY_CLEAR, Some(&token), body).0;
+        assert_eq!(clear(r#"{"hook_event_name":"Stop"}"#), 200);
+        for event in ["PreToolUse", "PostToolUse", "PostToolUseFailure"] {
+            let body = format!(r#"{{"hook_event_name":"{event}","agent_id":"a1"}}"#);
+            assert_eq!(clear(&body), 200);
+            assert_eq!(fixture.service.agents_at_prompt(), [4], "{event}");
+        }
+        // The main agent's dialog stays signalled through a sub-agent's tool.
+        assert_eq!(ask(r#"{"hook_event_name":"PermissionRequest"}"#), 200);
+        assert_eq!(
+            clear(r#"{"agent_id":"a1","hook_event_name":"PostToolUse"}"#),
+            200
+        );
+        assert_eq!(fixture.service.permission_waiting(), [4]);
+        assert!(fixture.service.agents_at_prompt().is_empty());
+        // The main agent's own tool clears it.
+        assert_eq!(clear(r#"{"hook_event_name":"PostToolUse"}"#), 200);
+        assert!(fixture.service.permission_waiting().is_empty());
+    }
+
+    #[test]
+    fn a_tool_call_ends_the_prompt_even_without_a_prompt_submit() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        let (port, token, _) = notice_launch(&fixture, 4);
+        let clear = |body: &str| post(port, ROUTE_NOTIFY_CLEAR, Some(&token), body);
+        assert_eq!(clear(r#"{"hook_event_name":"Stop"}"#).0, 200);
+        assert_eq!(fixture.service.agents_at_prompt(), [4]);
+        // A turn a `Stop` hook kept going: its first tool comes without `UserPromptSubmit`. The
+        // notice decides nothing about the tool.
+        let pre = r#"{"hook_event_name":"PreToolUse","tool_name":"Bash"}"#;
+        assert_eq!(clear(pre), (200, String::new()));
+        assert!(fixture.service.agents_at_prompt().is_empty());
+    }
+
+    #[test]
+    fn a_claimed_delivery_takes_the_prompt_until_the_next_stop() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        let signals = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&signals);
+        fixture.service.set_permission_signal(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        let (port, token, _) = notice_launch(&fixture, 4);
+        let stop = || {
+            post(
+                port,
+                ROUTE_NOTIFY_CLEAR,
+                Some(&token),
+                r#"{"hook_event_name":"Stop"}"#,
+            )
+            .0
+        };
+        assert_eq!(stop(), 200);
+        assert_eq!(signals.load(Ordering::SeqCst), 1);
+        fixture.service.prompt_taken(4);
+        assert!(fixture.service.agents_at_prompt().is_empty());
+        assert_eq!(signals.load(Ordering::SeqCst), 2);
+        // Nothing to take: no signal.
+        fixture.service.prompt_taken(4);
+        assert_eq!(signals.load(Ordering::SeqCst), 2);
+        assert_eq!(stop(), 200);
+        assert_eq!(fixture.service.agents_at_prompt(), [4]);
+    }
+
+    #[test]
+    fn a_held_claim_gives_the_prompt_back_unless_the_agent_spoke_since() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        let signals = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&signals);
+        fixture.service.set_permission_signal(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        let (port, token, _) = notice_launch(&fixture, 4);
+        let clear = |body: &str| post(port, ROUTE_NOTIFY_CLEAR, Some(&token), body).0;
+        let stop = r#"{"hook_event_name":"Stop"}"#;
+        // Claim, then held without a hook in between: back at the prompt.
+        assert_eq!(clear(stop), 200);
+        fixture.service.prompt_taken(4);
+        assert!(fixture.service.agents_at_prompt().is_empty());
+        fixture.service.prompt_given_back(4);
+        assert_eq!(fixture.service.agents_at_prompt(), [4]);
+        assert_eq!(signals.load(Ordering::SeqCst), 3);
+        // Claim, a hook, then held: the hook decides, the prompt stays gone.
+        fixture.service.prompt_taken(4);
+        assert_eq!(clear(r#"{"hook_event_name":"UserPromptSubmit"}"#), 200);
+        fixture.service.prompt_given_back(4);
+        assert!(fixture.service.agents_at_prompt().is_empty());
+        assert_eq!(signals.load(Ordering::SeqCst), 4);
+        // A sub-agent's tool hook says nothing about the main agent: the prompt still comes back.
+        assert_eq!(clear(stop), 200);
+        fixture.service.prompt_taken(4);
+        assert_eq!(
+            clear(r#"{"agent_id":"a1","hook_event_name":"PostToolUse"}"#),
+            200
+        );
+        fixture.service.prompt_given_back(4);
+        assert_eq!(fixture.service.agents_at_prompt(), [4]);
     }
 
     #[test]

@@ -27,6 +27,20 @@ describe("InputDraft", () => {
     expect(after(["\x1b[200~\x1b[201~"])).toBe(false);
   });
 
+  it("counts text it did not see as a draft until Enter or Ctrl+C", () => {
+    for (const end of ["\r", "\x03"]) {
+      const draft = new InputDraft();
+      draft.contentUnknown();
+      expect(draft.pending).toBe(true);
+      // Backspace and Ctrl+U cannot tell the line is empty.
+      draft.feed("\x7f", true);
+      draft.feed("\x15", true);
+      expect(draft.pending).toBe(true);
+      draft.feed(end, true);
+      expect(draft.pending).toBe(false);
+    }
+  });
+
   it("is gone after Enter", () => {
     expect(after(["fix", "\r"])).toBe(false);
     expect(after(["\x1b[200~fix\x1b[201~", "\r"])).toBe(false);

@@ -6,7 +6,7 @@ superseded_by:
 tags: [claude-code, hooks, attention, links, queue, sessions]
 sources: ["[[claude-notification-hooks-reference]]", "[[claude-permission-hooks-measurement]]", "[[claude-http-hook-measurement]]", "[[claude-repo-settings-hooks-measurement]]"]
 created: 2026-11-20
-updated: 2026-11-24
+updated: 2026-11-29
 ---
 
 # ADR 0016: Permission notices from Claude Code hooks
@@ -38,9 +38,15 @@ Option 2.
   [[claude-http-hook-measurement]]): `PermissionRequest` (matcher `*`) and `Notification` with
   `permission_prompt|elicitation_dialog|elicitation_url_dialog` report a dialog to
   `/v1/notification/asks`; `Notification` with `elicitation_response|elicitation_complete`,
-  `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure` (matcher `*`), `Stop` and `SessionEnd`
-  report that it is gone to `/v1/notification/clear`. Timeout 5 seconds, no `onFailure`: a stopped
-  Hangar holds a dialog up by 5 seconds at most and blocks nothing. No `PreToolUse`.
+  `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` (the three tool events
+  with matcher `*`), `Stop` and `SessionEnd` report that it is gone to `/v1/notification/clear`.
+  Timeout 5 seconds, no `onFailure`: a stopped Hangar holds a dialog up by 5 seconds at most and
+  blocks nothing. `PreToolUse` was added on 2026-11-29 for the prompt signal
+  ([[0014-session-links]]); it only reports, its route never decides, so a private session's tool
+  calls are still never held and a gate session's gate decides alone. Events that carry
+  `agent_id` (a sub-agent's) clear nothing on the clear route; a dialog on the asks route counts
+  whoever shows it, so a sub-agent's own dialog stays signalled after its answer until the
+  person's key, a main agent event or the time limit.
 - **Who gets them:** every private Claude Code session whose installed version is known and at
   least 2.1.268 (`CLAUDE_NOTIFY_SINCE`: `PermissionRequest` fires in every mode from there,
   measured with 2.1.329), unless its profile passes `--settings` of its own. Team sessions get the
@@ -65,6 +71,13 @@ Option 2.
   it without reading the screen; `autoReadiness` (`permissionPending`) never lets a link message
   go in, and the message queue treats the end of the phase as a question. The screen check stays
   for every other program and for Claude Code versions without the hooks.
+- **At the prompt (2026-11-29):** the same notices also say when the agent's turn ended
+  (`Stop`) and when the next one starts (`UserPromptSubmit`, `PostToolUse`,
+  `PostToolUseFailure`) or a dialog appears. `src-tauri/src/agent_turns.rs` keeps the sessions
+  waiting at their prompt, without a time limit; `agents_at_prompt` (main window only) returns
+  them on the same `permission-waits-changed` signal. A link message uses it to go in while a
+  background task keeps the output busy ([[0014-session-links]], "At the prompt by the agent's
+  hooks"). No hook was added.
 
 ## Consequences
 - ADR 0008 changes in one point: private Claude Code sessions now carry report-only hooks. They
@@ -85,7 +98,8 @@ Option 2.
   (`GateService::notices_unsure`), and a link group with it starts with "Ask before pasting" on,
   like one with an agent without prompts. A team session shows `repoSettings` instead of an
   active gate.
-- Every tool call of a Claude Code session makes one local request on `PostToolUse`.
+- Every tool call of a Claude Code session makes two local requests, on `PreToolUse` and `PostToolUse`
+  (since 2026-11-29; before, only the second).
 - On a busy machine Claude Code may connect for several hooks at once and write their heads more
   than a second later. Up to 0.15.0 the endpoint closed such silent connections for newer ones
   once 8 were open, which Claude Code reported as `Stop hook failed: read ECONNRESET` (and the same
@@ -103,18 +117,29 @@ Option 2.
 - Interactive measurement: `raw/2026-11-20-claude-permission-hooks-interactive-measurement.md`.
 - Code: `src-tauri/src/gate.rs` (`claude_notify_settings`, `parse_notice`, `notice_counts`,
   `TokenScope::Notify`), `src-tauri/src/gate_service.rs` (`notify`, `notice`,
-  `permission_waiting`), `src-tauri/src/permission_wait.rs`, `src-tauri/src/manager.rs`
+  `permission_waiting`, `agents_at_prompt`), `src-tauri/src/permission_wait.rs`,
+  `src-tauri/src/agent_turns.rs`, `src-tauri/src/manager.rs`
   (`LaunchGate::notify` for private sessions), `src/permissionWaits.ts`,
   `src/usePermissionWaits.ts`, `src/links.ts` (`autoReadiness`), `src/agentCommands.ts`.
 - Tests: `gate::tests::private_sessions_get_report_only_hooks_without_any_gate`,
   `gate::tests::team_sessions_get_the_notices_next_to_the_gate`,
   `gate::tests::a_notice_body_gives_its_event_and_type_only`,
+  `gate::tests::a_sub_agents_notice_is_marked_and_clears_nothing`,
+  `gate::tests::a_large_tool_body_still_gives_its_event_and_sender`,
   `gate_service::tests::a_notice_token_opens_the_notice_routes_only_and_decides_nothing`,
   `gate_service::tests::notices_set_and_clear_the_signal_and_tell_the_window`,
   `gate_service::tests::a_private_session_gets_report_only_hooks_and_no_gate`,
   `gate_service::tests::the_persons_answer_clears_the_signal_of_that_session_only`,
   `gate_service::tests::a_notice_that_arrives_after_its_session_ended_sets_nothing`,
   `permission_wait::tests::set_clear_and_expire`,
+  `agent_turns::tests::*`,
+  `gate_service::tests::notices_say_when_the_agent_waits_at_its_prompt`,
+  `gate_service::tests::a_stop_that_arrives_after_its_session_ended_sets_nothing`,
+  `gate_service::tests::a_background_sub_agents_tools_leave_the_prompt_and_the_dialog_alone`,
+  `gate_service::tests::a_tool_call_ends_the_prompt_even_without_a_prompt_submit`,
+  `gate_service::tests::a_claimed_delivery_takes_the_prompt_until_the_next_stop`,
+  `gate_service::tests::a_held_claim_gives_the_prompt_back_unless_the_agent_spoke_since`,
+  `link_service::tests::an_automatic_claim_tells_who_takes_the_prompt`,
   `tests/pty.rs` `a_private_session_gets_the_notice_hooks_but_never_the_gate`,
   `tests/contract.rs` `permission_signal_carries_no_payload_and_its_command_checks_the_window`,
   `src/permissionWaits.test.ts`, `src/links.test.ts`.

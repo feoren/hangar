@@ -127,6 +127,7 @@
     "allow-gate-snapshot",
     "allow-permission-waiting",
     "allow-permission-answered",
+    "allow-agents-at-prompt",
     "allow-answer-gate",
     "allow-gate-rules",
     "allow-delete-gate-rule",
