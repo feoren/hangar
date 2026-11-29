@@ -7,12 +7,13 @@
 #
 # Usage, from the repository root on Windows after `pnpm build` (the backend embeds dist/):
 #   wsl.exe -e bash tools/ci-linux.sh
-# The copy lives in ~/ci/hangar (override with HANGAR_CI_DIR); its build folders stay between
-# runs, so only the first run compiles everything.
+# The copy lives in ~/hangar-ci (override with HANGAR_CI_DIR); its build folders stay between
+# runs, so only the first run compiles everything. Not below another project's folder: Cargo looks
+# upwards for a workspace, and a foreign workspace Cargo.toml above the copy breaks every command.
 set -euo pipefail
 
 source_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-copy_dir="${HANGAR_CI_DIR:-$HOME/ci/hangar}"
+copy_dir="${HANGAR_CI_DIR:-$HOME/hangar-ci}"
 
 if [ ! -f "$source_dir/dist/index.html" ]; then
   echo "dist/ is missing: run pnpm build first (the backend embeds it)." >&2
