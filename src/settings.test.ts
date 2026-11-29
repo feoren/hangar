@@ -91,6 +91,7 @@ describe("parseSettings", () => {
       snippets: [{ id: "mine", text: "Fix the build" }],
       dailyBudget: 12.5,
       dictation: { enabled: true, model: "small", language: "de", key: "f9" },
+      speech: { enabled: true, voice: "urn:voice", onlyInBackground: false, sayName: true },
     };
     expect(parseSettings(JSON.stringify(stored), "de")).toEqual({
       ...stored,

@@ -1965,3 +1965,10 @@ Recorded the amendment agreed with Hangar Note: temporary names carry at most 64
 target's name, one device name rule (COM0, LPT0, superscripts, CONIN$, CONOUT$) for notes and
 exports, and U+2028 and U+2029 count as control characters in titles. Pages changed:
 [[0025-notes-shared-with-hangar-note]].
+
+## [2026-11-29] ingest | ADR 0031: read waiting sessions aloud
+Recorded the decision to read waiting sessions aloud through the webview's speech synthesis:
+what is spoken per reason, once per state with interrupting, quiet hours, background only,
+naming by program and number, the voice filter, storage in localStorage, and the open check of
+`speechSynthesis` in WebView2, WKWebView and WebKitGTK. Pages changed:
+[[0031-read-questions-aloud]], index.
