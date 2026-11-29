@@ -14,8 +14,13 @@ import {
   QUEUE_STORAGE_KEY,
   queuedPreview,
   queueMessage,
+  nextStart,
   restoredQueue,
+  restoredStarts,
   saveMessage,
+  scheduleMessage,
+  timedDue,
+  TIMED_LATE_MS,
   workStarted,
   type MessageQueue,
 } from "./messageQueue";
@@ -219,5 +224,89 @@ describe("text and storage", () => {
   it("previews on one line", () => {
     expect(queuedPreview("a\n  b")).toBe("a b");
     expect(queuedPreview("x".repeat(100), 10)).toBe(`${"x".repeat(9)}…`);
+  });
+});
+
+describe("timed messages (ADR 0029)", () => {
+  const AT = 1_800_000_120_000;
+  const ready = { running: true, working: false, gateWaiting: false, showsQuestion: false };
+  const timed = () => scheduleMessage(EMPTY_QUEUE, KEY, "go on\n", AT);
+
+  it("is queued with its time, disarmed, and blank text discards it", () => {
+    expect(timed().get(KEY)).toEqual({ text: "go on", armed: false, startAt: AT });
+    expect(scheduleMessage(timed(), KEY, "  ", AT).has(KEY)).toBe(false);
+    expect(nextStart(timed())).toBe(AT);
+    expect(nextStart(queueMessage(EMPTY_QUEUE, KEY, "x"))).toBeNull();
+  });
+
+  it("is never sent by the end of work, and work does not change it", () => {
+    const queue = timed();
+    for (const how of ["done", "asks", "other"] as const) {
+      expect(end(queue, how)).toEqual({ queue, send: null });
+    }
+    expect(workStarted(queue, KEY, true)).toBe(queue);
+  });
+
+  it("keeps its time when edited", () => {
+    const saved = saveMessage(timed(), KEY, "other text", {
+      running: true,
+      working: false,
+      endedBy: "quiet",
+      gateWaiting: false,
+      showsQuestion: false,
+    });
+    expect(saved.send).toBeNull();
+    expect(saved.queue.get(KEY)).toEqual({ text: "other text", armed: false, startAt: AT });
+  });
+
+  it("waits for its time", () => {
+    const queue = timed();
+    expect(timedDue(queue, KEY, AT - 1, ready)).toEqual({ queue, send: null });
+    expect(timedDue(EMPTY_QUEUE, KEY, AT, ready).send).toBeNull();
+    const plain = queueMessage(EMPTY_QUEUE, KEY, "x");
+    expect(timedDue(plain, KEY, AT, ready).queue).toBe(plain);
+  });
+
+  it("goes out once to a ready session at its time", () => {
+    const due = timedDue(timed(), KEY, AT, ready);
+    expect(due.send).toBe("go on");
+    expect(due.queue.has(KEY)).toBe(false);
+  });
+
+  it("becomes an ordinary queued message when the session is not ready", () => {
+    expect(timedDue(timed(), KEY, AT, { ...ready, working: true }).queue.get(KEY)).toEqual({
+      text: "go on",
+      armed: true,
+    });
+    for (const asks of [{ gateWaiting: true }, { showsQuestion: true }]) {
+      expect(timedDue(timed(), KEY, AT, { ...ready, ...asks }).queue.get(KEY)).toEqual({
+        text: "go on",
+        armed: true,
+        waiting: true,
+      });
+    }
+    const ended = timedDue(timed(), KEY, AT, { ...ready, running: false });
+    expect(ended.send).toBeNull();
+    expect(ended.queue.get(KEY)).toEqual({ text: "go on", armed: false });
+  });
+
+  it("does not go out on its own after a long pause, such as a machine that slept", () => {
+    expect(timedDue(timed(), KEY, AT + TIMED_LATE_MS, ready).send).toBe("go on");
+    const late = timedDue(timed(), KEY, AT + TIMED_LATE_MS + 1, ready);
+    expect(late.send).toBeNull();
+    expect(late.queue.get(KEY)).toEqual({ text: "go on", armed: false });
+  });
+
+  it("stays timed across a restart only while its time is ahead", () => {
+    const restored = restoredQueue(new Map([[KEY, "go on"]]));
+    expect(restoredStarts(restored, new Map([[KEY, AT]]), AT - 1).get(KEY)).toEqual({
+      text: "go on",
+      armed: false,
+      startAt: AT,
+    });
+    // Passed while Hangar was closed: nothing goes out on its own.
+    expect(restoredStarts(restored, new Map([[KEY, AT]]), AT)).toBe(restored);
+    // A start without its message is dropped.
+    expect(restoredStarts(EMPTY_QUEUE, new Map([[KEY, AT]]), 0)).toBe(EMPTY_QUEUE);
   });
 });

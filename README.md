@@ -90,6 +90,9 @@ your own accounts, on your own machine. The desktop app is open source under the
   commands to a profile.
 - **Queue the next message.** Write your next instruction while an agent works; Hangar sends it as
   soon as the agent is done and holds it back while the agent asks you something.
+- **Rescue from usage limits.** When Claude Code's 5-hour or weekly limit is almost used up, a quiet
+  bar above the session offers to hand over to another installed agent. Once the limit is reached,
+  queue a message that Hangar sends at the reset time.
 - **Hand over to another agent.** "Hand over to ..." in the session menu starts another installed
   agent in the same folder and inserts the last request, the changed files and your notes.
 - **Partner projects.** Link projects that belong together, such as an app and its website, on

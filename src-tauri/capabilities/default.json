@@ -147,6 +147,7 @@
     "allow-focus-sub-agent",
     "allow-unwatch-sub-agents",
     "allow-context-usage",
+    "allow-session-limits",
     "allow-sub-agent-counts",
     "allow-cost-report",
     "allow-account-status",

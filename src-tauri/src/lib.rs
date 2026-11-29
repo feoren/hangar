@@ -62,6 +62,7 @@ pub mod install_file;
 pub mod install_source;
 pub mod instructions;
 pub mod launcher_badge;
+pub mod limit_usage;
 pub mod link_memory;
 pub mod link_service;
 pub mod links;
@@ -484,6 +485,8 @@ pub fn run() -> tauri::Result<()> {
             // Hook settings for cmd.exe launchers of gated agents; they hold no secret.
             let gate_dir = local_dir.join("gate");
             let status_dir = local_dir.join(status_line::CACHE_DIR);
+            // The status line leaves Claude Code's limits there for the limit rescue (ADR 0029).
+            app.manage(limit_usage::LimitUsage::new(status_dir.clone()));
             // The person's gate rules: local, they name this machine's
             // repositories.
             let gate_rules_file = local_dir.join(gate_rules::FILE_NAME);
@@ -911,6 +914,7 @@ pub fn run() -> tauri::Result<()> {
             commands::focus_sub_agent,
             commands::unwatch_sub_agents,
             commands::context_usage,
+            commands::session_limits,
             commands::sub_agent_counts,
             commands::cost_report,
             commands::account_status,

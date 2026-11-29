@@ -113,6 +113,7 @@ import { SubAgentTree } from "./SubAgentTree";
 import { SessionActionGuard } from "./timing";
 import { pillProgress, updatePill, updatePillHint } from "./updatePill";
 import { useClock } from "./useClock";
+import { formatClock } from "./limitRescue";
 import type { UpdateState } from "./useUpdater";
 import { useWaitingEdges } from "./useWaitingEdges";
 import { resourceParts } from "./resources";
@@ -415,9 +416,15 @@ function queuedNote(
   entry: QueuedMessage | undefined,
   asks: boolean,
   t: ReturnType<typeof useT>,
+  now: number,
+  language: string,
 ): string | null {
   if (entry === undefined) return null;
   const text = queuedPreview(entry.text);
+  // A timed message (the start at a limit reset) says when.
+  if (entry.startAt !== undefined) {
+    return t("queue.noteStartsAt", { time: formatClock(entry.startAt, now, language), text });
+  }
   if (asks || entry.waiting === true) return t("queue.noteAsks", { text });
   return entry.armed ? t("queue.note", { text }) : t("queue.noteRestored", { text });
 }
@@ -760,7 +767,13 @@ export function Sidebar(props: Props) {
           overlap: props.overlaps.get(peekSession.id),
           gateOff: gateHint(peekSession.gate, t),
           exit: exitDetail(peekSession, t),
-          queued: queuedNote(props.queued.get(peekSession.id), chipOf(peekSession) === "asks", t),
+          queued: queuedNote(
+            props.queued.get(peekSession.id),
+            chipOf(peekSession) === "asks",
+            t,
+            now,
+            props.language,
+          ),
           outlier: peekResources?.outlier === true ? t("session.outlier") : null,
           // Load and context the row leaves out are spelled out here.
           ...(plan.peekLoad

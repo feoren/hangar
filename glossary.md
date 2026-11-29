@@ -202,6 +202,8 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Hover-Vorschau (Session)                        | session peek                      | `peek.ts`, `SessionPeek.tsx`; last lines beside a sidebar row while the mouse rests              |
 | Vorgemerkte Nachricht                           | queued message                    | `messageQueue.ts`; sent once the session is done, kept while it asks                             |
 | Rückfragen-Schutz                               | question guard                    | `promptGuard.ts`; a question on screen holds the queued message back                             |
+| Limit-Retter                                    | limit rescue                      | notice above a Claude Code session at a high or reached limit, `limitRescue.ts`, ADR 0029        |
+| Start beim Limit-Reset                          | start at reset                    | a queued message with a start time (`startAt`), sent at the limit reset plus 2 minutes           |
 | Hänger-Hinweis                                  | stall hint                        | `stall.ts`; a working agent shows nothing new for a while, quiet text on its row                 |
 | Warte-Hinweis                                   | wait hint                         | `waitHint.ts`; a session waits for you past a threshold, its row says how long                   |
 | Ruhezeiten (Hinweise)                           | quiet hours                       | `quietHours.ts`; no flash, chime, desktop notification, push or budget warning                   |

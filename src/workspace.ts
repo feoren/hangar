@@ -47,6 +47,11 @@ export interface SavedSession {
    * MAX_QUEUED_CHARS; else `null`. Comes back disarmed after a restart.
    */
   queuedMessage: string | null;
+  /**
+   * When Hangar sends the queued message on its own (the start at a limit reset, ADR 0029), epoch
+   * milliseconds; only with a `queuedMessage`, left out without one, so the file reads as before.
+   */
+  queuedStartAt?: number;
 }
 
 export interface Workspace {
@@ -85,6 +90,7 @@ export interface SessionEntry {
   subAgent?: string | null | undefined;
   model?: SessionModel | null | undefined;
   queuedMessage?: string | null | undefined;
+  queuedStartAt?: number | null | undefined;
 }
 
 /** A queued message as the backend stores it: cleaned like the editor does, blank is `null`. */
@@ -92,6 +98,29 @@ export function storedQueuedMessage(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const clean = cleanQueuedText(value);
   return clean.trim() === "" ? null : clean;
+}
+
+/** The backend's bound for a start time: before the year 3000 (`persist.rs` `MAX_QUEUED_START_AT`). */
+const MAX_START_AT = 32_503_680_000_000;
+
+/** The `queuedStartAt` field of a saved session: present only with a message and a valid time. */
+function startField(message: string | null, value: unknown): { queuedStartAt?: number } {
+  return message !== null &&
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value > 0 &&
+    value <= MAX_START_AT
+    ? { queuedStartAt: value }
+    : {};
+}
+
+/** The start times of the workspace's timed messages, by session key. */
+export function queuedStartsOf(workspace: Workspace): Map<string, number> {
+  const starts = new Map<string, number>();
+  for (const session of workspace.sessions) {
+    if (session.queuedStartAt !== undefined) starts.set(session.key, session.queuedStartAt);
+  }
+  return starts;
 }
 
 /** The queued messages of the workspace's sessions, by session key. */
@@ -155,6 +184,7 @@ export function buildWorkspace(
     const key = entry.key.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
+    const queuedMessage = storedQueuedMessage(entry.queuedMessage);
     let cliSessionId = normalizeCliSessionId(entry.cliSessionId);
     if (cliSessionId !== null) {
       if (conversations.has(cliSessionId)) cliSessionId = null;
@@ -172,7 +202,8 @@ export function buildWorkspace(
       cliSessionId,
       subAgent: validAgentName(entry.subAgent) ? entry.subAgent : null,
       ...modelField(entry.model),
-      queuedMessage: storedQueuedMessage(entry.queuedMessage),
+      queuedMessage,
+      ...startField(queuedMessage, entry.queuedStartAt),
     });
   }
   const active = activeKey?.toLowerCase() ?? null;
@@ -209,6 +240,7 @@ function savedSession(value: unknown): SavedSession | null {
   const cliSessionId = normalizeCliSessionId(field("cliSessionId"));
   // Missing before 0.9.0; an invalid name only costs the agent, not the session.
   const subAgent = field("subAgent");
+  const queuedMessage = storedQueuedMessage(field("queuedMessage"));
   return {
     key: key.toLowerCase(),
     profileId,
@@ -223,7 +255,9 @@ function savedSession(value: unknown): SavedSession | null {
     // Missing before 0.17.0; an invalid choice only costs the model, not the session.
     ...modelField(field("model")),
     // Missing before 0.14.0; a malformed message only costs the message.
-    queuedMessage: storedQueuedMessage(field("queuedMessage")),
+    queuedMessage,
+    // Missing before 0.18.0; a malformed time only costs the timing, not the message.
+    ...startField(queuedMessage, field("queuedStartAt")),
   };
 }
 

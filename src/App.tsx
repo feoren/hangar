@@ -142,6 +142,14 @@ import {
   waitUntilReady,
 } from "./handover";
 import { HandoverDialog } from "./HandoverDialog";
+import { LimitNotice } from "./LimitNotice";
+import {
+  LIMITS_POLL_MS,
+  parseSessionLimits,
+  rescueTarget,
+  sameLimits,
+  type SessionLimits,
+} from "./limitRescue";
 import { PartnerMessageDialog, type PartnerSend, type TargetView } from "./PartnerMessageDialog";
 import { LinkDialog, LinkGroupDialog, type AddedMember } from "./LinkDialog";
 import { LinkHistoryDialog } from "./LinkHistoryDialog";
@@ -333,7 +341,11 @@ import {
   phaseEnd,
   saveMessage,
   queueMessage,
+  nextStart,
   restoredQueue,
+  restoredStarts,
+  scheduleMessage,
+  timedDue,
   workStarted,
   type MessageQueue,
   type QueuedMessage,
@@ -614,6 +626,7 @@ import {
   mergeWorkspace,
   parseWorkspace,
   queuedMessagesOf,
+  queuedStartsOf,
   restorable,
   sameWorkspace,
   scrollbackDue,
@@ -1034,6 +1047,35 @@ export function App() {
   const [markerId, setMarkerId] = useState<number | null>(null);
   /** The session whose "Hand over to" dialog is open. */
   const [handoverId, setHandoverId] = useState<number | null>(null);
+  /** The program the limit rescue opened that dialog for: listed first and focused (ADR 0029). */
+  const [handoverPreferred, setHandoverPreferred] = useState<string | null>(null);
+  /** Claude Code's limits per session, from its status line (limitRescue.ts). */
+  const [sessionLimits, setSessionLimits] = useState<ReadonlyMap<number, SessionLimits>>(
+    () => new Map(),
+  );
+  /** The limit notice each session's person closed (limitRescue.ts `noticeKey`). */
+  const [limitDismissed, setLimitDismissed] = useState<ReadonlyMap<number, string>>(
+    () => new Map(),
+  );
+  useEffect(() => {
+    let stopped = false;
+    const poll = () => {
+      api
+        .sessionLimits()
+        .then((value) => {
+          if (stopped) return;
+          const next = parseSessionLimits(value);
+          setSessionLimits((current) => (sameLimits(current, next) ? current : next));
+        })
+        .catch(() => undefined);
+    };
+    poll();
+    const timer = window.setInterval(poll, LIMITS_POLL_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, []);
   /** The session whose "Send to partner" dialog is open. */
   const [partnerId, setPartnerId] = useState<number | null>(null);
   /** A partner message that did not arrive: the text stays copyable until dismissed. */
@@ -1141,8 +1183,14 @@ export function App() {
   /** Takes the messages the saved workspace holds (on restore, or remembered before a reload). */
   const restoreQueue = useCallback(
     (workspace: Workspace) => {
+      // A start time still ahead keeps a message timed (ADR 0029).
+      const restored = restoredStarts(
+        restoredQueue(queuedMessagesOf(workspace)),
+        queuedStartsOf(workspace),
+        Date.now(),
+      );
       // A message queued while the backend answered wins over the stored one.
-      changeQueue(new Map([...restoredQueue(queuedMessagesOf(workspace)), ...queueRef.current]));
+      changeQueue(new Map([...restored, ...queueRef.current]));
     },
     [changeQueue],
   );
@@ -1150,6 +1198,10 @@ export function App() {
   const [queueEditor, setQueueEditor] = useState<{
     id: number;
     anchor: { x: number; y: number } | null;
+    /** The start at a limit reset: the message goes out then (ADR 0029). */
+    startAt?: number;
+    /** That time as the notice said it ("18:02"). */
+    startLabel?: string;
   } | null>(null);
   /** Sends a queued message once its session is done; set below, read by the listener. */
   const sendQueuedRef = useRef<(id: number, text: string) => void>(() => undefined);
@@ -3467,6 +3519,7 @@ export function App() {
               subAgent: session.subAgent ?? null,
               model: session.model ?? null,
               queuedMessage: queueRef.current.get(terminal.key)?.text ?? null,
+              queuedStartAt: queueRef.current.get(terminal.key)?.startAt ?? null,
             },
           ]
         : [];
@@ -4797,6 +4850,45 @@ export function App() {
   useEffect(() => {
     sendQueuedRef.current = sendQueued;
   });
+  /**
+   * Timed messages (ADR 0029): one timer sleeps until the earliest start, at most a minute at a
+   * time, so a machine that slept or a changed clock is caught up within a minute. A start that
+   * passed with its session not there yet is looked at again after a few seconds.
+   */
+  const startNext = nextStart(queue);
+  const [timedTick, setTimedTick] = useState(0);
+  useEffect(() => {
+    if (startNext === null) return;
+    const wait = startNext - Date.now();
+    const timer = window.setTimeout(
+      () => {
+        const now = Date.now();
+        let next = queueRef.current;
+        const sends: [number, string][] = [];
+        for (const session of stateRef.current.sessions) {
+          const terminal = terminals.get(session.id);
+          if (terminal === undefined) continue;
+          const due = timedDue(next, terminal.key, now, {
+            running: session.status === "running",
+            working: terminal.attention.state === "working",
+            gateWaiting:
+              gateWaitingRef.current.has(session.id) ||
+              permissionWaitingRef.current.has(session.id),
+            showsQuestion: looksLikeQuestion(terminal.screenLines()),
+          });
+          next = due.queue;
+          if (due.send !== null) sends.push([session.id, due.send]);
+        }
+        changeQueue(next);
+        for (const [id, text] of sends) sendQueuedRef.current(id, text);
+        setTimedTick((tick) => tick + 1);
+      },
+      wait > 0 ? Math.min(wait, 60_000) : 5_000,
+    );
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [startNext, timedTick, changeQueue]);
 
   /** The session may show a question, so a command's Enter would answer it (`asksQuestion`). */
   const sessionAsks = (id: number) =>
@@ -5545,6 +5637,45 @@ export function App() {
     );
   };
   /**
+   * The limit rescue's bar above a running agent session (LimitNotice.tsx, ADR 0029): only with
+   * limits from its status line or a timed message. The handover goes to another installed
+   * program only (limitRescue.ts `rescueTarget`).
+   */
+  const limitNoticeFor = (session: SessionView): React.ReactNode => {
+    const profile = profileById.get(session.profileId);
+    if (session.status !== "running" || profile === undefined) return null;
+    if (!runsAgent(profile.command, session.kind)) return null;
+    const key = terminals.get(session.id)?.key;
+    const startAt = key === undefined ? null : (queue.get(key)?.startAt ?? null);
+    const limits = sessionLimits.get(session.id);
+    if (limits === undefined && startAt === null) return null;
+    const target = canHandOver(session, profile.command)
+      ? rescueTarget(handoverTargets(startable, session.profileId), profile.command)
+      : null;
+    return (
+      <LimitNotice
+        limits={limits}
+        target={target}
+        startAt={startAt}
+        dismissed={limitDismissed.get(session.id) ?? null}
+        language={settings.language}
+        onHandOver={(chosen) => {
+          setHandoverPreferred(chosen.id);
+          setHandoverId(session.id);
+        }}
+        onStartAtReset={(at, label) => {
+          setQueueEditor({ id: session.id, anchor: null, startAt: at, startLabel: label });
+        }}
+        onCancelStart={() => {
+          discardQueued(session.id);
+        }}
+        onDismiss={(noticeKey) => {
+          setLimitDismissed((current) => new Map(current).set(session.id, noticeKey));
+        }}
+      />
+    );
+  };
+  /**
    * Link messages that wait for a click, as cards below their target's row: of a group's
    * introductions only the newest, which replaces the older ones (linkCards.ts `stackCards`).
    */
@@ -6175,9 +6306,14 @@ export function App() {
    * Saves the editor's text. A session that finished while the editor was open (done, no
    * question) gets it right away instead of waiting for work that will not come.
    */
-  const saveQueued = (id: number, text: string) => {
+  const saveQueued = (id: number, text: string, startAt?: number) => {
     const terminal = terminals.get(id);
     if (terminal === undefined) return;
+    if (startAt !== undefined) {
+      changeQueue(scheduleMessage(queueRef.current, terminal.key, text, startAt));
+      closeQueueEditor();
+      return;
+    }
     const session = state.sessions.find((s) => s.id === id);
     const saved = saveMessage(queueRef.current, terminal.key, text, {
       running: session?.status === "running",
@@ -6220,6 +6356,7 @@ export function App() {
         setMarkerId(id);
         break;
       case "handover":
+        setHandoverPreferred(null);
         setHandoverId(id);
         break;
       case "partner":
@@ -7792,7 +7929,12 @@ export function App() {
                     visible={active || paneInfo !== null}
                     split={paneInfo}
                     promptBar={needsLastPromptBar(session.profileId)}
-                    statusBar={hangarBarFor(session)}
+                    statusBar={
+                      <>
+                        {hangarBarFor(session)}
+                        {limitNoticeFor(session)}
+                      </>
+                    }
                     crew={
                       crewWatching && active && subAgentKey !== null && session.id === watchedId
                         ? {
@@ -8583,8 +8725,9 @@ export function App() {
             title={editorSession.title}
             initial={queue.get(editorKey)?.text ?? ""}
             anchor={queueEditor.anchor}
+            startsAt={queueEditor.startLabel ?? null}
             onSave={(text) => {
-              saveQueued(editorSession.id, text);
+              saveQueued(editorSession.id, text, queueEditor.startAt);
             }}
             onDiscard={
               queue.has(editorKey)
@@ -8647,6 +8790,7 @@ export function App() {
           <HandoverDialog
             title={handoverSession.title}
             targets={handoverTargets(startable, handoverSession.profileId)}
+            preferred={handoverPreferred}
             badgeFor={badgeFor}
             canSummarize={canRequestSummary(handoverSession, attention.get(handoverSession.id))}
             onSummarize={() => {

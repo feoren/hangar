@@ -2027,3 +2027,10 @@ what is spoken per reason, once per state with interrupting, quiet hours, backgr
 naming by program and number, the voice filter, storage in localStorage, and the open check of
 `speechSynthesis` in WebView2, WKWebView and WebKitGTK. Pages changed:
 [[0031-read-questions-aloud]], index.
+
+## [2026-11-29] ingest | Limit rescue and start at the limit reset
+Filed the decision: the status line renderer writes Claude Code's limits per conversation into
+Hangar's status line folder, the app reads them for its Claude Code sessions, a fixed 90 % share
+offers the handover to another installed program, and a reached limit offers a queued message
+with a start time at the reset plus 2 minutes, kept in the workspace. Pages changed:
+[[0029-limit-rescue]], index.

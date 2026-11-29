@@ -9,6 +9,7 @@ import {
   newSessionKey,
   parseWorkspace,
   queuedMessagesOf,
+  queuedStartsOf,
   restorable,
   sameWorkspace,
   scrollbackDue,
@@ -464,5 +465,41 @@ describe("trimScrollback", () => {
 
   it("returns empty when even the last line is too long", () => {
     expect(trimScrollback("x".repeat(50), 10)).toBe("");
+  });
+});
+
+describe("queued start time (ADR 0029)", () => {
+  const AT = 1_800_000_120_000;
+
+  it("is saved only with a message and a valid time", () => {
+    const workspace = buildWorkspace(
+      [
+        { ...entry(A), queuedMessage: "go on", queuedStartAt: AT },
+        { ...entry(B), queuedMessage: null, queuedStartAt: AT },
+        { ...entry(C), queuedMessage: "x", queuedStartAt: 1.5 },
+      ],
+      null,
+    );
+    expect(workspace.sessions.map((s) => s.queuedStartAt)).toEqual([AT, undefined, undefined]);
+    // Left out without one, so the file reads in an older Hangar.
+    expect("queuedStartAt" in (workspace.sessions[1] ?? {})).toBe(false);
+    expect(queuedStartsOf(workspace)).toEqual(new Map([[A, AT]]));
+  });
+
+  it("is read back, and a malformed one only costs the timing", () => {
+    const parsed = parseWorkspace({
+      version: 1,
+      sessions: [
+        { ...entry(A), order: 0, queuedMessage: "go on", queuedStartAt: AT },
+        { ...entry(B), order: 1, queuedMessage: "keep", queuedStartAt: "soon" },
+        { ...entry(C), order: 2, queuedStartAt: AT },
+      ],
+      activeKey: null,
+    });
+    expect(parsed?.sessions.map((s) => [s.queuedMessage, s.queuedStartAt])).toEqual([
+      ["go on", AT],
+      ["keep", undefined],
+      [null, undefined],
+    ]);
   });
 });

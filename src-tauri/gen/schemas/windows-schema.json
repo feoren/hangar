@@ -1209,6 +1209,12 @@
           "markdownDescription": "Enables the security_switches command without any pre-configured scope."
         },
         {
+          "description": "Enables the session_limits command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-session-limits",
+          "markdownDescription": "Enables the session_limits command without any pre-configured scope."
+        },
+        {
           "description": "Enables the session_resources command without any pre-configured scope.",
           "type": "string",
           "const": "allow-session-resources",
@@ -2611,6 +2617,12 @@
           "type": "string",
           "const": "deny-security-switches",
           "markdownDescription": "Denies the security_switches command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the session_limits command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-session-limits",
+          "markdownDescription": "Denies the session_limits command without any pre-configured scope."
         },
         {
           "description": "Denies the session_resources command without any pre-configured scope.",
