@@ -1973,3 +1973,10 @@ more", fixed product pages through `family_open_page`), the new start of Hangar 
 behavior read in its code) and Hangar Note's logo beside a session, which starts `quick --folder`
 in the session's local folder (Hangar Note's `cli.rs` and `requests.rs` read), with its place
 setting. Pages changed: [[0024-hangar-drive-integration]], [[0026-hangar-note-channel]], index.
+
+## [2026-11-29] ingest | Hangar's own install file
+Recorded the contract Hangar writes for Hangar Note and Hangar Drive: `install.json`
+`{version: 1, exe, appVersion}` in `app_local_data_dir` (paths per platform checked in Tauri 2.12.5
+and `dirs` 7 source), atomic and only on change, release builds only, the AppImage image file as
+the program, left behind on uninstall. Pages changed: [[0028-hangar-install-file]] (new),
+[[0026-hangar-note-channel]] (reference), index.

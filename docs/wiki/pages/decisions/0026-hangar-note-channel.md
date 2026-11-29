@@ -168,6 +168,8 @@ Rules for a later connection of these routes:
   window names an app, never an address). Hangar Drive's side is in ADR 0024's addendum.
 
 ## Consequences
+- The other direction, Hangar's own `install.json` for Hangar Note and Hangar Drive, is
+  [[0028-hangar-install-file]].
 - Hangar shows Hangar Note only while its `install.json` names an existing program; after an
   uninstall that leaves the file behind, the entry disappears once the program is gone.
 - When Hangar Note changes its contract number, Hangar offers nothing of it until it learns the

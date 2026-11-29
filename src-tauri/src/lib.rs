@@ -56,6 +56,7 @@ pub mod hangar_note_channel;
 pub mod hook_http;
 pub mod hook_recipes;
 pub mod icon;
+pub mod install_file;
 pub mod install_source;
 pub mod instructions;
 pub mod launcher_badge;
@@ -183,6 +184,12 @@ pub fn run() -> tauri::Result<()> {
             app.resources_table()
                 .add(exit_marker::DisarmOnCleanup(marker.clone()));
             app.manage(marker);
+            // Hangar Note and Hangar Drive find and start Hangar through this file (ADR 0028);
+            // release builds only, and a failure never stops the start.
+            install_file::record_at_start(
+                app.path().app_local_data_dir().ok().as_deref(),
+                &app.package_info().version.to_string(),
+            );
             // Shutdown, logoff and service managers send SIGTERM or SIGHUP: quit as after Quit, so
             // the `Exit` handler removes the marker and ends the sessions in order.
             #[cfg(unix)]
