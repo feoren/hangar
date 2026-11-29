@@ -333,6 +333,42 @@
           "markdownDescription": "Enables the close_waiting_message command without any pre-configured scope."
         },
         {
+          "description": "Enables the closed_scrollback_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-closed-scrollback-clear",
+          "markdownDescription": "Enables the closed_scrollback_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the closed_scrollback_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-closed-scrollback-enabled",
+          "markdownDescription": "Enables the closed_scrollback_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the closed_scrollback_load command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-closed-scrollback-load",
+          "markdownDescription": "Enables the closed_scrollback_load command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the closed_scrollback_save command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-closed-scrollback-save",
+          "markdownDescription": "Enables the closed_scrollback_save command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the closed_scrollback_search command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-closed-scrollback-search",
+          "markdownDescription": "Enables the closed_scrollback_search command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the closed_scrollback_set_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-closed-scrollback-set-enabled",
+          "markdownDescription": "Enables the closed_scrollback_set_enabled command without any pre-configured scope."
+        },
+        {
           "description": "Enables the command_guard_info command without any pre-configured scope.",
           "type": "string",
           "const": "allow-command-guard-info",
@@ -1807,6 +1843,42 @@
           "type": "string",
           "const": "deny-close-waiting-message",
           "markdownDescription": "Denies the close_waiting_message command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the closed_scrollback_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-closed-scrollback-clear",
+          "markdownDescription": "Denies the closed_scrollback_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the closed_scrollback_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-closed-scrollback-enabled",
+          "markdownDescription": "Denies the closed_scrollback_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the closed_scrollback_load command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-closed-scrollback-load",
+          "markdownDescription": "Denies the closed_scrollback_load command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the closed_scrollback_save command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-closed-scrollback-save",
+          "markdownDescription": "Denies the closed_scrollback_save command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the closed_scrollback_search command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-closed-scrollback-search",
+          "markdownDescription": "Denies the closed_scrollback_search command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the closed_scrollback_set_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-closed-scrollback-set-enabled",
+          "markdownDescription": "Denies the closed_scrollback_set_enabled command without any pre-configured scope."
         },
         {
           "description": "Denies the command_guard_info command without any pre-configured scope.",

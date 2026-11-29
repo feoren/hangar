@@ -8458,6 +8458,102 @@ label.setting-line:hover {
   border-radius: 2px;
 }
 
+/* Closed sessions in the search (ADR 0034): their own section, each heading with folder and date. */
+.launcher-section.search-closed-title {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.search-closed-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-closed-meta {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: normal;
+}
+
+/* The read-only view of a closed session's text. */
+.dialog.closed-scrollback {
+  display: flex;
+  flex-direction: column;
+  width: min(960px, calc(100vw - 32px));
+  height: min(720px, calc(100vh - 48px));
+  gap: 10px;
+}
+
+.closed-scrollback-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.closed-scrollback-names {
+  flex: 1;
+  min-width: 0;
+}
+
+.closed-scrollback-names h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closed-scrollback-meta {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closed-scrollback-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.closed-scrollback-text mark {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 2px;
+}
+
+.closed-scrollback-note {
+  flex: 1;
+  margin: 0;
+  color: var(--muted);
+}
+
+.closed-scrollback-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.closed-scrollback-hint {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* Overview: every session as a tile with its last lines. The tile's top edge carries the state's
    color (.edge-*), the head names the state in words. */
 .dialog.overview {

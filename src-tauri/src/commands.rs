@@ -20,6 +20,7 @@ use crate::bundled_agents;
 use crate::claims::ClaimsSnapshot;
 use crate::claims_service::ClaimsService;
 use crate::clipboard_image;
+use crate::closed_scrollback::{self, ClosedScrollback, ClosedScrollbackError};
 use crate::codex_agents;
 use crate::daily_review::{self, DailyReview, ReviewError};
 use crate::desktop;
@@ -1538,6 +1539,92 @@ pub async fn delete_scrollback(store: State<'_, Store>, key: String) -> Result<(
 #[tauri::command]
 pub async fn clear_scrollbacks(store: State<'_, Store>) -> Result<(), PersistError> {
     blocking(store, Store::clear_scrollbacks).await
+}
+
+// The text of closed sessions (closed_scrollback.rs, ADR 0034). Main window only, like the
+// workspace: the text is the person's terminal output. File access and the search run on a
+// blocking thread.
+
+async fn closed_blocking<T: Send + 'static>(
+    window: &tauri::Window,
+    store: State<'_, ClosedScrollback>,
+    work: impl FnOnce(&ClosedScrollback) -> Result<T, ClosedScrollbackError> + Send + 'static,
+) -> Result<T, ClosedScrollbackError> {
+    main_store::check_main(window.label()).map_err(|_| ClosedScrollbackError::WrongWindow)?;
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || work(&store))
+        .await
+        .map_err(|error| ClosedScrollbackError::Task(error.to_string()))?
+}
+
+#[tauri::command]
+pub async fn closed_scrollback_enabled(
+    window: tauri::Window,
+    store: State<'_, ClosedScrollback>,
+) -> Result<bool, ClosedScrollbackError> {
+    closed_blocking(&window, store, |s| Ok(s.enabled())).await
+}
+
+/// Off deletes every kept history.
+#[tauri::command]
+pub async fn closed_scrollback_set_enabled(
+    window: tauri::Window,
+    store: State<'_, ClosedScrollback>,
+    enabled: bool,
+) -> Result<(), ClosedScrollbackError> {
+    closed_blocking(&window, store, move |s| s.set_enabled(enabled)).await
+}
+
+/// `kept` is `false` when the switch is off; `notice` is `true` once, after the first kept history.
+#[tauri::command]
+pub async fn closed_scrollback_save(
+    window: tauri::Window,
+    store: State<'_, ClosedScrollback>,
+    entry: closed_scrollback::EntryInput,
+    text: String,
+) -> Result<closed_scrollback::SaveOutcome, ClosedScrollbackError> {
+    closed_blocking(&window, store, move |s| {
+        let kept = s.save(&entry, &text, std::time::SystemTime::now())?;
+        // After a kept history, until the person answered: the window tells what is kept.
+        let notice = kept && s.notice_pending();
+        Ok(closed_scrollback::SaveOutcome { kept, notice })
+    })
+    .await
+}
+
+/// A newer call stops this one; `skip` names the keys of the open sessions.
+#[tauri::command]
+pub async fn closed_scrollback_search(
+    window: tauri::Window,
+    store: State<'_, ClosedScrollback>,
+    query: String,
+    case_sensitive: bool,
+    skip: Vec<String>,
+    limit: usize,
+) -> Result<closed_scrollback::SearchResult, ClosedScrollbackError> {
+    // Taken before the blocking thread starts, so the order of the calls decides.
+    let generation = store.begin_search();
+    closed_blocking(&window, store, move |s| {
+        s.search(&query, case_sensitive, &skip, limit, generation)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn closed_scrollback_load(
+    window: tauri::Window,
+    store: State<'_, ClosedScrollback>,
+    key: String,
+) -> Result<Option<closed_scrollback::Entry>, ClosedScrollbackError> {
+    closed_blocking(&window, store, move |s| s.load(&key)).await
+}
+
+#[tauri::command]
+pub async fn closed_scrollback_clear(
+    window: tauri::Window,
+    store: State<'_, ClosedScrollback>,
+) -> Result<(), ClosedScrollbackError> {
+    closed_blocking(&window, store, ClosedScrollback::clear).await
 }
 
 // Notes per working folder (notes.rs, ADR 0004) and shared project notes (project_notes.rs,

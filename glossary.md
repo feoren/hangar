@@ -193,7 +193,9 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Geteilte Ansicht                                | split view                        | `split.ts`; one, two side by side or four in a grid                                              |
 | Fokussierter Bereich                            | focused pane                      | the pane with the active session                                                                 |
 | Schnellzugriff                                  | quick access, launcher            | `launcher.ts`; "launcher" in code                                                                |
-| Suche in allen Sessions                         | search across sessions            | `sessionSearch.ts`; output and scrollback of every open terminal                                 |
+| Suche in allen Sessions                         | search across sessions            | `sessionSearch.ts`; every open terminal, and the closed scrollback                               |
+| Verlauf geschlossener Sessions                  | closed scrollback                 | `closed_scrollback.rs`, ADR 0034; plain text of a closed session, masked, kept 30 days           |
+| Nur-Lese-Ansicht (geschlossene Session)         | closed scrollback view            | `ClosedScrollbackView.tsx`; a closed session's text with the hit, "Reopen session"               |
 | Übersicht (alle Sessions als Kacheln)           | overview, tile                    | `overview.ts`; live tiles with the last lines of each session                                    |
 | Startansicht                                    | home view                         | house button in the sidebar; sessions put aside (`putAside`), they keep running                  |
 | Projekt-Übersicht (Startansicht)                | project overview                  | `ProjectOverview.tsx`; one card per project of the sessions, above the calendar                  |

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-closed-scrollback-clear"
+description = "Enables the closed_scrollback_clear command without any pre-configured scope."
+commands.allow = ["closed_scrollback_clear"]
+
+[[permission]]
+identifier = "deny-closed-scrollback-clear"
+description = "Denies the closed_scrollback_clear command without any pre-configured scope."
+commands.deny = ["closed_scrollback_clear"]

@@ -1,6 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import type { ClosedHit, ClosedMeta, ClosedSearch } from "./closedScrollback";
 import { Dialog } from "./Dialog";
+import { folderName } from "./folders";
+import { formatShortTime } from "./format";
 import { useT } from "./i18n";
 import {
   excerpt,
@@ -22,6 +25,20 @@ interface Props {
   onClose: () => void;
   /** A hit was chosen: the dialog is closed first, then the caller shows that spot. */
   onReveal: (match: LineMatch) => void;
+  /**
+   * The kept text of closed sessions (ADR 0034), listed after the open ones as "Closed". Without
+   * it, only open sessions are searched.
+   */
+  closed?: ClosedSource | undefined;
+}
+
+export interface ClosedSource {
+  /** Searches in the backend; a newer call stops an older one there. */
+  search: (query: string) => Promise<ClosedSearch>;
+  /** A closed hit was chosen: the caller shows its read-only view. */
+  onOpen: (hit: ClosedHit, meta: ClosedMeta) => void;
+  /** For the date in each heading. */
+  language: string;
 }
 
 /** Wait after the last key before searching, so typing a word starts one search, not five. */
@@ -34,6 +51,15 @@ type Results =
 
 const IDLE: Results = { kind: "idle" };
 const NO_MATCHES: readonly LineMatch[] = [];
+const NO_CLOSED: readonly ClosedHit[] = [];
+
+/** The closed hits of one query, once the backend answered. */
+interface ClosedResults {
+  query: string;
+  hits: readonly ClosedHit[];
+  entries: readonly ClosedMeta[];
+  truncated: boolean;
+}
 
 /** Gives the browser a turn between chunks, so typing and the terminals stay responsive. */
 function pause(): Promise<void> {
@@ -47,7 +73,15 @@ function pause(): Promise<void> {
  * grouped by session, each with the line around the hit. Arrows choose, Enter goes there, Escape
  * closes. Combobox pattern like quick access.
  */
-export function SessionSearchDialog({ sessions, targets, seed, badge, onClose, onReveal }: Props) {
+export function SessionSearchDialog({
+  sessions,
+  targets,
+  seed,
+  badge,
+  onClose,
+  onReveal,
+  closed,
+}: Props) {
   const t = useT();
   const id = useId();
   const [query, setQuery] = useState(seed);
@@ -56,6 +90,8 @@ export function SessionSearchDialog({ sessions, targets, seed, badge, onClose, o
   const list = useRef<HTMLDivElement>(null);
   // A snapshot like quick access; the function itself reads the buffers anew on every search.
   const readTargets = useRef(targets);
+  const closedSource = useRef(closed);
+  const [closedResults, setClosedResults] = useState<ClosedResults | null>(null);
 
   useEffect(() => {
     // A blank field shows nothing (see `shown`); there is nothing to search.
@@ -92,6 +128,21 @@ export function SessionSearchDialog({ sessions, targets, seed, badge, onClose, o
           // A terminal closed while it was being read: end the search instead of spinning forever.
           if (!cancelled) setResults({ kind: "done", query, matches: [], truncated: false });
         });
+      closedSource.current
+        ?.search(query)
+        .then((result) => {
+          if (cancelled || result.cancelled) return;
+          setClosedResults({
+            query,
+            hits: result.hits,
+            entries: result.entries,
+            truncated: result.truncated,
+          });
+        })
+        .catch(() => {
+          // No closed hits rather than a dialog that waits for them forever.
+          if (!cancelled) setClosedResults({ query, hits: [], entries: [], truncated: false });
+        });
     }, TYPING_PAUSE_MS);
     return () => {
       cancelled = true;
@@ -101,13 +152,19 @@ export function SessionSearchDialog({ sessions, targets, seed, badge, onClose, o
 
   const shown: Results = query.trim() === "" ? IDLE : results;
   const matches = shown.kind === "idle" ? NO_MATCHES : shown.matches;
+  const closedShown =
+    closedResults !== null && closedResults.query === query ? closedResults : null;
+  const closedHits = shown.kind === "idle" || closedShown === null ? NO_CLOSED : closedShown.hits;
+  // Open hits first, then the closed ones: one index for the arrows across both.
+  const total = matches.length + closedHits.length;
+  const closedPending = closed !== undefined && query.trim() !== "" && closedShown === null;
   // A new query starts at the first hit again.
   const [selectedFor, setSelectedFor] = useState(query);
   if (selectedFor !== query) {
     setSelectedFor(query);
     setSelected(0);
   }
-  const current = matches.length === 0 ? -1 : Math.min(selected, matches.length - 1);
+  const current = total === 0 ? -1 : Math.min(selected, total - 1);
 
   const groups = useMemo(() => {
     const names = new Map(sessions.map((session) => [session.id, session.title]));
@@ -131,6 +188,22 @@ export function SessionSearchDialog({ sessions, targets, seed, badge, onClose, o
     return out;
   }, [matches, sessions]);
 
+  const closedGroups = useMemo(() => {
+    const metas = new Map((closedShown?.entries ?? []).map((meta) => [meta.key, meta]));
+    const out: { meta: ClosedMeta; items: { hit: ClosedHit; index: number }[] }[] = [];
+    closedHits.forEach((hit, offset) => {
+      const meta = metas.get(hit.key);
+      if (meta === undefined) return;
+      let group = out[out.length - 1];
+      if (group?.meta.key !== hit.key) {
+        group = { meta, items: [] };
+        out.push(group);
+      }
+      group.items.push({ hit, index: matches.length + offset });
+    });
+    return out;
+  }, [closedHits, closedShown, matches.length]);
+
   const optionId = (index: number) => `${id}-hit-${String(index)}`;
 
   useEffect(() => {
@@ -144,12 +217,18 @@ export function SessionSearchDialog({ sessions, targets, seed, badge, onClose, o
 
   const reveal = (index: number) => {
     const match = matches[index];
-    if (match) onReveal(match);
+    if (match) {
+      onReveal(match);
+      return;
+    }
+    const hit = closedHits[index - matches.length];
+    const meta = closedShown?.entries.find((entry) => entry.key === hit?.key);
+    if (hit && meta) closed?.onOpen(hit, meta);
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    const count = matches.length;
+    const count = total;
     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && count > 0) {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
@@ -162,16 +241,51 @@ export function SessionSearchDialog({ sessions, targets, seed, badge, onClose, o
     }
   };
 
+  const searching = shown.kind === "searching" || closedPending;
+  const truncated = (shown.kind === "done" && shown.truncated) || closedShown?.truncated === true;
   let status = "";
-  if (shown.kind === "searching" && shown.matches.length === 0) {
+  if (shown.kind === "idle") {
+    // A blank field says nothing but the hint.
+  } else if (searching && total === 0) {
     status = t("searchAll.searching");
-  } else if (shown.kind === "done" && shown.matches.length === 0) {
+  } else if (!searching && total === 0) {
     status = t("searchAll.none");
-  } else if (shown.kind === "done" && shown.truncated) {
+  } else if (!searching && truncated) {
     status = t("searchAll.more", { count: SEARCH_LIMIT });
-  } else if (shown.kind !== "idle") {
-    status = t("searchAll.count", { count: shown.matches.length });
+  } else {
+    status = t("searchAll.count", { count: total });
   }
+
+  const option = (index: number, key: string, piece: ReturnType<typeof excerpt>) => {
+    const isSelected = index === current;
+    return (
+      <div
+        key={key}
+        id={optionId(index)}
+        role="option"
+        aria-selected={isSelected}
+        className={
+          isSelected ? "launcher-option search-hit selected" : "launcher-option search-hit"
+        }
+        onPointerMove={() => {
+          if (!isSelected) setSelected(index);
+        }}
+        onMouseDown={(event) => {
+          // Keep the focus in the field.
+          event.preventDefault();
+        }}
+        onClick={() => {
+          reveal(index);
+        }}
+      >
+        <span className="search-excerpt">
+          {piece.before}
+          <mark>{piece.match}</mark>
+          {piece.after}
+        </span>
+      </div>
+    );
+  };
 
   return (
     <Dialog labelledBy={`${id}-title`} className="launcher session-search" onClose={onClose}>
@@ -182,7 +296,7 @@ export function SessionSearchDialog({ sessions, targets, seed, badge, onClose, o
         className="launcher-input"
         type="text"
         role="combobox"
-        aria-expanded={matches.length > 0}
+        aria-expanded={total > 0}
         aria-controls={`${id}-list`}
         aria-autocomplete="list"
         aria-activedescendant={current >= 0 ? optionId(current) : undefined}
@@ -209,39 +323,43 @@ export function SessionSearchDialog({ sessions, targets, seed, badge, onClose, o
                 {badge(group.sessionId)}
                 <span>{group.title}</span>
               </div>
-              {group.items.map(({ match, index }) => {
-                const piece = excerpt(match.text, match.start, match.length);
-                const isSelected = index === current;
-                return (
-                  <div
-                    key={`${String(match.row)}:${String(index)}`}
-                    id={optionId(index)}
-                    role="option"
-                    aria-selected={isSelected}
-                    className={
-                      isSelected
-                        ? "launcher-option search-hit selected"
-                        : "launcher-option search-hit"
-                    }
-                    onPointerMove={() => {
-                      if (!isSelected) setSelected(index);
-                    }}
-                    onMouseDown={(event) => {
-                      // Keep the focus in the field.
-                      event.preventDefault();
-                    }}
-                    onClick={() => {
-                      reveal(index);
-                    }}
-                  >
-                    <span className="search-excerpt">
-                      {piece.before}
-                      <mark>{piece.match}</mark>
-                      {piece.after}
-                    </span>
-                  </div>
-                );
-              })}
+              {group.items.map(({ match, index }) =>
+                option(
+                  index,
+                  `${String(match.row)}:${String(index)}`,
+                  excerpt(match.text, match.start, match.length),
+                ),
+              )}
+            </div>
+          );
+        })}
+        {closedGroups.length > 0 && (
+          <div className="launcher-section search-closed-title" role="presentation">
+            {t("searchAll.closed")}
+          </div>
+        )}
+        {closedGroups.map((group) => {
+          const headingId = `${id}-closed-${group.meta.key}`;
+          return (
+            <div key={group.meta.key} role="group" aria-labelledby={headingId}>
+              <div
+                id={headingId}
+                className="launcher-section search-session search-closed"
+                role="presentation"
+              >
+                <span className="search-closed-name">{group.meta.title}</span>
+                <span className="search-closed-meta" title={group.meta.cwd}>
+                  {folderName(group.meta.cwd)} ·{" "}
+                  {formatShortTime(new Date(group.meta.closedAt), closed?.language ?? "en")}
+                </span>
+              </div>
+              {group.items.map(({ hit, index }) =>
+                option(
+                  index,
+                  `closed:${String(hit.line)}:${String(index)}`,
+                  excerpt(hit.excerpt, hit.start, hit.length),
+                ),
+              )}
             </div>
           );
         })}

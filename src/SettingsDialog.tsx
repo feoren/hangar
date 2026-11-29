@@ -4,7 +4,7 @@ import { AccountSettings } from "./AccountSettings";
 import type { Profile } from "./api";
 import { Dialog } from "./Dialog";
 import { DialogResizeHandles, useDialogSize, type DialogSizeBounds } from "./DialogResize";
-import { GeneralSettings } from "./GeneralSettings";
+import { GeneralSettings, type ClosedHistory } from "./GeneralSettings";
 import { useT, type MessageKey } from "./i18n";
 import { CheckIcon, CloseIcon } from "./icons";
 import { clampFontSize, FONT_SIZE } from "./layout";
@@ -118,6 +118,8 @@ interface Props {
   usageConsent: UsageConsent | undefined;
   onUsageConsent: (enabled: boolean) => void;
   onOpenUsageInfo: () => void;
+  /** Keeping the text of closed sessions for the search (ADR 0034). */
+  closedHistory: ClosedHistory;
   onClose: () => void;
 }
 
@@ -329,6 +331,7 @@ function SectionContent(props: Props & { section: SettingsSection }) {
           usageConsent={props.usageConsent}
           onUsageConsent={props.onUsageConsent}
           onOpenUsageInfo={props.onOpenUsageInfo}
+          closedHistory={props.closedHistory}
         />
       );
     case "security":

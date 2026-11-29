@@ -467,6 +467,27 @@ export const api = {
   deleteScrollback: (key: string) => invoke<null>("delete_scrollback", { key }),
   clearScrollbacks: () => invoke<null>("clear_scrollbacks"),
 
+  // The text of closed sessions for the search across sessions (ADR 0034, closedScrollback.ts).
+  /** Check with `parseEnabled`. */
+  closedScrollbackEnabled: () => invoke<unknown>("closed_scrollback_enabled"),
+  /** Off deletes every kept history. */
+  closedScrollbackSetEnabled: (enabled: boolean) =>
+    invoke<null>("closed_scrollback_set_enabled", { enabled }),
+  /** Expects an entry built with `closedInput`; the backend validates, cleans and masks it. Check
+   * with `parseSaveOutcome`. */
+  closedScrollbackSave: (entry: unknown, text: string) =>
+    invoke<unknown>("closed_scrollback_save", { entry, text }),
+  /** A newer call stops this one. Check with `parseClosedSearch`. */
+  closedScrollbackSearch: (
+    query: string,
+    caseSensitive: boolean,
+    skip: readonly string[],
+    limit: number,
+  ) => invoke<unknown>("closed_scrollback_search", { query, caseSensitive, skip, limit }),
+  /** Check with `parseClosedEntry`. */
+  closedScrollbackLoad: (key: string) => invoke<unknown>("closed_scrollback_load", { key }),
+  closedScrollbackClear: () => invoke<null>("closed_scrollback_clear"),
+
   // Notes per working folder (contract: docs/wiki/pages/syntheses/notes.md).
   /** Check with `parseNoteFolders`. */
   listNoteFolders: () => invoke<unknown>("list_note_folders"),

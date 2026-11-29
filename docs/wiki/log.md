@@ -2112,3 +2112,14 @@ Comment removal is capped at 8 passes and a text that still holds a comment coun
 content; the invisible or reordering block now also covers controls, fillers, separators and
 the variation selectors beyond U+FE0F, and U+FE00 to U+FE0F and the zero width joiner are judged
 by their neighbours. Pages changed: [[0033-project-setup]].
+
+## [2026-11-29] query | Search across closed sessions (ADR 0034)
+Recorded the decision to keep the plain text of closed sessions for the search across
+sessions: its own store beside the restore scrollback, cleaned and masked before cutting, bounded
+per entry, in total and by age, searched in the backend with cancellation, opened in a read-only
+view with "Reopen session", on by default. Pages changed: [[0034-search-closed-sessions]], index.
+
+## [2026-11-29] lint | Search across closed sessions: notice after the first kept history
+Added the one notice after the first kept history (unencrypted for 30 days, Keep or Turn off and
+delete), stored as `noticeSeen` in the store's settings and reported once by the backend. Pages
+changed: [[0034-search-closed-sessions]].

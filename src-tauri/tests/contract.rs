@@ -213,6 +213,13 @@ fn commands_are_registered_allowed_and_wired() {
         "family_open_page",
         // A new note in Hangar Note in a session's folder follows a click in the main window.
         "hangar_note_quick",
+        // The text of closed sessions is the person's terminal output (ADR 0034).
+        "closed_scrollback_enabled",
+        "closed_scrollback_set_enabled",
+        "closed_scrollback_save",
+        "closed_scrollback_search",
+        "closed_scrollback_load",
+        "closed_scrollback_clear",
     ] {
         assert!(commands.iter().any(|c| c == command), "{command} missing");
         let permission = format!("allow-{}", command.replace('_', "-"));
@@ -601,6 +608,30 @@ fn project_setup_commands_check_the_main_window() {
         assert!(
             main.contains(&format!("\"{permission}\"")),
             "{permission} missing"
+        );
+    }
+}
+
+/// The text of closed sessions (ADR 0034): every command goes through the helper that checks
+/// the main window, and that helper checks it.
+#[test]
+fn closed_scrollback_commands_check_the_main_window() {
+    let commands = read("src/commands.rs");
+    let helper = commands
+        .find("async fn closed_blocking<")
+        .expect("closed_blocking missing");
+    assert!(commands[helper..helper + 600].contains("main_store::check_main(window.label())"));
+    for name in [
+        "closed_scrollback_enabled",
+        "closed_scrollback_set_enabled",
+        "closed_scrollback_save",
+        "closed_scrollback_search",
+        "closed_scrollback_load",
+        "closed_scrollback_clear",
+    ] {
+        assert!(
+            command_body(&commands, name).contains("closed_blocking(&window,"),
+            "{name} does not check the caller"
         );
     }
 }
