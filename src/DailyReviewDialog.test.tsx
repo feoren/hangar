@@ -68,7 +68,7 @@ describe("DailyReviewDialog", () => {
         language="en"
         load={() => new Promise(() => undefined)}
         onCopy={() => Promise.resolve()}
-        onToNotes={() => Promise.resolve()}
+        onToNotes={() => Promise.resolve({ kind: "here" })}
         onClose={() => undefined}
         now={now}
       />,

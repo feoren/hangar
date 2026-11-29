@@ -40,6 +40,14 @@ describe("parsePanelMessage", () => {
       kind: "showSession",
       sessionId: 7,
     });
+    expect(parsePanelMessage({ kind: "noteOpen", open: true })).toEqual({
+      kind: "noteOpen",
+      open: true,
+    });
+    expect(parsePanelMessage({ kind: "noteOpen", open: false })).toEqual({
+      kind: "noteOpen",
+      open: false,
+    });
   });
 
   it("rejects anything the backend would not send", () => {
@@ -51,6 +59,8 @@ describe("parsePanelMessage", () => {
     expect(parsePanelMessage({ kind: "showSession", sessionId: -1 })).toBeNull();
     expect(parsePanelMessage({ kind: "showSession", sessionId: "1" })).toBeNull();
     expect(parsePanelMessage({ kind: "trayQuit" })).toBeNull();
+    expect(parsePanelMessage({ kind: "noteOpen" })).toBeNull();
+    expect(parsePanelMessage({ kind: "noteOpen", open: "yes" })).toBeNull();
     expect(parsePanelMessage("showMain")).toBeNull();
     expect(parsePanelMessage(null)).toBeNull();
   });

@@ -265,8 +265,16 @@ import {
   type SideTab,
   type SidebarGroup,
 } from "./layout";
-import { parseNoteFolders, parseNotes, parseNoteText, type NoteFolderInfo } from "./notes";
+import {
+  GENERAL_FOLDER,
+  parseNoteFolders,
+  parseNotes,
+  parseNoteText,
+  type NoteFolderInfo,
+} from "./notes";
 import { writeNewNote } from "./noteSaves";
+import { routeCapture, routeReview, type ReviewSaved } from "./hangarNoteRouting";
+import { SaveHereNotices, type PendingSave } from "./SaveHereNotice";
 import {
   loadWindowPrefs,
   PANEL_COMMAND,
@@ -1087,6 +1095,20 @@ export function App() {
     text: string;
     program: string;
   } | null>(null);
+  /**
+   * Captures Hangar Note did not confirm (ADR 0027), one notice each: "Save in Hangar instead"
+   * writes that capture in Hangar's notes, once.
+   */
+  const [unconfirmedCaptures, setUnconfirmedCaptures] = useState<readonly PendingSave[]>([]);
+  const nextUnconfirmed = useRef(0);
+  /** Captures being handed to Hangar Note longer than a moment ("Handing over …"). */
+  const [handingOver, setHandingOver] = useState(0);
+  /**
+   * Whether the notes have a note open, in this window and in the detached panel: a capture goes
+   * into it instead of to Hangar Note.
+   */
+  const dockedNoteOpen = useRef(false);
+  const panelNoteOpen = useRef(false);
   /** Session menu (right click on a session), open at this position. */
   const [sessionMenu, setSessionMenu] = useState<{ id: number; x: number; y: number } | null>(null);
   /** The commands submenu of a session (session menu, "Commands …"), at the menu's place. */
@@ -3815,6 +3837,8 @@ export function App() {
           activateRef.current(message.sessionId);
         } else if (message?.kind === "ready") {
           panelReadyRef.current();
+        } else if (message?.kind === "noteOpen") {
+          panelNoteOpen.current = message.open;
         }
       })
         .then(keep)
@@ -4265,26 +4289,29 @@ export function App() {
 
   /**
    * "Add to notes" of the daily review: a new note in General, because a day spans several
-   * projects; then the notes show that area.
+   * projects; in Hangar Note when it takes it (ADR 0027), else in Hangar's notes.
    */
-  const saveReviewNote = async (title: string, markdown: string) => {
-    const folder: NoteFolder = { path: null };
-    // Written only while the new note is still empty: never over text Hangar Note put there.
-    await writeNewNote(
-      {
-        create: (into, name) => api.createNote(into, name),
-        write: (into, id, text, expected) => api.writeNote(into, id, text, expected),
-      },
-      folder,
-      title,
-      markdown,
-    ).catch((error: unknown) => {
-      // The backend's refusals pass as they are; the helper's own (no id, every new note
-      // changed elsewhere) carry no text for the window.
-      throw error instanceof Error ? new Error(t("error.unknown")) : error;
-    });
-    notesChangedHere();
-    setNotesRefresh((value) => value + 1);
+  const saveReviewNote = (title: string, markdown: string): Promise<ReviewSaved> => {
+    const saveHere = async () => {
+      const folder: NoteFolder = GENERAL_FOLDER;
+      // Written only while the new note is still empty: never over text Hangar Note put there.
+      await writeNewNote(
+        {
+          create: (into, name) => api.createNote(into, name),
+          write: (into, id, text, expected) => api.writeNote(into, id, text, expected),
+        },
+        folder,
+        title,
+        markdown,
+      ).catch((error: unknown) => {
+        // The backend's refusals pass as they are; the helper's own (no id, every new note
+        // changed elsewhere) carry no text for the window.
+        throw error instanceof Error ? new Error(t("error.unknown")) : error;
+      });
+      notesChangedHere();
+      setNotesRefresh((value) => value + 1);
+    };
+    return routeReview(() => api.hangarNoteCreate(title, markdown), saveHere);
   };
 
   /** Quick access "Notes in …": that project's notes. */
@@ -4337,18 +4364,42 @@ export function App() {
     sendFromNotesRef.current = sendFromNotes;
   });
 
-  /** "Add selection to note": into the open note, otherwise a new quick note. */
+  /**
+   * "Add selection to note": into the note open in the notes, otherwise a new note in Hangar Note
+   * (the session's private notes, General without a session) when it takes it, otherwise a new
+   * quick note in Hangar (ADR 0027). This window decides, also for the detached notes.
+   */
   const captureSelection = () => {
     const terminal = activeTerminal();
     const text = terminal?.selectionText() ?? "";
     if (text.trim() === "") return;
     const source = activeSession?.title ?? "";
-    if (panelWindow.detached) {
-      toPanelWindow({ kind: "capture", text, source });
-      return;
-    }
-    openSide("notes");
-    askNotes((token) => ({ token, kind: "capture", text, source }));
+    const detached = panelWindow.detached;
+    const captureHere = () => {
+      if (detached) {
+        toPanelWindow({ kind: "capture", text, source });
+      } else {
+        openSide("notes");
+        askNotes((token) => ({ token, kind: "capture", text, source }));
+      }
+      return Promise.resolve();
+    };
+    const folder: NoteFolder = sessionFolder ?? GENERAL_FOLDER;
+    void routeCapture({
+      noteOpen: detached ? panelNoteOpen.current : dockedNoteOpen.current,
+      send: () => api.hangarNoteCapture(folder, text, source),
+      own: captureHere,
+      hint: setStartHint,
+      progress: (text) => {
+        setHandingOver((count) => Math.max(0, count + (text === null ? -1 : 1)));
+      },
+      offerSaveHere: (saveHere) => {
+        nextUnconfirmed.current += 1;
+        const key = nextUnconfirmed.current;
+        setUnconfirmedCaptures((list) => [...list, { key, saveHere }]);
+      },
+      fail: setError,
+    });
   };
 
   /** "Save as snippet": the selection, cleaned of terminal artifacts, into a dialog to confirm. */
@@ -7932,6 +7983,9 @@ export function App() {
                       if (notesPlacement.mode === "overlay") closeSide();
                       else focusTerminal();
                     }}
+                    onNoteOpen={(open) => {
+                      dockedNoteOpen.current = open;
+                    }}
                   />
                 }
                 changes={
@@ -8075,6 +8129,18 @@ export function App() {
                 </div>
               </div>
             )}
+            {handingOver > 0 && (
+              <div className="link-notice start-hint" role="status">
+                <span>{t("hangarNote.handingOver")}</span>
+              </div>
+            )}
+            <SaveHereNotices
+              notices={unconfirmedCaptures}
+              onDone={(key) => {
+                setUnconfirmedCaptures((list) => list.filter((notice) => notice.key !== key));
+              }}
+              onError={showError}
+            />
             {unsentPartner !== null && (
               <div className="link-notice" role="status">
                 <span>{unsentPartner.message}</span>

@@ -236,6 +236,8 @@
     "allow-hangar-drive-status",
     "allow-hangar-drive-add-folder",
     "allow-hangar-note-status",
-    "allow-hangar-note-open"
+    "allow-hangar-note-open",
+    "allow-hangar-note-capture",
+    "allow-hangar-note-create"
   ]
 }

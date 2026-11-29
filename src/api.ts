@@ -1101,6 +1101,15 @@ export const api = {
   /** Opens the private notes of `folder` in Hangar Note, with the note `id` when given. */
   hangarNoteOpen: (folder: NoteFolder, id: string | null) =>
     invoke<null>("hangar_note_open", { folder, id }),
+  /**
+   * Hands a terminal selection to Hangar Note as a new note in the private notes of `folder`
+   * (`parseRouted`; `own` means Hangar writes it itself). ADR 0027.
+   */
+  hangarNoteCapture: (folder: NoteFolder, text: string, source: string) =>
+    invoke<unknown>("hangar_note_capture", { folder, text, source }),
+  /** A new note in Hangar Note's General area (the daily review), as `hangarNoteCapture`. */
+  hangarNoteCreate: (title: string, text: string) =>
+    invoke<unknown>("hangar_note_create", { title, text }),
 };
 
 /** Headings of a session report in the window's language (Rust: `Labels` in report/mod.rs). */

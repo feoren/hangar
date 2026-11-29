@@ -30,7 +30,9 @@ export type PanelMessage =
   | { kind: "notesChanged"; folderKey: string }
   | { kind: "showMain" }
   | { kind: "showSession"; sessionId: number }
-  | { kind: "ready" };
+  | { kind: "ready" }
+  /** Whether the panel's notes have a note open (a capture goes into it, ADR 0027). */
+  | { kind: "noteOpen"; open: boolean };
 
 export type PanelCommand =
   /** Ctrl+Shift+N in the main window: start a new quick note. */
@@ -117,6 +119,10 @@ export function parsePanelMessage(payload: unknown): PanelMessage | null {
       return { kind: "showMain" };
     case "ready":
       return { kind: "ready" };
+    case "noteOpen": {
+      const open = field(value, "open");
+      return typeof open === "boolean" ? { kind: "noteOpen", open } : null;
+    }
     default:
       return null;
   }

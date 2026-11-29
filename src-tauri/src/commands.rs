@@ -46,6 +46,7 @@ use crate::git_snapshots::{
 use crate::gpu::GpuMonitor;
 use crate::hangar_drive::{self, DriveError, DriveStatus};
 use crate::hangar_note::{self, HangarNoteError};
+use crate::hangar_note_routing::{self, RouteError, Routed};
 use crate::icon::{self, IconCache};
 use crate::install_source::{self, SystemProbe};
 use crate::instructions::{self, StartPrompt};
@@ -5010,6 +5011,67 @@ pub async fn hangar_note_open(
     tauri::async_runtime::spawn_blocking(move || hangar_note::start(&launch))
         .await
         .map_err(|error| HangarNoteError::Task(error.to_string()))?
+}
+
+/// The checks of [`hangar_note_capture`] and [`hangar_note_create`]: the main window decides
+/// where a capture or the daily review goes, also while the notes are detached (ADR 0027), and
+/// only after a click in it.
+fn routing_window(window: &tauri::WebviewWindow) -> Result<(), RouteError> {
+    if window.label() != panel_window::MAIN_LABEL {
+        return Err(RouteError::WrongWindow);
+    }
+    if !window.is_focused().unwrap_or(false) {
+        return Err(RouteError::NotFocused);
+    }
+    Ok(())
+}
+
+/// A routing task that ended without an answer may have sent the request.
+fn routed(
+    joined: Result<hangar_note_routing::Delivery, tauri::Error>,
+) -> Result<Routed, RouteError> {
+    joined.map_or(Err(RouteError::MaybeDelivered), hangar_note_routing::answer)
+}
+
+/// The text selected in a session titled `source`, as a new note in Hangar Note's private notes
+/// of `folder`; `{ kind: "own" }` when Hangar is to write it itself (ADR 0027).
+#[tauri::command]
+pub async fn hangar_note_capture(
+    window: tauri::WebviewWindow,
+    scope: State<'_, PanelScope>,
+    folder: NoteFolder,
+    text: String,
+    source: Option<String>,
+) -> Result<Routed, RouteError> {
+    routing_window(&window)?;
+    notes_in_scope(window.label(), &scope, &folder).map_err(|_| RouteError::WrongWindow)?;
+    if folder.shared {
+        return Err(RouteError::Shared);
+    }
+    let title = source.unwrap_or_default();
+    routed(
+        tauri::async_runtime::spawn_blocking(move || {
+            hangar_note_routing::capture(&hangar_note_routing::System, folder.path, &title, text)
+        })
+        .await,
+    )
+}
+
+/// The daily review as a new note in Hangar Note's General area; `{ kind: "own" }` when Hangar
+/// is to write it itself (ADR 0027).
+#[tauri::command]
+pub async fn hangar_note_create(
+    window: tauri::WebviewWindow,
+    title: String,
+    text: String,
+) -> Result<Routed, RouteError> {
+    routing_window(&window)?;
+    routed(
+        tauri::async_runtime::spawn_blocking(move || {
+            hangar_note_routing::create(&hangar_note_routing::System, &title, &text)
+        })
+        .await,
+    )
 }
 
 #[cfg(test)]

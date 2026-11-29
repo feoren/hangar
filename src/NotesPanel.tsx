@@ -152,6 +152,11 @@ interface Props {
   onChanged: (folder: NoteFolder) => void;
   /** Escape: back to the terminal (or close, where the panel lies over it). */
   onEscape: () => void;
+  /**
+   * Whether a note is open; `false` again when the panel goes. The main window sends a terminal
+   * capture into the open note, else to Hangar Note (ADR 0027).
+   */
+  onNoteOpen?: (open: boolean) => void;
 }
 
 const SAVE_DELAY_MS = 500;
@@ -367,6 +372,21 @@ export function NotesPanel(props: Props) {
   const sharedAgain = useRef(false);
   /** Counts unlocked status answers; the list reloads on each (files may have changed). */
   const [sharedTick, setSharedTick] = useState(0);
+
+  const noteOpen = view === "note" && current !== null;
+  const onNoteOpenRef = useRef(props.onNoteOpen);
+  useEffect(() => {
+    onNoteOpenRef.current = props.onNoteOpen;
+  });
+  useEffect(() => {
+    onNoteOpenRef.current?.(noteOpen);
+  }, [noteOpen]);
+  useEffect(
+    () => () => {
+      onNoteOpenRef.current?.(false);
+    },
+    [],
+  );
 
   useEffect(() => {
     onChangedRef.current = (folder: NoteFolder) => {

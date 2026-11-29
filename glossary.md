@@ -349,4 +349,8 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Hangar Note                                     | Hangar Note                       | the separate notes app; a product name, never translated; ADR 0025, ADR 0026                     |
 | Installationsdatei (Hangar Note)                | install file                      | Hangar Note's `install.json`, information only; `hangar_note.rs`                                 |
 | Lokaler Kanal (Hangar Note)                     | local channel                     | loopback HTTP to Hangar Note, contract 1; `hangar_note_channel.rs`                               |
+| Erfassung (Terminalauswahl)                     | capture                           | "Add selection to note": terminal output into a note; ADR 0027                                   |
+| Weiterleitung an Hangar Note                    | routing to Hangar Note            | capture and daily review written by Hangar Note; `hangar_note_routing.rs`, ADR 0027              |
+| Eigener Weg (Hangar)                            | own way                           | Hangar writes the note itself, only when nothing reached Hangar Note; ADR 0027                   |
+| Vielleicht angekommen                           | maybe delivered                   | sent without a proven answer; only the person may save it in Hangar too; ADR 0027                |
 | Serverbeweis                                    | server proof                      | `X-Channel-Proof`, HMAC over nonce, path, status and body; before the token is sent              |

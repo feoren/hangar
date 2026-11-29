@@ -506,6 +506,33 @@ fn file_viewer_capability_is_narrow() {
     }
 }
 
+/// Routing a capture or the daily review to Hangar Note (ADR 0027) is the main window's: the
+/// panel never holds the commands, and both check the window and its focus first.
+#[test]
+fn hangar_note_routing_is_the_main_windows_and_follows_a_click() {
+    let commands = read("src/commands.rs");
+    for name in ["hangar_note_capture", "hangar_note_create"] {
+        assert!(
+            command_body(&commands, name).contains("routing_window(&window)?;"),
+            "{name} does not check the caller"
+        );
+    }
+    let start = commands
+        .find("fn routing_window(")
+        .expect("routing_window missing");
+    let check = &commands[start..start + commands[start..].find("\n}\n").unwrap()];
+    assert!(check.contains("window.label() != panel_window::MAIN_LABEL"));
+    assert!(check.contains("window.is_focused()"));
+    for path in ["capabilities/panel.json", "capabilities/file-viewer.json"] {
+        for permission in ["allow-hangar-note-capture", "allow-hangar-note-create"] {
+            assert!(
+                !read(path).contains(permission),
+                "{path} grants {permission}"
+            );
+        }
+    }
+}
+
 /// The dialog notices of ADR 0016: a signal without payload, a command that checks its caller.
 #[test]
 fn permission_signal_carries_no_payload_and_its_command_checks_the_window() {

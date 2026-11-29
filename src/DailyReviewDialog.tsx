@@ -20,6 +20,7 @@ import {
 } from "./dailyReview";
 import { Dialog } from "./Dialog";
 import { folderName } from "./folders";
+import type { ReviewSaved } from "./hangarNoteRouting";
 import { useT, type Translate } from "./i18n";
 import { ChevronIcon, CloseIcon } from "./icons";
 
@@ -34,8 +35,8 @@ interface Props {
   /** The answer of `daily_review` for `[start, end)`. */
   load: (start: number, end: number) => Promise<unknown>;
   onCopy: (markdown: string) => Promise<void>;
-  /** Creates a note with this title and text. */
-  onToNotes: (title: string, markdown: string) => Promise<void>;
+  /** Creates a note with this title and text, in Hangar Note or in Hangar (ADR 0027). */
+  onToNotes: (title: string, markdown: string) => Promise<ReviewSaved>;
   onClose: () => void;
   /** The day it opens on (the morning summary's "more detailed review"); today without. */
   initialDay?: Date | undefined;
@@ -68,10 +69,13 @@ export function DailyReviewDialog({
   const [result, setResult] = useState<{ day: number; load: Load } | null>(null);
   const [notice, setNotice] = useState<{ day: number; text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Hangar Note did not confirm the note of this day: "Save in Hangar instead" writes it once. */
+  const [saveHere, setSaveHere] = useState<{ day: number; run: () => Promise<void> } | null>(null);
   const { first, last } = dayRange(now());
   const dayKey = day.getTime();
   const state: Load = result?.day === dayKey ? result.load : { kind: "loading" };
   const shownNotice = notice?.day === dayKey ? notice : null;
+  const shownSaveHere = saveHere?.day === dayKey ? saveHere : null;
 
   useEffect(() => {
     let live = true;
@@ -97,19 +101,35 @@ export function DailyReviewDialog({
   const canExport = review !== null && review.projects.length > 0 && !busy;
   const markdown = () => (review === null ? "" : reviewMarkdown(review, day, language, t));
 
+  /** Runs `work`; its answer is the notice, `error` for one that asks the person to look. */
   const act = async (
-    work: () => Promise<void>,
-    done: string,
+    work: () => Promise<{ text: string; error: boolean }>,
     failed: (error: string) => string,
   ) => {
     setBusy(true);
     try {
-      await work();
-      setNotice({ day: dayKey, text: done, error: false });
+      const { text, error } = await work();
+      setNotice({ day: dayKey, text, error });
     } catch (error) {
       setNotice({ day: dayKey, text: failed(errorText(error)), error: true });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const saveFailed = (error: string) => t("review.saveFailed", { error });
+
+  const toNotes = async (title: string) => {
+    setSaveHere(null);
+    const saved = await onToNotes(title, markdown());
+    switch (saved.kind) {
+      case "here":
+        return { text: t("review.saved"), error: false };
+      case "hangarNote":
+        return { text: t("hangarNote.saved"), error: false };
+      case "unconfirmed":
+        setSaveHere({ day: dayKey, run: saved.saveHere });
+        return { text: t("hangarNote.unconfirmed"), error: true };
     }
   };
 
@@ -207,25 +227,37 @@ export function DailyReviewDialog({
           disabled={!canExport}
           onClick={() => {
             void act(
-              () => onCopy(markdown()),
-              t("review.copied"),
+              () => onCopy(markdown()).then(() => ({ text: t("review.copied"), error: false })),
               (error) => t("review.failed", { error }),
             );
           }}
         >
           {t("review.copy")}
         </button>
+        {shownSaveHere !== null && (
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy}
+            onClick={() => {
+              const { run } = shownSaveHere;
+              setSaveHere(null);
+              void act(
+                () => run().then(() => ({ text: t("review.saved"), error: false })),
+                saveFailed,
+              );
+            }}
+          >
+            {t("hangarNote.saveHereInstead")}
+          </button>
+        )}
         <button
           type="button"
           className="primary-button"
           disabled={!canExport}
           onClick={() => {
             const title = t("review.noteTitle", { date: formatDayShort(day, language) });
-            void act(
-              () => onToNotes(title, markdown()),
-              t("review.saved"),
-              (error) => t("review.saveFailed", { error }),
-            );
+            void act(() => toNotes(title), saveFailed);
           }}
         >
           {t("review.toNotes")}

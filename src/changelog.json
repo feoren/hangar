@@ -4,6 +4,20 @@
     "date": null,
     "items": [
       {
+        "de": "Mit neuerer Hangar Note landen „Auswahl zur Notiz hinzufügen“ und „In Notizen übernehmen“ dort. Ist in Hangar eine Notiz offen, kommt die Auswahl in sie.",
+        "en": "With a newer Hangar Note, “Add selection to note” and “Add to notes” go straight there. With a note open in Hangar, the selection goes into it.",
+        "el": "Με νεότερο Hangar Note, η «Προσθήκη επιλογής σε σημείωση» και η «Προσθήκη στις σημειώσεις» πάνε εκεί. Με ανοιχτή σημείωση στο Hangar, η επιλογή πάει σε αυτήν.",
+        "es": "Con un Hangar Note reciente, «Añadir selección a una nota» y «Añadir a las notas» van allí. Con una nota abierta en Hangar, la selección va a esa nota.",
+        "fr": "Avec un Hangar Note récent, « Ajouter la sélection à une note » et « Ajouter aux notes » y vont. Si une note est ouverte dans Hangar, la sélection y va.",
+        "it": "Con un Hangar Note recente, «Aggiungi selezione a una nota» e «Aggiungi alle note» finiscono lì. Con una nota aperta in Hangar, la selezione va in quella.",
+        "ja": "新しい Hangar Note では、「選択範囲をメモに追加」と「ノートに追加」が直接そちらに保存されます。Hangar でメモを開いているときは、選択範囲はそのメモに入ります。",
+        "pl": "Z nowszym Hangar Note „Dodaj zaznaczenie do notatki” i „Dodaj do notatek” trafiają tam. Gdy w Hangar jest otwarta notatka, zaznaczenie trafia do niej.",
+        "pt": "Com um Hangar Note recente, “Adicionar seleção a uma nota” e “Adicionar às notas” vão para lá. Com uma nota aberta no Hangar, a seleção vai para ela.",
+        "ru": "С новым Hangar Note «Добавить выделение в заметку» и «Добавить в заметки» попадают туда. Если в Hangar открыта заметка, выделение добавляется в неё.",
+        "tr": "Daha yeni bir Hangar Note ile “Seçimi nota ekle” ve “Notlara ekle” doğrudan oraya gider; Hangar'da açık bir not varsa seçim ona eklenir.",
+        "zh": "使用较新的 Hangar Note 时，“将所选内容添加到笔记”和“添加到笔记”会直接保存到那里。如果 Hangar 中正打开一条笔记，所选内容会添加到该笔记。"
+      },
+      {
         "de": "Hangar und Hangar Note bearbeiten deine Notizen jetzt gleichzeitig. Wurde eine Notiz woanders geändert, fragt Hangar, statt sie zu überschreiben.",
         "en": "Hangar and Hangar Note now edit your notes at the same time. If a note was changed elsewhere, Hangar asks instead of overwriting it.",
         "el": "Το Hangar και το Hangar Note επεξεργάζονται τώρα μαζί τις σημειώσεις σου. Αν μια σημείωση άλλαξε αλλού, το Hangar ρωτά αντί να την αντικαταστήσει.",

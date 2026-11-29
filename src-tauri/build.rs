@@ -229,6 +229,8 @@ const COMMANDS: &[&str] = &[
     "hangar_drive_add_folder",
     "hangar_note_status",
     "hangar_note_open",
+    "hangar_note_capture",
+    "hangar_note_create",
 ];
 
 fn main() {

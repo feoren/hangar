@@ -51,6 +51,9 @@ pub enum PanelMessage {
     ShowSession { session_id: u64 },
     /// The panel window has loaded and listens: the main window sends its context now.
     Ready {},
+    /// Whether the panel's notes have a note open. The main window routes a terminal capture by
+    /// it: into the open note in Hangar, else to Hangar Note (ADR 0027).
+    NoteOpen { open: bool },
 }
 
 /// Where the panel window was last, in logical pixels, as the frontend remembered it. The main
@@ -182,7 +185,10 @@ impl PanelMessage {
                     Err(PanelWindowError::Invalid("unknown folder key"))
                 }
             }
-            Self::ShowMain {} | Self::ShowSession { .. } | Self::Ready {} => Ok(()),
+            Self::ShowMain {}
+            | Self::ShowSession { .. }
+            | Self::Ready {}
+            | Self::NoteOpen { .. } => Ok(()),
         }
     }
 
@@ -442,6 +448,10 @@ mod tests {
         assert!(send.validate().is_ok());
         assert!(parse(r#"{"kind":"showMain"}"#).unwrap().validate().is_ok());
         assert!(parse(r#"{"kind":"ready"}"#).unwrap().validate().is_ok());
+        let open = parse(r#"{"kind":"noteOpen","open":true}"#).unwrap();
+        assert_eq!(open, PanelMessage::NoteOpen { open: true });
+        assert!(open.validate().is_ok());
+        assert!(!open.shows_main());
         let show = parse(r#"{"kind":"showSession","sessionId":7}"#).unwrap();
         assert_eq!(show, PanelMessage::ShowSession { session_id: 7 });
         assert!(show.validate().is_ok());
@@ -465,6 +475,9 @@ mod tests {
             r#"{"kind":"openFileViewer","sessionId":1,"path":"a"}"#,
             r#"{"kind":"sendToTerminal"}"#,
             r#"{"text":"x"}"#,
+            r#"{"kind":"noteOpen"}"#,
+            r#"{"kind":"noteOpen","open":"yes"}"#,
+            r#"{"kind":"noteOpen","open":true,"folder":"x"}"#,
         ] {
             assert!(parse(bad).is_err(), "{bad}");
         }

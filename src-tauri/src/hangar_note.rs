@@ -1,8 +1,9 @@
 //! Hangar Note, the separate notes app (ADR 0026). Hangar finds it through the `install.json` it
 //! writes into its local data folder on every start, and starts it with its command line as an
-//! argv array: `hangar-note open [--folder P] [--note ID]` and `hangar-note quick [--folder P]`.
-//! A running Hangar Note takes the arguments over through its single instance. The local channel
-//! for requests with an answer is `hangar_note_channel.rs`.
+//! argv array: `hangar-note open [--folder P] [--note ID]` and `hangar-note quick [--folder P]`,
+//! and for a capture `hangar-note capture [--folder P] [--source S]` with the text on stdin
+//! (ADR 0027, `hangar_note_routing.rs`). A running Hangar Note takes the arguments over through its
+//! single instance. The local channel for requests with an answer is `hangar_note_channel.rs`.
 //!
 //! Both apps keep writing the same private notes (ADR 0025); nothing here changes Hangar's own
 //! notes. `install.json` is information, never a permission: any program of the same user can
@@ -54,12 +55,44 @@ impl Serialize for HangarNoteError {
     }
 }
 
+/// Which notes a Hangar Note serves, as its `install.json` or its proven hello names them
+/// (contract 1, added after Hangar Note 0.2.0). Only [`NotesRoot::Hangar`] means Hangar's own
+/// notes folder; a debug build on a development folder says `development`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotesRoot {
+    Hangar,
+    /// `development`, or a value this version does not know.
+    Other,
+}
+
+impl NotesRoot {
+    pub fn parse(value: &str) -> Self {
+        if value == "hangar" {
+            Self::Hangar
+        } else {
+            Self::Other
+        }
+    }
+}
+
 /// What `install.json` says, once checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Install {
     /// The program, absolute.
     pub exe: PathBuf,
     pub app_version: Option<String>,
+    /// `None` for a Hangar Note that does not name it (0.2.0 and older): such a version knows
+    /// neither `--source` nor a capture without a folder, so Hangar never starts it for one.
+    pub notes_root: Option<NotesRoot>,
+}
+
+impl Install {
+    /// Whether the installed version says it serves Hangar's own notes, which alone lets Hangar
+    /// start it with a capture (ADR 0027). Information only: for a running Hangar Note its
+    /// proven hello decides.
+    pub fn serves_hangar_notes(&self) -> bool {
+        self.notes_root == Some(NotesRoot::Hangar)
+    }
 }
 
 #[derive(Deserialize)]
@@ -70,6 +103,8 @@ struct InstallIn {
     exe: PathBuf,
     #[serde(default)]
     app_version: Option<String>,
+    #[serde(default)]
+    notes_root: Option<String>,
 }
 
 /// A path on a share (`\\server\share`, `\\?\UNC\server\share`) or in the device namespace
@@ -165,6 +200,7 @@ pub fn parse_install(bytes: &[u8], windows: bool) -> Option<Install> {
     Some(Install {
         exe: parsed.exe,
         app_version: parsed.app_version,
+        notes_root: parsed.notes_root.as_deref().map(NotesRoot::parse),
     })
 }
 
@@ -202,6 +238,13 @@ pub enum Launch {
     },
     /// A quick note, in `folder` when given.
     Quick { folder: Option<PathBuf> },
+    /// `capture [--folder P] [--source S]`: a text on stdin as a new note, in `folder` or else
+    /// in the General area, its heading naming `source` (ADR 0027). Only for a Hangar Note whose
+    /// `install.json` names Hangar's notes ([`Install::serves_hangar_notes`]).
+    Capture {
+        folder: Option<PathBuf>,
+        source: Option<String>,
+    },
 }
 
 /// A checked command line of Hangar Note. Only [`command`] makes one, so the starter in
@@ -239,6 +282,15 @@ fn note_arg(id: &str) -> Result<OsString, HangarNoteError> {
     }
 }
 
+/// A capture's source as `--source` takes it: already in the form the rule of a title leaves
+/// (`notes::validate_title`), which Hangar Note checks again and answers otherwise with exit 2.
+fn source_arg(source: &str) -> Result<OsString, HangarNoteError> {
+    match crate::notes::validate_title(source) {
+        Ok(checked) if checked == source => Ok(OsString::from(source)),
+        _ => Err(HangarNoteError::Invalid),
+    }
+}
+
 /// The argv of `launch` for the program `exe`, every value checked.
 pub fn command(exe: &Path, launch: &Launch) -> Result<LaunchCommand, HangarNoteError> {
     let mut args = Vec::new();
@@ -255,10 +307,22 @@ pub fn command(exe: &Path, launch: &Launch) -> Result<LaunchCommand, HangarNoteE
             args.push(OsString::from("quick"));
             folder
         }
+        Launch::Capture { folder, .. } => {
+            args.push(OsString::from("capture"));
+            folder
+        }
     };
     if let Some(folder) = folder {
         args.push(OsString::from("--folder"));
         args.push(folder_arg(folder)?);
+    }
+    if let Launch::Capture {
+        source: Some(source),
+        ..
+    } = launch
+    {
+        args.push(OsString::from("--source"));
+        args.push(source_arg(source)?);
     }
     Ok(LaunchCommand {
         program: exe.to_owned(),
@@ -328,6 +392,76 @@ mod tests {
         let text = serde_json::json!({ "version": 1, "contract": 1, "exe": exe, "later": 2 });
         let install = parse_install(text.to_string().as_bytes(), cfg!(windows)).unwrap();
         assert_eq!(install.app_version, None);
+    }
+
+    /// `notesRoot` (contract 1 after 0.2.0) only lets Hangar start a capture when it is `hangar`;
+    /// 0.2.0 does not write it.
+    #[test]
+    fn install_json_names_the_notes_it_serves() {
+        let exe = program(program_name());
+        let read = |root: Option<&str>| {
+            let mut value = serde_json::json!({ "version": 1, "contract": 1, "exe": exe });
+            if let Some(root) = root {
+                value["notesRoot"] = root.into();
+            }
+            parse_install(value.to_string().as_bytes(), cfg!(windows)).unwrap()
+        };
+        assert_eq!(read(None).notes_root, None);
+        assert!(!read(None).serves_hangar_notes());
+        assert_eq!(read(Some("hangar")).notes_root, Some(NotesRoot::Hangar));
+        assert!(read(Some("hangar")).serves_hangar_notes());
+        for other in ["development", "Hangar", "later", ""] {
+            assert_eq!(
+                read(Some(other)).notes_root,
+                Some(NotesRoot::Other),
+                "{other}"
+            );
+            assert!(!read(Some(other)).serves_hangar_notes());
+        }
+    }
+
+    #[test]
+    fn a_capture_command_line_carries_folder_and_source_only() {
+        let exe = Path::new("/x/hangar-note");
+        let path = folder().to_str().unwrap().to_owned();
+        let capture = |folder: Option<PathBuf>, source: Option<&str>| {
+            command(
+                exe,
+                &Launch::Capture {
+                    folder,
+                    source: source.map(str::to_owned),
+                },
+            )
+        };
+        assert_eq!(
+            strings(&capture(Some(folder()), Some("Claude Code")).unwrap()),
+            [
+                "capture",
+                "--folder",
+                path.as_str(),
+                "--source",
+                "Claude Code"
+            ]
+        );
+        assert_eq!(strings(&capture(None, None).unwrap()), ["capture"]);
+        // A source that reads as an option is a value all the same; Hangar Note takes the next
+        // argument after `--source` as it is.
+        assert_eq!(
+            strings(&capture(None, Some("--folder")).unwrap()),
+            ["capture", "--source", "--folder"]
+        );
+        // Only a source already in the form of the title rule.
+        for source in [" padded ", "", "a\nb", "a\u{200B}b"] {
+            assert_eq!(
+                capture(None, Some(source)),
+                Err(HangarNoteError::Invalid),
+                "{source:?}"
+            );
+        }
+        assert_eq!(
+            capture(Some(PathBuf::from("relative")), None),
+            Err(HangarNoteError::Invalid)
+        );
     }
 
     #[test]
@@ -434,7 +568,11 @@ mod tests {
         // Put together, so this test's own source does not match.
         let needle = ["\"[", "hangar_note_"].concat();
         let mut found = 0;
-        for file in ["src/hangar_note.rs", "src/hangar_note_channel.rs"] {
+        for file in [
+            "src/hangar_note.rs",
+            "src/hangar_note_channel.rs",
+            "src/hangar_note_routing.rs",
+        ] {
             let source = fs::read_to_string(manifest.join(file)).unwrap();
             for (at, _) in source.match_indices(&needle) {
                 let code = &source[at + 2..];

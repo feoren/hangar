@@ -17,7 +17,9 @@
 //! - Short time limits per answer (one deadline for all its reads), head and body limits, every
 //!   answer needs `Content-Length`.
 //! - Routes Hangar calls: `capture`, `create`, `search`, `flush`. `open` and `quick` go through
-//!   Hangar Note's command line instead (`hangar_note.rs`), which also starts the app.
+//!   Hangar Note's command line instead (`hangar_note.rs`), which also starts the app. `capture`
+//!   and `create` go out only after a proven hello that names Hangar's notes (`notesRoot:
+//!   "hangar"`, ADR 0027); `hangar_note_routing.rs` decides what an answer means for the note.
 //!
 //! Neither a token nor a note's text is ever logged or put into an error.
 
@@ -153,7 +155,7 @@ impl ErrorCode {
 }
 
 /// Why a request to Hangar Note gave no result. Never carries a token, a nonce or a body.
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 pub enum ChannelError {
     /// No usable endpoint file, or nothing listens on its port.
     #[error("[hangar_note_not_running] Hangar Note is not running")]
@@ -165,14 +167,19 @@ pub enum ChannelError {
     /// Hangar Note proved itself but takes no request on this connection now.
     #[error("[hangar_note_busy] Hangar Note is busy")]
     Busy,
+    /// Hangar Note proved itself, but its hello does not name Hangar's notes (`notesRoot`
+    /// missing, as in 0.2.0, or `development`): `capture` and `create` are not sent (ADR 0027).
+    #[error("[hangar_note_refused] Hangar Note serves other notes than Hangar's")]
+    NotHangarRoot,
     /// The request went out, but no proven answer came back: it may not have arrived.
     #[error("[hangar_note_unconfirmed] Hangar Note did not confirm the request")]
     Unconfirmed,
     /// A proven answer with an error code.
     #[error("{}", .0.message())]
     Refused(ErrorCode),
-    /// A proven answer this version does not understand.
-    #[error("[hangar_note_refused] Hangar Note gave an answer Hangar does not understand")]
+    /// A proven 200 this version does not understand (another message version, `ok` missing, no
+    /// valid ID): Hangar Note may have carried the request out, so it counts as not confirmed.
+    #[error("[hangar_note_unconfirmed] Hangar Note gave an answer Hangar does not understand")]
     Unexpected,
     /// Refused before anything was sent: a relative folder, an empty title, a query with
     /// control characters.
@@ -236,6 +243,14 @@ impl Endpoint {
             pid: parsed.pid,
             token,
         })
+    }
+
+    /// Whether both name the same run of Hangar Note: every start writes a new token, and the
+    /// pid and port may stay the same (an AppImage, a reused port), so all three are compared.
+    pub fn same_run(&self, other: &Self) -> bool {
+        self.pid == other.pid
+            && self.port == other.port
+            && token_eq(self.token.as_bytes(), other.token.as_bytes())
     }
 
     /// `endpoint.json` in `dir`; `None` when it is missing, too large, unreadable or invalid.
@@ -536,14 +551,38 @@ struct Answer {
     body: Zeroizing<Vec<u8>>,
 }
 
-/// One proven exchange on one connection to 127.0.0.1: the hello, then the real request.
-fn exchange(
+/// What the proven hello must say before the real request goes out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HelloNeeds {
+    /// Any proven hello: `search` and `flush` only read or save what Hangar Note holds.
+    Nothing,
+    /// `notesRoot: "hangar"`: a note written by `capture` or `create` must land in Hangar's own
+    /// notes, never in a development folder or with a Hangar Note that does not say (ADR 0027).
+    HangarNotes,
+}
+
+/// Whether the proven hello's body `{ version: 1, notesRoot }` names Hangar's notes. Its body is
+/// covered by the proof, so a program on a stale port cannot claim it. Anything else (no JSON,
+/// another version, the field missing as in Hangar Note 0.2.0, `development`) does not.
+fn hello_serves_hangar_notes(body: &[u8]) -> bool {
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return false;
+    };
+    value.get("version").and_then(serde_json::Value::as_u64) == Some(MESSAGE_VERSION)
+        && value
+            .get("notesRoot")
+            .and_then(serde_json::Value::as_str)
+            .map(crate::hangar_note::NotesRoot::parse)
+            == Some(crate::hangar_note::NotesRoot::Hangar)
+}
+
+/// The proven hello on a new connection to 127.0.0.1: the open connection and the answer.
+/// Neither the token nor any content goes out.
+fn proven_hello(
     endpoint: &Endpoint,
-    path: &str,
-    body: &[u8],
+    key: &[u8; OUTPUT],
     timing: &Timing,
-) -> Result<Answer, ChannelError> {
-    let key = proof_key(&endpoint.token);
+) -> Result<(TcpStream, Reply), ChannelError> {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, endpoint.port));
     let stream = match TcpStream::connect_timeout(&address, timing.connect) {
         Ok(stream) => stream,
@@ -572,8 +611,31 @@ fn exchange(
         )
     })()
     .map_err(|_| ChannelError::NotProven)?;
-    if hello.status != 200 || !hello.proven(&key, HELLO_PATH, &hello_nonce) {
+    if hello.status != 200 || !hello.proven(key, HELLO_PATH, &hello_nonce) {
         return Err(ChannelError::NotProven);
+    }
+    Ok((stream, hello))
+}
+
+/// Whether a Hangar Note on `endpoint` proves itself: the hello alone, the connection closed
+/// after it. Hangar asks this of the app a capture started (`hangar_note_routing.rs`).
+pub fn proves_itself(endpoint: &Endpoint, timing: &Timing) -> bool {
+    proven_hello(endpoint, &proof_key(&endpoint.token), timing).is_ok()
+}
+
+/// One proven exchange on one connection to 127.0.0.1: the hello, then the real request, which
+/// goes out only once the hello says what `needs` asks for.
+fn exchange(
+    endpoint: &Endpoint,
+    path: &str,
+    body: &[u8],
+    needs: HelloNeeds,
+    timing: &Timing,
+) -> Result<Answer, ChannelError> {
+    let key = proof_key(&endpoint.token);
+    let (stream, hello) = proven_hello(endpoint, &key, timing)?;
+    if needs == HelloNeeds::HangarNotes && !hello_serves_hangar_notes(&hello.body) {
+        return Err(ChannelError::NotHangarRoot);
     }
     if !hello.keep_alive {
         return Err(ChannelError::Busy);
@@ -636,24 +698,29 @@ fn to_json_wiped<T: Serialize>(value: &T) -> Result<Zeroizing<Vec<u8>>, ChannelE
 }
 
 /// Sends `body` to `path` and returns the proven answer's JSON. A proven error answer is
-/// [`ChannelError::Refused`] with its code; an answer of another version is unexpected.
+/// [`ChannelError::Refused`] with its code (an unreadable one with [`ErrorCode::Other`]: an error
+/// status says the request was not carried out); a proven 200 of another version or without
+/// JSON is unexpected, since it may have been.
 fn post<T: Serialize>(
     endpoint: &Endpoint,
     path: &str,
     body: &T,
+    needs: HelloNeeds,
     timing: &Timing,
 ) -> Result<serde_json::Value, ChannelError> {
     let bytes = to_json_wiped(body)?;
-    let answer = exchange(endpoint, path, &bytes, timing)?;
-    let value: serde_json::Value =
-        serde_json::from_slice(&answer.body).map_err(|_| ChannelError::Unexpected)?;
+    let answer = exchange(endpoint, path, &bytes, needs, timing)?;
+    let parsed = serde_json::from_slice::<serde_json::Value>(&answer.body);
     if answer.status != 200 {
-        let code = value
-            .get("error")
+        let code = parsed
+            .ok()
+            .as_ref()
+            .and_then(|value| value.get("error"))
             .and_then(serde_json::Value::as_str)
             .map_or(ErrorCode::Other, ErrorCode::parse);
         return Err(ChannelError::Refused(code));
     }
+    let value = parsed.map_err(|_| ChannelError::Unexpected)?;
     if value.get("version").and_then(serde_json::Value::as_u64) != Some(MESSAGE_VERSION) {
         return Err(ChannelError::Unexpected);
     }
@@ -693,24 +760,32 @@ fn note_id(value: &serde_json::Value) -> Result<String, ChannelError> {
 #[derive(Serialize)]
 struct CaptureBody<'a> {
     version: u64,
-    folder: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folder: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<&'a str>,
     text: &'a str,
 }
 
-/// Hands `text` to Hangar Note as a new captured note in `folder`; the note's ID once it is on
-/// disk. `read-only` comes back as [`ErrorCode::ReadOnly`], and then no note was written.
+/// Hands `text` to Hangar Note as a new captured note in `folder` (the General area without
+/// one), its heading naming `source` when given (checked by the caller,
+/// `hangar_note_routing::capture_source`); the note's ID once it is on disk. Sent only to a
+/// Hangar Note whose proven hello names Hangar's notes, else [`ChannelError::NotHangarRoot`].
+/// `read-only` comes back as [`ErrorCode::ReadOnly`], and then no note was written.
 pub fn capture(
     endpoint: &Endpoint,
-    folder: &Path,
+    folder: Option<&Path>,
+    source: Option<&str>,
     text: &str,
     timing: &Timing,
 ) -> Result<String, ChannelError> {
     let body = CaptureBody {
         version: MESSAGE_VERSION,
-        folder: folder_text(folder)?,
+        folder: folder.map(folder_text).transpose()?,
+        source,
         text: checked_text(text)?,
     };
-    let value = post(endpoint, "/capture", &body, timing)?;
+    let value = post(endpoint, "/capture", &body, HelloNeeds::HangarNotes, timing)?;
     // A proven 200 counts only with `ok: true` (Hangar Note's security review L1).
     if value.get("ok") != Some(&serde_json::Value::Bool(true)) {
         return Err(ChannelError::Unexpected);
@@ -727,7 +802,8 @@ struct CreateBody<'a> {
     text: &'a str,
 }
 
-/// A new note with `title` and `text` in `folder` (the General area without one); its ID.
+/// A new note with `title` and `text` in `folder` (the General area without one); its ID. Sent
+/// only to a Hangar Note whose proven hello names Hangar's notes, as [`capture`].
 pub fn create(
     endpoint: &Endpoint,
     folder: Option<&Path>,
@@ -744,7 +820,13 @@ pub fn create(
         title,
         text: checked_text(text)?,
     };
-    note_id(&post(endpoint, "/create", &body, timing)?)
+    note_id(&post(
+        endpoint,
+        "/create",
+        &body,
+        HelloNeeds::HangarNotes,
+        timing,
+    )?)
 }
 
 #[derive(Serialize)]
@@ -753,7 +835,9 @@ struct SearchBody<'a> {
     query: &'a str,
 }
 
-/// One search hit of Hangar Note. Fields a newer Hangar Note adds are ignored.
+/// One search hit of Hangar Note. Fields a newer Hangar Note adds are ignored, and the ones that
+/// only decorate a hit (`color`, `onDesktop`, `categories`, the last added after 0.2.0) may be
+/// missing.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchHit {
@@ -764,8 +848,13 @@ pub struct SearchHit {
     pub title: String,
     pub excerpt: String,
     pub updated_at: Option<u64>,
+    #[serde(default)]
     pub color: String,
+    #[serde(default)]
     pub on_desktop: bool,
+    /// Category IDs (Hangar Note's ADR 0011).
+    #[serde(default)]
+    pub categories: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -790,7 +879,7 @@ pub fn search(
         version: MESSAGE_VERSION,
         query,
     };
-    let value = post(endpoint, "/search", &body, timing)?;
+    let value = post(endpoint, "/search", &body, HelloNeeds::Nothing, timing)?;
     serde_json::from_value::<SearchAnswer>(value)
         .map(|answer| answer.hits)
         .map_err(|_| ChannelError::Unexpected)
@@ -806,40 +895,263 @@ pub fn flush(endpoint: &Endpoint, timing: &Timing) -> Result<bool, ChannelError>
     let body = FlushBody {
         version: MESSAGE_VERSION,
     };
-    post(endpoint, "/flush", &body, timing)?
+    post(endpoint, "/flush", &body, HelloNeeds::Nothing, timing)?
         .get("saved")
         .and_then(serde_json::Value::as_bool)
         .ok_or(ChannelError::Unexpected)
 }
 
+/// A small Hangar Note on a real loopback socket for the tests of this client and of
+/// `hangar_note_routing.rs`.
 #[cfg(test)]
-mod tests {
+pub(crate) mod test_server {
     use super::*;
-    use crate::test_support::TempDir;
-    use std::fs;
     use std::net::{Shutdown, TcpListener};
     use std::sync::{Arc, Mutex};
     use std::thread::{self, JoinHandle};
 
-    const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    const TEAM: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
-    const NONCE: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+    pub(crate) const TOKEN: &str =
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    pub(crate) const TEAM: &str =
+        "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+    pub(crate) const NONCE: &str =
+        "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
-    fn endpoint_json(port: u16, token: &str, team: &str) -> String {
+    pub(crate) fn endpoint_json(port: u16, token: &str, team: &str) -> String {
         format!(r#"{{"version":1,"port":{port},"pid":42,"token":"{token}","teamToken":"{team}"}}"#)
     }
 
-    fn endpoint(port: u16) -> Endpoint {
+    pub(crate) fn endpoint(port: u16) -> Endpoint {
         Endpoint::parse(endpoint_json(port, TOKEN, TEAM).as_bytes()).unwrap()
     }
 
     /// Short limits, so the tests for a stalling server end quickly.
-    const FAST: Timing = Timing {
+    pub(crate) const FAST: Timing = Timing {
         connect: Duration::from_millis(500),
         hello: Duration::from_millis(300),
         request: Duration::from_millis(300),
         still_open: Duration::from_millis(20),
     };
+
+    // ---- A small server on a real loopback socket ----
+
+    /// How the test server answers.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum Behavior {
+        /// Hangar Note: proves both answers.
+        Proven,
+        /// A program on a stale port: answers the hello with a proof made from another token.
+        WrongProof,
+        /// Proves the hello, then closes the connection.
+        CloseAfterHello,
+        /// Proves the hello but answers it with `Connection: close`.
+        HelloCloses,
+        /// Proves the hello, then answers the request without a valid proof.
+        RequestUnproven,
+        /// Proves the request's answer for another path.
+        RequestProvenForHello,
+        /// Takes the connection and never answers.
+        Silent,
+    }
+
+    /// The hello of a Hangar Note on Hangar's notes (contract 1 after 0.2.0).
+    pub(crate) const HANGAR_HELLO: &str = r#"{"version":1,"notesRoot":"hangar"}"#;
+    /// The hello of Hangar Note 0.2.0, which names no notes root.
+    pub(crate) const OLD_HELLO: &str = r#"{"version":1}"#;
+
+    pub(crate) struct TestServer {
+        pub(crate) port: u16,
+        /// Every byte each connection received, one entry per connection.
+        received: Arc<Mutex<Vec<Vec<u8>>>>,
+        thread: Option<JoinHandle<()>>,
+    }
+
+    impl TestServer {
+        /// A server whose hello names Hangar's notes.
+        pub(crate) fn start(behavior: Behavior, status: u16, body: &'static str) -> Self {
+            Self::start_with_hello(behavior, HANGAR_HELLO, status, body)
+        }
+
+        pub(crate) fn start_with_hello(
+            behavior: Behavior,
+            hello: &'static str,
+            status: u16,
+            body: &'static str,
+        ) -> Self {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let received = Arc::new(Mutex::new(Vec::new()));
+            let log = received.clone();
+            let thread = thread::spawn(move || {
+                // One connection is all a client may open; a second one within a short grace
+                // after the first would be logged too.
+                listener.set_nonblocking(true).unwrap();
+                let mut until = Instant::now() + Duration::from_secs(3);
+                while Instant::now() < until {
+                    match listener.accept() {
+                        Ok((stream, _)) => {
+                            stream.set_nonblocking(false).unwrap();
+                            let index = {
+                                let mut log = log.lock().unwrap();
+                                log.push(Vec::new());
+                                log.len() - 1
+                            };
+                            serve(&stream, behavior, hello, status, body, &log, index);
+                            until = Instant::now() + Duration::from_millis(150);
+                        }
+                        Err(_) => thread::sleep(Duration::from_millis(5)),
+                    }
+                }
+            });
+            Self {
+                port,
+                received,
+                thread: Some(thread),
+            }
+        }
+
+        /// Waits for the server to stop accepting and returns what each connection received.
+        pub(crate) fn finish(mut self) -> Vec<Vec<u8>> {
+            if let Some(thread) = self.thread.take() {
+                thread.join().unwrap();
+            }
+            self.received.lock().unwrap().clone()
+        }
+    }
+
+    /// One request head and body from `stream`, logged; `None` once the client closed.
+    pub(crate) fn read_request(
+        stream: &TcpStream,
+        log: &Mutex<Vec<Vec<u8>>>,
+        index: usize,
+    ) -> Option<(String, String)> {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            let mut reader = stream;
+            match reader.read(&mut byte) {
+                Ok(1) => head.push(byte[0]),
+                _ => {
+                    log.lock().unwrap()[index].extend_from_slice(&head);
+                    return None;
+                }
+            }
+        }
+        let text = String::from_utf8(head.clone()).unwrap();
+        let header = |name: &str| {
+            text.split("\r\n")
+                .find_map(|line| {
+                    line.split_once(": ")
+                        .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+                        .map(|(_, value)| value.to_owned())
+                })
+                .unwrap_or_default()
+        };
+        let length: usize = header("Content-Length").parse().unwrap();
+        let mut body = vec![0u8; length];
+        let mut reader = stream;
+        reader.read_exact(&mut body).unwrap();
+        let mut log = log.lock().unwrap();
+        log[index].extend_from_slice(&head);
+        log[index].extend_from_slice(&body);
+        let path = text.split(' ').nth(1).unwrap().to_owned();
+        Some((path, header(NONCE_HEADER)))
+    }
+
+    pub(crate) fn answer(
+        stream: &TcpStream,
+        status: u16,
+        proof: &str,
+        keep_alive: bool,
+        body: &str,
+    ) {
+        let connection = if keep_alive { "keep-alive" } else { "close" };
+        let text = format!(
+            "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n{PROOF_HEADER}: \
+             {proof}\r\nContent-Length: {}\r\nConnection: {connection}\r\n\r\n{body}",
+            body.len()
+        );
+        let mut writer = stream;
+        let _ = writer.write_all(text.as_bytes());
+    }
+
+    fn serve(
+        stream: &TcpStream,
+        behavior: Behavior,
+        hello: &str,
+        status: u16,
+        body: &str,
+        log: &Mutex<Vec<Vec<u8>>>,
+        index: usize,
+    ) {
+        let key = proof_key(TOKEN);
+        let Some((path, nonce)) = read_request(stream, log, index) else {
+            return;
+        };
+        assert_eq!(path, HELLO_PATH);
+        match behavior {
+            Behavior::Silent => {
+                thread::sleep(Duration::from_millis(600));
+                return;
+            }
+            Behavior::WrongProof => {
+                let wrong = proof(&proof_key(TEAM), &nonce, &path, 200, hello.as_bytes());
+                answer(stream, 200, &wrong, true, hello);
+            }
+            Behavior::HelloCloses => {
+                let good = proof(&key, &nonce, &path, 200, hello.as_bytes());
+                answer(stream, 200, &good, false, hello);
+            }
+            _ => {
+                let good = proof(&key, &nonce, &path, 200, hello.as_bytes());
+                answer(stream, 200, &good, true, hello);
+            }
+        }
+        if behavior == Behavior::CloseAfterHello {
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
+        // Whatever comes next is logged; a client that stops here sends nothing more.
+        let Some((path, nonce)) = read_request(stream, log, index) else {
+            return;
+        };
+        let proven_path = if behavior == Behavior::RequestProvenForHello {
+            HELLO_PATH
+        } else {
+            path.as_str()
+        };
+        let mut claimed = proof(&key, &nonce, proven_path, status, body.as_bytes());
+        if behavior == Behavior::RequestUnproven {
+            claimed = "0".repeat(64);
+        }
+        answer(stream, status, &claimed, false, body);
+        // Nothing may follow the request after a hello.
+        assert!(read_request(stream, log, index).is_none());
+    }
+
+    pub(crate) fn contains(haystack: &[u8], needle: &str) -> bool {
+        haystack
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+    }
+
+    /// The JSON body of the last request a connection received.
+    pub(crate) fn request_body(bytes: &[u8]) -> serde_json::Value {
+        let start = bytes.windows(4).rposition(|w| w == b"\r\n\r\n").unwrap() + 4;
+        serde_json::from_slice(&bytes[start..]).unwrap()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_server::*;
+    use super::*;
+    use crate::test_support::TempDir;
+    use std::fs;
+    use std::net::TcpListener;
 
     // ---- Proof ----
 
@@ -1104,12 +1416,18 @@ mod tests {
         // Port 1 on loopback: a request that got past its checks would fail as not running.
         let peer = endpoint(1);
         assert_eq!(
-            capture(&peer, Path::new("relative"), "x", &FAST),
+            capture(&peer, Some(Path::new("relative")), None, "x", &FAST),
             Err(ChannelError::Invalid)
         );
         let large = "x".repeat(MAX_TEXT_BYTES + 1);
         assert_eq!(
-            capture(&peer, &crate::test_support::tmp_root(), &large, &FAST),
+            capture(
+                &peer,
+                Some(&crate::test_support::tmp_root()),
+                None,
+                &large,
+                &FAST
+            ),
             Err(ChannelError::TooLarge)
         );
         assert_eq!(
@@ -1123,196 +1441,6 @@ mod tests {
             search(&peer, &"x".repeat(MAX_QUERY_CHARS + 1), &FAST),
             Err(ChannelError::Invalid)
         );
-    }
-
-    // ---- A small server on a real loopback socket ----
-
-    /// How the test server answers.
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Behavior {
-        /// Hangar Note: proves both answers.
-        Proven,
-        /// A program on a stale port: answers the hello with a proof made from another token.
-        WrongProof,
-        /// Proves the hello, then closes the connection.
-        CloseAfterHello,
-        /// Proves the hello but answers it with `Connection: close`.
-        HelloCloses,
-        /// Proves the hello, then answers the request without a valid proof.
-        RequestUnproven,
-        /// Proves the request's answer for another path.
-        RequestProvenForHello,
-        /// Takes the connection and never answers.
-        Silent,
-    }
-
-    struct TestServer {
-        port: u16,
-        /// Every byte each connection received, one entry per connection.
-        received: Arc<Mutex<Vec<Vec<u8>>>>,
-        thread: Option<JoinHandle<()>>,
-    }
-
-    impl TestServer {
-        fn start(behavior: Behavior, status: u16, body: &'static str) -> Self {
-            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-            let port = listener.local_addr().unwrap().port();
-            let received = Arc::new(Mutex::new(Vec::new()));
-            let log = received.clone();
-            let thread = thread::spawn(move || {
-                // One connection is all a client may open; a second one within a short grace
-                // after the first would be logged too.
-                listener.set_nonblocking(true).unwrap();
-                let mut until = Instant::now() + Duration::from_secs(3);
-                while Instant::now() < until {
-                    match listener.accept() {
-                        Ok((stream, _)) => {
-                            stream.set_nonblocking(false).unwrap();
-                            let index = {
-                                let mut log = log.lock().unwrap();
-                                log.push(Vec::new());
-                                log.len() - 1
-                            };
-                            serve(&stream, behavior, status, body, &log, index);
-                            until = Instant::now() + Duration::from_millis(150);
-                        }
-                        Err(_) => thread::sleep(Duration::from_millis(5)),
-                    }
-                }
-            });
-            Self {
-                port,
-                received,
-                thread: Some(thread),
-            }
-        }
-
-        /// Waits for the server to stop accepting and returns what each connection received.
-        fn finish(mut self) -> Vec<Vec<u8>> {
-            if let Some(thread) = self.thread.take() {
-                thread.join().unwrap();
-            }
-            self.received.lock().unwrap().clone()
-        }
-    }
-
-    /// One request head and body from `stream`, logged; `None` once the client closed.
-    fn read_request(
-        stream: &TcpStream,
-        log: &Mutex<Vec<Vec<u8>>>,
-        index: usize,
-    ) -> Option<(String, String)> {
-        stream
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
-        let mut head = Vec::new();
-        let mut byte = [0u8; 1];
-        while !head.ends_with(b"\r\n\r\n") {
-            let mut reader = stream;
-            match reader.read(&mut byte) {
-                Ok(1) => head.push(byte[0]),
-                _ => {
-                    log.lock().unwrap()[index].extend_from_slice(&head);
-                    return None;
-                }
-            }
-        }
-        let text = String::from_utf8(head.clone()).unwrap();
-        let header = |name: &str| {
-            text.split("\r\n")
-                .find_map(|line| {
-                    line.split_once(": ")
-                        .filter(|(key, _)| key.eq_ignore_ascii_case(name))
-                        .map(|(_, value)| value.to_owned())
-                })
-                .unwrap_or_default()
-        };
-        let length: usize = header("Content-Length").parse().unwrap();
-        let mut body = vec![0u8; length];
-        let mut reader = stream;
-        reader.read_exact(&mut body).unwrap();
-        let mut log = log.lock().unwrap();
-        log[index].extend_from_slice(&head);
-        log[index].extend_from_slice(&body);
-        let path = text.split(' ').nth(1).unwrap().to_owned();
-        Some((path, header(NONCE_HEADER)))
-    }
-
-    fn answer(stream: &TcpStream, status: u16, proof: &str, keep_alive: bool, body: &str) {
-        let connection = if keep_alive { "keep-alive" } else { "close" };
-        let text = format!(
-            "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n{PROOF_HEADER}: \
-             {proof}\r\nContent-Length: {}\r\nConnection: {connection}\r\n\r\n{body}",
-            body.len()
-        );
-        let mut writer = stream;
-        let _ = writer.write_all(text.as_bytes());
-    }
-
-    fn serve(
-        stream: &TcpStream,
-        behavior: Behavior,
-        status: u16,
-        body: &str,
-        log: &Mutex<Vec<Vec<u8>>>,
-        index: usize,
-    ) {
-        let key = proof_key(TOKEN);
-        let Some((path, nonce)) = read_request(stream, log, index) else {
-            return;
-        };
-        assert_eq!(path, HELLO_PATH);
-        let hello = r#"{"version":1}"#;
-        match behavior {
-            Behavior::Silent => {
-                thread::sleep(Duration::from_millis(600));
-                return;
-            }
-            Behavior::WrongProof => {
-                let wrong = proof(&proof_key(TEAM), &nonce, &path, 200, hello.as_bytes());
-                answer(stream, 200, &wrong, true, hello);
-            }
-            Behavior::HelloCloses => {
-                let good = proof(&key, &nonce, &path, 200, hello.as_bytes());
-                answer(stream, 200, &good, false, hello);
-            }
-            _ => {
-                let good = proof(&key, &nonce, &path, 200, hello.as_bytes());
-                answer(stream, 200, &good, true, hello);
-            }
-        }
-        if behavior == Behavior::CloseAfterHello {
-            let _ = stream.shutdown(Shutdown::Both);
-            return;
-        }
-        // Whatever comes next is logged; a client that stops here sends nothing more.
-        let Some((path, nonce)) = read_request(stream, log, index) else {
-            return;
-        };
-        let proven_path = if behavior == Behavior::RequestProvenForHello {
-            HELLO_PATH
-        } else {
-            path.as_str()
-        };
-        let mut claimed = proof(&key, &nonce, proven_path, status, body.as_bytes());
-        if behavior == Behavior::RequestUnproven {
-            claimed = "0".repeat(64);
-        }
-        answer(stream, status, &claimed, false, body);
-        // Nothing may follow the request after a hello.
-        assert!(read_request(stream, log, index).is_none());
-    }
-
-    fn contains(haystack: &[u8], needle: &str) -> bool {
-        haystack
-            .windows(needle.len())
-            .any(|window| window == needle.as_bytes())
-    }
-
-    /// The JSON body of the last request a connection received.
-    fn request_body(bytes: &[u8]) -> serde_json::Value {
-        let start = bytes.windows(4).rposition(|w| w == b"\r\n\r\n").unwrap() + 4;
-        serde_json::from_slice(&bytes[start..]).unwrap()
     }
 
     const HIT: &str = r#"{"version":1,"hits":[{"folderKey":"general","path":null,"id":"00000000-0000-4000-8000-000000000001","title":"Plan","excerpt":"marker","updatedAt":5,"color":"mint","onDesktop":false,"later":1}]}"#;
@@ -1342,7 +1470,8 @@ mod tests {
         let server = TestServer::start(Behavior::WrongProof, 200, r#"{"version":1}"#);
         let result = capture(
             &endpoint(server.port),
-            &crate::test_support::tmp_root(),
+            Some(&crate::test_support::tmp_root()),
+            None,
             "secret marker text",
             &FAST,
         );
@@ -1432,7 +1561,7 @@ mod tests {
         );
         let folder = crate::test_support::tmp_root();
         assert_eq!(
-            capture(&endpoint(server.port), &folder, "marker", &FAST).unwrap(),
+            capture(&endpoint(server.port), Some(&folder), None, "marker", &FAST).unwrap(),
             "00000000-0000-4000-8000-000000000002"
         );
         let received = server.finish();
@@ -1451,20 +1580,28 @@ mod tests {
             r#"{"version":1,"error":"read-only"}"#,
         );
         assert_eq!(
-            capture(&endpoint(server.port), &folder, "marker", &FAST),
+            capture(&endpoint(server.port), Some(&folder), None, "marker", &FAST),
             Err(ChannelError::Refused(ErrorCode::ReadOnly))
         );
         server.finish();
 
-        // A proven 200 without `ok: true` did not do the work.
+        // A proven 200 without `ok: true` says nothing about whether the note was written.
         let server = TestServer::start(
             Behavior::Proven,
             200,
             r#"{"version":1,"id":"00000000-0000-4000-8000-000000000002"}"#,
         );
         assert_eq!(
-            capture(&endpoint(server.port), &folder, "marker", &FAST),
+            capture(&endpoint(server.port), Some(&folder), None, "marker", &FAST),
             Err(ChannelError::Unexpected)
+        );
+        server.finish();
+
+        // A proven error status with a body that is no JSON was still refused.
+        let server = TestServer::start(Behavior::Proven, 500, "oops");
+        assert_eq!(
+            capture(&endpoint(server.port), Some(&folder), None, "marker", &FAST),
+            Err(ChannelError::Refused(ErrorCode::Other))
         );
         server.finish();
 
@@ -1494,6 +1631,133 @@ mod tests {
             Err(ChannelError::Unexpected)
         );
         server.finish();
+    }
+
+    /// A proven 200 might have done the work, so it reads as not confirmed, never as refused.
+    #[test]
+    fn a_proven_200_that_is_not_understood_reads_as_not_confirmed() {
+        assert!(ChannelError::Unexpected
+            .to_string()
+            .starts_with("[hangar_note_unconfirmed] "));
+        assert!(ChannelError::NotHangarRoot
+            .to_string()
+            .starts_with("[hangar_note_refused] "));
+    }
+
+    #[test]
+    fn the_hello_names_hangars_notes_only_with_notes_root_hangar() {
+        assert!(hello_serves_hangar_notes(HANGAR_HELLO.as_bytes()));
+        assert!(hello_serves_hangar_notes(
+            br#"{"version":1,"notesRoot":"hangar","later":true}"#
+        ));
+        for body in [
+            OLD_HELLO,
+            r#"{"version":1,"notesRoot":"development"}"#,
+            r#"{"version":1,"notesRoot":"Hangar"}"#,
+            r#"{"version":1,"notesRoot":true}"#,
+            r#"{"version":2,"notesRoot":"hangar"}"#,
+            r#"{"notesRoot":"hangar"}"#,
+            "",
+            "not json",
+        ] {
+            assert!(!hello_serves_hangar_notes(body.as_bytes()), "{body}");
+        }
+    }
+
+    /// Without `notesRoot` (Hangar Note 0.2.0) or with `development`, a capture or a new note
+    /// never goes out: the server sees the hello and nothing else. A search still does.
+    #[test]
+    fn notes_go_only_to_a_hangar_note_on_hangars_notes() {
+        let folder = crate::test_support::tmp_root();
+        for hello in [OLD_HELLO, r#"{"version":1,"notesRoot":"development"}"#] {
+            let server = TestServer::start_with_hello(
+                Behavior::Proven,
+                hello,
+                200,
+                r#"{"version":1,"ok":true,"id":"00000000-0000-4000-8000-000000000002"}"#,
+            );
+            assert_eq!(
+                capture(
+                    &endpoint(server.port),
+                    Some(&folder),
+                    None,
+                    "marker text",
+                    &FAST
+                ),
+                Err(ChannelError::NotHangarRoot)
+            );
+            let received = server.finish();
+            assert_eq!(received.len(), 1);
+            assert!(!contains(&received[0], TOKEN), "{hello}");
+            assert!(!contains(&received[0], "marker text"), "{hello}");
+
+            let server = TestServer::start_with_hello(
+                Behavior::Proven,
+                hello,
+                200,
+                r#"{"version":1,"id":"00000000-0000-4000-8000-000000000002"}"#,
+            );
+            assert_eq!(
+                create(&endpoint(server.port), None, "Review", "marker text", &FAST),
+                Err(ChannelError::NotHangarRoot)
+            );
+            let received = server.finish();
+            assert!(!contains(&received[0], "/create"), "{hello}");
+
+            let server = TestServer::start_with_hello(Behavior::Proven, hello, 200, HIT);
+            assert_eq!(
+                search(&endpoint(server.port), "marker", &FAST)
+                    .unwrap()
+                    .len(),
+                1
+            );
+            server.finish();
+        }
+    }
+
+    /// Contract 1 after 0.2.0: `folder` may be left out (General) and `source` names the origin.
+    #[test]
+    fn a_capture_carries_its_source_and_may_leave_out_the_folder() {
+        let server = TestServer::start(
+            Behavior::Proven,
+            200,
+            r#"{"version":1,"ok":true,"id":"00000000-0000-4000-8000-000000000004"}"#,
+        );
+        assert_eq!(
+            capture(
+                &endpoint(server.port),
+                None,
+                Some("Claude Code"),
+                "marker",
+                &FAST
+            )
+            .unwrap(),
+            "00000000-0000-4000-8000-000000000004"
+        );
+        let received = server.finish();
+        assert_eq!(
+            request_body(&received[0]),
+            serde_json::json!({ "version": 1, "source": "Claude Code", "text": "marker" })
+        );
+    }
+
+    /// The fields that only decorate a hit may be missing; `categories` came after 0.2.0.
+    #[test]
+    fn search_hits_take_missing_and_new_fields() {
+        let bare: SearchHit = serde_json::from_str(
+            r#"{"folderKey":"general","path":null,"id":"x","title":"t","excerpt":"e","updatedAt":null}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (bare.color.as_str(), bare.on_desktop, bare.categories.len()),
+            ("", false, 0)
+        );
+        let full: SearchHit = serde_json::from_str(
+            r#"{"folderKey":"general","path":null,"id":"x","title":"t","excerpt":"e","updatedAt":1,"color":"mint","onDesktop":true,"categories":["c1","c2"],"later":3}"#,
+        )
+        .unwrap();
+        assert_eq!(full.categories, ["c1", "c2"]);
+        assert!(full.on_desktop);
     }
 
     /// Against the Hangar Note running on this machine, read only: a search for a marker that
