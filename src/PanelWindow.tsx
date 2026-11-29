@@ -306,6 +306,11 @@ export function PanelWindow() {
     });
   };
 
+  /** The main window routes a terminal capture by it (ADR 0027). */
+  const reportNoteOpen = (open: boolean) => {
+    api.panelToMain({ kind: "noteOpen", open }).catch(() => undefined);
+  };
+
   const onSend = (text: string, sessionId: number | null) => {
     api
       .panelToMain({ kind: "sendToTerminal", text, sessionId })
@@ -364,6 +369,7 @@ export function PanelWindow() {
               onSend={onSend}
               onChanged={onChanged}
               onEscape={() => undefined}
+              onNoteOpen={reportNoteOpen}
             />
           }
           changes={

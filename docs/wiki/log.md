@@ -1989,3 +1989,19 @@ A paste whose Enter stayed back (`held`) now counts as the person's draft, so no
 sends it along. A claim that sent no Enter gives the prompt back, in the window and, on the
 message's hold, in the backend, unless a notice of that session came since the claim. Pages
 changed: [[0014-session-links]], [[0016-permission-notices]].
+
+## [2026-11-29] ingest | Routing the capture and the daily review to Hangar Note
+Read Hangar Note's additions to contract 1 (`notesRoot` in the hello and in `install.json`,
+`source` and an optional `folder` for `capture`) in its `local-channel.md` and its working tree,
+read only; they were not committed yet. Filed the decision: the capture and the daily review go to
+Hangar Note when its proven hello names Hangar's notes, Hangar's own way only when nothing can have
+been written, "Save in Hangar instead" once after an unconfirmed answer, a stopped Hangar Note
+started with `hangar-note capture` (text on stdin) only when `install.json` names Hangar's notes.
+Recorded the corrected code of a proven 200 that is not understood (not confirmed, not refused).
+Pages changed: [[0027-routing-notes-to-hangar-note]], [[0026-hangar-note-channel]], index.
+
+## [2026-11-29] lint | Capture start: started only once a new app proves itself
+After the review: a started `hangar-note capture` counts as started only while it runs and a new
+run's `endpoint.json` answers a proven hello; until then its exit code is awaited for up to 40 s
+(Hangar Note's client waits up to 37 s itself), else not confirmed. One "Save in Hangar instead"
+notice per capture, and a "Handing over" hint. Pages changed: [[0027-routing-notes-to-hangar-note]].

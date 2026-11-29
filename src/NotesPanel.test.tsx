@@ -106,7 +106,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function panel(refreshToken: number, request: NotesRequest) {
+function panel(
+  refreshToken: number,
+  request: NotesRequest,
+  onNoteOpen: (open: boolean) => void = () => undefined,
+) {
   return (
     <I18nContext.Provider value={t}>
       <NotesPanel
@@ -123,6 +127,7 @@ function panel(refreshToken: number, request: NotesRequest) {
         onSend={() => undefined}
         onChanged={() => undefined}
         onEscape={() => undefined}
+        onNoteOpen={onNoteOpen}
       />
     </I18nContext.Provider>
   );
@@ -519,5 +524,33 @@ describe("NotesPanel next to an installed Hangar Note (ADR 0026)", () => {
     const items = await noteMenu(9_100_000, null);
     expect(items.length).toBeGreaterThan(0);
     expect(items.some((item) => item.textContent === t("hangarNote.open"))).toBe(false);
+  });
+});
+
+// The main window sends a terminal capture into the open note, else to Hangar Note (ADR 0027).
+// Last in this file: the panel remembers its view and the newest request between mounts.
+describe("NotesPanel and the capture routing", () => {
+  it("tells whether a note is open, and that none is once it goes", async () => {
+    vi.useFakeTimers();
+    const onNoteOpen = vi.fn<(open: boolean) => void>();
+    const show = (request: NotesRequest) => {
+      act(() => {
+        root.render(panel(0, request, onNoteOpen));
+      });
+    };
+    show({ token: 20_000_000, kind: "openNote", folder: general, id });
+    await advance(50);
+    expect(onNoteOpen).toHaveBeenLastCalledWith(true);
+    show({ token: 20_000_001, kind: "openFolder", folder: general });
+    await advance(50);
+    expect(onNoteOpen).toHaveBeenLastCalledWith(false);
+    show({ token: 20_000_002, kind: "openNote", folder: general, id });
+    await advance(50);
+    expect(onNoteOpen).toHaveBeenLastCalledWith(true);
+    act(() => {
+      root.unmount();
+    });
+    expect(onNoteOpen).toHaveBeenLastCalledWith(false);
+    root = createRoot(host);
   });
 });

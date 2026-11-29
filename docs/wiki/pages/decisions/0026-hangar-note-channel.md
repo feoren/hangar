@@ -6,7 +6,7 @@ superseded_by:
 tags: [hangar-note, notes, ipc, cli, security, loopback, hmac]
 sources: []
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # ADR 0026: Finding, starting and asking Hangar Note (contract 1, Hangar as a client)
@@ -125,6 +125,11 @@ Hangar Note writes it.
   (`notes_in_scope`), refuses shared folders and runs only from the focused window.
 
 ### Not routed to Hangar Note while Hangar writes its own notes
+> [!note] Replaced for the capture and the daily review
+> Since [[0027-routing-notes-to-hangar-note]] (2026-11-29) the capture and the daily review go to
+> Hangar Note when its proven hello names Hangar's notes, and Hangar writes them itself only when
+> nothing can have been written. The search and `flush` stay as below.
+
 The daily review (`create`), the capture (`capture`) and the launcher search (`search`) are
 **not** routed to Hangar Note, and Hangar sends no `flush` before it quits, as long as Hangar
 writes its notes itself ([[0025-notes-shared-with-hangar-note]]). The client functions exist and

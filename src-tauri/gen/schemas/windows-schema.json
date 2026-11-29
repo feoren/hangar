@@ -657,6 +657,18 @@
           "markdownDescription": "Enables the hangar_drive_status command without any pre-configured scope."
         },
         {
+          "description": "Enables the hangar_note_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hangar-note-capture",
+          "markdownDescription": "Enables the hangar_note_capture command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hangar_note_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hangar-note-create",
+          "markdownDescription": "Enables the hangar_note_create command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hangar_note_open command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hangar-note-open",
@@ -2023,6 +2035,18 @@
           "type": "string",
           "const": "deny-hangar-drive-status",
           "markdownDescription": "Denies the hangar_drive_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hangar_note_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hangar-note-capture",
+          "markdownDescription": "Denies the hangar_note_capture command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hangar_note_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hangar-note-create",
+          "markdownDescription": "Denies the hangar_note_create command without any pre-configured scope."
         },
         {
           "description": "Denies the hangar_note_open command without any pre-configured scope.",

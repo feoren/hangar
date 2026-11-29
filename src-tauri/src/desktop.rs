@@ -7,11 +7,13 @@
 //! a local dev server a session printed ([`local_dev_url`]) and an address clicked in the
 //! terminal (`path_links::web_url`). The one other address is Hangar Drive's add-folder link,
 //! which only hangar_drive.rs can build ([`open_drive_link`]). The one program started directly is
-//! Hangar Note, with a command line only hangar_note.rs can build ([`start_hangar_note`]).
+//! Hangar Note, with a command line only hangar_note.rs can build ([`start_hangar_note`], and
+//! [`run_hangar_note_capture`] with a captured text on stdin).
 
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// What gets opened. On macOS this decides on `open -t`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +179,126 @@ pub fn open_drive_link(link: &crate::hangar_drive::DriveLink) -> io::Result<()> 
 /// app; on Windows without a console window, which a debug build of it would otherwise open.
 pub fn start_hangar_note(launch: &crate::hangar_note::LaunchCommand) -> io::Result<()> {
     spawn_detached(hangar_note_command(launch))
+}
+
+/// How a `hangar-note capture` that Hangar started ended up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureRun {
+    /// It ended with this exit code (`None`: ended by a signal).
+    Exited(Option<i32>),
+    /// It still runs and a new run of Hangar Note proved itself on its channel: no Hangar Note was
+    /// running, so this process became the app and holds the text itself (Hangar Note's
+    /// `local-channel.md`, "Command line").
+    Running,
+    /// Neither an exit code nor a new app within the limit, or Hangar lost sight of the process:
+    /// the text may have arrived.
+    Unknown,
+}
+
+/// How Hangar watches a started `hangar-note capture`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CaptureWatch {
+    /// The most Hangar waits for an exit code or a new app. Hangar Note's own client waits up to
+    /// 2 s to connect, 5 s for the hello and 30 s for the answer (its `channel/mod.rs`), and only
+    /// then exits with its code: a slow running app must not be taken for a new one.
+    pub limit: Duration,
+    /// How often the exit code is looked at.
+    pub poll: Duration,
+    /// How often Hangar asks whether a new app proves itself (a connection each time).
+    pub ready_every: Duration,
+}
+
+pub const CAPTURE_WATCH: CaptureWatch = CaptureWatch {
+    limit: Duration::from_secs(40),
+    poll: Duration::from_millis(20),
+    ready_every: Duration::from_millis(250),
+};
+
+/// Starts `hangar-note capture` with a command line only hangar_note.rs can build and hands it
+/// `text` on stdin, never in argv (which Windows limits, and which other programs of the user may
+/// read). Like [`start_hangar_note`] without a console window and a shell, in Hangar Note's own
+/// folder, without the agent session's variables, stdout and stderr to null. `ready` tells
+/// whether a new run of Hangar Note proves itself (`hangar_note_routing.rs`). Blocks until the
+/// process ended, `ready` said yes or [`CAPTURE_WATCH`]'s limit is over; called on a blocking
+/// thread.
+pub fn run_hangar_note_capture(
+    launch: &crate::hangar_note::LaunchCommand,
+    text: String,
+    ready: &dyn Fn() -> bool,
+) -> io::Result<CaptureRun> {
+    run_capture(hangar_note_command(launch), text, &CAPTURE_WATCH, ready)
+}
+
+/// [`run_hangar_note_capture`] for any command, so a test program can stand in for Hangar Note.
+/// The text is written on a thread of its own (a pipe holds a few KiB, the text up to 1 MiB) and
+/// stdin closed after it, so the program sees its end. A program still running at the end is
+/// reaped on a thread of its own. Only a program that did not start is an error: nothing reached
+/// it.
+fn run_capture(
+    mut command: Command,
+    text: String,
+    watch: &CaptureWatch,
+    ready: &dyn Fn() -> bool,
+) -> io::Result<CaptureRun> {
+    crate::child_env::scrub(&mut command);
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut child = command.spawn()?;
+    let text = zeroize::Zeroizing::new(text);
+    if let Some(mut stdin) = child.stdin.take() {
+        // Should the thread not start, stdin closes empty and the program ends without a note;
+        // its exit code tells so.
+        let _ = std::thread::Builder::new()
+            .name("note-capture-in".into())
+            .spawn(move || {
+                // A program that ended early closes the pipe; its exit code tells why.
+                let _ = io::Write::write_all(&mut stdin, text.as_bytes());
+            });
+    }
+    Ok(settle(child, watch, ready))
+}
+
+/// The state of a started capture: its exit code, or `Running` once it still runs and `ready`
+/// says a new app proves itself, or `Unknown` when the limit is over first.
+fn settle(
+    mut child: std::process::Child,
+    watch: &CaptureWatch,
+    ready: &dyn Fn() -> bool,
+) -> CaptureRun {
+    let until = Instant::now() + watch.limit;
+    let mut next_look = Instant::now() + watch.ready_every;
+    let result = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return CaptureRun::Exited(status.code()),
+            Ok(None) => {}
+            Err(_) => break CaptureRun::Unknown,
+        }
+        let now = Instant::now();
+        if now >= until {
+            break CaptureRun::Unknown;
+        }
+        if now >= next_look {
+            if ready() {
+                // It may have ended while Hangar asked: then its exit code counts.
+                match child.try_wait() {
+                    Ok(Some(status)) => return CaptureRun::Exited(status.code()),
+                    Ok(None) => break CaptureRun::Running,
+                    Err(_) => break CaptureRun::Unknown,
+                }
+            }
+            next_look = Instant::now() + watch.ready_every;
+        }
+        std::thread::sleep(watch.poll);
+    };
+    // A reaper that does not start leaves a zombie on Unix until Hangar ends; the app runs on.
+    let _ = std::thread::Builder::new()
+        .name("note-capture-wait".into())
+        .spawn(move || {
+            let _ = child.wait();
+        });
+    result
 }
 
 /// The process [`start_hangar_note`] starts, separate so it can be tested.
@@ -434,6 +556,228 @@ mod tests {
         assert_eq!(command.get_program(), exe.as_os_str());
         assert_eq!(command.get_args().collect::<Vec<_>>(), ["quick"]);
         assert_eq!(command.get_current_dir(), exe.parent());
+    }
+
+    /// `capture` starts in Hangar Note's folder with its argv; the text never is an argument.
+    #[test]
+    fn a_capture_start_carries_no_text_in_argv() {
+        let exe = crate::test_support::tmp_root()
+            .join("Hangar Note")
+            .join("hangar-note.exe");
+        let folder = crate::test_support::tmp_root().join("Jörg's project");
+        let launch = crate::hangar_note::command(
+            &exe,
+            &crate::hangar_note::Launch::Capture {
+                folder: Some(folder.clone()),
+                source: Some("Claude Code".into()),
+            },
+        )
+        .unwrap();
+        let command = hangar_note_command(&launch);
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            [
+                std::ffi::OsStr::new("capture"),
+                std::ffi::OsStr::new("--folder"),
+                folder.as_os_str(),
+                std::ffi::OsStr::new("--source"),
+                std::ffi::OsStr::new("Claude Code"),
+            ]
+        );
+        assert_eq!(command.get_current_dir(), exe.parent());
+    }
+
+    const FAKE_EXIT: &str = "HANGAR_TEST_FAKE_CAPTURE_EXIT";
+    const FAKE_OUT: &str = "HANGAR_TEST_FAKE_CAPTURE_OUT";
+    /// Milliseconds the test program waits before it exits.
+    const FAKE_DELAY: &str = "HANGAR_TEST_FAKE_CAPTURE_DELAY_MS";
+    /// A file the test program writes `FAKE_ENDPOINT_JSON` to, as a new app writes its endpoint.
+    const FAKE_ENDPOINT: &str = "HANGAR_TEST_FAKE_CAPTURE_ENDPOINT";
+    const FAKE_ENDPOINT_JSON: &str = "HANGAR_TEST_FAKE_CAPTURE_ENDPOINT_JSON";
+
+    /// Short limits, so a test that waits for nothing ends quickly.
+    const QUICK: CaptureWatch = CaptureWatch {
+        limit: Duration::from_millis(1500),
+        poll: Duration::from_millis(20),
+        ready_every: Duration::from_millis(50),
+    };
+
+    /// Stands in for `hangar-note capture` when a capture test starts this test program again
+    /// with the variables set: writes what came on stdin to a file, writes an endpoint file when
+    /// asked, then ends with the code asked for after the delay asked for, or keeps running a while
+    /// for `run`. Does nothing in any other run.
+    #[test]
+    #[ignore = "the test program of the capture tests"]
+    fn fake_hangar_note_capture() {
+        let (Some(code), Some(out)) = (std::env::var_os(FAKE_EXIT), std::env::var_os(FAKE_OUT))
+        else {
+            return;
+        };
+        let mut text = Vec::new();
+        io::Read::read_to_end(&mut io::stdin(), &mut text).unwrap();
+        std::fs::write(out, &text).unwrap();
+        if let (Some(path), Some(json)) = (
+            std::env::var_os(FAKE_ENDPOINT),
+            std::env::var_os(FAKE_ENDPOINT_JSON),
+        ) {
+            std::fs::write(path, json.to_str().unwrap()).unwrap();
+        }
+        if let Some(delay) = std::env::var_os(FAKE_DELAY) {
+            let ms = delay.to_str().unwrap().parse().unwrap();
+            std::thread::sleep(Duration::from_millis(ms));
+        }
+        match code.to_str().unwrap() {
+            "run" => {
+                std::thread::sleep(Duration::from_secs(4));
+                std::process::exit(0);
+            }
+            code => std::process::exit(code.parse().unwrap()),
+        }
+    }
+
+    fn never() -> bool {
+        false
+    }
+
+    fn fake(code: &str, out: &Path) -> Command {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "desktop::tests::fake_hangar_note_capture",
+                "--ignored",
+                "--test-threads=1",
+                "-q",
+            ])
+            .env(FAKE_EXIT, code)
+            .env(FAKE_OUT, out);
+        command
+    }
+
+    /// A text larger than a pipe holds, with umlauts and line breaks, arrives whole on stdin,
+    /// and each exit code comes back as it was.
+    #[test]
+    fn a_capture_hands_its_whole_text_on_stdin_and_reports_the_exit_code() {
+        let dir = crate::test_support::TempDir::new("note-capture-run");
+        let text = "A line with umlauts äöü and ✓\r\n".repeat(12_000);
+        for code in [0, 1, 2, 3, 4] {
+            let out = dir.path().join(format!("received-{code}.txt"));
+            let watch = CaptureWatch {
+                limit: Duration::from_secs(30),
+                ..QUICK
+            };
+            let run =
+                run_capture(fake(&code.to_string(), &out), text.clone(), &watch, &never).unwrap();
+            assert_eq!(run, CaptureRun::Exited(Some(code)));
+            assert_eq!(std::fs::read_to_string(&out).unwrap(), text, "{code}");
+        }
+    }
+
+    /// A running but slow Hangar Note answers the command line late: its exit code still counts,
+    /// however long it took within the limit, and 4 (not delivered) stays "maybe delivered".
+    #[test]
+    fn a_late_exit_code_counts_and_four_is_maybe_delivered() {
+        let dir = crate::test_support::TempDir::new("note-capture-late");
+        let out = dir.path().join("received.txt");
+        let mut command = fake("4", &out);
+        command.env(FAKE_DELAY, "1200");
+        let watch = CaptureWatch {
+            limit: Duration::from_secs(30),
+            ..QUICK
+        };
+        let started = Instant::now();
+        let run = run_capture(command, "marker".into(), &watch, &never).unwrap();
+        assert_eq!(run, CaptureRun::Exited(Some(4)));
+        assert!(started.elapsed() >= Duration::from_millis(1200));
+        assert_eq!(
+            crate::hangar_note_routing::cli_exit(run),
+            crate::hangar_note_routing::Delivery::MaybeDelivered
+        );
+    }
+
+    /// Still running, but no new app proved itself within the limit: maybe delivered, never
+    /// "started".
+    #[test]
+    fn a_capture_that_runs_without_a_new_app_is_unknown() {
+        let dir = crate::test_support::TempDir::new("note-capture-unknown");
+        let out = dir.path().join("received.txt");
+        let started = Instant::now();
+        let run = run_capture(fake("run", &out), "marker".into(), &QUICK, &never).unwrap();
+        assert_eq!(run, CaptureRun::Unknown);
+        assert!(started.elapsed() < Duration::from_secs(3));
+    }
+
+    /// The capture became the app: it writes a new `endpoint.json` into the data folder and its
+    /// hello is proven, while it still runs. That alone is `Running`, and the text arrived.
+    #[test]
+    fn a_capture_that_became_the_app_is_running() {
+        use crate::hangar_note_channel::test_server::{
+            endpoint_json, Behavior, TestServer, FAST, TEAM, TOKEN,
+        };
+        use crate::hangar_note_channel::{Endpoint, ENDPOINT_FILE};
+        let dir = crate::test_support::TempDir::new("note-capture-app");
+        let out = dir.path().join("received.txt");
+        // A crashed run left an endpoint behind: same pid, another port.
+        std::fs::write(
+            dir.path().join(ENDPOINT_FILE),
+            endpoint_json(1, TOKEN, TEAM),
+        )
+        .unwrap();
+        let before = Endpoint::read(dir.path());
+        assert!(before.is_some());
+        let server = TestServer::start(Behavior::Proven, 200, r#"{"version":1}"#);
+        let mut command = fake("run", &out);
+        command
+            .env(FAKE_ENDPOINT, dir.path().join(ENDPOINT_FILE))
+            .env(FAKE_ENDPOINT_JSON, endpoint_json(server.port, TOKEN, TEAM));
+        let ready = || {
+            crate::hangar_note_routing::new_app_proves_itself(dir.path(), before.as_ref(), &FAST)
+        };
+        let watch = CaptureWatch {
+            limit: Duration::from_secs(10),
+            ..QUICK
+        };
+        let text = "marker-running-7b1".to_owned();
+        let run = run_capture(command, text.clone(), &watch, &ready).unwrap();
+        assert_eq!(run, CaptureRun::Running);
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), text);
+        let received = server.finish();
+        assert_eq!(received.len(), 1, "one proven hello");
+        // The check asks the hello only: neither the token nor the text goes out.
+        let contains = crate::hangar_note_channel::test_server::contains;
+        assert!(contains(&received[0], "/v1/hello"));
+        assert!(!contains(&received[0], TOKEN));
+        assert!(!contains(&received[0], "Authorization"));
+        assert!(!contains(&received[0], &text));
+    }
+
+    /// A Hangar Note that was running all along keeps its `endpoint.json`: even when it proves
+    /// itself, a capture still running is not the app, and Hangar waits for its exit code.
+    #[test]
+    fn the_endpoint_of_the_app_running_before_does_not_count() {
+        use crate::hangar_note_channel::test_server::{endpoint_json, FAST, TEAM, TOKEN};
+        use crate::hangar_note_channel::{Endpoint, ENDPOINT_FILE};
+        let dir = crate::test_support::TempDir::new("note-capture-old-app");
+        let out = dir.path().join("received.txt");
+        std::fs::write(
+            dir.path().join(ENDPOINT_FILE),
+            endpoint_json(4321, TOKEN, TEAM),
+        )
+        .unwrap();
+        let before = Endpoint::read(dir.path());
+        let asked = std::cell::Cell::new(false);
+        let ready = || {
+            let ready = crate::hangar_note_routing::new_app_proves_itself(
+                dir.path(),
+                before.as_ref(),
+                &FAST,
+            );
+            asked.set(true);
+            ready
+        };
+        let run = run_capture(fake("run", &out), "marker".into(), &QUICK, &ready).unwrap();
+        assert!(asked.get());
+        assert_eq!(run, CaptureRun::Unknown);
     }
 
     #[test]
