@@ -22,3 +22,6 @@ output/
 # Local test files (test data stays inside the project)
 tests/.tmp/
 src-tauri/tests/.tmp/
+
+# Sync folder of Hangar Drive, created in every synced folder
+.hangar-drive/
