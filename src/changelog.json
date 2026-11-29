@@ -30,6 +30,34 @@
         "ru": "Если установлен Hangar Note, меню заметок открывает в нём заметку или всю папку.",
         "tr": "Hangar Note yüklüyse notlar menüsü bir notu ya da tüm klasörü doğrudan orada açar.",
         "zh": "安装了 Hangar Note 后，可以从笔记菜单直接在其中打开一条笔记或整个文件夹。"
+      },
+      {
+        "de": "Die Zahl der laufenden Sub-Agents steht jetzt als ruhige Plakette mit Gruppen-Symbol an der Session, statt als roter Punkt.",
+        "en": "The number of running sub-agents now shows as a calm pill with a group glyph on the session, instead of a red dot.",
+        "el": "Ο αριθμός των sub-agents που τρέχουν εμφανίζεται τώρα στη συνεδρία ως ήρεμη ετικέτα με σύμβολο ομάδας, αντί για κόκκινη κουκκίδα.",
+        "es": "El número de sub-agents en marcha aparece ahora en la sesión como una etiqueta tranquila con un símbolo de grupo, en vez de un punto rojo.",
+        "fr": "Le nombre de sub-agents en cours s'affiche désormais sur la session dans une pastille calme avec un symbole de groupe, au lieu d'un point rouge.",
+        "it": "Il numero di sub-agent in esecuzione ora appare sulla sessione come un'etichetta discreta con un simbolo di gruppo, invece di un punto rosso.",
+        "ja": "実行中のサブエージェント数は、赤い点ではなく、グループ記号付きの落ち着いたラベルでセッションに表示されるようになりました。",
+        "pl": "Liczba działających sub-agentów widnieje teraz przy sesji jako spokojna plakietka z symbolem grupy zamiast czerwonej kropki.",
+        "pt": "O número de sub-agents em execução agora aparece na sessão como uma etiqueta discreta com um símbolo de grupo, em vez de um ponto vermelho.",
+        "ru": "Число работающих sub-agents теперь видно у сессии как спокойная плашка со значком группы, а не красная точка.",
+        "tr": "Çalışan sub-agent sayısı artık oturumda kırmızı nokta yerine grup simgeli sakin bir etiket olarak görünüyor.",
+        "zh": "正在运行的子代理数量现在以带群组图标的柔和标签显示在会话上，不再是红点。"
+      },
+      {
+        "de": "Nachrichten im Verbund kommen bei Claude Code jetzt auch an, während dort ein Sub-Agent im Hintergrund arbeitet.",
+        "en": "Messages in a link group now reach Claude Code even while a sub-agent works there in the background.",
+        "el": "Τα μηνύματα σε ένα δίκτυο φτάνουν τώρα στο Claude Code ακόμη κι όταν εκεί δουλεύει ένας sub-agent στο παρασκήνιο.",
+        "es": "Los mensajes de una red llegan ahora a Claude Code aunque allí trabaje un sub-agent en segundo plano.",
+        "fr": "Les messages d'un réseau arrivent désormais dans Claude Code même pendant qu'un sub-agent y travaille en arrière-plan.",
+        "it": "I messaggi di una rete ora arrivano a Claude Code anche mentre lì lavora un sub-agent in background.",
+        "ja": "連携のメッセージは、Claude Code でサブエージェントがバックグラウンドで作業中でも届くようになりました。",
+        "pl": "Wiadomości w sieci docierają teraz do Claude Code, nawet gdy pracuje tam sub-agent w tle.",
+        "pt": "As mensagens de uma rede agora chegam ao Claude Code mesmo enquanto um sub-agent trabalha lá em segundo plano.",
+        "ru": "Сообщения в связке теперь доходят до Claude Code, даже пока там в фоне работает sub-agent.",
+        "tr": "Ağdaki mesajlar artık Claude Code'da arka planda bir sub-agent çalışırken de ulaşıyor.",
+        "zh": "关联中的消息现在即使在 Claude Code 后台有子代理工作时也能送达。"
       }
     ]
   },
