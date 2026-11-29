@@ -7162,6 +7162,34 @@ label.setting-line:hover {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
+/* A slow, soft glow around the badge, so it is noticed without calling for attention; it rests
+   while the pointer is on it and with reduced motion. */
+.main-bar-coffee {
+  animation: coffee-pulse 3.2s ease-in-out infinite;
+}
+
+.main-bar-coffee:hover,
+.main-bar-coffee:focus-visible {
+  animation: none;
+}
+
+@keyframes coffee-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main-bar-coffee {
+    animation: none;
+  }
+}
+
 .main-bar-coffee > svg {
   flex: none;
 }
