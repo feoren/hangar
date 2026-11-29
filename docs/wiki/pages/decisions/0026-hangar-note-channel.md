@@ -164,8 +164,9 @@ Rules for a later connection of these routes:
 - **Places.** The setting `notePlace` (localStorage, like `drivePlace`) offers the same five places
   as Hangar Drive's logo (ADR 0024), default "In the session row". "Only in the session menu"
   shows no logo; the session menu's "New note in Hangar Note" is there in every case while the
-  session can take a note. Where both logos show in one place, Hangar Drive's comes first; the left
-  edge holds one logo, so the note logo goes beside the row while Hangar Drive's is there. The
+  session can take a note. Where both logos show in one place, Hangar Drive's comes first. Outside
+  the row (left edge, beside the row) both share one holder: stacked beside a row of several
+  lines, side by side beside a row of one, which has no height for two (`logoColumns`). The
   setting itself shows only while Hangar Note is installed.
 - **Hangar family.** Settings > Updates lists Hangar Note and Hangar Drive with one button each:
   "Open" (Hangar Note on its General area, `hangar_note_open` without a folder) while installed,

@@ -7,6 +7,7 @@ import {
   DEFAULT_NOTE_PLACE,
   effectiveNotePlace,
   headerNote,
+  logoColumns,
   noteFolder,
   noteShownAt,
   parseNotePlace,
@@ -50,12 +51,21 @@ describe("the logo's place", () => {
     expect(parseNotePlace(undefined)).toBe("sessionCard");
   });
 
-  it("moves beside the row without a folder line and leaves the left edge to Hangar Drive", () => {
-    expect(effectiveNotePlace("sessionCard", true, false)).toBe("sessionCard");
-    expect(effectiveNotePlace("sessionCard", false, false)).toBe("besideCard");
-    expect(effectiveNotePlace("leftGutter", true, false)).toBe("leftGutter");
-    expect(effectiveNotePlace("leftGutter", true, true)).toBe("besideCard");
-    expect(effectiveNotePlace("projectHeader", false, true)).toBe("projectHeader");
+  it("moves beside the row without a folder line and shares the left edge with Hangar Drive", () => {
+    expect(effectiveNotePlace("sessionCard", true)).toBe("sessionCard");
+    expect(effectiveNotePlace("sessionCard", false)).toBe("besideCard");
+    expect(effectiveNotePlace("leftGutter", true)).toBe("leftGutter");
+    expect(effectiveNotePlace("leftGutter", false)).toBe("leftGutter");
+    expect(effectiveNotePlace("projectHeader", false)).toBe("projectHeader");
+  });
+
+  it("stacks the logos outside a row of several lines and lines them up beside a row of one", () => {
+    expect(logoColumns(2, 2)).toBe(1);
+    expect(logoColumns(4, 1)).toBe(1);
+    expect(logoColumns(1, 2)).toBe(2);
+    expect(logoColumns(1, 1)).toBe(1);
+    expect(logoColumns(2, 0)).toBe(0);
+    expect(logoColumns(1, 0)).toBe(0);
   });
 
   it("shows only at its place, never while off or without a folder", () => {

@@ -148,7 +148,13 @@ import {
   type DriveMark,
   type DrivePlace,
 } from "./hangarDrive";
-import { effectiveNotePlace, headerNote, noteShownAt, type NotePlace } from "./hangarNote";
+import {
+  effectiveNotePlace,
+  headerNote,
+  logoColumns,
+  noteShownAt,
+  type NotePlace,
+} from "./hangarNote";
 import { NoteMarkView } from "./NoteMark";
 import { commandBusy, sessionCommands } from "./agentCommands";
 import { useSessionCost, useSessionCostText } from "./useCosts";
@@ -2133,30 +2139,53 @@ function SessionItem({
   const backUp = () => {
     onBackUpWithDrive(session.id);
   };
-  // Hangar Note's logo the same way; it leaves the left edge to Hangar Drive's (hangarNote.ts).
+  // Hangar Note's logo the same way, after Hangar Drive's where both show (hangarNote.ts).
   const noteFolder = noteFolders.get(session.id) ?? null;
-  const rowNotePlace = effectiveNotePlace(
-    notePlace,
-    isPlaced(plan.layout, "folder"),
-    rowDrivePlace === "leftGutter" && driveMarks.size > 0,
-  );
+  const rowNotePlace = effectiveNotePlace(notePlace, isPlaced(plan.layout, "folder"));
   const newNote = () => {
     onNewHangarNote(session.id);
   };
+  // Outside the row both logos share one holder: stacked beside a row of several lines, side by
+  // side beside a row of one (hangarNote.ts `logoColumns`).
+  const stackedLogos = plan.lines.length > 1;
   /** The logos the place `at` shows, Hangar Drive's first; `null` for none. */
   const logosAt = (at: DrivePlace, className: string, inRow = false) => {
     const mark = driveMarkAt(rowDrivePlace, at, driveMark);
     const note = noteShownAt(rowNotePlace, at, noteFolder);
     if (mark === null && !note) return null;
-    return (
+    const outside = at === "leftGutter" || at === "besideCard";
+    const logos = (
       <>
         {mark !== null && (
-          <DriveMarkView mark={mark} onBackUp={backUp} inRow={inRow} className={className} />
+          <DriveMarkView
+            mark={mark}
+            onBackUp={backUp}
+            inRow={inRow}
+            className={outside ? "outside" : className}
+          />
         )}
-        {note && <NoteMarkView onNewNote={newNote} inRow={inRow} className={className} />}
+        {note && (
+          <NoteMarkView
+            onNewNote={newNote}
+            inRow={inRow}
+            className={outside ? "outside" : className}
+          />
+        )}
       </>
     );
+    if (!outside) return logos;
+    return (
+      <span className={["row-logos", className, stackedLogos ? "stacked" : ""].join(" ").trim()}>
+        {logos}
+      </span>
+    );
   };
+  // Beside the rows, every row leaves the logos' columns free, so the rows stay one width.
+  const besideColumns = logoColumns(
+    plan.lines.length,
+    (rowDrivePlace === "besideCard" && driveMarks.size > 0 ? 1 : 0) +
+      (rowNotePlace === "besideCard" && noteFolders.size > 0 ? 1 : 0),
+  );
   const modelText = modelBadge(session.model, profile, t);
   const modelFact =
     modelText === null
@@ -2173,9 +2202,7 @@ function SessionItem({
     lookClass(rowLook(session, state, chip)),
     edgeClass(rowEdge(session, state, chip)),
     last ? "tree-last" : "",
-    // Beside the rows, every row leaves the logo's column free, so the rows stay one width.
-    rowDrivePlace === "besideCard" && driveMarks.size > 0 ? "drive-beside" : "",
-    rowNotePlace === "besideCard" && noteFolders.size > 0 ? "note-beside" : "",
+    besideColumns > 0 ? `logos-beside-${String(besideColumns)}` : "",
     dragClass,
   ]
     .filter(Boolean)

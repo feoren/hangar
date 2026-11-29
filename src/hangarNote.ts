@@ -37,17 +37,21 @@ export function noteFolder(
 
 /**
  * Where a row shows the logo: the place the setting names; a row layout without the folder has
- * no place after the folder name, so the logo moves beside the row there. The left edge holds one
- * logo only, so while Hangar Drive's logo is there the note logo goes beside the row.
+ * no place after the folder name, so the logo moves beside the row there.
  */
-export function effectiveNotePlace(
-  place: NotePlace,
-  rowHasFolder: boolean,
-  driveInLeftGutter: boolean,
-): NotePlace {
+export function effectiveNotePlace(place: NotePlace, rowHasFolder: boolean): NotePlace {
   if (place === "sessionCard" && !rowHasFolder) return "besideCard";
-  if (place === "leftGutter" && driveInLeftGutter) return "besideCard";
   return place;
+}
+
+/**
+ * How many logo columns a place outside the row (left edge or beside it) takes for `shown`
+ * logos (Hangar Drive's and Hangar Note's): a row of several lines stacks them in one column, a
+ * row of one line has no height for that and puts them side by side.
+ */
+export function logoColumns(rowLines: number, shown: number): number {
+  if (shown <= 0) return 0;
+  return rowLines > 1 ? 1 : shown;
 }
 
 /** Whether the place `at` shows the logo of a session with `folder`. */

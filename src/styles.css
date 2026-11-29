@@ -1302,35 +1302,65 @@ h2 .beta-badge {
   outline-offset: -1px;
 }
 
-/* Beside the row: in a column the rows leave free on their right, centered on the row. */
-.session.drive-beside {
+/* Outside the row, on its right or at the list's left edge, Hangar Drive's and Hangar Note's logos
+   share one holder, centered on the row: stacked beside a row of several lines, side by side
+   beside a row of one, which has no height for two (Sidebar.tsx, hangarNote.ts `logoColumns`).
+   Beside the rows every row leaves the holder's columns free, so the rows stay one width. */
+.session.logos-beside-1 {
   margin-right: 26px;
 }
 
-.drive-mark.beside-card,
-.drive-mark.left-gutter {
+.session.logos-beside-2 {
+  margin-right: 52px;
+}
+
+.row-logos {
   position: absolute;
   top: 50%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   translate: 0 -50%;
 }
 
-.drive-mark.beside-card {
-  right: calc(-26px - var(--row-border));
+.row-logos.stacked {
+  flex-direction: column;
+  gap: 0;
+}
+
+.row-logos.beside-card {
+  left: calc(100% + var(--row-border) + 2px);
+}
+
+.row-logos.beside-card > * {
   width: 24px;
   height: 24px;
+}
+
+/* In the free column at the list's left edge, below the group header's chevron and left of the
+   link bracket's line; two side by side narrow their tiles to stay left of the tree's guide. */
+.row-logos.left-gutter {
+  left: calc(-1 * (var(--agent-tree-x) + var(--tree-step) + var(--row-edge-drawn)));
+  gap: 0;
+}
+
+.row-logos.left-gutter > * {
+  width: 20px;
+  height: 20px;
+}
+
+.row-logos.left-gutter:not(.stacked) > :not(:only-child) {
+  width: 16px;
+}
+
+/* Two stacked tiles fit a row of two compact lines. */
+.row-logos.stacked > :not(:only-child) {
+  height: 18px;
 }
 
 /* A real icon button there: a faint hover tile like the one in the row, and the logo lights up. */
 .drive-mark.icon-button:hover {
   background: color-mix(in srgb, var(--text) 10%, transparent);
-}
-
-/* In the free column at the list's left edge, below the group header's chevron and left of the
-   link bracket's line. */
-.drive-mark.left-gutter {
-  left: calc(-1 * (var(--agent-tree-x) + var(--tree-step) + var(--row-edge-drawn)));
-  width: 20px;
-  height: 20px;
 }
 
 /* At the project group header's right end, beside its toggle, which keeps the rest. */
@@ -1353,8 +1383,7 @@ h2 .beta-badge {
 /* --- Hangar Note logo (NoteMark.tsx, ADR 0026) ---
    A button only: a click starts a new note in Hangar Note in the session's folder. It sits in
    the same places as Hangar Drive's logo, right after it where both show, and is a little
-   quieter until the pointer or the focus is on it. The left edge holds one logo, so the note
-   logo goes beside the row while Hangar Drive's is there (hangarNote.ts). */
+   quieter until the pointer or the focus is on it. */
 .note-mark {
   display: inline-grid;
   flex: none;
@@ -1406,38 +1435,6 @@ h2 .beta-badge {
 .note-mark.in-header {
   width: 24px;
   height: 24px;
-}
-
-/* Beside the row: its own column, right of Hangar Drive's where that one is beside the rows too. */
-.session.note-beside {
-  margin-right: 26px;
-}
-
-.session.drive-beside.note-beside {
-  margin-right: 52px;
-}
-
-.note-mark.beside-card,
-.note-mark.left-gutter {
-  position: absolute;
-  top: 50%;
-  translate: 0 -50%;
-}
-
-.note-mark.beside-card {
-  right: calc(-26px - var(--row-border));
-  width: 24px;
-  height: 24px;
-}
-
-.session.drive-beside .note-mark.beside-card {
-  right: calc(-52px - var(--row-border));
-}
-
-.note-mark.left-gutter {
-  left: calc(-1 * (var(--agent-tree-x) + var(--tree-step) + var(--row-edge-drawn)));
-  width: 20px;
-  height: 20px;
 }
 
 .attention-text {
