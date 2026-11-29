@@ -1336,7 +1336,6 @@ h2 .beta-badge {
 
 .row-logos.stacked {
   flex-direction: column;
-  gap: 0;
 }
 
 .row-logos.beside-card {
@@ -1364,7 +1363,14 @@ h2 .beta-badge {
   width: 16px;
 }
 
-/* Two stacked tiles fit a row of two compact lines. */
+/* Two stacked tiles with clear air between the logos (8 px, twice the old spacing), so each reads
+   as its own button, yet less than between two rows, so each pair stays with its row;
+   together they still fit a row of two compact lines. */
+.row-logos.stacked,
+.row-logos.left-gutter.stacked {
+  gap: 4px;
+}
+
 .row-logos.stacked > :not(:only-child) {
   height: 18px;
 }
