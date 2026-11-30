@@ -146,7 +146,42 @@ PACKAGE_JSON = ROOT / "package.json"
 CHANGELOG_JSON = ROOT / "src" / "changelog.json"
 BUNDLE_DIR = ROOT / "src-tauri" / "target" / "release" / "bundle" / "nsis"
 MAIN_EXE = ROOT / "src-tauri" / "target" / "release" / "hangar.exe"
-RELEASE_DIR = ROOT / "release"
+
+
+def release_dir(environ, root):
+    """Where finished releases go: HANGAR_RELEASE_DIR from the environment, else from the
+    repository's untracked .env, else release/ in the repository.
+
+    A setting, because the owner keeps the releases of every project in one folder outside the
+    repositories, and that path must not appear in this public file. A relative value counts from
+    the repository root.
+    """
+    value = (environ.get("HANGAR_RELEASE_DIR") or "").strip()
+    if not value:
+        value = env_file_value(root / ".env", "HANGAR_RELEASE_DIR")
+    if not value:
+        return root / "release"
+    folder = Path(os.path.expandvars(os.path.expanduser(value)))
+    return folder if folder.is_absolute() else root / folder
+
+
+def env_file_value(path, key):
+    """The value of `key` in a .env file (`KEY=value`, `#` comments, optional quotes), or ""."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith("#") or "=" not in text:
+            continue
+        name, value = text.split("=", 1)
+        if name.strip() == key:
+            return value.strip().strip('"').strip("'").strip()
+    return ""
+
+
+RELEASE_DIR = release_dir(os.environ, ROOT)
 CHECKSUMS_NAME = "SHA256SUMS.txt"
 PNPM_LOCK = ROOT / "pnpm-lock.yaml"
 GITHUB_REPO = "feoren/hangar"

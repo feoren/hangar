@@ -4,7 +4,7 @@ type: synthesis
 tags: [release, updater, nsis, windows, linux, appimage, deb, macos, dmg]
 sources: ["[[tauri-updater-and-nsis]]", "[[code-signing-research]]", "[[linux-bundling-reading]]", "[[macos-release-reading]]"]
 created: 2026-11-07
-updated: 2026-11-28
+updated: 2026-11-30
 ---
 
 # Rolling out a release
@@ -23,6 +23,14 @@ updated: 2026-11-28
   installs it in passive mode with a progress window. Hangar then restarts.
   Running sessions end in the process; the app asks first. Manually: menu → Help →
   "Check for updates …".
+
+## Where releases land
+`release/` in this document means the release folder: `HANGAR_RELEASE_DIR` from the environment,
+else from the repository's untracked `.env`, else `release/` in the repository
+(`tools/release.py`, `release_dir`). A relative value counts from the repository root. The owner
+keeps the releases of every project in one folder outside the repositories, one subfolder per
+project, so builds of different projects never overwrite each other; the actual path stays in
+`.env` only.
 
 ## Steps per release
 Rule ([[0002-version-scheme]]): **The code always carries the upcoming version.** Between two releases,

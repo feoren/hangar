@@ -143,6 +143,40 @@ def test_folder(test, prefix):
     return folder
 
 
+class ReleaseDirTest(unittest.TestCase):
+    def setUp(self):
+        self.root = test_folder(self, "release-dir-")
+
+    def write_env(self, text):
+        (self.root / ".env").write_text(text, encoding="utf-8")
+
+    def test_default_is_the_release_folder_in_the_repository(self):
+        self.assertEqual(release.release_dir({}, self.root), self.root / "release")
+
+    def test_environment_wins_over_the_env_file(self):
+        outside = self.root / "outside" / "hangar"
+        self.write_env("HANGAR_RELEASE_DIR=elsewhere\n")
+        found = release.release_dir({"HANGAR_RELEASE_DIR": str(outside)}, self.root)
+        self.assertEqual(found, outside)
+
+    def test_env_file_value_with_quotes_and_comments(self):
+        outside = self.root / "all releases" / "hangar"
+        self.write_env('# releases\nOTHER=1\nHANGAR_RELEASE_DIR = "%s"\n' % outside)
+        self.assertEqual(release.release_dir({}, self.root), outside)
+
+    def test_relative_value_counts_from_the_repository(self):
+        self.write_env("HANGAR_RELEASE_DIR=builds/out\n")
+        self.assertEqual(release.release_dir({}, self.root), self.root / "builds" / "out")
+
+    def test_blank_values_fall_back(self):
+        self.write_env("HANGAR_RELEASE_DIR=  \n")
+        found = release.release_dir({"HANGAR_RELEASE_DIR": " "}, self.root)
+        self.assertEqual(found, self.root / "release")
+
+    def test_missing_env_file_gives_empty_value(self):
+        self.assertEqual(release.env_file_value(self.root / ".env", "HANGAR_RELEASE_DIR"), "")
+
+
 # What a release machine may have set; none of it may reach the build.
 SIGNING_ENVIRONMENT = {
     "TAURI_SIGNING_PRIVATE_KEY": "inherited-key-marker",

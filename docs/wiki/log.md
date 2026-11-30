@@ -2146,3 +2146,8 @@ The six scenes beside the overview now show 0.18.0: `github-issue`, `pull-reques
 checks could not: on a runner signed in as the built-in Administrator (RID 500), Windows writes that
 account as `LA` in SDDL instead of its SID, and on macOS CoreFoundation sets
 `__CF_USER_TEXT_ENCODING` in every process that loads it. Pages changed: [[release-rollout]].
+
+## [2026-11-30] update | Release folder outside the repository
+`tools/release.py` takes the release folder from `HANGAR_RELEASE_DIR` (environment or `.env`),
+falling back to `release/` in the repository, so the releases of all projects can live in one
+folder outside the repositories. Pages changed: [[release-rollout]].
