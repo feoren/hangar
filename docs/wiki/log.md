@@ -2151,3 +2151,11 @@ account as `LA` in SDDL instead of its SID, and on macOS CoreFoundation sets
 `tools/release.py` takes the release folder from `HANGAR_RELEASE_DIR` (environment or `.env`),
 falling back to `release/` in the repository, so the releases of all projects can live in one
 folder outside the repositories. Pages changed: [[release-rollout]].
+
+## [2026-11-30] query | Team routes for Hangar Note (accepted)
+Drafted the wire contract of `team/status`, `team/open` and `team/seal` in Hangar's channel as an
+answer to Hangar Note's draft `team-routes-contract.md`, with answers to its ten questions, the
+event kind `team-changed`, and the decision to adopt Hangar Note's "shared-vault 1" lock after
+reading that shared project notes are locked only inside Hangar's process. Agreed with Hangar
+Note and reviewed for security; nothing built yet.
+Pages changed: [[0036-team-routes-for-hangar-note]], index.
