@@ -1010,10 +1010,11 @@ fn the_endpoint_file_grants_only_the_user_and_system() {
     let path = dir.path().join(ENDPOINT_FILE);
     let sddl = crate::winsec::dacl_sddl(&path).unwrap();
     let sid = crate::winsec::current_user_sid().unwrap();
+    let trustee = crate::winsec::sddl_trustee(&sid).unwrap();
     assert!(sddl.starts_with("D:P"), "{sddl}");
     assert_eq!(sddl.matches("(A;").count(), 2, "{sddl}");
     assert!(sddl.contains(";;;SY)"), "{sddl}");
-    assert!(sddl.contains(&format!(";;;{sid})")), "{sddl}");
+    assert!(sddl.contains(&format!(";;;{trustee})")), "{sddl}");
     for foreign in [
         ";;;BU)",
         ";;;WD)",

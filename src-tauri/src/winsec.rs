@@ -205,9 +205,7 @@ fn security_sddl(
     path: &Path,
     information: windows_sys::Win32::Security::OBJECT_SECURITY_INFORMATION,
 ) -> io::Result<String> {
-    use windows_sys::Win32::Security::Authorization::{
-        ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, SE_FILE_OBJECT,
-    };
+    use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
     let name = wide(path.as_os_str());
     let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
     // SAFETY: `name` is NUL-terminated; only the descriptor is asked for, the other out pointers
@@ -228,8 +226,47 @@ fn security_sddl(
         return Err(io::Error::from_raw_os_error(status as i32));
     }
     let descriptor = Local(descriptor);
+    descriptor_sddl(&descriptor, information)
+}
+
+/// How `sid` appears as a trustee in SDDL text the system writes, for tests and diagnostics.
+/// Windows writes well-known accounts by their alias, not by their SID: SYSTEM as `SY`, and the
+/// machine's built-in Administrator (RID 500, the account CI runners use) as `LA`, so a DACL check
+/// must compare against this form, not against [`current_user_sid`].
+pub fn sddl_trustee(sid: &str) -> io::Result<String> {
+    let sddl = wide(OsStr::new(&format!("D:(A;;FA;;;{sid})")));
+    let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: `sddl` is NUL-terminated and outlives the call; `descriptor` is a valid out pointer.
+    let ok = unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let descriptor = Local(descriptor);
+    let text = descriptor_sddl(
+        &descriptor,
+        windows_sys::Win32::Security::DACL_SECURITY_INFORMATION,
+    )?;
+    text.strip_suffix(')')
+        .and_then(|rest| rest.rsplit(";;;").next())
+        .map(str::to_owned)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, text.clone()))
+}
+
+/// The parts `information` names of a live security descriptor, in SDDL.
+fn descriptor_sddl(
+    descriptor: &Local,
+    information: windows_sys::Win32::Security::OBJECT_SECURITY_INFORMATION,
+) -> io::Result<String> {
+    use windows_sys::Win32::Security::Authorization::ConvertSecurityDescriptorToStringSecurityDescriptorW;
     let mut text: *mut u16 = std::ptr::null_mut();
-    // SAFETY: the descriptor came from GetNamedSecurityInfoW and is still alive.
+    // SAFETY: the descriptor came from a successful system call and is still alive.
     let ok = unsafe {
         ConvertSecurityDescriptorToStringSecurityDescriptorW(
             descriptor.0,
@@ -269,6 +306,7 @@ mod tests {
         let sddl = dacl_sddl(&path).unwrap();
         let sid = current_user_sid().unwrap();
         assert!(sid.starts_with("S-1-"), "{sid}");
+        let trustee = sddl_trustee(&sid).unwrap();
         // Protected: nothing inherited from the folder.
         assert!(sddl.starts_with("D:P"), "{sddl}");
         // Users, Everyone, Authenticated Users, by alias and by SID.
@@ -285,7 +323,7 @@ mod tests {
         // Exactly two entries: SYSTEM and this user.
         assert_eq!(sddl.matches("(A;").count(), 2, "{sddl}");
         assert!(sddl.contains(";;;SY)"), "{sddl}");
-        assert!(sddl.contains(&format!(";;;{sid})")), "{sddl}");
+        assert!(sddl.contains(&format!(";;;{trustee})")), "{sddl}");
         // Medium integrity, and nothing below it may read, write or execute the file.
         let label = label_sddl(&path).unwrap();
         // The system adds the `AI` flag (auto inherited) to the SACL; exactly one label remains.
@@ -294,5 +332,18 @@ mod tests {
         assert_eq!(label.matches("(ML;").count(), 1, "{label}");
         // An existing file is never opened again with this call.
         assert!(create_owner_only(&path).is_err());
+    }
+
+    /// Well-known accounts come back by their alias, any other SID unchanged; the built-in
+    /// Administrator of CI runners shows as `LA`, which a DACL check has to accept.
+    #[test]
+    fn trustees_read_as_the_system_writes_them() {
+        assert_eq!(sddl_trustee("S-1-5-18").unwrap(), "SY");
+        assert_eq!(sddl_trustee("S-1-5-32-545").unwrap(), "BU");
+        assert_eq!(
+            sddl_trustee("S-1-5-21-1000-2000-3000-1001").unwrap(),
+            "S-1-5-21-1000-2000-3000-1001"
+        );
+        assert!(sddl_trustee("not a sid").is_err());
     }
 }

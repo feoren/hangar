@@ -802,8 +802,14 @@ mod tests {
                 );
             }
         }
+        // On macOS, CoreFoundation sets `__CF_USER_TEXT_ENCODING` inside every process that loads
+        // it when the variable is missing, so the child writes it although nothing passed it on.
         #[cfg(not(windows))]
-        for name in names.iter().filter(|n| **n != ENV_OUT && **n != ENV_STAGE) {
+        for name in names.iter().filter(|n| {
+            **n != ENV_OUT
+                && **n != ENV_STAGE
+                && !(cfg!(target_os = "macos") && **n == "__CF_USER_TEXT_ENCODING")
+        }) {
             assert!(crate::child_env::sibling_keeps(name), "{name} came along");
         }
     }
