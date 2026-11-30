@@ -41,6 +41,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize, Serializer};
 use sha2::{Digest, Sha256};
+use zeroize::Zeroizing;
 
 use crate::lock;
 use crate::notes_lock::{
@@ -193,6 +194,25 @@ pub enum NoteWrite {
     /// The file is no longer at the version the editor read: nothing was written. `version` is
     /// the version on disk, `None` when the note is gone (deleted elsewhere).
     Changed { version: Option<String> },
+    /// Shared project notes only (ADR 0036, contract "shared-vault 1"): the file was no longer at
+    /// the version the editor read, so the text was saved as a new note `id` titled `title`, at
+    /// `version`, next to the other version, which stays as it is.
+    Copied {
+        id: String,
+        title: String,
+        version: Option<String>,
+    },
+}
+
+/// The answer of a checked rename.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum NoteRename {
+    /// Renamed (or already so named); `version` is the file's version now, `None` for notes whose
+    /// title is not in their file (the private notes).
+    Renamed { version: Option<String> },
+    /// A shared note's file changed since the editor read it: nothing was renamed.
+    Changed,
 }
 
 /// The answer of a checked delete.
@@ -470,7 +490,13 @@ fn scope_keys_capped(
 /// ([`crate::text::is_title_control`]), refuses it. Hangar Note's rule, which titles read from
 /// the shared folder go through as well ([`normalize_titles`]), so both apps show the same title.
 pub fn validate_title(title: &str) -> Result<String, NotesError> {
-    let visible = crate::text::without_invisible(title);
+    validate_title_wiped(title).map(|title| title.as_str().to_owned())
+}
+
+/// [`validate_title`] for a title that is a secret (a shared note's, ADR 0036): every copy it
+/// makes is wiped when dropped, the result included.
+pub fn validate_title_wiped(title: &str) -> Result<Zeroizing<String>, NotesError> {
+    let visible = Zeroizing::new(crate::text::without_invisible(title));
     let title = visible.trim();
     if title.is_empty() {
         return Err(NotesError::InvalidTitle("must not be empty"));
@@ -481,7 +507,7 @@ pub fn validate_title(title: &str) -> Result<String, NotesError> {
     if title.chars().any(crate::text::is_title_control) {
         return Err(NotesError::InvalidTitle("contains control characters"));
     }
-    Ok(title.to_owned())
+    Ok(Zeroizing::new(title.to_owned()))
 }
 
 /// File name (without `.md`) from a title, safe on all platforms: no path parts and no

@@ -63,11 +63,13 @@ const JOINERS: [char; 2] = ['\u{200C}', '\u{200D}'];
 /// overrides and isolates, zero width space, word joiner, the byte order mark, soft hyphen, tag
 /// characters and the other variation selectors.
 pub fn without_invisible(text: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
+    // Read in place, without a second copy of the text: titles can be secrets (ADR 0036), and
+    // `kept` never outgrows its capacity, so no unwiped buffer is left behind.
+    let mut chars = text.chars().peekable();
     let mut kept = String::with_capacity(text.len());
     let mut previous: Option<char> = None;
-    for (index, &c) in chars.iter().enumerate() {
-        let next = chars.get(index + 1).copied();
+    while let Some(c) = chars.next() {
+        let next = chars.peek().copied();
         let keep = !is_invisible(c)
             || if JOINERS.contains(&c) {
                 previous.is_some_and(|p| p == '\u{FE0F}' || uses_joiners(p))

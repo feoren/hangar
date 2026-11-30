@@ -67,15 +67,21 @@ pub struct ScopeLock {
 impl ScopeLock {
     /// Locks `dir` (the scope folder, which must exist), waiting at most `timeout`.
     pub fn acquire(dir: &Path, timeout: Duration) -> Result<Self, LockError> {
-        let path = dir.join(LOCK_FILE);
+        Self::acquire_file(&dir.join(LOCK_FILE), timeout)
+    }
+
+    /// Locks the lock file at `path` (its folder must exist) by the same rules, waiting at most
+    /// `timeout`: the shared project notes' `<git common dir>/hangar-notes.lock` (ADR 0036,
+    /// contract "shared-vault 1").
+    pub fn acquire_file(path: &Path, timeout: Duration) -> Result<Self, LockError> {
         let deadline = Instant::now() + timeout;
         loop {
-            let file = open_lock_file(&path)?;
+            let file = open_lock_file(path)?;
             match file.try_lock() {
                 Ok(()) => {
                     // The name may have been replaced between opening and locking (the other app
                     // removed and recreated it): then this lock excludes nobody, so start again.
-                    if identity(&open_lock_file(&path)?)?.same_file(identity(&file)?) {
+                    if identity(&open_lock_file(path)?)?.same_file(identity(&file)?) {
                         return Ok(Self { _file: file });
                     }
                 }

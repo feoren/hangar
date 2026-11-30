@@ -195,6 +195,8 @@ impl HeadError {
 pub struct Head {
     /// The path, without a query.
     pub path: String,
+    /// The request target carried a query (`?`): a team route's path then is not its exact path.
+    pub query: bool,
     /// The bearer token of `Authorization`, if any; wiped when dropped.
     pub token: Option<Zeroizing<String>>,
     pub content_length: u64,
@@ -216,6 +218,7 @@ impl std::fmt::Debug for Head {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Head")
             .field("path", &self.path)
+            .field("query", &self.query)
             .field("token", &self.token.as_ref().map(|_| "<redacted>"))
             .field("content_length", &self.content_length)
             .field("host", &self.host)
@@ -371,7 +374,9 @@ pub fn read_head(reader: &mut impl BufRead) -> Result<Head, HeadError> {
         return Err(HeadError::Method);
     }
     let content_length = length.ok_or(HeadError::NoLength)?;
-    let path = target.split_once('?').map_or(target, |(path, _)| path);
+    let (path, query) = target
+        .split_once('?')
+        .map_or((target, false), |(path, _)| (path, true));
     let json = content_type.is_some_and(|value| {
         value
             .split(';')
@@ -380,6 +385,7 @@ pub fn read_head(reader: &mut impl BufRead) -> Result<Head, HeadError> {
     });
     Ok(Head {
         path: path.to_owned(),
+        query,
         token: token.filter(|t| !t.is_empty()),
         content_length,
         host,
@@ -393,19 +399,38 @@ pub fn read_head(reader: &mut impl BufRead) -> Result<Head, HeadError> {
 /// A complete response with a JSON body; `proof` goes into [`PROOF_HEADER`]. `keep_alive`: the
 /// connection stays open for one more request (only after a hello), else it closes.
 pub fn response(status: Status, body: &str, proof: Option<&str>, keep_alive: bool) -> Vec<u8> {
+    let mut out = response_head(status, body.len(), proof, keep_alive).into_bytes();
+    out.extend_from_slice(body.as_bytes());
+    out
+}
+
+/// Status line and headers of a response whose body has `length` bytes.
+fn response_head(status: Status, length: usize, proof: Option<&str>, keep_alive: bool) -> String {
     let proof = proof
         .map(|proof| format!("{PROOF_HEADER}: {proof}\r\n"))
         .unwrap_or_default();
     let connection = if keep_alive { "keep-alive" } else { "close" };
-    let mut out = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+    format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\
          Cache-Control: no-store\r\n{proof}Connection: {connection}\r\n\r\n",
         status.code(),
         status.reason(),
-        body.len()
     )
-    .into_bytes();
-    out.extend_from_slice(body.as_bytes());
+}
+
+/// [`response`] for an answer that holds secrets (the team routes, ADR 0036): measured first and
+/// written into one buffer of its final size that is wiped when dropped, so no growing buffer
+/// leaves a copy of a plaintext behind.
+pub fn response_wiped(
+    status: Status,
+    body: &[u8],
+    proof: Option<&str>,
+    keep_alive: bool,
+) -> Zeroizing<Vec<u8>> {
+    let head = response_head(status, body.len(), proof, keep_alive);
+    let mut out = Zeroizing::new(Vec::with_capacity(head.len() + body.len()));
+    out.extend_from_slice(head.as_bytes());
+    out.extend_from_slice(body);
     out
 }
 
@@ -566,6 +591,30 @@ mod tests {
                 "{version} {connection}"
             );
         }
+    }
+
+    /// A query is cut from the path and remembered: a team route's exact path has none.
+    #[test]
+    fn a_query_is_noted() {
+        let parsed = head(b"POST /team/open?x=1 HTTP/1.1\r\nContent-Length: 0\r\n\r\n").unwrap();
+        assert_eq!((parsed.path.as_str(), parsed.query), ("/team/open", true));
+        let plain = head(b"POST /team/open HTTP/1.1\r\nContent-Length: 0\r\n\r\n").unwrap();
+        assert!(!plain.query);
+    }
+
+    /// The wiped response is the same bytes as the plain one, in a buffer of its final size.
+    #[test]
+    fn a_wiped_response_is_built_in_one_buffer() {
+        let body = br#"{"version":1,"plain":"marker"}"#;
+        let wiped = response_wiped(Status::Ok, body, Some("ab"), false);
+        let plain = response(
+            Status::Ok,
+            std::str::from_utf8(body).unwrap(),
+            Some("ab"),
+            false,
+        );
+        assert_eq!(&wiped[..], &plain[..]);
+        assert_eq!(wiped.capacity(), wiped.len());
     }
 
     #[test]

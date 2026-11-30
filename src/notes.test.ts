@@ -12,6 +12,7 @@ import {
   parseNoteFolders,
   parseNotes,
   parseNoteText,
+  parseNoteRename,
   parseNoteWrite,
   parseSearchHits,
   parseTrash,
@@ -233,6 +234,27 @@ describe("note versions (ADR 0025)", () => {
     });
     expect(parseNoteWrite({ kind: "other" })).toBeNull();
     expect(parseNoteWrite(null)).toBeNull();
+    // A shared note changed elsewhere: the text became a note of its own (ADR 0036).
+    const id = "00000000-0000-4000-8000-0000000000c1";
+    expect(parseNoteWrite({ kind: "copied", id, title: "Plan (other version)", version })).toEqual({
+      kind: "copied",
+      id,
+      title: "Plan (other version)",
+      version,
+    });
+    expect(parseNoteWrite({ kind: "copied", id: "", title: "x", version })).toBeNull();
+    expect(parseNoteWrite({ kind: "copied", id, version })).toBeNull();
+  });
+
+  it("tells a rename from a note changed elsewhere", () => {
+    expect(parseNoteRename({ kind: "renamed", version })).toEqual({ kind: "renamed", version });
+    expect(parseNoteRename({ kind: "renamed", version: null })).toEqual({
+      kind: "renamed",
+      version: null,
+    });
+    expect(parseNoteRename({ kind: "changed" })).toEqual({ kind: "changed" });
+    expect(parseNoteRename(null)).toBeNull();
+    expect(parseNoteRename({ kind: "saved" })).toBeNull();
   });
 
   it("tells a delete from a note that stays", () => {

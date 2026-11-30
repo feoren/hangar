@@ -58,10 +58,10 @@ fn plain(title: &str, updated: u64, by: &str, body: &str) -> Plain {
     Plain {
         meta: NoteMeta {
             v: 1,
-            title: title.to_owned(),
+            title: title.to_owned().into(),
             created: 1,
             updated,
-            by: by.to_owned(),
+            by: by.to_owned().into(),
         },
         body: Zeroizing::new(body.to_owned()),
     }
@@ -137,6 +137,12 @@ fn plaintext_round_trips() {
     let note = plain("Plan", 5, "", "# Plan\nline\n");
     let bytes = encode_plain(&note).unwrap();
     assert!(bytes.starts_with(br#"{"v":1,"title":"Plan","created":1,"updated":5,"by":""}"#));
+    // Written into one wiped buffer of its final size: no growing buffer left a copy behind.
+    assert_eq!(bytes.capacity(), bytes.len());
+    let escaped = plain("\"Plan\" ü", 5, "Ada \"A\" \\", "x");
+    let escaped_bytes = encode_plain(&escaped).unwrap();
+    assert_eq!(escaped_bytes.capacity(), escaped_bytes.len());
+    assert_eq!(decode_plain(&escaped_bytes, UNTITLED).unwrap(), escaped);
     assert_eq!(decode_plain(&bytes, UNTITLED).unwrap(), note);
     // An empty body, a title the app refuses, and a newer metadata version.
     let empty = plain("Empty", 1, "", "");
@@ -146,7 +152,10 @@ fn plaintext_round_trips() {
     );
     let bad = br#"{"v":1,"title":"a\nb","created":1,"updated":1,"by":""}
 x"#;
-    assert_eq!(decode_plain(bad, UNTITLED).unwrap().meta.title, UNTITLED);
+    assert_eq!(
+        decode_plain(bad, UNTITLED).unwrap().meta.title.as_str(),
+        UNTITLED
+    );
     let newer = br#"{"v":2,"title":"a","created":1,"updated":1,"by":""}
 x"#;
     assert!(matches!(
@@ -1996,4 +2005,696 @@ fn a_move_keeps_a_private_source_changed_meanwhile() {
     let now = private_store.read_note_versioned(&mine, &id).unwrap();
     assert!(drop_private_source(&private_store, &mine, &id, now.version.as_deref()).unwrap());
     assert!(private_store.list_notes(&mine).unwrap().is_empty());
+}
+
+// ---- Writing next to Hangar Note (ADR 0036, contract "shared-vault 1") ----
+
+/// A second writer of the same vault (Hangar Note in the contract), here a store of its own that
+/// unlocked the vault with its recovery code.
+fn second_writer(dir: &Path, folder: &NoteFolder, code: &str) -> ProjectNotes {
+    let (other, _) = store(&dir.join("other"));
+    assert!(matches!(
+        other.unlock(folder, code, LABEL, UNTITLED).unwrap(),
+        Unlock::Unlocked { .. }
+    ));
+    other
+}
+
+/// Two writers, one note: Hangar's editor opened the note, then the other writer saved its own
+/// version. Hangar's save must not replace that version silently.
+#[test]
+fn a_save_never_replaces_a_version_written_elsewhere_since_it_was_read() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("shared-vault-lost-update");
+    let (repo, notes, code) = enabled(&g, dir.path());
+    notes.enable(&shared(&repo), LABEL, UNTITLED).unwrap();
+    let folder = shared(&repo);
+    let id = notes.create_note(&folder, "Plan").unwrap();
+    notes.write_note(&folder, &id, "first").unwrap();
+    // The editor opens the note, at the version of its bytes.
+    let read = notes.read_note_versioned(&folder, &id).unwrap();
+    assert_eq!(read.content, "first");
+    let file = repo.join(format!(".hangar/notes/{id}.note"));
+    let opened = read.version.unwrap();
+    assert_eq!(
+        opened,
+        crate::notes_lock::version_of(&fs::read(&file).unwrap())
+    );
+    // The other writer saves its version.
+    let other = second_writer(dir.path(), &folder, &code);
+    other
+        .write_note(&folder, &id, "written in Hangar Note")
+        .unwrap();
+    // The editor saves what it typed over the text it opened.
+    let answer = notes
+        .write_note_checked(&folder, &id, "typed in Hangar", Some(&opened))
+        .unwrap();
+    assert_eq!(
+        notes.read_note(&folder, &id).unwrap(),
+        "written in Hangar Note",
+        "the other writer's version was lost"
+    );
+    // The typed text is a note of its own, named as a conflict copy, at the version answered.
+    let NoteWrite::Copied {
+        id: copy,
+        title,
+        version,
+    } = answer
+    else {
+        panic!("{answer:?}");
+    };
+    assert_ne!(copy, id);
+    assert_eq!(title, "Plan (other version)");
+    let copied = notes.read_note_versioned(&folder, &copy).unwrap();
+    assert_eq!(copied.content, "typed in Hangar");
+    assert_eq!(copied.version, version);
+    // The copy's next save expects the version answered and goes through.
+    assert!(matches!(
+        notes
+            .write_note_checked(&folder, &copy, "typed on", version.as_deref())
+            .unwrap(),
+        NoteWrite::Saved { .. }
+    ));
+    // The other writer's text is no conflict even with an old version.
+    assert!(matches!(
+        notes
+            .write_note_checked(&folder, &id, "written in Hangar Note", Some(&opened))
+            .unwrap(),
+        NoteWrite::Saved { .. }
+    ));
+}
+
+/// A merge of two branches that both changed note `id`, stopped on its conflict.
+fn conflicted_note(g: &Git, dir: &Path) -> (PathBuf, ProjectNotes, String) {
+    let (repo, notes, _) = enabled(g, dir);
+    let folder = shared(&repo);
+    notes.enable(&folder, LABEL, UNTITLED).unwrap();
+    let id = notes.create_note(&folder, "Plan").unwrap();
+    notes.write_note(&folder, &id, "base").unwrap();
+    git_ok(g, &repo, &["add", "-A"]);
+    git_ok(g, &repo, &["commit", "-qm", "notes"]);
+    git_ok(g, &repo, &["checkout", "-qb", "other"]);
+    notes.write_note(&folder, &id, "theirs, older").unwrap();
+    git_ok(g, &repo, &["commit", "-qam", "theirs"]);
+    git_ok(g, &repo, &["checkout", "-q", "main"]);
+    std::thread::sleep(Duration::from_millis(5));
+    notes.write_note(&folder, &id, "ours, newer").unwrap();
+    git_ok(g, &repo, &["commit", "-qam", "ours"]);
+    assert!(!git_try(g, &repo, &["merge", "other"]));
+    (repo, notes, id)
+}
+
+/// Conflict resolution decides again under the lock (contract "shared-vault 1", point 4): a
+/// status that decided while the other app held `hangar-notes.lock` and resolved the conflict
+/// meanwhile writes nothing and makes no copy. The control run shows that the status does wait
+/// for the lock and then resolves.
+#[test]
+fn a_conflict_resolved_elsewhere_while_waiting_for_the_lock_is_left_alone() {
+    let Some(g) = git() else { return };
+    // How long the other app holds the lock: past the status's own git calls and sealing,
+    // within its wait (`LOCK_TIMEOUT`).
+    let held_for = Duration::from_millis(900);
+    for resolve_elsewhere in [false, true] {
+        let dir = TempDir::new("shared-vault-unmerged-again");
+        let (repo, notes, id) = conflicted_note(&g, dir.path());
+        let folder = shared(&repo);
+        let path = format!("{NOTES_PATH}/{id}{NOTE_EXTENSION}");
+        let common = fs::canonicalize(repo.join(".git")).unwrap();
+        let held =
+            crate::notes_lock::ScopeLock::acquire_file(&common.join(LOCK_FILE), LOCK_TIMEOUT)
+                .unwrap();
+        let waiting = {
+            let (notes, folder) = (notes.clone(), folder.clone());
+            std::thread::spawn(move || notes.status(&folder, LABEL, UNTITLED))
+        };
+        std::thread::sleep(held_for);
+        assert!(
+            !waiting.is_finished(),
+            "the status did not wait for the lock"
+        );
+        // The other app resolves the conflict under its hold: theirs stays, staged.
+        let theirs = g
+            .run(
+                &repo,
+                ["show", &format!(":3:{path}")],
+                Instant::now() + Duration::from_secs(30),
+                1 << 20,
+            )
+            .unwrap()
+            .stdout;
+        if resolve_elsewhere {
+            fs::write(repo.join(&path), &theirs).unwrap();
+            git_ok(&g, &repo, &["add", "--", &path]);
+        }
+        drop(held);
+        let status = waiting.join().unwrap().unwrap();
+        let SharedStatus::Unlocked { resolved, .. } = status else {
+            panic!("{status:?}");
+        };
+        let listed = notes.list_notes(&folder).unwrap();
+        if resolve_elsewhere {
+            assert!(resolved.is_empty(), "{resolved:?}");
+            assert_eq!(listed.len(), 1, "a copy was made of a resolved conflict");
+            assert_eq!(fs::read(repo.join(&path)).unwrap(), theirs);
+        } else {
+            assert_eq!(resolved.len(), 1, "{resolved:?}");
+            assert_eq!(listed.len(), 2);
+            assert_eq!(notes.read_note(&folder, &id).unwrap(), "ours, newer");
+        }
+        assert!(unmerged_paths(&g, &repo).is_empty());
+    }
+}
+
+/// A note made just now is empty: the window's first write expects the empty version (its
+/// `EMPTY_VERSION`, the SHA-256 of no bytes), which a shared note matches while its body is
+/// empty, since its file is never empty. Text written into it elsewhere meanwhile is no longer
+/// empty, and the typed text becomes a copy.
+#[test]
+fn the_first_write_of_a_new_note_expects_it_empty() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("shared-vault-new-note");
+    let (repo, notes, code) = enabled(&g, dir.path());
+    notes.enable(&shared(&repo), LABEL, UNTITLED).unwrap();
+    let folder = shared(&repo);
+    let empty = crate::notes_lock::version_of(b"");
+    let id = notes.create_note(&folder, "Plan").unwrap();
+    let answer = notes
+        .write_note_checked(&folder, &id, "typed", Some(&empty))
+        .unwrap();
+    assert!(matches!(answer, NoteWrite::Saved { .. }), "{answer:?}");
+    assert_eq!(notes.read_note(&folder, &id).unwrap(), "typed");
+    assert_eq!(notes.list_notes(&folder).unwrap().len(), 1);
+    let id = notes.create_note(&folder, "Other").unwrap();
+    second_writer(dir.path(), &folder, &code)
+        .write_note(&folder, &id, "theirs")
+        .unwrap();
+    let answer = notes
+        .write_note_checked(&folder, &id, "mine", Some(&empty))
+        .unwrap();
+    assert!(matches!(answer, NoteWrite::Copied { .. }), "{answer:?}");
+    assert_eq!(notes.read_note(&folder, &id).unwrap(), "theirs");
+}
+
+/// A rename and a delete check the version too: a file changed meanwhile is neither renamed nor
+/// deleted, and a note deleted elsewhere is no place to save into.
+#[test]
+fn a_changed_file_is_neither_renamed_nor_deleted() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("shared-vault-rename-delete");
+    let (repo, notes, code) = enabled(&g, dir.path());
+    notes.enable(&shared(&repo), LABEL, UNTITLED).unwrap();
+    let folder = shared(&repo);
+    let id = notes.create_note(&folder, "Plan").unwrap();
+    let opened = notes
+        .read_note_versioned(&folder, &id)
+        .unwrap()
+        .version
+        .unwrap();
+    let other = second_writer(dir.path(), &folder, &code);
+    other.write_note(&folder, &id, "theirs").unwrap();
+    let file = repo.join(format!(".hangar/notes/{id}.note"));
+    let before = fs::read(&file).unwrap();
+    assert_eq!(
+        notes
+            .rename_note_checked(&folder, &id, "Mine", Some(&opened))
+            .unwrap(),
+        NoteRename::Changed
+    );
+    assert_eq!(
+        notes
+            .delete_note_checked(&folder, &id, Some(&opened))
+            .unwrap(),
+        NoteDelete::Changed
+    );
+    assert_eq!(fs::read(&file).unwrap(), before);
+    // At the version on disk both go through; the rename answers the file's new version.
+    let now = crate::notes_lock::version_of(&before);
+    let NoteRename::Renamed {
+        version: Some(renamed),
+    } = notes
+        .rename_note_checked(&folder, &id, "Mine", Some(&now))
+        .unwrap()
+    else {
+        panic!("not renamed");
+    };
+    assert_eq!(
+        renamed,
+        crate::notes_lock::version_of(&fs::read(&file).unwrap())
+    );
+    assert_eq!(
+        notes
+            .delete_note_checked(&folder, &id, Some(&renamed))
+            .unwrap(),
+        NoteDelete::Deleted
+    );
+    // Deleted elsewhere: the editor's text is kept as a note of its own.
+    let answer = notes
+        .write_note_checked(&folder, &id, "still typing", Some(&renamed))
+        .unwrap();
+    assert!(matches!(answer, NoteWrite::Copied { .. }), "{answer:?}");
+    assert!(matches!(
+        notes.write_note_checked(&folder, &id, "x", Some("not a version")),
+        Err(ProjectNotesError::InvalidVersion)
+    ));
+}
+
+/// While another program holds `hangar-notes.lock`, a save waits and then fails with `Busy`,
+/// never writing without the lock; the file stays as it was.
+#[test]
+fn a_held_repository_lock_makes_a_save_wait_and_fail_busy() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("shared-vault-busy");
+    let (repo, notes, _) = enabled(&g, dir.path());
+    notes.enable(&shared(&repo), LABEL, UNTITLED).unwrap();
+    let folder = shared(&repo);
+    let id = notes.create_note(&folder, "Plan").unwrap();
+    let file = repo.join(format!(".hangar/notes/{id}.note"));
+    let before = fs::read(&file).unwrap();
+    let common = fs::canonicalize(repo.join(".git")).unwrap();
+    let held =
+        crate::notes_lock::ScopeLock::acquire_file(&common.join(LOCK_FILE), LOCK_TIMEOUT).unwrap();
+    let started = std::time::Instant::now();
+    assert!(matches!(
+        notes.write_note(&folder, &id, "while held"),
+        Err(ProjectNotesError::Busy)
+    ));
+    assert!(started.elapsed() >= LOCK_TIMEOUT);
+    assert_eq!(fs::read(&file).unwrap(), before);
+    // The error carries the code the window retries on.
+    assert!(ProjectNotesError::Busy
+        .to_string()
+        .starts_with("[notes_busy] "));
+    drop(held);
+    notes.write_note(&folder, &id, "after").unwrap();
+    assert_eq!(notes.read_note(&folder, &id).unwrap(), "after");
+    // Nothing of the lock shows in the work tree.
+    assert!(!repo.join(".hangar/notes").join(LOCK_FILE).exists());
+    assert!(common.join(LOCK_FILE).is_file());
+}
+
+/// Fail closed: without a verified common dir (no `HEAD` there, or none at all) every write
+/// below `.hangar/notes` is refused with `lock-unavailable`; reading goes on.
+#[test]
+fn without_a_verified_common_dir_nothing_is_written() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("shared-vault-fail-closed");
+    let (repo, notes, _) = enabled(&g, dir.path());
+    notes.enable(&shared(&repo), LABEL, UNTITLED).unwrap();
+    let folder = shared(&repo);
+    let id = notes.create_note(&folder, "Plan").unwrap();
+    notes.write_note(&folder, &id, "kept").unwrap();
+    let file = repo.join(format!(".hangar/notes/{id}.note"));
+    let before = fs::read(&file).unwrap();
+    // The project stays cached; its common dir no longer looks like a git dir.
+    let head = repo.join(".git/HEAD");
+    fs::rename(&head, repo.join(".git/HEAD.away")).unwrap();
+    let refused = notes.write_note(&folder, &id, "lost?");
+    fs::rename(repo.join(".git/HEAD.away"), &head).unwrap();
+    assert!(
+        matches!(refused, Err(ProjectNotesError::LockUnavailable)),
+        "{refused:?}"
+    );
+    assert!(ProjectNotesError::LockUnavailable
+        .to_string()
+        .starts_with("[notes_lock_unavailable] "));
+    assert_eq!(fs::read(&file).unwrap(), before);
+    assert_eq!(notes.read_note(&folder, &id).unwrap(), "kept");
+    // No common dir at all (git named none, or a refused place): the same.
+    let project = Project {
+        root: repo.clone(),
+        dir: repo.join(".hangar/notes"),
+        common: None,
+    };
+    assert!(matches!(
+        ProjectNotes::hold(&project),
+        Err(ProjectNotesError::LockUnavailable)
+    ));
+    assert!(lock_file(dir.path()).is_none());
+}
+
+/// The project cache is keyed by the canonical folder: two spellings of one folder share an
+/// entry, and a folder that does not resolve is not cached.
+#[test]
+fn the_project_cache_is_keyed_by_the_canonical_folder() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("shared-vault-cache-key");
+    let repo = committed_repo(&g, dir.path());
+    let (notes, _) = store(dir.path());
+    let first = notes.locate(&repo).unwrap().unwrap();
+    assert!(first.common.is_some());
+    let spelled = repo.join(".").join("");
+    assert_eq!(notes.locate(&spelled).unwrap(), Some(first));
+    assert_eq!(lock(&notes.state).projects.len(), 1);
+    assert_eq!(project_key(&dir.path().join("missing")), None);
+    if cfg!(windows) {
+        let upper = PathBuf::from(repo.to_string_lossy().to_uppercase());
+        assert_eq!(project_key(&upper), project_key(&repo));
+    }
+}
+
+// ---- The channel's team routes (ADR 0036) ----
+
+use channel::{FromFile, FromRefusal, Opened, Refusal, SaveRule, SealRequest, TeamState};
+
+fn vault_of(repo: &Path) -> Vault {
+    let VaultFile::Known(vault) =
+        parse_vault(&fs::read(repo.join(".hangar/notes/vault.json")).unwrap())
+    else {
+        panic!("vault");
+    };
+    vault
+}
+
+fn note_bytes(repo: &Path, id: &str) -> Vec<u8> {
+    fs::read(repo.join(".hangar/notes").join(format!("{id}.note"))).unwrap()
+}
+
+/// A member was removed and an owner added a key under the new epoch: every note so far is under
+/// an old key now, and saving is allowed.
+fn rotate(team: &FakeTeam, epoch: u32) {
+    team.view(|v| {
+        let mut ring = v.ring.clone().unwrap();
+        ring.add_generated(&mut OsEntropy).unwrap();
+        v.ring = Some(ring);
+        v.log_epoch = Some(Epoch(epoch));
+        v.fresh = Some(Epoch(epoch));
+    });
+}
+
+#[test]
+fn channel_status_names_the_state_and_the_save_rule() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("chan-notes-status");
+    let (repo, notes, keychain, team) = team_vault(&g, dir.path());
+    let status = notes.channel_status(&repo).unwrap();
+    assert_eq!(status.state, TeamState::Unlocked);
+    assert_eq!(status.vault, Some(vault_of(&repo).vault.to_hex()));
+    assert_eq!(
+        (status.save, status.verified, status.manager, status.linked),
+        (Some(SaveRule::Ok), Some(true), true, true)
+    );
+    // The log is ahead of the ring's newest key: renewing, from a verified log.
+    team.view(|v| v.log_epoch = Some(Epoch(2)));
+    let status = notes.channel_status(&repo).unwrap();
+    assert_eq!(
+        (status.save, status.verified),
+        (Some(SaveRule::Renewing), Some(true))
+    );
+    // After a restart, before the first connection: the stored decision refuses, unverified.
+    let restarted = ProjectNotes::new(&dir.path().join("app"), keychain);
+    let view = lock(&team.team).view.clone();
+    team.unview();
+    restarted.set_team(team.clone());
+    let status = restarted.channel_status(&repo).unwrap();
+    assert_eq!(
+        (status.state, status.save, status.verified),
+        (TeamState::Unlocked, Some(SaveRule::Stale), Some(false))
+    );
+    lock(&team.team).view = view;
+    // Not linked: locked with its reason, the vault named, nothing resolved.
+    lock(&team.team).linked.clear();
+    let status = notes.channel_status(&repo).unwrap();
+    assert_eq!(
+        (status.state, status.reason, status.save),
+        (TeamState::Locked, Some(LockReason::Link), None)
+    );
+    // A folder without notes, and one outside any repository.
+    let plain_repo = committed_repo(&g, &dir.path().join("second"));
+    assert_eq!(
+        notes.channel_status(&plain_repo).unwrap().state,
+        TeamState::Off
+    );
+    let outside = dir.path().join("missing");
+    assert_eq!(
+        notes.channel_status(&outside).unwrap().state,
+        TeamState::Unavailable
+    );
+}
+
+#[test]
+fn channel_open_gives_the_verdict_and_records_like_a_scan() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("chan-notes-open");
+    let (repo, notes, _, team) = team_vault(&g, dir.path());
+    let folder = shared(&repo);
+    let vault = vault_of(&repo).vault;
+    let mine = notes.create_note(&folder, "Mine").unwrap();
+    notes.write_note(&folder, &mine, "my text").unwrap();
+    // Another member's note under the newest key, never met here before.
+    let theirs = "00000000-0000-4000-8000-0000000000e1";
+    plant(
+        &repo,
+        &team_ring_of(&team),
+        theirs,
+        &plain("Theirs", 5, "Bob", "their text"),
+    );
+    let old = team_ring_of(&team);
+    rotate(&team, 2);
+    // Planted with the old key after the rotation.
+    let planted = "00000000-0000-4000-8000-0000000000e2";
+    plant(&repo, &old, planted, &plain("Planted", 5, "Eve", "marker"));
+    let files = [
+        (mine.clone(), note_bytes(&repo, &mine)),
+        (theirs.to_owned(), note_bytes(&repo, theirs)),
+        (planted.to_owned(), note_bytes(&repo, planted)),
+        (planted.to_owned(), b"damaged".to_vec()),
+    ];
+    let entries: Vec<FromFile<'_>> = files
+        .iter()
+        .map(|(note, file)| FromFile { note, file })
+        .collect();
+    let opened = notes.channel_open(&repo, &vault, &entries).unwrap();
+    let verdicts: Vec<(bool, bool)> = opened
+        .iter()
+        .filter_map(|result| match result {
+            Opened::Plain { old_key, seen, .. } => Some((*old_key, *seen)),
+            Opened::Error(_) => None,
+        })
+        .collect();
+    // Written here: known. Under the newest key back then, but old now: never learned by a
+    // scan, so not known. The planted note: old and unknown.
+    assert_eq!(verdicts, [(true, true), (true, false), (true, false)]);
+    let Opened::Plain { plain: text, .. } = &opened[0] else {
+        panic!("not opened");
+    };
+    assert!(text.ends_with(b"\nmy text"));
+    assert!(matches!(
+        opened[3],
+        Opened::Error(channel::EntryError::Unreadable)
+    ));
+    // A note under the newest key met by an open is learned (the log is verified, not stale).
+    let fresh = "00000000-0000-4000-8000-0000000000e3";
+    plant(
+        &repo,
+        &team_ring_of(&team),
+        fresh,
+        &plain("Fresh", 5, "Bob", "new"),
+    );
+    let file = note_bytes(&repo, fresh);
+    let opened = notes
+        .channel_open(
+            &repo,
+            &vault,
+            &[FromFile {
+                note: fresh,
+                file: &file,
+            }],
+        )
+        .unwrap();
+    assert!(matches!(
+        opened[0],
+        Opened::Plain {
+            old_key: false,
+            seen: true,
+            ..
+        }
+    ));
+    // Steps 19 and 20.
+    let other = VaultId::from_hex("00000000000000000000000000000001").unwrap();
+    assert!(matches!(
+        notes.channel_open(&repo, &other, &[]),
+        Err(Refusal::VaultChanged)
+    ));
+    let (solo_repo, solo, _) = enabled(&g, &dir.path().join("solo"));
+    solo.enable(&shared(&solo_repo), LABEL, UNTITLED).unwrap();
+    assert!(matches!(
+        solo.channel_open(&solo_repo, &vault_of(&solo_repo).vault, &[]),
+        Err(Refusal::NotTeam)
+    ));
+}
+
+#[test]
+fn channel_seal_follows_the_rules_of_the_window() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("chan-notes-seal");
+    let (repo, notes, keychain, team) = team_vault(&g, dir.path());
+    let folder = shared(&repo);
+    let vault = vault_of(&repo).vault;
+    let note = "00000000-0000-4000-8000-0000000000f1";
+    let write = |notes: &ProjectNotes| {
+        let text = br#"{"v":1,"title":"Plan","created":1,"updated":2,"by":""}
+# Plan"#;
+        let plain = channel::written_plain(text, now_millis()).unwrap();
+        notes.channel_seal(&repo, &vault, SealRequest::Write { note, plain })
+    };
+    let sealed = write(&notes).unwrap();
+    assert_eq!((sealed.note.as_str(), sealed.by.as_str()), (note, "Alice"));
+    let ring = team_ring_of(&team);
+    let opened = crypto::open_note(&ring, &vault, note, sealed.file.as_bytes()).unwrap();
+    let decoded = decode_plain(&opened, UNTITLED).unwrap();
+    assert_eq!(decoded.meta.by.as_str(), "Alice");
+    assert_eq!(decoded.body.as_str(), "# Plan");
+    // Nothing was written; the sealed file counts as the person's own.
+    assert!(!repo.join(format!(".hangar/notes/{note}.note")).exists());
+    assert!(lock(&notes.seen).contains(&vault, &seen::digest(sealed.file.as_bytes())));
+
+    // A known note and an unknown one, then a rotation: both are under an old key now.
+    let known = notes.create_note(&folder, "Known").unwrap();
+    notes.write_note(&folder, &known, "known text").unwrap();
+    let foreign = "00000000-0000-4000-8000-0000000000f2";
+    rotate(&team, 1);
+    // `ring` is the ring before the rotation: its newest key is old now.
+    plant(
+        &repo,
+        &ring,
+        foreign,
+        &plain("Foreign", 5, "Eve", "foreign text"),
+    );
+    let known_file = note_bytes(&repo, &known);
+    let foreign_file = note_bytes(&repo, foreign);
+    let known_from = FromFile {
+        note: &known,
+        file: &known_file,
+    };
+    let foreign_from = FromFile {
+        note: foreign,
+        file: &foreign_file,
+    };
+    // Restore of a known file under an old key goes (before its reseal below replaces its entry
+    // in the ledger, after which this older file counts as unknown).
+    let copy = "00000000-0000-4000-8000-0000000000f3";
+    let restored = notes
+        .channel_seal(
+            &repo,
+            &vault,
+            SealRequest::Restore {
+                note: copy,
+                from: known_from,
+            },
+        )
+        .unwrap();
+    assert_eq!(restored.by, "Alice");
+    // Reseal: only an old key, only a known file; the plaintext moves unchanged.
+    let resealed = notes
+        .channel_seal(&repo, &vault, SealRequest::Reseal { from: known_from })
+        .unwrap();
+    assert_eq!(resealed.note, known);
+    let newest = team_ring_of(&team);
+    assert_eq!(
+        crypto::note_header(resealed.file.as_bytes()).unwrap().key,
+        newest.newest().id()
+    );
+    assert_eq!(
+        crypto::open_note(&newest, &vault, &known, resealed.file.as_bytes()).unwrap(),
+        crypto::open_note(&newest, &vault, &known, &known_file).unwrap()
+    );
+    assert!(matches!(
+        notes.channel_seal(&repo, &vault, SealRequest::Reseal { from: foreign_from }),
+        Err(Refusal::From(FromRefusal::NotSeen))
+    ));
+    // The known file again, now older than the note's last digest: no longer known.
+    assert!(matches!(
+        notes.channel_seal(
+            &repo,
+            &vault,
+            SealRequest::Restore {
+                note: copy,
+                from: known_from
+            }
+        ),
+        Err(Refusal::From(FromRefusal::OldKey))
+    ));
+    // Copy: an old side is never the copy. Restore: an old unknown file is refused; a damaged
+    // `from` says so.
+    assert!(matches!(
+        notes.channel_seal(
+            &repo,
+            &vault,
+            SealRequest::Copy {
+                note: copy,
+                from: foreign_from,
+                title: Zeroizing::new("Copy".to_owned())
+            }
+        ),
+        Err(Refusal::From(FromRefusal::OldKey))
+    ));
+    assert!(matches!(
+        notes.channel_seal(
+            &repo,
+            &vault,
+            SealRequest::Restore {
+                note: copy,
+                from: foreign_from
+            }
+        ),
+        Err(Refusal::From(FromRefusal::OldKey))
+    ));
+    assert!(matches!(
+        notes.channel_seal(
+            &repo,
+            &vault,
+            SealRequest::Copy {
+                note: copy,
+                from: FromFile {
+                    note: foreign,
+                    file: b"damaged"
+                },
+                title: Zeroizing::new("Copy".to_owned())
+            }
+        ),
+        Err(Refusal::From(FromRefusal::Unreadable))
+    ));
+    // A file under the newest key is not old: no reseal. A copy of it keeps its times under the
+    // new title.
+    let rewritten = write(&notes).unwrap();
+    let fresh_from = FromFile {
+        note,
+        file: rewritten.file.as_bytes(),
+    };
+    assert!(matches!(
+        notes.channel_seal(&repo, &vault, SealRequest::Reseal { from: fresh_from }),
+        Err(Refusal::From(FromRefusal::NotOld))
+    ));
+    let copied = notes
+        .channel_seal(
+            &repo,
+            &vault,
+            SealRequest::Copy {
+                note: copy,
+                from: fresh_from,
+                title: Zeroizing::new("Plan (other version, Alice)".to_owned()),
+            },
+        )
+        .unwrap();
+    let copied = decode_plain(
+        &crypto::open_note(&newest, &vault, copy, copied.file.as_bytes()).unwrap(),
+        UNTITLED,
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            copied.meta.title.as_str(),
+            copied.meta.created,
+            copied.meta.updated
+        ),
+        ("Plan (other version, Alice)", 1, 2)
+    );
+
+    // The save rule comes first: renewing from a verified log, stale without one.
+    team.view(|v| v.log_epoch = Some(Epoch(9)));
+    assert!(matches!(write(&notes), Err(Refusal::Renewing)));
+    let restarted = ProjectNotes::new(&dir.path().join("app"), keychain);
+    team.unview();
+    restarted.set_team(team.clone());
+    assert!(matches!(write(&restarted), Err(Refusal::Stale)));
 }

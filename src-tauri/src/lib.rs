@@ -754,6 +754,13 @@ pub fn run() -> tauri::Result<()> {
                     &manager.shell_profiles(),
                 )
             });
+            // The team routes (ADR 0036): the shared notes and the folders Hangar knows.
+            let known = app.handle().clone();
+            let team: std::sync::Arc<dyn hangar_channel::TeamHost> =
+                std::sync::Arc::new(hangar_channel::NotesTeamHost {
+                    notes: app.state::<project_notes::ProjectNotes>().inner().clone(),
+                    known: Box::new(move || commands::channel_known_folders(&known)),
+                });
             let channel = hangar_channel::start_at_launch(
                 hangar_channel::serves(
                     cfg!(debug_assertions),
@@ -763,6 +770,7 @@ pub fn run() -> tauri::Result<()> {
                 std::env::current_exe(),
                 app.path().app_local_data_dir().ok().as_deref(),
                 host,
+                team,
                 sends.clone(),
                 instance,
             );

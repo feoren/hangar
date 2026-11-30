@@ -299,10 +299,14 @@ export function parseNoteText(value: unknown): NoteText | null {
 
 /**
  * `write_note`'s answer. `changed`: nothing was written, the file moved on elsewhere; `version`
- * is the one on disk, `null` when the note is gone. `null` when the answer is not one of these.
+ * is the one on disk, `null` when the note is gone. `copied` (shared project notes only, ADR
+ * 0036): the file moved on elsewhere, so the text was saved as a new note `id` titled `title`,
+ * at `version`, next to the other version. `null` when the answer is not one of these.
  */
 export type NoteWrite =
-  { kind: "saved"; version: string | null } | { kind: "changed"; version: string | null };
+  | { kind: "saved"; version: string | null }
+  | { kind: "changed"; version: string | null }
+  | { kind: "copied"; id: string; title: string; version: string | null };
 
 export function parseNoteWrite(value: unknown): NoteWrite | null {
   const entry = record(value);
@@ -311,6 +315,27 @@ export function parseNoteWrite(value: unknown): NoteWrite | null {
   const version = optionalText(field(entry, "version"));
   if (kind === "saved") return { kind, version };
   if (kind === "changed") return { kind, version };
+  if (kind === "copied") {
+    const id = field(entry, "id");
+    const title = field(entry, "title");
+    if (typeof id !== "string" || id === "" || typeof title !== "string") return null;
+    return { kind, id, title, version };
+  }
+  return null;
+}
+
+/**
+ * `rename_note`'s answer. `renamed`: `version` is the file's version now (`null` for notes whose
+ * title is not in their file); `changed`: nothing was renamed, the file moved on elsewhere.
+ */
+export type NoteRename = { kind: "renamed"; version: string | null } | { kind: "changed" };
+
+export function parseNoteRename(value: unknown): NoteRename | null {
+  const entry = record(value);
+  if (!entry) return null;
+  const kind = field(entry, "kind");
+  if (kind === "renamed") return { kind, version: optionalText(field(entry, "version")) };
+  if (kind === "changed") return { kind };
   return null;
 }
 

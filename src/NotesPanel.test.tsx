@@ -24,6 +24,8 @@ const backend = vi.hoisted(() => ({
     vi.fn<(folder: unknown, id: string, content: string, expected?: unknown) => Promise<unknown>>(),
   listNotes: vi.fn<(folder: unknown) => Promise<unknown>>(),
   createNote: vi.fn<(folder: unknown, title: string) => Promise<unknown>>(),
+  renameNote:
+    vi.fn<(folder: unknown, id: string, title: string, expected?: unknown) => Promise<unknown>>(),
   noteSaveGivenUp: vi.fn<(reason: string) => Promise<unknown>>(),
   exportNote: vi.fn<(folder: unknown, id: string) => Promise<unknown>>(),
   moveNote: vi.fn<(from: unknown, id: string, to: unknown) => Promise<unknown>>(),
@@ -110,6 +112,7 @@ function panel(
   refreshToken: number,
   request: NotesRequest,
   onNoteOpen: (open: boolean) => void = () => undefined,
+  onChanged: (folder: unknown) => void = () => undefined,
 ) {
   return (
     <I18nContext.Provider value={t}>
@@ -125,7 +128,7 @@ function panel(
         teamRevision={0}
         handle={createRef<NotesHandle>()}
         onSend={() => undefined}
-        onChanged={() => undefined}
+        onChanged={onChanged}
         onEscape={() => undefined}
         onNoteOpen={onNoteOpen}
       />
@@ -524,6 +527,115 @@ describe("NotesPanel next to an installed Hangar Note (ADR 0026)", () => {
     const items = await noteMenu(9_100_000, null);
     expect(items.length).toBeGreaterThan(0);
     expect(items.some((item) => item.textContent === t("hangarNote.open"))).toBe(false);
+  });
+});
+
+// A shared project note keeps its title in its file (ADR 0036): a rename saves the text first,
+// expects the version that left, and refuses when the file was written elsewhere meanwhile.
+describe("NotesPanel renaming a shared note", () => {
+  const shared = { path: "C:/work/shared project", shared: true };
+  const written = "b".repeat(64);
+  const renamed = "c".repeat(64);
+
+  /** Opens the shared note `title`, types `text` and lets its save answer `written`. */
+  async function openTyped(token: number, title: string, text: string, onChanged = vi.fn()) {
+    vi.useFakeTimers();
+    backend.listNotes.mockResolvedValue([{ id, title, updatedAt: 1, order: 0 }]);
+    backend.writeNote.mockResolvedValue({ kind: "saved", version: written });
+    act(() => {
+      root.render(panel(0, { token, kind: "openNote", folder: shared, id }, undefined, onChanged));
+    });
+    await advance(50);
+    expect(editor.loaded.at(-1)).toBe("on disk");
+    act(() => {
+      editor.type(text);
+    });
+    return onChanged;
+  }
+
+  const titleButton = () => host.querySelector<HTMLButtonElement>("button.note-title");
+
+  /** Types `value` as the new title and confirms it with Enter. */
+  async function renameTo(value: string) {
+    act(() => {
+      titleButton()?.click();
+    });
+    const input = host.querySelector<HTMLInputElement>("input.note-rename");
+    expect(input).not.toBeNull();
+    if (input === null) return;
+    input.value = value;
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await advance(50);
+  }
+
+  it("saves the text first, renames with its version and writes on from the new one", async () => {
+    await openTyped(15_000_000, "Plan", "typed before renaming");
+    backend.renameNote.mockResolvedValue({ kind: "renamed", version: renamed });
+    // Renamed before the save timer runs: the rename itself sends the text.
+    await renameTo("Roadmap");
+
+    expect(backend.writeNote).toHaveBeenCalledTimes(1);
+    expect(backend.writeNote.mock.calls[0]?.[2]).toBe("typed before renaming");
+    expect(backend.renameNote).toHaveBeenCalledTimes(1);
+    expect(backend.renameNote.mock.calls[0]).toEqual([shared, id, "Roadmap", written]);
+    const [saved] = backend.writeNote.mock.invocationCallOrder;
+    const [rename] = backend.renameNote.mock.invocationCallOrder;
+    expect(saved).toBeLessThan(rename ?? 0);
+    expect(titleButton()?.textContent).toBe("Roadmap");
+    expect(noteSaves.version({ folder: shared, id })).toBe(renamed);
+
+    // The next save expects the version the rename left, not the one before it.
+    act(() => {
+      editor.type("typed after renaming");
+    });
+    await advance(600);
+    expect(backend.writeNote).toHaveBeenCalledTimes(2);
+    expect(backend.writeNote.mock.calls[1]?.slice(2, 4)).toEqual(["typed after renaming", renamed]);
+  });
+
+  it("keeps the title and says why when the note changed elsewhere meanwhile", async () => {
+    const onChanged = await openTyped(15_100_000, "Plan", "typed before renaming");
+    backend.renameNote.mockResolvedValue({ kind: "changed" });
+    await renameTo("Roadmap");
+
+    expect(backend.renameNote.mock.calls[0]).toEqual([shared, id, "Roadmap", written]);
+    expect(host.textContent).toContain(t("notes.renameChanged"));
+    expect(titleButton()?.textContent).toBe("Plan");
+    expect(noteSaves.version({ folder: shared, id })).toBe(written);
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("gives an untitled note its first line as title with the version it saved", async () => {
+    const onChanged = await openTyped(15_200_000, "Note 1", "Shopping list\nmilk");
+    backend.renameNote.mockResolvedValue({ kind: "renamed", version: renamed });
+    let done = false;
+    void flushNotes().then(() => {
+      done = true;
+    });
+    await advance(600);
+    expect(done).toBe(true);
+
+    expect(backend.renameNote).toHaveBeenCalledTimes(1);
+    expect(backend.renameNote.mock.calls[0]).toEqual([shared, id, "Shopping list", written]);
+    expect(onChanged).toHaveBeenCalledWith(shared);
+  });
+
+  it("leaves an untitled note as it is when it changed elsewhere before its title", async () => {
+    const onChanged = await openTyped(15_300_000, "Note 1", "Shopping list\nmilk");
+    backend.renameNote.mockResolvedValue({ kind: "changed" });
+    let done = false;
+    void flushNotes().then(() => {
+      done = true;
+    });
+    await advance(600);
+    expect(done).toBe(true);
+
+    expect(backend.renameNote.mock.calls[0]).toEqual([shared, id, "Shopping list", written]);
+    // It stops there: no change is reported, nothing is deleted or renamed again.
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(backend.renameNote).toHaveBeenCalledTimes(1);
   });
 });
 

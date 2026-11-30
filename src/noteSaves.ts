@@ -50,8 +50,11 @@ export type SaveEvent =
   | { kind: "failed"; note: NoteRef; error: unknown }
   /** The text was kept as a note of its own (`copy`), next to the other version. */
   | { kind: "copied"; note: NoteRef; copy: NoteRef; title: string }
-  /** "Keep my version" of a note deleted elsewhere: the text now lives in `by`. */
-  | { kind: "replaced"; note: NoteRef; by: NoteRef; version: string | null }
+  /**
+   * The text now lives in `by`: "Keep my version" of a note deleted elsewhere, or a shared note
+   * whose file changed elsewhere, kept by the backend as a new note titled `title` (ADR 0036).
+   */
+  | { kind: "replaced"; note: NoteRef; by: NoteRef; version: string | null; title?: string }
   /** Nothing worked, not even the General copy; the backend was told without the text. */
   | { kind: "givenUp"; note: NoteRef };
 
@@ -105,6 +108,10 @@ async function writeMade<M extends MadeNote>(
   let made = first;
   for (let count = 1; ; count += 1) {
     const answer = parseNoteWrite(await write(folder, made.id, text, made.version));
+    // A shared note changed elsewhere: the backend kept the text in a note of its own.
+    if (answer?.kind === "copied") {
+      return { ...made, id: answer.id, version: answer.version, written: true };
+    }
     if (answer?.kind !== "changed") {
       made.version = answer?.version ?? null;
       made.written = true;
@@ -333,6 +340,10 @@ export class SaveCoordinator {
           });
           return;
         }
+        if (answer?.kind === "copied") {
+          this.movedToCopy(slot, answer, text);
+          return;
+        }
         slot.conflict = null;
         this.saved(slot, text, answer?.version ?? null);
       } catch (error) {
@@ -496,6 +507,8 @@ export class SaveCoordinator {
             text: slot.waiting,
             version: answer.version,
           });
+        } else if (answer?.kind === "copied") {
+          this.movedToCopy(slot, answer, text);
         } else {
           this.saved(slot, text, answer?.version ?? slot.base);
         }
@@ -630,6 +643,7 @@ export class SaveCoordinator {
             );
             // Changed elsewhere: that note is the other writer's now; the General area next.
             if (answer?.kind !== "changed") {
+              if (answer?.kind === "copied") made.id = answer.id;
               made.version = answer?.version ?? null;
               made.written = true;
               if (!this.live(slot)) return;
@@ -685,19 +699,53 @@ export class SaveCoordinator {
     if (slot.alone || this.quitting) this.slots.delete(noteKey(slot.note));
   }
 
-  /** "Keep my version" of a deleted note went into `id`: the slot lives on under that note. */
-  private moveTo(slot: Slot, id: string, text: string, version: string | null): void {
+  /**
+   * "Keep my version" of a deleted note went into `id`, or the backend kept the text as note `id`
+   * titled `title`: the slot lives on under that note.
+   */
+  private moveTo(
+    slot: Slot,
+    id: string,
+    text: string,
+    version: string | null,
+    title?: string,
+  ): void {
     const by: NoteRef = { folder: slot.note.folder, id };
     this.slots.delete(noteKey(slot.note));
-    const moved = this.slot(by, slot.title, slot.copyTitle);
+    const moved = this.slot(by, title ?? slot.title, slot.copyTitle);
     moved.alone = slot.alone;
     moved.waiting = slot.waiting;
     moved.base = version;
     moved.onDisk = text;
     slot.waiting = null;
     slot.conflict = null;
-    this.emit({ kind: "replaced", note: slot.note, by, version });
+    this.emit(
+      title === undefined
+        ? { kind: "replaced", note: slot.note, by, version }
+        : { kind: "replaced", note: slot.note, by, version, title },
+    );
     this.next(moved);
+  }
+
+  /**
+   * The note's file changed elsewhere and the backend kept the text as a note of its own next to
+   * that version (shared project notes, ADR 0036): the editor follows it, and the person is told.
+   */
+  private movedToCopy(
+    slot: Slot,
+    copy: { id: string; title: string; version: string | null },
+    text: string,
+  ): void {
+    const by: NoteRef = { folder: slot.note.folder, id: copy.id };
+    this.moveTo(slot, copy.id, text, copy.version, copy.title);
+    this.emit({ kind: "copied", note: slot.note, copy: by, title: copy.title });
+  }
+
+  /** A rename moved the note's file from version `from` to `to`: the next write expects `to`. */
+  rebase(note: NoteRef, from: string | null, to: string | null): void {
+    const slot = this.slots.get(noteKey(note));
+    if (slot === undefined || to === null || slot.base !== from) return;
+    slot.base = to;
   }
 }
 

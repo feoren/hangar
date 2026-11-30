@@ -2093,7 +2093,7 @@ impl crate::project_notes::TeamSide for TeamService {
 
 /// What of a notes view the window shows, to tell when it changed: the ring by its key ids and
 /// everything the save rule reads (`fresh`, `log_epoch`, `urgent`).
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Hash)]
 struct NotesSignature {
     ids: Vec<String>,
     renewing: bool,
@@ -2103,6 +2103,30 @@ struct NotesSignature {
     fresh: Option<u32>,
     log_epoch: Option<u32>,
     urgent: bool,
+}
+
+/// A fingerprint of the teams' notes state for the channel's `team-changed` event (ADR 0036): per
+/// team its project, its links (root, folder) and [`notes_signature`] of its view, and, named on
+/// its own so a later change of how it is derived cannot drop it, whether this run verified the
+/// team's log (`TeamRing::verified`). The hash never leaves the process.
+pub fn notes_fingerprint(teams: &[NotesTeam]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    teams.len().hash(&mut hasher);
+    for team in teams {
+        team.project.hash(&mut hasher);
+        team.linked.len().hash(&mut hasher);
+        for link in &team.linked {
+            link.root.hash(&mut hasher);
+            link.folder.hash(&mut hasher);
+        }
+        notes_signature(team.view.as_ref()).hash(&mut hasher);
+        team.view
+            .as_ref()
+            .is_some_and(|view| view.log_epoch.is_some())
+            .hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 fn notes_signature(view: Option<&NotesKeysView>) -> Option<NotesSignature> {
@@ -2120,4 +2144,49 @@ fn notes_signature(view: Option<&NotesKeysView>) -> Option<NotesSignature> {
         log_epoch: v.log_epoch.map(|e| e.0),
         urgent: v.urgent,
     })
+}
+
+#[cfg(test)]
+mod fingerprint_tests {
+    use super::*;
+    use hangar_team_protocol::ids::Epoch;
+
+    fn team(view: Option<NotesKeysView>) -> NotesTeam {
+        NotesTeam {
+            project: "p1".to_owned(),
+            key: "k1".to_owned(),
+            linked: Vec::new(),
+            view,
+        }
+    }
+
+    /// After a start the save rule is `stale` until this run verifies the log; that step to `ok`
+    /// must change the fingerprint, so `team-changed` tells Hangar Note it may save again.
+    #[test]
+    fn the_step_from_stale_to_ok_changes_the_fingerprint() {
+        let unverified = NotesKeysView {
+            ring: Some(KeyRing::generate(&mut OsEntropy).unwrap()),
+            ..NotesKeysView::default()
+        };
+        let verified = NotesKeysView {
+            log_epoch: Some(Epoch(1)),
+            fresh: Some(Epoch(1)),
+            ..unverified.clone()
+        };
+        let before = notes_fingerprint(&[team(Some(unverified.clone()))]);
+        assert_eq!(before, notes_fingerprint(&[team(Some(unverified))]));
+        assert_ne!(before, notes_fingerprint(&[team(Some(verified))]));
+        // A link and a team of its own change it too; nothing else does.
+        let mut linked = team(None);
+        linked.linked.push(crate::team::LinkedRepo {
+            root: "r".to_owned(),
+            folder: Some("f".to_owned()),
+            name: "n".to_owned(),
+        });
+        assert_ne!(
+            notes_fingerprint(&[team(None)]),
+            notes_fingerprint(&[linked])
+        );
+        assert_ne!(notes_fingerprint(&[]), notes_fingerprint(&[team(None)]));
+    }
 }

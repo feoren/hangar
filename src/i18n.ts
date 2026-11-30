@@ -953,6 +953,10 @@ const de = {
     "Hangar kann diese Notizen nur lesen, nicht ändern: Die Übersichtsdatei des Ordners hat ein Format, das Hangar nicht kennt.",
   "notes.lockNotRegular":
     "Im Notizordner liegt an der Stelle der Sperrdatei „.lock“ keine normale Datei. Hangar ändert dort nichts.",
+  "notes.lockUnavailable":
+    "Nicht gespeichert: Die Sperre dieses Repositorys für geteilte Notizen lässt sich nicht verwenden. Dein Text bleibt im Editor.",
+  "notes.renameChanged":
+    "Nicht umbenannt: Diese Notiz wurde inzwischen woanders geändert, etwa in Hangar Note.",
   "notes.indexFull":
     "Hier passen keine weiteren Notizen hinein (höchstens 5000, auch im Papierkorb). Lösch zuerst ein paar.",
   "notes.invalidTitle":
@@ -3675,6 +3679,10 @@ const en: Record<MessageKey, string> = {
     "Hangar can only read these notes, not change them: the folder's index file has a format Hangar does not know.",
   "notes.lockNotRegular":
     "The notes folder has something other than a plain file where the lock file “.lock” belongs. Hangar changes nothing there.",
+  "notes.lockUnavailable":
+    "Not saved: this repository's lock for shared notes cannot be used. Your text stays in the editor.",
+  "notes.renameChanged":
+    "Not renamed: this note was changed elsewhere meanwhile, for example in Hangar Note.",
   "notes.indexFull":
     "No more notes fit here (5000 at most, in the trash as well). Delete some first.",
   "notes.invalidTitle":
@@ -6379,6 +6387,10 @@ const el: Record<MessageKey, string> = {
     "Το Hangar μπορεί μόνο να διαβάσει αυτές τις σημειώσεις, όχι να τις αλλάξει: το αρχείο ευρετηρίου του φακέλου έχει μορφή που το Hangar δεν γνωρίζει.",
   "notes.lockNotRegular":
     "Στον φάκελο σημειώσεων, στη θέση του αρχείου κλειδώματος «.lock» δεν υπάρχει κανονικό αρχείο. Το Hangar δεν αλλάζει τίποτα εκεί.",
+  "notes.lockUnavailable":
+    "Δεν αποθηκεύτηκε: το κλείδωμα αυτού του αποθετηρίου για τις κοινές σημειώσεις δεν μπορεί να χρησιμοποιηθεί. Το κείμενό σου μένει στον επεξεργαστή.",
+  "notes.renameChanged":
+    "Δεν μετονομάστηκε: αυτή η σημείωση άλλαξε στο μεταξύ αλλού, για παράδειγμα στο Hangar Note.",
   "notes.indexFull":
     "Δεν χωρούν άλλες σημειώσεις εδώ (έως 5000, και στον κάδο). Διάγραψε πρώτα μερικές.",
   "notes.invalidTitle":
@@ -9137,6 +9149,10 @@ const es: Record<MessageKey, string> = {
     "Hangar solo puede leer estas notas, no cambiarlas: el archivo de índice de la carpeta tiene un formato que Hangar no conoce.",
   "notes.lockNotRegular":
     "En la carpeta de notas, donde va el archivo de bloqueo «.lock», no hay un archivo normal. Hangar no cambia nada ahí.",
+  "notes.lockUnavailable":
+    "No se guardó: el bloqueo de este repositorio para las notas compartidas no se puede usar. Tu texto se queda en el editor.",
+  "notes.renameChanged":
+    "No se renombró: esta nota se cambió mientras tanto en otro lugar, por ejemplo en Hangar Note.",
   "notes.indexFull":
     "Aquí no caben más notas (5000 como máximo, también en la papelera). Borra algunas primero.",
   "notes.invalidTitle":
@@ -11877,6 +11893,10 @@ const fr: Record<MessageKey, string> = {
     "Hangar peut seulement lire ces notes, pas les modifier : le fichier d’index du dossier a un format que Hangar ne connaît pas.",
   "notes.lockNotRegular":
     "Dans le dossier des notes, à la place du fichier de verrou « .lock », il n’y a pas de fichier normal. Hangar n’y change rien.",
+  "notes.lockUnavailable":
+    "Non enregistré : le verrou de ce dépôt pour les notes partagées est inutilisable. Ton texte reste dans l’éditeur.",
+  "notes.renameChanged":
+    "Non renommée : cette note a été modifiée ailleurs entre-temps, par exemple dans Hangar Note.",
   "notes.indexFull":
     "Plus aucune note ne tient ici (5000 au maximum, corbeille comprise). Supprimes-en d’abord quelques-unes.",
   "notes.invalidTitle":
@@ -14631,6 +14651,10 @@ const it: Record<MessageKey, string> = {
     "Hangar può solo leggere queste note, non modificarle: il file indice della cartella ha un formato che Hangar non conosce.",
   "notes.lockNotRegular":
     "Nella cartella delle note, al posto del file di blocco «.lock» non c’è un file normale. Hangar lì non cambia nulla.",
+  "notes.lockUnavailable":
+    "Non salvato: il blocco di questo repository per le note condivise non è utilizzabile. Il tuo testo resta nell’editor.",
+  "notes.renameChanged":
+    "Non rinominata: questa nota è stata modificata altrove nel frattempo, ad esempio in Hangar Note.",
   "notes.indexFull":
     "Qui non entrano altre note (al massimo 5000, anche nel cestino). Eliminane prima qualcuna.",
   "notes.invalidTitle":
@@ -17377,6 +17401,10 @@ const ja: Record<MessageKey, string> = {
     "Hangar はこのメモを読むことしかできず、変更できません。フォルダーのインデックスファイルが Hangar の知らない形式です。",
   "notes.lockNotRegular":
     "メモフォルダーのロックファイル「.lock」の場所に通常のファイルがありません。Hangar はそこを変更しません。",
+  "notes.lockUnavailable":
+    "保存されていません: このリポジトリの共有メモ用ロックを使用できません。テキストはエディターに残ります。",
+  "notes.renameChanged":
+    "名前を変更していません: このメモはその間に別の場所 (Hangar Note など) で変更されました。",
   "notes.indexFull":
     "ここにはこれ以上メモを入れられません (ごみ箱も含めて最大 5000 件)。先にいくつか削除してください。",
   "notes.invalidTitle": "タイトルは空にできず、改行を含めず、200 文字以内にしてください。",
@@ -20097,6 +20125,10 @@ const pl: Record<MessageKey, string> = {
     "Hangar może te notatki tylko czytać, nie zmieniać: plik indeksu folderu ma format, którego Hangar nie zna.",
   "notes.lockNotRegular":
     "W folderze notatek w miejscu pliku blokady „.lock” nie ma zwykłego pliku. Hangar niczego tam nie zmienia.",
+  "notes.lockUnavailable":
+    "Nie zapisano: nie można użyć blokady tego repozytorium dla wspólnych notatek. Twój tekst zostaje w edytorze.",
+  "notes.renameChanged":
+    "Nie zmieniono nazwy: ta notatka została w międzyczasie zmieniona gdzie indziej, na przykład w Hangar Note.",
   "notes.indexFull":
     "Nie zmieszczą się tu kolejne notatki (najwyżej 5000, także w koszu). Najpierw usuń kilka.",
   "notes.invalidTitle":
@@ -22808,6 +22840,10 @@ const pt: Record<MessageKey, string> = {
     "O Hangar só pode ler estas notas, não alterá-las: o arquivo de índice da pasta tem um formato que o Hangar não conhece.",
   "notes.lockNotRegular":
     "Na pasta de notas, no lugar do arquivo de bloqueio “.lock”, não há um arquivo normal. O Hangar não altera nada ali.",
+  "notes.lockUnavailable":
+    "Não salvo: o bloqueio deste repositório para notas compartilhadas não pode ser usado. Seu texto continua no editor.",
+  "notes.renameChanged":
+    "Não renomeada: esta nota foi alterada em outro lugar nesse meio-tempo, por exemplo no Hangar Note.",
   "notes.indexFull":
     "Não cabem mais notas aqui (no máximo 5000, também na lixeira). Exclua algumas primeiro.",
   "notes.invalidTitle":
@@ -25523,6 +25559,10 @@ const ru: Record<MessageKey, string> = {
     "Hangar может только читать эти заметки, но не менять их: файл индекса папки имеет формат, который Hangar не знает.",
   "notes.lockNotRegular":
     "В папке заметок на месте файла блокировки «.lock» лежит не обычный файл. Hangar ничего там не меняет.",
+  "notes.lockUnavailable":
+    "Не сохранено: блокировку этого репозитория для общих заметок нельзя использовать. Твой текст остаётся в редакторе.",
+  "notes.renameChanged":
+    "Не переименовано: эта заметка тем временем изменена в другом месте, например в Hangar Note.",
   "notes.indexFull":
     "Сюда больше не помещаются заметки (не больше 5000, в корзине тоже). Сначала удали несколько.",
   "notes.invalidTitle":
@@ -28219,6 +28259,10 @@ const tr: Record<MessageKey, string> = {
     "Hangar bu notları yalnızca okuyabilir, değiştiremez: klasörün dizin dosyası Hangar’ın tanımadığı bir biçimde.",
   "notes.lockNotRegular":
     "Not klasöründe kilit dosyası “.lock” yerinde normal bir dosya yok. Hangar orada hiçbir şeyi değiştirmez.",
+  "notes.lockUnavailable":
+    "Kaydedilmedi: bu deponun paylaşılan notlar için kilidi kullanılamıyor. Metnin düzenleyicide kalıyor.",
+  "notes.renameChanged":
+    "Yeniden adlandırılmadı: bu not bu arada başka bir yerde, örneğin Hangar Note'ta değiştirildi.",
   "notes.indexFull":
     "Buraya daha fazla not sığmıyor (çöp kutusu dahil en fazla 5000). Önce birkaçını sil.",
   "notes.invalidTitle": "Başlık boş olamaz, satır sonu içeremez ve en fazla 200 karakter olabilir.",
@@ -30869,6 +30913,8 @@ const zh: Record<MessageKey, string> = {
     "Hangar 只能读取这些笔记，无法修改：该文件夹的索引文件格式 Hangar 无法识别。",
   "notes.lockNotRegular":
     "笔记文件夹中锁文件“.lock”的位置不是普通文件。Hangar 不会在那里做任何更改。",
+  "notes.lockUnavailable": "未保存：无法使用此仓库的共享笔记锁。你的文本仍保留在编辑器中。",
+  "notes.renameChanged": "未重命名：这条笔记在此期间已在别处更改，例如在 Hangar Note 中。",
   "notes.indexFull": "这里放不下更多笔记了（最多 5000 条，回收站也一样）。请先删除一些。",
   "notes.invalidTitle": "标题不能为空，不能包含换行，且不能超过 200 个字符。",
   "settings.restoreSessions": "下次启动时恢复会话",

@@ -43,8 +43,10 @@ use zeroize::Zeroizing;
 use crate::git::{self, Git, GitError};
 use crate::lock;
 use crate::notes::{
-    self, NoteDelete, NoteFolder, NoteInfo, NotesError, NotesStore, SearchHit, TrashInfo,
+    self, NoteDelete, NoteFolder, NoteInfo, NoteRename, NoteText, NoteWrite, NotesError,
+    NotesStore, SearchHit, TrashInfo,
 };
+use crate::notes_lock::{is_version, version_of, LockError, ScopeLock, LOCK_TIMEOUT};
 use crate::persist::{create_private_dir, open_regular, read_regular_capped, write_atomic};
 use crate::secrets::{SecretError, SecretStore};
 
@@ -84,6 +86,11 @@ const MAX_SCAN_BYTES: u64 = 256 * 1024 * 1024;
 const PENDING_TTL: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 /// Title of a note whose own title the app would refuse, until the window names it.
 const FALLBACK_TITLE: &str = "Note";
+/// The label of a copy's title until the window names it (`sharedNotes.otherVersion`).
+const FALLBACK_LABEL: &str = "other version";
+/// The OS lock every write below `.hangar/notes` holds, in the Git common dir (ADR 0036,
+/// contract "shared-vault 1"): outside the work tree, never tracked, one per repository.
+pub const LOCK_FILE: &str = "hangar-notes.lock";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProjectNotesError {
@@ -149,6 +156,17 @@ pub enum ProjectNotesError {
         #[source]
         source: io::Error,
     },
+    /// The repository's `hangar-notes.lock` cannot be used (no verified Git common dir, a
+    /// refused place, a lock entry that is no plain file): nothing is written without it.
+    #[error("[notes_lock_unavailable] Not saved: the repository's lock cannot be used")]
+    LockUnavailable,
+    /// Another program held `hangar-notes.lock` for [`LOCK_TIMEOUT`].
+    #[error(
+        "[notes_busy] The notes are busy in another program (Hangar Note); try again in a moment"
+    )]
+    Busy,
+    #[error("Invalid note version")]
+    InvalidVersion,
 }
 
 impl Serialize for ProjectNotesError {
@@ -349,16 +367,48 @@ pub fn vault_json(vault: &Vault) -> String {
 // ---------------------------------------------------------------------------------------------
 // The plaintext inside a note
 
-/// The metadata line before the Markdown. Field order is the file order.
+/// The metadata line before the Markdown. Field order is the file order. Title and last editor
+/// are inside the encryption, so they are wiped when dropped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NoteMeta {
     pub v: u64,
-    pub title: String,
+    #[serde(with = "wiped_text")]
+    pub title: Zeroizing<String>,
     /// Unix time in milliseconds.
     pub created: u64,
     pub updated: u64,
     /// Display name of the last editor in team mode; empty in solo mode.
-    pub by: String,
+    #[serde(with = "wiped_text")]
+    pub by: Zeroizing<String>,
+}
+
+/// A JSON string as `Zeroizing<String>` (`zeroize` is built without its `serde` feature): the
+/// decoded `String` moves into it without a copy.
+pub(crate) mod wiped_text {
+    use serde::{Deserialize, Deserializer, Serializer};
+    use zeroize::Zeroizing;
+
+    pub fn serialize<S: Serializer>(text: &Zeroizing<String>, out: S) -> Result<S::Ok, S::Error> {
+        out.serialize_str(text)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<Zeroizing<String>, D::Error> {
+        String::deserialize(input).map(Zeroizing::new)
+    }
+}
+
+/// Counts the bytes written to it and keeps none, to size a wiped buffer before writing into it.
+struct ByteCount(usize);
+
+impl io::Write for ByteCount {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 /// A decrypted note.
@@ -375,10 +425,13 @@ impl std::fmt::Debug for Plain {
 }
 
 /// One JSON line, a line feed, then the Markdown.
+/// The meta line is measured first and written straight into the one buffer of its final size:
+/// a growing buffer would leave unwiped copies of the title behind.
 pub fn encode_plain(plain: &Plain) -> Result<Zeroizing<Vec<u8>>, ProjectNotesError> {
-    let line = serde_json::to_vec(&plain.meta).map_err(|_| NotesCryptoError::Malformed)?;
-    let mut out = Zeroizing::new(Vec::with_capacity(line.len() + 1 + plain.body.len()));
-    out.extend_from_slice(&line);
+    let mut count = ByteCount(0);
+    serde_json::to_writer(&mut count, &plain.meta).map_err(|_| NotesCryptoError::Malformed)?;
+    let mut out = Zeroizing::new(Vec::with_capacity(count.0 + 1 + plain.body.len()));
+    serde_json::to_writer(&mut *out, &plain.meta).map_err(|_| NotesCryptoError::Malformed)?;
     out.push(b'\n');
     out.extend_from_slice(plain.body.as_bytes());
     Ok(out)
@@ -400,7 +453,8 @@ pub fn decode_plain(bytes: &[u8], untitled: &str) -> Result<Plain, ProjectNotesE
         });
     }
     // Any key holder can write a note; a title the app would refuse is shown as `untitled`.
-    meta.title = notes::validate_title(&meta.title).unwrap_or_else(|_| untitled.to_owned());
+    meta.title = notes::validate_title_wiped(&meta.title)
+        .unwrap_or_else(|_| Zeroizing::new(untitled.to_owned()));
     let body =
         std::str::from_utf8(&bytes[split + 1..]).map_err(|_| ProjectNotesError::Unreadable)?;
     Ok(Plain {
@@ -620,6 +674,44 @@ pub struct Project {
     /// The main worktree (or the folder's own work tree as a fallback).
     pub root: PathBuf,
     pub dir: PathBuf,
+    /// The repository's Git common dir, canonical, where `hangar-notes.lock` lives; `None` when
+    /// git named none or it lies on a place [`git::gitdir_allowed`] refuses. Writes need it.
+    pub common: Option<PathBuf>,
+}
+
+/// The lock file of a repository whose common dir is `common`, while that still looks like a git
+/// dir: `HEAD` a regular file and `objects` a folder, neither followed through a link. `None`
+/// otherwise, and then nothing below `.hangar/notes` is written (fail closed).
+fn lock_file(common: &Path) -> Option<PathBuf> {
+    let head = fs::symlink_metadata(common.join("HEAD")).ok()?;
+    let objects = fs::symlink_metadata(common.join("objects")).ok()?;
+    (head.file_type().is_file() && objects.file_type().is_dir()).then(|| common.join(LOCK_FILE))
+}
+
+/// The key of a folder in the project cache: its canonical path with `\\?\` dropped and `/`
+/// separators, lower case on Windows only (a case-sensitive macOS volume keeps `/Work/app` and
+/// `/work/app` apart). `None` for a folder that does not resolve or is not a local one, which is
+/// then not cached.
+fn project_key(folder: &Path) -> Option<String> {
+    if !matches!(
+        crate::no_links::folder_place(folder),
+        crate::no_links::FolderPlace::Local
+    ) {
+        return None;
+    }
+    let real = fs::canonicalize(folder).ok()?;
+    let text = real.to_string_lossy();
+    let text = match (text.strip_prefix(r"\\?\UNC\"), text.strip_prefix(r"\\?\")) {
+        (Some(rest), _) => format!(r"\\{rest}"),
+        (None, Some(rest)) => rest.to_owned(),
+        (None, None) => text.into_owned(),
+    };
+    // A backslash is a separator on Windows only; on Unix it may be part of a name.
+    Some(if cfg!(windows) {
+        text.replace('\\', "/").to_lowercase()
+    } else {
+        text
+    })
 }
 
 struct Pending {
@@ -694,6 +786,8 @@ struct State {
     meta: MetaCache,
     /// The window's title for notes without a usable one (set by every status call).
     untitled: Option<String>,
+    /// The window's word for "other version" in a copy's title (set by every status call).
+    label: Option<String>,
 }
 
 type MetaCache = HashMap<PathBuf, CachedMeta>;
@@ -885,10 +979,13 @@ impl ProjectNotes {
     /// the same notes. A bare clone, a missing main worktree or one on another share falls back
     /// to the folder's own work tree. `None` outside a repository or without git.
     pub fn locate(&self, folder: &Path) -> Result<Option<Project>, ProjectNotesError> {
-        let key = git::path_key(folder);
-        if let Some(project) = lock(&self.state).projects.get(&key) {
+        let key = project_key(folder);
+        if let Some(project) = key
+            .as_ref()
+            .and_then(|key| lock(&self.state).projects.get(key).cloned())
+        {
             if project.root.is_dir() {
-                return Ok(Some(project.clone()));
+                return Ok(Some(project));
             }
         }
         let git = match Git::locate() {
@@ -936,8 +1033,13 @@ impl ProjectNotes {
         let project = Project {
             dir: root.join(".hangar").join("notes"),
             root,
+            // The lock belongs to the repository, so the fallback to the folder's own work tree
+            // locks too, as long as its common dir is on an allowed place (never a share).
+            common: own.filter(|common| git::gitdir_allowed(folder, common)),
         };
-        lock(&self.state).projects.insert(key, project.clone());
+        if let Some(key) = key {
+            lock(&self.state).projects.insert(key, project.clone());
+        }
         Ok(Some(project))
     }
 
@@ -1019,6 +1121,41 @@ impl ProjectNotes {
             .unwrap_or_else(|| FALLBACK_TITLE.to_owned())
     }
 
+    /// The label of a copy's title the window sent last.
+    fn label(&self) -> String {
+        lock(&self.state)
+            .label
+            .clone()
+            .unwrap_or_else(|| FALLBACK_LABEL.to_owned())
+    }
+
+    /// The repository's `hangar-notes.lock`, held for one note's read, version check and write
+    /// (contract "shared-vault 1"): never across a dialog, a channel call or a whole status, and
+    /// never around sealing. Taken before `state`, never while it is held. Fails closed: without
+    /// a verified common dir nothing is written.
+    fn hold(project: &Project) -> Result<ScopeLock, ProjectNotesError> {
+        let path = project
+            .common
+            .as_deref()
+            .and_then(lock_file)
+            .ok_or(ProjectNotesError::LockUnavailable)?;
+        ScopeLock::acquire_file(&path, LOCK_TIMEOUT).map_err(|error| match error {
+            LockError::Busy => ProjectNotesError::Busy,
+            LockError::NotRegular => ProjectNotesError::LockUnavailable,
+            LockError::Io(source) => ProjectNotesError::Io { path, source },
+        })
+    }
+
+    /// [`Self::hold`] for the work a status does on its own (conflicts, re-encryption): a lock
+    /// that is busy or cannot be used leaves that work to the next status (`None`).
+    fn hold_or_later(project: &Project) -> Result<Option<ScopeLock>, ProjectNotesError> {
+        match Self::hold(project) {
+            Ok(held) => Ok(Some(held)),
+            Err(ProjectNotesError::Busy | ProjectNotesError::LockUnavailable) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     fn open(&self, folder: &NoteFolder) -> Result<Open, ProjectNotesError> {
         let project = self.project(folder)?;
         let vault = match Self::read_vault(&project)? {
@@ -1068,7 +1205,11 @@ impl ProjectNotes {
     ) -> Result<SharedStatus, ProjectNotesError> {
         let label = check_label(label)?;
         let untitled = notes::validate_title(untitled).map_err(title_error)?;
-        lock(&self.state).untitled = Some(untitled);
+        {
+            let mut state = lock(&self.state);
+            state.untitled = Some(untitled);
+            state.label = Some(label.to_owned());
+        }
         let Some(project) = self.locate(Self::folder_path(folder)?)? else {
             return Ok(SharedStatus::Unavailable);
         };
@@ -1267,6 +1408,30 @@ impl ProjectNotes {
         Ok(Some((ours, theirs)))
     }
 
+    /// Whether `path` is still unmerged now (`git ls-files -u`), asked again under the lock: the
+    /// other app may have resolved it since the status this call decided from.
+    fn unmerged(
+        git: &Git,
+        root: &Path,
+        neutral: &[String],
+        deadline: Instant,
+        path: &str,
+    ) -> Result<bool, ProjectNotesError> {
+        let output = git.run(
+            root,
+            neutral
+                .iter()
+                .map(String::as_str)
+                .chain(["ls-files", "-u", "-z", "--", path]),
+            deadline,
+            64 * 1024,
+        )?;
+        if !output.usable() {
+            return Err(output.failure().into());
+        }
+        Ok(!output.stdout.is_empty())
+    }
+
     /// `git rm --cached` for a path both sides deleted.
     fn forget_path(
         git: &Git,
@@ -1359,7 +1524,6 @@ impl ProjectNotes {
         ) else {
             return Ok(None);
         };
-        let _guard = lock(&self.state);
         let target = note_file(&open.project.dir, id);
         let mut staged = vec![path.to_owned()];
         let (kept, copy) = match &resolution {
@@ -1384,26 +1548,51 @@ impl ProjectNotes {
             } => theirs_bytes.as_ref(),
             _ => ours_bytes.as_ref(),
         };
+        // Sealed first, outside the lock (contract "shared-vault 1").
+        let sealed_copy = match copy {
+            Some((other, title)) => {
+                let copy_id = uuid::Uuid::new_v4().to_string();
+                let plain = Plain {
+                    meta: NoteMeta {
+                        title: Zeroizing::new(title.clone()),
+                        ..other.meta.clone()
+                    },
+                    body: other.body.clone(),
+                };
+                let sealed = Self::seal(open, &copy_id, &plain)?;
+                Some((copy_id, sealed, title))
+            }
+            None => None,
+        };
+        // Decided and acted on under one hold: the path must still be unmerged with the stages
+        // decided on, or another writer resolved it meanwhile and nothing is written.
+        let Some(_held) = Self::hold_or_later(&open.project)? else {
+            return Ok(None);
+        };
+        let _guard = lock(&self.state);
+        if !Self::unmerged(git, root, neutral, deadline, path)?
+            || Self::stages(git, root, &entry.code, path, deadline)?
+                != Some((ours_bytes.clone(), theirs_bytes.clone()))
+        {
+            return Ok(None);
+        }
         // The kept version keeps its exact bytes: no new ciphertext for an unchanged note.
         if let Some(bytes) = kept_bytes {
             write_atomic(&target, bytes).map_err(io_error(&target))?;
         }
         let mut copy_title = None;
-        if let Some((other, title)) = copy {
-            let copy_id = uuid::Uuid::new_v4().to_string();
-            let plain = Plain {
-                meta: NoteMeta {
-                    title: title.clone(),
-                    ..other.meta.clone()
-                },
-                body: other.body.clone(),
-            };
+        if let Some((copy_id, sealed, title)) = sealed_copy {
+            let copy_path = note_file(&open.project.dir, &copy_id);
+            write_atomic(&copy_path, sealed.as_bytes()).map_err(io_error(&copy_path))?;
             // The copy holds the other side's text, not the person's: known only where a scan
             // of that side would count (module `seen`), or a removed member's version, merged
             // in before this computer learned of the removal, would be re-encrypted later.
-            let written = Self::seal_plain(open, &copy_id, &plain)?;
             if open.scans_are_known() {
-                lock(&self.seen).add(&open.vault.vault, [written]);
+                lock(&self.seen).add_note(
+                    &open.vault.vault,
+                    &copy_id,
+                    seen::digest(sealed.as_bytes()),
+                );
             }
             staged.push(format!("{NOTES_PATH}/{copy_id}{NOTE_EXTENSION}"));
             copy_title = Some(title);
@@ -1411,7 +1600,7 @@ impl ProjectNotes {
         let paths: Vec<&str> = staged.iter().map(String::as_str).collect();
         Self::stage_paths(git, root, neutral, deadline, &paths)?;
         Ok(kept.map(|kept| ResolvedConflict {
-            title: kept.meta.title.clone(),
+            title: kept.meta.title.to_string(),
             copy: copy_title,
         }))
     }
@@ -1463,7 +1652,13 @@ impl ProjectNotes {
         };
         let target = project.dir.join(VAULT_FILE);
         {
+            let Some(_held) = Self::hold_or_later(project)? else {
+                return Ok(());
+            };
             let _guard = lock(&self.state);
+            if !Self::unmerged(git, &project.root, neutral, deadline, &path)? {
+                return Ok(());
+            }
             write_atomic(&target, &winner.0).map_err(io_error(&target))?;
         }
         let mut staged = vec![path.clone()];
@@ -1510,7 +1705,6 @@ impl ProjectNotes {
         to_vault: &Vault,
         to: &KeyRing,
     ) -> Result<Vec<String>, ProjectNotesError> {
-        let _guard = lock(&self.state);
         let mut written = Vec::new();
         let mut known = Vec::new();
         for (id, path) in Self::note_files(&project.dir)? {
@@ -1533,13 +1727,21 @@ impl ProjectNotes {
                 continue;
             };
             let sealed = crypto::seal_note(to, &to_vault.vault, &id, &plain, &mut OsEntropy)?;
+            // One hold per note; a file that changed since it was read is left as it is. A lock
+            // that fails ends the move with its error: the vault conflict stays and the next
+            // status carries on with the notes not moved yet.
+            let _held = Self::hold(project)?;
+            let _guard = lock(&self.state);
+            if !matches!(read_file(&path), Ok(Some(now)) if now == bytes) {
+                continue;
+            }
             write_atomic(&path, sealed.as_bytes()).map_err(io_error(&path))?;
             if rule == MoveRule::Known {
-                known.push(seen::digest(sealed.as_bytes()));
+                known.push((id.clone(), seen::digest(sealed.as_bytes())));
             }
             written.push(format!("{NOTES_PATH}/{id}{NOTE_EXTENSION}"));
         }
-        lock(&self.seen).add(&to_vault.vault, known);
+        lock(&self.seen).add_notes(&to_vault.vault, known);
         Ok(written)
     }
 
@@ -1638,6 +1840,10 @@ impl ProjectNotes {
             return keep(pending, error);
         }
         {
+            let _held = match Self::hold(&project) {
+                Ok(held) => held,
+                Err(error) => return keep(pending, error),
+            };
             let _guard = lock(&self.state);
             fs::create_dir_all(&project.dir).map_err(io_error(&project.dir))?;
             check_notes_dir(&project.root)?;
@@ -1827,28 +2033,14 @@ impl ProjectNotes {
         crypto::note_header(&line).is_ok_and(|header| open.ring.get(header.key).is_some())
     }
 
-    fn read_plain(open: &Open, id: &str) -> Result<Plain, ProjectNotesError> {
-        let id = Self::check_id(id)?;
-        let path = note_file(&open.project.dir, &id);
-        let bytes = read_file(&path)?.ok_or(ProjectNotesError::UnknownNote)?;
-        Self::decrypt(open, &id, &bytes)
-    }
-
-    fn write_plain(&self, open: &Open, id: &str, plain: &Plain) -> Result<(), ProjectNotesError> {
-        let written = Self::seal_plain(open, id, plain)?;
-        // This computer wrote it: known, should a later key make this one old.
-        lock(&self.seen).add(&open.vault.vault, [written]);
-        Ok(())
-    }
-
-    /// Seals and writes `plain` under the ring's newest key; the digest of the file written.
-    /// Records nothing: [`Self::write_plain`] does for the person's own writes.
-    fn seal_plain(open: &Open, id: &str, plain: &Plain) -> Result<seen::Digest, ProjectNotesError> {
+    /// Seals `plain` as note `id` under the ring's newest key: the text of the new file. Writes
+    /// nothing; sealing happens before the lock is taken (contract "shared-vault 1").
+    fn seal(open: &Open, id: &str, plain: &Plain) -> Result<String, ProjectNotesError> {
         open.check_writable()?;
         let encoded = if matches!(open.vault.mode, VaultMode::Team { .. }) {
             encode_plain(&Plain {
                 meta: NoteMeta {
-                    by: open.by.clone(),
+                    by: Zeroizing::new(open.by.clone()),
                     ..plain.meta.clone()
                 },
                 body: plain.body.clone(),
@@ -1857,11 +2049,39 @@ impl ProjectNotes {
             encode_plain(plain)?
         };
         // Always the ring's newest key (`seal_note`): Hangar never writes with an old one.
-        let sealed =
-            crypto::seal_note(&open.ring, &open.vault.vault, id, &encoded, &mut OsEntropy)?;
+        Ok(crypto::seal_note(
+            &open.ring,
+            &open.vault.vault,
+            id,
+            &encoded,
+            &mut OsEntropy,
+        )?)
+    }
+
+    /// Writes a sealed note under the lock, only while its file is still `before` (`None`: no
+    /// file); `false` when it changed meanwhile, and then nothing was written. A file written is
+    /// learned as known when `learn` holds (module [`seen`]).
+    fn commit(
+        &self,
+        open: &Open,
+        id: &str,
+        before: Option<&[u8]>,
+        sealed: &str,
+        learn: bool,
+    ) -> Result<bool, ProjectNotesError> {
         let path = note_file(&open.project.dir, id);
+        let _held = Self::hold(&open.project)?;
+        let _guard = lock(&self.state);
+        // A file that cannot be read is no "absent" file: it is never written over.
+        let now = read_file(&path)?;
+        if now.as_deref() != before {
+            return Ok(false);
+        }
         write_atomic(&path, sealed.as_bytes()).map_err(io_error(&path))?;
-        Ok(seen::digest(sealed.as_bytes()))
+        if learn {
+            lock(&self.seen).add_note(&open.vault.vault, id, seen::digest(sealed.as_bytes()));
+        }
+        Ok(true)
     }
 
     /// [`Self::scan`], then the files it opened count as known where [`Open::scans_are_known`]
@@ -1873,8 +2093,8 @@ impl ProjectNotes {
                 .0
                 .iter()
                 .filter(|note| !open.is_old(note.key))
-                .map(|note| note.digest);
-            lock(&self.seen).add(&open.vault.vault, digests);
+                .map(|note| (note.id.clone(), note.digest));
+            lock(&self.seen).add_notes(&open.vault.vault, digests);
         }
         Ok(scanned)
     }
@@ -1895,7 +2115,6 @@ impl ProjectNotes {
         if !open.team() || open.stale {
             return Ok(0);
         }
-        let _guard = lock(&self.state);
         let mut done = 0;
         let mut budget = MAX_SCAN_BYTES;
         for note in scanned {
@@ -1931,12 +2150,17 @@ impl ProjectNotes {
                 &plain,
                 &mut OsEntropy,
             )?;
-            // A last look right before the write: a checkout in between keeps its version.
+            // One hold per note, never for the batch; under it a last look: a checkout or the
+            // other app's save in between keeps its version.
+            let Some(_held) = Self::hold_or_later(&open.project)? else {
+                break;
+            };
+            let _guard = lock(&self.state);
             if !matches!(read_file(&path), Ok(Some(now)) if now == bytes) {
                 continue;
             }
             write_atomic(&path, sealed.as_bytes()).map_err(io_error(&path))?;
-            lock(&self.seen).add(&open.vault.vault, [seen::digest(sealed.as_bytes())]);
+            lock(&self.seen).add_note(&open.vault.vault, &note.id, seen::digest(sealed.as_bytes()));
             done += 1;
         }
         Ok(done)
@@ -1965,7 +2189,7 @@ impl ProjectNotes {
             .map(|note| NoteInfo {
                 old_key: open.is_old(note.key),
                 id: note.id,
-                title: note.meta.title,
+                title: note.meta.title.to_string(),
                 updated_at: Some(note.meta.updated),
                 order: 0,
             })
@@ -1973,33 +2197,140 @@ impl ProjectNotes {
     }
 
     pub fn read_note(&self, folder: &NoteFolder, id: &str) -> Result<String, ProjectNotesError> {
-        let open = self.open(folder)?;
-        let _guard = lock(&self.state);
-        Ok(Self::read_plain(&open, id)?.body.to_string())
+        Ok(self.read_note_versioned(folder, id)?.content)
     }
 
-    /// Writes only when the text changed: encryption makes every write a whole new file.
+    /// The text of a note with its version (the SHA-256 of the file it came from), which the
+    /// editor hands back on saving and renaming (contract "shared-vault 1").
+    pub fn read_note_versioned(
+        &self,
+        folder: &NoteFolder,
+        id: &str,
+    ) -> Result<NoteText, ProjectNotesError> {
+        let open = self.open(folder)?;
+        let id = Self::check_id(id)?;
+        let bytes =
+            read_file(&note_file(&open.project.dir, &id))?.ok_or(ProjectNotesError::UnknownNote)?;
+        let plain = Self::decrypt(&open, &id, &bytes)?;
+        Ok(NoteText {
+            content: plain.body.to_string(),
+            version: Some(version_of(&bytes)),
+        })
+    }
+
+    /// Writes without a version check (moves, tests): see [`Self::write_note_checked`].
     pub fn write_note(
         &self,
         folder: &NoteFolder,
         id: &str,
         content: &str,
     ) -> Result<(), ProjectNotesError> {
+        self.write_note_checked(folder, id, content, None)
+            .map(|_| ())
+    }
+
+    /// Writes only when the text changed: encryption makes every write a whole new file. With
+    /// `expected` (the version the editor read) the file must still be at that version: a file
+    /// changed or deleted elsewhere meanwhile is never overwritten; the text is saved as a new
+    /// note next to it instead ([`NoteWrite::Copied`], contract "shared-vault 1", point 6).
+    /// Sealing happens first, the check and the write under one hold of the lock.
+    pub fn write_note_checked(
+        &self,
+        folder: &NoteFolder,
+        id: &str,
+        content: &str,
+        expected: Option<&str>,
+    ) -> Result<NoteWrite, ProjectNotesError> {
         if content.len() > notes::MAX_NOTE_BYTES {
             return Err(ProjectNotesError::TooLarge {
                 size: content.len(),
                 max: notes::MAX_NOTE_BYTES,
             });
         }
-        let open = self.open(folder)?;
-        let _guard = lock(&self.state);
-        let mut plain = Self::read_plain(&open, id)?;
-        if plain.body.as_str() == content {
-            return Ok(());
+        if expected.is_some_and(|version| !is_version(version)) {
+            return Err(ProjectNotesError::InvalidVersion);
         }
+        let open = self.open(folder)?;
+        let id = Self::check_id(id)?;
+        let path = note_file(&open.project.dir, &id);
+        let bytes = read_file(&path)?;
+        let current = bytes
+            .as_deref()
+            .map(|bytes| (version_of(bytes), Self::decrypt(&open, &id, bytes)));
+        // The text already on disk is no conflict, whatever version the editor holds.
+        if let Some((version, Ok(plain))) = &current {
+            if plain.body.as_str() == content {
+                return Ok(NoteWrite::Saved {
+                    version: Some(version.clone()),
+                });
+            }
+        }
+        // The window's first write of a note it made expects it empty (the version of no bytes);
+        // a shared note's file is never empty, so an empty body is that version here.
+        let moved_on = expected.is_some_and(|expected| {
+            current.as_ref().is_none_or(|(version, plain)| {
+                version != expected
+                    && !(expected == version_of(b"")
+                        && plain.as_ref().is_ok_and(|plain| plain.body.is_empty()))
+            })
+        });
+        if moved_on {
+            let title = match &current {
+                Some((_, Ok(plain))) => plain.meta.title.to_string(),
+                _ => open.untitled.clone(),
+            };
+            return self.save_copy(&open, &title, content);
+        }
+        let (Some(bytes), Some((_, plain))) = (bytes, current) else {
+            return Err(ProjectNotesError::UnknownNote);
+        };
+        let mut plain = plain?;
         plain.body = Zeroizing::new(content.to_owned());
         plain.meta.updated = now_millis().max(plain.meta.updated);
-        self.write_plain(&open, &Self::check_id(id)?, &plain)
+        let sealed = Self::seal(&open, &id, &plain)?;
+        // This computer wrote it: known, should a later key make this one old.
+        if self.commit(&open, &id, Some(&bytes), &sealed, true)? {
+            return Ok(NoteWrite::Saved {
+                version: Some(version_of(sealed.as_bytes())),
+            });
+        }
+        // Changed between the read and the lock: never over the other version.
+        let title = plain.meta.title.clone();
+        self.save_copy(&open, &title, content)
+    }
+
+    /// The editor's text as a new note next to a version written elsewhere: titled by
+    /// [`copy_title`] after the note's title, the window's "other version" and the person (its
+    /// own last editor, empty in a solo vault), sealed first and written under a hold of its own.
+    fn save_copy(
+        &self,
+        open: &Open,
+        title: &str,
+        content: &str,
+    ) -> Result<NoteWrite, ProjectNotesError> {
+        let title = copy_title(title, &self.label(), &open.by);
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now_millis();
+        let plain = Plain {
+            meta: NoteMeta {
+                v: META_VERSION,
+                title: Zeroizing::new(title.clone()),
+                created: now,
+                updated: now,
+                by: Zeroizing::default(),
+            },
+            body: Zeroizing::new(content.to_owned()),
+        };
+        let sealed = Self::seal(open, &id, &plain)?;
+        if !self.commit(open, &id, None, &sealed, true)? {
+            // A fresh random id that exists already: nothing is overwritten.
+            return Err(ProjectNotesError::Busy);
+        }
+        Ok(NoteWrite::Copied {
+            id,
+            title,
+            version: Some(version_of(sealed.as_bytes())),
+        })
     }
 
     pub fn create_note(
@@ -2024,39 +2355,74 @@ impl ProjectNotes {
             });
         }
         let open = self.open(folder)?;
-        let _guard = lock(&self.state);
         let id = uuid::Uuid::new_v4().to_string();
         let now = now_millis();
         let plain = Plain {
             meta: NoteMeta {
                 v: META_VERSION,
-                title,
+                title: Zeroizing::new(title),
                 created: now,
                 updated: now,
-                by: String::new(),
+                by: Zeroizing::default(),
             },
             body: Zeroizing::new(body.to_owned()),
         };
-        self.write_plain(&open, &id, &plain)?;
+        let sealed = Self::seal(&open, &id, &plain)?;
+        if !self.commit(&open, &id, None, &sealed, true)? {
+            // A fresh random id that exists already: nothing is overwritten.
+            return Err(ProjectNotesError::Busy);
+        }
         Ok(id)
     }
 
+    /// Renames without a version check: see [`Self::rename_note_checked`].
     pub fn rename_note(
         &self,
         folder: &NoteFolder,
         id: &str,
         title: &str,
     ) -> Result<(), ProjectNotesError> {
+        self.rename_note_checked(folder, id, title, None)
+            .map(|_| ())
+    }
+
+    /// A shared note's title lives in its encrypted file, so a rename is a write: with
+    /// `expected` it happens only while the file is still at that version, and a file changed
+    /// meanwhile, before or under the lock, is not renamed ([`NoteRename::Changed`]).
+    pub fn rename_note_checked(
+        &self,
+        folder: &NoteFolder,
+        id: &str,
+        title: &str,
+        expected: Option<&str>,
+    ) -> Result<NoteRename, ProjectNotesError> {
         let title = notes::validate_title(title).map_err(title_error)?;
-        let open = self.open(folder)?;
-        let _guard = lock(&self.state);
-        let mut plain = Self::read_plain(&open, id)?;
-        if plain.meta.title == title {
-            return Ok(());
+        if expected.is_some_and(|version| !is_version(version)) {
+            return Err(ProjectNotesError::InvalidVersion);
         }
-        plain.meta.title = title;
+        let open = self.open(folder)?;
+        let id = Self::check_id(id)?;
+        let bytes =
+            read_file(&note_file(&open.project.dir, &id))?.ok_or(ProjectNotesError::UnknownNote)?;
+        let version = version_of(&bytes);
+        if expected.is_some_and(|expected| expected != version) {
+            return Ok(NoteRename::Changed);
+        }
+        let mut plain = Self::decrypt(&open, &id, &bytes)?;
+        if *plain.meta.title == title {
+            return Ok(NoteRename::Renamed {
+                version: Some(version),
+            });
+        }
+        plain.meta.title = Zeroizing::new(title);
         plain.meta.updated = now_millis().max(plain.meta.updated);
-        self.write_plain(&open, &Self::check_id(id)?, &plain)
+        let sealed = Self::seal(&open, &id, &plain)?;
+        if !self.commit(&open, &id, Some(&bytes), &sealed, true)? {
+            return Ok(NoteRename::Changed);
+        }
+        Ok(NoteRename::Renamed {
+            version: Some(version_of(sealed.as_bytes())),
+        })
     }
 
     fn trash_dir(&self, vault: &VaultId) -> PathBuf {
@@ -2065,17 +2431,36 @@ impl ProjectNotes {
 
     /// Moves the encrypted file out of the repository into the local trash.
     pub fn delete_note(&self, folder: &NoteFolder, id: &str) -> Result<(), ProjectNotesError> {
+        self.delete_note_checked(folder, id, None).map(|_| ())
+    }
+
+    /// [`Self::delete_note`]; with `expected` only while the file is still at that version,
+    /// checked under the lock, so a note written elsewhere meanwhile stays where it is.
+    pub fn delete_note_checked(
+        &self,
+        folder: &NoteFolder,
+        id: &str,
+        expected: Option<&str>,
+    ) -> Result<NoteDelete, ProjectNotesError> {
+        if expected.is_some_and(|version| !is_version(version)) {
+            return Err(ProjectNotesError::InvalidVersion);
+        }
         let open = self.open(folder)?;
         let id = Self::check_id(id)?;
+        let _held = Self::hold(&open.project)?;
         let _guard = lock(&self.state);
         let from = note_file(&open.project.dir, &id);
         let bytes = read_file(&from)?.ok_or(ProjectNotesError::UnknownNote)?;
+        if expected.is_some_and(|expected| expected != version_of(&bytes)) {
+            return Ok(NoteDelete::Changed);
+        }
         let trash = self.trash_dir(&open.vault.vault);
         create_private_dir(&trash).map_err(io_error(&trash))?;
         // Copy and remove: the repository and the app data usually lie on different drives.
         let to = trash.join(format!("{}-{id}{NOTE_EXTENSION}", now_millis()));
         write_atomic(&to, &bytes).map_err(io_error(&to))?;
-        fs::remove_file(&from).map_err(io_error(&from))
+        fs::remove_file(&from).map_err(io_error(&from))?;
+        Ok(NoteDelete::Deleted)
     }
 
     /// `(deleted at, id, path)` of the trash files, newest first, one per note id.
@@ -2108,7 +2493,7 @@ impl ProjectNotes {
                 let plain = Self::decrypt(&open, &id, &bytes).ok()?;
                 Some(TrashInfo {
                     id,
-                    title: plain.meta.title,
+                    title: plain.meta.title.to_string(),
                     deleted_at: Some(deleted_at),
                 })
             })
@@ -2119,44 +2504,67 @@ impl ProjectNotes {
     pub fn restore_note(&self, folder: &NoteFolder, id: &str) -> Result<String, ProjectNotesError> {
         let open = self.open(folder)?;
         let id = Self::check_id(id)?;
-        let _guard = lock(&self.state);
         let (_, _, from) = Self::trash_files(&self.trash_dir(&open.vault.vault))
             .into_iter()
             .find(|(_, trashed, _)| *trashed == id)
             .ok_or(ProjectNotesError::UnknownNote)?;
         let bytes = read_file(&from)?.ok_or(ProjectNotesError::UnknownNote)?;
-        fs::create_dir_all(&open.project.dir).map_err(io_error(&open.project.dir))?;
-        check_notes_dir(&open.project.root)?;
         let target = note_file(&open.project.dir, &id);
-        let restored = if target.exists() {
-            // The id is bound into the ciphertext: a new id means a new encryption, which must
-            // never turn a note under an old key that this computer did not know into one that
-            // looks like any other. Restored under its own id it keeps its bytes and its mark.
-            let key = crypto::note_header(&bytes)
-                .map_err(|_| ProjectNotesError::Unreadable)?
-                .key;
-            if open.is_old(key)
-                && !lock(&self.seen).contains(&open.vault.vault, &seen::digest(&bytes))
-            {
-                return Err(ProjectNotesError::RestoreOldKey);
+        // Decided and sealed outside the lock; should the id's place change meanwhile, decided
+        // once more.
+        for _ in 0..2 {
+            let taken = target.exists();
+            let fresh = if taken {
+                // The id is bound into the ciphertext: a new id means a new encryption, which
+                // must never turn a note under an old key that this computer did not know into
+                // one that looks like any other. Restored under its own id it keeps its bytes and
+                // its mark.
+                let key = crypto::note_header(&bytes)
+                    .map_err(|_| ProjectNotesError::Unreadable)?
+                    .key;
+                let seen = lock(&self.seen).contains(&open.vault.vault, &seen::digest(&bytes));
+                if open.is_old(key) && !seen {
+                    return Err(ProjectNotesError::RestoreOldKey);
+                }
+                // Like a conflict copy, the text may not be the person's own: learned only where
+                // the trashed file was known or a scan would count it.
+                let known = seen || open.scans_are_known();
+                let plain = Self::decrypt(&open, &id, &bytes)?;
+                let fresh = uuid::Uuid::new_v4().to_string();
+                let sealed = Self::seal(&open, &fresh, &plain)?;
+                Some((fresh, sealed, known))
+            } else {
+                None
+            };
+            let _held = Self::hold(&open.project)?;
+            let _guard = lock(&self.state);
+            fs::create_dir_all(&open.project.dir).map_err(io_error(&open.project.dir))?;
+            check_notes_dir(&open.project.root)?;
+            if target.exists() != taken {
+                continue;
             }
-            let known = lock(&self.seen).contains(&open.vault.vault, &seen::digest(&bytes))
-                || open.scans_are_known();
-            let plain = Self::decrypt(&open, &id, &bytes)?;
-            let fresh = uuid::Uuid::new_v4().to_string();
-            // Like a conflict copy, the text may not be the person's own: learned only where the
-            // trashed file was known or a scan would count it.
-            let written = Self::seal_plain(&open, &fresh, &plain)?;
-            if known {
-                lock(&self.seen).add(&open.vault.vault, [written]);
-            }
-            fresh
-        } else {
-            write_atomic(&target, &bytes).map_err(io_error(&target))?;
-            id
-        };
-        fs::remove_file(&from).map_err(io_error(&from))?;
-        Ok(restored)
+            let restored = match fresh {
+                Some((fresh, sealed, known)) => {
+                    let path = note_file(&open.project.dir, &fresh);
+                    write_atomic(&path, sealed.as_bytes()).map_err(io_error(&path))?;
+                    if known {
+                        lock(&self.seen).add_note(
+                            &open.vault.vault,
+                            &fresh,
+                            seen::digest(sealed.as_bytes()),
+                        );
+                    }
+                    fresh
+                }
+                None => {
+                    write_atomic(&target, &bytes).map_err(io_error(&target))?;
+                    id
+                }
+            };
+            fs::remove_file(&from).map_err(io_error(&from))?;
+            return Ok(restored);
+        }
+        Err(ProjectNotesError::Busy)
     }
 
     /// Title and Markdown, for exporting and moving.
@@ -2165,10 +2573,26 @@ impl ProjectNotes {
         folder: &NoteFolder,
         id: &str,
     ) -> Result<(String, String), ProjectNotesError> {
+        let (title, body, _) = self.versioned_export(folder, id)?;
+        Ok((title, body))
+    }
+
+    /// Title, Markdown and the version they were read at, for moving a note out.
+    fn versioned_export(
+        &self,
+        folder: &NoteFolder,
+        id: &str,
+    ) -> Result<(String, String, String), ProjectNotesError> {
         let open = self.open(folder)?;
-        let _guard = lock(&self.state);
-        let plain = Self::read_plain(&open, id)?;
-        Ok((plain.meta.title, plain.body.to_string()))
+        let id = Self::check_id(id)?;
+        let bytes =
+            read_file(&note_file(&open.project.dir, &id))?.ok_or(ProjectNotesError::UnknownNote)?;
+        let plain = Self::decrypt(&open, &id, &bytes)?;
+        Ok((
+            plain.meta.title.to_string(),
+            plain.body.to_string(),
+            version_of(&bytes),
+        ))
     }
 
     /// Search in every vault unlocked in this run, decrypted in memory only.
@@ -2239,7 +2663,7 @@ impl ProjectNotes {
                         folder_key: notes::GENERAL_KEY.to_owned(),
                         path: Some(open.project.root.clone()),
                         id,
-                        title: plain.meta.title.clone(),
+                        title: plain.meta.title.to_string(),
                         excerpt: notes::excerpt(&plain.body, &query),
                         updated_at: Some(plain.meta.updated),
                         shared: true,
@@ -2261,11 +2685,11 @@ pub fn move_note(
     id: &str,
     to: &NoteFolder,
 ) -> Result<String, NotesError> {
-    // A private note's version is kept, so its deletion below takes only the text that was
-    // copied: one Hangar Note changed meanwhile stays where it is (ADR 0025).
+    // The source's version is kept, so its deletion below takes only the text that was copied:
+    // one Hangar Note changed meanwhile stays where it is (ADR 0025, ADR 0036).
     let (title, body, version) = if from.shared {
-        let (title, body) = shared.note_for_export(from, id)?;
-        (title, body, None)
+        let (title, body, version) = shared.versioned_export(from, id)?;
+        (title, body, Some(version))
     } else {
         let (title, _) = private.note_for_export(from, id)?;
         let read = private.read_note_versioned(from, id)?;
@@ -2279,7 +2703,9 @@ pub fn move_note(
         new_id
     };
     if from.shared {
-        shared.delete_note(from, id)?;
+        if shared.delete_note_checked(from, id, version.as_deref())? == NoteDelete::Changed {
+            eprintln!("hangar: a moved note changed elsewhere meanwhile; its source is kept");
+        }
     } else {
         drop_private_source(private, from, id, version.as_deref())?;
     }
@@ -2302,6 +2728,7 @@ fn drop_private_source(
     Ok(deleted)
 }
 
+pub mod channel;
 mod seen;
 mod team;
 

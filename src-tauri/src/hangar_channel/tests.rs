@@ -171,9 +171,85 @@ fn session(id: SessionId, kind: Kind, life: Life) -> HostSession {
     }
 }
 
+/// The shared notes as the team routes see them: answers the test sets, and what reached it.
+#[derive(Default)]
+struct FakeTeam {
+    known: Mutex<Vec<PathBuf>>,
+    /// The refusal every call of steps 16 to 25 answers; `None` answers as below.
+    refusal: Mutex<Option<Refusal>>,
+    fingerprint: std::sync::atomic::AtomicU64,
+    /// Calls that got past the channel's own checks.
+    calls: AtomicUsize,
+}
+
+impl FakeTeam {
+    fn refused(&self) -> Result<(), Refusal> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        (*crate::lock(&self.refusal)).map_or(Ok(()), Err)
+    }
+}
+
+impl TeamHost for FakeTeam {
+    fn known_folders(&self) -> Vec<PathBuf> {
+        crate::lock(&self.known).clone()
+    }
+
+    fn status(&self, _: &Path) -> Result<TeamStatus, Refusal> {
+        self.refused()?;
+        Ok(TeamStatus {
+            state: crate::project_notes::channel::TeamState::Unlocked,
+            reason: None,
+            vault: Some("00112233445566778899aabbccddeeff".to_owned()),
+            save: Some(crate::project_notes::channel::SaveRule::Ok),
+            verified: Some(true),
+            manager: false,
+            linked: true,
+        })
+    }
+
+    /// Plaintext: the file's bytes reversed; a file `bad` does not open.
+    fn open(&self, _: &Path, _: &VaultId, files: &[FromFile<'_>]) -> Result<Vec<Opened>, Refusal> {
+        self.refused()?;
+        Ok(files
+            .iter()
+            .map(|entry| {
+                if entry.file == b"bad" {
+                    Opened::Error(EntryError::Unreadable)
+                } else {
+                    Opened::Plain {
+                        plain: Zeroizing::new(entry.file.iter().rev().copied().collect()),
+                        old_key: entry.file.starts_with(b"old"),
+                        seen: true,
+                    }
+                }
+            })
+            .collect())
+    }
+
+    fn seal(&self, _: &Path, _: &VaultId, request: SealRequest<'_>) -> Result<Sealed, Refusal> {
+        self.refused()?;
+        let note = match request {
+            SealRequest::Write { note, .. }
+            | SealRequest::Copy { note, .. }
+            | SealRequest::Restore { note, .. } => note,
+            SealRequest::Reseal { from } => from.note,
+        };
+        Ok(Sealed {
+            note: note.to_owned(),
+            file: "hangar-note 1 k\nsealed\n".to_owned(),
+            by: "Alice".to_owned(),
+        })
+    }
+
+    fn fingerprint(&self) -> u64 {
+        self.fingerprint.load(Ordering::SeqCst)
+    }
+}
+
 struct Served {
     channel: HangarChannel,
     host: Arc<TestHost>,
+    team: Arc<FakeTeam>,
     sends: NoteSends,
     token: String,
     team_token: String,
@@ -191,9 +267,11 @@ impl Served {
 
 fn start(sessions: Vec<HostSession>) -> Served {
     let host = Arc::new(TestHost(Mutex::new(sessions)));
+    let team = Arc::new(FakeTeam::default());
     let sends = NoteSends::new(INSTANCE.to_owned(), || {});
     let channel = HangarChannel::start(
         Arc::clone(&host) as Arc<dyn Host>,
+        Arc::clone(&team) as Arc<dyn TeamHost>,
         sends.clone(),
         INSTANCE.to_owned(),
     )
@@ -203,6 +281,7 @@ fn start(sessions: Vec<HostSession>) -> Served {
     Served {
         channel,
         host,
+        team,
         sends,
         token,
         team_token,
@@ -948,6 +1027,7 @@ fn nothing_is_served_or_written_without_serving_or_in_a_sync_root() {
             Ok(dir.path().join("hangar.exe")),
             Some(&data),
             Arc::new(TestHost::default()),
+            Arc::new(FakeTeam::default()),
             NoteSends::new(INSTANCE.to_owned(), || {}),
             INSTANCE.to_owned(),
         )
@@ -977,6 +1057,7 @@ fn a_program_in_a_sync_root_starts_no_channel() {
         Ok(exe),
         Some(&data),
         Arc::new(TestHost::default()),
+        Arc::new(FakeTeam::default()),
         NoteSends::new(INSTANCE.to_owned(), || {}),
         INSTANCE.to_owned(),
     );
@@ -1029,6 +1110,725 @@ fn the_endpoint_file_grants_only_the_user_and_system() {
     assert!(label.contains("(ML;;NWNRNX;;;ME)"), "{label}");
     assert_eq!(label.matches("(ML;").count(), 1, "{label}");
     served.channel.stop();
+}
+
+// ---- Team routes (ADR 0036) ----
+
+/// The known answer pinned in both repositories: computed with Python's `hashlib` and `hmac` on
+/// 2026-11-30. The key comes from `token`, never from `teamToken`.
+#[test]
+fn the_team_proof_matches_the_known_answer() {
+    let key = proof_key_with(KEY_LABEL, TOKEN);
+    let (status, body) = TeamFail::from(Refusal::Renewing).answer();
+    assert_eq!(status.code(), 409);
+    assert_eq!(&body[..], br#"{"version":1,"error":"renewing"}"#);
+    assert_eq!(
+        proof(&key, NONCE, TEAM_SEAL_PATH, 409, &body),
+        "852e17548ea591a35c66ca1fbdc8c520c38d6da3d476fec6778cb56ddd91eda9"
+    );
+}
+
+/// A folder of the test drive that exists, as text.
+fn team_dir(dir: &TempDir) -> String {
+    dir.path().to_str().unwrap().to_owned()
+}
+
+/// A served channel that knows `dir`.
+fn team_start(dir: &TempDir) -> Served {
+    let served = start(Vec::new());
+    crate::lock(&served.team.known).push(dir.path().to_path_buf());
+    served
+}
+
+/// The hello and one team request on one connection, both proven with `token`'s key.
+fn team_exchange(served: &Served, path: &str, body: &str) -> Reply {
+    let port = served.port();
+    let mut stream = connect(port);
+    stream
+        .write_all(request(port, HELLO_PATH, None, "", true).as_bytes())
+        .unwrap();
+    let hello = read_reply(&mut stream).unwrap();
+    assert_eq!(hello.status, 200);
+    stream
+        .write_all(request(port, path, Some(&served.team_token), body, false).as_bytes())
+        .unwrap();
+    let reply = read_reply(&mut stream).unwrap();
+    assert!(proven(served, path, &reply), "{path}: unproven {reply:?}");
+    reply
+}
+
+fn b64(bytes: &[u8]) -> String {
+    BASE64URL_NOPAD.encode(bytes)
+}
+
+const VAULT: &str = "00112233445566778899aabbccddeeff";
+const NOTE: &str = "0b7f6a0e-3c1d-4c5e-9a8b-1f2e3d4c5b6a";
+const OTHER_NOTE: &str = "1b7f6a0e-3c1d-4c5e-9a8b-1f2e3d4c5b6a";
+
+fn written(title: &str) -> String {
+    b64(format!(
+        "{{\"v\":1,\"title\":\"{title}\",\"created\":1,\"updated\":2,\"by\":\"\"}}\n# {title}\n"
+    )
+    .as_bytes())
+}
+
+#[test]
+fn team_status_answers_the_state_of_a_known_folder() {
+    let dir = TempDir::new("chan-team-status");
+    let served = team_start(&dir);
+    let body = serde_json::json!({ "version": 1, "folder": team_dir(&dir) }).to_string();
+    let reply = team_exchange(&served, TEAM_STATUS_PATH, &body);
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    assert_eq!(
+        reply.json(),
+        serde_json::json!({
+            "version": 1, "revision": 1, "state": "unlocked", "vault": VAULT, "save": "ok",
+            "verified": true, "manager": false, "linked": true
+        })
+    );
+    // With `token` the team routes are unauthorized; another team path is unknown.
+    let port = served.port();
+    let with_token = raw(
+        port,
+        &request(port, TEAM_STATUS_PATH, Some(&served.token), &body, false),
+    );
+    assert_eq!(with_token.refused(), (401, "unauthorized".to_owned()));
+    for path in [
+        "/team/enable",
+        "/team/link",
+        "/team/to-team",
+        "/team/status/",
+    ] {
+        let reply = team_exchange(&served, path, &body);
+        assert_eq!(reply.refused(), (404, "unknown-route".to_owned()), "{path}");
+    }
+    // A path outside `/team/` with `teamToken` is unauthorized.
+    let outside = raw(
+        port,
+        &request(
+            port,
+            "/sessions",
+            Some(&served.team_token),
+            r#"{"version":1}"#,
+            false,
+        ),
+    );
+    assert_eq!(outside.refused(), (401, "unauthorized".to_owned()));
+}
+
+/// Steps 9 to 15 in order, each with its code and proof; nothing past them is asked.
+#[test]
+fn team_routes_check_in_the_decided_order() {
+    let dir = TempDir::new("chan-team-order");
+    let served = team_start(&dir);
+    let folder = team_dir(&dir);
+    let unknown_dir = TempDir::new("chan-team-order-unknown");
+    let cases: Vec<(&str, String, u16, &str)> = vec![
+        (TEAM_STATUS_PATH, "not json".to_owned(), 400, "bad-request"),
+        (
+            TEAM_STATUS_PATH,
+            r#"{"folder":"x"}"#.to_owned(),
+            400,
+            "bad-request",
+        ),
+        (
+            TEAM_STATUS_PATH,
+            r#"{"version":"1"}"#.to_owned(),
+            400,
+            "bad-request",
+        ),
+        (
+            TEAM_STATUS_PATH,
+            r#"{"version":2,"bogus":1}"#.to_owned(),
+            400,
+            "unsupported-version",
+        ),
+        (
+            TEAM_STATUS_PATH,
+            r#"{"version":1.5}"#.to_owned(),
+            400,
+            "unsupported-version",
+        ),
+        (
+            TEAM_STATUS_PATH,
+            serde_json::json!({ "version": 1, "folder": folder, "x": 1 }).to_string(),
+            400,
+            "bad-request",
+        ),
+        (
+            TEAM_STATUS_PATH,
+            r#"{"version":1,"folder":3}"#.to_owned(),
+            400,
+            "bad-request",
+        ),
+        (
+            TEAM_STATUS_PATH,
+            r#"{"version":1,"folder":"relative/x"}"#.to_owned(),
+            400,
+            "invalid",
+        ),
+        (
+            TEAM_STATUS_PATH,
+            serde_json::json!({ "version": 1, "folder": format!("{folder}/../x") }).to_string(),
+            400,
+            "invalid",
+        ),
+        (
+            TEAM_STATUS_PATH,
+            serde_json::json!({ "version": 1, "folder": team_dir(&unknown_dir) }).to_string(),
+            404,
+            "unknown-folder",
+        ),
+        (
+            TEAM_OPEN_PATH,
+            serde_json::json!({ "version": 1, "folder": folder, "vault": VAULT, "notes": [] })
+                .to_string(),
+            400,
+            "invalid",
+        ),
+        (
+            TEAM_OPEN_PATH,
+            serde_json::json!({
+                "version": 1, "folder": folder, "vault": VAULT.to_uppercase(),
+                "notes": [{ "note": NOTE, "file": "AA" }]
+            })
+            .to_string(),
+            400,
+            "invalid",
+        ),
+        (
+            TEAM_OPEN_PATH,
+            serde_json::json!({
+                "version": 1, "folder": folder, "vault": VAULT,
+                "notes": [{ "note": NOTE, "file": "AA" }, { "note": NOTE, "file": "AA" }]
+            })
+            .to_string(),
+            400,
+            "invalid",
+        ),
+        (
+            TEAM_OPEN_PATH,
+            serde_json::json!({
+                "version": 1, "folder": folder, "vault": VAULT,
+                "notes": [{ "note": NOTE.to_uppercase(), "file": "AA" }]
+            })
+            .to_string(),
+            400,
+            "invalid",
+        ),
+        // A JSON escape in a borrowed base64url field fails the borrow.
+        (
+            TEAM_OPEN_PATH,
+            format!(
+                r#"{{"version":1,"folder":{},"vault":"{VAULT}","notes":[{{"note":"{NOTE}","file":"A\u0041"}}]}}"#,
+                serde_json::Value::String(folder.clone())
+            ),
+            400,
+            "bad-request",
+        ),
+        (
+            TEAM_SEAL_PATH,
+            serde_json::json!({
+                "version": 1, "folder": folder, "vault": VAULT, "kind": "move", "note": NOTE
+            })
+            .to_string(),
+            400,
+            "invalid",
+        ),
+        // A kind with a field of another kind.
+        (
+            TEAM_SEAL_PATH,
+            serde_json::json!({
+                "version": 1, "folder": folder, "vault": VAULT, "kind": "write", "note": NOTE,
+                "plain": written("Plan"), "title": "x"
+            })
+            .to_string(),
+            400,
+            "invalid",
+        ),
+        // A meta line Hangar's reader would refuse, and a title the rule would change.
+        (
+            TEAM_SEAL_PATH,
+            serde_json::json!({
+                "version": 1, "folder": folder, "vault": VAULT, "kind": "write", "note": NOTE,
+                "plain": b64(br#"{"v":1,"title":"Plan","created":1,"updated":2}"#)
+            })
+            .to_string(),
+            400,
+            "invalid",
+        ),
+        (
+            TEAM_SEAL_PATH,
+            serde_json::json!({
+                "version": 1, "folder": folder, "vault": VAULT, "kind": "copy", "note": NOTE,
+                "from": { "note": OTHER_NOTE, "file": "AA" }, "title": " padded"
+            })
+            .to_string(),
+            400,
+            "invalid",
+        ),
+        // A file above 2 MiB is too large, after every form check.
+        (
+            TEAM_SEAL_PATH,
+            serde_json::json!({
+                "version": 1, "folder": folder, "vault": VAULT, "kind": "reseal",
+                "from": { "note": NOTE, "file": b64(&vec![0u8; MAX_FILE_LEN + 1]) }
+            })
+            .to_string(),
+            413,
+            "too-large",
+        ),
+    ];
+    for (path, body, status, code) in cases {
+        let reply = team_exchange(&served, path, &body);
+        assert_eq!(
+            reply.refused(),
+            (status, code.to_owned()),
+            "{path} {}",
+            &body[..body.len().min(400)]
+        );
+    }
+    assert_eq!(served.team.calls.load(Ordering::SeqCst), 0);
+}
+
+/// Canonical base64url only: padding, the standard alphabet, white space and non-zero trailing
+/// bits are `invalid`.
+#[test]
+fn team_files_are_canonical_base64url() {
+    let dir = TempDir::new("chan-team-b64");
+    let served = team_start(&dir);
+    let open = |file: &str| {
+        serde_json::json!({
+            "version": 1, "folder": team_dir(&dir), "vault": VAULT,
+            "notes": [{ "note": NOTE, "file": file }]
+        })
+        .to_string()
+    };
+    for bad in ["AA==", "A+/A", "AA A", "AB"] {
+        let reply = team_exchange(&served, TEAM_OPEN_PATH, &open(bad));
+        assert_eq!(reply.refused(), (400, "invalid".to_owned()), "{bad}");
+    }
+    let reply = team_exchange(&served, TEAM_OPEN_PATH, &open("AA"));
+    assert_eq!(reply.status, 200, "{}", reply.body);
+}
+
+#[test]
+fn team_open_answers_each_entry_in_order() {
+    let dir = TempDir::new("chan-team-open");
+    let served = team_start(&dir);
+    let body = serde_json::json!({
+        "version": 1, "folder": team_dir(&dir), "vault": VAULT,
+        "notes": [
+            { "note": NOTE, "file": b64(b"old file") },
+            { "note": OTHER_NOTE, "file": b64(b"bad") },
+        ]
+    })
+    .to_string();
+    let reply = team_exchange(&served, TEAM_OPEN_PATH, &body);
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    assert_eq!(
+        reply.json(),
+        serde_json::json!({
+            "version": 1,
+            "results": [
+                { "note": NOTE, "plain": b64(b"elif dlo"), "oldKey": true, "seen": true },
+                { "note": OTHER_NOTE, "error": "unreadable" },
+            ]
+        })
+    );
+}
+
+#[test]
+fn team_seal_answers_the_new_file_and_refusals_with_their_codes() {
+    let dir = TempDir::new("chan-team-seal");
+    let served = team_start(&dir);
+    let folder = team_dir(&dir);
+    let from = serde_json::json!({ "note": OTHER_NOTE, "file": b64(b"x") });
+    let kinds = [
+        serde_json::json!({
+            "version": 1, "folder": folder, "vault": VAULT, "kind": "write", "note": NOTE,
+            "plain": written("Plan")
+        }),
+        serde_json::json!({
+            "version": 1, "folder": folder, "vault": VAULT, "kind": "copy", "note": NOTE,
+            "from": from, "title": "Plan (other version)"
+        }),
+        serde_json::json!({
+            "version": 1, "folder": folder, "vault": VAULT, "kind": "restore", "note": NOTE,
+            "from": from
+        }),
+        serde_json::json!({
+            "version": 1, "folder": folder, "vault": VAULT, "kind": "reseal", "from": from
+        }),
+    ];
+    for (index, body) in kinds.iter().enumerate() {
+        let reply = team_exchange(&served, TEAM_SEAL_PATH, &body.to_string());
+        assert_eq!(reply.status, 200, "{}", reply.body);
+        let note = if index == 3 { OTHER_NOTE } else { NOTE };
+        assert_eq!(
+            reply.json(),
+            serde_json::json!({
+                "version": 1, "note": note, "file": b64(b"hangar-note 1 k\nsealed\n"), "by": "Alice"
+            })
+        );
+    }
+    // Both save rule codes, and a refusal about `from` says so.
+    for (refusal, status, code, from) in [
+        (Refusal::Renewing, 409, "renewing", false),
+        (Refusal::Stale, 409, "stale", false),
+        (Refusal::VaultChanged, 409, "vault-changed", false),
+        (Refusal::NotTeam, 409, "not-team", false),
+        (Refusal::OldServer, 409, "old-server", false),
+        (Refusal::UnknownVault, 404, "unknown-vault", false),
+        (Refusal::Internal, 500, "internal", false),
+        (Refusal::From(FromRefusal::OldKey), 409, "old-key", true),
+        (Refusal::From(FromRefusal::NotSeen), 409, "not-seen", true),
+        (Refusal::From(FromRefusal::NotOld), 409, "not-old", true),
+        (
+            Refusal::From(FromRefusal::UnknownKey),
+            409,
+            "unknown-key",
+            true,
+        ),
+    ] {
+        *crate::lock(&served.team.refusal) = Some(refusal);
+        let reply = team_exchange(&served, TEAM_SEAL_PATH, &kinds[3].to_string());
+        let mut expected = serde_json::json!({ "version": 1, "error": code });
+        if from {
+            expected["from"] = serde_json::json!(true);
+        }
+        assert_eq!((reply.status, reply.json()), (status, expected), "{code}");
+    }
+}
+
+/// The 4 MiB limit holds for exactly `/team/open` and `/team/seal`; every other spelling gets
+/// 64 KiB, all before a byte of the body is read.
+#[test]
+fn team_body_limits_follow_the_exact_path() {
+    let served = start(Vec::new());
+    let port = served.port();
+    let head = |path: &str, length: u64| {
+        request(port, path, Some(&served.team_token), "", false)
+            .replace("Content-Length: 0", &format!("Content-Length: {length}"))
+    };
+    for path in [TEAM_OPEN_PATH, TEAM_SEAL_PATH] {
+        let reply = raw(port, &head(path, MAX_TEAM_BODY_BYTES + 1));
+        assert_eq!(reply.refused(), (413, "too-large".to_owned()), "{path}");
+    }
+    for path in [
+        "/team/open/",
+        "/team/open?x=1",
+        "/team/OPEN",
+        TEAM_STATUS_PATH,
+        "/team/enable",
+        "/team/seal/",
+    ] {
+        let reply = raw(port, &head(path, MAX_BODY_BYTES + 1));
+        assert_eq!(reply.refused(), (413, "too-large".to_owned()), "{path}");
+    }
+    // `/Team/open` is outside `/team/`: with `teamToken` it is unauthorized before any limit.
+    let reply = raw(
+        port,
+        &request(port, "/Team/open", Some(&served.team_token), "", false).replace(
+            "Content-Length: 0",
+            &format!("Content-Length: {}", MAX_TEAM_BODY_BYTES + 1),
+        ),
+    );
+    assert_eq!(reply.refused(), (401, "unauthorized".to_owned()));
+    // Above 64 KiB, exactly `/team/open` reads the body; a query makes it another route.
+    let big = format!(r#"{{"version":1,"pad":"{}"}}"#, "a".repeat(70_000));
+    let reply = raw(
+        port,
+        &request(port, TEAM_OPEN_PATH, Some(&served.team_token), &big, false),
+    );
+    assert_eq!(reply.refused(), (400, "bad-request".to_owned()));
+    let small = r#"{"version":1}"#;
+    let reply = raw(
+        port,
+        &request(
+            port,
+            "/team/open?x=1",
+            Some(&served.team_token),
+            small,
+            false,
+        ),
+    );
+    assert_eq!(reply.refused(), (404, "unknown-route".to_owned()));
+}
+
+/// Two team calls at once; a third is `busy` without a byte of its body read, and the other
+/// routes keep their request slots.
+#[test]
+fn at_most_two_team_calls_run_at_once() {
+    let dir = TempDir::new("chan-team-slots");
+    let served = team_start(&dir);
+    let held: Vec<Slot> = (0..MAX_TEAM_CALLS)
+        .map(|_| Slot::take(&served.channel.server.team_calls, MAX_TEAM_CALLS).unwrap())
+        .collect();
+    let port = served.port();
+    let pending = request(port, TEAM_OPEN_PATH, Some(&served.team_token), "", false)
+        .replace("Content-Length: 0", "Content-Length: 1000");
+    assert_eq!(raw(port, &pending).refused(), (503, "busy".to_owned()));
+    let status = serde_json::json!({ "version": 1, "folder": team_dir(&dir) }).to_string();
+    assert_eq!(
+        team_exchange(&served, TEAM_STATUS_PATH, &status).status,
+        200
+    );
+    drop(held);
+    let body = serde_json::json!({
+        "version": 1, "folder": team_dir(&dir), "vault": VAULT,
+        "notes": [{ "note": NOTE, "file": "AA" }]
+    })
+    .to_string();
+    assert_eq!(team_exchange(&served, TEAM_OPEN_PATH, &body).status, 200);
+}
+
+/// A team answer is written within its deadline in all: a client that never reads holds the
+/// socket (and with it the team slot) no longer than that, although each single write may wait
+/// [`WRITE_TIME`]; then the socket closes.
+#[test]
+fn a_team_answer_is_written_within_its_deadline_or_the_socket_closes() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let client = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    let (server, _) = listener.accept().unwrap();
+    server.set_write_timeout(Some(WRITE_TIME)).unwrap();
+    // Windows takes a whole blocking send into its own buffers on loopback; small buffers make
+    // it wait for the client as Unix does.
+    #[cfg(windows)]
+    {
+        socket2::SockRef::from(&server)
+            .set_send_buffer_size(16 * 1024)
+            .unwrap();
+        socket2::SockRef::from(&client)
+            .set_recv_buffer_size(16 * 1024)
+            .unwrap();
+    }
+    // Far more than the socket buffers of both ends hold.
+    let response = vec![b'x'; 64 * 1024 * 1024];
+    let deadline = Duration::from_millis(300);
+    let started = Instant::now();
+    answer_within(&server, &response, started + deadline, LINGER_TIME);
+    let took = started.elapsed();
+    assert!(took >= deadline, "{took:?}");
+    // Well below one single write's own timeout: the deadline, not `WRITE_TIME`, ended it.
+    assert!(took < deadline + Duration::from_secs(2), "{took:?}");
+    assert!(took < WRITE_TIME, "{took:?}");
+    // The client never read a byte. (Windows may still deliver what a timed out send had taken
+    // into its buffers; the slot is free once this returns, which is what the deadline bounds.)
+    drop(client);
+}
+
+/// 60 `team/status` a minute; the next is `busy` with `retryMs`, and a refused call does not
+/// count. `reseal` has 60 of `team/seal`'s 120.
+#[test]
+fn team_rates_answer_busy_with_retry_ms() {
+    let mut rates = TeamRates::default();
+    let now = Instant::now();
+    for _ in 0..STATUS_PER_MINUTE {
+        assert_eq!(rates.admit(TeamRoute::Status, now), Ok(()));
+    }
+    let later = now + Duration::from_secs(10);
+    assert_eq!(rates.admit(TeamRoute::Status, later), Err(50_000));
+    assert_eq!(rates.status.recent.len(), STATUS_PER_MINUTE);
+    assert_eq!(
+        rates.admit(TeamRoute::Status, now + crate::note_sends::RATE_WINDOW),
+        Ok(())
+    );
+    for _ in 0..RESEAL_PER_MINUTE {
+        assert_eq!(rates.admit(TeamRoute::Seal { reseal: true }, now), Ok(()));
+    }
+    assert!(rates.admit(TeamRoute::Seal { reseal: true }, now).is_err());
+    for _ in 0..SEAL_PER_MINUTE - RESEAL_PER_MINUTE {
+        assert_eq!(rates.admit(TeamRoute::Seal { reseal: false }, now), Ok(()));
+    }
+    assert!(rates.admit(TeamRoute::Seal { reseal: false }, now).is_err());
+    for _ in 0..OPEN_PER_MINUTE {
+        assert_eq!(rates.admit(TeamRoute::Open, now), Ok(()));
+    }
+    assert!(rates.admit(TeamRoute::Open, now).is_err());
+    // Over the wire: the busy body carries `retryMs`.
+    let dir = TempDir::new("chan-team-rate");
+    let served = team_start(&dir);
+    crate::lock(&served.channel.server.rates).status = Rate {
+        recent: std::iter::repeat_n(Instant::now(), STATUS_PER_MINUTE).collect(),
+    };
+    let body = serde_json::json!({ "version": 1, "folder": team_dir(&dir) }).to_string();
+    let reply = team_exchange(&served, TEAM_STATUS_PATH, &body);
+    assert_eq!(reply.refused(), (503, "busy".to_owned()));
+    let retry = reply.json()["retryMs"].as_u64().unwrap();
+    assert!((50_000..=60_000).contains(&retry), "{retry}");
+    // An invalid request never reaches the rate.
+    let invalid = r#"{"version":1,"folder":"relative"}"#;
+    assert_eq!(
+        team_exchange(&served, TEAM_STATUS_PATH, invalid).refused(),
+        (400, "invalid".to_owned())
+    );
+}
+
+/// No answer holds a path: folders with marker names never come back, in no answer and no error.
+#[test]
+fn no_team_answer_holds_a_path() {
+    let dir = TempDir::new("chan-team-marker-5d2a");
+    let served = team_start(&dir);
+    let folder = team_dir(&dir);
+    let unknown = TempDir::new("chan-team-marker-9c1e");
+    let bodies = [
+        (
+            TEAM_STATUS_PATH,
+            serde_json::json!({ "version": 1, "folder": folder }),
+        ),
+        (
+            TEAM_STATUS_PATH,
+            serde_json::json!({ "version": 1, "folder": team_dir(&unknown) }),
+        ),
+        (
+            TEAM_OPEN_PATH,
+            serde_json::json!({
+                "version": 1, "folder": folder, "vault": VAULT,
+                "notes": [{ "note": NOTE, "file": "AA" }]
+            }),
+        ),
+        (
+            TEAM_SEAL_PATH,
+            serde_json::json!({
+                "version": 1, "folder": folder, "vault": VAULT, "kind": "write", "note": NOTE,
+                "plain": written("Plan")
+            }),
+        ),
+    ];
+    for refusal in [None, Some(Refusal::Internal), Some(Refusal::Damaged)] {
+        *crate::lock(&served.team.refusal) = refusal;
+        for (path, body) in &bodies {
+            let reply = team_exchange(&served, path, &body.to_string());
+            let json = reply.json();
+            let mut texts = Vec::new();
+            collect_texts(&json, &mut texts);
+            for text in texts {
+                assert!(!text.contains("marker"), "{path}: {text}");
+                assert!(!text.contains('\\'), "{path}: {text}");
+                // Base64url has no `/`; nothing else here may hold one either.
+                assert!(!text.contains('/'), "{path}: {text}");
+            }
+        }
+    }
+}
+
+fn collect_texts(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(text) => out.push(text.clone()),
+        serde_json::Value::Array(items) => items.iter().for_each(|item| collect_texts(item, out)),
+        serde_json::Value::Object(map) => {
+            for (key, item) in map {
+                out.push(key.clone());
+                collect_texts(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The known list is compared by `path_key` and then by the canonical folder: another spelling
+/// of a known folder is known, a folder that does not resolve is not.
+#[test]
+fn known_folders_compare_canonically() {
+    let dir = TempDir::new("chan-team-known");
+    let served = team_start(&dir);
+    let server = &served.channel.server;
+    assert!(server.team_known(dir.path()).is_ok());
+    let missing = dir.path().join("gone");
+    crate::lock(&served.team.known).push(missing.clone());
+    assert!(server.team_known(&missing).is_err());
+    if cfg!(windows) {
+        let upper = PathBuf::from(dir.path().to_string_lossy().to_uppercase());
+        assert!(server.team_known(&upper).is_ok());
+    }
+    let other = TempDir::new("chan-team-known-other");
+    assert_eq!(
+        server.team_known(other.path()).err().map(|fail| fail.code),
+        Some(ErrorCode::UnknownFolder)
+    );
+}
+
+/// A change of the team state is an event `team-changed`, also during a waiting poll; it names
+/// nothing.
+#[test]
+fn a_team_change_wakes_a_poll_with_team_changed() {
+    let served = start(Vec::new());
+    let first = poll(&served, serde_json::Value::Null, 0);
+    let cursor = first["cursor"].as_str().unwrap().to_owned();
+    let team = Arc::clone(&served.team);
+    let thread = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(200));
+        team.fingerprint.store(7, Ordering::SeqCst);
+    });
+    let woken = poll(&served, serde_json::json!(cursor), 20_000);
+    thread.join().unwrap();
+    assert_eq!(
+        woken["events"],
+        serde_json::json!([{ "kind": "team-changed" }])
+    );
+}
+
+/// An unknown folder is refused by its text alone: it is never looked up on disk nor resolved,
+/// and a folder that is no local place is never resolved either. A known one still matches.
+#[test]
+fn an_unknown_folder_is_never_resolved() {
+    let resolved = Mutex::new(Vec::<PathBuf>::new());
+    let placed = Mutex::new(Vec::<PathBuf>::new());
+    let resolve = |path: &Path| {
+        crate::lock(&resolved).push(path.to_path_buf());
+        Ok(PathBuf::from("/real/app"))
+    };
+    let local = |path: &Path| {
+        crate::lock(&placed).push(path.to_path_buf());
+        !path.to_string_lossy().contains("share")
+    };
+    let known = vec![PathBuf::from("/work/app"), PathBuf::from("/work/share")];
+    assert!(!known_folder(
+        Path::new("/work/other"),
+        &known,
+        &local,
+        &resolve
+    ));
+    assert!(crate::lock(&resolved).is_empty());
+    assert!(crate::lock(&placed).is_empty());
+    // Known by its text, but not a local place: never resolved.
+    assert!(!known_folder(
+        Path::new("/work/share"),
+        &known,
+        &local,
+        &resolve
+    ));
+    assert!(crate::lock(&resolved).is_empty());
+    // Known, local, resolving to the same folder.
+    assert!(known_folder(
+        Path::new("/work/app"),
+        &known,
+        &local,
+        &resolve
+    ));
+    assert_eq!(crate::lock(&resolved).len(), 2);
+    // A folder that does not resolve is no match.
+    let failing = |_: &Path| Err(io::Error::from(io::ErrorKind::NotFound));
+    assert!(!known_folder(
+        Path::new("/work/app"),
+        &known,
+        &local,
+        &failing
+    ));
+}
+
+/// A checked title is wiped and equals what the title rule gives.
+#[test]
+fn a_checked_title_is_the_title_rules() {
+    for title in ["Plan", "  Plan  ", "Plan\u{200B}"] {
+        assert_eq!(
+            crate::notes::validate_title_wiped(title).unwrap().as_str(),
+            crate::notes::validate_title(title).unwrap()
+        );
+    }
+    assert!(crate::notes::validate_title_wiped(" ").is_err());
 }
 
 /// No other socket binds the channel's address while it runs, not even with `SO_REUSEADDR`.

@@ -143,7 +143,7 @@ impl ProjectNotes {
         lock(&self.team).clone()
     }
 
-    fn teams(&self) -> Vec<NotesTeam> {
+    pub(super) fn teams(&self) -> Vec<NotesTeam> {
         self.team_side()
             .map(|side| side.teams())
             .unwrap_or_default()
@@ -444,6 +444,7 @@ impl ProjectNotes {
         vault: &Vault,
         new: bool,
     ) -> Result<(), ProjectNotesError> {
+        let _held = Self::hold(project)?;
         let _guard = lock(&self.state);
         std::fs::create_dir_all(&project.dir).map_err(io_error(&project.dir))?;
         check_notes_dir(&project.root)?;

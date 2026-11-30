@@ -24,26 +24,42 @@
 //! - One exchange, one connection; the slots of `channel_slots.rs`; on Windows the socket holds
 //!   its address with `SO_EXCLUSIVEADDRUSE`. Only 127.0.0.1.
 //! - Routes: `sessions` (running sessions only, never screen content), `send` (the text **only**
-//!   becomes a waiting card, `note_sends.rs`), `events` (a long poll). `team/...` has no route in
-//!   contract 1.
+//!   becomes a waiting card, `note_sends.rs`), `events` (a long poll, with `team-changed` when
+//!   the team state of the shared notes changed).
+//! - Team routes (ADR 0036, `docs/wiki/pages/decisions/0036-team-routes-for-hangar-note.md`),
+//!   `teamToken` only: `team/status`, `team/open`, `team/seal` transform bytes of `.note` files
+//!   of folders Hangar knows; the notes key ring never leaves the process. Their requests and
+//!   answers are wiped: borrowed `file` and `plain`, `Zeroizing` folders and titles, decoded bytes
+//!   and the answer in `Zeroizing` buffers of their final size. `team/open` and `team/seal` take
+//!   a team slot of their own ([`MAX_TEAM_CALLS`]) before their body (up to
+//!   [`MAX_TEAM_BODY_BYTES`]) is read; every route has a rate; an answer must be written within
+//!   15 s in all.
 //!
 //! Neither a text nor a token is ever logged; requests are never logged at all.
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsStr;
 use std::hash::{Hash, Hasher};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use data_encoding::BASE64URL_NOPAD;
+use hangar_team_crypto::notes::{self as crypto, VaultId, MAX_FILE_LEN};
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use zeroize::Zeroizing;
+
+use crate::project_notes::channel::{
+    written_plain, EntryError, FromFile, FromRefusal, Opened, PlainError, Refusal, SealRequest,
+    Sealed, TeamStatus,
+};
+use crate::project_notes::LockReason;
 
 use crate::channel_http::{self as http, Head, Status, WipingReader};
 use crate::channel_slots::{
@@ -52,7 +68,7 @@ use crate::channel_slots::{
 };
 use crate::gate::token_eq;
 use crate::hangar_note_channel::{hex, is_hex64, proof, proof_key_with, HELLO_PATH};
-use crate::note_sends::{NoteSends, Refusal, SessionView, Since};
+use crate::note_sends::{NoteSends, Refusal as SendRefusal, SessionView, Since};
 use crate::session::{SessionId, SessionInfo, SessionKind, Status as Life};
 use crate::team_share::SessionState;
 
@@ -64,10 +80,29 @@ pub const MESSAGE_VERSION: u64 = 1;
 pub const KEY_LABEL: &[u8] = b"hangar-app-channel-server";
 /// The hello's answer, exactly.
 pub const HELLO_BODY: &str = r#"{"version":1}"#;
-/// The prefix of the team routes, which take the team token only. Contract 1 has none.
+/// The prefix of the team routes, which take the team token only.
 pub const TEAM_PREFIX: &str = "/team/";
-/// Body limit of every route but the hello, whose body is empty.
+pub const TEAM_STATUS_PATH: &str = "/team/status";
+pub const TEAM_OPEN_PATH: &str = "/team/open";
+pub const TEAM_SEAL_PATH: &str = "/team/seal";
+/// Body limit of every route but the hello, whose body is empty, and the two below.
 pub const MAX_BODY_BYTES: u64 = 64 * 1024;
+/// Body limit of exactly `/team/open` and `/team/seal`, and the most their answers hold: 2 MiB of
+/// `.note` bytes are 2 796 203 base64url characters, plus JSON framing.
+pub const MAX_TEAM_BODY_BYTES: u64 = 4 * 1024 * 1024;
+/// `team/open` and `team/seal` in progress at once; each holds a slot of its own beside its
+/// request slot, taken before its body is read. About 16 MiB per call at its largest.
+pub const MAX_TEAM_CALLS: usize = 2;
+/// Entries of one `team/open`.
+pub const MAX_TEAM_ENTRIES: usize = 64;
+/// `revision` of `team/status`; an additive change raises it.
+pub const TEAM_REVISION: u64 = 1;
+/// Calls per [`crate::note_sends::RATE_WINDOW`] of each team route; of `team/seal`'s, `reseal`
+/// may use [`RESEAL_PER_MINUTE`], so the person's own writes keep the rest after a key rotation.
+pub const STATUS_PER_MINUTE: usize = 60;
+pub const OPEN_PER_MINUTE: usize = 120;
+pub const SEAL_PER_MINUTE: usize = 120;
+pub const RESEAL_PER_MINUTE: usize = 60;
 /// Sessions `sessions` lists at most.
 pub const MAX_SESSIONS: usize = 200;
 /// The longest wait of `events`.
@@ -129,6 +164,24 @@ pub enum ErrorCode {
     UnknownSession,
     Ended,
     QueueFull,
+    // The team routes (ADR 0036).
+    UnknownFolder,
+    UnknownVault,
+    VaultChanged,
+    NotTeam,
+    NotMember,
+    NotLinked,
+    Waiting,
+    OldServer,
+    Damaged,
+    NewerFormat,
+    Renewing,
+    Stale,
+    Unreadable,
+    UnknownKey,
+    OldKey,
+    NotSeen,
+    NotOld,
 }
 
 impl ErrorCode {
@@ -151,6 +204,23 @@ impl ErrorCode {
             Self::UnknownSession => "unknown-session",
             Self::Ended => "ended",
             Self::QueueFull => "queue-full",
+            Self::UnknownFolder => "unknown-folder",
+            Self::UnknownVault => "unknown-vault",
+            Self::VaultChanged => "vault-changed",
+            Self::NotTeam => "not-team",
+            Self::NotMember => "not-member",
+            Self::NotLinked => "not-linked",
+            Self::Waiting => "waiting",
+            Self::OldServer => "old-server",
+            Self::Damaged => "damaged",
+            Self::NewerFormat => "newer-format",
+            Self::Renewing => "renewing",
+            Self::Stale => "stale",
+            Self::Unreadable => "unreadable",
+            Self::UnknownKey => "unknown-key",
+            Self::OldKey => "old-key",
+            Self::NotSeen => "not-seen",
+            Self::NotOld => "not-old",
         }
     }
 
@@ -159,9 +229,27 @@ impl ErrorCode {
             Self::BadRequest | Self::UnsupportedVersion | Self::Invalid => Status::BadRequest,
             Self::Unauthorized => Status::Unauthorized,
             Self::Forbidden => Status::Forbidden,
-            Self::UnknownRoute | Self::UnknownSession => Status::NotFound,
+            Self::UnknownRoute
+            | Self::UnknownSession
+            | Self::UnknownFolder
+            | Self::UnknownVault => Status::NotFound,
             Self::MethodNotAllowed => Status::MethodNotAllowed,
-            Self::Ended => Status::Conflict,
+            Self::Ended
+            | Self::VaultChanged
+            | Self::NotTeam
+            | Self::NotMember
+            | Self::NotLinked
+            | Self::Waiting
+            | Self::OldServer
+            | Self::Damaged
+            | Self::NewerFormat
+            | Self::Renewing
+            | Self::Stale
+            | Self::Unreadable
+            | Self::UnknownKey
+            | Self::OldKey
+            | Self::NotSeen
+            | Self::NotOld => Status::Conflict,
             Self::LengthRequired => Status::LengthRequired,
             Self::TooLarge => Status::PayloadTooLarge,
             Self::UnsupportedMediaType => Status::UnsupportedMediaType,
@@ -225,6 +313,71 @@ pub trait Host: Send + Sync {
 impl<F: Fn() -> Vec<HostSession> + Send + Sync> Host for F {
     fn sessions(&self) -> Vec<HostSession> {
         self()
+    }
+}
+
+/// What the team routes ask of the shared notes and of the folders Hangar knows (ADR 0036):
+/// [`crate::project_notes::ProjectNotes`] and the app's known folders in the app, a fake in
+/// tests. Every folder handed in passed the channel's shape check and its known list.
+pub trait TeamHost: Send + Sync {
+    /// The working folders of Hangar's sessions, the main repositories of sessions in Hangar's
+    /// worktrees, the favorites and recent start places, and the team links' folders.
+    fn known_folders(&self) -> Vec<PathBuf>;
+    fn status(&self, folder: &Path) -> Result<TeamStatus, Refusal>;
+    fn open(
+        &self,
+        folder: &Path,
+        vault: &VaultId,
+        files: &[FromFile<'_>],
+    ) -> Result<Vec<Opened>, Refusal>;
+    fn seal(
+        &self,
+        folder: &Path,
+        vault: &VaultId,
+        request: SealRequest<'_>,
+    ) -> Result<Sealed, Refusal>;
+    /// A fingerprint of the team state; a change is an event `team-changed`.
+    fn fingerprint(&self) -> u64;
+}
+
+/// The app's [`TeamHost`]: the shared notes and a function for the folders Hangar knows.
+pub struct NotesTeamHost {
+    pub notes: crate::project_notes::ProjectNotes,
+    /// `commands::known_folders` (sessions, worktree roots, favorites, recent).
+    pub known: Box<dyn Fn() -> Vec<PathBuf> + Send + Sync>,
+}
+
+impl TeamHost for NotesTeamHost {
+    fn known_folders(&self) -> Vec<PathBuf> {
+        let mut known = (self.known)();
+        known.extend(self.notes.linked_folders());
+        known
+    }
+
+    fn status(&self, folder: &Path) -> Result<TeamStatus, Refusal> {
+        self.notes.channel_status(folder)
+    }
+
+    fn open(
+        &self,
+        folder: &Path,
+        vault: &VaultId,
+        files: &[FromFile<'_>],
+    ) -> Result<Vec<Opened>, Refusal> {
+        self.notes.channel_open(folder, vault, files)
+    }
+
+    fn seal(
+        &self,
+        folder: &Path,
+        vault: &VaultId,
+        request: SealRequest<'_>,
+    ) -> Result<Sealed, Refusal> {
+        self.notes.channel_seal(folder, vault, request)
+    }
+
+    fn fingerprint(&self) -> u64 {
+        self.notes.team_fingerprint()
     }
 }
 
@@ -507,19 +660,20 @@ fn endpoint_bytes(port: u16, pid: u32, token: &str, team_token: &str) -> Zeroizi
         token,
         team_token,
     };
-    // Measured first, so the buffer never grows and leaves a copy of a token behind. Writing
-    // this struct of numbers and hex strings cannot fail; should it, the file is empty, which
-    // every reader refuses.
+    // Writing this struct of numbers and hex strings cannot fail; should it, the file is empty,
+    // which every reader refuses.
+    json_wiped(&out).unwrap_or_default()
+}
+
+/// `value` as JSON in a buffer of its final size that is wiped when dropped: measured first, so
+/// the buffer never grows and leaves a copy of a secret behind. `None` when it does not
+/// serialize.
+fn json_wiped<T: Serialize>(value: &T) -> Option<Zeroizing<Vec<u8>>> {
     let mut count = ByteCount(0);
-    let size = match serde_json::to_writer(&mut count, &out) {
-        Ok(()) => count.0,
-        Err(_) => 0,
-    };
-    let mut bytes = Zeroizing::new(Vec::with_capacity(size));
-    if serde_json::to_writer(&mut *bytes, &out).is_err() {
-        bytes.clear();
-    }
-    bytes
+    serde_json::to_writer(&mut count, value).ok()?;
+    let mut bytes = Zeroizing::new(Vec::with_capacity(count.0));
+    serde_json::to_writer(&mut *bytes, value).ok()?;
+    Some(bytes)
 }
 
 /// Counts the bytes written to it and keeps none.
@@ -593,7 +747,12 @@ impl std::fmt::Debug for HangarChannel {
 impl HangarChannel {
     /// Binds 127.0.0.1 on a random port and serves `host`'s sessions and `sends`' cards on a
     /// thread of its own. Nothing is written yet ([`Self::publish`]).
-    pub fn start(host: Arc<dyn Host>, sends: NoteSends, instance: String) -> io::Result<Self> {
+    pub fn start(
+        host: Arc<dyn Host>,
+        team: Arc<dyn TeamHost>,
+        sends: NoteSends,
+        instance: String,
+    ) -> io::Result<Self> {
         let listener = bind_loopback()?;
         let port = listener.local_addr()?.port();
         let token = new_token()?;
@@ -605,11 +764,14 @@ impl HangarChannel {
             team_token,
             instance,
             host,
+            team,
             sends,
             heads: Arc::default(),
             authenticated: Arc::default(),
             lingering: Arc::default(),
             polls: Arc::default(),
+            team_calls: Arc::default(),
+            rates: Mutex::default(),
             stopped: AtomicBool::new(false),
         });
         let shared = Arc::clone(&server);
@@ -680,12 +842,14 @@ pub fn fallback_instance() -> String {
 /// program lies outside every sync root (`in_sync_root`, `sync_root::inside` in the app), and
 /// writes `endpoint.json` into `dir` (Tauri's `app_local_data_dir`). `None` when it does not
 /// serve; every failure is logged and never stops the start.
+#[allow(clippy::too_many_arguments)] // The launch's inputs, each checked here or handed on.
 pub fn start_at_launch(
     serves: bool,
     in_sync_root: impl FnOnce(&Path) -> bool,
     exe: io::Result<PathBuf>,
     dir: Option<&Path>,
     host: Arc<dyn Host>,
+    team: Arc<dyn TeamHost>,
     sends: NoteSends,
     instance: String,
 ) -> Option<HangarChannel> {
@@ -710,7 +874,7 @@ pub fn start_at_launch(
         );
         return None;
     }
-    let channel = match HangarChannel::start(host, sends, instance) {
+    let channel = match HangarChannel::start(host, team, sends, instance) {
         Ok(channel) => channel,
         Err(error) => {
             eprintln!("hangar: local channel not started: {error}");
@@ -732,6 +896,7 @@ struct Server {
     key: Zeroizing<[u8; 32]>,
     instance: String,
     host: Arc<dyn Host>,
+    team: Arc<dyn TeamHost>,
     sends: NoteSends,
     heads: Arc<HeadSlots>,
     authenticated: Arc<AtomicUsize>,
@@ -739,6 +904,9 @@ struct Server {
     lingering: Arc<AtomicUsize>,
     /// `events` waiting right now ([`MAX_POLLS`]).
     polls: Arc<AtomicUsize>,
+    /// `team/open` and `team/seal` in progress ([`MAX_TEAM_CALLS`]).
+    team_calls: Arc<AtomicUsize>,
+    rates: Mutex<TeamRates>,
     /// [`HangarChannel::stop`] was called: the accept thread takes no more connections.
     stopped: AtomicBool,
 }
@@ -897,8 +1065,13 @@ impl Server {
                 .map(|nonce| proof(&self.key, nonce, &head.path, status.code(), body.as_bytes()));
             http::response(status, &body, proof.as_deref(), keep_alive)
         };
+        // Byte for byte `/team/open` or `/team/seal`: every other spelling (a query, a trailing
+        // slash, another case) gets the common limit and then `unknown-route`.
+        let team_call = !head.query && (head.path == TEAM_OPEN_PATH || head.path == TEAM_SEAL_PATH);
         let limit = if head.path == HELLO_PATH {
             0
+        } else if team_call {
+            MAX_TEAM_BODY_BYTES
         } else {
             MAX_BODY_BYTES
         };
@@ -932,11 +1105,31 @@ impl Server {
                     self.answer_quickly(stream, &respond(error_body(ErrorCode::Busy), false));
                     return After::Closed;
                 };
+                // A team slot before a byte of the large body is read.
+                let _team_call = if team_call {
+                    let Some(slot) = Slot::take(&self.team_calls, MAX_TEAM_CALLS) else {
+                        self.answer_quickly(stream, &respond(error_body(ErrorCode::Busy), false));
+                        return After::Closed;
+                    };
+                    Some(slot)
+                } else {
+                    None
+                };
                 reader.get_mut().restart(BODY_TIME);
                 // The length was checked against the limit above.
                 let Ok(bytes) = http::read_body(reader, head.content_length, limit) else {
                     return After::Closed;
                 };
+                if head.path.starts_with(TEAM_PREFIX) {
+                    let (status, body) = self.route_wiped(&head.path, !head.query, &bytes);
+                    let proof = nonce
+                        .as_deref()
+                        .map(|nonce| proof(&self.key, nonce, &head.path, status.code(), &body));
+                    let response = http::response_wiped(status, &body, proof.as_deref(), false);
+                    drop(body);
+                    answer_within(stream, &response, Instant::now() + BODY_TIME, LINGER_TIME);
+                    return After::Closed;
+                }
                 // `None`: a long poll whose client left; nobody to answer.
                 if let Some(answer) = self.route(&head.path, &bytes, stream) {
                     // The authenticated slot is held until the socket closes: such an answer may
@@ -971,7 +1164,6 @@ impl Server {
             "/sessions" => self.sessions(bytes),
             "/send" => self.send(bytes),
             "/events" => return self.events(bytes, stream),
-            // Team routes come in phase 3; contract 1 has none.
             _ => Err(ErrorCode::UnknownRoute),
         };
         Some(result.unwrap_or_else(error_body))
@@ -990,6 +1182,7 @@ impl Server {
             .discard_unless(|session| running.contains(&session));
         let listed = listed(&sessions, &self.sends.view());
         self.sends.observe(fingerprint(&listed));
+        self.sends.observe_team(self.team.fingerprint());
         (sessions, listed)
     }
 
@@ -1051,8 +1244,8 @@ impl Server {
                 Instant::now(),
             )
             .map_err(|refusal| match refusal {
-                Refusal::QueueFull => ErrorCode::QueueFull,
-                Refusal::Busy => ErrorCode::Busy,
+                SendRefusal::QueueFull => ErrorCode::QueueFull,
+                SendRefusal::Busy => ErrorCode::Busy,
             })?;
         Ok(ok(&SentOut {
             version: MESSAGE_VERSION,
@@ -1092,6 +1285,630 @@ impl Server {
             }),
         })
     }
+}
+
+// ---- Team routes (ADR 0036) ---------------------------------------------------------------------
+
+/// A refusal of a team route: the code, `"from": true` for a refusal about the file in `from`
+/// (steps 23 and 24), `retryMs` for a `busy` of the rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct TeamFail {
+    code: ErrorCode,
+    from: bool,
+    retry_ms: Option<u64>,
+}
+
+impl From<ErrorCode> for TeamFail {
+    fn from(code: ErrorCode) -> Self {
+        Self {
+            code,
+            from: false,
+            retry_ms: None,
+        }
+    }
+}
+
+impl From<Refusal> for TeamFail {
+    /// Every mapping drops whatever text an error had: only the code crosses.
+    fn from(refusal: Refusal) -> Self {
+        let code = match refusal {
+            Refusal::UnknownVault => ErrorCode::UnknownVault,
+            Refusal::NewerFormat => ErrorCode::NewerFormat,
+            Refusal::Damaged => ErrorCode::Damaged,
+            Refusal::VaultChanged => ErrorCode::VaultChanged,
+            Refusal::NotTeam => ErrorCode::NotTeam,
+            Refusal::NotMember => ErrorCode::NotMember,
+            Refusal::NotLinked => ErrorCode::NotLinked,
+            Refusal::Waiting => ErrorCode::Waiting,
+            Refusal::OldServer => ErrorCode::OldServer,
+            Refusal::Renewing => ErrorCode::Renewing,
+            Refusal::Stale => ErrorCode::Stale,
+            Refusal::Internal => ErrorCode::Internal,
+            Refusal::From(from) => {
+                return Self {
+                    code: match from {
+                        FromRefusal::Unreadable => ErrorCode::Unreadable,
+                        FromRefusal::NewerFormat => ErrorCode::NewerFormat,
+                        FromRefusal::UnknownKey => ErrorCode::UnknownKey,
+                        FromRefusal::OldKey => ErrorCode::OldKey,
+                        FromRefusal::NotSeen => ErrorCode::NotSeen,
+                        FromRefusal::NotOld => ErrorCode::NotOld,
+                    },
+                    from: true,
+                    retry_ms: None,
+                }
+            }
+        };
+        code.into()
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TeamErrorOut {
+    version: u64,
+    error: &'static str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    from: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_ms: Option<u64>,
+}
+
+impl TeamFail {
+    fn answer(self) -> (Status, Zeroizing<Vec<u8>>) {
+        let out = TeamErrorOut {
+            version: MESSAGE_VERSION,
+            error: self.code.as_str(),
+            from: self.from,
+            retry_ms: self.retry_ms,
+        };
+        (self.code.status(), team_json(&out))
+    }
+}
+
+/// A team answer as wiped JSON; a body of this module's own types always serializes, should one
+/// fail, `internal`.
+fn team_json<T: Serialize>(value: &T) -> Zeroizing<Vec<u8>> {
+    json_wiped(value).unwrap_or_else(|| {
+        Zeroizing::new(
+            format!(r#"{{"version":{MESSAGE_VERSION},"error":"internal"}}"#).into_bytes(),
+        )
+    })
+}
+
+/// Deserializes a `String` and moves it into `Zeroizing` without a copy (`zeroize` is built
+/// without its `serde` feature).
+fn zeroizing_string<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Zeroizing<String>, D::Error> {
+    String::deserialize(deserializer).map(Zeroizing::new)
+}
+
+fn zeroizing_option<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Zeroizing<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(|text| text.map(Zeroizing::new))
+}
+
+/// The version alone, every other field skipped (no `serde_json::Value`, which would copy every
+/// string): steps 9 and 10.
+#[derive(Deserialize)]
+struct VersionOnly {
+    version: serde_json::Number,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TeamStatusBody {
+    #[allow(dead_code)]
+    version: u64,
+    #[serde(deserialize_with = "zeroizing_string")]
+    folder: Zeroizing<String>,
+}
+
+/// A note id and its `.note` file as base64url, borrowed from the body: base64url holds no
+/// escapes, so a JSON escape fails the borrow (`bad-request`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoteFileIn<'a> {
+    note: &'a str,
+    file: &'a str,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TeamOpenBody<'a> {
+    #[allow(dead_code)]
+    version: u64,
+    #[serde(deserialize_with = "zeroizing_string")]
+    folder: Zeroizing<String>,
+    vault: &'a str,
+    #[serde(borrow)]
+    notes: Vec<NoteFileIn<'a>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TeamSealBody<'a> {
+    #[allow(dead_code)]
+    version: u64,
+    #[serde(deserialize_with = "zeroizing_string")]
+    folder: Zeroizing<String>,
+    vault: &'a str,
+    kind: &'a str,
+    #[serde(default)]
+    note: Option<&'a str>,
+    #[serde(default)]
+    plain: Option<&'a str>,
+    #[serde(default, borrow)]
+    from: Option<NoteFileIn<'a>>,
+    #[serde(default, deserialize_with = "zeroizing_option")]
+    title: Option<Zeroizing<String>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TeamStatusOut<'a> {
+    version: u64,
+    revision: u64,
+    state: crate::project_notes::channel::TeamState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<LockReason>,
+    vault: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    save: Option<crate::project_notes::channel::SaveRule>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verified: Option<bool>,
+    manager: bool,
+    linked: bool,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum OpenResultOut<'a> {
+    #[serde(rename_all = "camelCase")]
+    Plain {
+        note: &'a str,
+        plain: &'a str,
+        old_key: bool,
+        seen: bool,
+    },
+    Error {
+        note: &'a str,
+        error: &'static str,
+    },
+}
+
+#[derive(Serialize)]
+struct TeamOpenOut<'a> {
+    version: u64,
+    results: Vec<OpenResultOut<'a>>,
+}
+
+#[derive(Serialize)]
+struct TeamSealOut<'a> {
+    version: u64,
+    note: &'a str,
+    file: &'a str,
+    by: &'a str,
+}
+
+/// The calls of one team route within [`crate::note_sends::RATE_WINDOW`].
+#[derive(Debug, Default)]
+struct Rate {
+    recent: VecDeque<Instant>,
+}
+
+impl Rate {
+    /// `None` when one more call may go at `now`; else the milliseconds until the oldest counted
+    /// call leaves the window.
+    fn wait(&mut self, now: Instant, max: usize) -> Option<u64> {
+        let window = crate::note_sends::RATE_WINDOW;
+        while self
+            .recent
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) >= window)
+        {
+            self.recent.pop_front();
+        }
+        if self.recent.len() < max {
+            return None;
+        }
+        let oldest = self.recent.front().copied().unwrap_or(now);
+        let left = window.saturating_sub(now.saturating_duration_since(oldest));
+        Some(
+            u64::try_from(left.as_millis())
+                .unwrap_or(u64::MAX)
+                .clamp(1, 60_000),
+        )
+    }
+}
+
+/// The team routes' rates. A call counts once it passed steps 1 to 13, whatever its outcome; a
+/// `busy` refusal does not count, so waiting never grows.
+#[derive(Debug, Default)]
+struct TeamRates {
+    status: Rate,
+    open: Rate,
+    seal: Rate,
+    reseal: Rate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TeamRoute {
+    Status,
+    Open,
+    Seal { reseal: bool },
+}
+
+impl TeamRates {
+    fn admit(&mut self, route: TeamRoute, now: Instant) -> Result<(), u64> {
+        let wait = |rate: &mut Rate, max| rate.wait(now, max).map_or(Ok(()), Err);
+        match route {
+            TeamRoute::Status => {
+                wait(&mut self.status, STATUS_PER_MINUTE)?;
+                self.status.recent.push_back(now);
+            }
+            TeamRoute::Open => {
+                wait(&mut self.open, OPEN_PER_MINUTE)?;
+                self.open.recent.push_back(now);
+            }
+            TeamRoute::Seal { reseal } => {
+                wait(&mut self.seal, SEAL_PER_MINUTE)?;
+                if reseal {
+                    wait(&mut self.reseal, RESEAL_PER_MINUTE)?;
+                    self.reseal.recent.push_back(now);
+                }
+                self.seal.recent.push_back(now);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Steps 9 and 10: JSON with a numeric `version`, and that version 1.
+fn team_version(bytes: &[u8]) -> Result<(), TeamFail> {
+    let found: VersionOnly =
+        serde_json::from_slice(bytes).map_err(|_| TeamFail::from(ErrorCode::BadRequest))?;
+    if found.version.as_u64() == Some(MESSAGE_VERSION) {
+        Ok(())
+    } else {
+        Err(ErrorCode::UnsupportedVersion.into())
+    }
+}
+
+/// Step 11: the request's shape, every field known, present and of its type.
+fn team_parse<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, TeamFail> {
+    serde_json::from_slice(bytes).map_err(|_| ErrorCode::BadRequest.into())
+}
+
+/// Step 12 for `folder`: the rule `sessions` applies ([`shown_folder`]) and
+/// `ProjectNotes::folder_path` (absolute, no share or device path).
+fn team_folder(text: &str) -> Result<PathBuf, TeamFail> {
+    let path = Path::new(text);
+    let local = shown_folder(path, cfg!(windows), &local_drive).is_some()
+        && path.is_absolute()
+        && !crate::manager::is_network_or_device(path);
+    if local {
+        Ok(path.to_path_buf())
+    } else {
+        Err(ErrorCode::Invalid.into())
+    }
+}
+
+/// Step 12 for `vault`: 32 lowercase hex digits, as `vault.json` writes it.
+fn team_vault(text: &str) -> Result<VaultId, TeamFail> {
+    let lower = text
+        .bytes()
+        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    VaultId::from_hex(text)
+        .filter(|_| lower && text.len() == 32)
+        .ok_or_else(|| ErrorCode::Invalid.into())
+}
+
+/// Step 12 for a note id: a canonical lowercase UUID.
+fn team_note(text: &str) -> Result<&str, TeamFail> {
+    if crypto::is_note_id(text) {
+        Ok(text)
+    } else {
+        Err(ErrorCode::Invalid.into())
+    }
+}
+
+/// Step 12 for base64url without padding (RFC 4648 section 5): anything else is `invalid`.
+fn team_bytes(text: &str) -> Result<Zeroizing<Vec<u8>>, TeamFail> {
+    BASE64URL_NOPAD
+        .decode(text.as_bytes())
+        .map(Zeroizing::new)
+        .map_err(|_| ErrorCode::Invalid.into())
+}
+
+/// Whether `folder` is one of `known`. The text first: only entries with the folder's
+/// `git::path_key` are candidates, and without one the folder is unknown before anything on disk
+/// is touched. Then the folder must be a local place (`local`, `no_links::folder_place`), so
+/// resolving it never follows a link to a share. Only then are the folder and the candidates
+/// resolved (`resolve`, `fs::canonicalize`): a `path_key` match counts only when both resolve to
+/// the same folder (`path_key` lowercases on macOS, where `/Work/app` and `/work/app` may be two
+/// folders); a path that does not resolve is no match.
+fn known_folder(
+    folder: &Path,
+    known: &[PathBuf],
+    local: &dyn Fn(&Path) -> bool,
+    resolve: &dyn Fn(&Path) -> io::Result<PathBuf>,
+) -> bool {
+    let key = crate::git::path_key(folder);
+    let candidates: Vec<&PathBuf> = known
+        .iter()
+        .filter(|entry| crate::git::path_key(entry) == key)
+        .collect();
+    if candidates.is_empty() || !local(folder) {
+        return false;
+    }
+    let Ok(real) = resolve(folder) else {
+        return false;
+    };
+    candidates
+        .into_iter()
+        .any(|entry| local(entry) && resolve(entry).is_ok_and(|other| other == real))
+}
+
+fn entry_code(error: EntryError) -> &'static str {
+    match error {
+        EntryError::NewerFormat => ErrorCode::NewerFormat.as_str(),
+        EntryError::Unreadable => ErrorCode::Unreadable.as_str(),
+        EntryError::UnknownKey => ErrorCode::UnknownKey.as_str(),
+    }
+}
+
+impl Server {
+    /// The answer to a team route, as wiped bytes. `exact`: the target carried no query.
+    fn route_wiped(&self, path: &str, exact: bool, bytes: &[u8]) -> (Status, Zeroizing<Vec<u8>>) {
+        let result = match (path, exact) {
+            (TEAM_STATUS_PATH, true) => self.team_status(bytes),
+            (TEAM_OPEN_PATH, true) => self.team_open(bytes),
+            (TEAM_SEAL_PATH, true) => self.team_seal(bytes),
+            // `team/enable`, `team/link`, `team/to-team` included: not in this contract.
+            _ => Err(ErrorCode::UnknownRoute.into()),
+        };
+        match result {
+            Ok(body) => (Status::Ok, body),
+            Err(fail) => fail.answer(),
+        }
+    }
+
+    /// Step 14.
+    fn team_rate(&self, route: TeamRoute) -> Result<(), TeamFail> {
+        crate::lock(&self.rates)
+            .admit(route, Instant::now())
+            .map_err(|retry_ms| TeamFail {
+                code: ErrorCode::Busy,
+                from: false,
+                retry_ms: Some(retry_ms),
+            })
+    }
+
+    /// Step 15: `folder` is one Hangar knows ([`known_folder`] with the real file system).
+    fn team_known(&self, folder: &Path) -> Result<(), TeamFail> {
+        let local = |path: &Path| {
+            matches!(
+                crate::no_links::folder_place(path),
+                crate::no_links::FolderPlace::Local
+            )
+        };
+        known_folder(
+            folder,
+            &self.team.known_folders(),
+            &local,
+            &|path: &Path| std::fs::canonicalize(path),
+        )
+        .then_some(())
+        .ok_or_else(|| ErrorCode::UnknownFolder.into())
+    }
+
+    fn team_status(&self, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>, TeamFail> {
+        team_version(bytes)?;
+        let body: TeamStatusBody = team_parse(bytes)?;
+        let folder = team_folder(&body.folder)?;
+        self.team_rate(TeamRoute::Status)?;
+        self.team_known(&folder)?;
+        let status = self.team.status(&folder)?;
+        Ok(team_json(&TeamStatusOut {
+            version: MESSAGE_VERSION,
+            revision: TEAM_REVISION,
+            state: status.state,
+            reason: status.reason,
+            vault: status.vault.as_deref(),
+            save: status.save,
+            verified: status.verified,
+            manager: status.manager,
+            linked: status.linked,
+        }))
+    }
+
+    fn team_open(&self, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>, TeamFail> {
+        team_version(bytes)?;
+        let body: TeamOpenBody<'_> = team_parse(bytes)?;
+        // Step 12: every value's form.
+        let folder = team_folder(&body.folder)?;
+        let vault = team_vault(body.vault)?;
+        if body.notes.is_empty() || body.notes.len() > MAX_TEAM_ENTRIES {
+            return Err(ErrorCode::Invalid.into());
+        }
+        let mut ids = HashSet::with_capacity(body.notes.len());
+        let mut decoded = Vec::with_capacity(body.notes.len());
+        for entry in &body.notes {
+            let note = team_note(entry.note)?;
+            if !ids.insert(note) {
+                return Err(ErrorCode::Invalid.into());
+            }
+            decoded.push((note, team_bytes(entry.file)?));
+        }
+        // Step 13: each file and all of them together at most the largest `.note`.
+        let total: usize = decoded.iter().map(|(_, file)| file.len()).sum();
+        if total > MAX_FILE_LEN {
+            return Err(ErrorCode::TooLarge.into());
+        }
+        self.team_rate(TeamRoute::Open)?;
+        self.team_known(&folder)?;
+        let files: Vec<FromFile<'_>> = decoded
+            .iter()
+            .map(|(note, file)| FromFile { note, file })
+            .collect();
+        let opened = self.team.open(&folder, &vault, &files)?;
+        // The plaintexts as base64url, wiped; the answer refers to them.
+        let encoded: Vec<Option<Zeroizing<String>>> = opened
+            .iter()
+            .map(|result| match result {
+                Opened::Plain { plain, .. } => Some(Zeroizing::new(BASE64URL_NOPAD.encode(plain))),
+                Opened::Error(_) => None,
+            })
+            .collect();
+        let results = files
+            .iter()
+            .zip(&opened)
+            .zip(&encoded)
+            .map(|((entry, result), text)| match (result, text) {
+                (Opened::Plain { old_key, seen, .. }, Some(text)) => OpenResultOut::Plain {
+                    note: entry.note,
+                    plain: text,
+                    old_key: *old_key,
+                    seen: *seen,
+                },
+                (Opened::Error(error), _) => OpenResultOut::Error {
+                    note: entry.note,
+                    error: entry_code(*error),
+                },
+                (Opened::Plain { .. }, None) => OpenResultOut::Error {
+                    note: entry.note,
+                    error: ErrorCode::Internal.as_str(),
+                },
+            })
+            .collect();
+        Ok(team_json(&TeamOpenOut {
+            version: MESSAGE_VERSION,
+            results,
+        }))
+    }
+
+    fn team_seal(&self, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>, TeamFail> {
+        team_version(bytes)?;
+        let body: TeamSealBody<'_> = team_parse(bytes)?;
+        let invalid = || TeamFail::from(ErrorCode::Invalid);
+        // Step 12: every value's form, the kind and exactly its fields, the meta line of `plain`.
+        let folder = team_folder(&body.folder)?;
+        let vault = team_vault(body.vault)?;
+        let fields = (
+            body.note.is_some(),
+            body.plain.is_some(),
+            body.from.is_some(),
+            body.title.is_some(),
+        );
+        let wanted = match body.kind {
+            "write" => (true, true, false, false),
+            "copy" => (true, false, true, true),
+            "restore" => (true, false, true, false),
+            "reseal" => (false, false, true, false),
+            _ => return Err(invalid()),
+        };
+        if fields != wanted {
+            return Err(invalid());
+        }
+        let note = body.note.map(team_note).transpose()?;
+        let from = match &body.from {
+            Some(from) => Some((team_note(from.note)?, team_bytes(from.file)?)),
+            None => None,
+        };
+        let title = match &body.title {
+            Some(title) => {
+                let checked = crate::notes::validate_title_wiped(title).map_err(|_| invalid())?;
+                if checked.as_str() != title.as_str() {
+                    return Err(invalid());
+                }
+                Some(checked)
+            }
+            None => None,
+        };
+        let plain = match body.plain {
+            Some(text) => {
+                let bytes = team_bytes(text)?;
+                // The meta line is form (12), the sizes come after every form (13).
+                match written_plain(&bytes, crate::work_log::now_ms().max(0).unsigned_abs()) {
+                    Ok(plain) => Some(Ok(plain)),
+                    Err(PlainError::Invalid) => return Err(invalid()),
+                    Err(PlainError::TooLarge) => Some(Err(())),
+                }
+            }
+            None => None,
+        };
+        // Step 13.
+        if from
+            .as_ref()
+            .is_some_and(|(_, file)| file.len() > MAX_FILE_LEN)
+            || matches!(plain, Some(Err(())))
+        {
+            return Err(ErrorCode::TooLarge.into());
+        }
+        let plain = plain.and_then(Result::ok);
+        self.team_rate(TeamRoute::Seal {
+            reseal: body.kind == "reseal",
+        })?;
+        self.team_known(&folder)?;
+        let from_file = from.as_ref().map(|(note, file)| FromFile { note, file });
+        let request = match (body.kind, note, from_file, plain, title) {
+            ("write", Some(note), None, Some(plain), None) => SealRequest::Write { note, plain },
+            ("copy", Some(note), Some(from), None, Some(title)) => {
+                SealRequest::Copy { note, from, title }
+            }
+            ("restore", Some(note), Some(from), None, None) => SealRequest::Restore { note, from },
+            ("reseal", None, Some(from), None, None) => SealRequest::Reseal { from },
+            _ => return Err(invalid()),
+        };
+        let sealed = self.team.seal(&folder, &vault, request)?;
+        let file = Zeroizing::new(BASE64URL_NOPAD.encode(sealed.file.as_bytes()));
+        Ok(team_json(&TeamSealOut {
+            version: MESSAGE_VERSION,
+            note: &sealed.note,
+            file: &file,
+            by: &sealed.by,
+        }))
+    }
+}
+
+/// [`answer_and_close`] for a team answer: written by `deadline` in all. Every single write may
+/// block only until the deadline (and never longer than [`WRITE_TIME`]), so a client that reads
+/// a little now and then cannot stretch the answer past it; past it the socket closes, so a client
+/// that reads slowly cannot hold a team slot.
+fn answer_within(stream: &TcpStream, response: &[u8], deadline: Instant, linger: Duration) {
+    let mut writer = stream;
+    let mut rest = response;
+    while !rest.is_empty() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let written = if left.is_zero()
+            || stream
+                .set_write_timeout(Some(left.min(WRITE_TIME)))
+                .is_err()
+        {
+            None
+        } else {
+            match writer.write(rest) {
+                Ok(0) => None,
+                Ok(count) => Some(count),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => Some(0),
+                Err(_) => None,
+            }
+        };
+        let Some(count) = written else {
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        };
+        rest = &rest[count..];
+    }
+    if writer.flush().is_err() {
+        return;
+    }
+    let _ = stream.shutdown(Shutdown::Write);
+    let mut rest = Deadline::new(stream, linger).take(LINGER_BYTES);
+    let _ = io::copy(&mut rest, &mut io::sink());
 }
 
 fn write_all(stream: &TcpStream, bytes: &[u8]) -> bool {

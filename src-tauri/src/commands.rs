@@ -67,8 +67,8 @@ use crate::manager::{
 };
 use crate::note_sends::{self, NoteSend, NoteSendError, NoteSends};
 use crate::notes::{
-    FolderInfo, NoteDelete, NoteFolder, NoteInfo, NoteText, NoteWrite, NotesError, NotesStore,
-    SearchHit, TrashInfo,
+    FolderInfo, NoteDelete, NoteFolder, NoteInfo, NoteRename, NoteText, NoteWrite, NotesError,
+    NotesStore, SearchHit, TrashInfo,
 };
 use crate::notify::{self, Notifier};
 use crate::panel_window::{self, PanelMessage, PanelScope, PanelWindowError};
@@ -1216,6 +1216,20 @@ fn session_folders(manager: &SessionManager) -> Vec<PathBuf> {
     manager.list().into_iter().map(|info| info.cwd).collect()
 }
 
+/// The folders the channel's team routes answer for (ADR 0036), beside the team links' folders
+/// the notes add: the list agent provisioning trusts ([`known_folders`]). Empty while a state is
+/// not managed yet.
+pub fn channel_known_folders(app: &tauri::AppHandle) -> Vec<PathBuf> {
+    let (Some(manager), Some(data), Some(store)) = (
+        app.try_state::<SessionManager>(),
+        app.try_state::<Store>(),
+        app.try_state::<MainStore>(),
+    ) else {
+        return Vec::new();
+    };
+    known_folders(session_folders(&manager), &worktrees_dir(&data), &store)
+}
+
 /// Brings the copies of the user's definitions in the other installed programs up to date: the
 /// global folders and the agents folders of `folders` that the backend knows as well, whose
 /// untracked files of the user's names are replaced after a backup. Answers with what was left
@@ -1723,12 +1737,7 @@ pub async fn read_note(
         n.dispatch(
             &folder,
             |s| s.read_note_versioned(&folder, &id),
-            |p| {
-                p.read_note(&folder, &id).map(|content| NoteText {
-                    content,
-                    version: None,
-                })
-            },
+            |p| p.read_note_versioned(&folder, &id),
         )
     })
     .await
@@ -1770,11 +1779,8 @@ pub async fn write_note(
         n.dispatch(
             &folder,
             |s| s.write_note_checked(&folder, &id, &content, expected.as_deref()),
-            // The shared notes carry no version: Git keeps both sides of a conflict (ADR 0006).
-            |p| {
-                p.write_note(&folder, &id, &content)
-                    .map(|()| NoteWrite::Saved { version: None })
-            },
+            // A shared note changed elsewhere is kept: the text becomes a copy (ADR 0036).
+            |p| p.write_note_checked(&folder, &id, &content, expected.as_deref()),
         )
     })
     .await
@@ -1803,6 +1809,7 @@ pub async fn create_note(
     Ok(created)
 }
 
+#[allow(clippy::too_many_arguments)] // One Tauri command: its states and one argument per field.
 #[tauri::command]
 pub async fn rename_note(
     window: tauri::Window,
@@ -1812,13 +1819,18 @@ pub async fn rename_note(
     folder: NoteFolder,
     id: String,
     title: String,
-) -> Result<(), NotesError> {
+    expected: Option<String>,
+) -> Result<NoteRename, NotesError> {
     notes_in_scope(window.label(), &scope, &folder)?;
     notes_blocking(store, shared, move |n| {
         n.dispatch(
             &folder,
-            |s| s.rename_note(&folder, &id, &title),
-            |p| p.rename_note(&folder, &id, &title),
+            // A private note's title lives in its folder's index, not in its file.
+            |s| {
+                s.rename_note(&folder, &id, &title)
+                    .map(|()| NoteRename::Renamed { version: None })
+            },
+            |p| p.rename_note_checked(&folder, &id, &title, expected.as_deref()),
         )
     })
     .await
@@ -1839,7 +1851,7 @@ pub async fn delete_note(
         n.dispatch(
             &folder,
             |s| s.delete_note_checked(&folder, &id, expected.as_deref()),
-            |p| p.delete_note(&folder, &id).map(|()| NoteDelete::Deleted),
+            |p| p.delete_note_checked(&folder, &id, expected.as_deref()),
         )
     })
     .await

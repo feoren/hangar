@@ -54,6 +54,7 @@ const MESSAGES: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ["notes_busy", "notes.busy"],
   ["notes_index_unusable", "notes.indexUnusable"],
   ["notes_lock_not_regular", "notes.lockNotRegular"],
+  ["notes_lock_unavailable", "notes.lockUnavailable"],
   ["notes_index_full", "notes.indexFull"],
   // Hangar Drive: DriveError in hangar_drive.rs.
   ["hangar_drive_missing", "drive.missing"],

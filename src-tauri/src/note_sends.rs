@@ -70,6 +70,9 @@ pub enum Event {
     SessionsChanged,
     /// A card was pasted or discarded.
     SendSettled { id: u64, outcome: Outcome },
+    /// Some team state of the shared notes changed (ADR 0036): read `team/status` again. It names
+    /// no folder, team or vault.
+    TeamChanged,
 }
 
 /// Signal to the main window that the waiting cards changed; no payload, since any window may
@@ -277,6 +280,8 @@ struct State {
     view: SessionView,
     /// The fingerprint of the last `sessions` answer seen ([`NoteSends::observe`]).
     sessions_seen: Option<u64>,
+    /// The fingerprint of the team state last seen ([`NoteSends::observe_team`]).
+    team_seen: Option<u64>,
     stopped: bool,
 }
 
@@ -304,6 +309,7 @@ impl NoteSends {
                     log: EventLog::new(instance),
                     view: SessionView::default(),
                     sessions_seen: None,
+                    team_seen: None,
                     stopped: false,
                 }),
                 wake: Condvar::new(),
@@ -399,6 +405,18 @@ impl NoteSends {
         let before = state.sessions_seen.replace(fingerprint);
         if before.is_some_and(|before| before != fingerprint) {
             state.log.push(Event::SessionsChanged);
+            drop(state);
+            self.inner.wake.notify_all();
+        }
+    }
+
+    /// The fingerprint of the team state now; a change since the last one seen is an event
+    /// `team-changed`. The first one seen is only remembered.
+    pub fn observe_team(&self, fingerprint: u64) {
+        let mut state = lock(&self.inner.state);
+        let before = state.team_seen.replace(fingerprint);
+        if before.is_some_and(|before| before != fingerprint) {
+            state.log.push(Event::TeamChanged);
             drop(state);
             self.inner.wake.notify_all();
         }

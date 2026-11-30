@@ -63,6 +63,10 @@ keyring-core = "1"
 # Secret values are wiped from memory once used (`Zeroizing<String>`). Already in the tree on
 # every platform (rustls, the keyring store crates); RustCrypto, MIT/Apache-2.0; adds no code.
 zeroize = "1"
+# Canonical base64url without padding for the channel's team routes (ADR 0036): refuses padding
+# and non-zero trailing bits, so one byte string has one spelling, as the notes crypto crate reads
+# the `.note` body. Already in the tree through hangar-team-crypto; MIT, no dependencies.
+data-encoding = "2"
 portable-pty = "0.9"
 # Signed updates and restart after the update (official Tauri plugins, MIT/Apache-2.0).
 tauri-plugin-updater = "2.14"

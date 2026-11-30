@@ -37,6 +37,7 @@ import {
   mayReplaceEditor,
   noteKey,
   parseNoteDelete,
+  parseNoteRename,
   parseNotes,
   parseNoteText,
   parseSearchHits,
@@ -616,7 +617,7 @@ export function NotesPanel(props: Props) {
             return;
           case "replaced":
             if (isOpen) {
-              const moved: Current = { ...event.by, title: open.title };
+              const moved: Current = { ...event.by, title: event.title ?? open.title };
               currentRef.current = moved;
               setCurrent(moved);
               lastOpen = event.by;
@@ -703,7 +704,11 @@ export function NotesPanel(props: Props) {
       if (autoTitled.has(key) || isUntitled(note.title, UNTITLED_BASES)) {
         const title = titleFromText(content);
         if (title !== null && title !== note.title) {
-          await api.renameNote(note.folder, note.id, title);
+          // Written elsewhere meanwhile (Hangar Note): it keeps its title.
+          const answer = parseNoteRename(
+            await api.renameNote(note.folder, note.id, title, version),
+          );
+          if (answer?.kind === "changed") return;
           const renamed = { ...note, title };
           if (currentRef.current === note) {
             currentRef.current = renamed;
@@ -1183,7 +1188,17 @@ export function NotesPanel(props: Props) {
       return;
     }
     try {
-      await api.renameNote(note.folder, id, title);
+      // A shared note's title lives in its file: its text goes first, then the rename expects
+      // the version that left, so neither replaces the other (ADR 0036).
+      const ref = { folder: note.folder, id };
+      await saveNow();
+      const version = noteSaves.version(ref);
+      const answer = parseNoteRename(await api.renameNote(note.folder, id, title, version));
+      if (answer?.kind === "changed") {
+        setError(t("notes.renameChanged"));
+        return;
+      }
+      noteSaves.rebase(ref, version, answer?.version ?? null);
       autoTitled.delete(noteKey({ folder: note.folder, id }));
       setOldKeys((known) => withOldKeys(known, [[noteKey({ folder: note.folder, id }), false]]));
       const renamed = { ...note, title };

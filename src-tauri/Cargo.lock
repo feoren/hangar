@@ -1895,6 +1895,7 @@ dependencies = [
  "block2",
  "clipboard-win",
  "cpal",
+ "data-encoding",
  "dirs",
  "futures-util",
  "getrandom 0.4.3",

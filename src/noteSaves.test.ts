@@ -72,6 +72,39 @@ afterEach(() => {
 const writesTo = (note: NoteRef) => write.mock.calls.filter((call) => call[1] === note.id);
 
 describe("SaveCoordinator", () => {
+  it("follows the note a shared note's text was kept in when its file changed elsewhere", async () => {
+    open(a, v("1"));
+    const copy = "00000000-0000-4000-8000-0000000000c1";
+    const title = "Plan (other version)";
+    write
+      .mockResolvedValueOnce({ kind: "copied", id: copy, title, version: v("c") })
+      .mockResolvedValue({ kind: "saved", version: v("d") });
+    saves.put(a, "mine");
+    saves.flush(a);
+    await advance(0);
+    const moved: NoteRef = { folder, id: copy };
+    expect(events.map((event) => event.kind)).toEqual(["replaced", "copied"]);
+    expect(events[0]).toMatchObject({ kind: "replaced", by: moved, version: v("c"), title });
+    expect(events[1]).toMatchObject({ kind: "copied", copy: moved, title });
+    expect(saves.pending(a)).toBe(false);
+    expect(saves.version(moved)).toBe(v("c"));
+    // The next input goes into the copy, at the version answered.
+    saves.put(moved, "mine, more");
+    saves.flush(moved);
+    await advance(0);
+    expect(write).toHaveBeenLastCalledWith(folder, copy, "mine, more", v("c"));
+  });
+
+  it("moves the expected version along after a rename, only from the version it had", () => {
+    open(a, v("1"));
+    saves.rebase(a, v("1"), v("2"));
+    expect(saves.version(a)).toBe(v("2"));
+    saves.rebase(a, v("1"), v("3"));
+    expect(saves.version(a)).toBe(v("2"));
+    saves.rebase(a, v("2"), null);
+    expect(saves.version(a)).toBe(v("2"));
+  });
+
   it("saves after the other app was busy, at the version it read", async () => {
     open(a, v("a"));
     write.mockRejectedValueOnce(BUSY).mockResolvedValue({ kind: "saved", version: v("1") });

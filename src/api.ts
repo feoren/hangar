@@ -506,8 +506,12 @@ export const api = {
     invoke<null>("note_save_given_up", { reason }),
   createNote: (folder: NoteFolder, title: string) =>
     invoke<unknown>("create_note", { folder, title }),
-  renameNote: (folder: NoteFolder, id: string, title: string) =>
-    invoke<null>("rename_note", { folder, id, title }),
+  /**
+   * Check with `parseNoteRename`. With `expected` (the version read), a shared note written
+   * elsewhere meanwhile is not renamed; the answer is then `changed`.
+   */
+  renameNote: (folder: NoteFolder, id: string, title: string, expected?: string | null) =>
+    invoke<unknown>("rename_note", { folder, id, title, expected: expected ?? null }),
   /** Check with `parseNoteDelete`; with `expected`, a note written elsewhere stays (`changed`). */
   deleteNote: (folder: NoteFolder, id: string, expected?: string | null) =>
     invoke<unknown>("delete_note", { folder, id, expected: expected ?? null }),
