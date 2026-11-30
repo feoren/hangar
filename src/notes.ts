@@ -164,22 +164,40 @@ export function isUntitled(title: string, untitledBases: readonly string[]): boo
 }
 
 /**
+ * Old team key status by note key: `true` sealed with an old key, `false` checked and current; a
+ * missing key is not known yet.
+ */
+export type OldKeys = ReadonlyMap<string, boolean>;
+
+/**
  * `known` with the answers in `updates` (note key, old key or not): keys listed there follow
  * the answer, every other key stays as it was, so a list of one scope does not forget the mark
- * of a note opened from another. The same set comes back when nothing changed.
+ * of a note opened from another. The same map comes back when nothing changed.
  */
 export function withOldKeys(
-  known: ReadonlySet<string>,
+  known: OldKeys,
   updates: readonly (readonly [string, boolean])[],
-): ReadonlySet<string> {
-  const changed = updates.some(([key, old]) => known.has(key) !== old);
+): OldKeys {
+  const changed = updates.some(([key, old]) => known.get(key) !== old);
   if (!changed) return known;
-  const next = new Set(known);
-  for (const [key, old] of updates) {
-    if (old) next.add(key);
-    else next.delete(key);
-  }
+  const next = new Map(known);
+  for (const [key, old] of updates) next.set(key, old);
   return next;
+}
+
+/** Whether a note is known to be sealed with an old team key (shown with its mark). */
+export function hasOldKey(known: OldKeys, key: string): boolean {
+  return known.get(key) === true;
+}
+
+/**
+ * Whether a note may carry an old team key, fail closed: a shared note whose status is not known
+ * yet (a search hit from a project whose shared notes were never listed) counts as one, so it is
+ * neither dragged nor sent without the question. Private notes have no team key.
+ */
+export function mayHaveOldKey(known: OldKeys, key: string, shared: boolean): boolean {
+  const old = known.get(key);
+  return old === true || (shared && old === undefined);
 }
 
 /** A note together with its scope: the list "All" and the search mix scopes. */

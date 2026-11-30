@@ -536,7 +536,16 @@ import { useHangarDrive, useRepoRoots } from "./useHangarDrive";
 import { canBackUp, driveFolder, driveMark, handOverFolder, type DriveMark } from "./hangarDrive";
 import { noteFolder } from "./hangarNote";
 import { HangarNoteLogo } from "./NoteMark";
-import { useHangarNoteInstalled } from "./useHangarNote";
+import { useNoteAppStatus } from "./useHangarNote";
+import type { NoteDrag } from "./noteDrag";
+import {
+  noteAppFailure,
+  notesMode,
+  notesTabHidden,
+  quickNoteDestination,
+  shownSideTab,
+  sideTabs,
+} from "./notesMode";
 import { ProjectInstructionsDialog } from "./ProjectInstructionsDialog";
 import { ProjectSetupDialog } from "./ProjectSetupDialog";
 import { ProjectSetupNotice } from "./ProjectSetupNotice";
@@ -2366,6 +2375,16 @@ export function App() {
   });
   const running = runningProjects(state.sessions);
   const sessionFolder: NoteFolder | null = activeSession ? { path: activeSession.cwd } : null;
+  // Hangar Note's status and the notes panel's mode (ADR 0037): one status call per window,
+  // again on every focus, so an uninstall or a new install changes the panel then.
+  const [noteStatus, recheckNoteStatus] = useNoteAppStatus();
+  const noteMode = notesMode(noteStatus, settings);
+  /** The notes tab shown for a moment while it is hidden: a flow needs Hangar's editor. */
+  const [notesOnDemand, setNotesOnDemand] = useState(false);
+  const notesHidden = notesTabHidden(noteStatus, settings);
+  const sideTabList = sideTabs(notesHidden, notesOnDemand);
+  /** The tab shown; a stored notes tab shows as the next one while hidden, and stays stored. */
+  const sideTab = shownSideTab(layout.sideTab, sideTabList);
   /** Running sessions that can receive text from a note. */
   const sendTargets = useMemo(
     (): SendTarget[] =>
@@ -2378,9 +2397,9 @@ export function App() {
   const sideShown = layout.sideOpen && !panelWindow.detached;
   /** The panel slides in and out (sidePanelMotion.ts); detaching takes it away at once. */
   const sideMotion = useSidePanelMotion(sideShown, !panelWindow.detached);
-  const notesShown = sideShown && layout.sideTab === "notes";
-  const changesShown = sideShown && layout.sideTab === "changes";
-  const filesShown = sideShown && layout.sideTab === "files";
+  const notesShown = sideShown && sideTab === "notes";
+  const changesShown = sideShown && sideTab === "changes";
+  const filesShown = sideShown && sideTab === "files";
   useEffect(() => {
     changesShownRef.current = changesShown;
   });
@@ -4191,6 +4210,25 @@ export function App() {
     countFeature("pathMentioned");
   };
 
+  /** A note row dragged onto a pane: its text goes into that session as "Send to" sends it. */
+  const dragNote = (drag: NoteDrag) => {
+    const target = drag.phase === "cancel" ? undefined : liveSessionAt(drag.x, drag.y);
+    if (drag.phase === "move") {
+      setDropTarget(target?.id ?? null);
+      return;
+    }
+    setDropTarget(null);
+    if (drag.phase !== "drop" || target === undefined) return;
+    const id = target.id;
+    drag
+      .text()
+      .then((text) => {
+        if (text !== null) sendFromNotes(text, id);
+        focusTerminal();
+      })
+      .catch(showError);
+  };
+
   /** A row of the file tree dragged onto a pane: its path goes into that session. */
   const dragPath = (drag: PathDrag) => {
     const target = drag.phase === "cancel" ? undefined : liveSessionAt(drag.x, drag.y);
@@ -4459,6 +4497,8 @@ export function App() {
   };
 
   const openSide = (tab: SideTab) => {
+    // Another tab ends a notes tab shown on demand.
+    if (tab !== "notes") setNotesOnDemand(false);
     setLayout((current) =>
       current.sideOpen && current.sideTab === tab
         ? current
@@ -4467,39 +4507,96 @@ export function App() {
   };
 
   const closeSide = () => {
+    setNotesOnDemand(false);
     setLayout((current) => (current.sideOpen ? { ...current, sideOpen: false } : current));
     focusTerminal();
   };
 
+  /** The notes tab, also while it is hidden: a flow needs Hangar's editor for this moment. */
+  const openNotesTab = () => {
+    if (notesHidden) setNotesOnDemand(true);
+    openSide("notes");
+  };
+
   /** Is the focus in the notes of the right panel right now? */
   const focusInNotes = () =>
-    document.activeElement?.closest("#side-body-notes, .side-tab") != null &&
-    layout.sideTab === "notes";
+    document.activeElement?.closest("#side-body-notes, .side-tab") != null && sideTab === "notes";
+
+  /**
+   * Hands a note to Hangar Note from the main window (`start`); Hangar Note gone since the last
+   * status, or the folder one it cannot take: Hangar's own way instead (`here`), with the reason.
+   */
+  const toNoteApp = (start: () => Promise<unknown>, here: () => void) => {
+    start().catch((error: unknown) => {
+      switch (noteAppFailure(error)) {
+        case "gone":
+          recheckNoteStatus();
+          setStartHint(t("notes.noteAppGone"));
+          here();
+          return;
+        case "invalid":
+          setStartHint(t("hangarNote.invalid"));
+          here();
+          return;
+        default:
+          showError(error);
+      }
+    });
+  };
+
+  /** Today's quick note in Hangar's notes, here or in their window. */
+  const quickNoteHere = () => {
+    if (panelWindow.detached) {
+      toPanelWindow({ kind: "quickNote" });
+      return;
+    }
+    openNotesTab();
+    askNotes((token) => ({ token, kind: "quick" }));
+  };
 
   /**
    * Ctrl+Shift+N: a new quick note, wherever you are. Pressed again inside the notes, it closes
    * them and the terminal gets the focus back.
    */
   const quickNote = () => {
-    if (panelWindow.detached) {
-      toPanelWindow({ kind: "quickNote" });
+    // In Hangar Note (ADR 0037): the focus moves there, so pressing it again never closes here.
+    const focusedSide =
+      !panelWindow.detached && layout.sideOpen && focusInNotes()
+        ? (notesHandle.current?.side() ?? null)
+        : null;
+    if (quickNoteDestination(noteMode, focusedSide) === "hangarNote") {
+      const folder = sessionFolder ?? GENERAL_FOLDER;
+      toNoteApp(() => api.hangarNoteNew(folder), quickNoteHere);
       return;
     }
-    if (layout.sideOpen && focusInNotes()) {
+    if (!panelWindow.detached && layout.sideOpen && focusInNotes()) {
       closeSide();
       return;
     }
-    openSide("notes");
-    askNotes((token) => ({ token, kind: "quick" }));
+    quickNoteHere();
   };
 
-  /** Show or hide the notes (menu, sidebar button): opening focuses the list or open note. */
+  /**
+   * Show or hide the notes (menu, sidebar button): opening focuses the list or open note. While
+   * the notes panel is hidden, it opens Hangar Note on the active session's notes instead.
+   */
   const toggleNotes = () => {
+    if (noteMode.kind === "hidden") {
+      const folder = sessionFolder ?? GENERAL_FOLDER;
+      toNoteApp(
+        () => api.hangarNoteOpen(folder, null),
+        () => {
+          openNotesTab();
+          askNotes((token) => ({ token, kind: "openFolder", folder }));
+        },
+      );
+      return;
+    }
     if (panelWindow.detached) {
       toPanelWindow({ kind: "show", tab: "notes" });
       return;
     }
-    if (layout.sideOpen && layout.sideTab === "notes") {
+    if (layout.sideOpen && sideTab === "notes") {
       closeSide();
       return;
     }
@@ -4512,7 +4609,7 @@ export function App() {
       toPanelWindow({ kind: "show", tab: "changes" });
       return;
     }
-    if (layout.sideOpen && layout.sideTab === "changes") {
+    if (layout.sideOpen && sideTab === "changes") {
       closeSide();
       return;
     }
@@ -4601,24 +4698,42 @@ export function App() {
     return routeReview(() => api.hangarNoteCreate(title, markdown), saveHere);
   };
 
-  /** Quick access "Notes in …": that project's notes. */
+  /** Quick access "Notes in …": that project's notes; in Hangar Note while the panel is hidden. */
   const openNotes = (folder: NoteFolder) => {
-    if (panelWindow.detached) {
-      toPanelWindow({ kind: "show", tab: "notes" });
+    const here = () => {
+      if (panelWindow.detached) {
+        toPanelWindow({ kind: "show", tab: "notes" });
+        return;
+      }
+      openNotesTab();
+      askNotes((token) => ({ token, kind: "openFolder", folder }));
+    };
+    // Hangar Note opens a project's shared notes only with a note.
+    if (noteMode.kind === "hidden" && folder.shared !== true) {
+      toNoteApp(() => api.hangarNoteOpen(folder, null), here);
       return;
     }
-    openSide("notes");
-    askNotes((token) => ({ token, kind: "openFolder", folder }));
+    here();
   };
 
-  /** A note quick access found by its text: it opens in the notes, here or in their window. */
+  /**
+   * A note quick access found by its text: it opens in the notes, here or in their window; while
+   * the panel is hidden in Hangar Note, a shared note only when Hangar Note opens shared notes.
+   */
   const openNoteAt = (hit: SearchHit) => {
-    if (panelWindow.detached) {
-      toPanelWindow({ kind: "openNote", folder: hit.folder, id: hit.id });
+    const here = () => {
+      if (panelWindow.detached) {
+        toPanelWindow({ kind: "openNote", folder: hit.folder, id: hit.id });
+        return;
+      }
+      openNotesTab();
+      askNotes((token) => ({ token, kind: "openNote", folder: hit.folder, id: hit.id }));
+    };
+    if (noteMode.kind === "hidden" && (hit.folder.shared !== true || noteMode.caps.openShared)) {
+      toNoteApp(() => api.hangarNoteOpen(hit.folder, hit.id), here);
       return;
     }
-    openSide("notes");
-    askNotes((token) => ({ token, kind: "openNote", folder: hit.folder, id: hit.id }));
+    here();
   };
 
   /**
@@ -4626,7 +4741,7 @@ export function App() {
    * the terminal gets the space. Pending note input is saved first, the window reads it again.
    */
   const detachPanel = () => {
-    const tab = layout.sideTab;
+    const tab = sideTab;
     void flushNotes().then(() => {
       setPanelWindow(updateWindowPrefs({ detached: true, tab }));
       setLayout((current) => ({ ...current, sideOpen: false }));
@@ -4666,7 +4781,7 @@ export function App() {
       if (detached) {
         toPanelWindow({ kind: "capture", text, source });
       } else {
-        openSide("notes");
+        openNotesTab();
         askNotes((token) => ({ token, kind: "capture", text, source }));
       }
       return Promise.resolve();
@@ -4701,7 +4816,7 @@ export function App() {
    */
   const cycleFocus = (step: 1 | -1, fromTerminal: boolean): boolean => {
     const panel = notesHandle.current;
-    if (!layout.sideOpen || layout.sideTab !== "notes" || panelWindow.detached || !panel) {
+    if (!layout.sideOpen || sideTab !== "notes" || panelWindow.detached || !panel) {
       return false;
     }
     const zones = ["terminal" as const, ...panel.zones()];
@@ -6296,7 +6411,12 @@ export function App() {
         },
         {
           type: "action",
-          label: notesShown ? t("notes.hide") : t("notes.show"),
+          label:
+            noteMode.kind === "hidden"
+              ? t("hangarNote.openApp")
+              : notesShown
+                ? t("notes.hide")
+                : t("notes.show"),
           run: toggleNotes,
         },
         {
@@ -6572,7 +6692,7 @@ export function App() {
   }
   // Hangar Note (ADR 0026): while it is installed, a session with a local working folder offers a
   // new note there, in the sidebar and in the session menu.
-  const noteInstalled = useHangarNoteInstalled();
+  const noteInstalled = noteStatus?.installed === true;
   // "Set up project" (ADR 0033): the folder of each session that could take a setup, the quiet
   // offer above running agent sessions and the dialog. Only while HANGAR.md is on: the project's
   // file reaches the agents through it alone (only offer what works).
@@ -8259,8 +8379,8 @@ export function App() {
             onToggleSide={() => {
               // The tab's own switch: closes it when open, opens it with the focus, or brings the
               // detached panel window up on it.
-              if (layout.sideTab === "notes") toggleNotes();
-              else if (layout.sideTab === "changes") toggleChanges();
+              if (sideTab === "notes") toggleNotes();
+              else if (sideTab === "changes") toggleChanges();
               else toggleFiles();
             }}
           />
@@ -8602,7 +8722,8 @@ export function App() {
             )}
             {sideMotion.phase !== "closed" && (
               <SidePanel
-                tab={layout.sideTab}
+                tab={sideTab}
+                tabs={sideTabList}
                 onTab={(tab) => {
                   openSide(tab);
                   if (tab === "changes") setChangesFocusToken((token) => token + 1);
@@ -8636,6 +8757,12 @@ export function App() {
                     onNoteOpen={(open) => {
                       dockedNoteOpen.current = open;
                     }}
+                    mode={noteMode}
+                    onDragNote={dragNote}
+                    onOpenSettings={() => {
+                      openSettings("general");
+                    }}
+                    onNoteAppGone={recheckNoteStatus}
                   />
                 }
                 changes={

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hangar-note-new"
+description = "Enables the hangar_note_new command without any pre-configured scope."
+commands.allow = ["hangar_note_new"]
+
+[[permission]]
+identifier = "deny-hangar-note-new"
+description = "Denies the hangar_note_new command without any pre-configured scope."
+commands.deny = ["hangar_note_new"]

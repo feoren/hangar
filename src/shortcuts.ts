@@ -89,6 +89,41 @@ export function rowMoveStep(event: KeyInfo): -1 | 1 | null {
   return null;
 }
 
+/** What a key on a focused note row in the notes list does (ADR 0037). */
+export type NoteRowKey = "up" | "down" | "first" | "last" | "primary" | "secondary" | "menu";
+
+/**
+ * Keys of a focused note row: Up, Down, Home and End move between the rows, Enter and Space open
+ * the note where a click opens it, Shift+Enter the other way, the Context Menu key and Shift+F10
+ * open the row menu. Row keys like `rowMoveStep`, never global shortcuts; with Ctrl, Alt or Meta
+ * held a key is left alone. F10 alone stays a dictation key (`startsDictation`).
+ */
+export function noteRowKey(event: KeyInfo): NoteRowKey | null {
+  if (event.ctrlKey || event.altKey || event.metaKey) return null;
+  if (event.shiftKey) {
+    if (event.key === "Enter") return "secondary";
+    if (event.key === "F10") return "menu";
+    return null;
+  }
+  switch (event.key) {
+    case "ArrowUp":
+      return "up";
+    case "ArrowDown":
+      return "down";
+    case "Home":
+      return "first";
+    case "End":
+      return "last";
+    case "Enter":
+    case " ":
+      return "primary";
+    case "ContextMenu":
+      return "menu";
+    default:
+      return null;
+  }
+}
+
 /** Places F6 moves the focus between while the notes are open, in this order. */
 export type FocusZone = "terminal" | "list" | "editor";
 

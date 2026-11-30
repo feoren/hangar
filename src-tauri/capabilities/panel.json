@@ -54,6 +54,7 @@
     "allow-destroy-panel-window",
     "allow-telemetry-count",
     "allow-hangar-note-status",
-    "allow-hangar-note-open"
+    "allow-hangar-note-open",
+    "allow-hangar-note-new"
   ]
 }

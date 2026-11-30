@@ -5513,13 +5513,28 @@ fn notes_window(label: &str) -> Result<(), HangarNoteError> {
     }
 }
 
-/// Whether Hangar Note is installed (ADR 0026), so the notes area offers to open a note there.
+/// Whether Hangar Note is installed (ADR 0026) and which later commands it takes (ADR 0037), so
+/// the notes area offers it and chooses its look.
 #[tauri::command]
-pub async fn hangar_note_status(window: tauri::Window) -> Result<bool, HangarNoteError> {
+pub async fn hangar_note_status(
+    window: tauri::Window,
+) -> Result<hangar_note::NoteAppStatus, HangarNoteError> {
     notes_window(window.label())?;
-    tauri::async_runtime::spawn_blocking(hangar_note::installed)
+    tauri::async_runtime::spawn_blocking(hangar_note::status)
         .await
         .map_err(|error| HangarNoteError::Task(error.to_string()))
+}
+
+/// The window checks of the notes area's Hangar Note commands, as the commands make them inline
+/// (tests/security_config.rs reads each command's own `notes_in_scope` call).
+#[cfg(test)]
+fn note_app_window(
+    label: &str,
+    scope: &PanelScope,
+    folder: &NoteFolder,
+) -> Result<(), HangarNoteError> {
+    notes_window(label)?;
+    notes_in_scope(label, scope, folder).map_err(|_| HangarNoteError::WrongWindow)
 }
 
 /// Opens the private notes of `folder` in Hangar Note, with the note `id` when given; starts it
@@ -5536,10 +5551,32 @@ pub async fn hangar_note_open(
     if !window.is_focused().unwrap_or(false) {
         return Err(HangarNoteError::NotFocused);
     }
-    let launch = hangar_note::open_launch(&folder, id.as_deref())?;
-    tauri::async_runtime::spawn_blocking(move || hangar_note::start(&launch))
-        .await
-        .map_err(|error| HangarNoteError::Task(error.to_string()))?
+    tauri::async_runtime::spawn_blocking(move || {
+        hangar_note::start_with(|caps| hangar_note::open_launch(&folder, id.as_deref(), caps))
+    })
+    .await
+    .map_err(|error| HangarNoteError::Task(error.to_string()))?
+}
+
+/// Starts an empty note in Hangar Note in the private notes of `folder` (General without a path),
+/// starting Hangar Note when it is not running (ADR 0037). `new` for a build that takes it, else
+/// `quick`. Only from the focused notes area, since it follows a click or Ctrl+Shift+N.
+#[tauri::command]
+pub async fn hangar_note_new(
+    window: tauri::WebviewWindow,
+    scope: State<'_, PanelScope>,
+    folder: NoteFolder,
+) -> Result<(), HangarNoteError> {
+    notes_window(window.label())?;
+    notes_in_scope(window.label(), &scope, &folder).map_err(|_| HangarNoteError::WrongWindow)?;
+    if !window.is_focused().unwrap_or(false) {
+        return Err(HangarNoteError::NotFocused);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        hangar_note::start_with(|caps| hangar_note::new_launch(&folder, caps))
+    })
+    .await
+    .map_err(|error| HangarNoteError::Task(error.to_string()))?
 }
 
 /// The checks of [`hangar_note_capture`] and [`hangar_note_create`]: the main window decides
@@ -5627,6 +5664,46 @@ pub async fn hangar_note_quick(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Hangar Note's commands of the notes area answer the main window and the panel only, and
+    /// the panel only for a folder in its scope; a new note is never a shared one.
+    #[test]
+    fn hangar_note_new_takes_notes_windows_and_private_folders_only() {
+        let scope = PanelScope::default();
+        let private = NoteFolder {
+            path: Some(crate::test_support::tmp_root()),
+            shared: false,
+        };
+        let shared = NoteFolder {
+            path: Some(crate::test_support::tmp_root()),
+            shared: true,
+        };
+        assert_eq!(
+            note_app_window(panel_window::MAIN_LABEL, &scope, &private),
+            Ok(())
+        );
+        assert_eq!(
+            note_app_window(panel_window::LABEL, &scope, &private),
+            Ok(())
+        );
+        assert_eq!(
+            note_app_window("file-viewer", &scope, &private),
+            Err(HangarNoteError::WrongWindow)
+        );
+        // The panel holds no session, so the shared notes of any folder are outside its scope.
+        assert_eq!(
+            note_app_window(panel_window::LABEL, &scope, &shared),
+            Err(HangarNoteError::WrongWindow)
+        );
+        let caps = hangar_note::NoteAppCaps {
+            new_folder: true,
+            open_shared: true,
+        };
+        assert_eq!(
+            hangar_note::new_launch(&shared, caps),
+            Err(HangarNoteError::Invalid)
+        );
+    }
 
     /// The git reads find the folder through the session; an id the manager does not know is
     /// refused before git runs anywhere.

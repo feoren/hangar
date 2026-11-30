@@ -22,6 +22,7 @@ import {
   isSelectClick,
   selectClickLabel,
   matchShortcut,
+  noteRowKey,
   rowMoveStep,
   SHORTCUT_LABELS,
 } from "./shortcuts";
@@ -229,6 +230,59 @@ describe("rowMoveStep", () => {
 
   it("is never also an app shortcut", () => {
     expect(matchShortcut(key("ArrowUp", "ArrowUp", alt))).toBeNull();
+  });
+});
+
+describe("noteRowKey", () => {
+  const plain = { ctrl: false };
+  const shift = { ctrl: false, shift: true };
+
+  it("moves between note rows with the arrows, Home and End", () => {
+    expect(noteRowKey(key("ArrowUp", "ArrowUp", plain))).toBe("up");
+    expect(noteRowKey(key("ArrowDown", "ArrowDown", plain))).toBe("down");
+    expect(noteRowKey(key("Home", "Home", plain))).toBe("first");
+    expect(noteRowKey(key("End", "End", plain))).toBe("last");
+  });
+
+  it("opens with Enter and Space, the other way with Shift+Enter", () => {
+    expect(noteRowKey(key("Enter", "Enter", plain))).toBe("primary");
+    expect(noteRowKey(key(" ", "Space", plain))).toBe("primary");
+    expect(noteRowKey(key("Enter", "NumpadEnter", plain))).toBe("primary");
+    expect(noteRowKey(key("Enter", "Enter", shift))).toBe("secondary");
+  });
+
+  it("opens the row menu with the Context Menu key and Shift+F10", () => {
+    expect(noteRowKey(key("ContextMenu", "ContextMenu", plain))).toBe("menu");
+    expect(noteRowKey(key("F10", "F10", shift))).toBe("menu");
+    // F10 alone belongs to the dictation keys and the system.
+    expect(noteRowKey(key("F10", "F10", plain))).toBeNull();
+  });
+
+  it("ignores every key with Ctrl, Alt or Meta held", () => {
+    for (const mods of [{ ctrl: true }, { ctrl: false, alt: true }, { ctrl: false, meta: true }]) {
+      for (const [name, code] of [
+        ["ArrowUp", "ArrowUp"],
+        ["Enter", "Enter"],
+        [" ", "Space"],
+        ["Home", "Home"],
+        ["ContextMenu", "ContextMenu"],
+      ] as const) {
+        expect(noteRowKey(key(name, code, mods))).toBeNull();
+      }
+    }
+    expect(noteRowKey(key("F10", "F10", { ctrl: true, shift: true }))).toBeNull();
+  });
+
+  it("ignores other keys and Shift with the other row keys", () => {
+    expect(noteRowKey(key("a", "KeyA", plain))).toBeNull();
+    expect(noteRowKey(key("Tab", "Tab", plain))).toBeNull();
+    expect(noteRowKey(key("ArrowUp", "ArrowUp", shift))).toBeNull();
+    expect(noteRowKey(key(" ", "Space", shift))).toBeNull();
+  });
+
+  it("is never also an app shortcut", () => {
+    expect(matchShortcut(key("Enter", "Enter", shift))).toBeNull();
+    expect(matchShortcut(key("F10", "F10", shift))).toBeNull();
   });
 });
 

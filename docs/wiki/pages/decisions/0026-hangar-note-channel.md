@@ -6,7 +6,7 @@ superseded_by:
 tags: [hangar-note, notes, ipc, cli, security, loopback, hmac]
 sources: []
 created: 2026-11-28
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # ADR 0026: Finding, starting and asking Hangar Note (contract 1, Hangar as a client)
@@ -183,6 +183,28 @@ Rules for a later connection of these routes:
   `CreateEnvironmentBlock`; elsewhere a short list), never with the inherited one.
 - Reasons, the detection contract and the environment: [[0028-hangar-install-file]], "Addendum:
   sync roots and the sibling environment".
+
+## Addendum 2026-11-30: folders handed to Hangar Note are an allowlist
+- Every folder Hangar passes on Hangar Note's command line (`open`, `open --shared`, `new`,
+  `quick`, `capture`) goes through `folder_arg` in `src-tauri/src/hangar_note.rs`, which now
+  accepts an allowlist instead of refusing a list of known bad forms: absolute, and on Windows
+  only a path on a local drive letter (`C:\…` or `\\?\C:\…`, `Prefix::Disk` or
+  `Prefix::VerbatimDisk`) whose drive is no network drive (`GetDriveTypeW` is not
+  `DRIVE_REMOTE`, `path_links::remote_drive`). Every other prefix is refused, so a share in any
+  spelling (`\\server\share`, `\\?\UNC\…`, `\\?\GLOBALROOT\Device\Mup\…`), a WSL path
+  (`\\wsl.localhost\…`) and a device path (`\\.\…`) never reach it; a mapped network drive is
+  refused by what the drive is, not by its spelling. Off Windows any absolute path passes.
+- The place is judged before the file system is asked, so no check opens a network connection.
+  Where Hangar itself checks that the folder exists (`local_folder`: `new`, `quick`,
+  `open --shared`), it walks the path from the root down with `no_links::metadata`
+  (`Links::FollowLocal`) instead of `Path::is_dir`: a symlink or junction to a local fixed drive
+  is followed, one to a share refuses the folder before anything follows it.
+  A launch with a refused folder answers `[hangar_note_invalid]`; the capture then writes into
+  Hangar's own notes (ADR 0027), the notes panel opens the note in Hangar's editor
+  ([[0037-notes-panel-companion]]).
+- This narrows the start rules above ("The folder must be absolute"): a mapped network drive
+  that `open` accepted before is refused now. Tests: `hangar_note_works_only_on_local_drive_letters`
+  and `hangar_note_works_in_any_absolute_unix_folder` in `hangar_note.rs`.
 
 ## Consequences
 - The other direction, Hangar's own `install.json` for Hangar Note and Hangar Drive, is

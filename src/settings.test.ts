@@ -24,6 +24,22 @@ import { defaultSnippets } from "./snippets";
 import { DEFAULT_LOOKS } from "./stateLook";
 
 describe("parseSettings", () => {
+  it("reads the notes panel's settings with a default each (ADR 0037)", () => {
+    const defaults = defaultSettings("en");
+    expect(defaults.notesOpenIn).toBe("hangarNote");
+    expect(defaults.notesPanelHidden).toBe(false);
+    const foreign = parseSettings(
+      JSON.stringify({ notesOpenIn: "elsewhere", notesPanelHidden: "yes" }),
+      "en",
+    );
+    expect(foreign.notesOpenIn).toBe("hangarNote");
+    expect(foreign.notesPanelHidden).toBe(false);
+    const chosen = { ...defaults, notesOpenIn: "hangar" as const, notesPanelHidden: true };
+    const again = parseSettings(JSON.stringify(withoutBackendKeys(chosen)), "en");
+    expect(again.notesOpenIn).toBe("hangar");
+    expect(again.notesPanelHidden).toBe(true);
+  });
+
   it("uses defaults without stored content", () => {
     expect(parseSettings(null, "de")).toEqual(defaultSettings("de"));
     expect(parseSettings("", "en")).toEqual(defaultSettings("en"));
@@ -89,6 +105,8 @@ describe("parseSettings", () => {
       sessionGrouping: "project",
       drivePlace: "leftGutter",
       notePlace: "projectHeader",
+      notesOpenIn: "hangar",
+      notesPanelHidden: true,
       snippets: [{ id: "mine", text: "Fix the build" }],
       dailyBudget: 12.5,
       dictation: { enabled: true, model: "small", language: "de", key: "f9" },

@@ -45,7 +45,9 @@ beforeEach(() => {
   root = createRoot(host);
   mocks.noteInstalled = false;
   mocks.driveInstalled = false;
-  mocks.noteStatus.mockImplementation(() => Promise.resolve(mocks.noteInstalled));
+  mocks.noteStatus.mockImplementation(() =>
+    Promise.resolve({ installed: mocks.noteInstalled, newFolder: false, openShared: false }),
+  );
   mocks.driveCanOpen.mockImplementation(() => Promise.resolve(mocks.driveInstalled));
   for (const mock of [mocks.noteOpen, mocks.driveOpen, mocks.openPage]) mock.mockClear();
 });

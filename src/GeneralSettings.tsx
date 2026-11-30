@@ -3,17 +3,20 @@ import { useRef, useState, type ReactNode } from "react";
 import { errorText } from "./api";
 import { budgetFromInput, EARLY_PERCENTS, parseEarlyPercent } from "./costs";
 import { isLanguage, LANGUAGE_NAMES, LANGUAGES, useT, type MessageKey } from "./i18n";
+import { NOTES_OPEN_IN, type NotesOpenIn } from "./notesMode";
 import { powerKnown } from "./power";
 import { RangeField } from "./RangeField";
 import { clampScrollbackLines, SCROLLBACK_LINES, type Settings } from "./settings";
 import {
   ActionRow,
   InlineConfirm,
+  SegmentedField,
   SettingRow,
   SettingsGroup,
   Switch,
   SwitchRow,
 } from "./SettingsParts";
+import { formatShortcut, SHORTCUT_LABELS } from "./shortcuts";
 import type { UsageConsent } from "./usageStats";
 import { usePowerState } from "./usePower";
 
@@ -29,6 +32,8 @@ interface Props {
   /** "What is sent": the public list of every field, in the browser. */
   onOpenUsageInfo: () => void;
   closedHistory: ClosedHistory;
+  /** Whether Hangar Note is installed: only then the notes settings show (ADR 0037). */
+  noteInstalled: boolean;
 }
 
 /** Keeping the text of closed sessions for the search (ADR 0034), kept by the backend. */
@@ -53,6 +58,7 @@ export function GeneralSettings({
   onUsageConsent,
   onOpenUsageInfo,
   closedHistory,
+  noteInstalled,
 }: Props) {
   const t = useT();
   const power = usePowerState();
@@ -168,6 +174,14 @@ export function GeneralSettings({
         />
       </SettingsGroup>
 
+      {noteInstalled && (
+        <NotesSettings
+          openIn={settings.notesOpenIn}
+          hidden={settings.notesPanelHidden}
+          onChange={onChange}
+        />
+      )}
+
       <SettingsGroup title={t("settings.groupPrivacy")}>
         {/* Not a clickable line: the help holds the link to the field list. */}
         <SettingRow
@@ -201,6 +215,52 @@ export function GeneralSettings({
         </SwitchRow>
       </SettingsGroup>
     </>
+  );
+}
+
+const OPEN_IN_NAMES: Record<NotesOpenIn, MessageKey> = {
+  hangarNote: "settings.notesOpenInHangarNote",
+  hangar: "settings.notesOpenInHangar",
+};
+
+/**
+ * Where a click on a note opens it, and whether the notes panel shows at all, while Hangar Note
+ * is installed (ADR 0037). "Open notes in" hides while the panel is hidden; its value is kept.
+ */
+function NotesSettings({
+  openIn,
+  hidden,
+  onChange,
+}: {
+  openIn: NotesOpenIn;
+  hidden: boolean;
+  onChange: (patch: Partial<Settings>) => void;
+}) {
+  const t = useT();
+  return (
+    <SettingsGroup title={t("settings.notesGroup")}>
+      {!hidden && (
+        <SegmentedField
+          label={t("settings.notesOpenIn")}
+          help={t("settings.notesOpenInHelp")}
+          value={openIn}
+          options={NOTES_OPEN_IN.map((value) => ({ value, label: t(OPEN_IN_NAMES[value]) }))}
+          onChange={(notesOpenIn) => {
+            onChange({ notesOpenIn });
+          }}
+        />
+      )}
+      <SwitchRow
+        label={t("settings.notesHide")}
+        help={t("settings.notesHideHelp", {
+          shortcut: formatShortcut(SHORTCUT_LABELS.quickNote, t),
+        })}
+        checked={hidden}
+        onChange={(notesPanelHidden) => {
+          onChange({ notesPanelHidden });
+        }}
+      />
+    </SettingsGroup>
   );
 }
 

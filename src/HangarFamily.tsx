@@ -11,6 +11,7 @@ import driveSvg from "./assets/hangar-drive/hangar-drive.svg?raw";
 import noteSvg from "./assets/hangar-note/hangar-note.svg?raw";
 import { useT, type MessageKey } from "./i18n";
 import { GENERAL_FOLDER } from "./notes";
+import { parseNoteAppStatus } from "./notesMode";
 import { SettingsGroup } from "./SettingsParts";
 
 interface Sibling {
@@ -36,8 +37,8 @@ export function familyAction(installed: boolean | null): "open" | "learnMore" | 
 }
 
 async function canOpen(app: FamilyApp): Promise<boolean> {
-  const answer = app === "note" ? await api.hangarNoteStatus() : await api.hangarDriveCanOpen();
-  return answer === true;
+  if (app === "note") return parseNoteAppStatus(await api.hangarNoteStatus()).installed;
+  return (await api.hangarDriveCanOpen()) === true;
 }
 
 /** Opens the app; Hangar Note on its General area, as a start without a folder does (ADR 0026). */

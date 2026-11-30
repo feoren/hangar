@@ -356,9 +356,11 @@ fn panel_window_capability_is_narrow() {
         // feature name, nothing the panel could fill with text.
         "allow-telemetry-count",
         // Hangar Note (ADR 0026): whether it is installed, and opening the private notes of a
-        // folder or one note there through its command line, checked arguments only.
+        // folder or one note there through its command line, checked arguments only. A new note
+        // there in a private folder (ADR 0037), with the same checks.
         "allow-hangar-note-status",
         "allow-hangar-note-open",
+        "allow-hangar-note-new",
     ];
     expected.sort_unstable();
     assert_eq!(permissions, expected);

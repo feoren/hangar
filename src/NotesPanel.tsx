@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { api, errorText, type NoteFolder } from "./api";
 import { writeClipboard } from "./clipboard";
@@ -27,6 +28,7 @@ import {
 } from "./icons";
 import type { MarkdownEditor } from "./markdownEditor";
 import { NoteEditor } from "./NoteEditor";
+import { noteDragStep, type NoteDrag, type NoteDragInput, type NoteDragState } from "./noteDrag";
 import { EMPTY_VERSION, SaveCoordinator, type NoteRef as SaveRef } from "./noteSaves";
 import {
   byLastChange,
@@ -47,13 +49,27 @@ import {
   titleFromText,
   untitledTitle,
   oldKeyQuestion,
+  hasOldKey,
+  mayHaveOldKey,
   withOldKeys,
+  type OldKeys,
   type NoteFolderInfo,
   type OldKeyAction,
   type NoteRef,
   type SearchHit,
   type TrashItem,
 } from "./notes";
+import {
+  companionLook,
+  markOpenInSeen,
+  newNoteDestination,
+  noteAppFailure,
+  openInSeen,
+  opensInHangarNote,
+  OWN_MODE,
+  rowTarget,
+  type NotesMode,
+} from "./notesMode";
 import { sendableText } from "./panelBridge";
 import {
   effectiveSide,
@@ -104,7 +120,7 @@ import {
 } from "./noteText";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import { currentPlatform, revealLabelKey } from "./platform";
-import { formatShortcut, SHORTCUT_LABELS, type FocusZone } from "./shortcuts";
+import { formatShortcut, noteRowKey, SHORTCUT_LABELS, type FocusZone } from "./shortcuts";
 import { useClock } from "./useClock";
 import { utf8Length } from "./workspace";
 
@@ -124,6 +140,8 @@ export interface NotesHandle {
   /** Zones the panel offers right now (the editor only while a note is open). */
   zones: () => FocusZone[];
   focusZone: (zone: FocusZone) => void;
+  /** The side the list shows: on the Shared side Ctrl+Shift+N makes a shared note here. */
+  side: () => NotesSide;
 }
 
 export interface SendTarget {
@@ -158,7 +176,41 @@ interface Props {
    * capture into the open note, else to Hangar Note (ADR 0027).
    */
   onNoteOpen?: (open: boolean) => void;
+  /** Hangar Note's mode for this window (notesMode.ts, ADR 0037); `own` when left out. */
+  mode?: NotesMode;
+  /**
+   * A row dragged onto a terminal pane. Without it rows do not drag (the detached window has no
+   * panes), as the Files tab's rows.
+   */
+  onDragNote?: (drag: NoteDrag) => void;
+  /** "Change" on the toast that notes now open in Hangar Note: opens the setting. */
+  onOpenSettings?: () => void;
+  /** Hangar Note answered that it is gone: the window asks for its status again. */
+  onNoteAppGone?: () => void;
 }
+
+/**
+ * The line under the toolbar while a note goes to Hangar Note (ADR 0037, "Start states"):
+ * `opening` until Hangar's window loses the focus, `slow` after SLOW_START_MS without that,
+ * `gone` and `invalid` after the note opened here instead, `failed` with a retry.
+ */
+type NoteAppLine =
+  | { kind: "opening"; key: string; editHere: () => void }
+  | { kind: "slow"; key: string; editHere: () => void }
+  | { kind: "gone" }
+  | { kind: "invalid" }
+  | { kind: "failed"; retry: () => void; editHere: () => void };
+
+/** A row of the list: a note with what the list shows of it. */
+type RowNote = NoteRef & { excerpt: string; progress: ChecklistProgress | null };
+
+/** The panel's menus; a row's menus name the row by its `noteKey`. */
+type Menu =
+  | { kind: "more" | "send" | "list"; x: number; y: number }
+  | { kind: "row" | "rowSend"; key: string; x: number; y: number };
+
+/** After this long without Hangar's window losing the focus, the panel says Hangar Note is slow. */
+const SLOW_START_MS = 8000;
 
 const SAVE_DELAY_MS = 500;
 /** Word count, progress and preview follow the text after a short pause. */
@@ -298,9 +350,21 @@ export function NotesPanel(props: Props) {
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [selected, setSelected] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [menu, setMenu] = useState<{ kind: "more" | "send" | "list"; x: number; y: number } | null>(
-    null,
-  );
+  const [menu, setMenu] = useState<Menu | null>(null);
+  /** The row's own button or its "More" button a row menu was opened from. */
+  const rowMenuAnchor = useRef<HTMLElement | null>(null);
+  const [noteAppLine, setNoteAppLine] = useState<NoteAppLine | null>(null);
+  /** The row whose note was opened last (here or in Hangar Note), drawn as selected. */
+  const [activeRow, setActiveRow] = useState<string | null>(null);
+  const rowHintId = useId();
+  const mode = props.mode ?? OWN_MODE;
+  const look = companionLook(mode);
+  const {
+    startDrag,
+    justDropped,
+    ghost: dragGhost,
+    ghostRef: dragGhostRef,
+  } = useNoteDrag(props.onDragNote);
   const [toast, setToast] = useState<Toast | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflictState] = useState<Conflict | null>(null);
@@ -312,8 +376,8 @@ export function NotesPanel(props: Props) {
   /** Grows with every input, so a reread that started before it cannot replace it. */
   const edits = useRef(0);
   const [announcement, setAnnouncement] = useState("");
-  /** Shared notes sealed with an old team key, by `noteKey`: shown as of uncertain origin. */
-  const [oldKeys, setOldKeys] = useState<ReadonlySet<string>>(() => new Set());
+  /** Old team key status by `noteKey`: notes with an old key show as of uncertain origin. */
+  const [oldKeys, setOldKeys] = useState<OldKeys>(() => new Map());
   /** An action on a note with an old key that waits for "anyway" (send, move to this computer). */
   const [sendCheck, setSendCheck] = useState<{ note: string; action: OldKeyAction } | null>(null);
   const sendCheckCancel = useRef<HTMLButtonElement>(null);
@@ -396,28 +460,37 @@ export function NotesPanel(props: Props) {
     };
   });
 
-  // Hangar Note is offered only while it is installed (ADR 0026); looked at again whenever the
-  // window gets the focus, since it may have been installed or removed meanwhile.
-  const [noteApp, setNoteApp] = useState(false);
+  // Hangar Note is offered only while it is installed (ADR 0026); the window asks its status and
+  // hands the panel the mode (ADR 0037).
+  const noteApp = look;
+
+  // "Opening" lasts until Hangar's window loses the focus to Hangar Note; after SLOW_START_MS
+  // without that the line says so and offers Hangar's editor.
   useEffect(() => {
-    let alive = true;
-    const look = () => {
-      api
-        .hangarNoteStatus()
-        .then((installed) => {
-          if (alive) setNoteApp(installed === true);
-        })
-        .catch(() => {
-          if (alive) setNoteApp(false);
-        });
-    };
-    look();
-    window.addEventListener("focus", look);
+    if (noteAppLine?.kind !== "opening") return;
+    const line = noteAppLine;
+    const timer = window.setTimeout(() => {
+      setNoteAppLine((shown) =>
+        shown === line ? { kind: "slow", key: line.key, editHere: line.editHere } : shown,
+      );
+    }, SLOW_START_MS);
     return () => {
-      alive = false;
-      window.removeEventListener("focus", look);
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [noteAppLine]);
+  const waiting = noteAppLine?.kind === "opening" || noteAppLine?.kind === "slow";
+  useEffect(() => {
+    if (!waiting) return;
+    const away = () => {
+      setNoteAppLine((shown) =>
+        shown?.kind === "opening" || shown?.kind === "slow" ? null : shown,
+      );
+    };
+    window.addEventListener("blur", away);
+    return () => {
+      window.removeEventListener("blur", away);
+    };
+  }, [waiting]);
 
   const shownScope = effectiveScope(scope, sessionFolder);
   const project = projectFolder(scope, sessionFolder);
@@ -592,7 +665,7 @@ export function NotesPanel(props: Props) {
             details.delete(key);
             if (isOpen && conflictRef.current !== null) setConflict(null);
             // A real write uses the newest key and ends the mark; the list says whether it did.
-            if (oldKeysRef.current.has(key)) {
+            if (hasOldKey(oldKeysRef.current, key)) {
               void api
                 .listNotes(event.note.folder)
                 .then((listed) => {
@@ -1006,6 +1079,7 @@ export function NotesPanel(props: Props) {
       if (zone === "editor") focusEditor();
       else focusList();
     },
+    side: () => side,
   }));
 
   // Requests: quick note, focus, add terminal output, show a project's notes.
@@ -1156,6 +1230,7 @@ export function NotesPanel(props: Props) {
   const backToList = async (focusRow: boolean) => {
     const note = currentRef.current;
     generation.current += 1;
+    setNoteAppLine(null);
     await leave();
     show(null, "", false);
     // Back on the side the note belongs to, so its row is there to take the focus.
@@ -1170,10 +1245,200 @@ export function NotesPanel(props: Props) {
     });
   };
 
+  /** The first click that opens a note in Hangar Note says so once per machine. */
+  const introduceNoteApp = () => {
+    if (openInSeen()) return;
+    markOpenInSeen();
+    const change = props.onOpenSettings;
+    showToast({
+      message: t("notes.nowInHangarNote"),
+      ...(change === undefined
+        ? {}
+        : {
+            action: {
+              label: t("notes.change"),
+              run: () => {
+                setToast(null);
+                change();
+              },
+            },
+          }),
+    });
+  };
+
+  /**
+   * Hands a note to Hangar Note (`call`), its pending text saved first, with the start states of
+   * ADR 0037: gone or invalid open it here (`editHere`) and say why, a failed start offers a retry.
+   */
+  const toNoteApp = (
+    call: () => Promise<unknown>,
+    key: string,
+    editHere: () => void,
+    introduce: boolean,
+  ) => {
+    const attempt = async () => {
+      setError(null);
+      setNoteAppLine({ kind: "opening", key, editHere });
+      // Hangar Note reads the file: the text typed here goes to disk first.
+      if (!(await saveNow())) {
+        setNoteAppLine(null);
+        setError(t("notes.stillSaving"));
+        return;
+      }
+      try {
+        await call();
+        if (introduce) introduceNoteApp();
+      } catch (e) {
+        switch (noteAppFailure(e)) {
+          case "gone":
+            props.onNoteAppGone?.();
+            setNoteAppLine({ kind: "gone" });
+            editHere();
+            return;
+          case "invalid":
+            setNoteAppLine({ kind: "invalid" });
+            editHere();
+            return;
+          case "failed":
+            setNoteAppLine({
+              kind: "failed",
+              retry: () => {
+                void attempt();
+              },
+              editHere,
+            });
+            return;
+          case "other":
+            setNoteAppLine(null);
+            setError(errorText(e));
+            return;
+        }
+      }
+    };
+    void attempt();
+  };
+
+  /** The note of a row in Hangar's editor. */
+  const editRow = (note: { folder: NoteFolder; id: string }) => {
+    setActiveRow(noteKey(note));
+    setQuery("");
+    void openNote(note, true);
+  };
+
+  /** The note of a row in Hangar Note. */
+  const openRowInNoteApp = (note: { folder: NoteFolder; id: string }, introduce: boolean) => {
+    const key = noteKey(note);
+    setActiveRow(key);
+    toNoteApp(
+      () => api.hangarNoteOpen(note.folder, note.id),
+      key,
+      () => {
+        editRow(note);
+      },
+      introduce,
+    );
+  };
+
+  /** Click, Enter or Space (`primary`), Shift+Enter (`secondary`) on a row. */
+  const openRow = (note: { folder: NoteFolder; id: string }, which: "primary" | "secondary") => {
+    if (rowTarget(mode, isShared(note.folder), which) === "hangarNote") {
+      openRowInNoteApp(note, which === "primary");
+    } else {
+      editRow(note);
+    }
+  };
+
   const newNote = () => {
     if (newTarget === null) return;
     setQuery("");
+    if (newNoteDestination(mode, side) === "hangarNote") {
+      const folder = privateTarget;
+      toNoteApp(
+        () => api.hangarNoteNew(folder),
+        "new",
+        () => {
+          void startDraft(folder, true);
+        },
+        false,
+      );
+      return;
+    }
     void startDraft(newTarget, true);
+  };
+
+  /**
+   * The text of a row's note as it is sent, cleaned (`sendableText`); `null` when empty. The open
+   * note's text is the editor's, saved first; another note is read from disk.
+   */
+  const rowText = async (note: { folder: NoteFolder; id: string }): Promise<string | null> => {
+    const open = openRef();
+    let raw: string;
+    if (open !== null && sameNote(open, note)) {
+      await saveNow();
+      raw = textRef.current;
+    } else {
+      raw = parseNoteText(await api.readNote(note.folder, note.id))?.content ?? "";
+    }
+    const clean = sendableText(raw).replace(/\s+$/, "");
+    return clean === "" ? null : clean;
+  };
+
+  /**
+   * "Send to" from a row: pasted like the editor's Send button, never with Enter. A shared note
+   * with an old team key opens in the editor and asks there first (`oldKeyQuestion`). A shared
+   * note whose key is not known yet (a search hit) is looked up first; unless its list says the
+   * key is current, it asks as well (fail closed).
+   */
+  const sendRow = (note: { folder: NoteFolder; id: string }, sessionId: number | null) => {
+    const key = noteKey(note);
+    const askFirst = () => {
+      setActiveRow(key);
+      void openNote(note, true).then(() => {
+        setSendCheck({ note: key, action: { kind: "send", sessionId } });
+      });
+    };
+    const mayBeOld: Promise<boolean> = mayHaveOldKey(oldKeys, key, isShared(note.folder))
+      ? api.listNotes(note.folder).then(
+          (listed) => {
+            const old = parseNotes(listed).find((entry) => entry.id === note.id)?.oldKey;
+            if (old !== undefined) setOldKeys((known) => withOldKeys(known, [[key, old]]));
+            return old !== false;
+          },
+          () => true,
+        )
+      : Promise.resolve(false);
+    mayBeOld
+      .then(async (old) => {
+        if (old) {
+          askFirst();
+          return;
+        }
+        const text = await rowText(note);
+        if (text === null) return;
+        const target = sessions.find((s) => s.id === (sessionId ?? props.activeSessionId));
+        props.onSend(text, target?.id ?? sessionId);
+        setAnnouncement(t("notes.sent", { session: target?.title ?? "" }));
+      })
+      .catch((e: unknown) => {
+        setError(errorText(e));
+      });
+  };
+
+  /** "Copy as Markdown" from a row: the note's text as it is stored. */
+  const copyRow = (note: { folder: NoteFolder; id: string }) => {
+    const open = openRef();
+    const read =
+      open !== null && sameNote(open, note)
+        ? saveNow().then(() => textRef.current)
+        : api.readNote(note.folder, note.id).then((value) => parseNoteText(value)?.content ?? "");
+    read
+      .then((text) => writeClipboard(text))
+      .then(() => {
+        showToast({ message: t("notes.copied") });
+      })
+      .catch((e: unknown) => {
+        setError(errorText(e));
+      });
   };
 
   const commitRename = async (value: string) => {
@@ -1343,7 +1608,7 @@ export function NotesPanel(props: Props) {
   const currentKey =
     current?.id != null ? noteKey({ folder: current.folder, id: current.id }) : null;
   /** The open note has an old team key: its text may come from someone who left the team. */
-  const currentOld = currentKey !== null && oldKeys.has(currentKey);
+  const currentOld = currentKey !== null && hasOldKey(oldKeys, currentKey);
   /** The open conflict, while it is about the open note. */
   const shownConflict =
     conflict !== null && current?.id != null && sameNote({ ...current, id: current.id }, conflict)
@@ -1686,24 +1951,71 @@ export function NotesPanel(props: Props) {
     setMenu((open) => (open?.kind === kind ? null : { kind, x: rect.left, y: rect.bottom + 4 }));
   };
 
-  /** Moves the focus `step` rows from row `index` (-1: the search field above the list). */
-  const moveRowFocus = (index: number, step: 1 | -1) => {
-    const ordered = [...rows.current.values()]
+  /**
+   * A row's menu at `at` (a right click), else below `anchor`. Setting, not toggling: the Context
+   * Menu key and Shift+F10 also fire the browser's `contextmenu` event.
+   */
+  const openRowMenu = (
+    kind: "row" | "rowSend",
+    key: string,
+    anchor: HTMLElement,
+    at: { x: number; y: number } | null,
+  ) => {
+    rowMenuAnchor.current = anchor;
+    const rect = anchor.getBoundingClientRect();
+    setMenu({ kind, key, x: at?.x ?? rect.left, y: at?.y ?? rect.bottom + 4 });
+  };
+
+  /** The row buttons in the order they show. */
+  const orderedRows = () =>
+    [...rows.current.values()]
       .filter((row) => row.isConnected)
       .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-    const next = ordered[index + step];
+
+  /** Moves the focus `step` rows from row `index` (-1: the search field above the list). */
+  const moveRowFocus = (index: number, step: 1 | -1) => {
+    const next = orderedRows()[index + step];
     if (next) next.focus();
     else if (index + step < 0) searchInput.current?.focus();
   };
 
-  const onRowKey = (event: React.KeyboardEvent, index: number) => {
-    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    moveRowFocus(index, step);
+  const onRowKey = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+    note: RowNote,
+  ) => {
+    const action = noteRowKey(event);
+    switch (action) {
+      case null:
+        return;
+      case "up":
+      case "down":
+        event.preventDefault();
+        moveRowFocus(index, action === "down" ? 1 : -1);
+        return;
+      case "first":
+      case "last": {
+        event.preventDefault();
+        const ordered = orderedRows();
+        (action === "first" ? ordered[0] : ordered[ordered.length - 1])?.focus();
+        return;
+      }
+      case "primary":
+        // The button's own activation clicks it, which opens the note once.
+        return;
+      case "secondary":
+        event.preventDefault();
+        openRow(note, "secondary");
+        return;
+      case "menu":
+        if (!look) return;
+        event.preventDefault();
+        openRowMenu("row", noteKey(note), event.currentTarget, null);
+        return;
+    }
   };
 
-  const rowsShown: (NoteRef & { excerpt: string; progress: ChecklistProgress | null })[] =
+  const rowsShown: RowNote[] =
     shownHits !== null
       ? shownHits.map((hit) => ({
           ...hit,
@@ -1802,65 +2114,237 @@ export function NotesPanel(props: Props) {
         ? (stats.autoTitle ?? t("notes.quickNote"))
         : (stats.autoTitle ?? current.title);
 
-  const renderRow = (
-    note: NoteRef & { excerpt: string; progress: ChecklistProgress | null },
-    index: number,
-  ) => {
+  /** The row whose menu is open, while it is still listed. */
+  const menuRow =
+    menu?.kind === "row" || menu?.kind === "rowSend"
+      ? rowsShown.find((note) => noteKey(note) === menu.key)
+      : undefined;
+
+  /**
+   * The open row menu's entries (companion only): open, edit, send, copy; deleting stays in the
+   * open note. Built as values during render, as the other menus are.
+   */
+  let rowItems: PopupItem[] = [];
+  if (menuRow !== undefined && menu?.kind === "row") {
+    const note = menuRow;
+    const openItem: PopupItem[] = opensInHangarNote(mode, isShared(note.folder))
+      ? [
+          {
+            type: "action",
+            key: "open-note-app",
+            label: t("hangarNote.open"),
+            run: () => {
+              openRowInNoteApp(note, false);
+            },
+          },
+        ]
+      : [];
+    const editItem: PopupItem = {
+      type: "action",
+      key: "edit",
+      label: t("notes.editInHangar"),
+      shortcut: `${t("key.shift")}+Enter`,
+      run: () => {
+        editRow(note);
+      },
+    };
+    const opens =
+      mode.kind !== "own" && mode.openIn === "hangar"
+        ? [editItem, ...openItem]
+        : [...openItem, editItem];
+    rowItems = [
+      ...opens,
+      { type: "separator", key: "sep" },
+      {
+        type: "action",
+        key: "send",
+        label: defaultTarget
+          ? t("notes.sendTo", { session: defaultTarget.title })
+          : t("notes.sendNone"),
+        disabled: !defaultTarget,
+        run: () => {
+          sendRow(note, defaultTarget?.id ?? null);
+        },
+      },
+      ...(sessions.length > 1
+        ? [
+            {
+              type: "action" as const,
+              key: "send-pick",
+              label: t("notes.sendPick"),
+              run: () => {
+                const anchor = rowMenuAnchor.current;
+                // After this menu closed, so the picker opens at the same row.
+                requestAnimationFrame(() => {
+                  if (anchor?.isConnected) openRowMenu("rowSend", noteKey(note), anchor, null);
+                });
+              },
+            },
+          ]
+        : []),
+      {
+        type: "action",
+        key: "copy",
+        label: t("notes.copyMarkdown"),
+        run: () => {
+          copyRow(note);
+        },
+      },
+    ];
+  } else if (menuRow !== undefined && menu?.kind === "rowSend") {
+    const note = menuRow;
+    rowItems = sessions.map((session) => ({
+      type: "action",
+      key: `send-${String(session.id)}`,
+      label: session.title,
+      current: session.id === defaultTarget?.id,
+      run: () => {
+        sendRow(note, session.id);
+      },
+    }));
+  }
+
+  const renderRow = (note: RowNote, index: number) => {
     const key = noteKey(note);
     const time = note.updatedAt === null ? "" : relativeTime(note.updatedAt, now, language);
     const showProject = (mixed && side === "private") || searching;
     const progress = note.progress !== null && note.progress.total > 0 ? note.progress : null;
+    // A note that may have an old team key does not drag: its question needs the note view.
+    const draggable =
+      props.onDragNote !== undefined && !mayHaveOldKey(oldKeys, key, isShared(note.folder));
+    const opening =
+      (noteAppLine?.kind === "opening" || noteAppLine?.kind === "slow") && noteAppLine.key === key;
+    const className = [
+      "note-row",
+      look && activeRow === key ? "active" : "",
+      opening ? "opening" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    // The head both looks share; Hangar Note's look adds the date at its end.
+    const head = (
+      <span className="note-row-head">
+        {isShared(note.folder) && !splitBySide && (
+          <span className="note-row-lock" title={t("sharedNotes.lockLabel")}>
+            <LockIcon size={12} />
+            <span className="sr-only">{t("sharedNotes.lockLabel")}</span>
+          </span>
+        )}
+        <span className="note-row-title">{note.title}</span>
+        {hasOldKey(oldKeys, key) && (
+          <span className="note-row-old" title={t("sharedNotes.oldKeyLabel")}>
+            <AlertIcon size={12} />
+            <span className="sr-only">{t("sharedNotes.oldKeyLabel")}</span>
+          </span>
+        )}
+        {progress !== null && (
+          <span
+            className={
+              progress.done === progress.total ? "note-progress complete" : "note-progress"
+            }
+            title={progressText(progress)}
+          >
+            <TaskIcon size={12} />
+            <span aria-hidden="true">
+              {progress.done}/{progress.total}
+            </span>
+            <span className="sr-only">{progressText(progress)}</span>
+          </span>
+        )}
+        {look && time !== "" && <span className="note-row-meta">{time}</span>}
+      </span>
+    );
+    const menuOpen = (menu?.kind === "row" || menu?.kind === "rowSend") && menu.key === key;
+    const button = (
+      <button
+        type="button"
+        className={className}
+        ref={(element) => {
+          if (element) rows.current.set(key, element);
+          else rows.current.delete(key);
+        }}
+        title={note.folder.path ?? general}
+        aria-describedby={look ? rowHintId : undefined}
+        aria-busy={opening || undefined}
+        onClick={() => {
+          // The click after a drop belongs to the drag.
+          if (justDropped()) return;
+          openRow(note, "primary");
+        }}
+        onKeyDown={(event) => {
+          onRowKey(event, index, note);
+        }}
+        onPointerDown={
+          draggable
+            ? (event) => {
+                startDrag(event, note.title, () => rowText(note));
+              }
+            : undefined
+        }
+        onContextMenu={
+          look
+            ? (event) => {
+                event.preventDefault();
+                // The Context Menu key fires it at 0,0: the menu then opens below the row.
+                const pointer = event.clientX !== 0 || event.clientY !== 0;
+                openRowMenu(
+                  "row",
+                  key,
+                  event.currentTarget,
+                  pointer ? { x: event.clientX, y: event.clientY } : null,
+                );
+              }
+            : undefined
+        }
+      >
+        {head}
+        {look ? (
+          <>
+            {(note.excerpt !== "" || showProject) && (
+              <span className="note-row-excerpt">
+                {showProject && (
+                  <span className="note-row-project">{projectLabel(note.folder)}</span>
+                )}
+                {showProject && note.excerpt !== "" && <span aria-hidden="true"> · </span>}
+                {note.excerpt}
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            {note.excerpt !== "" && <span className="note-row-excerpt">{note.excerpt}</span>}
+            <span className="note-row-meta">
+              {showProject && <span className="note-row-project">{projectLabel(note.folder)}</span>}
+              {showProject && time !== "" && <span aria-hidden="true"> · </span>}
+              {time !== "" && <span>{time}</span>}
+            </span>
+          </>
+        )}
+      </button>
+    );
+    if (!look) return <li key={key}>{button}</li>;
     return (
-      <li key={key}>
-        <button
-          type="button"
-          className="note-row"
-          ref={(element) => {
-            if (element) rows.current.set(key, element);
-            else rows.current.delete(key);
-          }}
-          title={note.folder.path ?? general}
-          onClick={() => void openNote(note, true)}
-          onKeyDown={(event) => {
-            onRowKey(event, index);
-          }}
-        >
-          <span className="note-row-head">
-            {isShared(note.folder) && !splitBySide && (
-              <span className="note-row-lock" title={t("sharedNotes.lockLabel")}>
-                <LockIcon size={12} />
-                <span className="sr-only">{t("sharedNotes.lockLabel")}</span>
-              </span>
-            )}
-            <span className="note-row-title">{note.title}</span>
-            {oldKeys.has(key) && (
-              <span className="note-row-old" title={t("sharedNotes.oldKeyLabel")}>
-                <AlertIcon size={12} />
-                <span className="sr-only">{t("sharedNotes.oldKeyLabel")}</span>
-              </span>
-            )}
-            {progress !== null && (
-              <span
-                className={
-                  progress.done === progress.total ? "note-progress complete" : "note-progress"
-                }
-                title={progressText(progress)}
-              >
-                <TaskIcon size={12} />
-                <span aria-hidden="true">
-                  {progress.done}/{progress.total}
-                </span>
-                <span className="sr-only">{progressText(progress)}</span>
-              </span>
-            )}
-          </span>
-          {note.excerpt !== "" && <span className="note-row-excerpt">{note.excerpt}</span>}
-          <span className="note-row-meta">
-            {showProject && <span className="note-row-project">{projectLabel(note.folder)}</span>}
-            {showProject && time !== "" && <span aria-hidden="true"> · </span>}
-            {time !== "" && <span>{time}</span>}
-          </span>
-        </button>
+      <li key={key} className="note-item">
+        {button}
+        <span className="row-tools">
+          <button
+            type="button"
+            className="icon-button note-row-more"
+            aria-label={t("notes.rowMore", { title: note.title })}
+            title={t("notes.rowMore", { title: note.title })}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={(event) => {
+              if (menuOpen) {
+                setMenu(null);
+                return;
+              }
+              openRowMenu("row", key, event.currentTarget, null);
+            }}
+          >
+            <MoreIcon size={14} />
+          </button>
+        </span>
       </li>
     );
   };
@@ -1874,10 +2358,61 @@ export function NotesPanel(props: Props) {
     </ul>
   );
 
+  /** What happens to a note sent to Hangar Note, next to the list's top (ADR 0037). */
+  const noteAppLineView = noteAppLine !== null && (
+    <>
+      {noteAppLine.kind === "opening" && (
+        <p className="notes-app-line muted" role="status">
+          {t("notes.opening")}
+        </p>
+      )}
+      {noteAppLine.kind === "slow" && (
+        <div className="notes-app-line" role="status">
+          <span>{t("notes.slowStart")}</span>
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              setNoteAppLine(null);
+              noteAppLine.editHere();
+            }}
+          >
+            {t("notes.editInHangar")}
+          </button>
+        </div>
+      )}
+      {(noteAppLine.kind === "gone" || noteAppLine.kind === "invalid") && (
+        <p className="notes-app-line muted" role="status">
+          {t(noteAppLine.kind === "gone" ? "notes.noteAppGone" : "hangarNote.invalid")}
+        </p>
+      )}
+      {noteAppLine.kind === "failed" && (
+        <div className="notes-app-line link-notice" role="alert">
+          <span>{t("hangarNote.start")}</span>
+          <div className="link-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                setNoteAppLine(null);
+                noteAppLine.editHere();
+              }}
+            >
+              {t("notes.editInHangar")}
+            </button>
+            <button type="button" className="primary-button" onClick={noteAppLine.retry}>
+              {t("notes.tryAgain")}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div
       ref={root}
-      className="notes"
+      className={look ? "notes note-look" : "notes"}
       onKeyDown={(event) => {
         if (event.key === "F2" && view === "note" && current?.id != null && !paused) {
           event.preventDefault();
@@ -1959,12 +2494,12 @@ export function NotesPanel(props: Props) {
             {newTarget !== null && (
               <button
                 type="button"
-                className="icon-button"
+                className={look ? "primary-button notes-new" : "icon-button"}
                 aria-label={side === "shared" ? t("sharedNotes.new") : t("notes.new")}
                 title={`${side === "shared" ? t("sharedNotes.new") : t("notes.new")} (${formatShortcut(SHORTCUT_LABELS.quickNote, t)})`}
                 onClick={newNote}
               >
-                <PlusIcon />
+                <PlusIcon size={16} />
               </button>
             )}
             <button
@@ -1982,6 +2517,7 @@ export function NotesPanel(props: Props) {
               <MoreIcon />
             </button>
           </div>
+          {noteAppLineView}
           {!searching && side === "private" && (
             <div className="notes-scopes" role="group" aria-label={t("notes.scopeLabel")}>
               {scopeChips.map((chip) => {
@@ -2008,6 +2544,15 @@ export function NotesPanel(props: Props) {
             </div>
           )}
           <div className="notes-list-wrap">
+            {look && (
+              <span id={rowHintId} className="sr-only">
+                {t(
+                  mode.kind !== "own" && mode.openIn === "hangar"
+                    ? "notes.rowHintHangar"
+                    : "notes.rowHintNote",
+                )}
+              </span>
+            )}
             {searching && shownHits !== null && sideRows.length === 0 && (
               <p className="notes-message muted">{t("notes.noHits", { query: query.trim() })}</p>
             )}
@@ -2243,6 +2788,8 @@ export function NotesPanel(props: Props) {
         </div>
       )}
 
+      {view === "note" && noteAppLineView}
+
       {view === "note" && paused && (
         <p className="notes-message muted" role="status">
           {t("sharedNotes.renewing")}
@@ -2419,7 +2966,7 @@ export function NotesPanel(props: Props) {
         </div>
       )}
 
-      {menu && (
+      {menu && (menu.kind === "more" || menu.kind === "send" || menu.kind === "list") && (
         <PopupMenu
           items={
             menu.kind === "more" ? moreItems : menu.kind === "send" ? sendItems : listMoreItems
@@ -2447,6 +2994,44 @@ export function NotesPanel(props: Props) {
           }}
         />
       )}
+      {menu && (menu.kind === "row" || menu.kind === "rowSend") && menuRow !== undefined && (
+        <PopupMenu
+          items={rowItems}
+          label={
+            menu.kind === "rowSend"
+              ? t("notes.sendPick")
+              : t("notes.rowMore", { title: menuRow.title })
+          }
+          position={{ x: menu.x, y: menu.y }}
+          anchor={rowMenuAnchor}
+          onClose={() => {
+            const key = menu.key;
+            setMenu(null);
+            // Back to the row, unless the action moved the focus on (the editor, Hangar Note).
+            requestAnimationFrame(() => {
+              const active = document.activeElement;
+              if (active === null || active === document.body || !active.isConnected) {
+                rows.current.get(key)?.focus();
+              }
+            });
+          }}
+        />
+      )}
+      {dragGhost !== null &&
+        // On the body: a transformed panel would otherwise carry the fixed ghost along.
+        createPortal(
+          <div
+            ref={dragGhostRef}
+            className="tree-drag-ghost note-drag-ghost"
+            aria-hidden="true"
+            style={{
+              transform: `translate(${String(dragGhost.x)}px, ${String(dragGhost.y)}px)`,
+            }}
+          >
+            {dragGhost.title}
+          </div>,
+          document.body,
+        )}
       <div className="sr-only" role="status">
         {toast ? "" : announcement}
       </div>
@@ -2470,4 +3055,111 @@ export function NotesPanel(props: Props) {
       )}
     </div>
   );
+}
+
+/** Offset of the dragged title from the pointer, so it never hides the drop point. */
+const GHOST_OFFSET_X = 14;
+const GHOST_OFFSET_Y = 16;
+
+/**
+ * Dragging note rows onto a terminal pane with pointer events, as the Files tab drags its rows
+ * (`useRowDrag` in FilesPanel.tsx); the steps are `noteDragStep`. While it runs the row holds the
+ * pointer capture, so no terminal sees mouse motion with a pressed button.
+ */
+function useNoteDrag(onDrag: ((drag: NoteDrag) => void) | undefined) {
+  const [ghost, setGhost] = useState<{ title: string; x: number; y: number } | null>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+  /** Set from the drop until the click that follows it has passed. */
+  const dropped = useRef(false);
+  /** Ends a running drag; called when the panel goes away. */
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      stop.current?.();
+    },
+    [],
+  );
+
+  const startDrag = (
+    event: React.PointerEvent<HTMLElement>,
+    title: string,
+    text: () => Promise<string | null>,
+  ) => {
+    if (onDrag === undefined) return;
+    if (event.button !== 0 || !event.isPrimary || stop.current !== null) return;
+    const element = event.currentTarget;
+    const pointer = event.pointerId;
+    const start = { x: event.clientX, y: event.clientY };
+    let state: NoteDragState | null = { kind: "pressed", ...start };
+
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", key, true);
+      stop.current = null;
+      if (element.hasPointerCapture(pointer)) element.releasePointerCapture(pointer);
+    };
+    const step = (input: NoteDragInput, x: number, y: number) => {
+      if (state === null) return;
+      const before = state;
+      const next = noteDragStep(before, input);
+      state = next.state;
+      if (before.kind === "pressed" && next.state?.kind === "dragging") {
+        try {
+          element.setPointerCapture(pointer);
+        } catch {
+          // The pointer is already gone; the drag ends with its pointerup or pointercancel.
+        }
+        setGhost({ title, x: x + GHOST_OFFSET_X, y: y + GHOST_OFFSET_Y });
+      }
+      if (next.phase === "move") {
+        const node = ghostRef.current;
+        if (node) {
+          node.style.transform = `translate(${String(x + GHOST_OFFSET_X)}px, ${String(y + GHOST_OFFSET_Y)}px)`;
+        }
+        onDrag({ phase: "move", x, y, text });
+      }
+      if (state !== null) return;
+      end();
+      if (next.phase === null || next.phase === "move") return;
+      setGhost(null);
+      dropped.current = true;
+      window.setTimeout(() => {
+        dropped.current = false;
+      }, 0);
+      onDrag({ phase: next.phase, x, y, text });
+    };
+    const move = (moved: PointerEvent) => {
+      if (moved.pointerId === pointer)
+        step({ kind: "move", x: moved.clientX, y: moved.clientY }, moved.clientX, moved.clientY);
+    };
+    const up = (released: PointerEvent) => {
+      if (released.pointerId === pointer) step({ kind: "up" }, released.clientX, released.clientY);
+    };
+    const cancel = (lost: PointerEvent) => {
+      if (lost.pointerId === pointer) step({ kind: "cancel" }, lost.clientX, lost.clientY);
+    };
+    const key = (pressed: KeyboardEvent) => {
+      if (pressed.key !== "Escape" || state?.kind !== "dragging") return;
+      pressed.preventDefault();
+      pressed.stopPropagation();
+      step({ kind: "escape" }, start.x, start.y);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key, true);
+    stop.current = () => {
+      step({ kind: "cancel" }, start.x, start.y);
+    };
+  };
+
+  return {
+    startDrag,
+    ghost,
+    ghostRef,
+    /** The click after a drop belongs to the drag, not to the row. */
+    justDropped: () => dropped.current,
+  };
 }

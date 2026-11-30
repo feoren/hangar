@@ -341,6 +341,7 @@ mod tests {
                 }),
             app_version: Some("0.3.0".into()),
             notes_root,
+            caps: crate::hangar_note::NoteAppCaps::default(),
         }
     }
 

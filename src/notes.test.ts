@@ -22,6 +22,8 @@ import {
   untitledTitle,
   oldKeyQuestion,
   withOldKeys,
+  hasOldKey,
+  mayHaveOldKey,
 } from "./notes";
 
 describe("parseNoteFolders", () => {
@@ -68,15 +70,38 @@ describe("parseNotes", () => {
 
 describe("withOldKeys", () => {
   it("follows the listed notes and keeps the others", () => {
-    const known = new Set(["x", "y"]);
+    const known = new Map([
+      ["x", true],
+      ["y", true],
+    ]);
     const next = withOldKeys(known, [
       ["x", false],
       ["z", true],
     ]);
-    expect([...next].sort()).toEqual(["y", "z"]);
-    expect(known.has("x")).toBe(true);
-    // Nothing changed: the same set, so no new render.
+    expect([...next].sort()).toEqual([
+      ["x", false],
+      ["y", true],
+      ["z", true],
+    ]);
+    expect(known.get("x")).toBe(true);
+    // Nothing changed: the same map, so no new render.
     expect(withOldKeys(known, [["y", true]])).toBe(known);
+  });
+});
+
+describe("mayHaveOldKey", () => {
+  it("fails closed for a shared note whose key is not known yet", () => {
+    const known = new Map([
+      ["old", true],
+      ["current", false],
+    ]);
+    expect(hasOldKey(known, "old")).toBe(true);
+    expect(hasOldKey(known, "unknown")).toBe(false);
+    expect(mayHaveOldKey(known, "old", true)).toBe(true);
+    expect(mayHaveOldKey(known, "current", true)).toBe(false);
+    expect(mayHaveOldKey(known, "unknown", true)).toBe(true);
+    // Private notes have no team key.
+    expect(mayHaveOldKey(known, "unknown", false)).toBe(false);
   });
 });
 

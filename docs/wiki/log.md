@@ -2167,3 +2167,11 @@ creates it there, "Edit in Hangar" in a row menu, send, drag and capture stay in
 takes Hangar Note's look through scoped tokens, and two settings (open in, hide the panel). Found
 that the panel has no drag and no row menu today; both are new in this design. Nothing built yet.
 Pages changed: [[0037-notes-panel-companion]], index.
+
+## [2026-11-30] update | Notes panel as a companion of Hangar Note (built)
+Built ADR 0037 and reviewed it before the commit: the panel's mode in `src/notesMode.ts`, the row
+menu, the pointer drag onto a terminal, `hangar_note_new`, the `commands` list in `install.json`
+and the two settings. Recorded the deviations from the design in a new "As built" section, among
+them the folder allowlist that now applies to every Hangar Note launch, which is also an addendum
+to the start rules of Hangar Note's channel.
+Pages changed: [[0037-notes-panel-companion]], [[0026-hangar-note-channel]], index.

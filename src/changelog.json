@@ -16,6 +16,20 @@
         "ru": "Кнопка с глобусом рядом с «Угостите меня кофе» открывает сайт Hangar.",
         "tr": "“Bana bir kahve ısmarla” yanındaki küre düğmesi Hangar web sitesini açar.",
         "zh": "“请我喝杯咖啡”旁边的地球按钮会打开 Hangar 网站。"
+      },
+      {
+        "de": "Mit Hangar Note öffnet ein Klick deine Notiz direkt dort. Und du kannst eine Notiz einfach in ein Terminal ziehen.",
+        "en": "With Hangar Note installed, one click opens a note right there. You can also drag a note into a terminal.",
+        "el": "Με εγκατεστημένο το Hangar Note, ένα κλικ ανοίγει τη σημείωση απευθείας εκεί. Μπορείς επίσης να σύρεις μια σημείωση σε ένα τερματικό.",
+        "es": "Con Hangar Note instalado, un clic abre la nota directamente allí. También puedes arrastrar una nota a una terminal.",
+        "fr": "Avec Hangar Note installé, un clic ouvre la note directement dedans. Tu peux aussi glisser une note dans un terminal.",
+        "it": "Con Hangar Note installato, un clic apre la nota direttamente lì. Puoi anche trascinare una nota in un terminale.",
+        "ja": "Hangar Note がインストールされていれば、クリック一つでメモをそこで開けます。メモをターミナルへドラッグすることもできます。",
+        "pl": "Z zainstalowanym Hangar Note jedno kliknięcie otwiera notatkę od razu w nim. Notatkę możesz też przeciągnąć do terminala.",
+        "pt": "Com o Hangar Note instalado, um clique abre a nota direto nele. Você também pode arrastar uma nota para um terminal.",
+        "ru": "Если установлен Hangar Note, заметка открывается в нём одним щелчком. Заметку также можно перетащить в терминал.",
+        "tr": "Hangar Note yüklüyse tek tıkla not doğrudan orada açılır. Bir notu terminale de sürükleyebilirsin.",
+        "zh": "安装 Hangar Note 后，单击即可直接在其中打开笔记。你还可以把笔记拖进终端。"
       }
     ]
   },

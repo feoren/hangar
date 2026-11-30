@@ -1,9 +1,10 @@
 //! Hangar Note, the separate notes app (ADR 0026). Hangar finds it through the `install.json` it
 //! writes into its local data folder on every start, and starts it with its command line as an
-//! argv array: `hangar-note open [--folder P] [--note ID]` and `hangar-note quick [--folder P]`,
-//! and for a capture `hangar-note capture [--folder P] [--source S]` with the text on stdin
-//! (ADR 0027, `hangar_note_routing.rs`). A running Hangar Note takes the arguments over through its
-//! single instance. The local channel for requests with an answer is `hangar_note_channel.rs`.
+//! argv array: `hangar-note open [--folder P] [--note ID]`, `hangar-note open --shared --folder P
+//! --note ID`, `hangar-note new [--folder P]` and `hangar-note quick [--folder P]` (ADR 0037), and
+//! for a capture `hangar-note capture [--folder P] [--source S]` with the text on stdin (ADR 0027,
+//! `hangar_note_routing.rs`). A running Hangar Note takes the arguments over through its single
+//! instance. The local channel for requests with an answer is `hangar_note_channel.rs`.
 //!
 //! Both apps keep writing the same private notes (ADR 0025); nothing here changes Hangar's own
 //! notes. `install.json` is information, never a permission: any program of the same user can
@@ -20,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::no_links::{self, Links};
 use crate::notes::NoteFolder;
 
 /// Hangar Note's identifier in `tauri.conf.json`. Tauri 2.12 makes `app_local_data_dir` of it as
@@ -86,6 +88,44 @@ pub struct Install {
     /// `None` for a Hangar Note that does not name it (0.2.0 and older): such a version knows
     /// neither `--source` nor a capture without a folder, so Hangar never starts it for one.
     pub notes_root: Option<NotesRoot>,
+    /// The commands beyond contract 1 this build takes (ADR 0037).
+    pub caps: NoteAppCaps,
+}
+
+/// The commands of Hangar Note's command line that came after contract 1, as its `install.json`
+/// lists them in `commands` (ADR 0037). Hangar starts such a command only when it is listed, since
+/// a detached start sees no exit code of an older Hangar Note that refuses it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NoteAppCaps {
+    /// `new-folder`: `new [--folder P]`.
+    pub new_folder: bool,
+    /// `open-shared`: `open --shared --folder P --note ID`.
+    pub open_shared: bool,
+}
+
+impl NoteAppCaps {
+    /// The capabilities of a `commands` value: only an array counts, only its string entries are
+    /// read, unknown names are ignored. Anything else gives none and never fails `install.json`.
+    fn parse(commands: Option<&serde_json::Value>) -> Self {
+        let names: Vec<&str> = commands
+            .and_then(serde_json::Value::as_array)
+            .map(|list| list.iter().filter_map(serde_json::Value::as_str).collect())
+            .unwrap_or_default();
+        Self {
+            new_folder: names.contains(&"new-folder"),
+            open_shared: names.contains(&"open-shared"),
+        }
+    }
+}
+
+/// What `hangar_note_status` answers the notes area: whether Hangar Note is installed and which
+/// of the later commands it takes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteAppStatus {
+    pub installed: bool,
+    pub new_folder: bool,
+    pub open_shared: bool,
 }
 
 impl Install {
@@ -107,6 +147,10 @@ struct InstallIn {
     app_version: Option<String>,
     #[serde(default)]
     notes_root: Option<String>,
+    /// Read as a loose value and mapped by hand ([`NoteAppCaps::parse`]): a typed list would fail
+    /// the whole file on a wrong entry.
+    #[serde(default)]
+    commands: Option<serde_json::Value>,
 }
 
 /// A path on a share (`\\server\share`, `\\?\UNC\server\share`) or in the device namespace
@@ -203,6 +247,7 @@ pub fn parse_install(bytes: &[u8], windows: bool) -> Option<Install> {
         exe: parsed.exe,
         app_version: parsed.app_version,
         notes_root: parsed.notes_root.as_deref().map(NotesRoot::parse),
+        caps: NoteAppCaps::parse(parsed.commands.as_ref()),
     })
 }
 
@@ -232,19 +277,28 @@ pub fn install() -> Option<Install> {
     data_dir().and_then(|dir| read_install(&dir))
 }
 
-/// Whether Hangar Note is installed, so the notes area offers it.
-pub fn installed() -> bool {
-    install().is_some()
+/// Whether Hangar Note is installed, and with which later commands, so the notes area offers it.
+pub fn status() -> NoteAppStatus {
+    install().map_or_else(NoteAppStatus::default, |install| NoteAppStatus {
+        installed: true,
+        new_folder: install.caps.new_folder,
+        open_shared: install.caps.open_shared,
+    })
 }
 
 /// A start of Hangar Note's command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Launch {
-    /// The notes area, scoped to `folder` ("This project"), with the note `note` open.
+    /// The notes area, scoped to `folder` ("This project"), with the note `note` open. With
+    /// `shared` the note of the project's shared notes in `folder`: both are then required.
     Open {
         folder: Option<PathBuf>,
         note: Option<String>,
+        shared: bool,
     },
+    /// `new [--folder P]`: an empty note in the private notes of `folder`, else in General, open
+    /// with the focus in its text. Only for a build that lists `new-folder` ([`NoteAppCaps`]).
+    New { folder: Option<PathBuf> },
     /// A quick note, in `folder` when given.
     Quick { folder: Option<PathBuf> },
     /// `capture [--folder P] [--source S]`: a text on stdin as a new note, in `folder` or else
@@ -274,9 +328,30 @@ impl LaunchCommand {
     }
 }
 
-/// A working folder as the command line takes it: absolute, so it can never read as an option.
+/// Whether Hangar Note may work in `folder`, judged by its form and its drive: on Windows only a
+/// path on a local drive letter (`C:\…` or `\\?\C:\…`) whose drive is no network drive
+/// (`remote_drive`), the allowlist Hangar Note itself applies. Every other prefix is refused, so a
+/// share in any spelling (`\\server\share`, `\\?\UNC\…`, `\\?\GLOBALROOT\Device\Mup\…`) or a
+/// device (`\\.\…`) never reaches it. Off Windows paths have no prefix and pass.
+fn local_place_with(folder: &Path, remote_drive: impl Fn(u8) -> bool) -> bool {
+    use std::path::{Component, Prefix};
+    match folder.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => !remote_drive(letter),
+            _ => false,
+        },
+        _ => !cfg!(windows),
+    }
+}
+
+fn local_place(folder: &Path) -> bool {
+    local_place_with(folder, crate::path_links::remote_drive)
+}
+
+/// A working folder as the command line takes it: absolute, so it can never read as an option,
+/// and in a local place ([`local_place_with`]).
 fn folder_arg(folder: &Path) -> Result<OsString, HangarNoteError> {
-    if folder.is_absolute() {
+    if folder.is_absolute() && local_place(folder) {
         Ok(folder.as_os_str().to_owned())
     } else {
         Err(HangarNoteError::Invalid)
@@ -304,8 +379,18 @@ fn source_arg(source: &str) -> Result<OsString, HangarNoteError> {
 pub fn command(exe: &Path, launch: &Launch) -> Result<LaunchCommand, HangarNoteError> {
     let mut args = Vec::new();
     let folder = match launch {
-        Launch::Open { folder, note } => {
+        Launch::Open {
+            folder,
+            note,
+            shared,
+        } => {
             args.push(OsString::from("open"));
+            if *shared {
+                if folder.is_none() || note.is_none() {
+                    return Err(HangarNoteError::Invalid);
+                }
+                args.push(OsString::from("--shared"));
+            }
             if let Some(note) = note {
                 args.push(OsString::from("--note"));
                 args.push(note_arg(note)?);
@@ -314,6 +399,10 @@ pub fn command(exe: &Path, launch: &Launch) -> Result<LaunchCommand, HangarNoteE
         }
         Launch::Quick { folder } => {
             args.push(OsString::from("quick"));
+            folder
+        }
+        Launch::New { folder } => {
+            args.push(OsString::from("new"));
             folder
         }
         Launch::Capture { folder, .. } => {
@@ -339,16 +428,57 @@ pub fn command(exe: &Path, launch: &Launch) -> Result<LaunchCommand, HangarNoteE
     })
 }
 
-/// What opening `folder` (and the note `note` in it) in Hangar Note starts: the private notes of
-/// that working folder, or of the General area without a path. Shared notes stay in Hangar until
-/// Hangar Note opens them (phase 3).
-pub fn open_launch(folder: &NoteFolder, note: Option<&str>) -> Result<Launch, HangarNoteError> {
-    if folder.shared {
+/// A folder Hangar Note is to work in: absolute, in a local place and an existing directory
+/// reached without a link off this machine. The place is judged before the file system is asked,
+/// so no look opens a network connection.
+fn local_folder(folder: &Path) -> Result<(), HangarNoteError> {
+    if !folder.is_absolute() || !local_place(folder) {
         return Err(HangarNoteError::Invalid);
+    }
+    // Not `Path::is_dir`: it would follow a symlink to a share and authenticate against its
+    // host. The walk from the root down follows only links to local fixed drives.
+    if !no_links::metadata(folder, Links::FollowLocal).is_ok_and(|meta| meta.is_dir()) {
+        return Err(HangarNoteError::Invalid);
+    }
+    Ok(())
+}
+
+/// What opening `folder` (and the note `note` in it) in Hangar Note starts: the private notes of
+/// that working folder, or of the General area without a path. A shared note opens there only
+/// for a build that lists `open-shared`, and only with an existing local folder and a note.
+pub fn open_launch(
+    folder: &NoteFolder,
+    note: Option<&str>,
+    caps: NoteAppCaps,
+) -> Result<Launch, HangarNoteError> {
+    if folder.shared {
+        let (true, Some(path), Some(_)) = (caps.open_shared, folder.path.as_deref(), note) else {
+            return Err(HangarNoteError::Invalid);
+        };
+        local_folder(path)?;
     }
     Ok(Launch::Open {
         folder: folder.path.clone(),
         note: note.map(str::to_owned),
+        shared: folder.shared,
+    })
+}
+
+/// What "New note" in the notes area starts: an empty note in the private notes of `folder`
+/// (General without a path). `new` for a build that lists `new-folder`, else `quick`, which every
+/// installed Hangar Note takes; shared notes have no `new` there.
+pub fn new_launch(folder: &NoteFolder, caps: NoteAppCaps) -> Result<Launch, HangarNoteError> {
+    if folder.shared {
+        return Err(HangarNoteError::Invalid);
+    }
+    if let Some(path) = folder.path.as_deref() {
+        local_folder(path)?;
+    }
+    let folder = folder.path.clone();
+    Ok(if caps.new_folder {
+        Launch::New { folder }
+    } else {
+        Launch::Quick { folder }
     })
 }
 
@@ -356,9 +486,7 @@ pub fn open_launch(folder: &NoteFolder, note: Option<&str>) -> Result<Launch, Ha
 /// folder, which must be an existing local absolute folder (a WSL or share path never gets the
 /// offer; Hangar Note refuses shares itself).
 pub fn quick_launch(folder: &Path) -> Result<Launch, HangarNoteError> {
-    if !folder.is_absolute() || network_or_device(folder) || !folder.is_dir() {
-        return Err(HangarNoteError::Invalid);
-    }
+    local_folder(folder)?;
     Ok(Launch::Quick {
         folder: Some(folder.to_owned()),
     })
@@ -366,8 +494,17 @@ pub fn quick_launch(folder: &Path) -> Result<Launch, HangarNoteError> {
 
 /// Starts Hangar Note with `launch`; a running one takes it over and brings its window up.
 pub fn start(launch: &Launch) -> Result<(), HangarNoteError> {
+    start_with(|_| Ok(launch.clone()))
+}
+
+/// Starts Hangar Note with the launch `make` builds from the installed build's capabilities, read
+/// in the same look as its program, so a launch is never made for another build than it starts.
+pub fn start_with(
+    make: impl FnOnce(NoteAppCaps) -> Result<Launch, HangarNoteError>,
+) -> Result<(), HangarNoteError> {
     let install = install().ok_or(HangarNoteError::NotInstalled)?;
-    let command = command(&install.exe, launch)?;
+    let launch = make(install.caps)?;
+    let command = command(&install.exe, &launch)?;
     crate::desktop::start_hangar_note(&command).map_err(|error| {
         eprintln!("hangar: Hangar Note did not start: {error}");
         HangarNoteError::Start
@@ -709,6 +846,7 @@ mod tests {
             &Launch::Open {
                 folder: Some(folder()),
                 note: Some(NOTE.into()),
+                shared: false,
             },
         )
         .unwrap();
@@ -721,6 +859,7 @@ mod tests {
         let general = Launch::Open {
             folder: None,
             note: None,
+            shared: false,
         };
         assert_eq!(strings(&command(exe, &general).unwrap()), ["open"]);
         let quick = Launch::Quick {
@@ -759,6 +898,7 @@ mod tests {
             let launch = Launch::Open {
                 folder: None,
                 note: Some(note.into()),
+                shared: false,
             };
             assert_eq!(
                 command(exe, &launch),
@@ -768,31 +908,307 @@ mod tests {
         }
     }
 
+    const NONE: NoteAppCaps = NoteAppCaps {
+        new_folder: false,
+        open_shared: false,
+    };
+    const ALL: NoteAppCaps = NoteAppCaps {
+        new_folder: true,
+        open_shared: true,
+    };
+
     #[test]
-    fn only_private_notes_open_in_hangar_note() {
+    fn private_notes_open_in_hangar_note_with_any_build() {
         let private = NoteFolder {
             path: Some(folder()),
             shared: false,
         };
         assert_eq!(
-            open_launch(&private, Some(NOTE)),
+            open_launch(&private, Some(NOTE), NONE),
             Ok(Launch::Open {
                 folder: Some(folder()),
                 note: Some(NOTE.into()),
+                shared: false,
             })
         );
         assert_eq!(
-            open_launch(&NoteFolder::default(), None),
+            open_launch(&NoteFolder::default(), None, NONE),
             Ok(Launch::Open {
                 folder: None,
                 note: None,
+                shared: false,
             })
         );
-        let shared = NoteFolder {
-            path: Some(folder()),
+    }
+
+    /// A shared note opens in Hangar Note only for a build that lists `open-shared`, with an
+    /// existing local folder and a note; its argv is `open --shared --note ID --folder P`.
+    #[test]
+    fn shared_notes_open_in_hangar_note_only_with_open_shared() {
+        let dir = TempDir::new("note shared (1)");
+        let shared = |path: PathBuf| NoteFolder {
+            path: Some(path),
             shared: true,
         };
-        assert_eq!(open_launch(&shared, None), Err(HangarNoteError::Invalid));
+        assert_eq!(
+            open_launch(&shared(dir.path().to_owned()), Some(NOTE), NONE),
+            Err(HangarNoteError::Invalid),
+            "without open-shared"
+        );
+        let launch = open_launch(&shared(dir.path().to_owned()), Some(NOTE), ALL).unwrap();
+        let path = dir.path().display().to_string();
+        assert_eq!(
+            strings(&command(Path::new("/x/hangar-note"), &launch).unwrap()),
+            [
+                "open",
+                "--shared",
+                "--note",
+                NOTE,
+                "--folder",
+                path.as_str()
+            ]
+        );
+        assert_eq!(
+            open_launch(&shared(dir.path().to_owned()), None, ALL),
+            Err(HangarNoteError::Invalid),
+            "without a note"
+        );
+        let no_folder = NoteFolder {
+            path: None,
+            shared: true,
+        };
+        assert_eq!(
+            open_launch(&no_folder, Some(NOTE), ALL),
+            Err(HangarNoteError::Invalid)
+        );
+        let file = dir.path().join("note.md");
+        fs::write(&file, "x").unwrap();
+        for refused in [PathBuf::from("relative"), dir.path().join("missing"), file] {
+            assert_eq!(
+                open_launch(&shared(refused.clone()), Some(NOTE), ALL),
+                Err(HangarNoteError::Invalid),
+                "{refused:?}"
+            );
+        }
+        #[cfg(windows)]
+        assert_eq!(
+            open_launch(
+                &shared(PathBuf::from(r"\\server\share\repo")),
+                Some(NOTE),
+                ALL
+            ),
+            Err(HangarNoteError::Invalid)
+        );
+        assert_eq!(
+            open_launch(
+                &shared(dir.path().to_owned()),
+                Some("00000000-0000-4000-8000-00000000000A"),
+                ALL
+            )
+            .and_then(|launch| command(Path::new("/x/hangar-note"), &launch)),
+            Err(HangarNoteError::Invalid),
+            "a non canonical ID"
+        );
+        // A shared launch built by hand without folder or note never becomes a command line.
+        for (folder, note) in [(None, Some(NOTE.to_owned())), (Some(folder()), None)] {
+            let launch = Launch::Open {
+                folder,
+                note,
+                shared: true,
+            };
+            assert_eq!(
+                command(Path::new("/x/hangar-note"), &launch),
+                Err(HangarNoteError::Invalid)
+            );
+        }
+    }
+
+    /// "New note": `new [--folder P]` for a build with `new-folder`, else `quick [--folder P]`;
+    /// the folder exists locally, and shared notes have no `new`.
+    #[test]
+    fn a_new_note_starts_with_new_or_quick_by_the_build() {
+        let dir = TempDir::new("note new (1)");
+        let exe = Path::new("/x/hangar-note");
+        let private = NoteFolder {
+            path: Some(dir.path().to_owned()),
+            shared: false,
+        };
+        let path = dir.path().display().to_string();
+        let argv = |folder: &NoteFolder, caps| {
+            strings(&command(exe, &new_launch(folder, caps).unwrap()).unwrap())
+        };
+        assert_eq!(argv(&private, ALL), ["new", "--folder", path.as_str()]);
+        assert_eq!(argv(&private, NONE), ["quick", "--folder", path.as_str()]);
+        assert_eq!(argv(&NoteFolder::default(), ALL), ["new"]);
+        assert_eq!(argv(&NoteFolder::default(), NONE), ["quick"]);
+        let file = dir.path().join("note.md");
+        fs::write(&file, "x").unwrap();
+        for refused in [PathBuf::from("relative"), dir.path().join("missing"), file] {
+            let folder = NoteFolder {
+                path: Some(refused.clone()),
+                shared: false,
+            };
+            assert_eq!(
+                new_launch(&folder, ALL),
+                Err(HangarNoteError::Invalid),
+                "{refused:?}"
+            );
+        }
+        #[cfg(windows)]
+        for device in [r"\\server\share\repo", r"\\.\pipe\x"] {
+            let folder = NoteFolder {
+                path: Some(PathBuf::from(device)),
+                shared: false,
+            };
+            assert_eq!(
+                new_launch(&folder, ALL),
+                Err(HangarNoteError::Invalid),
+                "{device}"
+            );
+        }
+        let shared = NoteFolder {
+            path: Some(dir.path().to_owned()),
+            shared: true,
+        };
+        assert_eq!(new_launch(&shared, ALL), Err(HangarNoteError::Invalid));
+    }
+
+    /// `commands` in `install.json` names the later commands; anything malformed gives none and
+    /// never makes the file invalid.
+    #[test]
+    fn install_json_lists_the_later_commands() {
+        let exe = program(program_name());
+        let read = |commands: Option<serde_json::Value>| {
+            let mut value = serde_json::json!({ "version": 1, "contract": 1, "exe": exe });
+            if let Some(commands) = commands {
+                value["commands"] = commands;
+            }
+            parse_install(value.to_string().as_bytes(), cfg!(windows))
+                .expect("install.json stays valid")
+                .caps
+        };
+        use serde_json::json;
+        assert_eq!(read(None), NONE);
+        assert_eq!(read(Some(json!([]))), NONE);
+        assert_eq!(read(Some(json!(null))), NONE);
+        assert_eq!(read(Some(json!(["new", "later"]))), NONE);
+        assert_eq!(read(Some(json!("new-folder"))), NONE);
+        assert_eq!(read(Some(json!({ "new-folder": true }))), NONE);
+        assert_eq!(read(Some(json!(["new-folder", "open-shared"]))), ALL);
+        assert_eq!(
+            read(Some(json!(["new-folder"]))),
+            NoteAppCaps {
+                new_folder: true,
+                open_shared: false
+            }
+        );
+        // A non string entry is skipped; the others still count.
+        assert_eq!(
+            read(Some(json!([1, "open-shared", null]))),
+            NoteAppCaps {
+                new_folder: false,
+                open_shared: true
+            }
+        );
+    }
+
+    /// A link to a folder, a symbolic link or else (Windows without the privilege) a junction.
+    fn link_dir(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        return std::os::unix::fs::symlink(target, link).is_ok();
+        #[cfg(windows)]
+        return std::os::windows::fs::symlink_dir(target, link).is_ok()
+            || std::process::Command::new("cmd")
+                .args(["/D", "/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .stdout(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success());
+    }
+
+    /// A folder reached through a link to a share is refused before anything follows the link
+    /// (an SMB lookup would hand the user's credentials to the host); a link to a local folder
+    /// stays usable. Creating the link never touches its target. The walk itself is
+    /// `no_links::metadata`, tested there with seams for Windows without the link privilege.
+    #[test]
+    fn a_folder_behind_a_link_to_a_share_is_refused() {
+        let dir = TempDir::new("note linked folder");
+        let real = dir.path().join("real");
+        fs::create_dir(&real).unwrap();
+        let local = dir.path().join("local link");
+        assert!(link_dir(&real, &local), "no link to a local folder");
+        assert!(quick_launch(&local).is_ok());
+
+        let link = dir.path().join("linked");
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_dir(r"\\192.0.2.1\share", &link);
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink("//192.0.2.1/share", &link);
+        if let Err(error) = made {
+            eprintln!("symbolic link not possible here, case skipped: {error}");
+            return;
+        }
+        let started = std::time::Instant::now();
+        for folder in [link.clone(), link.join("repo")] {
+            let private = NoteFolder {
+                path: Some(folder.clone()),
+                shared: false,
+            };
+            assert_eq!(
+                new_launch(&private, ALL),
+                Err(HangarNoteError::Invalid),
+                "{folder:?}"
+            );
+            assert_eq!(
+                quick_launch(&folder),
+                Err(HangarNoteError::Invalid),
+                "{folder:?}"
+            );
+        }
+        // An SMB attempt to the unroutable address would take seconds.
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    /// Only a local drive letter path that is no network drive: shares in every spelling and
+    /// devices are refused by their form, a mapped network drive by its kind.
+    #[cfg(windows)]
+    #[test]
+    fn hangar_note_works_only_on_local_drive_letters() {
+        let local = |path: &str| local_place_with(Path::new(path), |_| false);
+        for refused in [
+            r"\\?\GLOBALROOT\Device\Mup\server\share\repo",
+            r"\\server\share\repo",
+            r"\\?\UNC\server\share\repo",
+            r"\\.\pipe\x",
+            r"\\.\C:\repo",
+            r"\\wsl.localhost\Ubuntu\home\a",
+        ] {
+            assert!(!local(refused), "{refused}");
+            assert_eq!(
+                folder_arg(Path::new(refused)),
+                Err(HangarNoteError::Invalid),
+                "{refused}"
+            );
+        }
+        for accepted in [r"C:\Users\Jörg\repo (1)", r"\\?\C:\repo", r"d:\work"] {
+            assert!(local(accepted), "{accepted}");
+        }
+        // A mapped network drive: refused by what the drive is, not by its spelling.
+        let mapped = |letter: u8| letter.eq_ignore_ascii_case(&b'Z');
+        assert!(!local_place_with(Path::new(r"Z:\repo"), mapped));
+        assert!(!local_place_with(Path::new(r"\\?\Z:\repo"), mapped));
+        assert!(local_place_with(Path::new(r"C:\repo"), mapped));
+        // The real check of this machine accepts its own test folder.
+        assert!(folder_arg(&folder()).is_ok());
+    }
+
+    /// Off Windows paths have no prefix: any absolute path is a local place.
+    #[cfg(not(windows))]
+    #[test]
+    fn hangar_note_works_in_any_absolute_unix_folder() {
+        assert!(local_place_with(Path::new("/home/jörg/repo"), |_| true));
+        assert!(folder_arg(&folder()).is_ok());
     }
 
     /// A session's new note goes to an existing local absolute folder only, and its argv is

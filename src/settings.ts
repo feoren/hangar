@@ -17,6 +17,12 @@ import { DEFAULT_PROGRAM_PREFS, parseProgramPrefs, type ProgramPrefs } from "./p
 import { DEFAULT_ROW_LAYOUT, parseRowLayout, type RowLayout } from "./rowLayout";
 import { DEFAULT_DRIVE_PLACE, parseDrivePlace, type DrivePlace } from "./hangarDrive";
 import { DEFAULT_NOTE_PLACE, parseNotePlace, type NotePlace } from "./hangarNote";
+import {
+  DEFAULT_NOTES_OPEN_IN,
+  parseNotesOpenIn,
+  parseNotesPanelHidden,
+  type NotesOpenIn,
+} from "./notesMode";
 import { DEFAULT_TREE_FLOW, parseTreeFlow, type TreeFlowPrefs } from "./treeFlow";
 import { defaultSnippets, parseSnippets, type Snippet } from "./snippets";
 import {
@@ -260,6 +266,16 @@ export interface Settings {
    * session menu's entry stays in every case. Display only, so it lives in localStorage.
    */
   notePlace: NotePlace;
+  /**
+   * Where a click on a note in the notes panel opens it while Hangar Note is installed
+   * (notesMode.ts, ADR 0037). Display only, so it lives in localStorage.
+   */
+  notesOpenIn: NotesOpenIn;
+  /**
+   * Whether the right panel leaves out its notes tab while Hangar Note is installed; the notes
+   * are then in Hangar Note. No effect without it (notesMode.ts).
+   */
+  notesPanelHidden: boolean;
   /** Stored texts for agents (snippets.ts); seeded in the language of the first start. */
   snippets: Snippet[];
   /**
@@ -363,6 +379,8 @@ export function defaultSettings(language: Language): Settings {
     sessionGrouping: "program",
     drivePlace: DEFAULT_DRIVE_PLACE,
     notePlace: DEFAULT_NOTE_PLACE,
+    notesOpenIn: DEFAULT_NOTES_OPEN_IN,
+    notesPanelHidden: false,
     snippets: defaultSnippets(language),
     dailyBudget: null,
     budgetEarlyPercent: DEFAULT_EARLY_PERCENT,
@@ -486,6 +504,8 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     sessionGrouping: isSessionGrouping(grouping) ? grouping : defaults.sessionGrouping,
     drivePlace: parseDrivePlace(get("drivePlace")),
     notePlace: parseNotePlace(get("notePlace")),
+    notesOpenIn: parseNotesOpenIn(get("notesOpenIn")),
+    notesPanelHidden: parseNotesPanelHidden(get("notesPanelHidden")),
     snippets: defaultSnippets(chosenLanguage),
     // Never from localStorage either: the backend keeps it with the notices (mainStore.ts).
     dailyBudget: defaults.dailyBudget,

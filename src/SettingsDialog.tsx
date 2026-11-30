@@ -332,6 +332,7 @@ function SectionContent(props: Props & { section: SettingsSection }) {
           onUsageConsent={props.onUsageConsent}
           onOpenUsageInfo={props.onOpenUsageInfo}
           closedHistory={props.closedHistory}
+          noteInstalled={props.noteInstalled}
         />
       );
     case "security":

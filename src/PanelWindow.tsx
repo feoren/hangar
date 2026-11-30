@@ -17,7 +17,15 @@ import type { ChangesView } from "./gitHistory";
 import { createTranslator, detectLanguage, I18nContext, setCurrentLanguage } from "./i18n";
 import { PinIcon } from "./icons";
 import { SIDE_TAB_LABELS, type SideTab } from "./layout";
-import { parseNoteFolders, type NoteFolderInfo } from "./notes";
+import { GENERAL_FOLDER, parseNoteFolders, type NoteFolderInfo } from "./notes";
+import {
+  noteAppFailure,
+  notesMode,
+  notesTabHidden,
+  quickNoteDestination,
+  shownSideTab,
+  sideTabs,
+} from "./notesMode";
 import { flushNotes, NotesPanel, type NotesHandle, type NotesRequest } from "./NotesPanel";
 import { folderKeyOf } from "./notesScope";
 import {
@@ -40,6 +48,7 @@ import { SidePanel } from "./SidePanel";
 import { teammateOverlapsBySession, type TeammateOverlap } from "./team";
 import { applyDocumentTheme, resolveTheme, subscribeSystemTheme, systemPrefersDark } from "./theme";
 import { takesSnapshots, timelineAvailability } from "./timeline";
+import { useNoteAppStatus } from "./useHangarNote";
 
 /** Moving or resizing saves the place after this quiet time. */
 const BOUNDS_SAVE_MS = 400;
@@ -102,16 +111,31 @@ export function PanelWindow() {
   const t = useMemo(() => createTranslator(settings.language), [settings.language]);
   /** "System" theme: follows the system mode while the window is open, as the main window does. */
   const systemDark = useSyncExternalStore(subscribeSystemTheme, systemPrefersDark);
+  // Hangar Note's status and the notes panel's mode, asked by this window itself (ADR 0037).
+  const [noteStatus, recheckNoteStatus] = useNoteAppStatus();
+  // Kept stable across renders: the key handler below is bound again whenever it changes.
+  const { notesOpenIn, notesPanelHidden } = settings;
+  const noteMode = useMemo(
+    () => notesMode(noteStatus, { notesOpenIn, notesPanelHidden }),
+    [noteStatus, notesOpenIn, notesPanelHidden],
+  );
+  /** The notes tab shown for a moment while it is hidden: a flow needs Hangar's editor. */
+  const [notesOnDemand, setNotesOnDemand] = useState(false);
+  const notesHidden = notesTabHidden(noteStatus, settings);
+  const tabs = sideTabs(notesHidden, notesOnDemand);
+  const shownTab = shownSideTab(tab, tabs);
 
   useEffect(() => {
     setCurrentLanguage(settings.language);
     document.documentElement.lang = settings.language;
-    document.title = `${t(SIDE_TAB_LABELS[tab])} · Hangar`;
+    document.title = `${t(SIDE_TAB_LABELS[shownTab])} · Hangar`;
     applyDocumentTheme(resolveTheme(settings.theme, systemDark));
-  }, [settings, t, tab, systemDark]);
+  }, [settings, t, shownTab, systemDark]);
 
   /** Shows a tab and gives it the focus, as the main window's shortcuts do. */
   const showTab = useCallback((next: SideTab) => {
+    // Another tab ends a notes tab shown on demand; the notes themselves show it.
+    setNotesOnDemand(next === "notes");
     setTab(next);
     updateWindowPrefs({ tab: next });
     if (next === "changes") setChangesFocusToken((value) => value + 1);
@@ -160,6 +184,7 @@ export function PanelWindow() {
     const command = parsePanelCommand(payload);
     if (!command) return;
     switch (command.kind) {
+      // The main window sends the notes here only when Hangar's editor is to show them.
       case "quickNote":
         showTab("notes");
         ask((token) => ({ token, kind: "quick" }));
@@ -266,8 +291,22 @@ export function PanelWindow() {
       const shortcut = matchShortcut(event);
       if (shortcut === "quickNote") {
         event.preventDefault();
-        showTab("notes");
-        ask((token) => ({ token, kind: "quick" }));
+        const quickHere = () => {
+          showTab("notes");
+          ask((token) => ({ token, kind: "quick" }));
+        };
+        const focused = shownTab === "notes" ? (handle.current?.side() ?? null) : null;
+        if (quickNoteDestination(noteMode, focused) === "hangarNote") {
+          // In Hangar Note (ADR 0037); gone or a folder it cannot take: the quick note here.
+          api
+            .hangarNoteNew(context.cwd === null ? GENERAL_FOLDER : { path: context.cwd })
+            .catch((error: unknown) => {
+              if (noteAppFailure(error) === "gone") recheckNoteStatus();
+              quickHere();
+            });
+          return;
+        }
+        quickHere();
         return;
       }
       if (shortcut === "toggleChanges") {
@@ -277,7 +316,7 @@ export function PanelWindow() {
       }
       const step = focusCycleStep(event);
       const panel = handle.current;
-      if (step === null || !panel || tab !== "notes") return;
+      if (step === null || !panel || shownTab !== "notes") return;
       event.preventDefault();
       const zone = nextFocusZone(panel.zones(), panel.zone(), step);
       if (zone) panel.focusZone(zone);
@@ -286,7 +325,7 @@ export function PanelWindow() {
     return () => {
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [ask, showTab, tab]);
+  }, [ask, showTab, shownTab, noteMode, recheckNoteStatus, context.cwd]);
 
   const toggleOnTop = () => {
     const next = !onTop;
@@ -337,7 +376,8 @@ export function PanelWindow() {
     <I18nContext.Provider value={t}>
       <div className="panel-window">
         <SidePanel
-          tab={tab}
+          tab={shownTab}
+          tabs={tabs}
           onTab={showTab}
           mode="window"
           onDock={dock}
@@ -370,6 +410,8 @@ export function PanelWindow() {
               onChanged={onChanged}
               onEscape={() => undefined}
               onNoteOpen={reportNoteOpen}
+              mode={noteMode}
+              onNoteAppGone={recheckNoteStatus}
             />
           }
           changes={

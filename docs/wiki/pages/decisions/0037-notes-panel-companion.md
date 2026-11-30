@@ -472,6 +472,40 @@ Reused: `notes.new`, `notes.more`, `notes.search`, `notes.searchClear`, `notes.s
    menu stays `companion` only; it has no "Delete"; "Open notes in" is hidden while "Hide notes
    panel" is on.
 
+## As built (2026-11-30)
+Built as decided above, with these deviations (reviewed before the commit):
+1. **Tab list.** `sideTabs(tabHidden, onDemand)` takes a boolean from a second pure function
+   `notesTabHidden(status, settings)` instead of the mode: while the status is still unknown the
+   mode is `own`, yet the stored `notesPanelHidden` must keep the tab hidden (no flash at start),
+   which the mode alone cannot say. `shownSideTab(stored, tabs)` maps a stored tab that is not
+   offered to the first one there is. All in `src/notesMode.ts`.
+2. **Toast mark.** `notesOpenInSeen` lives under its own localStorage key
+   `hangar.notesOpenInSeen`, not in `hangar.settings`: the main window writes its whole settings
+   object there, so a mark the detached panel window set would be lost on the next save.
+3. **Drop handler untested.** `dragNote` in `src/App.tsx` (and Ctrl+Shift+N there) has no test,
+   since `src/App.tsx` has no test harness; the drag phases are tested in `src/noteDrag.test.ts`,
+   `quickNoteDestination` in `src/notesMode.test.ts`, the row drag in `src/NotesPanel.test.tsx`.
+4. **Detached window.** No drag there (the window has no panes, as for the Files tab's rows), and
+   its toast "Notes now open in Hangar Note" has no "Change" action (the settings live in the main
+   window).
+5. **Enter and Space** on a row go through the native button activation (its `click`), so a note
+   opens exactly once; `noteRowKey` still names them `primary`, and `onRowKey` leaves them alone.
+6. **Fallbacks in the main window.** Ctrl+Shift+N, the notes switch and quick access fall back to
+   Hangar's own way when Hangar Note answers `hangar_note_missing` (the status is asked again) or
+   `hangar_note_invalid`, with the reason as a start hint (`notes.noteAppGone`,
+   `hangarNote.invalid`). The detached window's Ctrl+Shift+N falls back to its own quick note on
+   every error, without a hint.
+7. **Folder allowlist.** `folder_arg` in `src-tauri/src/hangar_note.rs` checks every folder
+   handed to Hangar Note, for every launch (`open`, `open --shared`, `new`, `quick`, `capture`),
+   with `local_place_with`: on Windows only a local drive letter path (`C:\…`, `\\?\C:\…`) whose
+   drive is no network drive (`GetDriveTypeW`); every other prefix is refused. See the addendum in
+   [[0026-hangar-note-channel]].
+8. **Old team keys fail closed** (found in the security review). The panel keeps the old key
+   status per note as known old, known current or not known (`OldKeys` in `src/notes.ts`). A
+   shared note whose status is not known, such as a search hit from a project whose shared notes
+   were never listed, does not drag, and "Send to" first reads its folder's list: it sends at once
+   only when the list says the key is current, otherwise it opens the note and asks there.
+
 ## Evidence
 - Hangar code at `47f741c`: `src-tauri/src/hangar_note.rs` (`Launch`, `command`, `open_launch`,
   `quick_launch`, `InstallIn`), `src-tauri/src/commands.rs` (`hangar_note_status`,

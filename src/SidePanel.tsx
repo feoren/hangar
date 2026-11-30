@@ -11,6 +11,11 @@ type PanelStyle = CSSProperties & { "--side-width"?: string };
 
 interface Props {
   tab: SideTab;
+  /**
+   * The tabs offered, in order (notesMode.ts `sideTabs`): without the notes while "Hide notes
+   * panel" is on. All three when left out.
+   */
+  tabs?: readonly SideTab[];
   onTab: (tab: SideTab) => void;
   /**
    * `overlay`: over the window with a scrim (narrow window, see placeNotes). `window`: the whole
@@ -47,6 +52,7 @@ const TABS: readonly SideTab[] = ["notes", "changes", "files"];
  */
 export function SidePanel({ frame, ...props }: Props) {
   const { tab, mode } = props;
+  const offered = props.tabs ?? TABS;
   const t = useT();
   const tabs = useRef(new Map<SideTab, HTMLButtonElement>());
   const label = (id: SideTab) => t(SIDE_TAB_LABELS[id]);
@@ -86,7 +92,7 @@ export function SidePanel({ frame, ...props }: Props) {
     >
       <div className="side-header">
         <div className="side-tabs" role="tablist" aria-label={t("side.label")}>
-          {TABS.map((id) => (
+          {offered.map((id) => (
             <button
               key={id}
               ref={(element) => {
@@ -108,7 +114,8 @@ export function SidePanel({ frame, ...props }: Props) {
                 if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                 event.preventDefault();
                 const step = event.key === "ArrowLeft" ? -1 : 1;
-                const next = TABS[(TABS.indexOf(id) + step + TABS.length) % TABS.length] ?? "notes";
+                const index = offered.indexOf(id);
+                const next = offered[(index + step + offered.length) % offered.length] ?? id;
                 props.onTab(next);
                 tabs.current.get(next)?.focus();
               }}
@@ -152,15 +159,18 @@ export function SidePanel({ frame, ...props }: Props) {
           </button>
         )}
       </div>
-      <div
-        className="side-body"
-        id="side-body-notes"
-        role="tabpanel"
-        aria-labelledby="side-tab-notes"
-        hidden={tab !== "notes"}
-      >
-        {props.notes}
-      </div>
+      {/* A hidden notes tab takes its panel along; it mounts again when shown on demand. */}
+      {offered.includes("notes") && (
+        <div
+          className="side-body"
+          id="side-body-notes"
+          role="tabpanel"
+          aria-labelledby="side-tab-notes"
+          hidden={tab !== "notes"}
+        >
+          {props.notes}
+        </div>
+      )}
       <div
         className="side-body"
         id="side-body-changes"

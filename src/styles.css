@@ -7680,6 +7680,184 @@ label.setting-line:hover {
   border-color: color-mix(in srgb, var(--ok) 55%, transparent);
 }
 
+/* The notes panel as Hangar Note's companion (ADR 0037): Hangar Note's tokens and row shape,
+   scoped to the panel, so nothing outside it changes. Values from Hangar Note's styles.css. */
+.notes.note-look {
+  --accent: #ffb547;
+  --primary: #ffb547;
+  --primary-hover: #ffc674;
+  --on-primary: #0e1116;
+  --selected: #2b251c;
+  --row-inset: 10px;
+  --row-gap: 1px;
+  --row-radius: 6px;
+  --radius: 8px;
+}
+
+:root[data-theme="light"] .notes.note-look {
+  --accent: #875801;
+  --primary: #875801;
+  --primary-hover: #784e02;
+  --on-primary: #ffffff;
+  --selected: #f3efe7;
+}
+
+.note-look .notes-toolbar {
+  gap: 6px;
+  padding: var(--row-inset);
+}
+
+.note-look .notes-search {
+  height: 34px;
+  margin-right: 0;
+  background: var(--panel);
+  border-color: transparent;
+  border-radius: var(--radius);
+}
+
+.note-look .notes-search:focus-within {
+  background: var(--bg);
+  border-color: var(--accent);
+}
+
+.note-look .notes-new {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius);
+}
+
+.note-look .notes-list-wrap {
+  padding: var(--row-inset);
+  border-top: none;
+}
+
+.note-look .notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--row-gap);
+  padding: 0;
+}
+
+.note-look .note-item {
+  position: relative;
+  border-radius: var(--row-radius);
+}
+
+.note-look .note-row {
+  justify-content: center;
+  min-height: 56px;
+  padding: 9px 10px 9px 16px;
+  border-radius: var(--row-radius);
+  transition: background-color 120ms var(--ease-out);
+}
+
+.note-look .note-row:hover,
+.note-look .note-item:hover .note-row {
+  background: var(--panel);
+}
+
+/* The note open in Hangar's editor or opened last, and one on its way to Hangar Note. */
+.note-look .note-row.active,
+.note-look .note-row.opening {
+  background: var(--selected);
+}
+
+.note-look .note-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.note-look .note-row-head {
+  align-items: baseline;
+}
+
+.note-look .note-row-title {
+  font-size: 14px;
+}
+
+/* The date at the head's end, as Hangar Note's rows show it. */
+.note-look .note-row-head .note-row-meta {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 120ms var(--ease-out);
+}
+
+.note-look .note-row-excerpt {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+}
+
+.note-look .note-row-excerpt .note-row-project {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The row's "More": over the date on hover and focus, never the only way to the menu. */
+.note-look .row-tools {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out);
+}
+
+.note-look .note-item:hover .row-tools,
+.note-look .note-item:focus-within .row-tools {
+  opacity: 1;
+}
+
+.note-look .note-item:hover .note-row-head .note-row-meta,
+.note-look .note-item:focus-within .note-row-head .note-row-meta {
+  opacity: 0;
+}
+
+.note-look .note-row-more {
+  width: 24px;
+  height: 24px;
+  background: var(--panel-raised);
+}
+
+.note-look .scope-chip.on {
+  background: var(--selected);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.note-look .note-progress.complete {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* What happens to a note sent to Hangar Note, next to the list's top. */
+.notes-app-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 10px 6px;
+  font-size: 12.5px;
+}
+
+.notes-app-line.link-notice {
+  margin: 0 10px 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-look .note-row,
+  .note-look .row-tools,
+  .note-look .note-row-head .note-row-meta {
+    transition: none;
+  }
+}
+
 .trash-row {
   display: flex;
   align-items: center;

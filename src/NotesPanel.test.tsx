@@ -9,7 +9,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator, I18nContext } from "./i18n";
+import type { NoteDrag } from "./noteDrag";
 import { EMPTY_VERSION } from "./noteSaves";
+import { OWN_MODE, type NotesMode } from "./notesMode";
 import {
   flushNotes,
   NotesPanel,
@@ -31,7 +33,22 @@ const backend = vi.hoisted(() => ({
   moveNote: vi.fn<(from: unknown, id: string, to: unknown) => Promise<unknown>>(),
   hangarNoteStatus: vi.fn<() => Promise<unknown>>(),
   hangarNoteOpen: vi.fn<(folder: unknown, id: string | null) => Promise<unknown>>(),
+  hangarNoteNew: vi.fn<(folder: unknown) => Promise<unknown>>(),
+  searchNotes: vi.fn<(query: string) => Promise<unknown>>(),
+  deleteNote: vi.fn<(folder: unknown, id: string, expected?: unknown) => Promise<unknown>>(),
 }));
+
+/** What the panel of a test gets beyond the defaults (ADR 0037). */
+interface Extras {
+  mode: NotesMode;
+  sessions: { id: number; title: string }[];
+  activeSessionId: number | null;
+  onSend: (text: string, sessionId: number | null) => void;
+  onDragNote?: (drag: NoteDrag) => void;
+  onNoteAppGone?: () => void;
+  sessionFolder: { path: string | null } | null;
+}
+let extras: Extras;
 
 /** What the stand-in editor was last loaded with, and how to type into it. */
 interface StandInEditor {
@@ -81,6 +98,11 @@ vi.mock("./NoteEditor", async () => {
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 const t = createTranslator("en");
+const COMPANION: NotesMode = {
+  kind: "companion",
+  openIn: "hangarNote",
+  caps: { newFolder: true, openShared: false },
+};
 const general = { path: null };
 const id = "00000000-0000-4000-8000-000000000001";
 let root: Root;
@@ -97,6 +119,17 @@ beforeEach(() => {
   backend.noteSaveGivenUp.mockResolvedValue(null);
   backend.hangarNoteStatus.mockResolvedValue(false);
   backend.hangarNoteOpen.mockResolvedValue(null);
+  backend.hangarNoteNew.mockResolvedValue(null);
+  backend.searchNotes.mockResolvedValue([]);
+  extras = {
+    mode: OWN_MODE,
+    sessions: [],
+    activeSessionId: null,
+    onSend: () => undefined,
+    sessionFolder: null,
+  };
+  // The toast that notes now open in Hangar Note counts as shown, except where a test asks.
+  localStorage.setItem("hangar.notesOpenInSeen", "1");
 });
 
 afterEach(() => {
@@ -118,19 +151,22 @@ function panel(
     <I18nContext.Provider value={t}>
       <NotesPanel
         language="en"
-        sessionFolder={null}
+        sessionFolder={extras.sessionFolder}
         folders={[{ folderKey: "general", path: null, noteCount: 1, updatedAt: 1 }]}
-        sessions={[]}
-        activeSessionId={null}
+        sessions={extras.sessions}
+        activeSessionId={extras.activeSessionId}
         request={request}
         refreshToken={refreshToken}
         projectNames={new Map()}
         teamRevision={0}
         handle={createRef<NotesHandle>()}
-        onSend={() => undefined}
+        onSend={extras.onSend}
         onChanged={onChanged}
         onEscape={() => undefined}
         onNoteOpen={onNoteOpen}
+        mode={extras.mode}
+        {...(extras.onDragNote === undefined ? {} : { onDragNote: extras.onDragNote })}
+        {...(extras.onNoteAppGone === undefined ? {} : { onNoteAppGone: extras.onNoteAppGone })}
       />
     </I18nContext.Provider>
   );
@@ -457,7 +493,7 @@ describe("NotesPanel next to an installed Hangar Note (ADR 0026)", () => {
 
   it("opens the current note in Hangar Note once its text is saved", async () => {
     vi.useFakeTimers();
-    backend.hangarNoteStatus.mockResolvedValue(true);
+    extras.mode = COMPANION;
     backend.hangarNoteOpen.mockResolvedValue(null);
     backend.writeNote.mockResolvedValue({ kind: "saved", version: "b".repeat(64) });
     const items = await noteMenu(9_000_000, "typed just now");
@@ -476,7 +512,7 @@ describe("NotesPanel next to an installed Hangar Note (ADR 0026)", () => {
 
   it("does not open a note in Hangar Note whose text is not saved yet", async () => {
     vi.useFakeTimers();
-    backend.hangarNoteStatus.mockResolvedValue(true);
+    extras.mode = COMPANION;
     backend.writeNote.mockRejectedValue("[notes_busy] The notes are busy in another program");
     const items = await noteMenu(9_200_000, "typed, not saved");
     await advance(600);
@@ -492,7 +528,7 @@ describe("NotesPanel next to an installed Hangar Note (ADR 0026)", () => {
 
   it("opens the shown folder in Hangar Note from the list's menu", async () => {
     vi.useFakeTimers();
-    backend.hangarNoteStatus.mockResolvedValue(true);
+    extras.mode = COMPANION;
     act(() => {
       root.render(panel(9_300_000, { token: 9_300_000, kind: "openNote", folder: general, id }));
     });
@@ -523,7 +559,7 @@ describe("NotesPanel next to an installed Hangar Note (ADR 0026)", () => {
 
   it("offers nothing of Hangar Note while it is not installed", async () => {
     vi.useFakeTimers();
-    backend.hangarNoteStatus.mockResolvedValue(false);
+    extras.mode = OWN_MODE;
     const items = await noteMenu(9_100_000, null);
     expect(items.length).toBeGreaterThan(0);
     expect(items.some((item) => item.textContent === t("hangarNote.open"))).toBe(false);
@@ -640,7 +676,8 @@ describe("NotesPanel renaming a shared note", () => {
 });
 
 // The main window sends a terminal capture into the open note, else to Hangar Note (ADR 0027).
-// Last in this file: the panel remembers its view and the newest request between mounts.
+// The panel remembers its view and the newest request between mounts; the ADR 0037 block after
+// this one uses higher tokens.
 describe("NotesPanel and the capture routing", () => {
   it("tells whether a note is open, and that none is once it goes", async () => {
     vi.useFakeTimers();
@@ -664,5 +701,447 @@ describe("NotesPanel and the capture routing", () => {
     });
     expect(onNoteOpen).toHaveBeenLastCalledWith(false);
     root = createRoot(host);
+  });
+});
+
+// The panel as Hangar Note's companion (ADR 0037): a click opens a note there, Shift+Enter and the
+// row menu in Hangar's editor, "New note" makes it there, the start states say what happened, and
+// a row drags onto a terminal in every mode.
+describe("NotesPanel as Hangar Note's companion (ADR 0037)", () => {
+  /** The list of a folder's notes, as the panel shows it after "Notes in ...". */
+  async function showList(token: number, folder: { path: string | null } = general) {
+    act(() => {
+      root.render(panel(0, { token, kind: "openFolder", folder }));
+    });
+    await advance(50);
+  }
+
+  function row(): HTMLButtonElement {
+    const found = host.querySelector<HTMLButtonElement>("button.note-row");
+    if (found === null) throw new Error("no row");
+    return found;
+  }
+
+  function menuItems(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  }
+
+  function key(target: Element, name: string, shift = false) {
+    act(() => {
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key: name, shiftKey: shift, bubbles: true }),
+      );
+    });
+  }
+
+  function rightClick(target: Element) {
+    act(() => {
+      target.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, clientX: 5, clientY: 5 }),
+      );
+    });
+  }
+
+  function click(label: string) {
+    const item = menuItems().find((entry) => entry.textContent.startsWith(label));
+    if (item === undefined) throw new Error(`no menu entry ${label}`);
+    act(() => {
+      item.click();
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    extras.mode = COMPANION;
+  });
+
+  it("opens a row in Hangar Note with one click, in Hangar Note's look", async () => {
+    await showList(30_000_000);
+    expect(host.querySelector(".notes.note-look")).not.toBeNull();
+    act(() => {
+      row().click();
+    });
+    await advance(50);
+    expect(backend.hangarNoteOpen).toHaveBeenCalledWith(general, id);
+    expect(editor.loaded).not.toContain("on disk");
+    expect(host.textContent).toContain(t("notes.opening"));
+    expect(row().getAttribute("aria-describedby")).not.toBeNull();
+    expect(host.textContent).toContain(t("notes.rowHintNote"));
+  });
+
+  it("saves the open note's pending text before Hangar Note reads it", async () => {
+    backend.writeNote.mockResolvedValue({ kind: "saved", version: "b".repeat(64) });
+    act(() => {
+      root.render(panel(0, { token: 30_050_000, kind: "openNote", folder: general, id }));
+    });
+    await advance(50);
+    act(() => {
+      editor.type("typed just now");
+    });
+    const more = [...host.querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-label") === t("notes.more"),
+    );
+    act(() => {
+      more?.click();
+    });
+    click(t("hangarNote.open"));
+    await advance(50);
+    expect(backend.hangarNoteOpen).toHaveBeenCalledWith(general, id);
+    const written = backend.writeNote.mock.calls.findIndex((call) => call[2] === "typed just now");
+    expect(written).toBeGreaterThanOrEqual(0);
+    expect(backend.writeNote.mock.invocationCallOrder[written] ?? Infinity).toBeLessThan(
+      backend.hangarNoteOpen.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("says once that notes now open in Hangar Note", async () => {
+    localStorage.removeItem("hangar.notesOpenInSeen");
+    await showList(30_070_000);
+    act(() => {
+      row().click();
+    });
+    await advance(50);
+    expect(host.textContent).toContain(t("notes.nowInHangarNote"));
+    expect(localStorage.getItem("hangar.notesOpenInSeen")).toBe("1");
+  });
+
+  it("opens the editor on a click while Hangar is the choice", async () => {
+    extras.mode = { ...COMPANION, openIn: "hangar" };
+    await showList(30_100_000);
+    act(() => {
+      row().click();
+    });
+    await advance(50);
+    expect(backend.hangarNoteOpen).not.toHaveBeenCalled();
+    expect(editor.loaded.at(-1)).toBe("on disk");
+  });
+
+  it("names the other way in the row's hint while Hangar is the choice", async () => {
+    extras.mode = { ...COMPANION, openIn: "hangar" };
+    await showList(30_110_000);
+    expect(host.textContent).toContain(t("notes.rowHintHangar"));
+  });
+
+  it("edits in Hangar with Shift+Enter", async () => {
+    await showList(30_200_000);
+    key(row(), "Enter", true);
+    await advance(50);
+    expect(backend.hangarNoteOpen).not.toHaveBeenCalled();
+    expect(editor.loaded.at(-1)).toBe("on disk");
+  });
+
+  it("edits in Hangar from the row menu", async () => {
+    await showList(30_210_000);
+    rightClick(row());
+    click(t("notes.editInHangar"));
+    await advance(50);
+    expect(backend.hangarNoteOpen).not.toHaveBeenCalled();
+    expect(editor.loaded.at(-1)).toBe("on disk");
+  });
+
+  it("opens a shared note in Hangar until Hangar Note opens shared notes", async () => {
+    const shared = { path: "C:/work/repo", shared: true };
+    backend.searchNotes.mockResolvedValue([
+      { folderKey: "repo", path: "C:/work/repo", shared: true, id, title: "Plan", excerpt: "" },
+    ]);
+    const search = async (token: number) => {
+      await showList(token);
+      const input = host.querySelector<HTMLInputElement>('input[type="search"]');
+      act(() => {
+        if (input === null) return;
+        // Through the prototype's setter, so React sees a change as from typing.
+        Reflect.set(HTMLInputElement.prototype, "value", "plan", input);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await advance(300);
+    };
+    await search(30_300_000);
+    act(() => {
+      row().click();
+    });
+    await advance(50);
+    expect(backend.hangarNoteOpen).not.toHaveBeenCalled();
+    expect(editor.loaded.at(-1)).toBe("on disk");
+
+    extras.mode = { ...COMPANION, caps: { newFolder: true, openShared: true } };
+    await search(30_310_000);
+    act(() => {
+      row().click();
+    });
+    await advance(50);
+    expect(backend.hangarNoteOpen).toHaveBeenCalledWith(shared, id);
+  });
+
+  it("makes a new note in Hangar Note where a new note goes", async () => {
+    await showList(30_400_000);
+    act(() => {
+      host.querySelector<HTMLButtonElement>("button.notes-new")?.click();
+    });
+    await advance(50);
+    expect(backend.hangarNoteNew).toHaveBeenLastCalledWith(general);
+
+    const project = { path: "C:/work/app" };
+    extras.sessionFolder = project;
+    await showList(30_410_000, project);
+    act(() => {
+      host.querySelector<HTMLButtonElement>("button.notes-new")?.click();
+    });
+    await advance(50);
+    expect(backend.hangarNoteNew).toHaveBeenLastCalledWith(project);
+    expect(editor.loaded).not.toContain("on disk");
+  });
+
+  it("opens the note here and says so when Hangar Note is gone", async () => {
+    const gone = vi.fn();
+    extras.onNoteAppGone = gone;
+    backend.hangarNoteOpen.mockRejectedValueOnce(
+      "[hangar_note_missing] Hangar Note is not installed",
+    );
+    await showList(30_500_000);
+    act(() => {
+      row().click();
+    });
+    await advance(50);
+    expect(gone).toHaveBeenCalled();
+    expect(editor.loaded.at(-1)).toBe("on disk");
+    expect(host.textContent).toContain(t("notes.noteAppGone"));
+  });
+
+  it("opens the note here and says so when Hangar Note cannot open it", async () => {
+    backend.hangarNoteOpen.mockRejectedValueOnce("[hangar_note_invalid] Hangar Note cannot open");
+    await showList(30_510_000);
+    act(() => {
+      row().click();
+    });
+    await advance(50);
+    expect(editor.loaded.at(-1)).toBe("on disk");
+    expect(host.textContent).toContain(t("hangarNote.invalid"));
+  });
+
+  it("offers a retry and Hangar's editor when Hangar Note did not start", async () => {
+    backend.hangarNoteOpen.mockRejectedValueOnce("[hangar_note_start] Hangar Note did not start");
+    await showList(30_600_000);
+    act(() => {
+      row().click();
+    });
+    await advance(50);
+    const alert = [...host.querySelectorAll('[role="alert"]')].find((node) =>
+      node.textContent.includes(t("hangarNote.start")),
+    );
+    expect(alert).toBeDefined();
+    const buttons = [...(alert?.querySelectorAll("button") ?? [])];
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      t("notes.editInHangar"),
+      t("notes.tryAgain"),
+    ]);
+    expect(editor.loaded).not.toContain("on disk");
+    act(() => {
+      buttons.at(-1)?.click();
+    });
+    await advance(50);
+    expect(backend.hangarNoteOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it("says Hangar Note is slow after 8 seconds", async () => {
+    await showList(30_700_000);
+    act(() => {
+      row().click();
+    });
+    await advance(8100);
+    expect(host.textContent).toContain(t("notes.slowStart"));
+  });
+
+  it("says nothing more once the window lost the focus to Hangar Note", async () => {
+    await showList(30_710_000);
+    act(() => {
+      row().click();
+    });
+    await advance(50);
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    await advance(8100);
+    expect(host.textContent).not.toContain(t("notes.slowStart"));
+    expect(host.textContent).not.toContain(t("notes.opening"));
+  });
+
+  it("opens the row menu by right click, without Delete", async () => {
+    await showList(30_800_000);
+    rightClick(row());
+    const labels = menuItems().map((item) => item.textContent);
+    expect(labels[0]).toBe(t("hangarNote.open"));
+    expect(labels[1]?.startsWith(t("notes.editInHangar"))).toBe(true);
+    expect(labels).toContain(t("notes.copyMarkdown"));
+    expect(labels.some((label) => label.startsWith(t("notes.delete")))).toBe(false);
+  });
+
+  it("opens the row menu with the Context Menu key", async () => {
+    await showList(30_810_000);
+    key(row(), "ContextMenu");
+    expect(menuItems().length).toBeGreaterThan(0);
+  });
+
+  it("opens the row menu with Shift+F10", async () => {
+    await showList(30_820_000);
+    key(row(), "F10", true);
+    expect(menuItems().length).toBeGreaterThan(0);
+  });
+
+  it("sends a note from its menu as pasted text, never with Enter", async () => {
+    const onSend = vi.fn();
+    extras.onSend = onSend;
+    extras.sessions = [{ id: 7, title: "Claude" }];
+    extras.activeSessionId = 7;
+    backend.readNote.mockResolvedValue({
+      content: "line one\nline two\n\n",
+      version: "a".repeat(64),
+    });
+    await showList(30_900_000);
+    rightClick(row());
+    click(t("notes.sendTo", { session: "Claude" }));
+    await advance(50);
+    expect(onSend).toHaveBeenCalledWith("line one\nline two", 7);
+  });
+
+  it("opens a note with an old team key and asks there before sending it", async () => {
+    const onSend = vi.fn();
+    extras.onSend = onSend;
+    extras.sessions = [{ id: 7, title: "Claude" }];
+    extras.activeSessionId = 7;
+    backend.listNotes.mockResolvedValue([
+      { id, title: "Plan", updatedAt: 1, order: 0, oldKey: true },
+    ]);
+    await showList(31_000_000);
+    rightClick(row());
+    click(t("notes.sendTo", { session: "Claude" }));
+    await advance(50);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(editor.loaded.at(-1)).toBe("on disk");
+    expect(host.textContent).toContain(t("sharedNotes.oldKeySend"));
+  });
+
+  it("treats a shared note known only as a search hit as one that may have an old key", async () => {
+    const onSend = vi.fn();
+    extras.onSend = onSend;
+    extras.sessions = [{ id: 7, title: "Claude" }];
+    extras.activeSessionId = 7;
+    const drags: NoteDrag[] = [];
+    extras.onDragNote = (drag) => {
+      drags.push(drag);
+    };
+    const shared = { path: "C:/work/other", shared: true };
+    backend.searchNotes.mockResolvedValue([
+      { folderKey: "other", path: "C:/work/other", shared: true, id, title: "Plan", excerpt: "" },
+    ]);
+    // The shared side of that project is never listed here: only the search knows the note.
+    backend.listNotes.mockImplementation((folder: unknown) =>
+      Promise.resolve(
+        typeof folder === "object" && folder !== null && Reflect.get(folder, "shared") === true
+          ? [{ id, title: "Plan", updatedAt: 1, order: 0, oldKey: true }]
+          : [],
+      ),
+    );
+    await showList(31_050_000);
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]');
+    act(() => {
+      if (input === null) return;
+      Reflect.set(HTMLInputElement.prototype, "value", "plan", input);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await advance(300);
+
+    // Not draggable while its key is unknown: a drop would paste it without the question.
+    act(() => {
+      row().dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          isPrimary: true,
+          pointerId: 1,
+          clientX: 10,
+          clientY: 10,
+        }),
+      );
+      window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 60 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: 60 }));
+    });
+    expect(drags).toEqual([]);
+
+    rightClick(row());
+    click(t("notes.sendTo", { session: "Claude" }));
+    await advance(50);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(backend.listNotes).toHaveBeenCalledWith(shared);
+    expect(host.textContent).toContain(t("sharedNotes.oldKeySend"));
+  });
+
+  it("sends a shared search hit at once once its key is known to be current", async () => {
+    const onSend = vi.fn();
+    extras.onSend = onSend;
+    extras.sessions = [{ id: 7, title: "Claude" }];
+    extras.activeSessionId = 7;
+    backend.searchNotes.mockResolvedValue([
+      { folderKey: "other", path: "C:/work/other", shared: true, id, title: "Plan", excerpt: "" },
+    ]);
+    backend.listNotes.mockImplementation((folder: unknown) =>
+      Promise.resolve(
+        typeof folder === "object" && folder !== null && Reflect.get(folder, "shared") === true
+          ? [{ id, title: "Plan", updatedAt: 1, order: 0, oldKey: false }]
+          : [],
+      ),
+    );
+    await showList(31_060_000);
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]');
+    act(() => {
+      if (input === null) return;
+      Reflect.set(HTMLInputElement.prototype, "value", "plan", input);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await advance(300);
+    rightClick(row());
+    click(t("notes.sendTo", { session: "Claude" }));
+    await advance(50);
+    expect(onSend).toHaveBeenCalledWith("on disk", 7);
+    expect(host.textContent).not.toContain(t("sharedNotes.oldKeySend"));
+  });
+
+  it("keeps today's panel without Hangar Note: no look, no row menu, but the drag", async () => {
+    extras.mode = OWN_MODE;
+    const drags: NoteDrag[] = [];
+    extras.onDragNote = (drag) => {
+      drags.push(drag);
+    };
+    await showList(31_100_000);
+    expect(host.querySelector(".note-look")).toBeNull();
+    rightClick(row());
+    expect(menuItems()).toEqual([]);
+
+    const pointer = (type: string, x: number, target: EventTarget) => {
+      act(() => {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            button: 0,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: x,
+            clientY: 10,
+          }),
+        );
+      });
+    };
+    pointer("pointerdown", 10, row());
+    pointer("pointermove", 12, window);
+    expect(drags).toEqual([]);
+    pointer("pointermove", 40, window);
+    pointer("pointerup", 40, window);
+    expect(drags.map((drag) => drag.phase)).toEqual(["move", "drop"]);
+    expect(await drags[1]?.text()).toBe("on disk");
+    // The click that follows the drop does not open the note.
+    act(() => {
+      row().click();
+    });
+    await advance(50);
+    expect(editor.loaded).not.toContain("on disk");
   });
 });

@@ -130,15 +130,26 @@ fn local_real(text: &str, windows: bool) -> Option<String> {
 #[cfg(windows)]
 fn on_network_drive(path: &Path) -> bool {
     use std::path::{Component, Prefix};
-    /// `DRIVE_REMOTE` of `GetDriveTypeW`.
-    const DRIVE_REMOTE: u32 = 4;
     let Some(Component::Prefix(prefix)) = path.components().next() else {
         return true;
     };
-    let letter = match prefix.kind() {
-        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => letter,
-        _ => return true,
-    };
+    match prefix.kind() {
+        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => remote_drive(letter),
+        _ => true,
+    }
+}
+
+#[cfg(not(windows))]
+fn on_network_drive(_path: &Path) -> bool {
+    false
+}
+
+/// Whether the drive with this letter is a network drive (a mapped `Z:`): `GetDriveTypeW` says
+/// `DRIVE_REMOTE`. Always `false` off Windows, which has no drive letters.
+#[cfg(windows)]
+pub(crate) fn remote_drive(letter: u8) -> bool {
+    /// `DRIVE_REMOTE` of `GetDriveTypeW`.
+    const DRIVE_REMOTE: u32 = 4;
     let root: Vec<u16> = format!("{}:\\", char::from(letter))
         .encode_utf16()
         .chain(Some(0))
@@ -150,7 +161,7 @@ fn on_network_drive(path: &Path) -> bool {
 }
 
 #[cfg(not(windows))]
-fn on_network_drive(_path: &Path) -> bool {
+pub(crate) fn remote_drive(_letter: u8) -> bool {
     false
 }
 

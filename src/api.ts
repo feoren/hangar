@@ -1178,11 +1178,19 @@ export const api = {
   /** Hands a local folder to Hangar Drive, which asks the person to confirm. */
   hangarDriveAddFolder: (path: string) => invoke<null>("hangar_drive_add_folder", { path }),
 
-  /** Whether Hangar Note is installed (`true`; anything else means no). ADR 0026. */
+  /**
+   * Whether Hangar Note is installed and which later commands it takes, as
+   * `{ installed, newFolder, openShared }` (`parseNoteAppStatus`). ADR 0026, ADR 0037.
+   */
   hangarNoteStatus: () => invoke<unknown>("hangar_note_status"),
   /** Opens the private notes of `folder` in Hangar Note, with the note `id` when given. */
   hangarNoteOpen: (folder: NoteFolder, id: string | null) =>
     invoke<null>("hangar_note_open", { folder, id }),
+  /**
+   * Starts an empty note in Hangar Note in the private notes of `folder` (General without a
+   * path); the backend starts `quick` for a Hangar Note without `new --folder`. ADR 0037.
+   */
+  hangarNoteNew: (folder: NoteFolder) => invoke<null>("hangar_note_new", { folder }),
   /**
    * Hands a terminal selection to Hangar Note as a new note in the private notes of `folder`
    * (`parseRouted`; `own` means Hangar writes it itself). ADR 0027.

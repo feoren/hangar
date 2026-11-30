@@ -260,6 +260,7 @@
     "allow-hangar-drive-add-folder",
     "allow-hangar-note-status",
     "allow-hangar-note-open",
+    "allow-hangar-note-new",
     "allow-hangar-note-capture",
     "allow-hangar-note-create",
     "allow-hangar-note-quick",

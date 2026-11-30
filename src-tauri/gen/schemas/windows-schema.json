@@ -765,6 +765,12 @@
           "markdownDescription": "Enables the hangar_note_create command without any pre-configured scope."
         },
         {
+          "description": "Enables the hangar_note_new command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hangar-note-new",
+          "markdownDescription": "Enables the hangar_note_new command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hangar_note_open command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hangar-note-open",
@@ -2299,6 +2305,12 @@
           "type": "string",
           "const": "deny-hangar-note-create",
           "markdownDescription": "Denies the hangar_note_create command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hangar_note_new command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hangar-note-new",
+          "markdownDescription": "Denies the hangar_note_new command without any pre-configured scope."
         },
         {
           "description": "Denies the hangar_note_open command without any pre-configured scope.",

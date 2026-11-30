@@ -46,6 +46,7 @@ function render(
   onClearScrollbacks: () => Promise<void> = () => Promise.resolve(),
   usage: Usage = {},
   closed: Partial<ClosedHistory> = {},
+  noteInstalled = false,
 ) {
   act(() => {
     root.render(
@@ -62,6 +63,7 @@ function render(
             onEnabled: closed.onEnabled ?? (() => undefined),
             onClear: closed.onClear ?? (() => Promise.resolve()),
           }}
+          noteInstalled={noteInstalled}
         />
       </I18nContext.Provider>,
     );
@@ -268,5 +270,53 @@ describe("GeneralSettings", () => {
     expect(switchFor(t("settings.claims"))).toBeNull();
     expect(switchFor(t("settings.subAgentExcerpts"))).toBeNull();
     expect(switchFor(t("settings.crewColumn"))).toBeNull();
+  });
+});
+
+// The notes settings (ADR 0037) only while Hangar Note is installed: without it they would do
+// nothing. "Open notes in" hides while the notes panel is hidden, and keeps its value.
+describe("GeneralSettings notes", () => {
+  const notes = (changes: Partial<Settings>, installed: boolean, onChange = vi.fn()) => {
+    render(changes, onChange, undefined, {}, {}, installed);
+    return onChange;
+  };
+
+  it("shows the notes group only while Hangar Note is installed", () => {
+    notes({}, false);
+    expect(groupTitles()).not.toContain(t("settings.notesGroup"));
+    notes({}, true);
+    expect(groupTitles()).toContain(t("settings.notesGroup"));
+    expect(host.textContent).toContain(t("settings.notesOpenIn"));
+    expect(switchFor(t("settings.notesHide"))).not.toBeNull();
+  });
+
+  it("changes where notes open and hides the panel", () => {
+    const onChange = notes({}, true);
+    const hangar = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
+      (radio) => radio.value === "hangar",
+    );
+    act(() => {
+      hangar?.click();
+    });
+    expect(onChange).toHaveBeenCalledWith({ notesOpenIn: "hangar" });
+    act(() => {
+      switchFor(t("settings.notesHide"))?.click();
+    });
+    expect(onChange).toHaveBeenCalledWith({ notesPanelHidden: true });
+  });
+
+  it("hides Open notes in while the panel is hidden and keeps its value", () => {
+    const onChange = notes({ notesPanelHidden: true, notesOpenIn: "hangar" }, true);
+    expect(host.textContent).not.toContain(t("settings.notesOpenIn"));
+    act(() => {
+      switchFor(t("settings.notesHide"))?.click();
+    });
+    expect(onChange).toHaveBeenCalledWith({ notesPanelHidden: false });
+    expect(onChange).not.toHaveBeenCalledWith(
+      expect.objectContaining({ notesOpenIn: "hangarNote" }),
+    );
+    notes({ notesPanelHidden: false, notesOpenIn: "hangar" }, true);
+    const checked = host.querySelector<HTMLInputElement>('input[type="radio"]:checked');
+    expect(checked?.value).toBe("hangar");
   });
 });

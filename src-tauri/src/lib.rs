@@ -1087,6 +1087,7 @@ pub fn run() -> tauri::Result<()> {
             commands::hangar_drive_add_folder,
             commands::hangar_note_status,
             commands::hangar_note_open,
+            commands::hangar_note_new,
             commands::hangar_note_capture,
             commands::hangar_note_create,
             commands::hangar_note_quick,
