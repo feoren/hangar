@@ -2159,3 +2159,11 @@ event kind `team-changed`, and the decision to adopt Hangar Note's "shared-vault
 reading that shared project notes are locked only inside Hangar's process. Agreed with Hangar
 Note and reviewed for security; nothing built yet.
 Pages changed: [[0036-team-routes-for-hangar-note]], index.
+
+## [2026-11-30] query | Notes panel as a companion of Hangar Note (accepted)
+Designed, with the owner's five decisions and Hangar Note's answers on its command line and tokens,
+how the notes panel works while Hangar Note is installed: a click opens the note there, "New note"
+creates it there, "Edit in Hangar" in a row menu, send, drag and capture stay in Hangar, the list
+takes Hangar Note's look through scoped tokens, and two settings (open in, hide the panel). Found
+that the panel has no drag and no row menu today; both are new in this design. Nothing built yet.
+Pages changed: [[0037-notes-panel-companion]], index.
