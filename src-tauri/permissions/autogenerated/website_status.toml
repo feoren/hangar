@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-website-status"
+description = "Enables the website_status command without any pre-configured scope."
+commands.allow = ["website_status"]
+
+[[permission]]
+identifier = "deny-website-status"
+description = "Denies the website_status command without any pre-configured scope."
+commands.deny = ["website_status"]

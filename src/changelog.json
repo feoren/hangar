@@ -4,18 +4,18 @@
     "date": null,
     "items": [
       {
-        "de": "Neben „Spendier mir einen Kaffee“ öffnet ein Globus-Button die Hangar-Webseite.",
-        "en": "A globe button next to “Buy me a coffee” opens Hangar's website.",
-        "el": "Ένα κουμπί με υδρόγειο δίπλα στο «Κέρασέ με έναν καφέ» ανοίγει τον ιστότοπο του Hangar.",
-        "es": "Un botón con un globo junto a «Invítame a un café» abre el sitio web de Hangar.",
-        "fr": "Un bouton globe à côté de « Offre-moi un café » ouvre le site web de Hangar.",
-        "it": "Un pulsante con il globo accanto a «Offrimi un caffè» apre il sito web di Hangar.",
-        "ja": "「コーヒーで応援する」の隣の地球儀ボタンで Hangar のウェブサイトを開けます。",
-        "pl": "Przycisk z globusem obok „Postaw mi kawę” otwiera stronę Hangar.",
-        "pt": "Um botão com um globo ao lado de «Ofereça-me um café» abre o site do Hangar.",
-        "ru": "Кнопка с глобусом рядом с «Угостите меня кофе» открывает сайт Hangar.",
-        "tr": "“Bana bir kahve ısmarla” yanındaki küre düğmesi Hangar web sitesini açar.",
-        "zh": "“请我喝杯咖啡”旁边的地球按钮会打开 Hangar 网站。"
+        "de": "Neben „Spendier mir einen Kaffee“ öffnet ein Globus-Button die Hangar-Webseite. Ein grüner Punkt zeigt, ob sie erreichbar ist (alle 5 Minuten geprüft).",
+        "en": "A globe button next to “Buy me a coffee” opens Hangar's website. A green dot on it shows whether the site is reachable; Hangar checks every 5 minutes.",
+        "el": "Ένα κουμπί με υδρόγειο δίπλα στο «Κέρασέ με έναν καφέ» ανοίγει τον ιστότοπο του Hangar. Η πράσινη τελεία δείχνει αν είναι προσβάσιμος (έλεγχος ανά 5 λεπτά).",
+        "es": "Un botón con un globo junto a «Invítame a un café» abre el sitio web de Hangar. Un punto verde muestra si está accesible; Hangar lo comprueba cada 5 minutos.",
+        "fr": "Un bouton globe à côté de « Offre-moi un café » ouvre le site web de Hangar. Un point vert indique s'il est joignable ; Hangar vérifie toutes les 5 minutes.",
+        "it": "Un pulsante con il globo accanto a «Offrimi un caffè» apre il sito web di Hangar. Un punto verde indica se è raggiungibile; Hangar controlla ogni 5 minuti.",
+        "ja": "「コーヒーで応援する」の隣の地球儀ボタンで Hangar のウェブサイトを開けます。緑の点はサイトに接続できるかを示し、Hangar が 5 分ごとに確認します。",
+        "pl": "Przycisk z globusem obok „Postaw mi kawę” otwiera stronę Hangar. Zielona kropka pokazuje, czy strona jest dostępna; Hangar sprawdza to co 5 minut.",
+        "pt": "Um botão com um globo ao lado de «Ofereça-me um café» abre o site do Hangar. Um ponto verde mostra se está acessível; o Hangar verifica a cada 5 minutos.",
+        "ru": "Кнопка с глобусом рядом с «Угостите меня кофе» открывает сайт Hangar. Зелёная точка показывает, доступен ли он; Hangar проверяет это каждые 5 минут.",
+        "tr": "“Bana bir kahve ısmarla” yanındaki küre düğmesi Hangar web sitesini açar. Yeşil nokta sitenin erişilebilir olup olmadığını gösterir (5 dakikada bir kontrol).",
+        "zh": "“请我喝杯咖啡”旁边的地球按钮会打开 Hangar 网站。绿点表示网站是否可访问，Hangar 每 5 分钟检查一次。"
       },
       {
         "de": "Mit Hangar Note öffnet ein Klick deine Notiz direkt dort. Und du kannst eine Notiz einfach in ein Terminal ziehen.",

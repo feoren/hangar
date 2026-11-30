@@ -78,6 +78,7 @@ const COMMANDS: &[&str] = &[
     "power_state",
     "local_llm_status",
     "local_llm_refresh",
+    "website_status",
     "set_launcher_count",
     "push_settings",
     "push_save",

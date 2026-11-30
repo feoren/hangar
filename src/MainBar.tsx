@@ -3,12 +3,13 @@ import { useT } from "./i18n";
 import { CoffeeIcon, GlobeIcon, SidePanelIcon } from "./icons";
 import { LocalLlmBadges } from "./LocalLlmBadges";
 import type { LocalLlmState } from "./localLlm";
+import { useWebsiteStatus } from "./useWebsiteStatus";
 
 /**
  * The bar above the work area, as tall as the sidebar's header so the line below both runs through
  * at one height: the active session's name on the left and, on the right above it, whether the
- * local model servers run, the link to Hangar's website, the support link and, outermost, the
- * switch for the right panel (which has its own tabs).
+ * local model servers run, the link to Hangar's website with whether it answers, the support link
+ * and, outermost, the switch for the right panel (which has its own tabs).
  */
 export function MainBar(props: {
   /** The active session's name, `null` without one (the home screen). */
@@ -25,7 +26,15 @@ export function MainBar(props: {
   const t = useT();
   const label = t("side.label");
   const coffeeLabel = t("sidebar.coffee");
-  const websiteLabel = t("sidebar.website");
+  const website = useWebsiteStatus();
+  // The state in words too, so the dot's color is never the only sign.
+  const websiteLabel = t(
+    website === "up"
+      ? "sidebar.websiteUp"
+      : website === "down"
+        ? "sidebar.websiteDown"
+        : "sidebar.website",
+  );
   return (
     <div className="main-bar">
       <span className="main-bar-title" title={props.title ?? undefined}>
@@ -34,7 +43,8 @@ export function MainBar(props: {
       <LocalLlmBadges state={props.localLlm ?? null} />
       <button
         type="button"
-        className="icon-button main-bar-website"
+        className="main-bar-website"
+        data-status={website}
         aria-label={websiteLabel}
         title={websiteLabel}
         onClick={() => {
@@ -43,7 +53,8 @@ export function MainBar(props: {
           });
         }}
       >
-        <GlobeIcon size={14} />
+        <span className="main-bar-website-dot" aria-hidden="true" />
+        <GlobeIcon size={13} />
       </button>
       {props.support !== false && (
         <button

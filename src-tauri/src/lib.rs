@@ -138,6 +138,7 @@ pub mod tray;
 pub mod unattended;
 pub mod updates;
 pub mod version;
+pub mod website_status;
 #[cfg(windows)]
 pub mod winsec;
 pub mod work_log;
@@ -913,6 +914,7 @@ pub fn run() -> tauri::Result<()> {
             commands::power_state,
             commands::local_llm_status,
             commands::local_llm_refresh,
+            commands::website_status,
             commands::set_launcher_count,
             commands::push_settings,
             commands::push_save,

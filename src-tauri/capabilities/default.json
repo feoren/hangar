@@ -90,6 +90,7 @@
     "allow-power-state",
     "allow-local-llm-status",
     "allow-local-llm-refresh",
+    "allow-website-status",
     "allow-set-launcher-count",
     "allow-push-settings",
     "allow-push-save",

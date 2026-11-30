@@ -7144,13 +7144,6 @@ label.setting-line:hover {
   height: 30px;
 }
 
-/* The website link: a plain icon button as tall as the support badge, so the two sit on one line. */
-.main-bar-website {
-  flex: none;
-  width: 26px;
-  height: 26px;
-}
-
 /* The support link as a badge in the brand's blue, so it reads as Hangar's own and not as a tool.
    It gives way to the session's name: in a narrow window only the cup stays. */
 .main-bar-coffee {
@@ -7227,8 +7220,10 @@ label.setting-line:hover {
   align-items: center;
 }
 
-/* Dot, mark and number of models in one quiet pill. */
-.local-llm-badge {
+/* Dot, mark and number of models in one quiet pill. The website link (MainBar.tsx) is the same
+   pill with a dot for whether the website answers and the globe. */
+.local-llm-badge,
+.main-bar-website {
   display: inline-flex;
   gap: 5px;
   align-items: center;
@@ -7240,15 +7235,18 @@ label.setting-line:hover {
   border-radius: 999px;
 }
 
-.local-llm-badge.running {
+.local-llm-badge.running,
+.main-bar-website[data-status="up"] {
   color: var(--text);
 }
 
-.local-llm-badge svg {
+.local-llm-badge svg,
+.main-bar-website svg {
   flex: none;
 }
 
-.local-llm-dot {
+.local-llm-dot,
+.main-bar-website-dot {
   flex: none;
   width: 6px;
   height: 6px;
@@ -7256,9 +7254,26 @@ label.setting-line:hover {
   border-radius: 50%;
 }
 
-.local-llm-badge.running .local-llm-dot {
+.local-llm-badge.running .local-llm-dot,
+.main-bar-website[data-status="up"] .main-bar-website-dot {
   background: var(--ok);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 22%, transparent);
+}
+
+/* Unlike the server badges the website pill is a button, and it shows before the first answer:
+   then its dot is only an empty ring. */
+.main-bar-website {
+  flex: none;
+}
+
+.main-bar-website:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.main-bar-website[data-status="unknown"] .main-bar-website-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 60%, var(--panel));
 }
 
 .local-llm-count {

@@ -801,6 +801,11 @@ export const api = {
   localLlmStatus: () => invoke<unknown>("local_llm_status"),
   /** Probes both servers at once and answers with the new state, as `localLlmStatus`. */
   localLlmRefresh: () => invoke<unknown>("local_llm_refresh"),
+  /**
+   * One request to Hangar's website (the address is fixed in the backend): "up" for any 2xx or
+   * 3xx answer, "down" otherwise. Check with `parseWebsiteStatus` (useWebsiteStatus.ts).
+   */
+  websiteStatus: () => invoke<unknown>("website_status"),
   /** Linux: the waiting sessions on the launcher icon; 0 hides the count (launcher_badge.rs). */
   setLauncherCount: (count: number) => invoke<unknown>("set_launcher_count", { count }),
   /** Push settings and which secrets are stored, never their values (phonePush.ts parses it). */

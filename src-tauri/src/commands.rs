@@ -2532,6 +2532,13 @@ pub async fn local_llm_refresh(app: tauri::AppHandle) -> crate::local_llm::Local
     .unwrap_or_default()
 }
 
+/// Whether Hangar's website answers right now (website_status.rs; the top bar asks every few
+/// minutes). One request to the fixed address with a time limit; the window cannot name another.
+#[tauri::command]
+pub async fn website_status() -> crate::website_status::WebsiteStatus {
+    crate::website_status::check(crate::website_status::TIMEOUT).await
+}
+
 /// The waiting sessions on the Linux launcher icon (launcher_badge.rs); `false` elsewhere and
 /// when the session bus cannot be reached. On a blocking thread: the first call connects.
 #[tauri::command]

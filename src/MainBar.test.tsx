@@ -12,10 +12,11 @@ import { createTranslator, I18nContext } from "./i18n";
 import { barTitle, MainBar, SUPPORT_URL, WEBSITE_URL } from "./MainBar";
 
 const openWebUrl = vi.hoisted(() => vi.fn<(url: string) => Promise<null>>());
+const websiteStatus = vi.hoisted(() => vi.fn<() => Promise<unknown>>());
 
 vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
-  return { ...actual, api: { ...actual.api, openWebUrl } };
+  return { ...actual, api: { ...actual.api, openWebUrl, websiteStatus } };
 });
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -26,6 +27,8 @@ let host: HTMLDivElement;
 
 beforeEach(() => {
   openWebUrl.mockResolvedValue(null);
+  // No answer yet: the website's state stays unknown unless a test gives one.
+  websiteStatus.mockReturnValue(new Promise<unknown>(() => undefined));
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -104,6 +107,48 @@ describe("MainBar", () => {
     });
     expect(openWebUrl).toHaveBeenCalledWith(WEBSITE_URL);
     expect(WEBSITE_URL).toBe("https://hangar.feoren.com");
+  });
+});
+
+describe("MainBar website status", () => {
+  const website = () => host.querySelector<HTMLButtonElement>(".main-bar-website");
+
+  async function renderAnswer(answer: string) {
+    websiteStatus.mockResolvedValue(answer);
+    await act(async () => {
+      root.render(
+        <I18nContext.Provider value={t}>
+          <MainBar title={null} sideOpen={false} onToggleSide={vi.fn()} />
+        </I18nContext.Provider>,
+      );
+      await Promise.resolve();
+    });
+  }
+
+  it("is a pill with a dot before the globe that names no state before the first answer", () => {
+    render(null, false);
+    expect(websiteStatus).toHaveBeenCalledOnce();
+    expect(website()?.dataset.status).toBe("unknown");
+    expect(website()?.firstElementChild?.className).toBe("main-bar-website-dot");
+    expect(website()?.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+    expect(website()?.lastElementChild?.tagName.toLowerCase()).toBe("svg");
+  });
+
+  it("says in words that the website is online", async () => {
+    await renderAnswer("up");
+    expect(website()?.dataset.status).toBe("up");
+    expect(website()?.getAttribute("aria-label")).toBe("Hangar website · online");
+    expect(website()?.title).toBe("Hangar website · online");
+  });
+
+  it("says in words that the website is not reachable and still opens it", async () => {
+    await renderAnswer("down");
+    expect(website()?.dataset.status).toBe("down");
+    expect(website()?.getAttribute("aria-label")).toBe("Hangar website · not reachable");
+    act(() => {
+      website()?.click();
+    });
+    expect(openWebUrl).toHaveBeenCalledWith(WEBSITE_URL);
   });
 });
 

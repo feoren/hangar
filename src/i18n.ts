@@ -97,6 +97,8 @@ const de = {
   "sidebar.toLight": "Helles Design",
   "sidebar.coffee": "Spendier mir einen Kaffee",
   "sidebar.website": "Hangar-Webseite",
+  "sidebar.websiteUp": "Hangar-Webseite · online",
+  "sidebar.websiteDown": "Hangar-Webseite · nicht erreichbar",
   "sidebar.toDark": "Dunkles Design",
 
   "session.newName": "Neuer Name",
@@ -2857,6 +2859,8 @@ const en: Record<MessageKey, string> = {
   "sidebar.toLight": "Light theme",
   "sidebar.coffee": "Buy me a coffee",
   "sidebar.website": "Hangar website",
+  "sidebar.websiteUp": "Hangar website · online",
+  "sidebar.websiteDown": "Hangar website · not reachable",
   "sidebar.toDark": "Dark theme",
 
   "session.newName": "New name",
@@ -5563,6 +5567,8 @@ const el: Record<MessageKey, string> = {
   "sidebar.toLight": "Φωτεινό θέμα",
   "sidebar.coffee": "Κέρασέ με έναν καφέ",
   "sidebar.website": "Ιστότοπος του Hangar",
+  "sidebar.websiteUp": "Ιστότοπος του Hangar · σε λειτουργία",
+  "sidebar.websiteDown": "Ιστότοπος του Hangar · μη προσβάσιμος",
   "sidebar.toDark": "Σκοτεινό θέμα",
 
   "session.newName": "Νέο όνομα",
@@ -8355,6 +8361,8 @@ const es: Record<MessageKey, string> = {
   "sidebar.toLight": "Tema claro",
   "sidebar.coffee": "Invítame a un café",
   "sidebar.website": "Sitio web de Hangar",
+  "sidebar.websiteUp": "Sitio web de Hangar · en línea",
+  "sidebar.websiteDown": "Sitio web de Hangar · no disponible",
   "sidebar.toDark": "Tema oscuro",
 
   "session.newName": "Nuevo nombre",
@@ -11113,6 +11121,8 @@ const fr: Record<MessageKey, string> = {
   "sidebar.toLight": "Thème clair",
   "sidebar.coffee": "Offre-moi un café",
   "sidebar.website": "Site web de Hangar",
+  "sidebar.websiteUp": "Site web de Hangar · en ligne",
+  "sidebar.websiteDown": "Site web de Hangar · injoignable",
   "sidebar.toDark": "Thème sombre",
 
   "session.newName": "Nouveau nom",
@@ -13898,6 +13908,8 @@ const it: Record<MessageKey, string> = {
   "sidebar.toLight": "Tema chiaro",
   "sidebar.coffee": "Offrimi un caffè",
   "sidebar.website": "Sito web di Hangar",
+  "sidebar.websiteUp": "Sito web di Hangar · online",
+  "sidebar.websiteDown": "Sito web di Hangar · non raggiungibile",
   "sidebar.toDark": "Tema scuro",
 
   "session.newName": "Nuovo nome",
@@ -16659,6 +16671,8 @@ const ja: Record<MessageKey, string> = {
   "sidebar.toLight": "ライトテーマ",
   "sidebar.coffee": "コーヒーで応援する",
   "sidebar.website": "Hangar のウェブサイト",
+  "sidebar.websiteUp": "Hangar のウェブサイト · オンライン",
+  "sidebar.websiteDown": "Hangar のウェブサイト · 接続できません",
   "sidebar.toDark": "ダークテーマ",
 
   "session.newName": "新しい名前",
@@ -19418,6 +19432,8 @@ const pl: Record<MessageKey, string> = {
   "sidebar.toLight": "Jasny motyw",
   "sidebar.coffee": "Postaw mi kawę",
   "sidebar.website": "Strona Hangar",
+  "sidebar.websiteUp": "Strona Hangar · online",
+  "sidebar.websiteDown": "Strona Hangar · niedostępna",
   "sidebar.toDark": "Ciemny motyw",
 
   "session.newName": "Nowa nazwa",
@@ -22148,6 +22164,8 @@ const pt: Record<MessageKey, string> = {
   "sidebar.toLight": "Tema claro",
   "sidebar.coffee": "Ofereça-me um café",
   "sidebar.website": "Site do Hangar",
+  "sidebar.websiteUp": "Site do Hangar · online",
+  "sidebar.websiteDown": "Site do Hangar · inacessível",
   "sidebar.toDark": "Tema escuro",
 
   "session.newName": "Novo nome",
@@ -24893,6 +24911,8 @@ const ru: Record<MessageKey, string> = {
   "sidebar.toLight": "Светлая тема",
   "sidebar.coffee": "Угостите меня кофе",
   "sidebar.website": "Сайт Hangar",
+  "sidebar.websiteUp": "Сайт Hangar · доступен",
+  "sidebar.websiteDown": "Сайт Hangar · недоступен",
   "sidebar.toDark": "Тёмная тема",
 
   "session.newName": "Новое имя",
@@ -27614,6 +27634,8 @@ const tr: Record<MessageKey, string> = {
   "sidebar.toLight": "Açık tema",
   "sidebar.coffee": "Bana bir kahve ısmarla",
   "sidebar.website": "Hangar web sitesi",
+  "sidebar.websiteUp": "Hangar web sitesi · çevrimiçi",
+  "sidebar.websiteDown": "Hangar web sitesi · erişilemiyor",
   "sidebar.toDark": "Koyu tema",
 
   "session.newName": "Yeni ad",
@@ -30323,6 +30345,8 @@ const zh: Record<MessageKey, string> = {
   "sidebar.toLight": "浅色主题",
   "sidebar.coffee": "请我喝杯咖啡",
   "sidebar.website": "Hangar 网站",
+  "sidebar.websiteUp": "Hangar 网站 · 在线",
+  "sidebar.websiteDown": "Hangar 网站 · 无法访问",
   "sidebar.toDark": "深色主题",
 
   "session.newName": "新名称",
