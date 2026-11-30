@@ -16,9 +16,16 @@ import {
   profileRemoteEfforts,
   profileRemoteSources,
   ProviderKeysStore,
+  parseTopChanged,
+  parseTopModels,
   startProblem,
+  topFirst,
+  TopModelsStore,
+  topRanks,
+  topSourceText,
   withRecent,
   type CloudModel,
+  type TopModels,
 } from "./cloudModels";
 import { createTranslator } from "./i18n";
 import { modelBadge, modelNote, modelSections, parseSessionModel } from "./localLlm";
@@ -166,6 +173,105 @@ describe("ProviderKeysStore", () => {
   });
 });
 
+describe("the top models", () => {
+  const AS_OF = Date.UTC(2026, 10, 29, 12);
+
+  it("reads the backend's list and refuses other shapes", () => {
+    expect(
+      parseTopModels({
+        source: "ranking",
+        asOf: AS_OF,
+        fetchedAt: AS_OF,
+        models: [SONNET, { id: "bad id", label: "x" }, QWEN, SONNET],
+      }),
+    ).toEqual({ source: "ranking", asOf: AS_OF, models: [SONNET, QWEN] });
+    const many = Array.from({ length: 30 }, (_, i) => model(`m/${String(i)}`));
+    expect(parseTopModels({ source: "popular", asOf: 0, models: many })?.models).toHaveLength(20);
+    for (const value of [
+      null,
+      "x",
+      [],
+      { source: "rumor", asOf: AS_OF, models: [SONNET] },
+      { source: "ranking", asOf: "today", models: [SONNET] },
+      { source: "ranking", asOf: -1, models: [SONNET] },
+      { source: "ranking", asOf: Number.NaN, models: [SONNET] },
+      { source: "ranking", asOf: 9e18, models: [SONNET] },
+      { source: "ranking", asOf: 8.64e15 + 1, models: [SONNET] },
+      { source: "ranking", asOf: AS_OF, models: [] },
+      { source: "ranking", asOf: AS_OF, models: "x" },
+    ]) {
+      expect(parseTopModels(value)).toBeNull();
+    }
+    expect(
+      parseTopChanged({
+        provider: "openrouter",
+        top: { source: "popular", asOf: 1, models: [QWEN] },
+      }),
+    ).toEqual({ provider: "openrouter", top: { source: "popular", asOf: 1, models: [QWEN] } });
+    expect(
+      parseTopChanged({
+        provider: "elsewhere",
+        top: { source: "popular", asOf: 1, models: [QWEN] },
+      }),
+    ).toBeNull();
+    expect(parseTopChanged({ provider: "openrouter", top: null })).toBeNull();
+  });
+
+  it("names its source and day in the UI language", () => {
+    expect(topSourceText("openrouter", { source: "ranking", asOf: AS_OF }, "en", t)).toBe(
+      "Source: OpenRouter (openrouter.ai/rankings), as of Nov 29, 2026 · CC BY 4.0",
+    );
+    expect(
+      topSourceText("openrouter", { source: "ranking", asOf: AS_OF }, "de", createTranslator("de")),
+    ).toBe("Quelle: OpenRouter (openrouter.ai/rankings), Stand 29.11.2026 · CC BY 4.0");
+    expect(
+      topSourceText("openrouter", { source: "popular", asOf: AS_OF }, "de", createTranslator("de")),
+    ).toBe("Meistgenutzt bei OpenRouter letzte Woche, Stand 29.11.2026");
+  });
+
+  it("never throws for a time no date holds", () => {
+    for (const asOf of [9e18, Number.NaN, 8.64e15 + 1]) {
+      expect(topSourceText("openrouter", { source: "ranking", asOf }, "en", t)).toBe("");
+    }
+    // A language Intl does not take still names the day.
+    expect(topSourceText("openrouter", { source: "popular", asOf: AS_OF }, "xx-!!", t)).toMatch(
+      /2026-11-29/,
+    );
+  });
+
+  it("puts the top models first in the search, in rank order", () => {
+    const all = [model("a/1"), model("b/2"), QWEN, model("c/3"), SONNET];
+    const ranks = topRanks([SONNET, QWEN]);
+    expect(ranks.get(SONNET.id)).toBe(1);
+    expect(topFirst(all, ranks).map((m) => m.id)).toEqual([
+      SONNET.id,
+      QWEN.id,
+      "a/1",
+      "b/2",
+      "c/3",
+    ]);
+    expect(topFirst(all, topRanks(undefined))).toEqual(all);
+  });
+
+  it("keeps a list until a new one comes and tells only real changes", () => {
+    const store = new TopModelsStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    expect(store.state()).toEqual({ openrouter: null });
+    const top = { source: "ranking", asOf: AS_OF, models: [SONNET] };
+    store.accept("openrouter", top);
+    store.accept("openrouter", { ...top });
+    expect(listener).toHaveBeenCalledTimes(1);
+    // No list in an answer never removes one.
+    store.accept("openrouter", null);
+    store.accept("openrouter", "junk");
+    expect(store.state().openrouter?.models).toEqual([SONNET]);
+    store.accept("openrouter", { ...top, source: "popular" });
+    expect(store.state().openrouter?.source).toBe("popular");
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
+
 const CLAUDE = {
   name: "Claude Code",
   models: [{ id: "opus", label: "Opus" }],
@@ -248,6 +354,79 @@ describe("the cloud section of a program's menu", () => {
       recent: NO_RECENT,
     });
     expect(plain).toEqual([]);
+  });
+
+  it("offers the top models in a submenu with rank, efforts and their source", () => {
+    const top: TopModels = {
+      source: "ranking",
+      asOf: Date.UTC(2026, 10, 29, 12),
+      models: [SONNET, QWEN],
+    };
+    const sections = modelSections(CLAUDE, null, {
+      keys: { openrouter: true },
+      recent: { openrouter: [QWEN] },
+      top: { openrouter: top },
+    });
+    const onSearch = vi.fn();
+    const onOpenRanking = vi.fn();
+    const onPick = vi.fn<(model: SessionModel) => void>();
+    const items = modelMenuItems("Claude Code", sections, onPick, t, {
+      onSearch,
+      onOpenRanking,
+      language: "en",
+    });
+    // After the models picked last, before the search.
+    expect(rows(items)).toEqual([
+      "# Claude Code",
+      "Opus",
+      "# OpenRouter",
+      QWEN.label,
+      "Top 2 / ›",
+      "Search model…",
+    ]);
+    const row = items.find((item) => item.key === "openrouter:top");
+    if (row?.type !== "action") throw new Error("no top row");
+    expect(row.opensSubmenu).toBe(true);
+    expect(row.title).toBe("The 2 models used most with tools on OpenRouter");
+    expect(row.submenu?.label).toBe("Top 2 on OpenRouter");
+    const sub = row.submenu?.items ?? [];
+    expect(rows([...sub])).toEqual([
+      // The reasoning model keeps its levels; the one picked lately shows no old effort here.
+      `${SONNET.label} / ›`,
+      QWEN.label,
+      "",
+      "Source: OpenRouter (openrouter.ai/rankings), as of Nov 29, 2026 · CC BY 4.0",
+    ]);
+    const first = sub[0];
+    if (first?.type !== "action") throw new Error("no model");
+    expect(first.icon).toBeDefined();
+    first.run();
+    expect(onPick).toHaveBeenCalledWith({ source: "openrouter", id: SONNET.id });
+    const high = first.submenu?.items[2];
+    if (high?.type === "action") high.run();
+    expect(onPick).toHaveBeenLastCalledWith({
+      source: "openrouter",
+      id: SONNET.id,
+      effort: "high",
+    });
+    const source = sub[3];
+    if (source?.type !== "action") throw new Error("no source");
+    expect(source.quiet).toBe(true);
+    expect(source.title).toBe("Open https://openrouter.ai/rankings in the browser");
+    source.run();
+    expect(onOpenRanking).toHaveBeenCalledWith("openrouter");
+  });
+
+  it("shows no top row before there is a list", () => {
+    for (const top of [undefined, { openrouter: null }]) {
+      const sections = modelSections(CLAUDE, null, {
+        keys: { openrouter: true },
+        recent: NO_RECENT,
+        ...(top === undefined ? {} : { top }),
+      });
+      const items = modelMenuItems("Claude Code", sections, vi.fn(), t, { onSearch: vi.fn() });
+      expect(items.some((item) => item.key === "openrouter:top")).toBe(false);
+    }
   });
 
   it("shows a stored cloud choice on the session", () => {

@@ -84,6 +84,13 @@ export type PopupItem =
        * the row itself still runs `run`. Not combined with `secondary`.
        */
       submenu?: PopupSubmenu;
+      /**
+       * The row only opens its `submenu` (a list such as the top models): a click, Enter or
+       * Space opens it with its first entry focused, the menu stays open and `run` is not called.
+       */
+      opensSubmenu?: boolean;
+      /** Small and dimmed, e.g. the source under a list; still focusable and clickable. */
+      quiet?: boolean;
       run: () => void;
     }
   | { type: "separator"; key: string }
@@ -339,6 +346,10 @@ export function PopupMenu({
   const activate = (index: number) => {
     const item = items[index];
     if (!item || item.type !== "action" || item.disabled === true) return;
+    if (item.opensSubmenu === true && item.submenu !== undefined) {
+      showSubmenu(index, true);
+      return;
+    }
     onClose("action");
     item.run();
   };
@@ -575,6 +586,7 @@ export function PopupMenu({
               tabIndex={index === current && secondaryAt < 0 ? 0 : -1}
               className={
                 (item.current === true ? "menu-item current" : "menu-item") +
+                (item.quiet === true ? " quiet" : "") +
                 (subOpen === null ? "" : " open")
               }
               title={item.title}

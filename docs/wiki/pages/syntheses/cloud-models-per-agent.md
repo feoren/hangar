@@ -4,7 +4,7 @@ type: synthesis
 tags: [agents, catalog, models, openrouter, cloud]
 sources: ["[[0038-cloud-model-providers]]"]
 created: 2026-11-30
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Cloud models per agent (OpenRouter)
@@ -140,6 +140,51 @@ Possible later, not part of version 1 (evidence partial):
 the ones with tools and a valid id (`start_model::valid_id`), so the `~` aliases are dropped
 (source 16).
 
+## Top models
+Facts behind the "Top 20" submenu ([[0038-cloud-model-providers]], "Top models"), read on
+2026-12-01 in OpenRouter's docs and OpenAPI schema (sources 27 to 29).
+- `GET /api/v1/datasets/rankings-daily` needs any valid OpenRouter key as a bearer token (the one
+  used for inference); without one it answers 401. Limits: 30 requests per minute per key, 500
+  per day per account (429 beyond). Errors: 400, 401, 429, 500, each with an `error` object.
+- Parameters: `start_date`, `end_date` (UTC, inclusive; `end_date` defaults to the last complete
+  UTC day, `start_date` to 30 days before), `period` = `day` (default), `week` (buckets by ISO
+  week start) or `month`, `modality` = `text`, `image`, `image_output`, `audio` or `tool_calling`
+  ("keeps only rows that recorded at least one tool call"), `context_bucket`; `category` and
+  `language_type` read a sampled dataset and cannot be combined with `modality`.
+- Answer: `{ "data": [{ "date": "YYYY-MM-DD", "model_permaslug": "...", "total_tokens": "..." }],
+  "meta": { "as_of", "version": "v1", "start_date", "end_date" } }`. Up to 50 models per period
+  plus one `other` row (always last in its period, left out when the long tail is empty); sorted
+  by `date` ascending, then `total_tokens` descending, ties by `model_permaslug`. `total_tokens` is
+  a decimal string "to avoid 64-bit truncation". `as_of` is the time the answer was generated.
+- `model_permaslug` "matches the canonical permaslug used elsewhere in the API" (example
+  `openai/gpt-4o-2024-05-13`); variants with a suffix such as `:free` rank separately. The docs do
+  not say how it maps to `/models` ids; Hangar's rule follows from the measurement below.
+- License CC BY 4.0; the required citation is "Source: OpenRouter (openrouter.ai/rankings), as of
+  {as_of}." The data is meant for analysis and display, not to be served again as an API.
+- `GET /api/v1/models` takes `sort` (among others `most-popular` and `top-weekly`, "tokens
+  processed in the last week"), `supported_parameters` (comma separated) and `limit` (1 to 1000;
+  without `limit` and `offset` the whole list). `most-popular` is not defined further, so the
+  fallback takes `top-weekly`.
+
+Measured on 2026-12-01 (Windows 11, curl, no key, user agent `Hangar`):
+- `GET /api/v1/models`: HTTP 200, 917309 bytes, 472 models. Every model has a `canonical_slug`;
+  130 have it equal to the id, the others carry a date (`deepseek/deepseek-v4.1-flash-1017` has
+  `deepseek/deepseek-v4.1-flash-20261017`). 104 ids have a suffix (`:batch` 94, `:free` 10), each
+  with the same `canonical_slug` as the id without it (98 slugs shared by two ids); no
+  `canonical_slug` holds a `:`. The `~` aliases have their alias as `canonical_slug`.
+- `GET /api/v1/models?sort=most-popular&supported_parameters=tools&limit=5` and the same with
+  `sort=top-weekly`: HTTP 200, about 12.3 KB each, the same five ids in the same order, all with
+  `tools` (and `reasoning`), led by `deepseek/deepseek-v4.1-flash-1017`. So `most-popular` looked
+  like the week's token count on that day.
+- Again later on 2026-12-01 with `limit=100` (user agent of a generic client): HTTP 200, about
+  240 KB each, 100 models each, the first twelve the same ids in the same order for both sorts.
+  The fallback takes `top-weekly`, whose meaning the schema defines.
+
+> [!question] Unverified
+> The Data API itself was not called (no key here): the answer's shape rests on the docs and the
+> schema, including that a weekly row's `date` is the week's first day and that its permaslugs
+> equal the `canonical_slug` values of `/models`.
+
 ## Sources
 1. OpenRouter, Claude Code: https://openrouter.ai/docs/guides/coding-agents/claude-code-integration
 2. Claude Code model configuration: https://code.claude.com/docs/en/model-config
@@ -178,3 +223,7 @@ the ones with tools and a valid id (`start_model::valid_id`), so the `~` aliases
     https://code.claude.com/docs/en/llm-gateway-protocol.md
 25. Codex CLI rust-v0.172.0: https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/client.rs
 26. OpenRouter Responses API, reasoning: https://openrouter.ai/docs/api/reference/responses/reasoning
+27. OpenRouter Data API, rankings: https://openrouter.ai/docs/api/api-reference/datasets/get-rankings-daily.md
+28. OpenRouter Data API cookbook: https://openrouter.ai/docs/cookbook/administration/data-api.md
+29. OpenRouter OpenAPI schema: https://openrouter.ai/openapi.json (`getRankingsDaily`,
+    `RankingsDailyResponse`, `/models` parameters), retrieved 2026-12-01

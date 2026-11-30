@@ -64,7 +64,7 @@ import { offerShowsInstalled, runnableUpdate, type ProgramUpdates } from "./prog
 import { modelBadge, modelNote, modelSections, type LocalLlmState } from "./localLlm";
 import { CloudModelPicker } from "./CloudModelPicker";
 import { isCloudProvider, profileRemoteEfforts } from "./cloudModels";
-import { useProviderKeys, useRecentModels } from "./useCloudModels";
+import { openRanking, useProviderKeys, useRecentModels, useTopModels } from "./useCloudModels";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import { markerColorText } from "./SessionMarker";
 import { SessionPeek, useSessionPeek } from "./SessionPeek";
@@ -511,20 +511,24 @@ export function Sidebar(props: Props) {
   const [folderMenu, setFolderMenu] = useState<{ x: number; y: number; flipAbove: number } | null>(
     null,
   );
-  // Cloud models (ADR 0038): stored keys, the models picked last and the open search.
+  // Cloud models (ADR 0038): stored keys, the models picked last, the top models and the open
+  // search.
   const providerKeys = useProviderKeys();
   const { recent: recentModels, remember: rememberModel } = useRecentModels();
+  const { top: topModels, ask: askTopModels } = useTopModels(providerKeys);
   const [cloudPicker, setCloudPicker] = useState<{
     profile: Profile;
     provider: CloudProviderId;
   } | null>(null);
   /**
-   * Starts with `model`; a cloud model moves to the top of the models picked last, with the
-   * effort it starts with now.
+   * Starts with `model`; a cloud model (picked lately or from the top list) moves to the top of
+   * the models picked last, with the effort it starts with now.
    */
   const startWith = (profile: Profile, model?: SessionModel) => {
     if (model !== undefined && isCloudProvider(model.source)) {
-      const known = recentModels[model.source].find((entry) => entry.id === model.id);
+      const known =
+        recentModels[model.source].find((entry) => entry.id === model.id) ??
+        topModels[model.source]?.models.find((entry) => entry.id === model.id);
       if (known !== undefined) {
         const plain = { id: known.id, label: known.label, reasoning: known.reasoning };
         rememberModel(
@@ -1665,6 +1669,7 @@ export function Sidebar(props: Props) {
             provider={cloudPicker.provider}
             program={cloudPicker.profile.name}
             efforts={profileRemoteEfforts(cloudPicker.profile)}
+            top={topModels[cloudPicker.provider]?.models ?? []}
             onPick={(model, effort) => {
               const { profile, provider } = cloudPicker;
               setCloudPicker(null);
@@ -1729,11 +1734,15 @@ export function Sidebar(props: Props) {
                   models={modelSections(profile, props.localLlm, {
                     keys: providerKeys,
                     recent: recentModels,
+                    top: topModels,
                   })}
                   cloud={{
                     onSearch: (provider) => {
                       setCloudPicker({ profile, provider });
                     },
+                    onOpenRanking: openRanking,
+                    language: props.language,
+                    onShown: askTopModels,
                   }}
                   onStart={(model) => {
                     startWith(profile, model);

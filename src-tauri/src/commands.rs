@@ -522,6 +522,62 @@ pub async fn provider_models(
     )))
 }
 
+/// A cloud provider's top models for the start menu (cloud_top.rs): the stored list at once,
+/// `None` before the first. While a key is stored and the list is older than six hours, one
+/// refresh starts on its own thread (single flight, a pause after a failure); a new list then
+/// comes as `provider-top-changed` to the main window. The key is read there from the keychain
+/// and goes only to the provider's ranking; the answer never holds it.
+#[tauri::command]
+pub async fn provider_top_models(
+    app: tauri::AppHandle,
+    provider: crate::start_model::CloudProvider,
+) -> Option<crate::cloud_top::TopModels> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = app.state::<SessionManager>().secret_store();
+        let has_key = crate::cloud_models::key_stored(store.as_ref(), provider);
+        let cloud = app.state::<crate::cloud_models::CloudModels>();
+        let stored = cloud.top.stored(provider);
+        let now = crate::work_log::now_ms();
+        if let Some(flight) = cloud.top.due(provider, has_key, now) {
+            let app = app.clone();
+            let spawned = std::thread::Builder::new()
+                .name("hangar-top-models".into())
+                .spawn(move || {
+                    let cloud = app.state::<crate::cloud_models::CloudModels>();
+                    let fresh = crate::cloud_top::run(
+                        flight,
+                        provider,
+                        store.as_ref(),
+                        &cloud.fetch,
+                        || {
+                            cloud.cache.listed(
+                                provider,
+                                true,
+                                &cloud.fetch,
+                                std::time::Instant::now(),
+                            )
+                        },
+                        now,
+                    );
+                    if let Some(top) = fresh {
+                        let _ = app.emit_to(
+                            crate::panel_window::MAIN_LABEL,
+                            crate::cloud_top::EVENT,
+                            crate::cloud_top::TopChanged { provider, top },
+                        );
+                    }
+                });
+            // The flight went down with the closure, so the next ask tries again.
+            if let Err(error) = spawned {
+                eprintln!("hangar: the top models were not refreshed: {error}");
+            }
+        }
+        stored
+    })
+    .await
+    .unwrap_or(None)
+}
+
 /// Per `secret_env` name of the profile whether a value is stored; never the value.
 #[tauri::command]
 pub async fn profile_secrets(

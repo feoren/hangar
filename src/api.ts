@@ -828,6 +828,12 @@ export const api = {
    */
   providerModels: (provider: CloudProviderId) => invoke<unknown>("provider_models", { provider }),
   /**
+   * The provider's top models as stored (`null` before the first list); the backend refreshes an
+   * old one on its own and then sends `PROVIDER_TOP_CHANGED`. Check with `parseTopModels`.
+   */
+  providerTopModels: (provider: CloudProviderId) =>
+    invoke<unknown>("provider_top_models", { provider }),
+  /**
    * One request to Hangar's website (the address is fixed in the backend): "up" for any 2xx or
    * 3xx answer, "down" otherwise. Check with `parseWebsiteStatus` (useWebsiteStatus.ts).
    */
@@ -1292,6 +1298,8 @@ export const POWER_CHANGED = "power-changed";
 export const LOCAL_LLM_CHANGED = "local-llm-changed";
 /** Event with whether a key is stored per cloud provider (`parseProviderKeys`), after a change. */
 export const PROVIDER_KEYS_CHANGED = "provider-keys-changed";
+/** Event with a provider's new top models, `{ provider, top }` (`parseTopChanged`). */
+export const PROVIDER_TOP_CHANGED = "provider-top-changed";
 /**
  * Signal without payload: the claims changed; the main window reads `claimsSnapshot` (any window
  * could listen to a payload).

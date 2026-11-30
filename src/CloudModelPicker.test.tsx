@@ -40,7 +40,11 @@ afterEach(() => {
   host.remove();
 });
 
-async function render(load: () => Promise<unknown>, efforts: readonly string[] = []) {
+async function render(
+  load: () => Promise<unknown>,
+  efforts: readonly string[] = [],
+  top?: readonly CloudModel[],
+) {
   const onPick = vi.fn<(model: CloudModel, effort?: string) => void>();
   const onClose = vi.fn();
   await act(async () => {
@@ -51,6 +55,7 @@ async function render(load: () => Promise<unknown>, efforts: readonly string[] =
           program="Claude Code"
           load={load}
           efforts={efforts}
+          {...(top === undefined ? {} : { top })}
           onPick={onPick}
           onClose={onClose}
         />
@@ -94,6 +99,32 @@ describe("CloudModelPicker", () => {
     ]);
     expect(document.querySelector('[role="status"]')?.textContent).toBe("Models: 3");
     expect(input.getAttribute("aria-label")).toBe("Start Claude Code with a model from OpenRouter");
+  });
+
+  it("lists the top models first with their rank, also among the hits", async () => {
+    const top = [
+      { id: "openai/gpt-5", label: "OpenAI: GPT-5", reasoning: false },
+      { id: "qwen/qwen3-coder:free", label: "Qwen: Qwen3 Coder (free)", reasoning: false },
+    ];
+    const { input, onPick } = await render(() => Promise.resolve(MODELS), [], top);
+    expect(options()).toEqual([
+      "OpenAI: GPT-5",
+      "Qwen: Qwen3 Coder (free)",
+      "Anthropic: Claude Sonnet 4.5",
+    ]);
+    const details = Array.from(document.querySelectorAll('[role="option"] .launcher-detail')).map(
+      (detail) => detail.textContent,
+    );
+    expect(details[0]).toBe("Rank 1 · openai/gpt-5");
+    expect(details[2]).toBe("anthropic/claude-sonnet-4.5");
+    type(input, "o");
+    expect(options()[0]).toBe("OpenAI: GPT-5");
+    key(input, "Enter");
+    expect(onPick).toHaveBeenCalledWith({
+      id: "openai/gpt-5",
+      label: "OpenAI: GPT-5",
+      reasoning: false,
+    });
   });
 
   it("filters as you type and starts with the selected model on Enter", async () => {

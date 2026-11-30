@@ -296,8 +296,13 @@ async fn get(client: &reqwest::Client, url: &str) -> Fetched {
 /// and never read on (by its header, or once the chunks pass it). Shared with the cloud model
 /// list ([`crate::cloud_models`]), which has a limit of its own.
 pub(crate) async fn get_bounded(client: &reqwest::Client, url: &str, limit: usize) -> Fetched {
-    let Ok(mut response) = client
-        .get(url)
+    read_bounded(client.get(url), limit).await
+}
+
+/// [`get_bounded`] for a request the caller built, e.g. with an authorization header
+/// ([`crate::cloud_top`]).
+pub(crate) async fn read_bounded(request: reqwest::RequestBuilder, limit: usize) -> Fetched {
+    let Ok(mut response) = request
         .header(reqwest::header::ACCEPT, "application/json")
         .send()
         .await

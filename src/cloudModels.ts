@@ -1,5 +1,6 @@
 // Cloud providers as a model source (ADR 0038): whether a provider's key is stored, the
-// provider's models for the start menu's search, the models picked last and the search filter.
+// provider's models for the start menu's search, its top models, the models picked last and the
+// search filter.
 // Pure: the backend keeps the key in the keychain and fetches the list (`cloud_models.rs`); the
 // window only ever learns whether a key is stored.
 
@@ -17,6 +18,14 @@ export const PROVIDER_NAMES: Readonly<Record<CloudProviderId, string>> = {
 /** Where a person creates a key; opened in the browser from Settings. */
 export const KEY_PAGES: Readonly<Record<CloudProviderId, string>> = {
   openrouter: "https://openrouter.ai/settings/keys",
+};
+
+/**
+ * The page the top list's attribution links to: OpenRouter's rankings, whose data the list comes
+ * from (CC BY 4.0, ADR 0038 "Top models").
+ */
+export const RANKING_PAGES: Readonly<Record<CloudProviderId, string>> = {
+  openrouter: "https://openrouter.ai/rankings",
 };
 
 export type ProviderKeys = Readonly<Record<CloudProviderId, boolean>>;
@@ -165,6 +174,132 @@ export function filterModels(models: readonly CloudModel[], query: string): Clou
     const text = `${model.id} ${model.label}`.toLowerCase();
     return words.every((word) => text.includes(word));
   });
+}
+
+/** Models in a top list at most (cloud_top.rs `TOP_COUNT`). */
+export const TOP_COUNT = 20;
+
+/**
+ * A provider's top models (cloud_top.rs): from its week ranking of tool calls (`ranking`) or,
+ * when that failed, its public list sorted by the tokens of the last week (`popular`).
+ */
+export interface TopModels {
+  source: "ranking" | "popular";
+  /** Unix ms the list is as of; the attribution names its day. */
+  asOf: number;
+  /** In rank order. */
+  models: CloudModel[];
+}
+
+export type TopLists = Readonly<Record<CloudProviderId, TopModels | null>>;
+
+export const NO_TOP: TopLists = { openrouter: null };
+
+/** Latest `asOf` taken: the most a `Date` holds (cloud_top.rs keeps to 9999-12-31). */
+const MAX_DATE_MS = 8.64e15;
+
+/** The answer of `provider_top_models`: `null` for no list or one of the wrong shape. */
+export function parseTopModels(value: unknown): TopModels | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const source = field(value, "source");
+  const asOf = field(value, "asOf");
+  if (source !== "ranking" && source !== "popular") return null;
+  if (typeof asOf !== "number" || !Number.isFinite(asOf) || asOf < 0 || asOf > MAX_DATE_MS) {
+    return null;
+  }
+  const models = (parseCloudModels(field(value, "models")) ?? []).slice(0, TOP_COUNT);
+  return models.length === 0 ? null : { source, asOf, models };
+}
+
+/** The payload of `provider-top-changed`: `{ provider, top }`; `null` otherwise. */
+export function parseTopChanged(
+  value: unknown,
+): { provider: CloudProviderId; top: TopModels } | null {
+  if (typeof value !== "object" || value === null) return null;
+  const provider = field(value, "provider");
+  const top = parseTopModels(field(value, "top"));
+  return isCloudProvider(provider) && top !== null ? { provider, top } : null;
+}
+
+/**
+ * The attribution under a top list, in the UI language: the citation the ranking's license asks
+ * for, "Source: OpenRouter (openrouter.ai/rankings), as of 29 Nov 2026", or "Most used on
+ * OpenRouter last week, as of …" for the fallback list. Empty for a time no `Date` holds (the
+ * parsers keep those out); it never throws.
+ */
+/** The licence of the ranking data, named after its attribution; not translated. */
+export const RANKING_LICENCE = "CC BY 4.0";
+
+export function topSourceText(
+  provider: CloudProviderId,
+  top: Pick<TopModels, "source" | "asOf">,
+  language: string,
+  t: Translate,
+): string {
+  const day = new Date(top.asOf);
+  if (!Number.isFinite(day.getTime())) return "";
+  let date: string;
+  try {
+    date = new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(day);
+  } catch {
+    date = day.toISOString().slice(0, 10);
+  }
+  const name = PROVIDER_NAMES[provider];
+  const site = RANKING_PAGES[provider].replace(/^https:\/\//, "");
+  // The ranking comes from OpenRouter's Data API, licensed CC BY 4.0: the attribution names the
+  // licence too. The public model list behind the fallback carries no such licence.
+  return top.source === "ranking"
+    ? `${t("model.topRanking", { provider: name, site, date })} · ${RANKING_LICENCE}`
+    : t("model.topPopular", { provider: name, date });
+}
+
+/** Rank (from 1) per model id of a top list. */
+export function topRanks(top: readonly CloudModel[] | undefined): Map<string, number> {
+  return new Map((top ?? []).map((model, index) => [model.id, index + 1]));
+}
+
+/** `models` with those of the top list first, in rank order; the others keep their order. */
+export function topFirst(
+  models: readonly CloudModel[],
+  ranks: ReadonlyMap<string, number>,
+): CloudModel[] {
+  if (ranks.size === 0) return [...models];
+  const rank = (model: CloudModel) => ranks.get(model.id) ?? Number.POSITIVE_INFINITY;
+  // Array.prototype.sort is stable, so the unranked keep the provider's order.
+  return [...models].sort((a, b) => {
+    const left = rank(a);
+    const right = rank(b);
+    return left === right ? 0 : left < right ? -1 : 1;
+  });
+}
+
+/**
+ * Holds the top list per provider; `null` until the backend answered with one. A new answer
+ * replaces the list; an answer without a list never removes one.
+ */
+export class TopModelsStore {
+  private current: TopLists = NO_TOP;
+  private readonly listeners = new Set<() => void>();
+
+  accept(provider: CloudProviderId, value: unknown): void {
+    const top = parseTopModels(value);
+    if (top === null) return;
+    const old = this.current[provider];
+    if (old !== null && JSON.stringify(old) === JSON.stringify(top)) return;
+    this.current = { ...this.current, [provider]: top };
+    for (const listener of this.listeners) listener();
+  }
+
+  state(): TopLists {
+    return this.current;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
 }
 
 /**

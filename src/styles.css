@@ -3137,6 +3137,36 @@ h2 .beta-badge {
   min-width: 150px;
 }
 
+/* The top models' submenu: twenty names, so it stays inside the window like the flyout. */
+.model-menu .popup-submenu {
+  max-width: min(380px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+
+/* A top model's rank before its name: quiet, right aligned, closer than the menu's gap. */
+.menu-rank {
+  min-width: 2ch;
+  /* The popup menu's gap is 10px; 6px keep the number with its name. */
+  margin-right: -4px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* A quiet row under a list, such as the top models' source: small and muted, still a link. */
+.menu-item.quiet {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: normal;
+}
+
+/* The source names its day: it wraps rather than being cut, also in the model flyout. */
+.model-menu .menu-item.quiet .menu-label {
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
 /* Recently opened: a group of its own right above New session, with the same header. It parts
    from what is above by one line, as New session does, and gives way first when the sidebar is
    short. Rows like the programs', on two lines: the folder, then the title (or program) and how

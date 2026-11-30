@@ -4,12 +4,21 @@
 // hits, Enter or a click starts the program with the model, Escape closes. Where the program
 // takes a reasoning effort, a row of levels below the field (Default first, reached with Tab,
 // arrows switch) applies to the models marked as reasoning; the others start without one. The
-// list comes from the backend, which keeps it for an hour; it looks like the command launcher.
+// models of the provider's top list come first, in rank order and with their rank, also among the
+// hits of a search. The list comes from the backend, which keeps it for an hour; it looks like the
+// command launcher.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { api, type CloudProviderId } from "./api";
-import { filterModels, parseCloudModels, PROVIDER_NAMES, type CloudModel } from "./cloudModels";
+import {
+  filterModels,
+  parseCloudModels,
+  PROVIDER_NAMES,
+  topFirst,
+  topRanks,
+  type CloudModel,
+} from "./cloudModels";
 import { Dialog } from "./Dialog";
 import { useT } from "./i18n";
 import { effortLabel } from "./localLlm";
@@ -26,6 +35,8 @@ export function CloudModelPicker(props: {
   load?: (provider: CloudProviderId) => Promise<unknown>;
   /** The levels the program takes for a reasoning model; empty: no choice shown. */
   efforts?: readonly string[];
+  /** The provider's top models in rank order: listed first, with their rank. */
+  top?: readonly CloudModel[];
   /** `effort` only for a model that takes reasoning and when a level was chosen. */
   onPick: (model: CloudModel, effort?: string) => void;
   onClose: () => void;
@@ -60,9 +71,10 @@ export function CloudModelPicker(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.provider, attempt]);
 
+  const ranks = useMemo(() => topRanks(props.top), [props.top]);
   const hits = useMemo(
-    () => (load.kind === "done" ? filterModels(load.models, query) : []),
-    [load, query],
+    () => (load.kind === "done" ? topFirst(filterModels(load.models, query), ranks) : []),
+    [load, query, ranks],
   );
   const shown = hits.slice(0, SHOWN);
   const selected = Math.min(current, shown.length - 1);
@@ -161,6 +173,7 @@ export function CloudModelPicker(props: {
       <div ref={list} id={`${id}-list`} className="launcher-list" role="listbox">
         {shown.map((model, index) => {
           const isSelected = index === selected;
+          const rank = ranks.get(model.id);
           return (
             <div
               key={model.id}
@@ -183,6 +196,7 @@ export function CloudModelPicker(props: {
               <span className="launcher-label">{model.label}</span>
               <span className="launcher-detail">
                 {[
+                  rank === undefined ? null : t("picker.rank", { rank }),
                   model.label === model.id ? null : model.id,
                   efforts.length > 0 && model.reasoning ? t("picker.reasoning") : null,
                 ]

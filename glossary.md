@@ -34,6 +34,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Lokaler Server (Modelle)                        | local server                      | Ollama or LM Studio on 127.0.0.1; `local_llm.rs`, ADR 0022                                       |
 | Cloud-Anbieter, Anbieter (Modelle)              | cloud provider                    | hosted model source with a key, version 1 OpenRouter only; `cloud_models.rs`, ADR 0038           |
 | Anbieter-Schlüssel                              | provider key                      | the cloud provider's API key, only in the keychain; never shown to the window                    |
+| Top-Modelle, Top 20                             | top models                        | a cloud provider's most used models with tools last week; `cloud_top.rs`, ADR 0038               |
 | Bereitstellen, Kopie (einer Definition)         | provide, copy                     | the user's definitions in another program's format; `agent_provision.rs`                         |
 | Markierung (Kopie)                              | marker                            | first line of a copy with source and SHA-256; `codex_agents.rs`                                  |
 | Sicherung (ersetzte Datei)                      | backup                            | `<name>.toml.bak`, `.bak.2`: a user's file a copy replaced                                       |

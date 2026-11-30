@@ -4,6 +4,7 @@
 // (`local_llm.rs`), the window only reads its answer (useLocalLlm.ts).
 
 import type {
+  CloudProviderId,
   LocalServerId,
   ModelSource,
   Profile,
@@ -18,6 +19,8 @@ import {
   PROVIDER_NAMES,
   type ProviderKeys,
   type RecentModels,
+  type TopLists,
+  type TopModels,
 } from "./cloudModels";
 import type { MessageKey, Translate } from "./i18n";
 
@@ -284,19 +287,29 @@ export interface ModelSection {
   entries: ModelEntry[];
   /** A cloud provider with a key: "Search model …" follows the models picked last. */
   search?: boolean;
+  /**
+   * A cloud provider's top models, in rank order, offered in a submenu after the models picked
+   * last; `list` says where they come from and as of when.
+   */
+  top?: { list: TopModels; entries: ModelEntry[] };
 }
 
-/** What the menu knows about the cloud providers: stored keys and the models picked last. */
+/**
+ * What the menu knows about the cloud providers: stored keys, the models picked last and the top
+ * models.
+ */
 export interface CloudMenuState {
   keys: ProviderKeys | null;
   recent: RecentModels;
+  top?: TopLists;
 }
 
 /**
  * What the "›" menu of a program row offers: the vendor's models first (headed by the program's
  * name), then each local server the program can use that runs and holds models, then each cloud
  * provider the program can use whose key is stored: its models picked last (with their reasoning
- * efforts where the model and the program take them) and the search. Without a key no cloud
+ * efforts where the model and the program take them), its top models once there is a list, and
+ * the search. Without a key no cloud
  * section shows at all; the way in is Settings > Providers (ADR 0038). Local sections without
  * entries are left out; empty means the row gets no "›".
  */
@@ -359,9 +372,34 @@ export function modelSections(
         };
       }),
       search: true,
+      ...topOf(cloud.top?.[id] ?? null, id, remoteEfforts),
     });
   }
   return sections;
+}
+
+/**
+ * A cloud section's top models as entries: a click starts with the program's own effort, each
+ * level sits in its submenu where the model reasons and the program takes efforts.
+ */
+function topOf(
+  list: TopModels | null,
+  source: CloudProviderId,
+  remoteEfforts: readonly string[],
+): Pick<ModelSection, "top"> {
+  if (list === null || list.models.length === 0) return {};
+  return {
+    top: {
+      list,
+      entries: list.models.map((model) => ({
+        model: { source, id: model.id },
+        label: model.label,
+        loaded: false,
+        efforts: model.reasoning ? remoteEfforts : [],
+        defaultEffort: null,
+      })),
+    },
+  };
 }
 
 /** " · Hoch" for a choice with an effort, else nothing. */

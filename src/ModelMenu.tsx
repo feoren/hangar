@@ -5,14 +5,16 @@
 // reasoning efforts opens them in a submenu beside it the same way (resting pointer, Right arrow);
 // a click on the model starts with the program's own effort, a click on a level with that one.
 // A cloud provider with a stored key (ADR 0038) lists the models picked last, each with the
-// effort it last started with, and "Search model …", which opens the search over its whole list
+// effort it last started with, then "Top 20", a submenu of the provider's most used models with
+// their rank and the source they come from (a link to the provider's rankings, which the license
+// of the data asks for), and "Search model …", which opens the search over its whole list
 // (CloudModelPicker.tsx). The flyout is fixed to the window (PopupMenu), since the group's body
 // scrolls.
 
-import type { RefObject } from "react";
+import { useEffect, type ReactNode, type RefObject } from "react";
 
 import type { CloudProviderId, SessionModel } from "./api";
-import { isCloudProvider } from "./cloudModels";
+import { isCloudProvider, RANKING_PAGES, topSourceText } from "./cloudModels";
 import { useT, type Translate } from "./i18n";
 import { effortLabel, type ModelEntry, type ModelSection } from "./localLlm";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
@@ -42,16 +44,130 @@ function effortItems(
   });
 }
 
-/** What the cloud rows do: open the search over a provider's models. */
+/** What the cloud rows do: open the search over a provider's models, and the top list's source. */
 export interface CloudActions {
   onSearch: (provider: CloudProviderId) => void;
+  /** Opens the provider's rankings page from the top list's source line. */
+  onOpenRanking?: (provider: CloudProviderId) => void;
+  /** The UI language, for the day in the top list's source line. */
+  language?: string;
+  /** The flyout opened: a chance to ask for a newer top list. */
+  onShown?: () => void;
 }
 
-/** A cloud section's own row after its models: the search. */
-function cloudItems(section: ModelSection, cloud: CloudActions, t: Translate): PopupItem[] {
+/**
+ * One model row: a click starts with it; loaded local models say so quietly, a cloud model picked
+ * lately names the effort it starts with; its efforts open in a submenu.
+ */
+function modelItem(
+  program: string,
+  key: string,
+  entry: ModelEntry,
+  onPick: (model: SessionModel) => void,
+  t: Translate,
+  icon?: ReactNode,
+): PopupItem {
+  const efforts = effortItems(program, entry, onPick, t);
+  const effort = entry.model.effort;
+  return {
+    type: "action",
+    key,
+    label: entry.label,
+    ...(icon === undefined ? {} : { icon }),
+    ...(entry.loaded
+      ? { detail: t("model.loaded") }
+      : effort !== undefined
+        ? { detail: effortLabel(effort, t) }
+        : {}),
+    title:
+      effort === undefined
+        ? t("model.startWith", { program, model: entry.label })
+        : t("model.startWithEffort", {
+            program,
+            model: entry.label,
+            effort: effortLabel(effort, t),
+          }),
+    ...(efforts.length > 0
+      ? { submenu: { label: t("model.effortMenu", { model: entry.label }), items: efforts } }
+      : {}),
+    run: () => {
+      onPick(entry.model);
+    },
+  };
+}
+
+/**
+ * The top list as a submenu row: rank and name per model, then the source and its day, which
+ * opens the provider's rankings (the data's license asks for the attribution).
+ */
+function topItem(
+  program: string,
+  provider: CloudProviderId,
+  section: ModelSection,
+  onPick: (model: SessionModel) => void,
+  cloud: CloudActions,
+  t: Translate,
+): PopupItem[] {
+  const top = section.top;
+  if (top === undefined || top.entries.length === 0) return [];
+  const count = top.entries.length;
+  const models = top.entries.map((entry, index) =>
+    modelItem(
+      program,
+      `top:${entry.model.id}`,
+      entry,
+      onPick,
+      t,
+      <span className="menu-rank">
+        {index + 1}
+        <span className="sr-only">. </span>
+      </span>,
+    ),
+  );
+  // Without a day to name (a time no date holds) the link to the source still stands.
+  const source =
+    topSourceText(provider, top.list, cloud.language ?? "en", t) || RANKING_PAGES[provider];
+  return [
+    {
+      type: "action",
+      key: `${provider}:top`,
+      label: t("model.top", { count }),
+      title: t("model.topHint", { provider: section.heading, count }),
+      opensSubmenu: true,
+      submenu: {
+        label: t("model.topMenu", { provider: section.heading, count }),
+        items: [
+          ...models,
+          { type: "separator", key: "top:separator" },
+          {
+            type: "action",
+            key: "top:source",
+            label: source,
+            quiet: true,
+            title: t("model.topSourceHint", { url: RANKING_PAGES[provider] }),
+            run: () => {
+              cloud.onOpenRanking?.(provider);
+            },
+          },
+        ],
+      },
+      run: () => undefined,
+    },
+  ];
+}
+
+/** A cloud section's own rows after its models: the top list and the search. */
+function cloudItems(
+  program: string,
+  section: ModelSection,
+  onPick: (model: SessionModel) => void,
+  cloud: CloudActions,
+  t: Translate,
+): PopupItem[] {
   const provider = section.source;
   if (!isCloudProvider(provider) || section.search !== true) return [];
   return [
+    ...topItem(program, provider, section, onPick, cloud, t),
     {
       type: "action",
       key: `${provider}:search`,
@@ -77,38 +193,13 @@ export function modelMenuItems(
   cloud?: CloudActions,
 ): PopupItem[] {
   return sections.flatMap((section): PopupItem[] => {
-    const extra = cloud === undefined ? [] : cloudItems(section, cloud, t);
+    const extra = cloud === undefined ? [] : cloudItems(program, section, onPick, cloud, t);
     if (section.entries.length === 0 && extra.length === 0) return [];
     return [
       { type: "heading", key: `heading:${section.source}`, label: section.heading },
-      ...section.entries.map((entry): PopupItem => {
-        const efforts = effortItems(program, entry, onPick, t);
-        const effort = entry.model.effort;
-        return {
-          type: "action",
-          key: `${section.source}:${entry.model.id}`,
-          label: entry.label,
-          ...(entry.loaded
-            ? { detail: t("model.loaded") }
-            : effort !== undefined
-              ? { detail: effortLabel(effort, t) }
-              : {}),
-          title:
-            effort === undefined
-              ? t("model.startWith", { program, model: entry.label })
-              : t("model.startWithEffort", {
-                  program,
-                  model: entry.label,
-                  effort: effortLabel(effort, t),
-                }),
-          ...(efforts.length > 0
-            ? { submenu: { label: t("model.effortMenu", { model: entry.label }), items: efforts } }
-            : {}),
-          run: () => {
-            onPick(entry.model);
-          },
-        };
-      }),
+      ...section.entries.map((entry): PopupItem =>
+        modelItem(program, `${section.source}:${entry.model.id}`, entry, onPick, t),
+      ),
       ...extra,
     ];
   });
@@ -149,6 +240,12 @@ export function ModelFlyout(props: {
   onClose: (reason: "action" | "dismiss") => void;
 }) {
   const t = useT();
+  const onShown = props.cloud?.onShown;
+  useEffect(() => {
+    onShown?.();
+    // Once per opening; a new callback while open asks nothing new.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <PopupMenu
       items={modelMenuItems(props.program, props.sections, props.onPick, t, props.cloud)}

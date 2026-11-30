@@ -149,10 +149,39 @@ fn clean_label(text: &str) -> String {
         .collect()
 }
 
+/// Longest `canonical_slug` kept; OpenRouter's are an id plus a date (`openai/gpt-4-20240101`).
+pub const MAX_SLUG_CHARS: usize = 256;
+
+/// A listed model with OpenRouter's `canonical_slug`, the name its rankings use for the model
+/// ([`crate::cloud_top`]); variants of one model (`:free`, `:batch`) share it. Never sent to the
+/// window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedModel {
+    pub model: CloudModel,
+    pub canonical: Option<String>,
+}
+
 /// OpenRouter `GET /api/v1/models`: `{ "data": [{ "id": ..., "name": ..., "supported_parameters":
 /// ["tools", ...] }] }`. Only models that take tools; valid ids, each once, in the provider's
 /// order, at most [`MAX_MODELS`]. `None` when the body is not that shape.
 pub fn parse_openrouter(body: &[u8]) -> Option<Vec<CloudModel>> {
+    parse_listed(body).map(|listed| listed.into_iter().map(|entry| entry.model).collect())
+}
+
+/// A label from a source Hangar does not trust (a stored file), cleaned like the list's labels;
+/// the id when nothing is left.
+pub(crate) fn checked_label(label: &str, id: &str) -> String {
+    let label = clean_label(label);
+    if label.is_empty() {
+        clean_label(id)
+    } else {
+        label
+    }
+}
+
+/// [`parse_openrouter`] with each model's `canonical_slug` (a string of at most
+/// [`MAX_SLUG_CHARS`], otherwise none).
+pub fn parse_listed(body: &[u8]) -> Option<Vec<ListedModel>> {
     let value: Value = serde_json::from_slice(body).ok()?;
     let entries = value.get("data")?.as_array()?;
     let mut seen = HashSet::new();
@@ -177,13 +206,21 @@ pub fn parse_openrouter(body: &[u8]) -> Option<Vec<CloudModel>> {
                     .map(clean_label)
                     .filter(|label| !label.is_empty())
                     .unwrap_or_else(|| clean_label(id));
-                Some(CloudModel {
-                    id: id.to_owned(),
-                    label,
-                    reasoning: takes("reasoning"),
+                let canonical = entry
+                    .get("canonical_slug")
+                    .and_then(Value::as_str)
+                    .filter(|slug| !slug.is_empty() && slug.chars().count() <= MAX_SLUG_CHARS)
+                    .map(str::to_owned);
+                Some(ListedModel {
+                    model: CloudModel {
+                        id: id.to_owned(),
+                        label,
+                        reasoning: takes("reasoning"),
+                    },
+                    canonical,
                 })
             })
-            .filter(|model| seen.insert(model.id.clone()))
+            .filter(|entry| seen.insert(entry.model.id.clone()))
             .take(MAX_MODELS)
             .collect(),
     )
@@ -214,7 +251,7 @@ pub trait ModelsFetch: Send + Sync {
 /// The app's [`ModelsFetch`]: HTTPS only, no redirects, [`REQUEST_LIMIT`], [`BODY_LIMIT`], the
 /// plain user agent `Hangar`. Blocks the calling thread, which must not be an async task.
 pub struct HttpModelsFetch {
-    client: Option<reqwest::Client>,
+    pub(crate) client: Option<reqwest::Client>,
 }
 
 impl Default for HttpModelsFetch {
@@ -241,17 +278,29 @@ impl ModelsFetch for HttpModelsFetch {
     }
 }
 
-/// What the app manages: the cache and the HTTPS client that fills it.
+/// What the app manages: the cache, the HTTPS client that fills it and the top models
+/// ([`crate::cloud_top`]).
 #[derive(Default)]
 pub struct CloudModels {
     pub cache: ModelCache,
     pub fetch: HttpModelsFetch,
+    pub top: crate::cloud_top::TopCache,
+}
+
+impl CloudModels {
+    /// The top models are kept in `config_dir`; without one only in memory.
+    pub fn new(config_dir: Option<&std::path::Path>) -> Self {
+        Self {
+            top: crate::cloud_top::TopCache::new(config_dir),
+            ..Self::default()
+        }
+    }
 }
 
 /// The last list per provider and when it came.
 #[derive(Default)]
 pub struct ModelCache {
-    openrouter: Mutex<Option<(Instant, Vec<CloudModel>)>>,
+    openrouter: Mutex<Option<(Instant, Vec<ListedModel>)>>,
     /// Held while one request runs, so callers that come meanwhile wait for its list instead of
     /// asking again (single flight).
     openrouter_fetch: Mutex<()>,
@@ -268,6 +317,18 @@ impl ModelCache {
         fetch: &dyn ModelsFetch,
         now: Instant,
     ) -> Result<Vec<CloudModel>, ListError> {
+        self.listed(provider, has_key, fetch, now)
+            .map(|listed| listed.into_iter().map(|entry| entry.model).collect())
+    }
+
+    /// [`Self::models`] with each model's `canonical_slug`, for the top models.
+    pub fn listed(
+        &self,
+        provider: CloudProvider,
+        has_key: bool,
+        fetch: &dyn ModelsFetch,
+        now: Instant,
+    ) -> Result<Vec<ListedModel>, ListError> {
         if !has_key {
             return Err(ListError::NoKey(provider.name()));
         }
@@ -290,7 +351,7 @@ impl ModelCache {
         }
         let fresh = match fetch.get(provider.models_url()) {
             Fetched::Answer { status, body } if (200..300).contains(&status) => {
-                parse_openrouter(&body).ok_or(ListError::BadAnswer(provider.name()))
+                parse_listed(&body).ok_or(ListError::BadAnswer(provider.name()))
             }
             Fetched::Answer { .. } | Fetched::TooLarge => {
                 Err(ListError::BadAnswer(provider.name()))
@@ -437,6 +498,37 @@ mod tests {
         // Reasoning only where the provider lists it.
         let reasoning: Vec<bool> = models.iter().map(|m| m.reasoning).collect();
         assert_eq!(reasoning, [true, false, false]);
+    }
+
+    #[test]
+    fn the_canonical_slug_is_read_for_the_rankings_and_bounded() {
+        let long = "x".repeat(MAX_SLUG_CHARS + 1);
+        let body = format!(
+            r#"{{"data":[
+                {{"id":"a/b","canonical_slug":"a/b-20261101","supported_parameters":["tools"]}},
+                {{"id":"a/b:free","canonical_slug":"a/b-20261101","supported_parameters":["tools"]}},
+                {{"id":"c/d","canonical_slug":7,"supported_parameters":["tools"]}},
+                {{"id":"e/f","canonical_slug":"","supported_parameters":["tools"]}},
+                {{"id":"g/h","canonical_slug":"{long}","supported_parameters":["tools"]}},
+                {{"id":"i/j","supported_parameters":["tools"]}}
+            ]}}"#
+        );
+        let listed = parse_listed(body.as_bytes()).unwrap();
+        let slugs: Vec<Option<&str>> = listed.iter().map(|m| m.canonical.as_deref()).collect();
+        assert_eq!(
+            slugs,
+            [
+                Some("a/b-20261101"),
+                Some("a/b-20261101"),
+                None,
+                None,
+                None,
+                None
+            ]
+        );
+        // The window's list stays as it was.
+        let json = serde_json::to_string(&parse_openrouter(body.as_bytes()).unwrap()).unwrap();
+        assert!(!json.contains("canonical"), "{json}");
     }
 
     #[test]

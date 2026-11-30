@@ -82,6 +82,7 @@ const COMMANDS: &[&str] = &[
     "set_provider_key",
     "delete_provider_key",
     "provider_models",
+    "provider_top_models",
     "website_status",
     "set_launcher_count",
     "push_settings",

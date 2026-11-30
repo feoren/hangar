@@ -2208,3 +2208,19 @@ no OpenRouter section in the menu without a key. [[cloud-models-per-agent]]: Aid
 order, ConfigArgParse, LiteLLM's `OPENROUTER_API_BASE`, Goose's `OPENROUTER_HOST`, and what is
 known and Unverified about efforts through OpenRouter (sources 17 to 26).
 Pages changed: [[0038-cloud-model-providers]], [[cloud-models-per-agent]], index.
+
+## [2026-12-01] update | OpenRouter top models
+[[0038-cloud-model-providers]] amended with "Top models": a self-refreshing "Top 20" submenu from
+the Data API's week ranking of tool calls (`rankings-daily`, `period=week`, `modality=tool_calling`),
+fetched with the user's key from the keychain, mapped to model ids through `canonical_slug` and the
+variant suffix, `top-weekly` list as fallback, stored in the config folder, refreshed after 6 hours,
+attributed under CC BY 4.0. [[cloud-models-per-agent]]: the Data API's parameters, answer, limits and
+license (sources 27 to 29) and a measurement of `/api/v1/models` (canonical slugs, variants,
+`most-popular` against `top-weekly`); the Data API itself is Unverified (no key).
+Pages changed: [[0038-cloud-model-providers]], [[cloud-models-per-agent]], index.
+
+## [2026-12-01] update | OpenRouter top models: fallback sort and citation
+The fallback list now uses `sort=top-weekly` (defined in the OpenAPI schema as "tokens processed
+in the last week") instead of the undefined `most-popular`; the attribution follows OpenRouter's
+citation line "Source: OpenRouter (openrouter.ai/rankings), as of ..."; `asOf` is kept between
+1970 and 9999-12-31. Pages changed: [[0038-cloud-model-providers]], [[cloud-models-per-agent]].

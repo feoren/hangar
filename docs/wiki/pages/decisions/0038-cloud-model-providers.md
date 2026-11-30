@@ -6,7 +6,7 @@ superseded_by:
 tags: [agents, catalog, models, openrouter, cloud, keychain, secrets, settings, start-menu]
 sources: []
 created: 2026-11-30
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # ADR 0038: Cloud providers as a model source (OpenRouter)
@@ -142,6 +142,64 @@ Facts this decision rests on (read on 2026-11-30, details and sources in
 - A session started so shows the model and "OpenRouter" in its tooltip; its badge shows the id
   after the last `/`.
 
+### Top models (amended 2026-12-01, the owner's wish)
+Hundreds of models are hard to choose from. The OpenRouter section offers a submenu "Top 20" of
+the models people used most with tools last week, kept current without polling
+(`src-tauri/src/cloud_top.rs`). Facts in [[cloud-models-per-agent]] ("Top models").
+
+- **Source: the official Data API**, `GET https://openrouter.ai/api/v1/datasets/rankings-daily?
+  period=week&modality=tool_calling`. It is the documented, licensed source of the public rankings
+  (CC BY 4.0); `tool_calling` counts only traffic with tool calls, which is what an agent CLI
+  produces, and `week` smooths single days. The website and `/api/frontend/*` are not used: the
+  terms forbid scraping. Alternative rejected as the main source: `/api/v1/models?sort=top-weekly`
+  needs no key, but counts all traffic, not tool calls.
+- **Which week:** with `period=week` each row's `date` is the first day of its ISO week; the
+  default window ends with the last complete UTC day, so the newest week is usually still running.
+  Hangar takes the newest week whose last day (`date` + 6) is on or before `meta.end_date`, or the
+  newest one when none is complete. Within it: by `total_tokens`, most first, ties by name; the
+  aggregate row `other` dropped.
+- **The key:** the Data API needs a key; it is the person's own OpenRouter key from the keychain.
+  The backend reads it at the request and sends it only as `Authorization: Bearer` (header marked
+  sensitive) to that fixed HTTPS URL (`key_may_go_to`: scheme `https`, host `openrouter.ai`, no
+  port, no user info), with the model list's client (no redirects, 10 s) and at most 2 MiB read.
+  It never goes to the window, a log line, an error text or the stored file (tests). Without a
+  stored key nothing is asked, as for the model list.
+- **Untrusted answer:** a fixed shape (`data` array, `meta.as_of` as RFC 3339 between 1970 and
+  9999-12-31, `meta.end_date` as a real date), at most 5000 rows (a real answer has some 300); a row of the wrong shape costs only
+  itself. `total_tokens` is read as a whole number: a string of 1 to 38 digits into a `u128`, or a
+  JSON integer; a sign, fraction, exponent or longer string drops the row.
+- **Mapping:** a `model_permaslug` is the model's `canonical_slug` from the model list, plus the
+  variant suffix of the id (`:free`, `:batch`), which ranks separately; variants share the
+  canonical slug, so the pair (canonical slug, suffix) picks the id. A name equal to a listed id
+  matches too. The model list is the one the search uses (tools only, `valid_id`), so the top list
+  never offers what the search would not.
+- **Fallback:** when the Data API fails (any status outside 2xx, too large, no answer, wrong
+  shape), the model list is missing, or fewer than 10 ranked models are in the list, Hangar takes
+  `GET /api/v1/models?sort=top-weekly&supported_parameters=tools&limit=100` (no key) and its
+  first 20 valid models. `top-weekly` is defined in the OpenAPI schema as "tokens processed in the
+  last week"; `most-popular` is not defined further, so it was not taken. The result names its
+  source (`ranking` or `popular`, the value for this fallback). If both fail, nothing changes.
+- **Refresh:** the list with `source`, `asOf` (the ranking's `meta.as_of`, or the fetch time for
+  the popular list) and `fetchedAt` is written atomically to `top-models-openrouter.json` in the
+  app's config folder (no key in it) and read back once, checked like an answer (times between
+  1970 and 9999-12-31, which the window's `Date` holds); a broken file is no list. The window
+  asks with `provider_top_models` once the key is known and when a flyout opens (at most every
+  10 minutes); the command answers at once with the stored list and, when it is older than
+  6 hours, starts one refresh on its own thread: single flight, 30 minutes of pause
+  after a failure, and a failure never replaces a list. A new list comes as `provider-top-changed`
+  to the main window. So one ranking request per 6 hours, two per hour at most while it fails, far
+  below the Data API's limits (30 per minute per key, 500 per day per account).
+- **Interface:** in the OpenRouter section after the models picked last: "Top 20" (the real count
+  when fewer were matched), a row that opens its submenu on a click, Enter or Right arrow. The
+  submenu lists rank and name; a model that takes reasoning has its levels in a submenu as
+  elsewhere; a click starts with the program's own effort and the model joins the models picked
+  last. Below a line the attribution the license asks for, small and in the UI language, in the
+  form of OpenRouter's citation line: "Source: OpenRouter (openrouter.ai/rankings), as of <day of
+  `as_of`>", or "Most used on OpenRouter last week, as of <day>" for the fallback; it opens
+  `https://openrouter.ai/rankings` in the browser. The attribution sits in the submenu, right
+  below the data it names. The search lists the top models first, in rank order and
+  with "Rank n", also among the hits of a query.
+
 ## Consequences
 - Hundreds of hosted models in five agent CLIs with one key and no config file edits.
 - The person pays OpenRouter; Hangar says so where the key is entered.
@@ -152,6 +210,10 @@ Facts this decision rests on (read on 2026-11-30, details and sources in
   ([[local-models-per-agent]]).
 
 ## Evidence
+- Top models: https://openrouter.ai/docs/api/api-reference/datasets/get-rankings-daily.md,
+  https://openrouter.ai/docs/cookbook/administration/data-api.md, https://openrouter.ai/openapi.json
+  (`getRankingsDaily`, `RankingsDailyResponse`, the `/models` parameters `sort` and `limit`), read
+  2026-12-01; measurements in [[cloud-models-per-agent]].
 - OpenRouter: https://openrouter.ai/docs/guides/coding-agents/claude-code-integration,
   https://openrouter.ai/docs/api-reference/models/get-models, https://openrouter.ai/docs/responses,
   https://openrouter.ai/settings/keys (read 2026-11-30).
