@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 
 // The bar above the work area: the active session's name, the one switch for the right panel and
-// the support link, which opens the project's Buy Me a Coffee page through the backend.
+// the website link and the support link, which open Hangar's website and the project's Buy Me a
+// Coffee page through the backend.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator, I18nContext } from "./i18n";
-import { barTitle, MainBar, SUPPORT_URL } from "./MainBar";
+import { barTitle, MainBar, SUPPORT_URL, WEBSITE_URL } from "./MainBar";
 
 const openWebUrl = vi.hoisted(() => vi.fn<(url: string) => Promise<null>>());
 
@@ -90,6 +91,20 @@ describe("MainBar", () => {
   it("points to the project's page over https", () => {
     expect(SUPPORT_URL).toBe("https://buymeacoffee.com/feoren");
   });
+
+  it("puts the website link right before the support link and opens Hangar's website", () => {
+    render(null, false);
+    const website = host.querySelector<HTMLButtonElement>(".main-bar-website");
+    expect(website?.getAttribute("aria-label")).toBe("Hangar website");
+    expect(website?.title).toBe("Hangar website");
+    expect(website?.querySelector("svg")).not.toBeNull();
+    expect(website?.nextElementSibling).toBe(host.querySelector(".main-bar-coffee"));
+    act(() => {
+      website?.click();
+    });
+    expect(openWebUrl).toHaveBeenCalledWith(WEBSITE_URL);
+    expect(WEBSITE_URL).toBe("https://hangar.feoren.com");
+  });
 });
 
 describe("barTitle", () => {
@@ -112,7 +127,9 @@ describe("MainBar support link", () => {
       );
     });
     expect(host.querySelector(".main-bar-coffee")).toBeNull();
-    expect(host.querySelector(".main-bar-toggle")).not.toBeNull();
+    expect(host.querySelector(".main-bar-website")?.nextElementSibling).toBe(
+      host.querySelector(".main-bar-toggle"),
+    );
   });
 });
 
@@ -140,7 +157,7 @@ describe("MainBar local servers", () => {
 
   const badges = () => [...host.querySelectorAll<HTMLElement>(".local-llm-badge")];
 
-  it("shows one badge per server before the support link, in words as well as color", () => {
+  it("shows one badge per server before the website link, in words as well as color", () => {
     renderWith(state);
     expect(badges().map((badge) => badge.getAttribute("aria-label"))).toEqual([
       "Ollama is running · 2 models",
@@ -153,7 +170,7 @@ describe("MainBar local servers", () => {
     expect(badges().map((badge) => badge.classList.contains("running"))).toEqual([true, false]);
     expect(badges()[0]?.getAttribute("role")).toBe("img");
     expect(host.querySelector(".local-llm")?.nextElementSibling).toBe(
-      host.querySelector(".main-bar-coffee"),
+      host.querySelector(".main-bar-website"),
     );
     // The marks are the bundled paths, drawn in the text color.
     expect(badges()[0]?.querySelector("path")?.getAttribute("d")?.length).toBeGreaterThan(100);

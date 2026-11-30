@@ -96,6 +96,7 @@ const de = {
   "sidebar.pickCwd": "Ordner wählen",
   "sidebar.toLight": "Helles Design",
   "sidebar.coffee": "Spendier mir einen Kaffee",
+  "sidebar.website": "Hangar-Webseite",
   "sidebar.toDark": "Dunkles Design",
 
   "session.newName": "Neuer Name",
@@ -2830,6 +2831,7 @@ const en: Record<MessageKey, string> = {
   "sidebar.pickCwd": "Choose folder",
   "sidebar.toLight": "Light theme",
   "sidebar.coffee": "Buy me a coffee",
+  "sidebar.website": "Hangar website",
   "sidebar.toDark": "Dark theme",
 
   "session.newName": "New name",
@@ -5512,6 +5514,7 @@ const el: Record<MessageKey, string> = {
   "sidebar.pickCwd": "Επιλογή φακέλου",
   "sidebar.toLight": "Φωτεινό θέμα",
   "sidebar.coffee": "Κέρασέ με έναν καφέ",
+  "sidebar.website": "Ιστότοπος του Hangar",
   "sidebar.toDark": "Σκοτεινό θέμα",
 
   "session.newName": "Νέο όνομα",
@@ -8278,6 +8281,7 @@ const es: Record<MessageKey, string> = {
   "sidebar.pickCwd": "Elegir carpeta",
   "sidebar.toLight": "Tema claro",
   "sidebar.coffee": "Invítame a un café",
+  "sidebar.website": "Sitio web de Hangar",
   "sidebar.toDark": "Tema oscuro",
 
   "session.newName": "Nuevo nombre",
@@ -11012,6 +11016,7 @@ const fr: Record<MessageKey, string> = {
   "sidebar.pickCwd": "Choisir un dossier",
   "sidebar.toLight": "Thème clair",
   "sidebar.coffee": "Offre-moi un café",
+  "sidebar.website": "Site web de Hangar",
   "sidebar.toDark": "Thème sombre",
 
   "session.newName": "Nouveau nom",
@@ -13772,6 +13777,7 @@ const it: Record<MessageKey, string> = {
   "sidebar.pickCwd": "Scegli cartella",
   "sidebar.toLight": "Tema chiaro",
   "sidebar.coffee": "Offrimi un caffè",
+  "sidebar.website": "Sito web di Hangar",
   "sidebar.toDark": "Tema scuro",
 
   "session.newName": "Nuovo nome",
@@ -16508,6 +16514,7 @@ const ja: Record<MessageKey, string> = {
   "sidebar.pickCwd": "フォルダーを選択",
   "sidebar.toLight": "ライトテーマ",
   "sidebar.coffee": "コーヒーで応援する",
+  "sidebar.website": "Hangar のウェブサイト",
   "sidebar.toDark": "ダークテーマ",
 
   "session.newName": "新しい名前",
@@ -19242,6 +19249,7 @@ const pl: Record<MessageKey, string> = {
   "sidebar.pickCwd": "Wybierz folder",
   "sidebar.toLight": "Jasny motyw",
   "sidebar.coffee": "Postaw mi kawę",
+  "sidebar.website": "Strona Hangar",
   "sidebar.toDark": "Ciemny motyw",
 
   "session.newName": "Nowa nazwa",
@@ -21947,6 +21955,7 @@ const pt: Record<MessageKey, string> = {
   "sidebar.pickCwd": "Escolher pasta",
   "sidebar.toLight": "Tema claro",
   "sidebar.coffee": "Ofereça-me um café",
+  "sidebar.website": "Site do Hangar",
   "sidebar.toDark": "Tema escuro",
 
   "session.newName": "Novo nome",
@@ -24667,6 +24676,7 @@ const ru: Record<MessageKey, string> = {
   "sidebar.pickCwd": "Выбрать папку",
   "sidebar.toLight": "Светлая тема",
   "sidebar.coffee": "Угостите меня кофе",
+  "sidebar.website": "Сайт Hangar",
   "sidebar.toDark": "Тёмная тема",
 
   "session.newName": "Новое имя",
@@ -27363,6 +27373,7 @@ const tr: Record<MessageKey, string> = {
   "sidebar.pickCwd": "Klasör seç",
   "sidebar.toLight": "Açık tema",
   "sidebar.coffee": "Bana bir kahve ısmarla",
+  "sidebar.website": "Hangar web sitesi",
   "sidebar.toDark": "Koyu tema",
 
   "session.newName": "Yeni ad",
@@ -30047,6 +30058,7 @@ const zh: Record<MessageKey, string> = {
   "sidebar.pickCwd": "选择文件夹",
   "sidebar.toLight": "浅色主题",
   "sidebar.coffee": "请我喝杯咖啡",
+  "sidebar.website": "Hangar 网站",
   "sidebar.toDark": "深色主题",
 
   "session.newName": "新名称",

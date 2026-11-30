@@ -2,7 +2,22 @@
   {
     "version": "0.19.0",
     "date": null,
-    "items": []
+    "items": [
+      {
+        "de": "Neben „Spendier mir einen Kaffee“ öffnet ein Globus-Button die Hangar-Webseite.",
+        "en": "A globe button next to “Buy me a coffee” opens Hangar's website.",
+        "el": "Ένα κουμπί με υδρόγειο δίπλα στο «Κέρασέ με έναν καφέ» ανοίγει τον ιστότοπο του Hangar.",
+        "es": "Un botón con un globo junto a «Invítame a un café» abre el sitio web de Hangar.",
+        "fr": "Un bouton globe à côté de « Offre-moi un café » ouvre le site web de Hangar.",
+        "it": "Un pulsante con il globo accanto a «Offrimi un caffè» apre il sito web di Hangar.",
+        "ja": "「コーヒーで応援する」の隣の地球儀ボタンで Hangar のウェブサイトを開けます。",
+        "pl": "Przycisk z globusem obok „Postaw mi kawę” otwiera stronę Hangar.",
+        "pt": "Um botão com um globo ao lado de «Ofereça-me um café» abre o site do Hangar.",
+        "ru": "Кнопка с глобусом рядом с «Угостите меня кофе» открывает сайт Hangar.",
+        "tr": "“Bana bir kahve ısmarla” yanındaki küre düğmesi Hangar web sitesini açar.",
+        "zh": "“请我喝杯咖啡”旁边的地球按钮会打开 Hangar 网站。"
+      }
+    ]
   },
   {
     "version": "0.18.0",

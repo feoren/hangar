@@ -1,14 +1,14 @@
 import { api } from "./api";
 import { useT } from "./i18n";
-import { CoffeeIcon, SidePanelIcon } from "./icons";
+import { CoffeeIcon, GlobeIcon, SidePanelIcon } from "./icons";
 import { LocalLlmBadges } from "./LocalLlmBadges";
 import type { LocalLlmState } from "./localLlm";
 
 /**
  * The bar above the work area, as tall as the sidebar's header so the line below both runs through
  * at one height: the active session's name on the left and, on the right above it, whether the
- * local model servers run, the support link and, outermost, the switch for the right panel (which
- * has its own tabs).
+ * local model servers run, the link to Hangar's website, the support link and, outermost, the
+ * switch for the right panel (which has its own tabs).
  */
 export function MainBar(props: {
   /** The active session's name, `null` without one (the home screen). */
@@ -25,12 +25,26 @@ export function MainBar(props: {
   const t = useT();
   const label = t("side.label");
   const coffeeLabel = t("sidebar.coffee");
+  const websiteLabel = t("sidebar.website");
   return (
     <div className="main-bar">
       <span className="main-bar-title" title={props.title ?? undefined}>
         {props.title}
       </span>
       <LocalLlmBadges state={props.localLlm ?? null} />
+      <button
+        type="button"
+        className="icon-button main-bar-website"
+        aria-label={websiteLabel}
+        title={websiteLabel}
+        onClick={() => {
+          api.openWebUrl(WEBSITE_URL).catch((error: unknown) => {
+            console.warn("could not open the website", error);
+          });
+        }}
+      >
+        <GlobeIcon size={14} />
+      </button>
       {props.support !== false && (
         <button
           type="button"
@@ -59,6 +73,9 @@ export function MainBar(props: {
     </div>
   );
 }
+
+/** Hangar's website, opened in the default browser; shown on every plan. */
+export const WEBSITE_URL = "https://hangar.feoren.com";
 
 /** The project's Buy Me a Coffee page, opened in the default browser. */
 export const SUPPORT_URL = "https://buymeacoffee.com/feoren";

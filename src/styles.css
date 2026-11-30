@@ -7144,6 +7144,13 @@ label.setting-line:hover {
   height: 30px;
 }
 
+/* The website link: a plain icon button as tall as the support badge, so the two sit on one line. */
+.main-bar-website {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+
 /* The support link as a badge in the brand's blue, so it reads as Hangar's own and not as a tool.
    It gives way to the session's name: in a narrow window only the cup stays. */
 .main-bar-coffee {
