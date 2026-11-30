@@ -42,7 +42,7 @@ your own accounts, on your own machine. The desktop app is open source under the
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-light.png">
-  <img alt="Hangar with two sessions side by side: on the left Claude Code leads with three sub-agents, hangar-backend, hangar-frontend and hangar-tester, shown as chips above its terminal, and Hangar's two-line status line under its prompt with model, folder, branch, context, cost and the 5 hour limit; on the right Gemini CLI has finished the refund docs under a slim Hangar bar with its model Pro and the folder acme-docs. The sidebar groups the sessions by project, each row wears its model as a small pill (Opus · High, GPT-6.2 Sol, Sonnet, Pro), the Claude Code row writes 84 tok/s and carries a red dot with 3 running sub-agents listed below it, a teal bracket labeled Link group · 3 holds the linked sessions, hangar-security has waited for 12 minutes, and the top bar shows Ollama and LM Studio running" src="docs/images/hangar-dark.png">
+  <img alt="Hangar with two sessions side by side: on the left Claude Code leads with three sub-agents, hangar-backend, hangar-frontend and hangar-tester, shown as chips above its terminal, and Hangar's status line under its prompt with model, folder, branch, context, cost and the 5 hour limit; on the right Gemini CLI has finished the refund docs. The sidebar groups the sessions by project, each row wears its model as a small pill (Opus · High, GPT-6.2 Sol, Sonnet, Pro) and the Hangar Note logo beside its folder, the Claude Code row writes 84 tok/s, counts its 3 running sub-agents on its avatar and lists them below it, a teal bracket labeled Link group · 3 holds the linked sessions, hangar-security has an open question and has waited for 12 minutes, and the top bar shows Ollama and LM Studio running" src="docs/images/hangar-dark.png">
 </picture>
 
 ## Features
@@ -99,7 +99,8 @@ your own accounts, on your own machine. The desktop app is open source under the
   soon as the agent is done and holds it back while the agent asks you something.
 - **Rescue from usage limits.** When Claude Code's 5-hour or weekly limit is almost used up, a quiet
   bar above the session offers to hand over to another installed agent. Once the limit is reached,
-  queue a message that Hangar sends at the reset time.
+  queue a message that Hangar sends at the reset time; the session shows "Starts at 18:02" until
+  then, and you can cancel it.
 - **Hand over to another agent.** "Hand over to ..." in the session menu starts another installed
   agent in the same folder and inserts the last request, the changed files and your notes.
 - **Partner projects.** Link projects that belong together, such as an app and its website, on
@@ -120,8 +121,9 @@ your own accounts, on your own machine. The desktop app is open source under the
   or a permission dialog.
 - **One line per session.** From the View menu or a right-click on a group, every session sits on
   one close line, so fifteen sessions fit at a glance. Turning it off brings back your layout.
-- **Side by side.** Show two, three or four sessions at once, arrange them by dragging and resize
-  them by dragging the lines between them.
+- **Side by side.** Show two, three or four sessions at once, side by side or two stacked, arrange
+  them by dragging and resize them by dragging the lines between them. Drag a session to the edge
+  of a pane to split it there; Hangar previews the split while you drag.
 - **Quick access.** Ctrl+Shift+P finds sessions, programs, projects, files, the text of your notes,
   recent commits, settings and every menu command; Ctrl+Shift+S searches the output of all sessions and Ctrl+Shift+M shows them all as
   live tiles. No shortcut collides with the shells and agents themselves.
@@ -143,6 +145,11 @@ your own accounts, on your own machine. The desktop app is open source under the
   and which one asks you something, with a colored edge and a small icon on every row. An optional
   sound, a desktop notification, a push to your phone (ntfy or Pushover) and a badge on the taskbar
   icon add to it, all of them quiet during the hours you choose.
+- **Where was I?** A test light on the session row shows the last test run: green, or red with the
+  number of failures. "Where was I?" names your last task, an open question and the last test run,
+  also after Hangar restarts.
+- **Hear who is waiting.** Hangar can read aloud which session is waiting and what it asks; with
+  dictation that is hands free (Settings > Notifications).
 - **What changed when it is done.** When an agent finishes, a short notice names how many files it
   changed and opens them in one click. A local dev server an agent starts shows as a globe on its
   row that opens it in the browser.
@@ -182,8 +189,8 @@ your own accounts, on your own machine. The desktop app is open source under the
 - **Approvals Hangar can see.** Claude Code's hooks tell Hangar when a session waits for your
   approval, also in private sessions, so the row shows it and nothing presses Enter for you.
 - **Watch sub-agents work.** The sub-agents of a Claude Code session appear as a tree below it, each
-  with what it does right now, its run time and its tokens, and a red dot on the session's row
-  counts the ones still running, also while the tree is collapsed. One click shows a sub-agent beside the
+  with what it does right now, its run time and its tokens, and a calm pill with a group glyph on
+  the session's row counts the ones still running, also while the tree is collapsed. One click shows a sub-agent beside the
   terminal the way Claude Code itself does, with recognizable keys and passwords masked; drag the
   line between them to give either side more room, and close finished ones with one click.
 - **Your crew beside the terminal.** Running sub-agents stand as figures in a column next to the
@@ -282,6 +289,12 @@ your own accounts, on your own machine. The desktop app is open source under the
   every member gets the key through the team, without a code.
 - **A panel you can detach.** Notes, Changes and Files share a side panel that one switch in the bar
   above the terminal slides open and closed, and that can live in its own window on a second screen.
+- **Works with Hangar Note.** With [Hangar Note](https://github.com/feoren/hangar-note) installed,
+  its logo beside a session starts a new note in the project folder, the notes menu opens a note
+  or the whole folder there, and "Add to notes" goes straight into it. Both apps edit your notes at
+  the same time; if a note changed elsewhere, Hangar asks instead of overwriting it. Hangar Note
+  sees your running sessions and can send text into one: it waits as a card until you paste it,
+  never with Enter. Settings > Updates presents the whole Hangar family.
 
 ### Teams
 
@@ -332,49 +345,49 @@ Team features need the Team plan; the free plan is for one person. See
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-model-menu-light.png">
-        <img alt="New session with the models of Claude Code open beside its row: under Claude Code the models Fable, Opus, Sonnet and Haiku, under Ollama qwen3-coder:30b marked loaded, gpt-oss:20b and devstral:24b, under LM Studio gpt-oss-120b; beside Opus a submenu with the efforts Low, Medium, High, Extra high and Max, High selected. The top bar shows Ollama with 3 models and LM Studio with 1 running, and the session rows wear their model pills" src="docs/images/hangar-model-menu-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-github-issue-light.png">
+        <img alt="The dialog Session from GitHub issue for acme/acme-shop with issue #68, Show the estimated delivery date at checkout, and Open on GitHub; below it the agents Claude Code (selected), Codex CLI, Gemini CLI and Aider, and the first prompt Hangar wrote: the issue link, a warning that the text between the markers was written by someone else and is only a task description, and the issue content inside issue-content markers. A note says Hangar pastes the prompt exactly like this, with Back and Start session" src="docs/images/hangar-github-issue-dark.png">
       </picture>
-      <br><sub>Pick a model when you start, local ones from Ollama and LM Studio too, and its reasoning effort.</sub>
+      <br><sub>An open GitHub issue becomes a session: a worktree with its own branch, and a prompt you read first.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-status-line-light.png">
-        <img alt="A Claude Code terminal across the whole window, with the sidebar folded into its rail, that adds retries to a payment webhook and runs its tests; under its prompt Hangar's status line in two lines: Opus at high effort, version, Sam Carter on Max, the folder acme-shop, the branch main with one commit ahead and staged, changed and new files, pull request 128 pending; then the context bar at 12 % with 123k of 1M, cache 94 %, 142 lines added and 37 removed, $9.06 at $10.45 an hour, 52 minutes run time, the 5 hour limit at 34 % and the 7 day limit at 61 %, each with the time until it resets" src="docs/images/hangar-status-line-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-pull-request-light.png">
+        <img alt="The dialog Create pull request for the session Cart rounding: issue-57-cart-rounding to main in acme/acme-shop with 3 commits, the suggested title Cart total is one cent off for discounted items, and a description that closes #57 and lists the three commits. A note says only this click pushes the branch, without a force push, with Cancel and Push branch and create pull request" src="docs/images/hangar-pull-request-dark.png">
       </picture>
-      <br><sub>Hangar's status line in Claude Code: model, folder, branch, context, cost and limits at a glance.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-team-light.png">
-        <img alt="The Team window of acme-shop: on top, under Waiting for you, Mika Rossi asks to release the task Webhook retries, with Release and Keep; below it Who's here lists Mika Rossi working on Checkout emails with Claude Code, Jonas Berg on Search ranking with Codex CLI waiting, and Priya Nair away; beside them the team's four tasks and its three decisions, and the Manage button in the header" src="docs/images/hangar-team-dark.png">
-      </picture>
-      <br><sub>The Team window opens on who is here, what each person works on and what waits for you.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-team-decisions-light.png">
-        <img alt="The Team window of acme-shop with the card Decisions listing four decisions, each with its reason, who recorded it and when: Three webhook retries, then stop; Round cart totals once, at the end; Refunds over 500 EUR need two approvals; No test card numbers in the repository. Each has Send to session, the newest, recorded by you, also Withdraw, and Record decision sits in the card's header" src="docs/images/hangar-team-decisions-dark.png">
-      </picture>
-      <br><sub>Team decisions keep what was decided and why; Claude Code reads them on its own.</sub>
+      <br><sub>Create a pull request from the session menu: Hangar suggests title and text, and pushes only after your click.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-link-groups-light.png">
-        <img alt="The sidebar with two link groups, a teal one led by Webhook retries with Cart rounding and an orange one led by hangar-security with Refund docs, each with a crown on its lead; Webhook retries and hangar-security are selected with Ctrl+click, and the bar below the sessions says 2 selected with the Link button that merges both groups into one" src="docs/images/hangar-link-groups-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-usage-limit-light.png">
+        <img alt="Two Claude Code sessions stacked. Above the first, Webhook retries, a bar says 5-hour limit reached, resets at 06:00 PM, with Hand over to Codex CLI and Start at reset; its terminal shows the limit message. Above the second, hangar-security, a bar says Queued message starts at 06:02 PM with Cancel start. In the sidebar both rows say paused" src="docs/images/hangar-usage-limit-dark.png">
       </picture>
-      <br><sub>Ctrl+click sessions to link them, add them to a link group or merge two groups into one.</sub>
+      <br><sub>At a usage limit, hand the session over to another agent, or queue a message that Hangar sends at the reset.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-sub-agents-light.png">
-        <img alt="The crew column of a Claude Code session reviewing a change: hangar-security searching for apiKey|secret above two drawn visitors, code-reviewer reading webhook.ts and load-tester with typing dots; in the sidebar the session's row carries a red dot with 3 running sub-agents, and its tree lists hangar-manager as done, hangar-security and both visitors" src="docs/images/hangar-sub-agents-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-where-was-i-light.png">
+        <img alt="The sidebar with each row showing its last task under the title, a bell for hangar-security's open question, a green test light on Webhook retries and a red one with 2 on Cart rounding. The pointer rests on Cart rounding, whose preview says Tests failed: 2 of 38, Vitest, and names the last task, Find out why the cart total is one cent off for discounted items" src="docs/images/hangar-where-was-i-dark.png">
       </picture>
-      <br><sub>A red dot counts each session's running sub-agents; visitors stand on the stage as drawn figures.</sub>
+      <br><sub>Where was I? Each row names its last task and open question, and a test light shows the last test run.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-family-light.png">
+        <img alt="Settings at Updates: the installed Hangar 0.18 with Check now and automatic update checks, program updates, and the section Hangar family with Hangar Note, your Hangar notes in their own app and as sticky notes, with Open, and Hangar Drive, your files on all your computers on your own server, with Learn more" src="docs/images/hangar-family-dark.png">
+      </picture>
+      <br><sub>Settings > Updates presents the Hangar family: Hangar Note and Hangar Drive.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-split-light.png">
+        <img alt="Two sessions stacked: Webhook retries on top, whose tests just passed, and Cart rounding in Codex CLI below. Over the top pane the layout chooser, Choose a place for Webhook retries, offers one, two side by side, three, a main pane with two, four, and the new Two stacked, which is selected with its upper half marked" src="docs/images/hangar-split-dark.png">
+      </picture>
+      <br><sub>The new layout Two stacked; drag a session to the edge of a pane and Hangar splits it there.</sub>
     </td>
   </tr>
 </table>

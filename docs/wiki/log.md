@@ -2138,3 +2138,11 @@ filter's platform limit is named. After Hangar Drive's session: `folders.json` i
 `config_local_dir` (Linux differed), and folders with a character Hangar Drive drops a link for are
 no longer offered (one list in Rust and TypeScript). Pages changed:
 [[0035-hangar-channel-for-hangar-note]], [[0024-hangar-drive-integration]].
+
+## [2026-11-30] lint | README scenes for 0.18.0 and two CI-only test failures
+
+The six scenes beside the overview now show 0.18.0: `github-issue`, `pull-request`, `usage-limit`,
+`where-was-i`, `family` and `split`. The first CI run of 0.18.0 found two platform facts the local
+checks could not: on a runner signed in as the built-in Administrator (RID 500), Windows writes that
+account as `LA` in SDDL instead of its SID, and on macOS CoreFoundation sets
+`__CF_USER_TEXT_ENCODING` in every process that loads it. Pages changed: [[release-rollout]].

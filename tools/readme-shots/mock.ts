@@ -4,10 +4,11 @@
 // a second Claude Code session started as the "hangar-security" sub-agent, Gemini CLI done with the
 // API docs in the project "acme-docs", a PowerShell running the docs site's dev server and a
 // signed-in account in a team of four. Three of the agents form a link group with a lead; each
-// agent started with a model of its own, and Ollama and LM Studio run on the computer.
-// Per scene it adds what that scene shows: Hangar's status line in Claude Code, the team's
-// decisions and a request that waits for an answer, two link groups to merge, a crew of reviewers
-// with two visitors that are not Hangar's own.
+// agent started with a model of its own, and Ollama and LM Studio run on the computer. acme-shop
+// lives on GitHub, Hangar Note is installed and Hangar Drive is not.
+// Per scene it adds what that scene shows: the repository's open issues and a pull request for
+// the worktree's branch, a used up 5-hour limit with a message queued for the reset, what each
+// session recalls after a restart, the lead alone beside Codex CLI in two stacked panes.
 // The driver (run.mjs) picks what each screenshot shows by clicking through the real frontend.
 // Nothing here talks to a real process, file or network, and every name in it is made up.
 
@@ -16,8 +17,6 @@ declare const __README_SHOTS_VERSION__: string;
 interface ReadmeShotsControl {
   /** Set by the driver right before the screenshot: spinners stop and the clock stands still. */
   freeze: boolean;
-  /** Set once Gemini CLI has answered; a scene that shows it waits for this. */
-  geminiAnswered: boolean;
 }
 
 declare global {
@@ -30,7 +29,7 @@ declare global {
 
 type Args = Record<string, unknown>;
 
-const control: ReadmeShotsControl = { freeze: false, geminiAnswered: false };
+const control: ReadmeShotsControl = { freeze: false };
 window.__readmeShots = control;
 
 /**
@@ -47,16 +46,16 @@ const SCENE = ((): string => {
 })();
 /** The scene whose sidebar rows send output fast enough for the flow to run busy. */
 const FAST_OUTPUT = SCENE === "overview";
-/** The sub-agents scene: the lead reviews with a different crew. */
-const REVIEW = SCENE === "sub-agents";
-/** The link groups scene: two groups, one member of each picked with Ctrl+click to merge them. */
-const TWO_GROUPS = SCENE === "link-groups";
 /**
- * The status line, model menu and link groups scenes: the lead works alone, without a crew, so its
- * status line has the room of a whole pane and the sidebar room for what the scene shows below the
- * rows ("New session", the bar of a selection).
+ * The split scene: the lead works alone, without a crew, so its terminal in the wide top pane
+ * ends on its passed test run and the status line has its full width.
  */
-const SOLO = SCENE === "status-line" || SCENE === "model-menu" || TWO_GROUPS;
+const SOLO = SCENE === "split";
+/**
+ * The usage limit scene: both Claude Code sessions have used up the account's 5-hour limit; the
+ * lead offers the handover to Codex CLI, the security agent has a message queued for the reset.
+ */
+const LIMIT = SCENE === "usage-limit";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -65,10 +64,11 @@ const DAY = 24 * HOUR;
 // A fixed clock, so every time the app shows (run times, "since 09:12") is the same in each run:
 // it starts at FIXED_START and stands at SHOT_TIME once the driver freezes the scene. In the
 // overview it jumps WAIT_JUMP ahead a few seconds after a session asked something, so that session
-// has waited for 12 minutes by the time of the screenshot (waitHint.ts).
+// has waited for 12 minutes by the time of the screenshot (waitHint.ts). The usage limit scene
+// plays in the afternoon, so the 5-hour limit resets the same evening (LIMIT_RESET).
 const WAIT_JUMP = SCENE === "overview" ? 12 * MINUTE : 0;
 const JUMP_AFTER_MS = 4_000;
-const FIXED_START = Date.UTC(2026, 10, 10, 9, 30, 0);
+const FIXED_START = Date.UTC(2026, 10, 10, LIMIT ? 16 : 9, 30, 0);
 const SHOT_TIME = FIXED_START + 30_000 + WAIT_JUMP;
 const realNow = Date.now.bind(Date);
 const clockOffset = FIXED_START - realNow();
@@ -117,7 +117,8 @@ const ago = (ms: number) => SHOT_TIME - ms;
 
 const ROOT = "C:\\src\\acme-shop";
 const WORKTREE = "C:\\src\\acme-shop-cart-rounding";
-const WORKTREE_BRANCH = "hangar/cart-rounding";
+/** Codex CLI's worktree was made from issue #57, so its branch names the issue (github.ts). */
+const WORKTREE_BRANCH = "hangar/issue-57-cart-rounding";
 const DOCS = "C:\\src\\acme-docs";
 const BILLING = "C:\\src\\acme-billing";
 const WEB = "C:\\src\\acme-web";
@@ -260,25 +261,82 @@ const baseSessions = [
 const [lead, cart, security, refundDocs] = baseSessions;
 /**
  * The sessions of the scene. Each keeps its number in the base list (and with it its script),
- * whatever the order (`sessionId`). The overview and the sub-agents scene leave out the docs
- * server, so their sidebars, with the lead's crew in a tree or the bar of a selection below the
- * rows, show every row whole; the model menu
- * keeps only the acme-shop sessions, so "New session" has room below them. The overview
- * lists Gemini CLI second, so it fills the second pane beside the lead (split.ts `fillSlots`).
+ * whatever the order (`sessionId`). The overview leaves out the docs server, so its sidebar,
+ * with the lead's crew in a tree, shows every row whole, and lists Gemini CLI second, so it fills
+ * the second pane beside the lead (split.ts `fillSlots`). The usage limit scene lists the security
+ * agent second, so both Claude Code sessions fill the two panes.
  */
-const mainSessions =
+const mainSessions = (
   SCENE === "overview"
-    ? [lead, refundDocs, cart, security].filter((entry) => entry !== undefined)
-    : REVIEW || TWO_GROUPS
-      ? baseSessions.slice(0, 4)
-      : SCENE === "model-menu"
-        ? baseSessions.slice(0, 3)
-        : baseSessions;
+    ? [lead, refundDocs, cart, security]
+    : LIMIT
+      ? [lead, security, cart, refundDocs]
+      : baseSessions
+).filter((entry) => entry !== undefined);
+
+/** A test run as the workspace keeps it (sessionRecap.ts `StoredTestRun`), `minutes` ago. */
+const testRun = (passed: number, failed: number, minutes: number) => ({
+  tool: "vitest",
+  verdict: failed > 0 ? "failed" : "passed",
+  failed,
+  passed,
+  at: ago(minutes * MINUTE),
+});
+const shownTask = (text: string) => ({ kind: "shown", text });
+/**
+ * "Where was I?" (sessionRecap.ts `StoredRecap`) by session number, as the workspace kept it when
+ * Hangar quit: the last task, a question that was open and the newest test run. The overview has
+ * only the lead's green test light; the where-was-i scene recalls every agent's task, the lead's
+ * passed run, Codex CLI's run with two failures and the security agent's open question.
+ */
+const recaps: Record<number, object> =
+  SCENE === "where-was-i"
+    ? {
+        1: {
+          task: shownTask(
+            "Add retries with backoff to the payment webhook and cover them with tests",
+          ),
+          tests: testRun(48, 0, 6),
+        },
+        2: {
+          task: shownTask("Find out why the cart total is one cent off for discounted items"),
+          tests: testRun(36, 2, 3),
+        },
+        3: {
+          task: shownTask("Check the payment client for known advisories"),
+          question: "permission",
+        },
+        4: { task: shownTask("Document the refund endpoints with a curl example each") },
+      }
+    : SCENE === "overview"
+      ? { 1: { tests: testRun(48, 0, 4) } }
+      : {};
+
+/** When the 5-hour limit of the usage limit scene resets: the same evening, 18:00. */
+const LIMIT_RESET = Date.UTC(2026, 10, 10, 18, 0, 0);
+/**
+ * The message queued at the limit notice for the reset (ADR 0029): it goes out two minutes after
+ * it (limitRescue.ts `START_BUFFER_MS`).
+ */
+const limitQueue = {
+  queuedMessage: "Run the audit again and list the advisories that touch the payment client",
+  queuedStartAt: LIMIT_RESET + 2 * MINUTE,
+};
+
 // The sidebar keeps the workspace's order, and the panes fill in it (split.ts `fillSlots`).
 const workspace = {
   version: 1,
   activeKey: uuid(1),
-  sessions: mainSessions.map((entry, order) => ({ ...entry, order })),
+  sessions: mainSessions.map((entry, order) => {
+    const number = baseSessions.indexOf(entry) + 1;
+    const recap = recaps[number];
+    return {
+      ...entry,
+      order,
+      ...(recap === undefined ? {} : { recap }),
+      ...(LIMIT && number === 3 ? limitQueue : {}),
+    };
+  }),
 };
 /** Minutes each session has been running, in creation order. */
 const AGE_MINUTES = [52, 47, 38, 31, 64];
@@ -366,7 +424,10 @@ function fitLine(segments: readonly Segment[], max: number): string {
   }
   return joined(items);
 }
-/** The lead's two lines in acme-shop: Opus at high effort, 52 minutes in, 12 % of its context. */
+/**
+ * The lead's two lines in acme-shop: Opus at high effort, 52 minutes in, 12 % of its context. In
+ * the usage limit scene the 5-hour limit stands at 100 % and resets in 1h 30m.
+ */
 function statusLines(cols: number): string[] {
   const where: Segment[] = [
     [0, cyan("[Opus]"), false],
@@ -386,8 +447,8 @@ function statusLines(cols: number): string[] {
     [1, yellow("💰 $9.06"), false],
     [5, grey("($10.45/h)"), true],
     [3, "⏱️ 52m 04s", false],
-    [1, `🔋 5h ${green("34%")}`, false],
-    [5, grey("↻ 2h13m"), true],
+    [1, LIMIT ? `🔋 5h ${red("100%")}` : `🔋 5h ${green("34%")}`, false],
+    [5, grey(LIMIT ? "↻ 1h30m" : "↻ 2h13m"), true],
     [2, `📅 7d ${green("61%")}`, false],
     [6, grey("↻ 3d4h"), true],
   ];
@@ -396,27 +457,36 @@ function statusLines(cols: number): string[] {
 }
 
 // Claude Code's own screen: what it did so far at the top; at the bottom a spinner line that ticks
-// while it works, the prompt between two rules and, below it, Hangar's status line. The terminal
-// cursor is hidden, the prompt draws its own.
+// while it works (none once its limit stopped it), the prompt between two rules and, below it,
+// Hangar's status line. The terminal cursor is hidden, the prompt draws its own.
 const CLAUDE_START_SECONDS = 112;
 function claudeSpinner(seconds: number, frame: number): string {
   const glyph = ["✻", "✽", "✶", "✳"][frame % 4] ?? "✻";
   const time = `${String(Math.floor(seconds / 60))}m ${String(seconds % 60)}s`;
   return magenta(`${glyph} Working…`) + dim(` (${time} · esc to interrupt)`);
 }
-/** The screen of size `cols` x `rows`: `body` from the top, the prompt and its status line below. */
-function claudeScreen(body: readonly string[], cols: number, rows: number): string {
+/**
+ * The screen of size `cols` x `rows`: `body` from the top, the prompt and below it the status line
+ * (`statusLine`, else nothing) at the bottom.
+ */
+function claudeScreen(
+  body: readonly string[],
+  cols: number,
+  rows: number,
+  working = true,
+  statusLine = true,
+): string {
   const width = Math.max(20, cols - 2);
   const foot = [
-    SAVE_CURSOR + claudeSpinner(CLAUDE_START_SECONDS, 0),
-    "",
+    ...(working ? [SAVE_CURSOR + claudeSpinner(CLAUDE_START_SECONDS, 0), ""] : []),
     rule(width),
     `> ${E}7m ${E}27m`,
     rule(width),
-    ...statusLines(cols),
+    ...(statusLine ? statusLines(cols) : []),
   ];
-  // The foot sits on the last rows, as once Claude Code's output has filled the screen.
-  const gap = Math.max(1, rows - body.length - foot.length);
+  // The foot sits on the last rows, as once Claude Code's output has filled the screen; a body
+  // longer than the screen keeps one blank line above it (the last of `gap` ends the body's line).
+  const gap = Math.max(2, rows - body.length - foot.length);
   return CLEAR + HIDE_CURSOR + lines([...body, ...Array<string>(gap).fill("")]) + lines(foot);
 }
 const task = (agent: string, what: string) => `${green("●")} ${bold(agent)}(${what})`;
@@ -450,8 +520,8 @@ const claudeCrewOut = [
 ];
 
 /**
- * The status line scene: the lead works on the retries alone, so its terminal has the whole pane
- * and the status line its full width.
+ * The split scene: the lead works on the retries alone, so its terminal has the wide top pane and
+ * the status line its full width. Its test run lights the row's test light green (testRuns.ts).
  */
 const claudeSoloOut = [
   dim("> ") + "Add retries with backoff to the payment webhook and cover them with tests",
@@ -484,32 +554,41 @@ const claudeSoloOut = [
   "  finally failed.",
 ];
 
+/** Claude Code's notice when the account's 5-hour limit stops it, as it prints it. */
+const claudeLimitLines = [
+  dim("  ⎿  ") + red("5-hour limit reached ∙ resets 6pm"),
+  dim("     /upgrade to increase your usage limit."),
+];
+
 /**
- * The sub-agents scene: the lead has the retries reviewed before the merge, by two of Hangar's
- * agents and two visitors, the team's own code-reviewer and load-tester. The manager finished a
- * while ago (the sidebar keeps it, the stage no longer), the security agent searches, the
- * code-reviewer reads and the load-tester has just started.
+ * The usage limit scene: the lead had written the new tests when the limit stopped it. Short
+ * enough that the stacked top pane shows it from the prompt on, nothing scrolled off.
  */
-const claudeReviewOut = [
-  dim("> ") + "Review the webhook retries before we merge",
+const claudeLimitOut = [
+  dim("> ") + "Add retries with backoff to the payment webhook and cover them with tests",
   "",
-  "● I'll have the diff reviewed, the payment",
-  "  code audited, the style checked and the",
-  "  retries tried under load.",
+  "● I'll wrap the delivery in a retry loop with three delays, then add the tests.",
   "",
-  task("hangar-manager", "Review the diff"),
-  dim("  ⎿  ") + "Done (12 tool uses · 18.4k tokens · 48s)",
+  `${green("●")} ${bold("Update")}(src/payments/webhook.ts)`,
+  dim("  ⎿  ") + "Updated with 14 additions, 3 removals",
   "",
-  task("hangar-security", "Audit retry handling"),
-  dim("  ⎿  ") + "Grep(apiKey|secret, src/payments)",
-  dim("     Found 3 matches in 2 files"),
+  `${green("●")} ${bold("Write")}(src/payments/webhook.test.ts)`,
+  dim("  ⎿  ") + "Wrote 58 lines",
   "",
-  task("code-reviewer", "Check naming and style"),
-  dim("  ⎿  ") + "Read(src/payments/webhook.ts)",
-  dim("     Read 86 lines"),
+  ...claudeLimitLines,
+];
+
+/** The usage limit scene: the security agent hit the same limit during its audit. */
+const claudeAuditLimitOut = [
+  dim("> ") + "Check the payment client for known advisories",
   "",
-  task("load-tester", "Retries under load"),
-  dim("  ⎿  ") + dim("Starting…"),
+  `${green("●")} ${bold("Bash")}(pnpm audit --prod)`,
+  dim("  ⎿  ") + "2 moderate advisories in 1 package",
+  "",
+  `${green("●")} ${bold("Read")}(node_modules/pay-client/CHANGELOG.md)`,
+  dim("  ⎿  ") + "Read 214 lines",
+  "",
+  ...claudeLimitLines,
 ];
 
 /** The second Claude Code session, started as the security agent, asks before it runs a command. */
@@ -637,17 +716,25 @@ function codexSpinner(seconds: number, frame: number): string {
 /** The first screen of each session, by session number, for a terminal of `cols` x `rows`. */
 const mainScripts: Record<number, (cols: number, rows: number) => string> = {
   1: (cols, rows) =>
-    claudeScreen(REVIEW ? claudeReviewOut : SOLO ? claudeSoloOut : claudeCrewOut, cols, rows),
+    LIMIT
+      ? claudeScreen(claudeLimitOut, cols, rows, false)
+      : claudeScreen(SOLO ? claudeSoloOut : claudeCrewOut, cols, rows),
   2: () => CLEAR + codexOut + codexSpinner(CODEX_START_SECONDS, 0) + codexFooter,
-  3: () => CLEAR + HIDE_CURSOR + claudeAskOut,
+  3: (cols, rows) =>
+    LIMIT
+      ? claudeScreen(claudeAuditLimitOut, cols, rows, false, false)
+      : CLEAR + HIDE_CURSOR + claudeAskOut,
   4: () => CLEAR + HIDE_CURSOR + (geminiOut[0] ?? ""),
   5: () => CLEAR + pwshOut(DOCS, "acme-docs", 5173),
 };
 
-/** Sessions that keep working with a spinner: Claude Code and Codex CLI. */
-const WORKING = new Set([1, 2]);
-/** Sessions that ring the bell, so the sidebar shows them asking. */
-const ASKING = new Set([3]);
+/**
+ * Sessions that keep working with a spinner: Claude Code and Codex CLI; in the usage limit scene
+ * Claude Code rests, stopped by its limit.
+ */
+const WORKING = new Set(LIMIT ? [2] : [1, 2]);
+/** Sessions that ring the bell, so the sidebar shows them asking; none waits at its limit. */
+const ASKING = new Set(LIMIT ? [] : [3]);
 /** Sessions that work a little, then answer and rest: the sidebar shows them done. */
 const FINISHING = new Set([4]);
 
@@ -769,7 +856,7 @@ function resizeSession(args: Args): null {
     return null;
   }
   termSizes.set(id, { cols, rows });
-  if (drawn.has(id) && sessions.get(id)?.profileId === "claude" && id !== 3) draw(id);
+  if (drawn.has(id) && sessions.get(id)?.profileId === "claude" && (id !== 3 || LIMIT)) draw(id);
   return null;
 }
 
@@ -820,7 +907,6 @@ function createSession(args: Args): unknown {
       keepTicking(id, 0, (s, f) => `${RESTORE_CURSOR}${E}2K${geminiSpinner(s, f)}`, GEMINI_WORK_MS);
       setTimeout(() => {
         output(id, `${RESTORE_CURSOR}${E}2K${id === 4 ? (geminiOut[1] ?? "") : "Done."}`);
-        if (id === 4) control.geminiAnswered = true;
       }, GEMINI_WORK_MS + 300);
     }
     // A bell makes the session show up as "asks you something" in the sidebar.
@@ -833,25 +919,22 @@ function createSession(args: Args): unknown {
 }
 
 // The sub-agents of the first Claude Code session, named by their definition (the crew column
-// gives each its figure), with what they do right now and their tokens. One without a tool call
-// yet has just started: its speech bubble types dots. A finished one stands on a green ring for a
-// few seconds (crew.ts `DONE_LINGER_MS`), which the frozen clock keeps.
+// gives each its figure), with what they do right now and their tokens; all three still run.
 const subAgent = (
   id: string,
   description: string,
   agentType: string,
   startedAgo: number,
   lastActivityAgo: number,
-  tool: string | null,
-  target: string | null,
+  tool: string,
+  target: string,
   tokens: number,
-  status: "running" | "finished" = "running",
 ) => ({
   id: `agent-${id}`,
   description,
   agentType,
   spawnDepth: 1,
-  status,
+  status: "running",
   startedAt: ago(startedAgo),
   lastActivity: ago(lastActivityAgo),
   tool,
@@ -892,43 +975,8 @@ const buildCrew = [
     61_870,
   ),
 ];
-const reviewCrew = [
-  subAgent(
-    "manager",
-    "Review the diff",
-    "hangar-manager",
-    2 * MINUTE,
-    50_000,
-    "Read",
-    "src/payments/webhook.ts",
-    18_420,
-    "finished",
-  ),
-  subAgent(
-    "security",
-    "Audit retry handling",
-    "hangar-security",
-    52_000,
-    1_000,
-    "Grep",
-    "apiKey|secret",
-    27_310,
-  ),
-  // Two visitors, the person's own definitions: each wears the drawn guest figure in its color,
-  // its initial on the badge.
-  subAgent(
-    "reviewer",
-    "Check naming and style",
-    "code-reviewer",
-    34_000,
-    1_500,
-    "Read",
-    "src/payments/webhook.ts",
-    11_640,
-  ),
-  subAgent("load", "Retries under load", "load-tester", 6_000, 6_000, null, null, 2_140),
-];
-const subAgents = REVIEW ? reviewCrew : SOLO ? [] : buildCrew;
+/** The lead works alone in the split scene and has stopped at its limit in the usage limit one. */
+const subAgents = SOLO || LIMIT ? [] : buildCrew;
 
 /** The watch's channel per session, and the sub-agent whose log it streams. */
 const subAgentWatch = new Map<number, number>();
@@ -1018,68 +1066,8 @@ const teamTask = (
   since: ago(sinceMinutes * MINUTE),
   expiresAt: null,
   expiring: false,
-  // In the team scene Mika asks Sam to hand the retries over: it waits for Sam's answer.
-  request:
-    SCENE === "team" && member === "user-sam"
-      ? { member: MIKA, name: "Mika Rossi", mine: false, confirmed: true }
-      : null,
+  request: null,
 });
-// The team's decisions, newest first (team_decisions.rs): what was decided and why. Sam wrote the
-// newest, so Sam may withdraw it.
-const decision = (
-  n: number,
-  text: string,
-  reason: string,
-  member: string,
-  name: string,
-  daysAgo: number,
-) => ({
-  blob: `blob-${String(n)}`,
-  id: `decision-${String(n)}`,
-  decision: text,
-  reason,
-  member,
-  name,
-  at: ago(daysAgo * DAY + 3 * HOUR),
-  mine: member === "user-sam",
-  former: false,
-  canWithdraw: member === "user-sam",
-});
-const decisions = [
-  decision(
-    1,
-    "Three webhook retries, then stop",
-    "The provider resends for 24 hours anyway.",
-    "user-sam",
-    "Sam Carter",
-    0,
-  ),
-  decision(
-    2,
-    "Round cart totals once, at the end",
-    "Rounding each line lost a cent on discounts.",
-    MIKA,
-    "Mika Rossi",
-    2,
-  ),
-  decision(
-    3,
-    "Refunds over 500 EUR need two approvals",
-    "Two refunds went out by mistake in October.",
-    JONAS,
-    "Jonas Berg",
-    6,
-  ),
-  decision(
-    4,
-    "No test card numbers in the repository",
-    "They live in the provider's sandbox dashboard.",
-    PRIYA,
-    "Priya Nair",
-    13,
-  ),
-  // The team scene shows the request on top: the three newest fit below it.
-].slice(0, SCENE === "team" ? 3 : 4);
 const teamSnapshot = {
   teams: [
     {
@@ -1149,7 +1137,8 @@ const teamSnapshot = {
           sessionId,
           repo: ACME_ROOT_COMMIT,
         })),
-        decisions,
+        // No scene opens the Team window's decisions.
+        decisions: [],
         decisionsState: "ready",
       },
     },
@@ -1199,7 +1188,8 @@ const claimsSnapshot = {
 // now, the security agent's last response keeps its rate, dimmed.
 const contextUsage = {
   sessions: [
-    { sessionId: 1, used: 123_000, window: 1_000_000, outputRate: { value: 84, live: true } },
+    // Stopped by its limit, the lead keeps its last rate, dimmed like the security agent's.
+    { sessionId: 1, used: 123_000, window: 1_000_000, outputRate: { value: 84, live: !LIMIT } },
     { sessionId: 3, used: 41_000, window: 200_000, outputRate: { value: 61, live: false } },
   ],
 };
@@ -1244,7 +1234,7 @@ const BUNDLED_FILES = import.meta.glob<string>("../../src-tauri/bundled-agents/*
   import: "default",
   eager: true,
 });
-/** The order the sub-agents scene lists them in: the developer roles first. */
+/** The order the library lists them in: the developer roles first. */
 const BUNDLED_ROLES = [
   "backend",
   "frontend",
@@ -1292,34 +1282,8 @@ function bundledDefinition(role: string) {
   };
 }
 const bundledDefs = BUNDLED_ROLES.map(bundledDefinition);
-/** The person's own definitions next to Hangar's: visitors, drawn in their frontmatter color. */
-const ownDefinition = (name: string, description: string, color: string, tools: string[]) => ({
-  name,
-  description,
-  model: null,
-  color,
-  tools,
-  extras: [],
-  scope: "global",
-  folder: null,
-  file: `${name}.md`,
-});
-const ownDefs = [
-  ownDefinition(
-    "code-reviewer",
-    "Reviews a diff for naming, structure and readability before a merge.",
-    "green",
-    ["Read", "Grep", "Glob"],
-  ),
-  ownDefinition(
-    "load-tester",
-    "Runs load tests against a local build and reports latency and errors.",
-    "orange",
-    ["Read", "Bash"],
-  ),
-];
 const subAgentLibrary = {
-  defs: [...bundledDefs, ...ownDefs],
+  defs: bundledDefs,
   codexDefs: [],
   problems: [],
   installed: ["claude", "codex"],
@@ -1411,45 +1375,21 @@ const mainPrefs = {
   dictationEnabled: false,
 };
 
-// Link groups (ADR 0014): the lead in acme-shop hands out tasks to Codex CLI in its worktree and
-// to Gemini CLI in the docs project, and collects their results. In the link groups scene the
-// security agent leads a second group with Gemini CLI instead, so the two can be merged.
-const linkGroups = TWO_GROUPS
-  ? [
-      {
-        id: 1,
-        color: 1,
-        askFirst: false,
-        braked: false,
-        members: [
-          { session: 1, name: "shop", role: "lead" },
-          { session: 2, name: "cart", role: "member" },
-        ],
-      },
-      {
-        id: 2,
-        color: 3,
-        askFirst: false,
-        braked: false,
-        members: [
-          { session: 3, name: "audit", role: "lead" },
-          { session: 4, name: "docs", role: "member" },
-        ],
-      },
-    ]
-  : [
-      {
-        id: 1,
-        color: 1,
-        askFirst: false,
-        braked: false,
-        members: [
-          { session: 1, name: "shop", role: "lead" },
-          { session: 2, name: "cart", role: "member" },
-          { session: 4, name: "docs", role: "member" },
-        ],
-      },
-    ];
+// The link group (ADR 0014): the lead in acme-shop hands out tasks to Codex CLI in its worktree
+// and to Gemini CLI in the docs project, and collects their results.
+const linkGroups = [
+  {
+    id: 1,
+    color: 1,
+    askFirst: false,
+    braked: false,
+    members: [
+      { session: 1, name: "shop", role: "lead" },
+      { session: 2, name: "cart", role: "member" },
+      { session: 4, name: "docs", role: "member" },
+    ],
+  },
+];
 /** The numbers of the scene's sessions; a group keeps only those of its members. */
 const present = new Set(mainSessions.map((entry) => baseSessions.indexOf(entry) + 1));
 const linkState = {
@@ -1463,6 +1403,91 @@ const linkState = {
   unattended: [],
   messages: [],
 };
+
+// GitHub (github.rs, ADR 0032): acme-shop's repository is on GitHub and gh is signed in; the docs
+// project has no GitHub remote. Its open issues, newest first, as `gh issue list` gives them.
+const GITHUB_REPO = "acme/acme-shop";
+const issue = (number: number, title: string, labels: string[], body: string) => ({
+  number,
+  title,
+  body,
+  labels,
+  url: `https://github.com/${GITHUB_REPO}/issues/${String(number)}`,
+});
+const issues = [
+  issue(
+    71,
+    "Refund button stays enabled after a full refund",
+    ["bug", "refunds"],
+    "After a full refund the order page still offers Refund. A second click fails with a 409.",
+  ),
+  issue(
+    68,
+    "Show the estimated delivery date at checkout",
+    ["enhancement", "checkout"],
+    [
+      "Customers keep asking when their order arrives. Show an estimated delivery date in the",
+      "checkout summary, based on the shipping method and the warehouse cut-off at 2 pm.",
+      "",
+      "- Standard: 3 to 5 business days",
+      "- Express: the next business day",
+      "",
+      "Orders placed on a weekend count from Monday.",
+    ].join("\n"),
+  ),
+  issue(
+    66,
+    "Search ignores product variants",
+    ["bug", "search"],
+    "Searching for a color finds nothing when only a variant has it.",
+  ),
+  issue(
+    64,
+    "Translate the order emails into Polish",
+    ["i18n", "good first issue"],
+    "The order confirmation and the shipping email exist in English, German and French only.",
+  ),
+  issue(
+    57,
+    "Cart total is one cent off for discounted items",
+    ["bug", "cart"],
+    "Three items at 33.33 % off add up to 0.01 more than the receipt says.",
+  ),
+];
+/** The pull request Codex CLI's branch offers: three commits ahead of main, made from #57. */
+const prDraft = {
+  branch: WORKTREE_BRANCH,
+  base: "main",
+  ahead: 3,
+  repo: GITHUB_REPO,
+  commits: [
+    "Sum cart lines before rounding",
+    "Round the cart total once, at the end",
+    "Test carts with three discounted items",
+  ],
+  issue: {
+    number: 57,
+    title: "Cart total is one cent off for discounted items",
+    url: `https://github.com/${GITHUB_REPO}/issues/57`,
+  },
+  existing: null,
+};
+
+/**
+ * The 5-hour limit both Claude Code sessions share in the usage limit scene, used up until
+ * LIMIT_RESET (limit_usage.rs, Unix seconds); the weekly one has room. No other scene knows a
+ * limit.
+ */
+const usedUp = {
+  fiveHour: { used: 100, resetsAt: LIMIT_RESET / 1000 },
+  sevenDay: { used: 64, resetsAt: (LIMIT_RESET + 3 * DAY) / 1000 },
+};
+const sessionLimits = LIMIT
+  ? [
+      { sessionId: 1, ...usedUp },
+      { sessionId: 3, ...usedUp },
+    ]
+  : [];
 
 // Events: the frontend listens through the event plugin; the mock answers some right away.
 const listeners = new Map<string, number[]>();
@@ -1636,6 +1661,34 @@ const handlers: Record<string, (args: Args) => unknown> = {
   link_offers: () => [],
   // No phone push is set up: none is due when a session changes its state.
   push_session: () => false,
+  // GitHub for acme-shop and its worktree; the docs project has no GitHub remote.
+  github_status: (args) =>
+    args.cwd === DOCS ? { state: "noGithubRemote" } : { state: "ready", repo: GITHUB_REPO },
+  github_issues: () => issues,
+  github_pr_offer: () => ({
+    kind: "ready",
+    branch: prDraft.branch,
+    base: prDraft.base,
+    ahead: prDraft.ahead,
+    repo: GITHUB_REPO,
+  }),
+  github_pr_draft: () => prDraft,
+  // Hangar Note is installed: its logo sits beside each session's folder, the family offers Open.
+  hangar_note_status: () => true,
+  // Hangar Drive is not installed: no logo, and the family offers its page.
+  hangar_drive_status: () => ({ ready: false, home: null, marks: [], refused: [] }),
+  hangar_drive_can_open: () => false,
+  session_limits: () => sessionLimits,
+  // Every project counts as set up already, so no scene shows the setup offer.
+  project_setup_status: (args) => ({
+    root: typeof args.folder === "string" ? args.folder : ROOT,
+    setUp: true,
+    found: [],
+    instructions: null,
+  }),
+  closed_scrollback_enabled: () => false,
+  note_sends: () => [],
+  agents_at_prompt: () => [],
   // Dictation stays off; the window still asks for its state and stops it on a blur.
   dictation_stop: () => null,
   dictation_take_text: () => [],

@@ -1,6 +1,6 @@
 // Renders the README screenshots into docs/images from the real frontend with a mocked backend
 // (mock.ts) in a headless Chromium based browser: one image per scene and color scheme, e.g.
-// hangar-dark.png (the overview) and hangar-team-light.png.
+// hangar-dark.png (the overview) and hangar-split-light.png.
 //
 // Usage: pnpm readme:shots [--scene <name>]...   (default: every scene)
 //
@@ -70,35 +70,24 @@ const BLUR = `(() => {
   return true;
 })()`;
 
-/** Presses `key` on whatever has the focus, as the keyboard would. */
-const press = (key) => `(() => {
-  const target = document.activeElement ?? document.body;
-  target.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }));
-  return true;
-})()`;
-
-/** Focuses the first element matching `selector` whose text contains `text`. */
-const focus = (selector, text) => `(() => {
-  const all = [...document.querySelectorAll(${JSON.stringify(selector)})];
-  const target = all.find((el) => el.textContent.includes(${JSON.stringify(text)}));
-  if (!target) throw new Error("Nothing to focus: " + ${JSON.stringify(`${selector} ${text}`)});
-  target.focus();
-  return true;
-})()`;
-
-/** Ctrl+clicks the sidebar row whose title contains `title`, as a person selecting it. */
-const ctrlClick = (title) => `(() => {
+/** Opens the session menu of the sidebar row whose title contains `title`, as a right click. */
+const rowMenu = (title) => `(() => {
   const row = [...document.querySelectorAll(".session-main")].find((el) =>
     el.textContent.includes(${JSON.stringify(title)}),
   );
   if (!row) throw new Error("No row " + ${JSON.stringify(title)});
-  row.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }));
+  const box = row.getBoundingClientRect();
+  row.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX: Math.round(box.left + 120),
+      clientY: Math.round(box.top + box.height / 2),
+    }),
+  );
   return true;
 })()`;
-
-/** True once the focused element's text contains `text`. */
-const focused = (text) =>
-  `(document.activeElement?.textContent ?? "").includes(${JSON.stringify(text)})`;
 
 /**
  * What the app shows once it is up, unless a scene says otherwise: `count` sessions, an agent
@@ -121,15 +110,12 @@ const BOOT = (version, count = 5) => `(() => {
  * every session row stands whole.
  */
 const FOLDED = ["recentlyOpened", "newSession"];
-/** The Team window as large as a person would pull it, so every card shows its rows whole. */
-const TEAM_WINDOW = { width: 1100, height: 795 };
 const SINGLE = { snapLayout: "single", closedGroups: FOLDED };
 
 /**
  * The scenes, in README order. `file`: the image name without scheme; `maxBytes`: the size limit
- * of one image; `layout` and `settings`: changes to the stored layout and settings; `storage`: more
- * entries for the window's storage (a dialog's remembered size); `settled`: what
- * the sidebar must show before the steps start (default: SETTLED); `boot`: what must show for the
+ * of one image; `layout` and `settings`: changes to the stored layout and settings; `settled`:
+ * what the sidebar must show before the steps start (default: SETTLED); `boot`: what must show for the
  * app to count as started, given the version shown (default: BOOT); `steps`: what to run once the
  * app is up, each followed by what must show before the next; `hover`: the element the pointer
  * rests on for the screenshot (default: none, the pointer leaves the window). The mock reads the
@@ -139,10 +125,12 @@ const SCENES = [
   {
     // The hero: the lead in acme-shop with its crew of three of Hangar's own sub-agents and its
     // status line under the prompt, beside it Gemini CLI done with the refund docs under the slim
-    // Hangar bar (model, folder, branch, run time). In the sidebar every row wears its model as a
-    // pill, the lead writes 84 tok/s, the red dot counts its running sub-agents, the link group's
-    // bracket and light flow to the working sessions, and the asking session has waited for 12
-    // minutes. The top bar shows Ollama and LM Studio running.
+    // Hangar bar (model and folder). In the sidebar every row wears its model as a pill, the lead
+    // writes 84 tok/s, its last test run lit the green test light, and the pill on its badge
+    // counts its three running sub-agents. Hangar Note's logo sits after each session's
+    // folder, the link group's bracket and light flow to the working sessions, and the asking
+    // session has waited for 12 minutes with its question open. The top bar shows Ollama and LM
+    // Studio running.
     name: "overview",
     file: "hangar",
     maxBytes: 300 * KB,
@@ -159,118 +147,139 @@ const SCENES = [
         ready: `(document.querySelectorAll(".crew-item").length === 3 &&
           document.querySelectorAll(".recent-row").length === 2 &&
           document.querySelectorAll(".local-llm-badge.running").length === 2 &&
+          document.querySelector(".session .subagent-count") !== null &&
+          document.querySelector(".session-tests.passed") !== null &&
+          document.querySelectorAll(".session .note-mark").length === 4 &&
           ${shows(".hangar-bar", "Pro")} &&
           ${shows(".session", "tok/s")})`,
       },
     ],
   },
   {
-    // "New session" with the models of Claude Code open beside its row: the vendor's models, then
-    // the local ones of Ollama (one loaded) and LM Studio, and Opus's reasoning efforts in a
-    // submenu with High picked. The top bar's pills say both local servers run.
-    name: "model-menu",
-    file: "hangar-model-menu",
-    maxBytes: 300 * KB,
-    layout: { ...SINGLE, closedGroups: ["recentlyOpened"] },
-    boot: (version) => BOOT(version, 3),
-    settled: working(2),
-    steps: [
-      {
-        ready: `(${shows(".profile-name", "Claude Code")} &&
-          document.querySelectorAll(".local-llm-badge.running").length === 2)`,
-      },
-      { run: focus(".profile", "Claude Code"), ready: focused("Claude Code") },
-      { run: press("ArrowRight"), ready: shows(".model-menu", "qwen3-coder:30b") },
-      { run: press("ArrowDown"), ready: focused("Opus") },
-      { run: press("ArrowRight"), ready: shows(".popup-submenu", "High") },
-      { run: press("ArrowDown"), ready: focused("Medium") },
-      { run: press("ArrowDown"), ready: focused("High") },
-    ],
-  },
-  {
-    // The lead at work alone, the sidebar folded into its rail so the terminal has the window's
-    // width, with Hangar's status line in two lines under its prompt: model and effort, account
-    // and plan, folder, branch and pull request; context, cache, changed lines, cost, run time and
-    // the 5 hour and 7 day limits.
-    name: "status-line",
-    file: "hangar-status-line",
-    maxBytes: 300 * KB,
-    layout: { ...SINGLE, collapsed: true },
-    // The rail shows no version and no row text: five sessions, the others' screens out.
-    boot: () => `document.querySelectorAll(".rail-session").length === 5`,
-    settled: "window.__readmeShots.geminiAnswered === true",
-    steps: [],
-  },
-  {
-    // The Team window as it opens: on top, waiting for Sam's answer, Mika's request to hand over
-    // the webhook retries; then who is here with what each person works on, Priya away, the team's
-    // tasks and decisions, and "Manage" in the header.
-    name: "team",
-    file: "hangar-team",
+    // "Session from GitHub issue" for acme-shop: the issue about the delivery date picked from the
+    // repository's open issues, the agents to start with Claude Code chosen, and the first prompt
+    // Hangar built from the issue, with its warning that the issue's text is someone else's,
+    // ready to read and change before "Start session".
+    name: "github-issue",
+    file: "hangar-github-issue",
     maxBytes: 300 * KB,
     layout: SINGLE,
-    storage: { "hangar.teamWindowSize": TEAM_WINDOW },
     steps: [
+      { run: click(".menu-button"), ready: shows('[role="menuitem"]', "File") },
       {
-        run: click("[data-team-toggle]"),
-        ready: `(${shows(".team-attention")} && ${shows(".team-peer-name", "Priya")})`,
+        run: click('[role="menuitem"]', "File"),
+        ready: shows('[role="menuitem"]', "Session from GitHub issue"),
+      },
+      {
+        run: click('[role="menuitem"]', "Session from GitHub issue"),
+        ready: `document.querySelectorAll(".issue-entry").length === 5`,
+      },
+      {
+        run: click(".issue-entry", "estimated delivery date"),
+        ready: `(document.querySelector(".issue-prompt")?.value ?? "").includes("cut-off at 2 pm")`,
       },
       { run: BLUR, ready: "true" },
     ],
   },
   {
-    // The team's decisions in the Team window, each with its reason, who wrote it and when, "Send
-    // to session" for the active session and Withdraw on Sam's own.
-    name: "team-decisions",
-    file: "hangar-team-decisions",
+    // "Create pull request" for Codex CLI's worktree, opened from its row's menu: the branch made
+    // from issue #57 with three commits ahead of main, the issue's title as the suggested title,
+    // and "Closes #57" with the commits as the text. Only the button that says so pushes.
+    name: "pull-request",
+    file: "hangar-pull-request",
     maxBytes: 300 * KB,
     layout: SINGLE,
-    storage: { "hangar.teamWindowSize": TEAM_WINDOW },
     steps: [
       {
-        run: click("[data-team-toggle]"),
-        ready: `document.querySelectorAll(".team-decision").length === 4`,
+        run: rowMenu("Cart rounding"),
+        ready: shows(".menu-item", "Create pull request"),
+      },
+      {
+        run: click(".menu-item", "Create pull request"),
+        ready: `(document.querySelector(".pr-dialog input")?.value ?? "").includes("one cent off")`,
       },
       { run: BLUR, ready: "true" },
     ],
   },
   {
-    // Two link groups in the sidebar, each with its bracket and lead; one member of each picked
-    // with Ctrl+click, and the bar below the list offers to link them: the groups merge into one.
-    name: "link-groups",
-    file: "hangar-link-groups",
+    // The account's 5-hour limit used up in the afternoon: above the lead the notice says it
+    // resets at 06:00 PM and offers to hand the work over to Codex CLI or to start at the reset;
+    // below it the security agent, stopped by the same limit, has a message queued that starts
+    // at 06:02 PM, with "Cancel start". Claude Code's own screens say the limit stopped them. The
+    // panes are stacked, so each notice has the window's width and stands whole.
+    name: "usage-limit",
+    file: "hangar-usage-limit",
     maxBytes: 300 * KB,
-    layout: SINGLE,
+    layout: { snapLayout: "rows", paneRatios: { rows: [0.55] }, closedGroups: FOLDED },
     boot: (version) => BOOT(version, 4),
+    settled: `(${working(1)} && ${shows(".session", "done")})`,
     steps: [
-      { run: ctrlClick("hangar-security"), ready: shows(".link-selection-count", "1 selected") },
       {
-        run: ctrlClick("Webhook retries"),
-        ready: `(${shows(".link-selection-count", "2 selected")} &&
-          document.querySelector(".link-selection-link:not([disabled])") !== null)`,
+        ready: `(${shows(".limit-notice", "Hand over to Codex CLI")} &&
+          ${shows(".limit-notice", "Queued message starts at")})`,
+      },
+    ],
+  },
+  {
+    // "Where was I?" after Hangar started again: each agent's row recalls its last task, the
+    // security agent with the bell of the permission it asked for; the lead's test light is green,
+    // Codex CLI's red with its two failures. The pointer rests on Codex CLI's row, whose peek
+    // spells out its failed test run and its last task.
+    name: "where-was-i",
+    file: "hangar-where-was-i",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
+    hover: { selector: ".session-main", index: 1 },
+    steps: [
+      {
+        ready: `(document.querySelectorAll(".session-recap").length === 4 &&
+          document.querySelector(".session-tests.passed") !== null &&
+          ${shows(".session-tests.failed", "2")})`,
+      },
+    ],
+  },
+  {
+    // Settings, Updates: Hangar's own version and updates, the programs' updates, and below them
+    // the Hangar family: Hangar Note installed with Open, Hangar Drive not installed with Learn
+    // more.
+    name: "family",
+    file: "hangar-family",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
+    steps: [
+      { run: click('button[aria-label="Settings"]'), ready: shows(".settings-tab", "Updates") },
+      {
+        run: click(".settings-tab", "Updates"),
+        ready: `(${shows(".family-row", "Hangar Note")} && ${shows(".family-row", "Learn more")} &&
+          ${shows(".family-row", "Open")})`,
+      },
+      {
+        run: `(() => {
+          const panel = document.querySelector(".settings-panel");
+          if (panel) panel.scrollTop = panel.scrollHeight;
+          return true;
+        })()`,
+        ready: "true",
       },
       { run: BLUR, ready: "true" },
     ],
   },
   {
-    // The crew beside the lead: Hangar's security agent searching, and two visitors that are not
-    // Hangar's own, the person's code-reviewer and load-tester, drawn as guests in their colors
-    // with their initial on a badge, the newest typing dots. The sidebar's tree lists the same
-    // four under the lead, the manager done, each guest with its figure; the red dot on the lead's
-    // row counts the three that still run.
-    name: "sub-agents",
-    file: "hangar-sub-agents",
+    // "Two stacked": the lead alone in the wide top pane, ending on its passed test run above its
+    // status line, Codex CLI below it on the cart rounding. The snap layout bar is open over the
+    // top pane with "Two stacked" as the current layout.
+    name: "split",
+    file: "hangar-split",
     maxBytes: 300 * KB,
-    layout: SINGLE,
-    boot: (version) => BOOT(version, 4),
+    layout: { snapLayout: "rows", paneRatios: { rows: [0.5] }, closedGroups: FOLDED },
     steps: [
+      { ready: `(${shows(".pane-title", "Cart rounding")} && ${shows(".session-tests.passed")})` },
+      { run: click(".menu-button"), ready: shows('[role="menuitem"]', "View") },
       {
-        ready: `(document.querySelectorAll(".crew-item").length === 3 &&
-          document.querySelectorAll(".crew-item .agent-figure.guest").length === 2 &&
-          document.querySelectorAll(".subagent-tree-item .agent-figure.guest").length === 2 &&
-          document.querySelector(".crew-typing") !== null &&
-          document.querySelector(".session .subagent-count") !== null)`,
+        run: click('[role="menuitem"]', "View"),
+        ready: shows('[role="menuitem"]', "Choose layout"),
       },
+      { run: click('[role="menuitem"]', "Choose layout"), ready: shows(".snap-bar.pick") },
     ],
   },
 ];
@@ -388,7 +397,6 @@ async function render(page, url, scene, scheme, version) {
       ...scene.layout,
     },
     "readmeShots.scene": scene.name,
-    ...scene.storage,
     "hangar.settings": {
       language: "en",
       theme: "system",
