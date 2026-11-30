@@ -197,6 +197,7 @@ import {
 } from "./links";
 import { memberAliases, type AliasSource } from "./linkAliases";
 import { modelBadge, modelNote, withModel } from "./localLlm";
+import { startProblem } from "./cloudModels";
 import { introKind, introSummary, type IntroKind } from "./linkIntro";
 import {
   keepOffered,
@@ -3465,7 +3466,7 @@ export function App() {
         catchUp(terminal, info.id);
         return { id: info.id, start: info.resumed === true ? "resumed" : "started" };
       } catch (e) {
-        terminal.writeNotice(tr("terminal.startFailed", { error: errorText(e) }));
+        terminal.writeNotice(startProblem(errorText(e), tr));
         return { id: addPlaceholder(terminal, saved), start: "placeholder" };
       }
     },
@@ -3527,7 +3528,7 @@ export function App() {
           catchUp(terminal, info.id);
         } catch (e) {
           terminal.exitCode = null;
-          terminal.writeNotice(t("terminal.startFailed", { error: errorText(e) }));
+          terminal.writeNotice(startProblem(errorText(e), t));
         }
         return;
       }

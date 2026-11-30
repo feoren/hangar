@@ -4,10 +4,12 @@ type: synthesis
 tags: [agents, catalog, models, ollama, lm-studio, local-llm]
 sources: ["[[0022-models-and-local-llm-servers]]"]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-30
 ---
 
 # Local models per agent (Ollama, LM Studio)
+
+Cloud providers (OpenRouter) are in [[cloud-models-per-agent]].
 
 Which catalog agents Hangar starts against a local Ollama (`{base}` = `http://127.0.0.1:11434`)
 or LM Studio (`{base}` = `http://127.0.0.1:1234`) server, through the `local` field of

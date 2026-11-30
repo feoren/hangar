@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { AccountSettings } from "./AccountSettings";
+import { ProviderSettings } from "./ProviderSettings";
 import type { Profile } from "./api";
 import { Dialog } from "./Dialog";
 import { DialogResizeHandles, useDialogSize, type DialogSizeBounds } from "./DialogResize";
@@ -343,6 +344,8 @@ function SectionContent(props: Props & { section: SettingsSection }) {
       return <AttentionSettings {...props} />;
     case "programs":
       return <ProgramsSection {...props} />;
+    case "providers":
+      return <ProviderSettings />;
     case "subAgents":
       return <SubAgentSettings settings={props.settings} onChange={props.onChange} />;
     case "snippets":

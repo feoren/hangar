@@ -8645,6 +8645,21 @@ label.setting-line:hover {
   text-align: right;
 }
 
+.cloud-picker-effort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cloud-picker-effort .segment {
+  padding: 3px 10px;
+}
+
 .dialog .launcher-none {
   margin: 0;
   padding: 14px 8px;

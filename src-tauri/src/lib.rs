@@ -25,6 +25,7 @@ pub mod claims_service;
 pub mod cli_session;
 pub mod clipboard_image;
 pub mod closed_scrollback;
+pub mod cloud_models;
 pub mod codex_agents;
 pub mod codex_models;
 pub mod codex_shell_env;
@@ -369,6 +370,8 @@ pub fn run() -> tauri::Result<()> {
                 eprintln!("hangar: local LLM servers not watched: {error}");
             }
             app.manage(local_llm);
+            // Cloud providers' model lists (ADR 0038): fetched only when the window asks.
+            app.manage(cloud_models::CloudModels::default());
             // One GPU reading for the system bar and the session rows alike.
             app.manage(gpu::GpuMonitor::default());
             app.manage(subagents::Watchers::default());
@@ -914,6 +917,10 @@ pub fn run() -> tauri::Result<()> {
             commands::power_state,
             commands::local_llm_status,
             commands::local_llm_refresh,
+            commands::provider_keys,
+            commands::set_provider_key,
+            commands::delete_provider_key,
+            commands::provider_models,
             commands::website_status,
             commands::set_launcher_count,
             commands::push_settings,

@@ -25,7 +25,7 @@ import { ChevronIcon } from "./icons";
 import type { ModelSection } from "./localLlm";
 import { headingFor, type PointerPoint } from "./menuNav";
 import { rowMoveStep } from "./shortcuts";
-import { flyoutPlace, ModelFlyout, type FlyoutPlace } from "./ModelMenu";
+import { flyoutPlace, ModelFlyout, type CloudActions, type FlyoutPlace } from "./ModelMenu";
 import type { BadgeLook } from "./programPrefs";
 
 /** How long the pointer rests on a row before its flyout opens: passing over it does nothing. */
@@ -377,6 +377,8 @@ export function ProgramRow(props: {
   updateAvailable: boolean;
   /** Empty: the program offers no model choice and the row opens no flyout. */
   models: readonly ModelSection[];
+  /** The cloud rows of the flyout: the search and the way to Settings (ADR 0038). */
+  cloud?: CloudActions;
   onStart: (model?: SessionModel) => void;
   /** A model was picked from the flyout: the caller decides where the focus goes. */
   onMenuClose: () => void;
@@ -497,6 +499,7 @@ export function ProgramRow(props: {
           onPick={(model) => {
             props.onStart(model);
           }}
+          {...(props.cloud === undefined ? {} : { cloud: props.cloud })}
           onBack={() => {
             // Opened from the row with the keyboard: back to the row. Opened by the pointer: the
             // focus goes back to where it was (the terminal), not to a row nobody focused.

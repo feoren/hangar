@@ -1,5 +1,6 @@
 //! The model a session starts with (ADR 0022): one of the vendor's models from the catalog
-//! (`models`, `model_args`) or a model of a local LLM server (`local`, Ollama or LM Studio).
+//! (`models`, `model_args`), a model of a local LLM server (`local`, Ollama or LM Studio) or a
+//! model of a cloud provider (`remote`, OpenRouter; ADR 0038).
 //!
 //! A vendor model may also take a reasoning effort (`efforts`, `effort_args`): only the levels the
 //! catalog, the profile or the program's own model list name for that model are offered.
@@ -15,8 +16,12 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 /// The placeholder for the model id, in `model_args` and in `local.*.args` and `env` values.
 pub const MODEL: &str = "{model}";
-/// The placeholder for the local server's base URL, in `local.*.args` and `env` values.
+/// The placeholder for the server's base URL, in `local.*` and `remote.*` args and env values.
 pub const BASE: &str = "{base}";
+/// The placeholder for the cloud provider's API key, in `remote.*.env` values only: arguments
+/// are visible to every process on the machine, the environment is not (ADR 0038). It is filled
+/// at each process start from the keychain ([`fill_key`]), never stored with the session.
+pub const KEY: &str = "{key}";
 /// Longest model id, in characters.
 pub const MAX_ID_CHARS: usize = 160;
 /// Longest label of a vendor model in the catalog, in characters.
@@ -27,6 +32,10 @@ pub const EFFORT: &str = "{effort}";
 pub const MAX_EFFORT_CHARS: usize = 32;
 /// Efforts per model at most; the submenu stays short.
 pub const MAX_EFFORTS: usize = 12;
+/// The reasoning efforts a cloud model offers when it takes reasoning and the program has
+/// `effort_args` (ADR 0038): the levels Claude Code's `--effort`, Codex CLI's
+/// `model_reasoning_effort` and OpenRouter's `reasoning.effort` share.
+pub const CLOUD_EFFORTS: [&str; 3] = ["low", "medium", "high"];
 
 /// A vendor model the menu offers: `id` goes into `{model}`, `label` is shown.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -116,6 +125,97 @@ impl LocalServer {
     }
 }
 
+/// The wire protocol a program speaks to a cloud provider: it picks the provider's base URL that
+/// goes into `{base}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Protocol {
+    /// Anthropic Messages API (`/v1/messages` below the base URL).
+    Anthropic,
+    /// OpenAI API (`/chat/completions` or `/responses` below the base URL).
+    Openai,
+    /// The provider's origin alone, for programs that append the API path themselves (Goose's
+    /// `OPENROUTER_HOST`).
+    Origin,
+}
+
+/// A cloud provider Hangar knows (ADR 0038). Its base URLs are fixed here and never come from a
+/// catalog, a profile or the window, so a key goes only where this table says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CloudProvider {
+    Openrouter,
+}
+
+impl CloudProvider {
+    pub const ALL: [Self; 1] = [Self::Openrouter];
+
+    /// The provider's base URL for a protocol, the value of `{base}`. HTTPS only.
+    pub fn base(self, protocol: Protocol) -> &'static str {
+        match (self, protocol) {
+            // Claude Code appends `/v1/messages` itself, so the Anthropic base has no `/v1`.
+            (Self::Openrouter, Protocol::Anthropic) => "https://openrouter.ai/api",
+            (Self::Openrouter, Protocol::Openai) => "https://openrouter.ai/api/v1",
+            (Self::Openrouter, Protocol::Origin) => "https://openrouter.ai",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Openrouter => "OpenRouter",
+        }
+    }
+
+    /// The keychain account of the provider's key. Profile secrets always hold a `/`
+    /// (`<profile id>/<VARIABLE>`, [`crate::secrets::account`]); this name has none, so it can
+    /// never meet a profile's secret, also not on a keychain that ignores case.
+    pub fn account(self) -> &'static str {
+        match self {
+            Self::Openrouter => "provider_openrouter",
+        }
+    }
+}
+
+/// How a program runs against one cloud provider.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteLaunch {
+    /// Which of the provider's base URLs goes into `{base}`.
+    pub protocol: Protocol,
+    /// Placed after the profile's arguments. `{model}` must appear here or in an `env` value;
+    /// `{key}` never may appear here.
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// Applied after the profile's variables and its secrets, so a key of another provider the
+    /// profile stores never goes to this one. `{key}` is filled at each process start.
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+}
+
+/// `remote = { openrouter = {...} }` of a catalog entry or profile.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteSpecs {
+    #[serde(default)]
+    pub openrouter: Option<RemoteLaunch>,
+}
+
+impl RemoteSpecs {
+    pub fn get(&self, provider: CloudProvider) -> Option<&RemoteLaunch> {
+        match provider {
+            CloudProvider::Openrouter => self.openrouter.as_ref(),
+        }
+    }
+
+    /// The providers this program can run against, in menu order.
+    pub fn providers(&self) -> Vec<CloudProvider> {
+        CloudProvider::ALL
+            .into_iter()
+            .filter(|provider| self.get(*provider).is_some())
+            .collect()
+    }
+}
+
 /// Where the chosen model comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -124,14 +224,23 @@ pub enum ModelSource {
     Provider,
     Ollama,
     Lmstudio,
+    /// A model of OpenRouter (ADR 0038).
+    Openrouter,
 }
 
 impl ModelSource {
     pub fn server(self) -> Option<LocalServer> {
         match self {
-            Self::Provider => None,
             Self::Ollama => Some(LocalServer::Ollama),
             Self::Lmstudio => Some(LocalServer::Lmstudio),
+            Self::Provider | Self::Openrouter => None,
+        }
+    }
+
+    pub fn cloud(self) -> Option<CloudProvider> {
+        match self {
+            Self::Openrouter => Some(CloudProvider::Openrouter),
+            Self::Provider | Self::Ollama | Self::Lmstudio => None,
         }
     }
 }
@@ -153,8 +262,11 @@ pub struct StartModel {
 pub struct ModelLaunch {
     /// Placed after the start arguments, before the sub-agent and first prompt arguments.
     pub args: Vec<String>,
-    /// Applied after the profile's variables and its secrets.
+    /// Applied after the profile's variables and its secrets. A cloud provider's values may
+    /// still hold `{key}`: [`fill_key`] puts the key in at each process start.
     pub env: Vec<(String, String)>,
+    /// The cloud provider whose key fills `{key}` in `env`; `None` for every other source.
+    pub key: Option<CloudProvider>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -171,6 +283,15 @@ pub enum ModelError {
         program: String,
         server: &'static str,
     },
+    #[error("{program} cannot run against {provider}")]
+    NoRemote {
+        program: String,
+        provider: &'static str,
+    },
+    #[error("No {0} key is stored; enter it in Settings under Providers")]
+    NoKey(&'static str),
+    #[error("The {0} key could not be read from the keychain")]
+    KeyUnreadable(&'static str),
     #[error("The model's arguments for {0} would not pass its cmd.exe launcher")]
     UnsafeArgument(String),
     #[error(
@@ -234,6 +355,7 @@ pub struct ModelFields<'a> {
     pub model_args: Option<&'a [String]>,
     pub effort_args: Option<&'a [String]>,
     pub local: Option<&'a LocalSpecs>,
+    pub remote: Option<&'a RemoteSpecs>,
 }
 
 /// Checks a model's `efforts` and `default_effort`.
@@ -260,8 +382,9 @@ fn check_efforts(model: &ModelOption) -> Result<(), &'static str> {
     }
 }
 
-/// Checks `models`, `model_args`, `effort_args` and `local` of a catalog entry or profile at
-/// load. `need_args`: `models` without `model_args`, or efforts without `effort_args`, is an
+/// Checks `models`, `model_args`, `effort_args`, `local` and `remote` of a catalog entry or
+/// profile at load. `need_args`: `models` without `model_args`, or efforts without
+/// `effort_args`, is an
 /// error (the catalog); a user profile may leave both to the catalog entry it replaces.
 pub fn check(fields: ModelFields<'_>, need_args: bool) -> Result<(), &'static str> {
     let ModelFields {
@@ -269,6 +392,7 @@ pub fn check(fields: ModelFields<'_>, need_args: bool) -> Result<(), &'static st
         model_args,
         effort_args,
         local,
+        remote,
     } = fields;
     let models = models.unwrap_or_default();
     let mut seen = HashSet::new();
@@ -312,37 +436,86 @@ pub fn check(fields: ModelFields<'_>, need_args: bool) -> Result<(), &'static st
             return Err("effort_args may only use the placeholder {effort}");
         }
     }
-    let Some(local) = local else {
-        return Ok(());
-    };
-    for launch in [&local.ollama, &local.lmstudio].into_iter().flatten() {
-        if !launch
-            .args
-            .iter()
-            .chain(launch.env.values())
-            .any(|text| text.contains(MODEL))
-        {
-            return Err("local: args or an env value need the placeholder {model}");
+    if let Some(local) = local {
+        for launch in [&local.ollama, &local.lmstudio].into_iter().flatten() {
+            check_local(launch)?;
         }
-        let texts = launch.args.iter().chain(launch.env.values());
-        if !texts
-            .into_iter()
-            .all(|text| placeholders_ok(text, &[MODEL, BASE]))
-        {
-            return Err(
-                "local: args and env values may only use the placeholders {model} and {base}",
-            );
+    }
+    if let Some(remote) = remote {
+        for launch in [&remote.openrouter].into_iter().flatten() {
+            check_remote(launch)?;
         }
-        if !launch
-            .env
-            .keys()
-            .all(|key| crate::secrets::is_valid_name(key))
-        {
-            return Err("local: env names may only contain letters, digits and _");
-        }
-        if launch.env.values().any(|value| value.contains('\0')) {
-            return Err("local: env values must not contain NUL");
-        }
+    }
+    Ok(())
+}
+
+/// One `local.*` entry: `{model}` somewhere, only `{model}` and `{base}`.
+fn check_local(launch: &LocalLaunch) -> Result<(), &'static str> {
+    if !launch
+        .args
+        .iter()
+        .chain(launch.env.values())
+        .any(|text| text.contains(MODEL))
+    {
+        return Err("local: args or an env value need the placeholder {model}");
+    }
+    let texts = launch.args.iter().chain(launch.env.values());
+    if !texts
+        .into_iter()
+        .all(|text| placeholders_ok(text, &[MODEL, BASE]))
+    {
+        return Err("local: args and env values may only use the placeholders {model} and {base}");
+    }
+    if !launch
+        .env
+        .keys()
+        .all(|key| crate::secrets::is_valid_name(key))
+    {
+        return Err("local: env names may only contain letters, digits and _");
+    }
+    if launch.env.values().any(|value| value.contains('\0')) {
+        return Err("local: env values must not contain NUL");
+    }
+    Ok(())
+}
+
+/// One `remote.*` entry: `{model}` somewhere, `{key}` only in env values (an argument shows in
+/// every process list on the machine), no other placeholder.
+fn check_remote(launch: &RemoteLaunch) -> Result<(), &'static str> {
+    if !launch
+        .args
+        .iter()
+        .chain(launch.env.values())
+        .any(|text| text.contains(MODEL))
+    {
+        return Err("remote: args or an env value need the placeholder {model}");
+    }
+    if launch.args.iter().any(|arg| arg.contains(KEY)) {
+        return Err("remote: the placeholder {key} is only allowed in env values, never in args");
+    }
+    if !launch
+        .args
+        .iter()
+        .all(|arg| placeholders_ok(arg, &[MODEL, BASE]))
+    {
+        return Err("remote: args may only use the placeholders {model} and {base}");
+    }
+    if !launch
+        .env
+        .values()
+        .all(|value| placeholders_ok(value, &[MODEL, BASE, KEY]))
+    {
+        return Err("remote: env values may only use the placeholders {model}, {base} and {key}");
+    }
+    if !launch
+        .env
+        .keys()
+        .all(|key| crate::secrets::is_valid_name(key))
+    {
+        return Err("remote: env names may only contain letters, digits and _");
+    }
+    if launch.env.values().any(|value| value.contains('\0')) {
+        return Err("remote: env values must not contain NUL");
     }
     Ok(())
 }
@@ -355,6 +528,7 @@ pub struct ModelSpec<'a> {
     pub model_args: Option<&'a [String]>,
     pub effort_args: Option<&'a [String]>,
     pub local: Option<&'a LocalSpecs>,
+    pub remote: Option<&'a RemoteSpecs>,
 }
 
 impl ModelSpec<'_> {
@@ -382,6 +556,23 @@ impl ModelSpec<'_> {
         }
         models
     }
+
+    /// The efforts a cloud model of this program can start with: [`CLOUD_EFFORTS`] when the
+    /// program has `effort_args` and a `remote` entry, none otherwise. Whether a model takes
+    /// reasoning at all comes from the provider's list; the menu offers levels only then.
+    pub fn cloud_efforts(&self) -> Vec<String> {
+        let remote = self
+            .remote
+            .is_some_and(|remote| !remote.providers().is_empty());
+        if remote && self.effort_args().is_some() {
+            CLOUD_EFFORTS
+                .iter()
+                .map(|effort| (*effort).to_owned())
+                .collect()
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 fn expand(text: &str, model: &str, base: &str) -> String {
@@ -404,6 +595,23 @@ pub fn launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch, M
         return Err(ModelError::InvalidEffort);
     }
     let launch = match (choice.source.server(), choice.effort.as_deref()) {
+        // A cloud provider's model: the provider's entry, plus one of the shared levels
+        // ([`CLOUD_EFFORTS`]) through the program's own `effort_args`.
+        (None, effort) if choice.source.cloud().is_some() => {
+            let mut launch = remote_launch(spec, choice)?;
+            if let Some(effort) = effort {
+                // Only the shared levels, and only for a program that says how to pass one.
+                let effort_args = spec
+                    .effort_args()
+                    .filter(|_| CLOUD_EFFORTS.contains(&effort))
+                    .ok_or_else(|| not_offered(spec, choice, effort))?;
+                // The effort holds no `{`, so it never forms a new placeholder.
+                launch
+                    .args
+                    .extend(effort_args.iter().map(|arg| arg.replace(EFFORT, effort)));
+            }
+            launch
+        }
         (None, effort) => {
             let Some(model) = spec.offered().iter().find(|model| model.id == choice.id) else {
                 return Err(ModelError::NotOffered {
@@ -427,6 +635,7 @@ pub fn launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch, M
             ModelLaunch {
                 args,
                 env: Vec::new(),
+                key: None,
             }
         }
         // A local server's models take no effort from Hangar.
@@ -451,6 +660,7 @@ pub fn launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch, M
                     .iter()
                     .map(|(name, value)| (name.clone(), expand(value, &choice.id, base)))
                     .collect(),
+                key: None,
             }
         }
     };
@@ -458,6 +668,48 @@ pub fn launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch, M
         return Err(ModelError::UnsafeArgument(spec.program.to_owned()));
     }
     Ok(launch)
+}
+
+/// What a cloud provider's model adds to a start. `{key}` stays in the variables: the key itself
+/// is read from the keychain and put in only when the process starts ([`fill_key`]), so it is
+/// never kept with the session or in its stored choice.
+fn remote_launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch, ModelError> {
+    let provider = choice.source.cloud().ok_or(ModelError::InvalidId)?;
+    let remote = spec
+        .remote
+        .and_then(|remote| remote.get(provider))
+        .ok_or_else(|| ModelError::NoRemote {
+            program: spec.program.to_owned(),
+            provider: provider.name(),
+        })?;
+    let base = provider.base(remote.protocol);
+    Ok(ModelLaunch {
+        args: remote
+            .args
+            .iter()
+            .map(|arg| expand(arg, &choice.id, base))
+            .collect(),
+        env: remote
+            .env
+            .iter()
+            .map(|(name, value)| (name.clone(), expand(value, &choice.id, base)))
+            .collect(),
+        key: Some(provider),
+    })
+}
+
+/// A model's variables with `{key}` replaced by `key`, ready for the child's environment. The
+/// caller has the key: a start without it does not happen ([`ModelError::NoKey`]). The key goes
+/// in last and once, so a key that happens to contain `{model}` is never expanded again.
+pub fn fill_key(env: &[(String, String)], key: &str) -> Vec<(String, zeroize::Zeroizing<String>)> {
+    env.iter()
+        .map(|(name, value)| {
+            (
+                name.clone(),
+                zeroize::Zeroizing::new(value.replace(KEY, key)),
+            )
+        })
+        .collect()
 }
 
 /// Checks a stored choice (workspace, recent sessions) for its shape only; whether the program
@@ -538,6 +790,7 @@ mod tests {
                 model_args,
                 effort_args: None,
                 local,
+                remote: None,
             },
             need_args,
         )
@@ -612,6 +865,7 @@ mod tests {
                     model_args: Some(&model_args),
                     effort_args,
                     local: None,
+                    remote: None,
                 },
                 true,
             )
@@ -850,6 +1104,7 @@ mod tests {
             model_args: args,
             effort_args: None,
             local,
+            remote: None,
         }
     }
 
@@ -948,6 +1203,284 @@ mod tests {
         assert!(
             serde_json::from_str::<StartModel>(r#"{"source":"provider","id":"x","extra":1}"#)
                 .is_err()
+        );
+    }
+
+    fn remote(protocol: Protocol, args: &[&str], env: &[(&str, &str)]) -> RemoteSpecs {
+        RemoteSpecs {
+            openrouter: Some(RemoteLaunch {
+                protocol,
+                args: strings(args),
+                env: env
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                    .collect(),
+            }),
+        }
+    }
+
+    fn check_remote_only(remote: &RemoteSpecs) -> Result<(), &'static str> {
+        check(
+            ModelFields {
+                remote: Some(remote),
+                ..ModelFields::default()
+            },
+            true,
+        )
+    }
+
+    #[test]
+    fn the_key_placeholder_is_only_allowed_in_env_values() {
+        let good = remote(
+            Protocol::Anthropic,
+            &["--model", "{model}"],
+            &[
+                ("ANTHROPIC_BASE_URL", "{base}"),
+                ("ANTHROPIC_AUTH_TOKEN", "{key}"),
+            ],
+        );
+        assert_eq!(check_remote_only(&good), Ok(()));
+        // The key in an argument would show in every process list: refused, also inside a value.
+        for args in [
+            &["--model", "{model}", "--api-key", "{key}"][..],
+            &["--model", "{model}", "--api-key={key}"][..],
+        ] {
+            let bad = remote(Protocol::Openai, args, &[]);
+            assert_eq!(
+                check_remote_only(&bad),
+                Err("remote: the placeholder {key} is only allowed in env values, never in args")
+            );
+        }
+        // Other placeholders, a missing {model}, bad names and NUL are refused as for `local`.
+        for bad in [
+            remote(Protocol::Openai, &["{model}"], &[("X", "{token}")]),
+            remote(Protocol::Openai, &["{model}", "{effort}"], &[]),
+            remote(Protocol::Openai, &["--x"], &[("KEY", "{key}")]),
+            remote(Protocol::Openai, &["{model}"], &[("BAD-NAME", "{key}")]),
+            remote(Protocol::Openai, &["{model}"], &[("X", "a\0b")]),
+        ] {
+            assert!(check_remote_only(&bad).is_err(), "{bad:?}");
+        }
+        // `local` entries still know no {key}.
+        let local = LocalSpecs {
+            ollama: Some(LocalLaunch {
+                args: strings(&["{model}"]),
+                env: [("KEY".to_owned(), "{key}".to_owned())].into(),
+            }),
+            lmstudio: None,
+        };
+        assert!(check_old(None, None, Some(&local), true).is_err());
+    }
+
+    #[test]
+    fn a_cloud_model_takes_the_base_of_its_protocol_and_keeps_the_key_placeholder() {
+        let specs = remote(
+            Protocol::Anthropic,
+            &["--model", "{model}"],
+            &[
+                ("ANTHROPIC_BASE_URL", "{base}"),
+                ("ANTHROPIC_AUTH_TOKEN", "{key}"),
+                ("ANTHROPIC_API_KEY", ""),
+            ],
+        );
+        let spec = ModelSpec {
+            remote: Some(&specs),
+            ..make_spec(&[], None, None)
+        };
+        let launch = launch(
+            spec,
+            &choice(ModelSource::Openrouter, "anthropic/claude-sonnet-4.5"),
+        )
+        .unwrap();
+        assert_eq!(
+            launch.args,
+            strings(&["--model", "anthropic/claude-sonnet-4.5"])
+        );
+        assert_eq!(launch.key, Some(CloudProvider::Openrouter));
+        assert_eq!(
+            launch.env,
+            vec![
+                ("ANTHROPIC_API_KEY".to_owned(), String::new()),
+                ("ANTHROPIC_AUTH_TOKEN".to_owned(), "{key}".to_owned()),
+                (
+                    "ANTHROPIC_BASE_URL".to_owned(),
+                    "https://openrouter.ai/api".to_owned()
+                ),
+            ]
+        );
+        let openai = remote(
+            Protocol::Openai,
+            &["--model", "{model}"],
+            &[("OPENAI_BASE_URL", "{base}")],
+        );
+        let spec = ModelSpec {
+            remote: Some(&openai),
+            ..make_spec(&[], None, None)
+        };
+        let launch =
+            super::launch(spec, &choice(ModelSource::Openrouter, "qwen/qwen3-coder")).unwrap();
+        assert_eq!(
+            launch.env,
+            vec![(
+                "OPENAI_BASE_URL".to_owned(),
+                "https://openrouter.ai/api/v1".to_owned()
+            )]
+        );
+        // No effort, no entry, no bad id.
+        assert!(matches!(
+            super::launch(
+                spec,
+                &with_effort(ModelSource::Openrouter, "qwen/qwen3-coder", "low")
+            ),
+            Err(ModelError::EffortNotOffered { .. })
+        ));
+        assert_eq!(
+            super::launch(
+                make_spec(&[], None, None),
+                &choice(ModelSource::Openrouter, "qwen/qwen3-coder")
+            ),
+            Err(ModelError::NoRemote {
+                program: "Claude Code".into(),
+                provider: "OpenRouter",
+            })
+        );
+        assert_eq!(
+            super::launch(spec, &choice(ModelSource::Openrouter, "a b")),
+            Err(ModelError::InvalidId)
+        );
+        // Local and vendor sources carry no key.
+        let local = local();
+        let plain = super::launch(
+            make_spec(&[], None, Some(&local)),
+            &choice(ModelSource::Ollama, "qwen3:8b"),
+        )
+        .unwrap();
+        assert_eq!(plain.key, None);
+    }
+
+    #[test]
+    fn the_key_goes_in_once_and_never_as_the_literal_placeholder() {
+        let env = vec![
+            ("TOKEN".to_owned(), "{key}".to_owned()),
+            ("BEARER".to_owned(), "Bearer {key}".to_owned()),
+            ("PLAIN".to_owned(), "x".to_owned()),
+        ];
+        let filled = fill_key(&env, "sk-or-{model}-marker");
+        let plain: Vec<(&str, &str)> = filled
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        assert_eq!(
+            plain,
+            [
+                ("TOKEN", "sk-or-{model}-marker"),
+                ("BEARER", "Bearer sk-or-{model}-marker"),
+                ("PLAIN", "x"),
+            ]
+        );
+        assert!(filled.iter().all(|(_, value)| !value.contains(KEY)));
+    }
+
+    #[test]
+    fn a_cloud_model_takes_only_the_shared_efforts_and_only_with_effort_args() {
+        let specs = remote(
+            Protocol::Anthropic,
+            &["--model", "{model}"],
+            &[("ANTHROPIC_AUTH_TOKEN", "{key}")],
+        );
+        let effort_args = strings(&["--effort", "{effort}"]);
+        let spec = ModelSpec {
+            remote: Some(&specs),
+            effort_args: Some(&effort_args),
+            ..make_spec(&[], None, None)
+        };
+        assert_eq!(spec.cloud_efforts(), strings(&["low", "medium", "high"]));
+        let started = launch(
+            spec,
+            &with_effort(ModelSource::Openrouter, "qwen/qwen3-max", "high"),
+        )
+        .unwrap();
+        assert_eq!(
+            started.args,
+            strings(&["--model", "qwen/qwen3-max", "--effort", "high"])
+        );
+        assert_eq!(started.key, Some(CloudProvider::Openrouter));
+        // Without an effort the program's default stays.
+        let plain = launch(spec, &choice(ModelSource::Openrouter, "qwen/qwen3-max")).unwrap();
+        assert_eq!(plain.args, strings(&["--model", "qwen/qwen3-max"]));
+        // Levels beyond the shared three, and any level without effort_args, are refused.
+        for effort in ["xhigh", "max", "ultra", "minimal"] {
+            assert!(matches!(
+                launch(spec, &with_effort(ModelSource::Openrouter, "a/b", effort)),
+                Err(ModelError::EffortNotOffered { .. })
+            ));
+        }
+        let bare = ModelSpec {
+            remote: Some(&specs),
+            ..make_spec(&[], None, None)
+        };
+        assert!(bare.cloud_efforts().is_empty());
+        assert!(matches!(
+            launch(bare, &with_effort(ModelSource::Openrouter, "a/b", "low")),
+            Err(ModelError::EffortNotOffered { .. })
+        ));
+        // effort_args without a remote entry offer no cloud efforts either.
+        let local_only = ModelSpec {
+            effort_args: Some(&effort_args),
+            ..make_spec(&[], None, None)
+        };
+        assert!(local_only.cloud_efforts().is_empty());
+    }
+
+    #[test]
+    fn a_stored_cloud_choice_and_the_old_format_load() {
+        #[derive(Deserialize)]
+        struct Stored {
+            #[serde(default, deserialize_with = "lenient_stored")]
+            model: Option<StartModel>,
+        }
+        let read = |json: &str| serde_json::from_str::<Stored>(json).unwrap().model;
+        assert_eq!(
+            read(r#"{"model":{"source":"openrouter","id":"anthropic/claude-sonnet-4.5"}}"#),
+            Some(choice(
+                ModelSource::Openrouter,
+                "anthropic/claude-sonnet-4.5"
+            ))
+        );
+        // Written before cloud providers and before models at all.
+        assert_eq!(
+            read(r#"{"model":{"source":"lmstudio","id":"qwen/qwen3-8b"}}"#),
+            Some(choice(ModelSource::Lmstudio, "qwen/qwen3-8b"))
+        );
+        assert_eq!(read("{}"), None);
+        // A provider this Hangar does not know costs only the model.
+        assert_eq!(
+            read(r#"{"model":{"source":"someprovider","id":"x"}}"#),
+            None
+        );
+        assert_eq!(
+            serde_json::to_value(choice(ModelSource::Openrouter, "x/y")).unwrap(),
+            serde_json::json!({ "source": "openrouter", "id": "x/y" })
+        );
+    }
+
+    #[test]
+    fn provider_accounts_never_meet_a_profile_secret() {
+        for provider in CloudProvider::ALL {
+            let account = provider.account();
+            assert!(!account.contains('/'), "{account}");
+            assert!(crate::secrets::is_valid_name(account), "{account}");
+            for protocol in [Protocol::Anthropic, Protocol::Openai, Protocol::Origin] {
+                assert!(provider.base(protocol).starts_with("https://"));
+            }
+        }
+        assert_eq!(
+            CloudProvider::Openrouter.base(Protocol::Anthropic),
+            "https://openrouter.ai/api"
+        );
+        assert_eq!(
+            CloudProvider::Openrouter.base(Protocol::Openai),
+            "https://openrouter.ai/api/v1"
         );
     }
 }

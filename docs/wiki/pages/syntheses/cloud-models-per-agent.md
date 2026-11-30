@@ -1,0 +1,180 @@
+---
+title: Cloud models per agent (OpenRouter)
+type: synthesis
+tags: [agents, catalog, models, openrouter, cloud]
+sources: ["[[0038-cloud-model-providers]]"]
+created: 2026-11-30
+updated: 2026-11-30
+---
+
+# Cloud models per agent (OpenRouter)
+
+Which catalog agents Hangar starts against OpenRouter through the `remote.openrouter` field of
+`src-tauri/src/agent_catalog.toml` ([[0038-cloud-model-providers]]). `{base}` is
+`https://openrouter.ai/api` for `protocol = "anthropic"` and `https://openrouter.ai/api/v1` for
+`protocol = "openai"`; `{key}` is the OpenRouter key from the keychain, in env values only.
+
+## Rule
+The same as for local servers ([[local-models-per-agent]]): an agent is offered only when its
+official docs, README or source show that the interactive session starts against OpenRouter with
+a chosen model from command line arguments and environment variables alone: no edit of the
+user's config files, no prior interactive setup, no file written by Hangar. Partial evidence
+means not offered. In addition the key must reach the program through a variable, never an
+argument.
+
+All sources were read on 2026-11-30.
+
+## Offered (version 1)
+
+| Agent | Args | Env | Sources |
+| --- | --- | --- | --- |
+| Claude Code (`claude`) | `--model {model}` | `ANTHROPIC_BASE_URL={base}` (anthropic), `ANTHROPIC_AUTH_TOKEN={key}`, `ANTHROPIC_API_KEY=` (empty), `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL`, `ANTHROPIC_DEFAULT_FABLE_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL` each `{model}` | 1, 2 |
+| Codex CLI (`codex`) | `-c model_provider=openrouter -c model_providers.openrouter.name=OpenRouter -c model_providers.openrouter.base_url={base} -c model_providers.openrouter.env_key=OPENROUTER_API_KEY -c model_providers.openrouter.wire_api=responses -m {model}` (openai) | `OPENROUTER_API_KEY={key}` | 3, 4, measurement below |
+| Aider (`aider`) | `--model openrouter/{model} --set-env OPENROUTER_API_BASE={base}` (openai) | `OPENROUTER_API_KEY={key}`, `OPENROUTER_API_BASE={base}` | 5, 17, 18, 19 |
+| Qwen Code (`qwen`) | `--auth-type openai --model {model}` | `OPENAI_BASE_URL={base}` (openai), `OPENAI_API_KEY={key}`, `OPENAI_MODEL={model}` | 6 |
+| Goose (`goose session`) | none | `GOOSE_PROVIDER=openrouter`, `GOOSE_MODEL={model}`, `OPENROUTER_API_KEY={key}`, `OPENROUTER_HOST={base}` (origin: `https://openrouter.ai`) | 7, 20 |
+
+## Notes on the offered entries
+- **Claude Code:** OpenRouter's guide sets the base without `/v1` (with `/v1` the requests go to
+  `/v1/v1/messages` and fail) and requires `ANTHROPIC_API_KEY` to be explicitly empty. The alias
+  variables are documented by Claude Code (source 2) and used by OpenRouter's guide; Hangar points
+  all of them and the sub-agent model at the chosen model, so a sub-agent or `/model opus` never
+  asks OpenRouter for an Anthropic alias it does not serve. Hangar's own sub-agent default model
+  (`agent_models.rs`) is applied before the model's env and so gives way to it.
+- **Codex CLI:** OpenRouter's own page (source 4) configures `config.toml`; Hangar sets the same
+  provider for one start with `-c` overrides. Codex parses a `-c` value as TOML and takes it as a
+  string when that fails (source 3), so the bare values above are strings. Every argument passes
+  `batch::argument_ok`. Measured on Windows 11 with Codex CLI 0.172.0 on 2026-11-30, in a scratch
+  folder with `codex exec --skip-git-repo-check <the args above> -m openai/gpt-5-mini "say ok"`:
+  without `OPENROUTER_API_KEY` the header said `provider: openrouter` and the run stopped with
+  `Missing environment variable: OPENROUTER_API_KEY`; with a dummy key it got `401 Unauthorized:
+  User not found., url: https://openrouter.ai/api/v1/responses`. The configuration is taken and
+  OpenRouter serves the Responses API (source 4). It warns `Model metadata for ... not found` for
+  non-OpenAI models.
+- **Qwen Code:** OpenAI-compatible auth from the environment needs `OPENAI_API_KEY`; a
+  provider-specific key variable alone does not select the auth type (source 6), so the OpenRouter
+  key goes into `OPENAI_API_KEY`. `--auth-type openai` as for the local servers.
+- **Goose:** the provider id `openrouter` and the key variable `OPENROUTER_API_KEY` are in the
+  source (`OPENROUTER_PROVIDER_NAME`, `ConfigKey::new("OPENROUTER_API_KEY", ...)` in
+  `crates/oi-kit-providers/src/openrouter.rs` at v1.61.1); `GOOSE_PROVIDER` and `GOOSE_MODEL`
+  override the config file for the process (source 7). On a resume the saved provider and model
+  win, as with Ollama.
+- **Pinned addresses (Aider, Goose):** both know OpenRouter's address themselves, but a project's
+  files could change it and so receive the key. Aider loads `~/.aider/oauth-keys.env`, `~/.env`,
+  `<git root>/.env`, `./.env` and `--env-file` with `override=True` (later wins), and only then
+  applies `--set-env` (`load_dotenv_files` and the `set_env` loop in `aider/main.py` at v0.86.1,
+  source 17); `--env-file` adds to that list, there is no switch to turn the loading off (none
+  found in `main.py` or `args.py`). A `--set-env` on the command line replaces a `set-env` list of
+  a `.aider.conf.yml`, since ConfigArgParse 1.7.1 (pinned by Aider) discards a config key already
+  given on the command line (source 18). LiteLLM takes the OpenRouter base from
+  `OPENROUTER_API_BASE` (`api_base or litellm.api_base or get_secret_str("OPENROUTER_API_BASE") or
+  "https://openrouter.ai/api/v1"` in `litellm/main.py`, at v1.111.1 and in 1.75.0, which Aider
+  0.86.1 pins, source 19). Hangar therefore passes `--set-env OPENROUTER_API_BASE={base}`: the
+  value is an address, no secret, so an argument is fine. Goose reads `OPENROUTER_HOST` (default
+  `https://openrouter.ai`, the provider appends `api/v1/...`) through `get_param`, which takes the
+  environment before the config files (source 20), so Hangar sets it.
+
+## Reasoning efforts
+Hangar offers `low`, `medium` and `high` for an OpenRouter model whose `supported_parameters` hold
+`"reasoning"`, in Claude Code (`--effort`) and Codex CLI (`-c model_reasoning_effort=`)
+([[0038-cloud-model-providers]]).
+- OpenRouter: `reasoning.effort` takes `max`, `xhigh`, `high`, `medium`, `low`, `minimal`, `none`,
+  as shares of the output limit, and is mapped per vendor (Anthropic: `budget_tokens`; Gemini 3:
+  `thinkingLevel`) (source 21). On the Messages endpoint `output_config.effort` maps to
+  Anthropic's `output_config.effort` for Claude models (source 22). In the model list
+  `supported_parameters: "reasoning"` means the model takes a reasoning parameter (source 23).
+- Claude Code sends the effort as `output_config.effort` with the `effort-2025-11-24` beta and
+  `thinking: {"type":"adaptive"}`, also to a gateway, and stops sending the effort once the
+  upstream refuses it (source 24).
+- Codex CLI 0.172.0 puts `reasoning: { effort, ... }` into every Responses request
+  (`build_reasoning` in `codex-rs/core/src/client.rs`, source 25); OpenRouter's Responses API
+  documents `reasoning.effort` with `minimal`, `low`, `medium`, `high` (source 26).
+
+> [!question] Unverified
+> How OpenRouter's Messages endpoint translates `output_config.effort` or `thinking` for models
+> that are not Anthropic's, so whether Claude Code's `--effort` changes anything for, say, a Qwen
+> model; whether Codex changes the effort for models it does not know (`resolve_reasoning_effort`).
+> Claude Code may also decide by the model id that a gateway model takes no effort (its
+> `ANTHROPIC_DEFAULT_*_MODEL_SUPPORTED_CAPABILITIES` would force it; Hangar does not set it).
+> No level was measured live.
+
+> [!question] Unverified
+> No offered entry ran a real session with a valid key. Claude Code, Aider, Qwen Code and Goose
+> were not run against OpenRouter at all (Qwen Code and Goose are not installed here); in
+> particular whether Goose starts with these variables when `goose configure` never ran.
+
+## Not offered
+
+| Agent | Why | Sources |
+| --- | --- | --- |
+| Gemini CLI (`gemini`) | speaks only the Gemini API; `GOOGLE_GEMINI_BASE_URL` needs a Gemini-compatible endpoint, OpenRouter serves none | [[local-models-per-agent]] (source 8 there) |
+| Cursor CLI (`cursor-agent`) | no provider or base URL per start; requests go through Cursor's servers | [[local-models-per-agent]] (source 10 there) |
+| Amp (`amp`) | hosted models only | [[local-models-per-agent]] (source 23 there) |
+| Droid (`droid`) | own models only in `customModels` of `~/.factory/settings.json` | [[local-models-per-agent]] (source 22 there) |
+| OpenCode (`opencode`) | reads `OPENROUTER_API_KEY`, but the model is a config key; 2.x has no `--model` on the full TUI | 8, [[local-models-per-agent]] |
+| Kilo Code CLI | providers from `kilo.json`; no per-start variable found | 9 |
+| Pi (`pi`) | takes `OPENROUTER_API_KEY`; choosing an OpenRouter model per start with `--model openrouter/<id>` is only derived, later | 10 |
+| Oh My Pi (`omp`) | not checked for OpenRouter; later | none |
+| Crush (`crush`) | takes `OPENROUTER_API_KEY`; provider and model per start not documented | 11 |
+| Cline CLI (`cline`) | `-P openrouter -m <id> -k <key>` exists in older versions, but the key would be an argument and Cline saves the provider as its default | 12 |
+
+Possible later, not part of version 1 (evidence partial):
+- **GitHub Copilot CLI:** `COPILOT_PROVIDER_TYPE`, `COPILOT_PROVIDER_BASE_URL`,
+  `COPILOT_PROVIDER_API_KEY`, `COPILOT_MODEL` per session (source 13); GitHub's own page now shows
+  `providers.json` instead.
+- **Kimi Code CLI:** `KIMI_MODEL_PROVIDER_TYPE=openai` with `KIMI_MODEL_BASE_URL` and
+  `KIMI_MODEL_API_KEY` (source 14), not tried against OpenRouter.
+- **Hermes Agent:** `hermes chat --provider openrouter --model <id>` with `OPENROUTER_API_KEY` from
+  the environment (source 15); whether it runs without `hermes config set` is not documented.
+
+> [!warning] Contradiction
+> GitHub's BYOK page for Copilot CLI (read 2026-11-30) shows `providers.json`
+> (`COPILOT_PROVIDERS_CONFIG`), while Cloudflare's integration page and search excerpts of the same
+> GitHub page name the `COPILOT_PROVIDER_*` variables. Hangar's `local` entries use the variables
+> ([[local-models-per-agent]]); OpenRouter stays open until a run settles it.
+
+## Model list
+`GET https://openrouter.ai/api/v1/models` without a key, 2026-11-30: HTTP 200, 912544 bytes,
+469 models (`total_count`), 409 with `"tools"` in `supported_parameters`, 20 ids starting with
+`~` (aliases such as `~anthropic/claude-opus-latest`, with an `alias_target` field). Hangar keeps
+the ones with tools and a valid id (`start_model::valid_id`), so the `~` aliases are dropped
+(source 16).
+
+## Sources
+1. OpenRouter, Claude Code: https://openrouter.ai/docs/guides/coding-agents/claude-code-integration
+2. Claude Code model configuration: https://code.claude.com/docs/en/model-config
+3. Codex CLI configuration: https://learn.chatgpt.com/docs/config-file/config-advanced
+4. OpenRouter, Codex CLI: https://openrouter.ai/docs/cookbook/coding-agents/codex-cli.md; Responses
+   API: https://openrouter.ai/docs/responses
+5. Aider: https://aider.chat/docs/llms/openrouter.html
+6. Qwen Code at `e35f2ce0d71aade418a0d1104351c3d8b5c5692a`:
+   https://github.com/QwenLM/qwen-code/blob/e35f2ce0d71aade418a0d1104351c3d8b5c5692a/docs/users/configuration/auth.md,
+   https://github.com/QwenLM/qwen-code/blob/e35f2ce0d71aade418a0d1104351c3d8b5c5692a/docs/users/configuration/model-providers.md
+7. Goose: https://goose-docs.ai/docs/getting-started/providers, https://goose-docs.ai/docs/guides/config-files,
+   https://github.com/aaif-goose/goose/blob/v1.61.1/crates/oi-kit-providers/src/openrouter.rs
+8. OpenCode: https://opencode.ai/docs/providers/, https://opencode.ai/docs/cli/
+9. Kilo Code: https://kilo.ai/docs/providers/openrouter (search result, not opened)
+10. Pi: https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/providers.md
+11. Crush: https://github.com/charmbracelet/crush/blob/main/README.md
+12. Cline: https://docs.cline.bot/cline-cli/installation.md, https://unpkg.com/cline@3.0.46/README.md
+13. Copilot CLI: https://developers.cloudflare.com/ai-gateway/integrations/coding-agents/github-copilot-cli/,
+    https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-byok-models
+14. Kimi Code CLI: https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/env-vars
+15. Hermes Agent: https://openrouter.ai/docs/cookbook/coding-agents/hermes-integration,
+    https://hermes-agent.nousresearch.com/docs/reference/environment-variables
+16. OpenRouter models API: https://openrouter.ai/docs/api-reference/models/get-models
+17. Aider v0.86.1: https://github.com/Aider-AI/aider/blob/v0.86.1/aider/main.py,
+    https://github.com/Aider-AI/aider/blob/v0.86.1/aider/args.py,
+    https://github.com/Aider-AI/aider/blob/v0.86.1/requirements.txt
+18. ConfigArgParse 1.7.1: https://github.com/bw2/ConfigArgParse/blob/1.7.1/configargparse.py
+19. LiteLLM: https://github.com/BerriAI/litellm/blob/v1.111.1/litellm/main.py
+20. Goose v1.61.1: https://github.com/aaif-goose/goose/blob/v1.61.1/crates/oi-kit-providers/src/openrouter.rs,
+    https://github.com/aaif-goose/goose/blob/v1.61.1/crates/goose/src/providers/openrouter_def.rs,
+    https://github.com/aaif-goose/goose/blob/v1.61.1/crates/goose/src/config/base.rs
+21. OpenRouter reasoning tokens: https://openrouter.ai/docs/use-cases/reasoning-tokens
+22. OpenRouter, Claude 5.5 migration (Messages API): https://openrouter.ai/docs/cookbook/evaluate-and-optimize/model-migrations/claude-5-5.md
+23. OpenRouter models overview: https://openrouter.ai/docs/guides/overview/models
+24. Claude Code: https://code.claude.com/docs/en/model-config,
+    https://code.claude.com/docs/en/llm-gateway-protocol.md
+25. Codex CLI rust-v0.172.0: https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/client.rs
+26. OpenRouter Responses API, reasoning: https://openrouter.ai/docs/api/reference/responses/reasoning

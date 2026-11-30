@@ -4,11 +4,15 @@
 // model, while the row itself keeps starting with the program's default. A model that takes
 // reasoning efforts opens them in a submenu beside it the same way (resting pointer, Right arrow);
 // a click on the model starts with the program's own effort, a click on a level with that one.
-// The flyout is fixed to the window (PopupMenu), since the group's body scrolls.
+// A cloud provider with a stored key (ADR 0038) lists the models picked last, each with the
+// effort it last started with, and "Search model …", which opens the search over its whole list
+// (CloudModelPicker.tsx). The flyout is fixed to the window (PopupMenu), since the group's body
+// scrolls.
 
 import type { RefObject } from "react";
 
-import type { SessionModel } from "./api";
+import type { CloudProviderId, SessionModel } from "./api";
+import { isCloudProvider } from "./cloudModels";
 import { useT, type Translate } from "./i18n";
 import { effortLabel, type ModelEntry, type ModelSection } from "./localLlm";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
@@ -38,32 +42,76 @@ function effortItems(
   });
 }
 
-/** The menu's rows: a heading per section, then its models; loaded local models say so quietly. */
+/** What the cloud rows do: open the search over a provider's models. */
+export interface CloudActions {
+  onSearch: (provider: CloudProviderId) => void;
+}
+
+/** A cloud section's own row after its models: the search. */
+function cloudItems(section: ModelSection, cloud: CloudActions, t: Translate): PopupItem[] {
+  const provider = section.source;
+  if (!isCloudProvider(provider) || section.search !== true) return [];
+  return [
+    {
+      type: "action",
+      key: `${provider}:search`,
+      label: t("model.searchCloud"),
+      title: t("model.searchCloudHint", { provider: section.heading }),
+      run: () => {
+        cloud.onSearch(provider);
+      },
+    },
+  ];
+}
+
+/**
+ * The menu's rows: a heading per section, then its models; loaded local models say so quietly,
+ * a cloud model picked lately names the effort it starts with. Without `cloud` a cloud section
+ * shows only its models picked last.
+ */
 export function modelMenuItems(
   program: string,
   sections: readonly ModelSection[],
   onPick: (model: SessionModel) => void,
   t: Translate,
+  cloud?: CloudActions,
 ): PopupItem[] {
-  return sections.flatMap((section): PopupItem[] => [
-    { type: "heading", key: `heading:${section.source}`, label: section.heading },
-    ...section.entries.map((entry): PopupItem => {
-      const efforts = effortItems(program, entry, onPick, t);
-      return {
-        type: "action",
-        key: `${section.source}:${entry.model.id}`,
-        label: entry.label,
-        ...(entry.loaded ? { detail: t("model.loaded") } : {}),
-        title: t("model.startWith", { program, model: entry.label }),
-        ...(efforts.length > 0
-          ? { submenu: { label: t("model.effortMenu", { model: entry.label }), items: efforts } }
-          : {}),
-        run: () => {
-          onPick(entry.model);
-        },
-      };
-    }),
-  ]);
+  return sections.flatMap((section): PopupItem[] => {
+    const extra = cloud === undefined ? [] : cloudItems(section, cloud, t);
+    if (section.entries.length === 0 && extra.length === 0) return [];
+    return [
+      { type: "heading", key: `heading:${section.source}`, label: section.heading },
+      ...section.entries.map((entry): PopupItem => {
+        const efforts = effortItems(program, entry, onPick, t);
+        const effort = entry.model.effort;
+        return {
+          type: "action",
+          key: `${section.source}:${entry.model.id}`,
+          label: entry.label,
+          ...(entry.loaded
+            ? { detail: t("model.loaded") }
+            : effort !== undefined
+              ? { detail: effortLabel(effort, t) }
+              : {}),
+          title:
+            effort === undefined
+              ? t("model.startWith", { program, model: entry.label })
+              : t("model.startWithEffort", {
+                  program,
+                  model: entry.label,
+                  effort: effortLabel(effort, t),
+                }),
+          ...(efforts.length > 0
+            ? { submenu: { label: t("model.effortMenu", { model: entry.label }), items: efforts } }
+            : {}),
+          run: () => {
+            onPick(entry.model);
+          },
+        };
+      }),
+      ...extra,
+    ];
+  });
 }
 
 /** Gap between a row and its flyout. */
@@ -93,6 +141,8 @@ export function ModelFlyout(props: {
   /** The row: clicking it does not count as a click outside. */
   anchor: RefObject<HTMLElement | null>;
   onPick: (model: SessionModel) => void;
+  /** The cloud rows: search and the way to Settings. */
+  cloud?: CloudActions;
   /** Left arrow or Escape: back to the row. */
   onBack: () => void;
   /** A model was picked (`action`) or the flyout was dismissed (Tab, click outside, ...). */
@@ -101,7 +151,7 @@ export function ModelFlyout(props: {
   const t = useT();
   return (
     <PopupMenu
-      items={modelMenuItems(props.program, props.sections, props.onPick, t)}
+      items={modelMenuItems(props.program, props.sections, props.onPick, t, props.cloud)}
       label={t("model.menuNamed", { name: props.program })}
       position={props.place}
       flipAbove={props.place.flipAbove}

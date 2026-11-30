@@ -442,6 +442,86 @@ pub async fn delete_profile_secret(
     .await
 }
 
+/// Whether a key is stored per cloud provider (ADR 0038); never a value.
+#[tauri::command]
+pub async fn provider_keys(
+    manager: Manager<'_>,
+) -> Result<crate::cloud_models::ProviderKeys, SecretError> {
+    let store = manager.secret_store();
+    tauri::async_runtime::spawn_blocking(move || crate::cloud_models::key_status(store.as_ref()))
+        .await
+        .map_err(|error| SecretError::Task(error.to_string()))
+}
+
+/// Stores a cloud provider's key in the OS keychain only, and tells the main window that the
+/// stored keys changed. Answers whether a key is stored, never the key.
+#[tauri::command]
+pub async fn set_provider_key(
+    app: tauri::AppHandle,
+    manager: Manager<'_>,
+    provider: crate::start_model::CloudProvider,
+    value: String,
+) -> Result<crate::cloud_models::ProviderKeys, crate::cloud_models::KeyError> {
+    let value = zeroize::Zeroizing::new(value);
+    let store = manager.secret_store();
+    let keys = tauri::async_runtime::spawn_blocking(move || {
+        crate::cloud_models::set_key(store.as_ref(), provider, &value)?;
+        Ok::<_, crate::cloud_models::KeyError>(crate::cloud_models::key_status(store.as_ref()))
+    })
+    .await
+    .map_err(|error| SecretError::Task(error.to_string()))??;
+    let _ = app.emit_to(
+        crate::panel_window::MAIN_LABEL,
+        crate::cloud_models::EVENT,
+        keys,
+    );
+    Ok(keys)
+}
+
+/// Deletes a cloud provider's key from the keychain and tells the main window.
+#[tauri::command]
+pub async fn delete_provider_key(
+    app: tauri::AppHandle,
+    manager: Manager<'_>,
+    provider: crate::start_model::CloudProvider,
+) -> Result<crate::cloud_models::ProviderKeys, crate::cloud_models::KeyError> {
+    let store = manager.secret_store();
+    let keys = tauri::async_runtime::spawn_blocking(move || {
+        crate::cloud_models::delete_key(store.as_ref(), provider)?;
+        Ok::<_, crate::cloud_models::KeyError>(crate::cloud_models::key_status(store.as_ref()))
+    })
+    .await
+    .map_err(|error| SecretError::Task(error.to_string()))??;
+    let _ = app.emit_to(
+        crate::panel_window::MAIN_LABEL,
+        crate::cloud_models::EVENT,
+        keys,
+    );
+    Ok(keys)
+}
+
+/// A cloud provider's models that take tools, for the start menu's search (cloud_models.rs):
+/// cached for an hour, fetched only while a key is stored. The request carries no key and no
+/// account data; it can take up to 10 s, hence on a blocking thread.
+#[tauri::command]
+pub async fn provider_models(
+    app: tauri::AppHandle,
+    provider: crate::start_model::CloudProvider,
+) -> Result<Vec<crate::cloud_models::CloudModel>, crate::cloud_models::ListError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = app.state::<SessionManager>().secret_store();
+        let has_key = crate::cloud_models::key_stored(store.as_ref(), provider);
+        let models = app.state::<crate::cloud_models::CloudModels>();
+        models
+            .cache
+            .models(provider, has_key, &models.fetch, std::time::Instant::now())
+    })
+    .await
+    .unwrap_or(Err(crate::cloud_models::ListError::Unreachable(
+        provider.name(),
+    )))
+}
+
 /// Per `secret_env` name of the profile whether a value is stored; never the value.
 #[tauri::command]
 pub async fn profile_secrets(

@@ -203,6 +203,7 @@ fn profile(id: &str, command: &str, version_args: Option<&[&str]>) -> Profile {
         model_args: None,
         effort_args: None,
         local: None,
+        remote: None,
     }
 }
 

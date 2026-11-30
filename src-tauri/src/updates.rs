@@ -1320,6 +1320,7 @@ mod tests {
             model_args: None,
             effort_args: None,
             local: None,
+            remote: None,
         });
         agent
             .profile

@@ -289,6 +289,13 @@ impl Fetch for HttpFetch {
 }
 
 async fn get(client: &reqwest::Client, url: &str) -> Fetched {
+    get_bounded(client, url, BODY_LIMIT).await
+}
+
+/// GET of `url` with a JSON accept header; a body longer than `limit` is [`Fetched::TooLarge`]
+/// and never read on (by its header, or once the chunks pass it). Shared with the cloud model
+/// list ([`crate::cloud_models`]), which has a limit of its own.
+pub(crate) async fn get_bounded(client: &reqwest::Client, url: &str, limit: usize) -> Fetched {
     let Ok(mut response) = client
         .get(url)
         .header(reqwest::header::ACCEPT, "application/json")
@@ -300,14 +307,14 @@ async fn get(client: &reqwest::Client, url: &str) -> Fetched {
     let status = response.status().as_u16();
     if response
         .content_length()
-        .is_some_and(|length| length > BODY_LIMIT as u64)
+        .is_some_and(|length| length > limit as u64)
     {
         return Fetched::TooLarge;
     }
     let mut body = Vec::new();
     loop {
         match response.chunk().await {
-            Ok(Some(chunk)) if body.len() + chunk.len() <= BODY_LIMIT => {
+            Ok(Some(chunk)) if body.len() + chunk.len() <= limit => {
                 body.extend_from_slice(&chunk);
             }
             Ok(Some(_)) => return Fetched::TooLarge,

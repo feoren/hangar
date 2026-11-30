@@ -39,7 +39,7 @@ use crate::secrets::{self, KeyringStore, SecretStore};
 use crate::session::{
     GateStatus, SessionId, SessionInfo, SessionKind, SessionMode, Status, TransitionError,
 };
-use crate::start_model::{self, ModelLaunch, StartModel};
+use crate::start_model::{self, CloudProvider, ModelLaunch, StartModel};
 use crate::subagents;
 use crate::unattended;
 use crate::updates::{self, CommandError};
@@ -1527,8 +1527,11 @@ impl SessionManager {
         // A restore, a restart or a reopened recent session (`resume`) brings a stored choice
         // that may be gone since (the catalog or the profile changed): it starts without it.
         let mut extras = extras;
-        let (launch, chosen) =
-            model_for_start(&profile_now, request.model, resume).map_err(ManagerError::from)?;
+        let store = Arc::clone(&self.shared.secrets);
+        let has_key =
+            |provider: CloudProvider| crate::cloud_models::key_stored(store.as_ref(), provider);
+        let (launch, chosen) = model_for_start(&profile_now, request.model, resume, &has_key)
+            .map_err(ManagerError::from)?;
         extras.model = launch;
         if let Some(name) = &extras.sub_agent {
             if !crate::agent_defs::valid_name(name) {
@@ -2187,6 +2190,9 @@ fn spawn(
         .as_ref()
         .filter(|_| launch.kind == SessionKind::Agent);
     let start = with_model(args, model);
+    // A cloud model's key, read from the keychain now: without it the process does not start, so
+    // a session never runs with an empty key or falls back to another provider unasked.
+    let model_env = model_env(shared.secrets.as_ref(), model)?;
     let parts = ArgParts {
         start,
         gate: gate.as_ref(),
@@ -2217,8 +2223,7 @@ fn spawn(
     }
     // Straight into the child's environment; the values are not kept anywhere else.
     let secrets = secrets::for_launch(shared.secrets.as_ref(), &profile.id, &profile.secret_env);
-    let local = model.as_ref().map_or(&[][..], |model| &model.env);
-    apply_secrets_then_local(&mut command, &secrets, local);
+    apply_secrets_then_model(&mut command, &secrets, &model_env);
     // Last, so no profile variable can replace the gate's token.
     for (name, value) in gate.iter().flat_map(|gate| &gate.env) {
         command.env(name, value.as_str());
@@ -2430,20 +2435,33 @@ pub fn session_title(title: &str) -> Result<String, ManagerError> {
 }
 
 /// What a model choice adds to a start, and the choice the session keeps. A new start refuses a
-/// choice that cannot start. On `resume` (a stored choice) a reasoning effort that is gone costs
-/// only the effort, a model that is gone costs the whole choice; the session then keeps what
-/// really started.
+/// choice that cannot start, also a cloud model whose provider has no key stored (`has_key`). On
+/// `resume` (a stored choice) a reasoning effort that is gone costs only the effort, a model that
+/// is gone (or whose key is) costs the whole choice; the session then keeps what really started.
 fn model_for_start(
     profile: &crate::profile::Profile,
     choice: Option<StartModel>,
     resume: bool,
+    has_key: &dyn Fn(CloudProvider) -> bool,
 ) -> Result<(Option<ModelLaunch>, Option<StartModel>), start_model::ModelError> {
     let Some(choice) = choice else {
         return Ok((None, None));
     };
     let spec = profile.model_spec();
-    let error = match start_model::launch(spec, &choice) {
+    let checked = |choice: &StartModel| {
+        start_model::launch(spec, choice).and_then(|launch| match launch.key {
+            Some(provider) if !has_key(provider) => {
+                Err(start_model::ModelError::NoKey(provider.name()))
+            }
+            _ => Ok(launch),
+        })
+    };
+    let error = match checked(&choice) {
         Ok(launch) => return Ok((Some(launch), Some(choice))),
+        // A cloud model without its key is never swapped for the program's default, also not on
+        // a restore: the conversation would go on at another provider unasked. The session stays
+        // with the reason and starts once the key is back (ADR 0038).
+        Err(error @ start_model::ModelError::NoKey(_)) => return Err(error),
         Err(error) if !resume => return Err(error),
         Err(error) => error,
     };
@@ -2452,12 +2470,16 @@ fn model_for_start(
             effort: None,
             ..choice
         };
-        if let Ok(launch) = start_model::launch(spec, &plain) {
-            eprintln!(
-                "hangar: starting {} without its stored reasoning effort: {error}",
-                profile.name
-            );
-            return Ok((Some(launch), Some(plain)));
+        match checked(&plain) {
+            Err(error @ start_model::ModelError::NoKey(_)) => return Err(error),
+            Err(_) => {}
+            Ok(launch) => {
+                eprintln!(
+                    "hangar: starting {} without its stored reasoning effort: {error}",
+                    profile.name
+                );
+                return Ok((Some(launch), Some(plain)));
+            }
         }
     }
     eprintln!(
@@ -2488,20 +2510,46 @@ fn live_models(agent: &Agent) -> Option<Vec<crate::start_model::ModelOption>> {
     crate::codex_models::from_home(&home)
 }
 
-/// The profile's secrets, then the chosen local server's variables (ADR 0022). The server's come
-/// last: a start against a local model must never carry a real provider key under a name the
-/// server's entry sets (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), or the key would go in plain text
-/// to whatever listens on that local port.
-fn apply_secrets_then_local(
+/// The chosen model's variables for one process start, with a cloud provider's key read from the
+/// keychain right now and put into `{key}` ([`start_model::fill_key`]). The key lives only in
+/// these wiped values and the child's environment, never in the session or its stored choice. A
+/// cloud model without a readable key is an error: the process must not start without it.
+fn model_env(
+    store: &dyn SecretStore,
+    model: Option<&ModelLaunch>,
+) -> Result<Vec<(String, zeroize::Zeroizing<String>)>, start_model::ModelError> {
+    let Some(model) = model else {
+        return Ok(Vec::new());
+    };
+    // Vendor and local models hold no `{key}` (`start_model::check`).
+    let Some(provider) = model.key else {
+        return Ok(start_model::fill_key(&model.env, ""));
+    };
+    match store.get(provider.account()) {
+        Ok(Some(key)) => Ok(start_model::fill_key(&model.env, &key)),
+        Ok(None) => Err(start_model::ModelError::NoKey(provider.name())),
+        Err(error) => {
+            eprintln!("hangar: the {} key was not read: {error}", provider.name());
+            Err(start_model::ModelError::KeyUnreadable(provider.name()))
+        }
+    }
+}
+
+/// The profile's secrets, then the chosen model's variables (ADR 0022, ADR 0038). The model's
+/// come last: a start against a local model must never carry a real provider key under a name
+/// the server's entry sets (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), or the key would go in plain
+/// text to whatever listens on that local port; a start against a cloud provider must never send
+/// the profile's key of another provider (an Anthropic key to OpenRouter).
+fn apply_secrets_then_model(
     command: &mut CommandBuilder,
     secrets: &[(String, zeroize::Zeroizing<String>)],
-    local: &[(String, String)],
+    model: &[(String, zeroize::Zeroizing<String>)],
 ) {
     for (name, value) in secrets {
         command.env(name, value.as_str());
     }
-    for (name, value) in local {
-        command.env(name, value);
+    for (name, value) in model {
+        command.env(name, value.as_str());
     }
 }
 
@@ -2509,6 +2557,145 @@ fn apply_secrets_then_local(
 mod tests {
     use super::*;
     use crate::agent_catalog::HookFormat;
+
+    /// One stored value per account, for the cloud key tests.
+    struct OneKey(Option<&'static str>);
+
+    impl SecretStore for OneKey {
+        fn get(
+            &self,
+            account: &str,
+        ) -> Result<Option<zeroize::Zeroizing<String>>, secrets::SecretError> {
+            assert_eq!(account, "provider_openrouter");
+            Ok(self
+                .0
+                .map(|value| zeroize::Zeroizing::new(value.to_owned())))
+        }
+        fn exists(&self, account: &str) -> Result<bool, secrets::SecretError> {
+            Ok(account == "provider_openrouter" && self.0.is_some())
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), secrets::SecretError> {
+            Ok(())
+        }
+        fn delete(&self, _: &str) -> Result<(), secrets::SecretError> {
+            Ok(())
+        }
+    }
+
+    /// A keychain that fails on every read.
+    struct Broken;
+
+    impl SecretStore for Broken {
+        fn get(&self, _: &str) -> Result<Option<zeroize::Zeroizing<String>>, secrets::SecretError> {
+            Err(secrets::SecretError::Unavailable)
+        }
+        fn exists(&self, _: &str) -> Result<bool, secrets::SecretError> {
+            Err(secrets::SecretError::Unavailable)
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), secrets::SecretError> {
+            Ok(())
+        }
+        fn delete(&self, _: &str) -> Result<(), secrets::SecretError> {
+            Ok(())
+        }
+    }
+
+    fn openrouter_profile() -> crate::profile::Profile {
+        let source = r#"
+[[profile]]
+id = "claude-or"
+name = "Claude Code"
+command = "claude"
+secret_env = ["ANTHROPIC_API_KEY"]
+remote = { openrouter = { protocol = "anthropic", args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key}", ANTHROPIC_API_KEY = "" } } }
+"#;
+        crate::profile::parse(source).unwrap().remove(0)
+    }
+
+    #[test]
+    fn a_cloud_model_needs_its_key_for_a_new_start_and_drops_without_it_on_a_restore() {
+        let profile = openrouter_profile();
+        let choice = StartModel {
+            source: start_model::ModelSource::Openrouter,
+            id: "anthropic/claude-sonnet-4.5".into(),
+            effort: None,
+        };
+        let with = |_: CloudProvider| true;
+        let without = |_: CloudProvider| false;
+        let (launch, chosen) =
+            model_for_start(&profile, Some(choice.clone()), false, &with).unwrap();
+        assert_eq!(chosen, Some(choice.clone()));
+        assert_eq!(launch.unwrap().key, Some(CloudProvider::Openrouter));
+        assert_eq!(
+            model_for_start(&profile, Some(choice.clone()), false, &without),
+            Err(start_model::ModelError::NoKey("OpenRouter"))
+        );
+        // A restore without the key does not start either: never the program's default, whose
+        // provider would get the conversation. Not even when the stored effort is gone too.
+        assert_eq!(
+            model_for_start(&profile, Some(choice.clone()), true, &without),
+            Err(start_model::ModelError::NoKey("OpenRouter"))
+        );
+        let with_gone_effort = StartModel {
+            effort: Some("ultra".into()),
+            ..choice
+        };
+        assert_eq!(
+            model_for_start(&profile, Some(with_gone_effort.clone()), true, &without),
+            Err(start_model::ModelError::NoKey("OpenRouter"))
+        );
+        // With the key the gone effort costs only the effort, as for vendor models.
+        let (_, kept) = model_for_start(&profile, Some(with_gone_effort), true, &with).unwrap();
+        assert_eq!(kept.and_then(|model| model.effort), None);
+        // A keychain that fails is no key: nothing starts.
+        let launch = start_model::launch(
+            profile.model_spec(),
+            &StartModel {
+                source: start_model::ModelSource::Openrouter,
+                id: "a/b".into(),
+                effort: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            model_env(&Broken, Some(&launch)),
+            Err(start_model::ModelError::KeyUnreadable("OpenRouter"))
+        );
+    }
+
+    #[test]
+    fn a_cloud_start_gets_its_key_after_the_profile_secrets_and_never_another_providers_key() {
+        let profile = openrouter_profile();
+        let choice = StartModel {
+            source: start_model::ModelSource::Openrouter,
+            id: "anthropic/claude-sonnet-4.5".into(),
+            effort: None,
+        };
+        let launch = start_model::launch(profile.model_spec(), &choice).unwrap();
+        // The launch the session keeps holds the placeholder, never the key.
+        assert!(!format!("{launch:?}").contains("OR-KEY-MARKER"));
+        let store = OneKey(Some("OR-KEY-MARKER"));
+        let env = model_env(&store, Some(&launch)).unwrap();
+        // The profile's real Anthropic key must not reach OpenRouter.
+        let secrets = vec![(
+            "ANTHROPIC_API_KEY".to_owned(),
+            zeroize::Zeroizing::new("ANTHROPIC-KEY-MARKER".to_owned()),
+        )];
+        let mut command = CommandBuilder::new("claude");
+        apply_secrets_then_model(&mut command, &secrets, &env);
+        let get = |name: &str| command.get_env(name).and_then(|value| value.to_str());
+        assert_eq!(get("ANTHROPIC_API_KEY"), Some(""));
+        assert_eq!(get("ANTHROPIC_AUTH_TOKEN"), Some("OR-KEY-MARKER"));
+        assert_eq!(get("ANTHROPIC_BASE_URL"), Some("https://openrouter.ai/api"));
+        // The key is in no argument.
+        assert!(launch.args.iter().all(|arg| !arg.contains("OR-KEY-MARKER")));
+        // Without a stored key there are no variables to start with, so no process starts.
+        assert_eq!(
+            model_env(&OneKey(None), Some(&launch)),
+            Err(start_model::ModelError::NoKey("OpenRouter"))
+        );
+        assert!(model_env(&store, None).unwrap().is_empty());
+    }
 
     #[test]
     fn a_local_start_never_carries_a_secret_under_a_name_the_server_sets() {
@@ -2523,14 +2710,17 @@ mod tests {
                 zeroize::Zeroizing::new("OTHER-MARKER".to_owned()),
             ),
         ];
-        let local = vec![
-            ("ANTHROPIC_API_KEY".to_owned(), String::new()),
-            (
-                "ANTHROPIC_BASE_URL".to_owned(),
-                "http://127.0.0.1:1234".to_owned(),
-            ),
-        ];
-        apply_secrets_then_local(&mut command, &secrets, &local);
+        let local = start_model::fill_key(
+            &[
+                ("ANTHROPIC_API_KEY".to_owned(), String::new()),
+                (
+                    "ANTHROPIC_BASE_URL".to_owned(),
+                    "http://127.0.0.1:1234".to_owned(),
+                ),
+            ],
+            "",
+        );
+        apply_secrets_then_model(&mut command, &secrets, &local);
         let env = |name: &str| command.get_env(name).and_then(|value| value.to_str());
         assert_eq!(env("ANTHROPIC_API_KEY"), Some(""));
         assert_eq!(env("ANTHROPIC_BASE_URL"), Some("http://127.0.0.1:1234"));
@@ -2538,7 +2728,7 @@ mod tests {
         assert_eq!(env("OTHER_TOKEN"), Some("OTHER-MARKER"));
         // Without a local model the secret goes through as before.
         let mut plain = CommandBuilder::new("agent");
-        apply_secrets_then_local(&mut plain, &secrets, &[]);
+        apply_secrets_then_model(&mut plain, &secrets, &[]);
         assert_eq!(
             plain.get_env("ANTHROPIC_API_KEY").and_then(|v| v.to_str()),
             Some("KEY-MARKER")

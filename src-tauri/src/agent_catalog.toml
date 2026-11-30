@@ -224,6 +224,13 @@ models = [
 model_args = ["--model", "{model}"]
 effort_args = ["--effort", "{effort}"]
 local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "ollama", ANTHROPIC_API_KEY = "" } }, lmstudio = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "lmstudio", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } } }
+# OpenRouter (ADR 0038): ANTHROPIC_BASE_URL without /v1 (Claude Code appends /v1/messages), the
+# key as ANTHROPIC_AUTH_TOKEN and ANTHROPIC_API_KEY explicitly empty
+# (https://openrouter.ai/docs/guides/coding-agents/claude-code-integration). The alias variables
+# point fable, opus, sonnet and haiku and the sub-agents at the chosen model, so no part of the
+# session asks OpenRouter for an Anthropic alias it does not serve
+# (https://code.claude.com/docs/en/model-config).
+remote = { openrouter = { protocol = "anthropic", args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key}", ANTHROPIC_API_KEY = "", ANTHROPIC_DEFAULT_OPUS_MODEL = "{model}", ANTHROPIC_DEFAULT_SONNET_MODEL = "{model}", ANTHROPIC_DEFAULT_HAIKU_MODEL = "{model}", ANTHROPIC_DEFAULT_FABLE_MODEL = "{model}", CLAUDE_CODE_SUBAGENT_MODEL = "{model}" } } }
 icon = "C"
 homepage = "https://github.com/anthropics/claude-code"
 install_windows = "irm https://claude.ai/install.ps1 | iex"
@@ -280,6 +287,14 @@ models = [
 model_args = ["-m", "{model}"]
 effort_args = ["-c", "model_reasoning_effort={effort}"]
 local = { ollama = { args = ["--oss", "--local-provider", "ollama", "-m", "{model}"] }, lmstudio = { args = ["--oss", "--local-provider", "lmstudio", "-m", "{model}"] } }
+# OpenRouter (ADR 0038): a model provider set up for this start alone with -c overrides in dotted
+# notation; a bare value that is no TOML value is read as a string
+# (https://learn.chatgpt.com/docs/config-file/config-advanced, "model_providers" and "--config").
+# The key comes from the variable env_key names. Measured with Codex CLI 0.172.0 on 2026-11-30:
+# the session reported "provider: openrouter", stopped with "Missing environment variable:
+# OPENROUTER_API_KEY" without it and got 401 from https://openrouter.ai/api/v1/responses with a
+# dummy key, so the configuration is taken. `codex resume` takes -c and -m as well (ADR 0022).
+remote = { openrouter = { protocol = "openai", args = ["-c", "model_provider=openrouter", "-c", "model_providers.openrouter.name=OpenRouter", "-c", "model_providers.openrouter.base_url={base}", "-c", "model_providers.openrouter.env_key=OPENROUTER_API_KEY", "-c", "model_providers.openrouter.wire_api=responses", "-m", "{model}"], env = { OPENROUTER_API_KEY = "{key}" } } }
 icon = "Cx"
 homepage = "https://github.com/openai/codex"
 install_windows = "powershell -ExecutionPolicy ByPass -c \"irm https://chatgpt.com/codex/install.ps1 | iex\""
@@ -425,6 +440,11 @@ capabilities = { pre_edit_block = true, context_inject = true, per_session_confi
 # (packages/cli/src/config/config.ts); Ollama and LM Studio are named as OpenAI-compatible servers
 # in docs/users/configuration/model-providers.md.
 local = { ollama = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "ollama", OPENAI_MODEL = "{model}" } }, lmstudio = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "lm-studio", OPENAI_MODEL = "{model}" } } }
+# OpenRouter (ADR 0038): the same OpenAI-compatible auth with OpenRouter's base and the key as
+# OPENAI_API_KEY; a provider-specific key variable alone does not select the auth type
+# (docs/users/configuration/auth.md at https://github.com/QwenLM/qwen-code/tree/e35f2ce0d71aade418a0d1104351c3d8b5c5692a,
+# which names OpenRouter with OPENAI_BASE_URL=https://openrouter.ai/api/v1).
+remote = { openrouter = { protocol = "openai", args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}", OPENAI_API_KEY = "{key}", OPENAI_MODEL = "{model}" } } }
 icon = "Q"
 homepage = "https://github.com/QwenLM/qwen-code"
 install_windows = "irm https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1 | iex"
@@ -494,6 +514,14 @@ instruction_args = ["--read", "{file}"]
 # Local only: its vendor list is open ended. LiteLLM's ollama_chat/ and lm_studio/ prefixes with
 # their base variables; LM_STUDIO_API_KEY is required, any value (ADR 0022).
 local = { ollama = { args = ["--model", "ollama_chat/{model}"], env = { OLLAMA_API_BASE = "{base}" } }, lmstudio = { args = ["--model", "lm_studio/{model}"], env = { LM_STUDIO_API_BASE = "{base}/v1", LM_STUDIO_API_KEY = "dummy-api-key" } } }
+# OpenRouter (ADR 0038): LiteLLM's openrouter/ prefix with OPENROUTER_API_KEY
+# (https://aider.chat/docs/llms/openrouter.html). The base is pinned so a project's own .env
+# cannot send the key elsewhere: LiteLLM takes OPENROUTER_API_BASE (litellm/main.py, the
+# `_complete_openrouter` branch, at v1.111.1 and v1.75.0, which Aider 0.86.1 pins), Aider loads
+# ~/.env, <git root>/.env, ./.env and --env-file with override=True and only then applies
+# --set-env (aider/main.py `load_dotenv_files` and the set_env loop at v0.86.1), and a --set-env
+# on the command line replaces a set-env list of a .aider.conf.yml (ConfigArgParse 1.7.1).
+remote = { openrouter = { protocol = "openai", args = ["--model", "openrouter/{model}", "--set-env", "OPENROUTER_API_BASE={base}"], env = { OPENROUTER_API_KEY = "{key}", OPENROUTER_API_BASE = "{base}" } } }
 icon = "A"
 homepage = "https://github.com/Aider-AI/aider"
 install_windows = "python -m pip install aider-install && aider-install"
@@ -530,6 +558,15 @@ self_update = { args = ["update"], aware = true }
 # /v1/chat/completions itself, without a key (crates/oi-kit-providers/src/declarative/definitions/
 # lmstudio.json and declarative.rs at v1.61.1).
 local = { ollama = { env = { GOOSE_PROVIDER = "ollama", GOOSE_MODEL = "{model}", OLLAMA_HOST = "{base}" } }, lmstudio = { env = { GOOSE_PROVIDER = "lmstudio", GOOSE_MODEL = "{model}", LMSTUDIO_HOST = "{base}" } } }
+# OpenRouter (ADR 0038): the same variables as for Ollama, with OpenRouter's key variable
+# OPENROUTER_API_KEY (https://goose-docs.ai/docs/getting-started/providers,
+# https://goose-docs.ai/docs/guides/config-files). Provider id and key name from the source:
+# OPENROUTER_PROVIDER_NAME = "openrouter" and ConfigKey "OPENROUTER_API_KEY" in
+# crates/oi-kit-providers/src/openrouter.rs at v1.61.1. The host is pinned so a config file
+# cannot send the key elsewhere: OPENROUTER_HOST, default https://openrouter.ai, with api/v1/...
+# appended by the provider (same file and crates/goose/src/providers/openrouter_def.rs); a
+# variable wins over the config files (`get_param`, crates/goose/src/config/base.rs, v1.61.1).
+remote = { openrouter = { protocol = "origin", env = { GOOSE_PROVIDER = "openrouter", GOOSE_MODEL = "{model}", OPENROUTER_API_KEY = "{key}", OPENROUTER_HOST = "{base}" } } }
 
 [[agent]]
 id = "crush"

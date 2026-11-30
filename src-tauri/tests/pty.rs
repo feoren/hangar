@@ -50,6 +50,7 @@ fn profile(id: &str, command: &str, args: &[&str]) -> Profile {
         model_args: None,
         effort_args: None,
         local: None,
+        remote: None,
     }
 }
 

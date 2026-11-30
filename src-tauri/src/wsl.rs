@@ -105,6 +105,7 @@ pub fn agent(distro: &str) -> Agent {
             model_args: None,
             effort_args: None,
             local: None,
+            remote: None,
         },
         source: Source::Catalog,
         candidates: vec![command],

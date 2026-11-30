@@ -147,6 +147,7 @@ describe("quick access beyond sessions", () => {
       "settings:appearance",
       "settings:attention",
       "settings:programs",
+      "settings:providers",
       "settings:subAgents",
       "settings:snippets",
       "settings:dictation",

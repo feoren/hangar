@@ -2189,3 +2189,22 @@ logged during its wait and returned a cursor already past it (reported by Hangar
 accepted; tests in `note_sends.rs` and `hangar_channel/tests.rs` for `team-changed` and
 `sessions-changed`. ADR 0036 states no cursorless rule of its own and is unchanged.
 Pages changed: [[0035-hangar-channel-for-hangar-note]], index.
+
+## [2026-11-30] update | Cloud providers as a model source (OpenRouter)
+New decision [[0038-cloud-model-providers]] (accepted, built on [[0022-models-and-local-llm-servers]])
+and synthesis [[cloud-models-per-agent]]: OpenRouter for Claude Code, Codex CLI, Aider, Qwen Code
+and Goose; Codex CLI's `-c` provider measured with 0.172.0 (provider taken, 401 from
+`/api/v1/responses` with a dummy key); OpenRouter's model list measured (469 models, 409 with
+tools, 20 `~` aliases dropped by the id rule). Goose's provider id read from its source at v1.61.1.
+Pages changed: [[0038-cloud-model-providers]], [[cloud-models-per-agent]], index.
+
+## [2026-11-30] update | OpenRouter after review: key, restore, pinned addresses, efforts
+[[0038-cloud-model-providers]] amended: no process starts without a readable key (also restarts
+and restores, which now stay as a placeholder with a translated notice); Aider and Goose get
+OpenRouter's address pinned (`--set-env OPENROUTER_API_BASE`, `OPENROUTER_HOST`, new protocol
+`origin`); labels lose bidi, zero-width and BOM characters; the model list is single flight;
+reasoning efforts `low`, `medium`, `high` for models with `reasoning` in Claude Code and Codex CLI;
+no OpenRouter section in the menu without a key. [[cloud-models-per-agent]]: Aider's dotenv
+order, ConfigArgParse, LiteLLM's `OPENROUTER_API_BASE`, Goose's `OPENROUTER_HOST`, and what is
+known and Unverified about efforts through OpenRouter (sources 17 to 26).
+Pages changed: [[0038-cloud-model-providers]], [[cloud-models-per-agent]], index.

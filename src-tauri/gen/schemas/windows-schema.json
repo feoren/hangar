@@ -489,6 +489,12 @@
           "markdownDescription": "Enables the delete_profile_secret command without any pre-configured scope."
         },
         {
+          "description": "Enables the delete_provider_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-provider-key",
+          "markdownDescription": "Enables the delete_provider_key command without any pre-configured scope."
+        },
+        {
           "description": "Enables the delete_scrollback command without any pre-configured scope.",
           "type": "string",
           "const": "allow-delete-scrollback",
@@ -1155,6 +1161,18 @@
           "markdownDescription": "Enables the protected_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the provider_keys command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-provider-keys",
+          "markdownDescription": "Enables the provider_keys command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the provider_models command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-provider-models",
+          "markdownDescription": "Enables the provider_models command without any pre-configured scope."
+        },
+        {
           "description": "Enables the prune_hangar_worktree command without any pre-configured scope.",
           "type": "string",
           "const": "allow-prune-hangar-worktree",
@@ -1375,6 +1393,12 @@
           "type": "string",
           "const": "allow-set-profile-secret",
           "markdownDescription": "Enables the set_profile_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_provider_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-provider-key",
+          "markdownDescription": "Enables the set_provider_key command without any pre-configured scope."
         },
         {
           "description": "Enables the set_sub_agent_figure command without any pre-configured scope.",
@@ -2035,6 +2059,12 @@
           "type": "string",
           "const": "deny-delete-profile-secret",
           "markdownDescription": "Denies the delete_profile_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_provider_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-provider-key",
+          "markdownDescription": "Denies the delete_provider_key command without any pre-configured scope."
         },
         {
           "description": "Denies the delete_scrollback command without any pre-configured scope.",
@@ -2703,6 +2733,18 @@
           "markdownDescription": "Denies the protected_settings command without any pre-configured scope."
         },
         {
+          "description": "Denies the provider_keys command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-provider-keys",
+          "markdownDescription": "Denies the provider_keys command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the provider_models command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-provider-models",
+          "markdownDescription": "Denies the provider_models command without any pre-configured scope."
+        },
+        {
           "description": "Denies the prune_hangar_worktree command without any pre-configured scope.",
           "type": "string",
           "const": "deny-prune-hangar-worktree",
@@ -2923,6 +2965,12 @@
           "type": "string",
           "const": "deny-set-profile-secret",
           "markdownDescription": "Denies the set_profile_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_provider_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-provider-key",
+          "markdownDescription": "Denies the set_provider_key command without any pre-configured scope."
         },
         {
           "description": "Denies the set_sub_agent_figure command without any pre-configured scope.",

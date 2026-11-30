@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::install_source::{Packages, SelfUpdate};
-use crate::start_model::{LocalSpecs, ModelOption, ModelSpec};
+use crate::start_model::{LocalSpecs, ModelOption, ModelSpec, RemoteSpecs};
 use crate::updates::{Latest, PlatformHint};
 
 pub const FILE_NAME: &str = "profiles.toml";
@@ -90,6 +90,9 @@ pub struct Profile {
     /// How the program runs against a local LLM server; replaces the catalog's.
     #[serde(default)]
     pub local: Option<LocalSpecs>,
+    /// How the program runs against a cloud provider (ADR 0038); replaces the catalog's.
+    #[serde(default)]
+    pub remote: Option<RemoteSpecs>,
 }
 
 impl Profile {
@@ -101,6 +104,7 @@ impl Profile {
             model_args: self.model_args.as_deref(),
             effort_args: self.effort_args.as_deref(),
             local: self.local.as_ref(),
+            remote: self.remote.as_ref(),
         }
     }
 
@@ -245,6 +249,7 @@ pub fn parse(source: &str) -> Result<Vec<Profile>, ProfileError> {
                 model_args: profile.model_args.as_deref(),
                 effort_args: profile.effort_args.as_deref(),
                 local: profile.local.as_ref(),
+                remote: profile.remote.as_ref(),
             },
             false,
         ) {

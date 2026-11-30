@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import type { AgentCommand, Profile, SessionModel } from "./api";
+import type { AgentCommand, CloudProviderId, Profile, SessionModel } from "./api";
 import { AppMenu, type MenuGroup } from "./AppMenu";
 import type { AttentionReason, AttentionState } from "./attention";
 import { Badge } from "./Badge";
@@ -62,6 +62,9 @@ import type { SessionView } from "./sessions";
 import { labelWithVersion, type ProgramVersions } from "./programs";
 import { offerShowsInstalled, runnableUpdate, type ProgramUpdates } from "./programUpdates";
 import { modelBadge, modelNote, modelSections, type LocalLlmState } from "./localLlm";
+import { CloudModelPicker } from "./CloudModelPicker";
+import { isCloudProvider, profileRemoteEfforts } from "./cloudModels";
+import { useProviderKeys, useRecentModels } from "./useCloudModels";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import { markerColorText } from "./SessionMarker";
 import { SessionPeek, useSessionPeek } from "./SessionPeek";
@@ -508,6 +511,30 @@ export function Sidebar(props: Props) {
   const [folderMenu, setFolderMenu] = useState<{ x: number; y: number; flipAbove: number } | null>(
     null,
   );
+  // Cloud models (ADR 0038): stored keys, the models picked last and the open search.
+  const providerKeys = useProviderKeys();
+  const { recent: recentModels, remember: rememberModel } = useRecentModels();
+  const [cloudPicker, setCloudPicker] = useState<{
+    profile: Profile;
+    provider: CloudProviderId;
+  } | null>(null);
+  /**
+   * Starts with `model`; a cloud model moves to the top of the models picked last, with the
+   * effort it starts with now.
+   */
+  const startWith = (profile: Profile, model?: SessionModel) => {
+    if (model !== undefined && isCloudProvider(model.source)) {
+      const known = recentModels[model.source].find((entry) => entry.id === model.id);
+      if (known !== undefined) {
+        const plain = { id: known.id, label: known.label, reasoning: known.reasoning };
+        rememberModel(
+          model.source,
+          model.effort === undefined ? plain : { ...plain, effort: model.effort },
+        );
+      }
+    }
+    props.onStart(profile, model);
+  };
   const onClose = (id: number) => {
     if (!guard.allows()) return;
     guard.closed();
@@ -1633,6 +1660,28 @@ export function Sidebar(props: Props) {
             </button>
           )}
         </div>
+        {cloudPicker !== null && (
+          <CloudModelPicker
+            provider={cloudPicker.provider}
+            program={cloudPicker.profile.name}
+            efforts={profileRemoteEfforts(cloudPicker.profile)}
+            onPick={(model, effort) => {
+              const { profile, provider } = cloudPicker;
+              setCloudPicker(null);
+              rememberModel(provider, effort === undefined ? model : { ...model, effort });
+              props.onStart(
+                profile,
+                effort === undefined
+                  ? { source: provider, id: model.id }
+                  : { source: provider, id: model.id, effort },
+              );
+            }}
+            onClose={() => {
+              setCloudPicker(null);
+              props.onMenuClose();
+            }}
+          />
+        )}
         {folderMenu !== null && (
           <FolderMenu
             {...folderMenuProps}
@@ -1677,9 +1726,17 @@ export function Sidebar(props: Props) {
                   badge={badgeFor(profile.id)}
                   version={version && !offerShowsInstalled(programUpdate) ? version : null}
                   updateAvailable={programUpdate?.updateAvailable === true}
-                  models={modelSections(profile, props.localLlm)}
+                  models={modelSections(profile, props.localLlm, {
+                    keys: providerKeys,
+                    recent: recentModels,
+                  })}
+                  cloud={{
+                    onSearch: (provider) => {
+                      setCloudPicker({ profile, provider });
+                    },
+                  }}
                   onStart={(model) => {
-                    props.onStart(profile, model);
+                    startWith(profile, model);
                   }}
                   onMenuClose={props.onMenuClose}
                 >

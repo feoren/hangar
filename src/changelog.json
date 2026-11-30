@@ -30,6 +30,20 @@
         "ru": "Если установлен Hangar Note, заметка открывается в нём одним щелчком. Заметку также можно перетащить в терминал.",
         "tr": "Hangar Note yüklüyse tek tıkla not doğrudan orada açılır. Bir notu terminale de sürükleyebilirsin.",
         "zh": "安装 Hangar Note 后，单击即可直接在其中打开笔记。你还可以把笔记拖进终端。"
+      },
+      {
+        "de": "OpenRouter als Modellquelle: Trag deinen Schlüssel in den Einstellungen ein und starte Claude Code, Codex, Aider, Qwen Code oder Goose mit Hunderten Modellen.",
+        "en": "OpenRouter as a model source: enter your key once in Settings, then start Claude Code, Codex, Aider, Qwen Code or Goose with hundreds of models.",
+        "el": "Το OpenRouter ως πηγή μοντέλων: βάλε το κλειδί μία φορά στις Ρυθμίσεις και ξεκίνα Claude Code, Codex, Aider, Qwen Code ή Goose με εκατοντάδες μοντέλα.",
+        "es": "OpenRouter como fuente de modelos: introduce tu clave una vez en Ajustes e inicia Claude Code, Codex, Aider, Qwen Code o Goose con cientos de modelos.",
+        "fr": "OpenRouter comme source de modèles : saisis ta clé dans les Réglages, puis lance Claude Code, Codex, Aider, Qwen Code ou Goose avec des centaines de modèles.",
+        "it": "OpenRouter come fonte di modelli: inserisci la chiave nelle Impostazioni e avvia Claude Code, Codex, Aider, Qwen Code o Goose con centinaia di modelli.",
+        "ja": "モデルの提供元に OpenRouter が加わりました。設定でキーを一度入力すれば、Claude Code、Codex、Aider、Qwen Code、Goose を数百のモデルで起動できます。",
+        "pl": "OpenRouter jako źródło modeli: wpisz klucz raz w Ustawieniach i uruchamiaj Claude Code, Codex, Aider, Qwen Code lub Goose z setkami modeli.",
+        "pt": "OpenRouter como fonte de modelos: insira sua chave uma vez nas Configurações e inicie Claude Code, Codex, Aider, Qwen Code ou Goose com centenas de modelos.",
+        "ru": "OpenRouter как источник моделей: один раз введи ключ в настройках и запускай Claude Code, Codex, Aider, Qwen Code или Goose с сотнями моделей.",
+        "tr": "Model kaynağı olarak OpenRouter: anahtarını Ayarlar'a bir kez gir, ardından Claude Code, Codex, Aider, Qwen Code veya Goose'u yüzlerce modelle başlat.",
+        "zh": "新增 OpenRouter 模型来源：在设置中填写一次密钥，即可用数百个模型启动 Claude Code、Codex、Aider、Qwen Code 或 Goose。"
       }
     ]
   },

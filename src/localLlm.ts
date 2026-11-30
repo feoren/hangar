@@ -11,6 +11,14 @@ import type {
   SessionInfo,
   SessionModel,
 } from "./api";
+import {
+  isCloudProvider,
+  profileRemoteEfforts,
+  profileRemoteSources,
+  PROVIDER_NAMES,
+  type ProviderKeys,
+  type RecentModels,
+} from "./cloudModels";
 import type { MessageKey, Translate } from "./i18n";
 
 /** The servers in the order the top bar and the start menu show them. */
@@ -80,7 +88,12 @@ function isServerId(value: unknown): value is LocalServerId {
 }
 
 function isSource(value: unknown): value is ModelSource {
-  return value === "provider" || isServerId(value);
+  return value === "provider" || isServerId(value) || isCloudProvider(value);
+}
+
+/** The name a local server or cloud provider goes by; not translated. */
+function sourceName(source: Exclude<ModelSource, "provider">): string {
+  return isServerId(source) ? SERVER_NAMES[source] : PROVIDER_NAMES[source];
 }
 
 function field(value: object, name: string): unknown {
@@ -266,19 +279,31 @@ export interface ModelEntry {
 
 export interface ModelSection {
   source: ModelSource;
-  /** The program's name for its own models, else the server's name. */
+  /** The program's name for its own models, else the server's or provider's name. */
   heading: string;
   entries: ModelEntry[];
+  /** A cloud provider with a key: "Search model …" follows the models picked last. */
+  search?: boolean;
+}
+
+/** What the menu knows about the cloud providers: stored keys and the models picked last. */
+export interface CloudMenuState {
+  keys: ProviderKeys | null;
+  recent: RecentModels;
 }
 
 /**
  * What the "›" menu of a program row offers: the vendor's models first (headed by the program's
- * name), then each local server the program can use that runs and holds models. Sections without
+ * name), then each local server the program can use that runs and holds models, then each cloud
+ * provider the program can use whose key is stored: its models picked last (with their reasoning
+ * efforts where the model and the program take them) and the search. Without a key no cloud
+ * section shows at all; the way in is Settings > Providers (ADR 0038). Local sections without
  * entries are left out; empty means the row gets no "›".
  */
 export function modelSections(
-  profile: Pick<Profile, "name" | "models" | "localSources">,
+  profile: Pick<Profile, "name" | "models" | "localSources" | "remoteSources" | "remoteEfforts">,
   local: LocalLlmState | null,
+  cloud: CloudMenuState | null = null,
 ): ModelSection[] {
   const sections: ModelSection[] = [];
   const own = profileModels(profile);
@@ -295,10 +320,9 @@ export function modelSections(
       })),
     });
   }
-  if (local === null) return sections;
-  for (const id of profileLocalSources(profile)) {
-    const server = local[id];
-    if (!server.running || server.models.length === 0) continue;
+  for (const id of local === null ? [] : profileLocalSources(profile)) {
+    const server = local?.[id];
+    if (server === undefined || !server.running || server.models.length === 0) continue;
     sections.push({
       source: id,
       heading: SERVER_NAMES[id],
@@ -309,6 +333,32 @@ export function modelSections(
         efforts: [],
         defaultEffort: null,
       })),
+    });
+  }
+  // Unknown keys (no answer yet): nothing, rather than a guess.
+  const keys = cloud?.keys ?? null;
+  if (cloud === null || keys === null) return sections;
+  const remoteEfforts = profileRemoteEfforts(profile);
+  for (const id of profileRemoteSources(profile)) {
+    if (!keys[id]) continue;
+    sections.push({
+      source: id,
+      heading: PROVIDER_NAMES[id],
+      entries: cloud.recent[id].map((model) => {
+        const efforts = model.reasoning ? remoteEfforts : [];
+        // The effort it was started with last time, while the program still offers it.
+        const effort =
+          model.effort !== undefined && efforts.includes(model.effort) ? model.effort : null;
+        return {
+          model:
+            effort === null ? { source: id, id: model.id } : { source: id, id: model.id, effort },
+          label: model.label,
+          loaded: false,
+          efforts,
+          defaultEffort: null,
+        };
+      }),
+      search: true,
     });
   }
   return sections;
@@ -322,7 +372,8 @@ function effortSuffix(model: SessionModel, t: Translate): string {
 /**
  * How a session's model reads in its peek: "Model: Opus 5.5" for a vendor model (its label when
  * the program still lists it), "Model: Opus 5.5 · High" with an effort, "Model: qwen3:8b ·
- * Ollama" for a local one. `null` without a choice.
+ * Ollama" for a local one, "Model: qwen/qwen3-coder · OpenRouter" for a cloud one. `null` without
+ * a choice.
  */
 export function modelNote(
   model: SessionModel | null | undefined,
@@ -336,7 +387,7 @@ export function modelNote(
         ?.label ?? model.id;
     return t("model.note", { model: label + effortSuffix(model, t) });
   }
-  return t("model.note", { model: `${model.id} · ${SERVER_NAMES[model.source]}` });
+  return t("model.note", { model: `${model.id} · ${sourceName(model.source)}` });
 }
 
 /** Longest model name a badge shows; a longer one is cut at its end. */

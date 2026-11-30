@@ -93,6 +93,16 @@ export interface Profile {
    * `profileLocalSources` (localLlm.ts).
    */
   localSources?: LocalServerId[];
+  /**
+   * The cloud providers the program can run against (ADR 0038); missing: none. Read them with
+   * `profileRemoteSources` (cloudModels.ts). The menu offers one only while its key is stored.
+   */
+  remoteSources?: CloudProviderId[];
+  /**
+   * The reasoning efforts a cloud model that takes reasoning can start with (ADR 0038); missing or
+   * empty: none, the program has no way to pass one. Read them with `profileRemoteEfforts`.
+   */
+  remoteEfforts?: string[];
 }
 
 /** Rust `ModelOption`: a vendor model of a program; `id` goes into the start, `label` is shown. */
@@ -108,8 +118,11 @@ export interface ProfileModel {
 /** A local model server Hangar watches (Rust `local_llm.rs`). */
 export type LocalServerId = "ollama" | "lmstudio";
 
-/** Where a chosen model comes from: the program's vendor or a local server. */
-export type ModelSource = "provider" | LocalServerId;
+/** A cloud provider Hangar can start programs against (Rust `CloudProvider`, ADR 0038). */
+export type CloudProviderId = "openrouter";
+
+/** Where a chosen model comes from: the program's vendor, a local server or a cloud provider. */
+export type ModelSource = "provider" | LocalServerId | CloudProviderId;
 
 /** Rust `ModelChoice`: the model a session starts with (`create_session`, ADR 0022). */
 export interface SessionModel {
@@ -801,6 +814,19 @@ export const api = {
   localLlmStatus: () => invoke<unknown>("local_llm_status"),
   /** Probes both servers at once and answers with the new state, as `localLlmStatus`. */
   localLlmRefresh: () => invoke<unknown>("local_llm_refresh"),
+  /** Whether a key is stored per cloud provider, never the key; check with `parseProviderKeys`. */
+  providerKeys: () => invoke<unknown>("provider_keys"),
+  /** Stores a cloud provider's key in the OS keychain; answers as `providerKeys`. */
+  setProviderKey: (provider: CloudProviderId, value: string) =>
+    invoke<unknown>("set_provider_key", { provider, value }),
+  /** Deletes a cloud provider's key from the keychain; answers as `providerKeys`. */
+  deleteProviderKey: (provider: CloudProviderId) =>
+    invoke<unknown>("delete_provider_key", { provider }),
+  /**
+   * The provider's models that take tools, cached by the backend for an hour and fetched only while
+   * a key is stored; check with `parseCloudModels`.
+   */
+  providerModels: (provider: CloudProviderId) => invoke<unknown>("provider_models", { provider }),
   /**
    * One request to Hangar's website (the address is fixed in the backend): "up" for any 2xx or
    * 3xx answer, "down" otherwise. Check with `parseWebsiteStatus` (useWebsiteStatus.ts).
@@ -1264,6 +1290,8 @@ export const COST_USAGE_CHANGED = "cost-usage-changed";
 export const POWER_CHANGED = "power-changed";
 /** Event with the local servers' state, sent only on a change (`parseLocalLlmState`). */
 export const LOCAL_LLM_CHANGED = "local-llm-changed";
+/** Event with whether a key is stored per cloud provider (`parseProviderKeys`), after a change. */
+export const PROVIDER_KEYS_CHANGED = "provider-keys-changed";
 /**
  * Signal without payload: the claims changed; the main window reads `claimsSnapshot` (any window
  * could listen to a payload).

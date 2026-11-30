@@ -16,7 +16,7 @@ use crate::instructions::StartPrompts;
 use crate::profile::Profile;
 use crate::resolve::resolve_all;
 use crate::resolve::resolve_program;
-use crate::start_model::{LocalServer, LocalSpecs, ModelOption};
+use crate::start_model::{CloudProvider, LocalServer, LocalSpecs, ModelOption, RemoteSpecs};
 use crate::updates::{builtin_for_command, Latest, NpmVariant, PlatformHint};
 
 pub const BUILTIN: &str = include_str!("agent_catalog.toml");
@@ -106,6 +106,9 @@ pub struct CatalogAgent {
     /// How the program runs against a local LLM server (see [`Profile::local`]).
     #[serde(default)]
     pub local: Option<LocalSpecs>,
+    /// How the program runs against a cloud provider (see [`Profile::remote`]).
+    #[serde(default)]
+    pub remote: Option<RemoteSpecs>,
 }
 
 /// How Hangar hands a program its global instructions and a first prompt
@@ -506,6 +509,7 @@ pub fn parse(source: &str) -> Result<Vec<CatalogAgent>, CatalogError> {
                 model_args: agent.model_args.as_deref(),
                 effort_args: agent.effort_args.as_deref(),
                 local: agent.local.as_ref(),
+                remote: agent.remote.as_ref(),
             },
             true,
         ) {
@@ -635,6 +639,7 @@ impl Agent {
                 model_args: agent.model_args,
                 effort_args: agent.effort_args,
                 local: agent.local,
+                remote: agent.remote,
             },
             source: Source::Catalog,
             candidates: agent.commands,
@@ -717,6 +722,13 @@ impl Agent {
                 .as_ref()
                 .map(LocalSpecs::servers)
                 .unwrap_or_default(),
+            remote_sources: self
+                .profile
+                .remote
+                .as_ref()
+                .map(RemoteSpecs::providers)
+                .unwrap_or_default(),
+            remote_efforts: self.profile.model_spec().cloud_efforts(),
         }
     }
 }
@@ -774,6 +786,12 @@ pub struct ProfileView {
     pub models: Vec<ModelOption>,
     /// The local LLM servers the program can run against, in menu order.
     pub local_sources: Vec<LocalServer>,
+    /// The cloud providers the program can run against (ADR 0038), in menu order. The window
+    /// offers one only while its key is stored.
+    pub remote_sources: Vec<CloudProvider>,
+    /// The reasoning efforts a cloud model that takes reasoning can start with (ADR 0038); empty
+    /// when the program has no `effort_args`.
+    pub remote_efforts: Vec<String>,
 }
 
 /// User profiles in file order, followed by the catalog agents and then the detected WSL
@@ -920,6 +938,9 @@ fn inherit_model_options(profile: &mut Profile, catalog: &Profile) {
     if profile.local.is_none() {
         profile.local.clone_from(&catalog.local);
     }
+    if profile.remote.is_none() {
+        profile.remote.clone_from(&catalog.remote);
+    }
 }
 
 #[cfg(test)]
@@ -952,6 +973,7 @@ mod tests {
             model_args: None,
             effort_args: None,
             local: None,
+            remote: None,
         }
     }
 
@@ -986,6 +1008,7 @@ mod tests {
             model_args: None,
             effort_args: None,
             local: None,
+            remote: None,
         }
     }
 
@@ -2114,6 +2137,140 @@ commands=['x']
     }
 
     #[test]
+    fn cloud_providers_in_builtin_catalog() {
+        use crate::start_model::{launch, CloudProvider, ModelSource, ModelSpec, StartModel, KEY};
+        let agents = builtin().unwrap();
+        let offered: Vec<&str> = agents
+            .iter()
+            .filter(|agent| agent.remote.is_some())
+            .map(|agent| agent.id.as_str())
+            .collect();
+        // Exactly the five evidenced in docs/wiki/pages/syntheses/cloud-models-per-agent.md.
+        let mut sorted = offered;
+        sorted.sort_unstable();
+        assert_eq!(sorted, ["aider", "claude", "codex", "goose", "qwen"]);
+        // Every entry starts with an OpenRouter id, passes a cmd.exe launcher, keeps the key out
+        // of its arguments and hands it over in a variable.
+        for agent in agents.iter().filter(|agent| agent.remote.is_some()) {
+            let spec = ModelSpec {
+                program: &agent.name,
+                models: &[],
+                model_args: None,
+                effort_args: None,
+                local: None,
+                remote: agent.remote.as_ref(),
+            };
+            let choice = StartModel {
+                source: ModelSource::Openrouter,
+                id: "qwen/qwen3-coder:free".into(),
+                effort: None,
+            };
+            let started = launch(spec, &choice).unwrap();
+            assert_eq!(started.key, Some(CloudProvider::Openrouter), "{}", agent.id);
+            assert!(
+                started.args.iter().all(|arg| !arg.contains(KEY)),
+                "{}",
+                agent.id
+            );
+            assert!(
+                started.env.iter().any(|(_, value)| value == KEY),
+                "{}",
+                agent.id
+            );
+            assert!(
+                crate::batch::check(std::path::Path::new(r"C:\x\agent.cmd"), &started.args).is_ok(),
+                "{}",
+                agent.id
+            );
+        }
+        // Claude Code: the Anthropic base without /v1, the key as the auth token, the real API key
+        // variable emptied, every alias on the chosen model.
+        let claude = agents.iter().find(|a| a.id == "claude").unwrap();
+        let spec = ModelSpec {
+            program: "Claude Code",
+            models: &[],
+            model_args: None,
+            effort_args: None,
+            local: None,
+            remote: claude.remote.as_ref(),
+        };
+        let started = launch(
+            spec,
+            &StartModel {
+                source: ModelSource::Openrouter,
+                id: "anthropic/claude-sonnet-4.5".into(),
+                effort: None,
+            },
+        )
+        .unwrap();
+        let env: BTreeMap<&str, &str> = started
+            .env
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        assert_eq!(env["ANTHROPIC_BASE_URL"], "https://openrouter.ai/api");
+        assert_eq!(env["ANTHROPIC_AUTH_TOKEN"], "{key}");
+        assert_eq!(env["ANTHROPIC_API_KEY"], "");
+        for name in [
+            "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+            "ANTHROPIC_DEFAULT_FABLE_MODEL",
+            "CLAUDE_CODE_SUBAGENT_MODEL",
+        ] {
+            assert_eq!(env[name], "anthropic/claude-sonnet-4.5", "{name}");
+        }
+        assert_eq!(started.args, ["--model", "anthropic/claude-sonnet-4.5"]);
+        // Reasoning efforts for cloud models only where the program has effort_args.
+        let efforts = |id: &str| {
+            let agent = Agent::from_catalog(agents.iter().find(|a| a.id == id).unwrap().clone());
+            agent.view(None, None).remote_efforts
+        };
+        assert_eq!(efforts("claude"), ["low", "medium", "high"]);
+        assert_eq!(efforts("codex"), ["low", "medium", "high"]);
+        for id in ["aider", "goose", "qwen"] {
+            assert!(efforts(id).is_empty(), "{id}");
+        }
+        // Aider and Goose get OpenRouter's address pinned, so a project's .env or config file
+        // cannot send the key elsewhere.
+        let started = |id: &str| {
+            let agent = agents.iter().find(|a| a.id == id).unwrap();
+            let spec = ModelSpec {
+                program: &agent.name,
+                models: &[],
+                model_args: None,
+                effort_args: None,
+                local: None,
+                remote: agent.remote.as_ref(),
+            };
+            let choice = StartModel {
+                source: ModelSource::Openrouter,
+                id: "a/b".into(),
+                effort: None,
+            };
+            launch(spec, &choice).unwrap()
+        };
+        let aider = started("aider");
+        assert_eq!(
+            aider.args,
+            [
+                "--model",
+                "openrouter/a/b",
+                "--set-env",
+                "OPENROUTER_API_BASE=https://openrouter.ai/api/v1"
+            ]
+        );
+        assert!(aider.env.contains(&(
+            "OPENROUTER_API_BASE".into(),
+            "https://openrouter.ai/api/v1".into()
+        )));
+        let goose = started("goose");
+        assert!(goose
+            .env
+            .contains(&("OPENROUTER_HOST".into(), "https://openrouter.ai".into())));
+    }
+
+    #[test]
     fn models_and_local_servers_in_builtin_catalog() {
         let agents = builtin().unwrap();
         let get = |id: &str| agents.iter().find(|a| a.id == id).unwrap();
@@ -2392,6 +2549,8 @@ commands=['x']
             serde_json::json!([{ "id": "opus", "label": "Opus", "efforts": ["low", "high"] }])
         );
         assert_eq!(json["localSources"], serde_json::json!(["ollama"]));
+        assert_eq!(json["remoteSources"], serde_json::json!([]));
+        assert_eq!(json["remoteEfforts"], serde_json::json!([]));
         // The profile's own list replaces the catalog's; effort_args still come from the catalog.
         let mut own = user("claude", "claude");
         own.models = Some(vec![ModelOption {
