@@ -2079,6 +2079,52 @@ fn a_team_change_wakes_a_poll_with_team_changed() {
     );
 }
 
+/// A poll without a cursor starts at the head of the log when it is accepted: a change during
+/// its wait ends it with the event, and the cursor it returns skips nothing (reported by Hangar
+/// Note: the change came 300 ms into a 5 s cursorless poll and was lost). For the team and for
+/// the sessions.
+#[test]
+fn a_cursorless_poll_delivers_a_change_during_its_wait() {
+    for kind in ["team-changed", "sessions-changed"] {
+        let served = start(vec![session(2, Kind::Agent, Life::Running)]);
+        let team = Arc::clone(&served.team);
+        let host = Arc::clone(&served.host);
+        let thread = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            if kind == "team-changed" {
+                team.fingerprint.store(7, Ordering::SeqCst);
+            } else {
+                crate::lock(&host.0).push(session(7, Kind::Agent, Life::Running));
+            }
+        });
+        let started = Instant::now();
+        let woken = poll(&served, serde_json::Value::Null, 5000);
+        thread.join().unwrap();
+        assert_eq!(
+            woken["events"],
+            serde_json::json!([{ "kind": kind }]),
+            "{kind}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(4), "{kind}");
+        // The cursor lies right after the delivered event: nothing more, nothing skipped.
+        let cursor = woken["cursor"].clone();
+        assert_eq!(
+            poll(&served, cursor.clone(), 0)["events"],
+            serde_json::json!([])
+        );
+        if kind == "team-changed" {
+            served.team.fingerprint.store(8, Ordering::SeqCst);
+        } else {
+            crate::lock(&served.host.0).pop();
+        }
+        assert_eq!(
+            poll(&served, cursor, 0)["events"],
+            serde_json::json!([{ "kind": kind }]),
+            "{kind}"
+        );
+    }
+}
+
 /// An unknown folder is refused by its text alone: it is never looked up on disk nor resolved,
 /// and a folder that is no local place is never resolved either. A known one still matches.
 #[test]

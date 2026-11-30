@@ -2181,3 +2181,11 @@ Pinned one 200 and one refusal of `team/status`, `team/open` and `team/seal` as 
 `src-tauri/src/hangar_channel/tests.rs` (`known_answer_team_*`), proofs recomputed with Python.
 Hangar now cuts `by` to 256 characters (`project_notes::MAX_BY_CHARS`); recorded in point 9.
 Pages changed: [[0036-team-routes-for-hangar-note]].
+
+## [2026-11-30] lint | Cursorless `events` poll lost a change during its wait
+A poll with `cursor` `null` asked the log with no cursor at every look, so it never saw an event
+logged during its wait and returned a cursor already past it (reported by Hangar Note for
+`team-changed`). `NoteSends::wait` now fixes the start at the head of the log when the poll is
+accepted; tests in `note_sends.rs` and `hangar_channel/tests.rs` for `team-changed` and
+`sessions-changed`. ADR 0036 states no cursorless rule of its own and is unchanged.
+Pages changed: [[0035-hangar-channel-for-hangar-note]], index.

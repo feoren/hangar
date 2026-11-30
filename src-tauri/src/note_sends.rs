@@ -426,6 +426,12 @@ impl NoteSends {
     /// `tick` (at the latest) `between` runs without the lock held: it looks at the sessions
     /// ([`Self::observe`]) and says whether to go on waiting (`false`: the client left). `None`
     /// when it left. Ends at once, with what there is, once the channel stops.
+    ///
+    /// Without a cursor the wait starts at the head of the log as it is now, when the poll is
+    /// accepted, and then behaves exactly like a wait with that cursor. Asking the log with `None`
+    /// on every look instead would always answer "nothing, cursor at the head": an event logged
+    /// during the wait would neither end it nor be returned, and the cursor returned would
+    /// already lie after it, so the event was lost (ADR 0035, "events").
     pub fn wait(
         &self,
         cursor: Option<&str>,
@@ -433,12 +439,20 @@ impl NoteSends {
         tick: Duration,
         between: &mut dyn FnMut() -> bool,
     ) -> Option<Since> {
+        let start;
+        let cursor = match cursor {
+            Some(cursor) => cursor,
+            None => {
+                start = lock(&self.inner.state).log.cursor();
+                start.as_str()
+            }
+        };
         loop {
             if !between() {
                 return None;
             }
             let state = lock(&self.inner.state);
-            let since = state.log.since(cursor);
+            let since = state.log.since(Some(cursor));
             let now = Instant::now();
             let found = !matches!(&since, Since::Events { events, .. } if events.is_empty());
             if found || state.stopped || now >= until {
@@ -741,6 +755,72 @@ mod tests {
             )
             .is_some());
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    /// What a wait delivered plus what its cursor still gets at once: an event logged during the
+    /// wait is in one of the two, never lost between them.
+    fn delivered_and_after(service: &NoteSends, cursor: Option<&str>, change: &dyn Fn()) -> usize {
+        let mut looks = 0;
+        let started = Instant::now();
+        let answer = service.wait(
+            cursor,
+            started + Duration::from_millis(300),
+            Duration::from_millis(10),
+            &mut || {
+                looks += 1;
+                // The change comes on the third look, well after the wait was accepted.
+                if looks == 3 {
+                    change();
+                }
+                true
+            },
+        );
+        let Some(Since::Events { events, cursor }) = answer else {
+            panic!("no events: {answer:?}");
+        };
+        let Since::Events { events: after, .. } = service.since(Some(&cursor)) else {
+            panic!("reset");
+        };
+        assert!(after.is_empty() || events.is_empty(), "delivered twice");
+        events.len() + after.len()
+    }
+
+    /// A cursorless wait starts at the head of the log when it is accepted and behaves like a
+    /// wait with that cursor: a change during it is delivered, never skipped by its cursor.
+    #[test]
+    fn a_change_during_a_wait_is_never_skipped() {
+        for team in [false, true] {
+            let (service, _) = sends();
+            let observe = |fingerprint| {
+                if team {
+                    service.observe_team(fingerprint);
+                } else {
+                    service.observe(fingerprint);
+                }
+            };
+            observe(1);
+            let mut fingerprint = 1;
+            let mut change = || {
+                fingerprint += 1;
+                let next = fingerprint;
+                move || observe(next)
+            };
+            let first = change();
+            assert_eq!(
+                delivered_and_after(&service, None, &first),
+                1,
+                "team {team}"
+            );
+            let Since::Events { cursor, .. } = service.since(None) else {
+                panic!("reset");
+            };
+            let second = change();
+            assert_eq!(
+                delivered_and_after(&service, Some(&cursor), &second),
+                1,
+                "team {team}"
+            );
+        }
     }
 
     #[test]

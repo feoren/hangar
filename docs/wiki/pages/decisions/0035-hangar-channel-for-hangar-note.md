@@ -6,7 +6,7 @@ superseded_by:
 tags: [hangar-note, channel, ipc, security, sessions]
 sources: []
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # ADR 0035: Hangar's own local channel for Hangar Note
@@ -106,7 +106,9 @@ Hangar's rule of no input without the person's click.
   `waitMs`; at most 4 polls wait at once (one more is 503 `busy`, after which Hangar Note waits
   5 s), so 12 slots always stay for `sessions` and `send`. A poll looks every 250 ms whether its
   client left (then it ends without an answer and frees its slot), and ends at once when Hangar
-  quits.
+  quits. As built (fixed 2026-11-30): a poll with `cursor` `null` takes the log's head as its
+  cursor when it is accepted and then waits like a poll with that cursor, so an event during its
+  wait ends it and is never skipped (`NoteSends::wait`).
 - **Window.** Commands `note_sends`, `note_send_text`, `close_note_send`,
   `channel_session_states`, all main window only (`main_store::check_main`); the signal
   `note-sends-changed` carries no payload.
