@@ -2175,3 +2175,9 @@ and the two settings. Recorded the deviations from the design in a new "As built
 them the folder allowlist that now applies to every Hangar Note launch, which is also an addendum
 to the start rules of Hangar Note's channel.
 Pages changed: [[0037-notes-panel-companion]], [[0026-hangar-note-channel]], index.
+
+## [2026-11-30] lint | Known answers of the team routes and the length of `by`
+Pinned one 200 and one refusal of `team/status`, `team/open` and `team/seal` as tests in
+`src-tauri/src/hangar_channel/tests.rs` (`known_answer_team_*`), proofs recomputed with Python.
+Hangar now cuts `by` to 256 characters (`project_notes::MAX_BY_CHARS`); recorded in point 9.
+Pages changed: [[0036-team-routes-for-hangar-note]].

@@ -153,7 +153,8 @@ pub enum SealRequest<'a> {
     Reseal { from: FromFile<'a> },
 }
 
-/// The new `.note` file, its id and the name Hangar put into the plaintext.
+/// The new `.note` file, its id and the name Hangar put into the plaintext (for a `reseal`, the
+/// plaintext's own `by`, cut to `MAX_BY_CHARS`).
 pub struct Sealed {
     pub note: String,
     pub file: String,
@@ -472,9 +473,10 @@ impl ProjectNotes {
                 if !known(from.file) {
                     return Err(Refusal::From(FromRefusal::NotSeen));
                 }
-                // The plaintext moves unchanged, `by` included.
+                // The plaintext moves unchanged, `by` included; the answer's `by` stays within
+                // `MAX_BY_CHARS` even for a note another program or an older Hangar wrote.
                 let by = decode_raw(&bytes)
-                    .map(|plain| plain.meta.by.to_string())
+                    .map(|plain| super::capped_by(&plain.meta.by))
                     .unwrap_or_default();
                 let file = crypto::seal_note(&open.ring, vault, from.note, &bytes, &mut OsEntropy)
                     .map_err(|_| Refusal::Internal)?;

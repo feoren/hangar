@@ -1265,6 +1265,8 @@ use hangar_team_protocol::ids::Epoch;
 struct FakeTeam {
     team: Mutex<NotesTeam>,
     refuse: Mutex<Option<TeamError>>,
+    /// The display name `TeamSide::person` gives.
+    person: Mutex<String>,
 }
 
 impl FakeTeam {
@@ -1277,6 +1279,7 @@ impl FakeTeam {
                 view,
             }),
             refuse: Mutex::new(None),
+            person: Mutex::new("Alice".to_owned()),
         })
     }
 
@@ -1339,7 +1342,7 @@ impl TeamSide for FakeTeam {
         Ok(())
     }
     fn person(&self) -> String {
-        "Alice".to_owned()
+        lock(&self.person).clone()
     }
 }
 
@@ -2697,4 +2700,75 @@ fn channel_seal_follows_the_rules_of_the_window() {
     team.unview();
     restarted.set_team(team.clone());
     assert!(matches!(write(&restarted), Err(Refusal::Stale)));
+}
+
+#[test]
+fn a_long_display_name_is_cut_for_by() {
+    let name: String = "é".repeat(MAX_BY_CHARS - 1) + " xyz";
+    assert_eq!(capped_by(&name), "é".repeat(MAX_BY_CHARS - 1));
+    let exact = "b".repeat(MAX_BY_CHARS);
+    assert_eq!(capped_by(&exact), exact);
+    assert_eq!(capped_by(&format!("{exact}c")), exact);
+    assert_eq!(capped_by("Alice"), "Alice");
+    assert_eq!(capped_by(""), "");
+}
+
+/// The account's name may be up to 300 characters (`account::clean_text`); every `by` Hangar
+/// writes or answers stays within `MAX_BY_CHARS`, and a reseal still moves the plaintext unchanged.
+#[test]
+fn by_never_exceeds_its_limit() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("notes-by-cap");
+    let (repo, notes, _keychain, team) = team_vault(&g, dir.path());
+    let folder = shared(&repo);
+    let vault = vault_of(&repo).vault;
+    let long = "a".repeat(300);
+    *lock(&team.person) = long.clone();
+    let capped = "a".repeat(MAX_BY_CHARS);
+    let by_in = |ring: &KeyRing, note: &str, file: &[u8]| {
+        let opened = crypto::open_note(ring, &vault, note, file).unwrap();
+        decode_plain(&opened, UNTITLED).unwrap().meta.by.to_string()
+    };
+
+    // The window's own write.
+    let mine = notes.create_note(&folder, "Mine").unwrap();
+    notes.write_note(&folder, &mine, "my text").unwrap();
+    let ring = team_ring_of(&team);
+    assert_eq!(by_in(&ring, &mine, &note_bytes(&repo, &mine)), capped);
+
+    // A channel write: the answer and the plaintext.
+    let note = "00000000-0000-4000-8000-0000000000a1";
+    let text = br#"{"v":1,"title":"Plan","created":1,"updated":2,"by":""}
+# Plan"#;
+    let written = channel::written_plain(text, now_millis()).unwrap();
+    let sealed = notes
+        .channel_seal(
+            &repo,
+            &vault,
+            SealRequest::Write {
+                note,
+                plain: written,
+            },
+        )
+        .unwrap();
+    assert_eq!(sealed.by, capped);
+    assert_eq!(by_in(&ring, note, sealed.file.as_bytes()), capped);
+
+    // A note another program wrote with a longer `by`, learned by an open, then old: its reseal
+    // keeps the plaintext as it is, the answer's `by` is cut.
+    let theirs = "00000000-0000-4000-8000-0000000000a2";
+    plant(&repo, &ring, theirs, &plain("Theirs", 5, &long, "text"));
+    let file = note_bytes(&repo, theirs);
+    let entry = FromFile {
+        note: theirs,
+        file: &file,
+    };
+    notes.channel_open(&repo, &vault, &[entry]).unwrap();
+    rotate(&team, 1);
+    let resealed = notes
+        .channel_seal(&repo, &vault, SealRequest::Reseal { from: entry })
+        .unwrap();
+    assert_eq!(resealed.by, capped);
+    let newest = team_ring_of(&team);
+    assert_eq!(by_in(&newest, theirs, resealed.file.as_bytes()), long);
 }

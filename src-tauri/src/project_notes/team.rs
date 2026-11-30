@@ -33,9 +33,23 @@ use crate::persist::write_atomic;
 use crate::team::TeamError;
 use crate::team_service::NotesTeam;
 
+/// `name` cut to its first [`MAX_BY_CHARS`] characters, white space at the cut's end dropped, so
+/// a cut name never ends in a blank.
+pub fn capped_by(name: &str) -> String {
+    match name.char_indices().nth(MAX_BY_CHARS) {
+        Some((end, _)) => name[..end].trim_end().to_owned(),
+        None => name.to_owned(),
+    }
+}
+
 /// Keys of a team ring the keychain keeps: 12 x 82 units plus the header stay below the Windows
 /// credential store's 1280 (`secrets::MAX_VALUE_UNITS`).
 pub const CACHED_TEAM_KEYS: usize = 12;
+/// The longest `by` (last editor's display name) Hangar writes into a note or answers on its
+/// channel, in Unicode scalar values. Hangar Note refuses a longer `by` as invalid (ADR 0036); the
+/// account's name may be longer, as Hangar keeps up to 300 characters of server text
+/// (`account::clean_text`).
+pub const MAX_BY_CHARS: usize = 256;
 const CACHE_VERSION: &str = "t1";
 
 /// What shared notes need from the team side; `TeamService` in the app, a fake in tests.
@@ -294,10 +308,11 @@ impl ProjectNotes {
         Ok((access, team))
     }
 
-    /// The display name a team note carries as its last editor.
+    /// The display name a team note carries as its last editor, at most [`MAX_BY_CHARS`]
+    /// characters ([`capped_by`]).
     pub(super) fn person(&self) -> String {
         self.team_side()
-            .map(|side| side.person())
+            .map(|side| capped_by(&side.person()))
             .unwrap_or_default()
     }
 

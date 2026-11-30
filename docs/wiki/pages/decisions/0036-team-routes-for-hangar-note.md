@@ -549,7 +549,9 @@ On the draft's numbering.
    has no display name, `TeamService::person` gives `""` and Hangar seals with `by` empty, as its
    own window does today (`seal_plain` takes `open.by` as it is); refusing with `internal` would
    make team notes unsavable in Hangar Note for a person Hangar lets save, against condition 2's
-   "Hangar's rule exactly".
+   "Hangar's rule exactly". As built, Hangar cuts every `by` it writes or answers to 256 Unicode
+   scalar values (`project_notes::MAX_BY_CHARS`), as an account's name may have 300; a `reseal`
+   moves the plaintext unchanged and cuts only its answer's `by`.
 10. **Titles Hangar would refuse: agreed.** `team/open` sends the plaintext unchanged; Hangar
     Note shows its own word for a title that breaks the rule, as `decode_plain` does with the
     window's `untitled`. A write (`write`, `copy`) is held to `notes::validate_title` unchanged and

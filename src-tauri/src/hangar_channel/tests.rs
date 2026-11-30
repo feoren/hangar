@@ -1128,6 +1128,315 @@ fn the_team_proof_matches_the_known_answer() {
     );
 }
 
+// ---- Known answers of the team routes for Hangar Note (ADR 0036) ----
+//
+// One 200 and one refusal per route, pinned in both repositories. Each body comes from the real
+// channel over a loopback socket; the proofs over these exact bytes use the fixed `TOKEN` and
+// `NONCE` above and were recomputed with Python's `hashlib` and `hmac`. The notes fixture is the
+// crypto crate's own test vector (`hangar-team-crypto` `notes.rs`, `VECTOR_*`): vault from bytes
+// 0x20.., ring from bytes 0x30.., nonce of a seal from bytes 0x70... A real seal draws its nonce
+// from the OS, so a live `team/seal` 200 is never byte-equal to this one; the vector pins the
+// answer's form and proof over a file sealed exactly as `seal_note` seals.
+
+const VECTOR_VAULT: &str = "202122232425262728292a2b2c2d2e2f";
+const VECTOR_NOTE: &str = "00112233-4455-4677-8899-aabbccddeeff";
+const VECTOR_KEYCHAIN: &str =
+    "v1 3031323334353637:38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657";
+const VECTOR_PLAIN: &str = "{\"v\":1,\"title\":\"Plan\",\"created\":1762770000000,\"updated\":1762770000000,\"by\":\"\"}\n# Plan\n";
+const VECTOR_FILE: &str = "hangar-note 1 3031323334353637\ncHFyc3R1dnd4eXp7fH1-f4CBgoOEhYaHVVcb1iMFYbDuyqNY_m42F1mcGjtbU45gmts72kIGRcJwbk221znv_Bay0h-rMdX0HPx64EOLPjvpJkd0h_ZnZnBkWd0QEa4VOFrLY8wdZiaJztTLEtVtfKnDr5lW4gZWFsB8gbsPN9TOAK5IYWAT62XPbOeKFRMUgSUAYI6sHWvO4COdocc-6sOs4OL1Vl7hX4323ZWc6rQ-L1RUQPFZkENAB3etrmFTbwjjCeLaseslc25KX4w0D-NXRkFT5qrJt4CmtBKPeJWQ8jLMI-BRse54AQUj7oOZM0oAAENKCdYwsf4WO006d2DeUsIKRZBKxKTB5JGC5buzuF195FkyXeW9OxnR9h4S74CyNgUIsJI\n";
+
+/// The answer to a `write` of `VECTOR_PLAIN` under `VECTOR_NOTE`: sealed with `by` "Alice" and
+/// the vector's nonce.
+const VECTOR_SEAL_ANSWER: &str = r#"{"version":1,"note":"00112233-4455-4677-8899-aabbccddeeff","file":"aGFuZ2FyLW5vdGUgMSAzMDMxMzIzMzM0MzUzNjM3CmNIRnljM1IxZG5kNGVYcDdmSDEtZjRDQmdvT0VoWWFIVlZjYjJ5TUZZYkR1eXFOWV9tNDJGMW1jR2p0YlU0NWdtdHM3MmtJR1JjSndiazIyMXpudl9CYXkwaC1yTWRYMEhQeDY0RU9MUGp2cEprZDBoX1puWm5Ca1dkMFFFYTRWT0ZyTFk4d2RaaWJxMzdlTFY2ZDhGLVRwX19VM2pBeFdGc0I4Z2JzUE45VE9BSzVJWVdBVDYyWFBiT2VLRlJNVWdTVUFZSTZzSFd2TzRDT2RvY2MtNnNPczRPTDFWbDdoWDQzMjNaV2M2clEtTDFSVVFQRlprRU5BQjNldHJtRlRid2pqQ2VMYXNlc2xjMjVLWDR3MEQtTlhSa0ZUNXFySnQ0Q210QktQZUpXUThqTE1JLUJSc2U1NEFRVWo3b09aTTBvQUFFTktDZFl3c2Y0V08wMDZkMkRlVXNJS1JaQkt4S1RCNUpHQzVidXp1RjE5NUZreVhSdldSZUItUHU5VjdYa3Z6RjA2OXNVCg","by":"Alice"}"#;
+
+/// The nonce bytes of the crypto crate's vector seal: 24 bytes counting up from 0x70.
+struct VectorEntropy(u8);
+
+impl hangar_team_crypto::Entropy for VectorEntropy {
+    fn fill(&mut self, dest: &mut [u8]) -> Result<(), hangar_team_crypto::EntropyError> {
+        for byte in dest {
+            *byte = self.0;
+            self.0 = self.0.wrapping_add(1);
+        }
+        Ok(())
+    }
+}
+
+/// The shared notes of the vector: one unlocked team vault, opened and sealed with real crypto.
+struct VectorTeam {
+    known: PathBuf,
+}
+
+impl VectorTeam {
+    fn ring() -> crypto::KeyRing {
+        crypto::KeyRing::from_keychain(VECTOR_KEYCHAIN).unwrap()
+    }
+
+    fn vault() -> VaultId {
+        VaultId::from_hex(VECTOR_VAULT).unwrap()
+    }
+}
+
+impl TeamHost for VectorTeam {
+    fn known_folders(&self) -> Vec<PathBuf> {
+        vec![self.known.clone()]
+    }
+
+    fn status(&self, _: &Path) -> Result<TeamStatus, Refusal> {
+        Ok(TeamStatus {
+            state: crate::project_notes::channel::TeamState::Unlocked,
+            reason: None,
+            vault: Some(VECTOR_VAULT.to_owned()),
+            save: Some(crate::project_notes::channel::SaveRule::Ok),
+            verified: Some(true),
+            manager: false,
+            linked: true,
+        })
+    }
+
+    fn open(
+        &self,
+        _: &Path,
+        vault: &VaultId,
+        files: &[FromFile<'_>],
+    ) -> Result<Vec<Opened>, Refusal> {
+        if *vault != Self::vault() {
+            return Err(Refusal::VaultChanged);
+        }
+        Ok(files
+            .iter()
+            .map(
+                |entry| match crypto::open_note(&Self::ring(), vault, entry.note, entry.file) {
+                    Ok(plain) => Opened::Plain {
+                        plain,
+                        old_key: false,
+                        seen: true,
+                    },
+                    Err(_) => Opened::Error(EntryError::Unreadable),
+                },
+            )
+            .collect())
+    }
+
+    /// A write sealed as `ProjectNotes::channel_seal` seals it (`by` replaced, `encode_plain`,
+    /// `seal_note`), with the vector's nonce; a reseal of a file not in the ledger.
+    fn seal(&self, _: &Path, vault: &VaultId, request: SealRequest<'_>) -> Result<Sealed, Refusal> {
+        match request {
+            SealRequest::Write { note, mut plain } => {
+                plain.meta.by = Zeroizing::new("Alice".to_owned());
+                let encoded = crate::project_notes::encode_plain(&plain).unwrap();
+                let file = crypto::seal_note(
+                    &Self::ring(),
+                    vault,
+                    note,
+                    &encoded,
+                    &mut VectorEntropy(0x70),
+                )
+                .unwrap();
+                Ok(Sealed {
+                    note: note.to_owned(),
+                    file,
+                    by: plain.meta.by.to_string(),
+                })
+            }
+            _ => Err(Refusal::From(FromRefusal::NotSeen)),
+        }
+    }
+
+    fn fingerprint(&self) -> u64 {
+        0
+    }
+}
+
+/// The hello and one team request against the vector's notes; the answer proven with the
+/// channel's own `token`, returned as status and exact body.
+fn vector_answer(dir: &TempDir, path: &str, body: &str) -> (u16, String) {
+    let channel = HangarChannel::start(
+        Arc::new(TestHost::default()),
+        Arc::new(VectorTeam {
+            known: dir.path().to_path_buf(),
+        }),
+        NoteSends::new(INSTANCE.to_owned(), || {}),
+        INSTANCE.to_owned(),
+    )
+    .unwrap();
+    let port = channel.port;
+    let key = proof_key_with(KEY_LABEL, channel.server.token.as_str());
+    let team_token = channel.server.team_token.as_str().to_owned();
+    let mut stream = connect(port);
+    stream
+        .write_all(request(port, HELLO_PATH, None, "", true).as_bytes())
+        .unwrap();
+    assert_eq!(read_reply(&mut stream).unwrap().status, 200);
+    stream
+        .write_all(request(port, path, Some(&team_token), body, false).as_bytes())
+        .unwrap();
+    let reply = read_reply(&mut stream).unwrap();
+    let proven = reply.proof.as_deref().is_some_and(|claimed| {
+        verify(
+            &key,
+            NONCE,
+            path,
+            reply.status,
+            reply.body.as_bytes(),
+            claimed,
+        )
+    });
+    assert!(proven, "{path}: unproven {reply:?}");
+    channel.stop();
+    (reply.status, reply.body)
+}
+
+/// The pinned proof over the pinned body with the fixed `TOKEN` and `NONCE`.
+fn assert_vector(path: &str, status: u16, body: &str, expected: &str) {
+    let key = proof_key_with(KEY_LABEL, TOKEN);
+    assert_eq!(
+        proof(&key, NONCE, path, status, body.as_bytes()),
+        expected,
+        "{path} {status}"
+    );
+    assert!(verify(&key, NONCE, path, status, body.as_bytes(), expected));
+}
+
+fn vector_status_body(folder: &str) -> String {
+    serde_json::json!({ "version": 1, "folder": folder }).to_string()
+}
+
+#[test]
+fn known_answer_team_status_200() {
+    let dir = TempDir::new("chan-vector-status");
+    let body = vector_status_body(&team_dir(&dir));
+    let expected = r#"{"version":1,"revision":1,"state":"unlocked","vault":"202122232425262728292a2b2c2d2e2f","save":"ok","verified":true,"manager":false,"linked":true}"#;
+    assert_eq!(
+        vector_answer(&dir, TEAM_STATUS_PATH, &body),
+        (200, expected.to_owned())
+    );
+    assert_vector(
+        TEAM_STATUS_PATH,
+        200,
+        expected,
+        "1d789dd71dedb66e3cdab6c2b58fb24806598bef40f1253e66557957b5436b19",
+    );
+}
+
+#[test]
+fn known_answer_team_status_404() {
+    let dir = TempDir::new("chan-vector-status-known");
+    let other = TempDir::new("chan-vector-status-other");
+    let body = vector_status_body(&team_dir(&other));
+    let expected = r#"{"version":1,"error":"unknown-folder"}"#;
+    assert_eq!(
+        vector_answer(&dir, TEAM_STATUS_PATH, &body),
+        (404, expected.to_owned())
+    );
+    assert_vector(
+        TEAM_STATUS_PATH,
+        404,
+        expected,
+        "7785b0caf51bb68fc177d8f5fa239a09c98f1d01d84719a7245b0922524a707f",
+    );
+}
+
+fn vector_open_body(folder: &str, vault: &str) -> String {
+    serde_json::json!({
+        "version": 1, "folder": folder, "vault": vault,
+        "notes": [{ "note": VECTOR_NOTE, "file": b64(VECTOR_FILE.as_bytes()) }]
+    })
+    .to_string()
+}
+
+#[test]
+fn known_answer_team_open_200() {
+    let dir = TempDir::new("chan-vector-open");
+    let body = vector_open_body(&team_dir(&dir), VECTOR_VAULT);
+    let expected = format!(
+        r#"{{"version":1,"results":[{{"note":"{VECTOR_NOTE}","plain":"{}","oldKey":false,"seen":true}}]}}"#,
+        b64(VECTOR_PLAIN.as_bytes())
+    );
+    assert_eq!(
+        vector_answer(&dir, TEAM_OPEN_PATH, &body),
+        (200, expected.clone())
+    );
+    assert_vector(
+        TEAM_OPEN_PATH,
+        200,
+        &expected,
+        "8531e1e12734f3e1f7c8af2b5bf71919e360bc00532bb292968e23e8ec81f4a4",
+    );
+}
+
+#[test]
+fn known_answer_team_open_409() {
+    let dir = TempDir::new("chan-vector-open-changed");
+    let body = vector_open_body(&team_dir(&dir), "00112233445566778899aabbccddeeff");
+    let expected = r#"{"version":1,"error":"vault-changed"}"#;
+    assert_eq!(
+        vector_answer(&dir, TEAM_OPEN_PATH, &body),
+        (409, expected.to_owned())
+    );
+    assert_vector(
+        TEAM_OPEN_PATH,
+        409,
+        expected,
+        "67cf90aaa0d189f1b176a5112bdd2029b193599159f14b8ff2e4addbd390fd39",
+    );
+}
+
+#[test]
+fn known_answer_team_seal_200() {
+    let dir = TempDir::new("chan-vector-seal");
+    let body = serde_json::json!({
+        "version": 1, "folder": team_dir(&dir), "vault": VECTOR_VAULT, "kind": "write",
+        "note": VECTOR_NOTE, "plain": b64(VECTOR_PLAIN.as_bytes())
+    })
+    .to_string();
+    let (status, answer) = vector_answer(&dir, TEAM_SEAL_PATH, &body);
+    let sealed: serde_json::Value = serde_json::from_str(&answer).unwrap();
+    let file = BASE64URL_NOPAD
+        .decode(sealed["file"].as_str().unwrap().as_bytes())
+        .unwrap();
+    let opened = crypto::open_note(
+        &VectorTeam::ring(),
+        &VectorTeam::vault(),
+        VECTOR_NOTE,
+        &file,
+    )
+    .unwrap();
+    assert_eq!(
+        std::str::from_utf8(&opened).unwrap(),
+        VECTOR_PLAIN.replace(r#""by":"""#, r#""by":"Alice""#)
+    );
+    let expected = VECTOR_SEAL_ANSWER;
+    assert_eq!((status, answer.as_str()), (200, expected), "{answer}");
+    assert_vector(
+        TEAM_SEAL_PATH,
+        200,
+        expected,
+        "905cdbc35e724385a150e3c7e58e8c3b3acd5749aa03d4ff635bd9aa3e29a321",
+    );
+}
+
+#[test]
+fn known_answer_team_seal_409() {
+    let dir = TempDir::new("chan-vector-seal-reseal");
+    let body = serde_json::json!({
+        "version": 1, "folder": team_dir(&dir), "vault": VECTOR_VAULT, "kind": "reseal",
+        "from": { "note": VECTOR_NOTE, "file": b64(VECTOR_FILE.as_bytes()) }
+    })
+    .to_string();
+    let expected = r#"{"version":1,"error":"not-seen","from":true}"#;
+    assert_eq!(
+        vector_answer(&dir, TEAM_SEAL_PATH, &body),
+        (409, expected.to_owned())
+    );
+    assert_vector(
+        TEAM_SEAL_PATH,
+        409,
+        expected,
+        "0ef5a596ed6bdb101b99b81df180650ccd62ac63d91bea374947a8ba20159b2c",
+    );
+}
+
 /// A folder of the test drive that exists, as text.
 fn team_dir(dir: &TempDir) -> String {
     dir.path().to_str().unwrap().to_owned()

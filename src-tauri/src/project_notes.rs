@@ -2733,7 +2733,7 @@ mod seen;
 mod team;
 
 use team::TeamLock;
-pub use team::{TeamNotes, TeamSide, CACHED_TEAM_KEYS};
+pub use team::{capped_by, TeamNotes, TeamSide, CACHED_TEAM_KEYS, MAX_BY_CHARS};
 
 #[cfg(test)]
 mod tests;
