@@ -17,6 +17,8 @@ export default tseslint.config(
       // Local, git-ignored test harnesses and previews; they are not part of the app.
       "tests/.tmp",
       "release",
+      // Local launch videos made with the brag tool; untracked output, not part of the app.
+      "brag-output*",
       "eslint.config.js",
     ],
   },
