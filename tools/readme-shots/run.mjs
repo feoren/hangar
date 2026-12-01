@@ -70,19 +70,42 @@ const BLUR = `(() => {
   return true;
 })()`;
 
-/** Opens the session menu of the sidebar row whose title contains `title`, as a right click. */
-const rowMenu = (title) => `(() => {
-  const row = [...document.querySelectorAll(".session-main")].find((el) =>
-    el.textContent.includes(${JSON.stringify(title)}),
+/** Presses `key` where the focus is, as the keyboard would: menus move and open submenus. */
+const press = (key) => `(() => {
+  const target = document.activeElement ?? document.body;
+  target.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }));
+  return true;
+})()`;
+
+/** True once the focused element's text contains `text`. */
+const focused = (text) =>
+  `(document.activeElement?.textContent ?? "").includes(${JSON.stringify(text)})`;
+
+/**
+ * Opens the models of the "New session" row of `program` beside it with Right arrow, as the
+ * keyboard does: the flyout takes the focus, so its submenus follow the keyboard too.
+ */
+const modelFlyout = (program) => `(() => {
+  const button = document.querySelector('.profile-row[data-program=${JSON.stringify(program)}] .profile');
+  if (!button) throw new Error("No program row " + ${JSON.stringify(program)});
+  button.focus();
+  button.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+  return true;
+})()`;
+
+/** Opens the row menu of the note titled `title` in the notes panel, as a right click. */
+const noteMenu = (title) => `(() => {
+  const row = [...document.querySelectorAll(".note-row")].find((el) =>
+    el.querySelector(".note-row-title")?.textContent === ${JSON.stringify(title)},
   );
-  if (!row) throw new Error("No row " + ${JSON.stringify(title)});
+  if (!row) throw new Error("No note " + ${JSON.stringify(title)});
   const box = row.getBoundingClientRect();
   row.dispatchEvent(
     new MouseEvent("contextmenu", {
       bubbles: true,
       cancelable: true,
       button: 2,
-      clientX: Math.round(box.left + 120),
+      clientX: Math.round(box.left + 150),
       clientY: Math.round(box.top + box.height / 2),
     }),
   );
@@ -118,7 +141,8 @@ const SINGLE = { snapLayout: "single", closedGroups: FOLDED };
  * what the sidebar must show before the steps start (default: SETTLED); `boot`: what must show for the
  * app to count as started, given the version shown (default: BOOT); `steps`: what to run once the
  * app is up, each followed by what must show before the next; `hover`: the element the pointer
- * rests on for the screenshot (default: none, the pointer leaves the window). The mock reads the
+ * rests on for the screenshot (default: none, the pointer leaves the window); `storage`: more
+ * localStorage entries the window starts with (the models picked last). The mock reads the
  * scene's name too (mock.ts `SCENE`).
  */
 const SCENES = [
@@ -129,8 +153,9 @@ const SCENES = [
     // writes 84 tok/s, its last test run lit the green test light, and the pill on its badge
     // counts its three running sub-agents. Hangar Note's logo sits after each session's
     // folder, the link group's bracket and light flow to the working sessions, and the asking
-    // session has waited for 12 minutes with its question open. The top bar shows Ollama and LM
-    // Studio running.
+    // session has waited for 12 minutes with its question open. Codex CLI runs on OpenRouter's
+    // GLM 5.3 Flash, so its pill names a cloud model. The top bar shows Ollama and LM Studio
+    // running, and the globe beside "Buy me a coffee" wears a green dot: Hangar's website answers.
     name: "overview",
     file: "hangar",
     maxBytes: 300 * KB,
@@ -150,8 +175,74 @@ const SCENES = [
           document.querySelector(".session .subagent-count") !== null &&
           document.querySelector(".session-tests.passed") !== null &&
           document.querySelectorAll(".session .note-mark").length === 4 &&
+          document.querySelector('.main-bar-website[data-status="up"]') !== null &&
+          ${shows(".session-model", "glm-5.3-flash")} &&
           ${shows(".hangar-bar", "Pro")} &&
           ${shows(".session", "tok/s")})`,
+      },
+    ],
+  },
+  {
+    // "New session", Claude Code's models: below its own, Ollama's and LM Studio's, OpenRouter
+    // with the two models picked last (GLM 5.3 Flash at high effort, Qwen3.6 Coder), then "Top 20"
+    // open beside it: the week's most used models for tool calls with their rank, ending on the
+    // source and its licence. DeepSeek V4.1 Flash, second, takes reasoning, so its levels open
+    // beside it with "High" chosen. The keyboard walks there, as the menus allow it. Only the lead
+    // and Codex CLI run (mock.ts `mainSessions`), so both rows stand whole above "New session".
+    name: "openrouter",
+    file: "hangar-openrouter",
+    maxBytes: 300 * KB,
+    layout: { snapLayout: "single", closedGroups: ["recentlyOpened"] },
+    boot: (version) => BOOT(version, 2),
+    settled: working(2),
+    storage: {
+      "hangar.cloudModels.recent": {
+        openrouter: [
+          {
+            id: "z-ai/glm-5.3-flash",
+            label: "Z.ai: GLM 5.3 Flash",
+            reasoning: true,
+            effort: "high",
+          },
+          { id: "qwen/qwen3.6-coder", label: "Qwen: Qwen3.6 Coder", reasoning: false },
+        ],
+      },
+    },
+    steps: [
+      { ready: shows('.profile-row[data-program="claude"]') },
+      { run: modelFlyout("claude"), ready: shows(".model-menu .menu-item", "Top 20") },
+      { run: click(".model-menu .menu-item", "Top 20"), ready: focused("Claude Sonnet 5.5") },
+      { run: press("ArrowDown"), ready: focused("DeepSeek V4.1 Flash") },
+      { run: press("ArrowRight"), ready: focused("Low") },
+      { run: press("ArrowDown"), ready: focused("Medium") },
+      { run: press("ArrowDown"), ready: focused("High") },
+    ],
+  },
+  {
+    // The notes panel beside the lead, as Hangar Note's companion: acme-shop's notes in Hangar
+    // Note's look, each with its first lines, the release checklist with its progress. The row
+    // menu of the cart rounding findings is open, its first entry "Open in Hangar Note" under the
+    // pointer, then editing in Hangar and sending the note to a session.
+    name: "notes-panel",
+    file: "hangar-notes-panel",
+    maxBytes: 300 * KB,
+    layout: {
+      snapLayout: "single",
+      closedGroups: FOLDED,
+      sideOpen: true,
+      sideTab: "notes",
+      notesWidth: 340,
+    },
+    hover: { selector: ".notes .popup-menu .menu-item", index: 0 },
+    steps: [
+      {
+        ready: `(document.querySelectorAll(".note-look .note-row").length === 6 &&
+          ${shows(".note-row-excerpt", "dead letter")} &&
+          ${shows(".note-progress", "3/5")})`,
+      },
+      {
+        run: noteMenu("Cart rounding findings"),
+        ready: shows(".notes .popup-menu .menu-item", "Open in Hangar Note"),
       },
     ],
   },
@@ -177,26 +268,6 @@ const SCENES = [
       {
         run: click(".issue-entry", "estimated delivery date"),
         ready: `(document.querySelector(".issue-prompt")?.value ?? "").includes("cut-off at 2 pm")`,
-      },
-      { run: BLUR, ready: "true" },
-    ],
-  },
-  {
-    // "Create pull request" for Codex CLI's worktree, opened from its row's menu: the branch made
-    // from issue #57 with three commits ahead of main, the issue's title as the suggested title,
-    // and "Closes #57" with the commits as the text. Only the button that says so pushes.
-    name: "pull-request",
-    file: "hangar-pull-request",
-    maxBytes: 300 * KB,
-    layout: SINGLE,
-    steps: [
-      {
-        run: rowMenu("Cart rounding"),
-        ready: shows(".menu-item", "Create pull request"),
-      },
-      {
-        run: click(".menu-item", "Create pull request"),
-        ready: `(document.querySelector(".pr-dialog input")?.value ?? "").includes("one cent off")`,
       },
       { run: BLUR, ready: "true" },
     ],
@@ -236,32 +307,6 @@ const SCENES = [
           document.querySelector(".session-tests.passed") !== null &&
           ${shows(".session-tests.failed", "2")})`,
       },
-    ],
-  },
-  {
-    // Settings, Updates: Hangar's own version and updates, the programs' updates, and below them
-    // the Hangar family: Hangar Note installed with Open, Hangar Drive not installed with Learn
-    // more.
-    name: "family",
-    file: "hangar-family",
-    maxBytes: 300 * KB,
-    layout: SINGLE,
-    steps: [
-      { run: click('button[aria-label="Settings"]'), ready: shows(".settings-tab", "Updates") },
-      {
-        run: click(".settings-tab", "Updates"),
-        ready: `(${shows(".family-row", "Hangar Note")} && ${shows(".family-row", "Learn more")} &&
-          ${shows(".family-row", "Open")})`,
-      },
-      {
-        run: `(() => {
-          const panel = document.querySelector(".settings-panel");
-          if (panel) panel.scrollTop = panel.scrollHeight;
-          return true;
-        })()`,
-        ready: "true",
-      },
-      { run: BLUR, ready: "true" },
     ],
   },
   {
@@ -408,6 +453,7 @@ async function render(page, url, scene, scheme, version) {
       sessionGrouping: "project",
       ...scene.settings,
     },
+    ...scene.storage,
   };
   await page.evaluate(`(() => {
     localStorage.clear();

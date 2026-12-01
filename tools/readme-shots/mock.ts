@@ -4,10 +4,11 @@
 // a second Claude Code session started as the "hangar-security" sub-agent, Gemini CLI done with the
 // API docs in the project "acme-docs", a PowerShell running the docs site's dev server and a
 // signed-in account in a team of four. Three of the agents form a link group with a lead; each
-// agent started with a model of its own, and Ollama and LM Studio run on the computer. acme-shop
-// lives on GitHub, Hangar Note is installed and Hangar Drive is not.
-// Per scene it adds what that scene shows: the repository's open issues and a pull request for
-// the worktree's branch, a used up 5-hour limit with a message queued for the reset, what each
+// agent started with a model of its own, Ollama and LM Studio run on the computer and an
+// OpenRouter key is stored. acme-shop lives on GitHub, Hangar Note is installed and Hangar Drive
+// is not, and Hangar's website answers.
+// Per scene it adds what that scene shows: OpenRouter's top models, the project's notes, the
+// repository's open issues, a used up 5-hour limit with a message queued for the reset, what each
 // session recalls after a restart, the lead alone beside Codex CLI in two stacked panes.
 // The driver (run.mjs) picks what each screenshot shows by clicking through the real frontend.
 // Nothing here talks to a real process, file or network, and every name in it is made up.
@@ -156,6 +157,12 @@ const model = (id: string, label: string, efforts?: string[]) =>
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const CODEX_EFFORTS = ["low", "medium", "high", "xhigh"];
 const LOCAL = ["ollama", "lmstudio"];
+// OpenRouter as a cloud source (ADR 0038): Claude Code, Codex CLI and Aider take it here, as
+// agent_catalog.toml gives them `remote.openrouter` (Gemini CLI has none), and those with effort
+// arguments offer the three cloud levels for a model that reasons (start_model.rs
+// `CLOUD_EFFORTS`).
+const REMOTE = ["openrouter"];
+const CLOUD_EFFORTS = ["low", "medium", "high"];
 
 const profiles = [
   {
@@ -167,6 +174,8 @@ const profiles = [
       model("haiku", "Haiku"),
     ],
     localSources: LOCAL,
+    remoteSources: REMOTE,
+    remoteEfforts: CLOUD_EFFORTS,
     teamCapable: true,
     teamBlock: null,
     // As the agent catalog lists them for Claude Code.
@@ -188,6 +197,8 @@ const profiles = [
       model("gpt-6-luna", "GPT-6 Luna"),
     ],
     localSources: LOCAL,
+    remoteSources: REMOTE,
+    remoteEfforts: CLOUD_EFFORTS,
   },
   {
     ...catalogProfile("gemini", "Gemini CLI", null),
@@ -198,7 +209,7 @@ const profiles = [
       model("flash-lite", "Flash Lite"),
     ],
   },
-  catalogProfile("aider", "Aider", null),
+  { ...catalogProfile("aider", "Aider", null), remoteSources: REMOTE },
   {
     id: "pwsh",
     name: "PowerShell",
@@ -234,6 +245,15 @@ const plainSession = (n: number, profileId: string, cwd: string, title: string) 
 /** The model a session was started with (workspace.ts `model`): its pill on the row. */
 const started = (id: string, effort?: string) =>
   effort === undefined ? { source: "provider", id } : { source: "provider", id, effort };
+/**
+ * Codex CLI's model. In the overview it runs on OpenRouter's GLM 5.3 Flash, so the row's
+ * pill shows a cloud model (localLlm.ts `modelBadge` keeps the name after the vendor's folder);
+ * the other scenes keep the vendor's own, as their images show it.
+ */
+const cartModel =
+  SCENE === "overview"
+    ? { source: "openrouter", id: "z-ai/glm-5.3-flash" }
+    : started("gpt-6.2-sol");
 /** The sidebar of every scene: five sessions, two of them Claude Code. */
 const baseSessions = [
   {
@@ -245,7 +265,7 @@ const baseSessions = [
     // Renamed after its task, as people do with worktree sessions.
     ...plainSession(2, "codex", WORKTREE, "Cart rounding"),
     worktree: { path: WORKTREE, branch: WORKTREE_BRANCH, repoRoot: ROOT },
-    model: started("gpt-6.2-sol"),
+    model: cartModel,
   },
   {
     // Claude Code started as the "hangar-security" sub-agent: its figure is the session's avatar,
@@ -264,14 +284,17 @@ const [lead, cart, security, refundDocs] = baseSessions;
  * whatever the order (`sessionId`). The overview leaves out the docs server, so its sidebar,
  * with the lead's crew in a tree, shows every row whole, and lists Gemini CLI second, so it fills
  * the second pane beside the lead (split.ts `fillSlots`). The usage limit scene lists the security
- * agent second, so both Claude Code sessions fill the two panes.
+ * agent second, so both Claude Code sessions fill the two panes. The OpenRouter scene keeps the
+ * lead and Codex CLI only: with "New session" open below them, no row hides under the fold.
  */
 const mainSessions = (
   SCENE === "overview"
     ? [lead, refundDocs, cart, security]
     : LIMIT
       ? [lead, security, cart, refundDocs]
-      : baseSessions
+      : SCENE === "openrouter"
+        ? [lead, cart]
+        : baseSessions
 ).filter((entry) => entry !== undefined);
 
 /** A test run as the workspace keeps it (sessionRecap.ts `StoredTestRun`), `minutes` ago. */
@@ -1454,24 +1477,134 @@ const issues = [
     "Three items at 33.33 % off add up to 0.01 more than the receipt says.",
   ),
 ];
-/** The pull request Codex CLI's branch offers: three commits ahead of main, made from #57. */
-const prDraft = {
-  branch: WORKTREE_BRANCH,
-  base: "main",
-  ahead: 3,
-  repo: GITHUB_REPO,
-  commits: [
-    "Sum cart lines before rounding",
-    "Round the cart total once, at the end",
-    "Test carts with three discounted items",
-  ],
-  issue: {
-    number: 57,
-    title: "Cart total is one cent off for discounted items",
-    url: `https://github.com/${GITHUB_REPO}/issues/57`,
-  },
-  existing: null,
+
+// OpenRouter (cloud_models.rs, cloud_top.rs, ADR 0038): a key is stored, so every program that
+// takes OpenRouter lists it in "New session". Its top list is the week's ranking of tool calls,
+// as of the scene's morning; the labels are OpenRouter's own ("Vendor: Name").
+const cloudModel = (id: string, label: string, reasoning: boolean) => ({ id, label, reasoning });
+const openRouterTop = [
+  cloudModel("anthropic/claude-sonnet-5.5", "Anthropic: Claude Sonnet 5.5", true),
+  cloudModel("deepseek/deepseek-v4.1-flash", "DeepSeek: DeepSeek V4.1 Flash", true),
+  cloudModel("z-ai/glm-5.3-flash", "Z.ai: GLM 5.3 Flash", true),
+  cloudModel("google/gemini-3.5-flash", "Google: Gemini 3.5 Flash", true),
+  cloudModel("openai/gpt-6-luna", "OpenAI: GPT-6 Luna", true),
+  cloudModel("qwen/qwen3.6-coder", "Qwen: Qwen3.6 Coder", false),
+  cloudModel("x-ai/grok-code-fast-2", "xAI: Grok Code Fast 2", true),
+  cloudModel("moonshotai/kimi-k3", "MoonshotAI: Kimi K3", true),
+  cloudModel("tencent/hy4-flash", "Tencent: Hy4 Flash", false),
+  cloudModel("anthropic/claude-opus-5.5", "Anthropic: Claude Opus 5.5", true),
+  cloudModel("minimax/minimax-m3", "MiniMax: MiniMax M3", true),
+  cloudModel("google/gemini-3.5-pro", "Google: Gemini 3.5 Pro", true),
+  cloudModel("qwen/qwen3.6-plus", "Qwen: Qwen3.6 Plus", true),
+  cloudModel("mistralai/devstral-2", "Mistral: Devstral 2", false),
+  cloudModel("deepseek/deepseek-v4.1", "DeepSeek: DeepSeek V4.1", true),
+  cloudModel("openai/gpt-6.1-terra", "OpenAI: GPT-6.1 Terra", true),
+  cloudModel("x-ai/grok-5", "xAI: Grok 5", true),
+  cloudModel("anthropic/claude-haiku-5", "Anthropic: Claude Haiku 5", false),
+  cloudModel("z-ai/glm-5.3", "Z.ai: GLM 5.3", true),
+  cloudModel("moonshotai/kimi-k3-turbo", "MoonshotAI: Kimi K3 Turbo", false),
+];
+const topModels = {
+  source: "ranking",
+  asOf: Date.UTC(2026, 10, 10, 6, 0, 0),
+  models: openRouterTop,
 };
+/** The whole list the search goes through: the top models and a few more that take tools. */
+const openRouterModels = [
+  ...openRouterTop,
+  cloudModel("cohere/command-a-2", "Cohere: Command A 2", false),
+  cloudModel("meta-llama/llama-5-maverick", "Meta: Llama 5 Maverick", false),
+  cloudModel("mistralai/mistral-large-3", "Mistral: Mistral Large 3", true),
+  cloudModel("qwen/qwen3.6-max", "Qwen: Qwen3.6 Max", true),
+];
+
+// The notes scene (ADR 0037): acme-shop's private notes, which Hangar Note reads and writes too.
+// Newest first by their last change; each row shows its first lines, a checklist its progress.
+const note = (id: string, title: string, minutesAgo: number, content: string) => ({
+  id,
+  title,
+  updatedAt: ago(minutesAgo * MINUTE),
+  content,
+});
+const projectNotes = [
+  note(
+    "webhook-retries",
+    "Webhook retry plan",
+    9,
+    [
+      "# Webhook retry plan",
+      "",
+      "Retry after 250, 500 and 1000 ms, then park the event in the dead letter queue.",
+      "Support sees a banner on the order once a delivery finally failed.",
+    ].join("\n"),
+  ),
+  note(
+    "release-2-4",
+    "Release 2.4 checklist",
+    42,
+    [
+      "# Release 2.4 checklist",
+      "",
+      "- [x] Webhook retries merged",
+      "- [x] Cart rounding fixed (#57)",
+      "- [x] Refund docs reviewed",
+      "- [ ] Delivery date at checkout (#68)",
+      "- [ ] Changelog and tag",
+    ].join("\n"),
+  ),
+  note(
+    "cart-rounding",
+    "Cart rounding findings",
+    95,
+    [
+      "# Cart rounding findings",
+      "",
+      "Sum the lines first and round once at the end, like the receipt does.",
+      "Three items at 33.33 % off were 0.01 too high.",
+    ].join("\n"),
+  ),
+  note(
+    "delivery-date",
+    "Delivery date at checkout",
+    3 * 60,
+    [
+      "# Delivery date at checkout",
+      "",
+      "Warehouse cut-off is 2 pm. Weekend orders count from Monday.",
+      "Ask Mika whether the emails need the date too.",
+    ].join("\n"),
+  ),
+  note(
+    "standup",
+    "Standup notes",
+    26 * 60,
+    [
+      "# Standup notes",
+      "",
+      "Mika: checkout emails in review. Jonas: search ranking, needs the variant data.",
+      "Priya: sandbox reset script.",
+    ].join("\n"),
+  ),
+  note(
+    "payments-sandbox",
+    "Payment sandbox setup",
+    3 * 24 * 60,
+    [
+      "# Payment sandbox setup",
+      "",
+      "Use the provider's test cards and point the webhook at the local tunnel.",
+      "Reset the sandbox data every Monday.",
+    ].join("\n"),
+  ),
+];
+const NOTES = SCENE === "notes-panel";
+/** The notes of a folder: acme-shop's in the notes scene, none anywhere else. */
+function notesOf(args: Args): typeof projectNotes {
+  const folder = typeof args.folder === "object" && args.folder !== null ? args.folder : {};
+  const path = "path" in folder ? folder.path : null;
+  const shared = "shared" in folder && folder.shared === true;
+  return NOTES && path === ROOT && !shared ? projectNotes : [];
+}
 
 /**
  * The 5-hour limit both Claude Code sessions share in the usage limit scene, used up until
@@ -1561,10 +1694,29 @@ const handlers: Record<string, (args: Args) => unknown> = {
     const sessionId = typeof args.sessionId === "number" ? args.sessionId : -1;
     return subAgentWatch.delete(sessionId);
   },
-  // No scene opens the notes.
-  list_note_folders: () => [],
-  list_notes: () => [],
-  read_note: () => null,
+  // Only the notes scene has notes: acme-shop's private ones.
+  list_note_folders: () =>
+    NOTES
+      ? [
+          {
+            folderKey: "acme-shop",
+            path: ROOT,
+            noteCount: projectNotes.length,
+            updatedAt: projectNotes[0]?.updatedAt ?? null,
+          },
+        ]
+      : [],
+  list_notes: (args) =>
+    notesOf(args).map((entry, order) => ({
+      id: entry.id,
+      title: entry.title,
+      updatedAt: entry.updatedAt,
+      order,
+    })),
+  read_note: (args) => {
+    const entry = notesOf(args).find((candidate) => candidate.id === args.id);
+    return entry === undefined ? null : { content: entry.content, version: `v-${entry.id}` };
+  },
   write_note: () => null,
   search_notes: () => [],
   list_trash: () => [],
@@ -1665,19 +1817,25 @@ const handlers: Record<string, (args: Args) => unknown> = {
   github_status: (args) =>
     args.cwd === DOCS ? { state: "noGithubRemote" } : { state: "ready", repo: GITHUB_REPO },
   github_issues: () => issues,
+  // Codex CLI's branch is three commits ahead of main; no scene opens its pull request.
   github_pr_offer: () => ({
     kind: "ready",
-    branch: prDraft.branch,
-    base: prDraft.base,
-    ahead: prDraft.ahead,
+    branch: WORKTREE_BRANCH,
+    base: "main",
+    ahead: 3,
     repo: GITHUB_REPO,
   }),
-  github_pr_draft: () => prDraft,
-  // Hangar Note is installed: its logo sits beside each session's folder, the family offers Open.
-  hangar_note_status: () => true,
-  // Hangar Drive is not installed: no logo, and the family offers its page.
+  // Hangar Note is installed with the commands of its current contract (notesMode.ts): its logo
+  // sits beside each session's folder, and the notes panel is its companion (ADR 0037).
+  hangar_note_status: () => ({ installed: true, newFolder: true, openShared: true }),
+  // Hangar Drive is not installed: no logo beside the folders.
   hangar_drive_status: () => ({ ready: false, home: null, marks: [], refused: [] }),
-  hangar_drive_can_open: () => false,
+  // Hangar's website answers: the globe in the top bar wears a green dot (useWebsiteStatus.ts).
+  website_status: () => "up",
+  // An OpenRouter key is stored (never the key itself), with its top list and its whole list.
+  provider_keys: () => ({ openrouter: true }),
+  provider_top_models: () => topModels,
+  provider_models: () => openRouterModels,
   session_limits: () => sessionLimits,
   // Every project counts as set up already, so no scene shows the setup offer.
   project_setup_status: (args) => ({

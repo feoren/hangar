@@ -2224,3 +2224,9 @@ The fallback list now uses `sort=top-weekly` (defined in the OpenAPI schema as "
 in the last week") instead of the undefined `most-popular`; the attribution follows OpenRouter's
 citation line "Source: OpenRouter (openrouter.ai/rankings), as of ..."; `asOf` is kept between
 1970 and 9999-12-31. Pages changed: [[0038-cloud-model-providers]], [[cloud-models-per-agent]].
+
+## [2026-12-01] update | Data API measured live, scenes of 0.19.0
+The preview fetched OpenRouter's weekly ranking with the owner's key and stored 20 model ids from
+the source `ranking`. The README scenes of 0.19.0 are `openrouter`, `notes-panel`,
+`github-issue`, `usage-limit`, `where-was-i` and `split`.
+Pages changed: [[cloud-models-per-agent]], [[release-rollout]].

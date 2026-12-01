@@ -180,10 +180,14 @@ Measured on 2026-12-01 (Windows 11, curl, no key, user agent `Hangar`):
   240 KB each, 100 models each, the first twelve the same ids in the same order for both sorts.
   The fallback takes `top-weekly`, whose meaning the schema defines.
 
+- On 2026-12-01 in the local preview with the owner's key: Hangar called the Data API, mapped its
+  rows and stored the source `ranking` with 20 model ids, led by
+  `deepseek/deepseek-v4.1-flash-1017`, `tencent/hy4-flash` and `deepseek/deepseek-v4.1-flash`. So
+  the call, the answer's shape and the mapping to `/models` ids hold; no fallback was needed.
+
 > [!question] Unverified
-> The Data API itself was not called (no key here): the answer's shape rests on the docs and the
-> schema, including that a weekly row's `date` is the week's first day and that its permaslugs
-> equal the `canonical_slug` values of `/models`.
+> The raw Data API answer was not inspected: that a weekly row's `date` is the week's first day
+> rests on the docs and the schema.
 
 ## Sources
 1. OpenRouter, Claude Code: https://openrouter.ai/docs/guides/coding-agents/claude-code-integration

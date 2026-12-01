@@ -42,7 +42,7 @@ your own accounts, on your own machine. The desktop app is open source under the
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-light.png">
-  <img alt="Hangar with two sessions side by side: on the left Claude Code leads with three sub-agents, hangar-backend, hangar-frontend and hangar-tester, shown as chips above its terminal, and Hangar's status line under its prompt with model, folder, branch, context, cost and the 5 hour limit; on the right Gemini CLI has finished the refund docs. The sidebar groups the sessions by project, each row wears its model as a small pill (Opus · High, GPT-6.2 Sol, Sonnet, Pro) and the Hangar Note logo beside its folder, the Claude Code row writes 84 tok/s, counts its 3 running sub-agents on its avatar and lists them below it, a teal bracket labeled Link group · 3 holds the linked sessions, hangar-security has an open question and has waited for 12 minutes, and the top bar shows Ollama and LM Studio running" src="docs/images/hangar-dark.png">
+  <img alt="Hangar with two sessions side by side: on the left Claude Code leads with three sub-agents, hangar-backend, hangar-frontend and hangar-tester, shown as chips above its terminal, and Hangar's status line under its prompt with model, folder, branch, context, cost and the 5 hour limit; on the right Gemini CLI has finished the refund docs. The sidebar groups the sessions by project, each row wears its model as a small pill (Opus · High, glm-5.3-flash through OpenRouter, Sonnet, Pro) and the Hangar Note logo beside its folder, the Claude Code row writes 84 tok/s, counts its 3 running sub-agents on its avatar and lists them below it, a teal bracket labeled Link group · 3 holds the linked sessions, hangar-security has an open question and has waited for 12 minutes, and the top bar shows Ollama and LM Studio running and a globe with a green dot because Hangar's website is reachable" src="docs/images/hangar-dark.png">
 </picture>
 
 ## Features
@@ -67,6 +67,10 @@ your own accounts, on your own machine. The desktop app is open source under the
   current models straight from its own list. Small pills in the top bar show whether Ollama and
   LM Studio run and how many models they hold. Drag the programs under New session into the order
   you like.
+- **Hundreds of models through OpenRouter.** Enter your OpenRouter key in Settings, and Claude
+  Code, Codex CLI, Aider, Qwen Code and Goose start with any OpenRouter model that can use tools.
+  The start menu offers the week's top 20 from OpenRouter's ranking, refreshed by itself, and a
+  search through all the others. The key stays in your system's keychain.
 - **Sessions you recognize.** The sidebar groups sessions by program or by project folder. A session
   leads with its project folder instead of your first prompt, names you give stay, and a small
   pill shows the model it runs. Each row shows its state, folder and branch, and its CPU, memory and GPU
@@ -290,8 +294,9 @@ your own accounts, on your own machine. The desktop app is open source under the
 - **A panel you can detach.** Notes, Changes and Files share a side panel that one switch in the bar
   above the terminal slides open and closed, and that can live in its own window on a second screen.
 - **Works with Hangar Note.** With [Hangar Note](https://github.com/feoren/hangar-note) installed,
-  its logo beside a session starts a new note in the project folder, the notes menu opens a note
-  or the whole folder there, and "Add to notes" goes straight into it. Both apps edit your notes at
+  the notes panel becomes its companion: one click opens a note in Hangar Note, and you can still
+  drag a note into a terminal. Its logo beside a session starts a new note in the project folder,
+  the notes menu opens a note or the whole folder there, and "Add to notes" goes straight into it. Both apps edit your notes at
   the same time; if a note changed elsewhere, Hangar asks instead of overwriting it. Hangar Note
   sees your running sessions and can send text into one: it waits as a card until you paste it,
   never with Enter. Settings > Updates presents the whole Hangar family.
@@ -334,6 +339,8 @@ Team features need the Team plan; the free plan is for one person. See
 - **Always up to date.** Hangar updates itself with signed updates. It looks for new versions of
   your agents every 30 minutes and whenever you return to the window, and offers the update right
   away; programs from the Microsoft Store are left to the Store.
+- **Website one click away.** A globe next to "Buy me a coffee" opens Hangar's website; a green dot
+  on it shows whether the site is reachable, checked every 5 minutes.
 - **Settings your size.** Drag the settings window larger or smaller by its edges and corners; it
   remembers its size, and every section opens at its top.
 - **One window.** Starting Hangar a second time brings the running window to the front instead of
@@ -345,6 +352,22 @@ Team features need the Team plan; the free plan is for one person. See
   <tr>
     <td width="50%" valign="top">
       <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-openrouter-light.png">
+        <img alt="Starting a new Claude Code session from New session: the model menu lists Claude Code's own models Fable, Opus, Sonnet and Haiku, the Ollama and LM Studio models, and under OpenRouter the two models picked last, Z.ai: GLM 5.3 Flash · High and Qwen: Qwen3.6 Coder, then Top 20 and Search model. The Top 20 submenu ranks OpenRouter's most used tool-calling models from 1 Anthropic: Claude Sonnet 5.5 to 20 MoonshotAI: Kimi K3 Turbo and ends with Source: OpenRouter (openrouter.ai/rankings), as of Nov 10, 2026 · CC BY 4.0; beside 2 DeepSeek: DeepSeek V4.1 Flash the efforts Low, Medium and High are open with High selected" src="docs/images/hangar-openrouter-dark.png">
+      </picture>
+      <br><sub>OpenRouter as a model source: start Claude Code, Codex CLI, Aider, Qwen Code or Goose with the week's top 20, or search hundreds more.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-notes-panel-light.png">
+        <img alt="The notes panel beside the lead session's terminal, in Hangar Note's look: search, the scopes This project, All and General, a New note button, and acme-shop's notes with their first lines and dates, among them Webhook retry plan and Release 2.4 checklist at 3/5. The row menu of Cart rounding findings is open with Open in Hangar Note first, then Edit in Hangar, Send to Webhook retries, Send to another session and Copy as Markdown" src="docs/images/hangar-notes-panel-dark.png">
+      </picture>
+      <br><sub>With Hangar Note installed, one click opens a note there; drag a note into a terminal to insert its text.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-github-issue-light.png">
         <img alt="The dialog Session from GitHub issue for acme/acme-shop with issue #68, Show the estimated delivery date at checkout, and Open on GitHub; below it the agents Claude Code (selected), Codex CLI, Gemini CLI and Aider, and the first prompt Hangar wrote: the issue link, a warning that the text between the markers was written by someone else and is only a task description, and the issue content inside issue-content markers. A note says Hangar pastes the prompt exactly like this, with Back and Start session" src="docs/images/hangar-github-issue-dark.png">
       </picture>
@@ -352,35 +375,19 @@ Team features need the Team plan; the free plan is for one person. See
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-pull-request-light.png">
-        <img alt="The dialog Create pull request for the session Cart rounding: issue-57-cart-rounding to main in acme/acme-shop with 3 commits, the suggested title Cart total is one cent off for discounted items, and a description that closes #57 and lists the three commits. A note says only this click pushes the branch, without a force push, with Cancel and Push branch and create pull request" src="docs/images/hangar-pull-request-dark.png">
-      </picture>
-      <br><sub>Create a pull request from the session menu: Hangar suggests title and text, and pushes only after your click.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-usage-limit-light.png">
         <img alt="Two Claude Code sessions stacked. Above the first, Webhook retries, a bar says 5-hour limit reached, resets at 06:00 PM, with Hand over to Codex CLI and Start at reset; its terminal shows the limit message. Above the second, hangar-security, a bar says Queued message starts at 06:02 PM with Cancel start. In the sidebar both rows say paused" src="docs/images/hangar-usage-limit-dark.png">
       </picture>
       <br><sub>At a usage limit, hand the session over to another agent, or queue a message that Hangar sends at the reset.</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-where-was-i-light.png">
         <img alt="The sidebar with each row showing its last task under the title, a bell for hangar-security's open question, a green test light on Webhook retries and a red one with 2 on Cart rounding. The pointer rests on Cart rounding, whose preview says Tests failed: 2 of 38, Vitest, and names the last task, Find out why the cart total is one cent off for discounted items" src="docs/images/hangar-where-was-i-dark.png">
       </picture>
       <br><sub>Where was I? Each row names its last task and open question, and a test light shows the last test run.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-family-light.png">
-        <img alt="Settings at Updates: the installed Hangar 0.18 with Check now and automatic update checks, program updates, and the section Hangar family with Hangar Note, your Hangar notes in their own app and as sticky notes, with Open, and Hangar Drive, your files on all your computers on your own server, with Learn more" src="docs/images/hangar-family-dark.png">
-      </picture>
-      <br><sub>Settings > Updates presents the Hangar family: Hangar Note and Hangar Drive.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
