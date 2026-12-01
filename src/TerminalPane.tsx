@@ -35,8 +35,11 @@ interface Props {
   visible: boolean;
   /** Split view: header and position; `null` in single view. */
   split: PaneSplit | null;
-  /** Files are being dragged over this pane: show where they will land. */
-  dropping: boolean;
+  /**
+   * What is being dragged over this pane, so the hint names what the drop inserts: a path (files
+   * from the file manager or the Files tab) or a note's text; `null`: nothing.
+   */
+  dropping: DropKind | null;
   /** The last prompt bar above the terminal; off for programs that show it themselves. */
   promptBar: boolean;
   /**
@@ -80,6 +83,9 @@ export function paneStyle(layout: LayoutId, slot: number, ratios?: Ratios): Reac
     height: `calc(${String(rect.height * 100)}% - ${String(start(rect.y) + end(rect.y, rect.height))}px)`,
   };
 }
+
+/** What a drag over a pane carries: a path or a note's text. */
+export type DropKind = "path" | "note";
 
 /**
  * All panes stay in the DOM; hidden ones are merely invisible. That way they keep their size, the
@@ -212,7 +218,9 @@ export function TerminalPane(props: Props) {
           <div ref={host} className="pane-host" />
           {dropping && (
             <div className="drop-hint" aria-hidden="true">
-              <span className="drop-hint-label">{t("drop.hint")}</span>
+              <span className="drop-hint-label">
+                {t(dropping === "note" ? "drop.hintNote" : "drop.hint")}
+              </span>
             </div>
           )}
           {props.children}

@@ -76,7 +76,7 @@ function mount(withCrew: boolean) {
         active
         visible
         split={null}
-        dropping={false}
+        dropping={null}
         promptBar
         onFocusPane={() => undefined}
         onMaximize={() => undefined}

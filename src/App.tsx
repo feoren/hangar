@@ -497,7 +497,7 @@ import { openLink } from "./terminalLinkOpen";
 import { takesSnapshots, timelineAvailability } from "./timeline";
 import { fontStack, schemeColors, type TerminalLook } from "./terminalLook";
 import { osc8DecisionOf } from "./termSafety";
-import { EmptyPane, paneStyle, TerminalPane } from "./TerminalPane";
+import { type DropKind, EmptyPane, paneStyle, TerminalPane } from "./TerminalPane";
 import { PaneSplitters } from "./PaneSplitters";
 import { ratiosFor, sameRatios, SUB_AGENT_LAYOUT, subAgentRatios } from "./paneRatios";
 import type { PanePlacement } from "./paneGlyph";
@@ -1095,7 +1095,7 @@ export function App() {
   /** Search bar of a session; `token` changes on every Ctrl+Shift+F to refocus the field. */
   const [search, setSearch] = useState<{ sessionId: number; token: number } | null>(null);
   /** Pane under files dragged from the file manager. */
-  const [dropTarget, setDropTarget] = useState<number | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: number; kind: DropKind } | null>(null);
   /** Session whose marker is being edited. */
   const [markerId, setMarkerId] = useState<number | null>(null);
   /** The session whose "Hand over to" dialog is open. */
@@ -4215,7 +4215,7 @@ export function App() {
   const dragNote = (drag: NoteDrag) => {
     const target = drag.phase === "cancel" ? undefined : liveSessionAt(drag.x, drag.y);
     if (drag.phase === "move") {
-      setDropTarget(target?.id ?? null);
+      setDropTarget(target ? { id: target.id, kind: "note" } : null);
       return;
     }
     setDropTarget(null);
@@ -4234,7 +4234,7 @@ export function App() {
   const dragPath = (drag: PathDrag) => {
     const target = drag.phase === "cancel" ? undefined : liveSessionAt(drag.x, drag.y);
     if (drag.phase === "move") {
-      setDropTarget(target?.id ?? null);
+      setDropTarget(target ? { id: target.id, kind: "path" } : null);
       return;
     }
     setDropTarget(null);
@@ -4255,7 +4255,7 @@ export function App() {
       const ratio = window.devicePixelRatio || 1;
       const target = liveSessionAt(event.position.x / ratio, event.position.y / ratio);
       if (event.type !== "drop") {
-        setDropTarget(target?.id ?? null);
+        setDropTarget(target ? { id: target.id, kind: "path" } : null);
         return;
       }
       setDropTarget(null);
@@ -8498,7 +8498,7 @@ export function App() {
                           }
                         : null
                     }
-                    dropping={dropTarget === session.id}
+                    dropping={dropTarget?.id === session.id ? dropTarget.kind : null}
                     onFocusPane={(id) => {
                       dispatch({ type: "activated", id });
                     }}
