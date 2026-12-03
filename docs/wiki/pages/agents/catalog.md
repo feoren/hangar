@@ -4,7 +4,7 @@ type: agent
 tags: [agents, catalog, installation]
 sources: ["[[agent-clis-research]]", "[[agent-icons]]", "[[agent-commands-measurement]]", "[[agent-vendors-licenses]]", "[[0022-models-and-local-llm-servers]]", "[[local-models-per-agent]]"]
 created: 2026-11-07
-updated: 2026-11-27
+updated: 2026-12-02
 ---
 
 # Agent catalog
@@ -83,10 +83,14 @@ the pattern with its tests: [[agent-vendors-licenses]].
 
 ## Icons
 Every catalog entry has a bundled icon, `src/assets/agent-icons/<id>.svg`: a rounded 24 × 24 tile
-in the product's color with its mark in white (10 marks from Simple Icons) or a monogram drawn for
-Hangar (14 products without a permissively licensed mark). Sources, licenses and trademark notes
-are in `src/assets/agent-icons/NOTICE.md`, evidence in [[agent-icons]]. The tile carries the color,
-so the icon reads the same in the light and dark theme.
+with a monogram drawn for Hangar. From 0.20.0 on all 24 are monograms: up to 0.19.0 ten icons
+showed the vendor's mark from Simple Icons in white on a tile in the brand color, that is a
+recolored, reset logo, while brand guidelines restrict how a mark may be colored (GitHub's allow
+white, black and in few cases grey or green, [[agent-icons]]). Trademark notes are in
+`src/assets/agent-icons/NOTICE.md`. The tile carries the color, so the icon reads the same in the
+light and dark theme. The letters of two monograms differ from the catalog's `icon` field, which
+the "Letters" choice shows: `opencode.svg` has "O" (`icon = "OC"`, the same as OpenClaw's) and
+`hermes.svg` has "He" (`icon = "H"`).
 
 "Automatic" in Settings picks, in this order: the bundled icon, the icon of the program file
 (Windows .exe), the letters from `icon` on a color (`resolveBadge` in `src/programPrefs.ts`). The

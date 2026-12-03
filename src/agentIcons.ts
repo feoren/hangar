@@ -1,7 +1,8 @@
 // Icons of the catalog agents, bundled with the app (src/assets/agent-icons, one `<id>.svg` per
-// catalog id; sources and licenses in NOTICE.md there). They are tiles with the brand mark or a
-// monogram, so every agent looks the same whether its CLI came as an .exe with an icon or as an
-// npm/pip script without one. Shipped at build time; nothing is fetched at runtime.
+// catalog id; origin and trademark notes in NOTICE.md there). They are monogram tiles drawn for
+// Hangar, never a vendor's logo, so every agent looks the same whether its CLI came as an .exe
+// with an icon or as an npm/pip script without one. Shipped at build time; nothing is fetched at
+// runtime.
 
 const FILES = import.meta.glob<string>("./assets/agent-icons/*.svg", {
   eager: true,

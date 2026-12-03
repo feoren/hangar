@@ -7,10 +7,16 @@ raw: raw/2026-11-12-agent-icons-research.md
 url: https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md
 retrieved: 2026-11-12
 created: 2026-11-12
-updated: 2026-11-12
+updated: 2026-12-02
 ---
 
 # Agent icons: Simple Icons licenses, brand guidelines, brand colors
+
+> [!note] Superseded on 2026-12-02
+> From 0.20.0 on Hangar bundles no mark from Simple Icons for agents: a license review judged the
+> recolored, scaled marks on a tile to be changed logos (conclusion, not a vendor statement). All
+> agent icons are monograms now ([[catalog]]). This page stays as the record of what was used up
+> to 0.19.0; the section "Significance for Hangar" describes that state.
 
 Research of 2026-11-12 for the bundled agent icons (`src/assets/agent-icons/`, `src/agentIcons.ts`):
 the Simple Icons 16.37.0 data file, its disclaimer and license, three brand guideline pages, the

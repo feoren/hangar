@@ -535,8 +535,8 @@ time, you can [buy me a coffee](https://buymeacoffee.com/feoren). Thank you!
 
 ## License
 
-The desktop app is licensed under the [MIT License](LICENSE). The bundled agent icons name their
-sources, licenses and trademark notes in
+The desktop app is licensed under the [MIT License](LICENSE). The bundled agent icons are
+monograms drawn for Hangar; their trademark notes are in
 [`src/assets/agent-icons/NOTICE.md`](src/assets/agent-icons/NOTICE.md); the bundled fonts carry
 their licenses next to them in `src/assets/fonts/`. The color schemes carry Hangar's own names;
 the palettes they are adapted from, with sources, licenses and trademark notes, are listed in
