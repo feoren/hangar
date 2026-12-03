@@ -93,6 +93,22 @@ describe("parseLocalLlmState", () => {
     expect(parseLocalLlmState(value)).toEqual(value);
   });
 
+  it("keeps whether a server is set to another address, and only a real true", () => {
+    const state = parseLocalLlmState({
+      ollama: { running: false, models: [], custom: true },
+      lmstudio: { running: false, models: [], custom: "yes" },
+    });
+    expect(state?.ollama).toEqual({ running: false, models: [], custom: true });
+    expect(state?.lmstudio).toEqual({ running: false, models: [] });
+    // The store tells a change of the address alone.
+    const store = new LocalLlmStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.accept(RUNNING);
+    store.accept({ ...RUNNING, ollama: { ...RUNNING.ollama, custom: true } });
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
   it("drops broken models, not the server", () => {
     const state = parseLocalLlmState({
       ollama: {
@@ -235,6 +251,22 @@ describe("modelSections", () => {
   it("offers local models only to programs that can use that server", () => {
     expect(modelSections({ ...CLAUDE, localSources: ["lmstudio"] }, RUNNING)).toHaveLength(1);
     expect(modelSections({ name: "Aider", localSources: ["ollama"] }, RUNNING)).toHaveLength(1);
+  });
+
+  it("leaves out a server set to another address for programs that only reach its default", () => {
+    const codex: Pick<Profile, "name" | "localSources" | "localDefaultOnly"> = {
+      name: "Codex CLI",
+      localSources: ["ollama"],
+      localDefaultOnly: ["ollama"],
+    };
+    // At the default address the program gets the server like every other.
+    expect(modelSections(codex, RUNNING).map((section) => section.source)).toEqual(["ollama"]);
+    const moved: LocalLlmState = { ...RUNNING, ollama: { ...RUNNING.ollama, custom: true } };
+    expect(modelSections(codex, moved)).toEqual([]);
+    // A program that takes the address keeps it.
+    expect(
+      modelSections({ name: "Aider", localSources: ["ollama"] }, moved).map((s) => s.source),
+    ).toEqual(["ollama"]);
   });
 
   it("is empty without any choice, so the row gets no menu", () => {

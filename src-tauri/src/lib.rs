@@ -73,6 +73,7 @@ pub mod limit_usage;
 pub mod link_memory;
 pub mod link_service;
 pub mod links;
+pub mod local_address;
 pub mod local_llm;
 pub mod login_path;
 pub mod main_store;
@@ -234,9 +235,15 @@ pub fn run() -> tauri::Result<()> {
                 eprintln!("hangar: {error}");
                 Vec::new()
             });
+            // Where Ollama and LM Studio are (Settings > Providers): local, they name this
+            // machine's network. Read by the starts, the probe and Settings alike.
+            let local_addresses = std::sync::Arc::new(local_address::LocalAddressBook::load(
+                &app.path().app_local_data_dir()?,
+            ));
             app.manage(
                 SessionManager::new(profiles, catalog, home)
-                    .with_instructions_file(config_dir.join(instructions::FILE_NAME)),
+                    .with_instructions_file(config_dir.join(instructions::FILE_NAME))
+                    .with_local_addresses(std::sync::Arc::clone(&local_addresses)),
             );
             // Hangar account: the chosen server comes from the config folder; the sign-in itself
             // is read from the keychain on the window's first status call.
@@ -353,13 +360,15 @@ pub fn run() -> tauri::Result<()> {
                 eprintln!("hangar: power state not watched: {error}");
             }
             app.manage(power);
-            // Local LLM servers (ADR 0022): two loopback probes every 10 s, 30 s on battery,
-            // events only on a change.
+            // Local LLM servers (ADR 0022): two probes at their addresses every 10 s, 30 s on
+            // battery, events only on a change.
             let local_llm = local_llm::LocalLlmMonitor::default();
             let events = app.handle().clone();
             let power_state = app.handle().clone();
             let started = local_llm.start(
-                std::sync::Arc::new(local_llm::HttpFetch::default()),
+                std::sync::Arc::new(local_llm::HttpFetch::new(std::sync::Arc::clone(
+                    &local_addresses,
+                ))),
                 move || {
                     local_llm::interval_for(power_state.state::<power::PowerMonitor>().current())
                 },
@@ -371,6 +380,7 @@ pub fn run() -> tauri::Result<()> {
                 eprintln!("hangar: local LLM servers not watched: {error}");
             }
             app.manage(local_llm);
+            app.manage(local_addresses);
             // Cloud providers' model lists (ADR 0038): fetched only when the window asks. The top
             // models are kept in the config folder, so the menu shows them at once.
             let cloud_dir = app.path().app_config_dir().ok();
@@ -920,6 +930,8 @@ pub fn run() -> tauri::Result<()> {
             commands::power_state,
             commands::local_llm_status,
             commands::local_llm_refresh,
+            commands::local_servers,
+            commands::set_local_server_address,
             commands::provider_keys,
             commands::set_provider_key,
             commands::delete_provider_key,

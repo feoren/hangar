@@ -58,6 +58,11 @@ export function startLocalLlmWatch(): void {
   }
 }
 
+/** Takes a state the backend answered elsewhere (Settings after a new address). */
+export function acceptLocalLlm(value: unknown): void {
+  store.accept(value);
+}
+
 function subscribe(listener: () => void): () => void {
   startLocalLlmWatch();
   return store.subscribe(listener);

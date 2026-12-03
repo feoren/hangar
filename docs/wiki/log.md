@@ -2230,3 +2230,19 @@ The preview fetched OpenRouter's weekly ranking with the owner's key and stored 
 the source `ranking`. The README scenes of 0.19.0 are `openrouter`, `notes-panel`,
 `github-issue`, `usage-limit`, `where-was-i` and `split`.
 Pages changed: [[cloud-models-per-agent]], [[release-rollout]].
+
+## [2026-12-03] update | Addresses of the local model servers
+Ollama and LM Studio may sit at another port or on another computer in the network: Settings >
+Providers takes one address per server (http or https, host and optional port, no credentials,
+path, query or fragment), kept in `local-servers.json` in the local app data folder. The probe,
+`{base}` of every start and every restore use it; entries without `{base}` (Codex CLI, Hermes
+Agent with LM Studio) are offered only at the default address. Pages changed:
+[[0022-models-and-local-llm-servers]], [[local-models-per-agent]].
+
+## [2026-12-03] update | Local server addresses after review
+A restore of a local model that no longer fits (another address the program cannot reach, a
+lost `local` entry, a refused id) is now refused instead of starting with the program's own,
+usually cloud, model. Settings name the programs that only reach the default address. Model
+names from local servers lose bidi and zero-width characters like cloud names; IPv4-mapped IPv6
+loopback counts as this machine, `*.localhost` no longer does. Open: keys from the user's
+environment per program. Pages changed: [[0022-models-and-local-llm-servers]].

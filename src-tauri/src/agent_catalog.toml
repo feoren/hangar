@@ -158,15 +158,18 @@
 #                    model_args, only when the person picked an effort; without one the
 #                    program keeps its own default. Codex CLI's efforts per model come from its
 #                    own model list (src-tauri/src/codex_models.rs) when that file is readable.
-#   local            Optional. How the program runs against a local LLM server on this machine:
+#   local            Optional. How the program runs against a local LLM server (Ollama, LM Studio):
 #                    { ollama = { args = [...], env = { NAME = "value" } }, lmstudio = { ... } }.
 #                    {model} must appear in args or in an env value (for a program that takes
 #                    the model only from a variable). args go where model_args go; env is
 #                    applied last, after the profile's env and its secret_env, so a real
-#                    provider key never goes to the local port.
+#                    provider key never goes to the local server.
 #                    Placeholders in args and env values: {model} and {base} (the server's base
 #                    URL, http://127.0.0.1:11434 for Ollama, http://127.0.0.1:1234 for LM
-#                    Studio), nothing else. An empty env value sets the variable empty.
+#                    Studio, or the address set in Settings > Providers), nothing else. An empty
+#                    env value sets the variable empty. An entry without {base} leaves the
+#                    address to the program; it is offered only while the server keeps its
+#                    default address (src-tauri/src/local_address.rs).
 #                    A user profile with the same id and program inherits models, model_args,
 #                    effort_args and local, each one it does not set itself; its own value
 #                    replaces the catalog's. Only flags and variables from the vendor docs:

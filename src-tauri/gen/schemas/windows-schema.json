@@ -951,6 +951,12 @@
           "markdownDescription": "Enables the local_llm_status command without any pre-configured scope."
         },
         {
+          "description": "Enables the local_servers command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-local-servers",
+          "markdownDescription": "Enables the local_servers command without any pre-configured scope."
+        },
+        {
           "description": "Enables the log_work_phase command without any pre-configured scope.",
           "type": "string",
           "const": "allow-log-work-phase",
@@ -1381,6 +1387,12 @@
           "type": "string",
           "const": "allow-set-launcher-count",
           "markdownDescription": "Enables the set_launcher_count command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_local_server_address command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-local-server-address",
+          "markdownDescription": "Enables the set_local_server_address command without any pre-configured scope."
         },
         {
           "description": "Enables the set_panel_on_top command without any pre-configured scope.",
@@ -2529,6 +2541,12 @@
           "markdownDescription": "Denies the local_llm_status command without any pre-configured scope."
         },
         {
+          "description": "Denies the local_servers command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-local-servers",
+          "markdownDescription": "Denies the local_servers command without any pre-configured scope."
+        },
+        {
           "description": "Denies the log_work_phase command without any pre-configured scope.",
           "type": "string",
           "const": "deny-log-work-phase",
@@ -2959,6 +2977,12 @@
           "type": "string",
           "const": "deny-set-launcher-count",
           "markdownDescription": "Denies the set_launcher_count command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_local_server_address command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-local-server-address",
+          "markdownDescription": "Denies the set_local_server_address command without any pre-configured scope."
         },
         {
           "description": "Denies the set_panel_on_top command without any pre-configured scope.",

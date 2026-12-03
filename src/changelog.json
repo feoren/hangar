@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.20.0",
+    "date": null,
+    "items": [
+      {
+        "de": "Ollama oder LM Studio auf einem anderen Port oder Computer im Netzwerk? Trag die Adresse in den Einstellungen unter Anbieter ein, Hangar prüft sie sofort.",
+        "en": "Ollama or LM Studio on another port or another computer in your network? Enter its address in Settings under Providers; Hangar checks it at once.",
+        "el": "Ollama ή LM Studio σε άλλη θύρα ή άλλον υπολογιστή του δικτύου σου; Γράψε τη διεύθυνση στις Ρυθμίσεις, στους Παρόχους· το Hangar την ελέγχει αμέσως.",
+        "es": "¿Ollama o LM Studio en otro puerto o en otro ordenador de tu red? Escribe su dirección en Configuración, en Proveedores; Hangar la comprueba al instante.",
+        "fr": "Ollama ou LM Studio sur un autre port ou un autre ordinateur de ton réseau ? Saisis son adresse dans Paramètres, sous Fournisseurs ; Hangar la vérifie aussitôt.",
+        "it": "Ollama o LM Studio su un'altra porta o su un altro computer della tua rete? Inserisci l'indirizzo in Impostazioni, sotto Provider; Hangar lo verifica subito.",
+        "ja": "Ollama や LM Studio が別のポートやネットワーク内の別のコンピューターで動いていますか？ 設定の「プロバイダー」にアドレスを入力すると、Hangar がすぐに確認します。",
+        "pl": "Ollama albo LM Studio na innym porcie lub innym komputerze w twojej sieci? Wpisz adres w Ustawieniach, w sekcji Dostawcy; Hangar od razu go sprawdzi.",
+        "pt": "Ollama ou LM Studio em outra porta ou em outro computador da sua rede? Informe o endereço em Configurações, em Provedores; o Hangar o verifica na hora.",
+        "ru": "Ollama или LM Studio на другом порту или на другом компьютере в твоей сети? Укажи адрес в Настройках, в разделе «Провайдеры»; Hangar сразу его проверит.",
+        "tr": "Ollama veya LM Studio başka bir portta ya da ağındaki başka bir bilgisayarda mı? Adresini Ayarlar'da Sağlayıcılar altına gir; Hangar hemen kontrol eder.",
+        "zh": "Ollama 或 LM Studio 运行在其他端口或网络中的另一台电脑上？在设置的“提供商”中输入它的地址，Hangar 会立即检查。"
+      }
+    ]
+  },
+  {
     "version": "0.19.0",
     "date": "2026-12-01",
     "items": [

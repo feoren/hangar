@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+// The local servers' addresses have their own test (LocalServerSettings.test.tsx).
+vi.mock("./LocalServerSettings", () => ({ LocalServerSettings: () => null }));
 vi.mock("./useCloudModels", () => ({
   useProviderKeys: () => mocks.keys,
   acceptProviderKeys: mocks.accept,
@@ -63,7 +65,7 @@ function render() {
   act(() => {
     root.render(
       <I18nContext.Provider value={t}>
-        <ProviderSettings />
+        <ProviderSettings profiles={[]} />
       </I18nContext.Provider>,
     );
   });

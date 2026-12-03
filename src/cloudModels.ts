@@ -6,6 +6,7 @@
 
 import type { CloudProviderId, Profile } from "./api";
 import type { Translate } from "./i18n";
+import { defaultAddressProblem } from "./localServers";
 
 /** The providers in menu order. */
 export const CLOUD_PROVIDERS: readonly CloudProviderId[] = ["openrouter"];
@@ -357,12 +358,14 @@ export function missingKeyProvider(message: string): CloudProviderId | null {
 }
 
 /**
- * The notice a session shows when its start failed: for a missing cloud key a sentence that says
- * what to do, for anything else the backend's reason.
+ * The notice a session shows when its start failed: for a missing cloud key or a local server
+ * the program cannot reach at its set address a sentence that says what to do, for anything else
+ * the backend's reason.
  */
 export function startProblem(error: string, t: Translate): string {
   const provider = missingKeyProvider(error);
-  return provider === null
-    ? t("terminal.startFailed", { error })
-    : t("terminal.cloudKeyMissing", { provider: PROVIDER_NAMES[provider] });
+  if (provider !== null) {
+    return t("terminal.cloudKeyMissing", { provider: PROVIDER_NAMES[provider] });
+  }
+  return defaultAddressProblem(error, t) ?? t("terminal.startFailed", { error });
 }

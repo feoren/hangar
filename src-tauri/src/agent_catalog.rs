@@ -722,6 +722,12 @@ impl Agent {
                 .as_ref()
                 .map(LocalSpecs::servers)
                 .unwrap_or_default(),
+            local_default_only: self
+                .profile
+                .local
+                .as_ref()
+                .map(LocalSpecs::default_only)
+                .unwrap_or_default(),
             remote_sources: self
                 .profile
                 .remote
@@ -786,6 +792,9 @@ pub struct ProfileView {
     pub models: Vec<ModelOption>,
     /// The local LLM servers the program can run against, in menu order.
     pub local_sources: Vec<LocalServer>,
+    /// Of [`Self::local_sources`], the servers the program reaches only at their default address
+    /// ([`LocalSpecs::default_only`]); the window leaves them out while Settings name another.
+    pub local_default_only: Vec<LocalServer>,
     /// The cloud providers the program can run against (ADR 0038), in menu order. The window
     /// offers one only while its key is stored.
     pub remote_sources: Vec<CloudProvider>,
@@ -2165,7 +2174,7 @@ commands=['x']
                 id: "qwen/qwen3-coder:free".into(),
                 effort: None,
             };
-            let started = launch(spec, &choice).unwrap();
+            let started = launch(spec, &choice, &Default::default()).unwrap();
             assert_eq!(started.key, Some(CloudProvider::Openrouter), "{}", agent.id);
             assert!(
                 started.args.iter().all(|arg| !arg.contains(KEY)),
@@ -2201,6 +2210,7 @@ commands=['x']
                 id: "anthropic/claude-sonnet-4.5".into(),
                 effort: None,
             },
+            &Default::default(),
         )
         .unwrap();
         let env: BTreeMap<&str, &str> = started
@@ -2248,7 +2258,7 @@ commands=['x']
                 id: "a/b".into(),
                 effort: None,
             };
-            launch(spec, &choice).unwrap()
+            launch(spec, &choice, &Default::default()).unwrap()
         };
         let aider = started("aider");
         assert_eq!(
@@ -2380,6 +2390,7 @@ commands=['x']
                 id: "opus".into(),
                 effort: Some("xhigh".into()),
             },
+            &Default::default(),
         )
         .unwrap();
         assert_eq!(
@@ -2396,6 +2407,7 @@ commands=['x']
                 id: "qwen/qwen3-8b".into(),
                 effort: None,
             },
+            &Default::default(),
         )
         .unwrap();
         assert_eq!(launch.args, strings(&["--model", "qwen/qwen3-8b"]));
@@ -2421,6 +2433,7 @@ commands=['x']
                 id: "m".into(),
                 effort: None,
             },
+            &Default::default(),
         )
         .unwrap();
         assert_eq!(launch.args, strings(&["--model", "lm_studio/m"]));
@@ -2437,6 +2450,7 @@ commands=['x']
                     id: model.into(),
                     effort: None,
                 },
+                &Default::default(),
             )
             .unwrap()
         };
@@ -2472,6 +2486,64 @@ commands=['x']
             "COPILOT_PROVIDER_BASE_URL".into(),
             "http://127.0.0.1:11434/v1".into()
         )));
+        // Only these entries leave the address to the program, so they follow no address set in
+        // Settings and the menu leaves them out then. A new entry without {base} must be named
+        // here on purpose.
+        let default_only: Vec<(&str, Vec<LocalServer>)> = agents
+            .iter()
+            .filter_map(|agent| {
+                let servers = agent.local.as_ref()?.default_only();
+                (!servers.is_empty()).then_some((agent.id.as_str(), servers))
+            })
+            .collect();
+        assert_eq!(
+            default_only,
+            [
+                ("codex", both.clone()),
+                ("hermes", vec![LocalServer::Lmstudio])
+            ]
+        );
+        // Every other entry carries the address set in Settings.
+        let set = {
+            let mut set = crate::local_address::LocalAddresses::default();
+            set.set(
+                LocalServer::Ollama,
+                crate::local_address::LocalAddress::parse("http://gpu-box.example:11434").ok(),
+            );
+            set
+        };
+        for agent in agents.iter().filter(|agent| {
+            agent
+                .local
+                .as_ref()
+                .is_some_and(|local| local.ollama.as_ref().is_some_and(|l| l.uses_base()))
+        }) {
+            let started = crate::start_model::launch(
+                Agent::from_catalog(agent.clone()).profile.model_spec(),
+                &crate::start_model::StartModel {
+                    source: crate::start_model::ModelSource::Ollama,
+                    id: "qwen3:8b".into(),
+                    effort: None,
+                },
+                &set,
+            )
+            .unwrap();
+            assert!(
+                started
+                    .args
+                    .iter()
+                    .chain(started.env.iter().map(|(_, value)| value))
+                    .any(|text| text.starts_with("http://gpu-box.example:11434")
+                        || text.contains("=http://gpu-box.example:11434")),
+                "{}",
+                agent.id
+            );
+            assert!(
+                !format!("{started:?}").contains("127.0.0.1"),
+                "{}",
+                agent.id
+            );
+        }
     }
 
     #[test]

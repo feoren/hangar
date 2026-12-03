@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-local-server-address"
+description = "Enables the set_local_server_address command without any pre-configured scope."
+commands.allow = ["set_local_server_address"]
+
+[[permission]]
+identifier = "deny-set-local-server-address"
+description = "Denies the set_local_server_address command without any pre-configured scope."
+commands.deny = ["set_local_server_address"]

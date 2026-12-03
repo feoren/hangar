@@ -2668,6 +2668,50 @@ pub async fn local_llm_refresh(app: tauri::AppHandle) -> crate::local_llm::Local
     .unwrap_or_default()
 }
 
+/// The local servers' addresses for Settings (local_address.rs): the one set or the default.
+/// Main window only: an address decides where the prompts of local sessions go.
+#[tauri::command]
+pub fn local_servers(
+    window: tauri::Window,
+    book: State<'_, std::sync::Arc<crate::local_address::LocalAddressBook>>,
+) -> Result<crate::local_address::AddressesView, crate::local_address::LocalServersError> {
+    main_store::check_main(window.label())
+        .map_err(|_| crate::local_address::LocalServersError::WrongWindow)?;
+    Ok(book.current().view())
+}
+
+/// Sets a local server's address (`None` or blank: the default), then probes at once with it.
+/// Answers the addresses and the new probe; a change of the servers' state also goes out as
+/// `local-llm-changed`, so the top bar and the start menu follow without a restart.
+#[tauri::command]
+pub async fn set_local_server_address(
+    window: tauri::Window,
+    app: tauri::AppHandle,
+    server: crate::start_model::LocalServer,
+    address: Option<String>,
+) -> Result<crate::local_address::LocalServersSaved, crate::local_address::LocalServersError> {
+    main_store::check_main(window.label())
+        .map_err(|_| crate::local_address::LocalServersError::WrongWindow)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let book = app.state::<std::sync::Arc<crate::local_address::LocalAddressBook>>();
+        let addresses = book.set(server, address.as_deref())?;
+        let (state, changed) = app.state::<crate::local_llm::LocalLlmMonitor>().refresh();
+        if changed {
+            let _ = app.emit_to(
+                crate::panel_window::MAIN_LABEL,
+                crate::local_llm::EVENT,
+                &state,
+            );
+        }
+        Ok(crate::local_address::LocalServersSaved {
+            addresses: addresses.view(),
+            state,
+        })
+    })
+    .await
+    .map_err(|error| crate::local_address::LocalServersError::Task(error.to_string()))?
+}
+
 /// Whether Hangar's website answers right now (website_status.rs; the top bar asks every few
 /// minutes). One request to the fixed address with a time limit; the window cannot name another.
 #[tauri::command]

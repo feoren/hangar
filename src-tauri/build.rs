@@ -78,6 +78,8 @@ const COMMANDS: &[&str] = &[
     "power_state",
     "local_llm_status",
     "local_llm_refresh",
+    "local_servers",
+    "set_local_server_address",
     "provider_keys",
     "set_provider_key",
     "delete_provider_key",

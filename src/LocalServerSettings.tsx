@@ -1,0 +1,186 @@
+// Settings, "Providers": the addresses of Ollama and LM Studio (ADR 0022). One field per server,
+// its default as the placeholder; empty means the default. Saving hands the text to the backend,
+// which checks it, keeps it and probes the server at once; the line below the field then says
+// whether the server answers there and how many models it has, from the same live state as the
+// top bar's badges.
+
+import { useEffect, useState } from "react";
+
+import { api, type LocalServerId, type Profile } from "./api";
+import { useT, type MessageKey, type Translate } from "./i18n";
+import { LOCAL_SERVERS, SERVER_NAMES, type LocalServer } from "./localLlm";
+import {
+  addressErrorText,
+  addressToSend,
+  defaultOnlyPrograms,
+  parseLocalAddresses,
+  parseLocalServersSaved,
+  type LocalAddress,
+  type LocalAddresses,
+} from "./localServers";
+import { SettingRow, SettingsGroup } from "./SettingsParts";
+import { acceptLocalLlm, useLocalLlm } from "./useLocalLlm";
+
+/** What Settings need of a program: whether it is installed and which servers it cannot follow. */
+type ProgramView = Pick<Profile, "name" | "installed" | "localDefaultOnly">;
+
+/** "Reachable · 4 models" or "Not reachable at this address."; nothing before the first probe. */
+function reachText(server: LocalServer | undefined, t: Translate): string {
+  if (server === undefined) return "";
+  if (!server.running) return t("providers.unreachable");
+  const count = server.models.length;
+  const models =
+    count === 0
+      ? t("localLlm.noModels")
+      : count === 1
+        ? t("localLlm.oneModel")
+        : t("localLlm.models", { count });
+  return `${t("providers.reachable")} · ${models}`;
+}
+
+function ServerAddress({
+  id,
+  view,
+  profiles,
+  onSaved,
+}: {
+  id: LocalServerId;
+  view: LocalAddress;
+  profiles: readonly ProgramView[];
+  onSaved: (addresses: LocalAddresses) => void;
+}) {
+  const t = useT();
+  const local = useLocalLlm();
+  // Named while another address is set: these leave the server out of their start menu.
+  const blocked = defaultOnlyPrograms(profiles, id);
+  const stored = view.address ?? "";
+  const [value, setValue] = useState(stored);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<MessageKey | null>(null);
+  const changed = value.trim() !== stored;
+
+  const send = (address: string | null) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    api
+      .setLocalServerAddress(id, address)
+      .then((answer) => {
+        const saved = parseLocalServersSaved(answer);
+        if (saved === null) {
+          setError("providers.address.saveFailed");
+          return;
+        }
+        acceptLocalLlm(saved.state);
+        onSaved(saved.addresses);
+        // The backend's form: lower case, no trailing slash, the scheme's own port left out.
+        setValue(saved.addresses[id].address ?? "");
+      })
+      .catch((refused: unknown) => {
+        setError(addressErrorText(refused));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
+
+  const status =
+    error !== null ? t(error) : busy ? t("providers.addressChecking") : reachText(local?.[id], t);
+  // While another address is set: what that costs, and a word on plain http over the network.
+  const help = [
+    status,
+    view.address !== null && error === null && blocked.length > 0
+      ? t("providers.defaultOnly", { programs: blocked.join(", ") })
+      : "",
+    view.plainRemote && error === null ? t("providers.plainHttp") : "",
+  ]
+    .filter((text) => text !== "")
+    .join(" ");
+
+  return (
+    <SettingRow
+      label={SERVER_NAMES[id]}
+      help={help}
+      helpIsStatus
+      helpIsError={error !== null}
+      control={({ labelId, helpId }) => (
+        <form
+          className="push-field"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (changed) send(addressToSend(value));
+          }}
+        >
+          <input
+            type="text"
+            inputMode="url"
+            className="text-input push-input"
+            autoComplete="off"
+            spellCheck={false}
+            value={value}
+            placeholder={view.defaultAddress}
+            aria-labelledby={labelId}
+            aria-describedby={helpId}
+            aria-invalid={error !== null || undefined}
+            onChange={(event) => {
+              setValue(event.currentTarget.value);
+              if (error !== null) setError(null);
+            }}
+          />
+          <button
+            type="submit"
+            className="secondary-button"
+            aria-disabled={busy || !changed || undefined}
+          >
+            {t("providers.save")}
+          </button>
+          {view.address !== null && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                send(null);
+              }}
+            >
+              {t("providers.reset")}
+            </button>
+          )}
+        </form>
+      )}
+    />
+  );
+}
+
+export function LocalServerSettings({ profiles }: { profiles: readonly ProgramView[] }) {
+  const t = useT();
+  const [addresses, setAddresses] = useState<LocalAddresses | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    api
+      .localServers()
+      .then((value) => {
+        if (live) setAddresses(parseLocalAddresses(value));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Outside Tauri, or before the backend answered: no fields that could not save.
+  if (addresses === null) return null;
+  return (
+    <SettingsGroup title={t("providers.localTitle")} description={t("providers.localHelp")}>
+      {LOCAL_SERVERS.map((id) => (
+        <ServerAddress
+          key={id}
+          id={id}
+          view={addresses[id]}
+          profiles={profiles}
+          onSaved={setAddresses}
+        />
+      ))}
+    </SettingsGroup>
+  );
+}

@@ -1,13 +1,15 @@
-// Settings, "Providers" (ADR 0038): the OpenRouter key, entered once. It goes straight to the OS
-// keychain through the backend; the window only ever learns whether one is stored, so the field
-// stays empty after saving and says "stored" instead. Without a key the start menu shows no
-// OpenRouter section at all: this is the way in.
+// Settings, "Providers": the addresses of the local model servers (LocalServerSettings.tsx, ADR
+// 0022) and the OpenRouter key (ADR 0038), entered once. The key goes straight to the OS keychain
+// through the backend; the window only ever learns whether one is stored, so the field stays
+// empty after saving and says "stored" instead. Without a key the start menu shows no OpenRouter
+// section at all: this is the way in.
 
 import { useState } from "react";
 
-import { api, type CloudProviderId } from "./api";
+import { api, type CloudProviderId, type Profile } from "./api";
 import { KEY_PAGES, keyProblem, PROVIDER_NAMES } from "./cloudModels";
 import { useT, type MessageKey } from "./i18n";
+import { LocalServerSettings } from "./LocalServerSettings";
 import { SettingRow, SettingsGroup } from "./SettingsParts";
 import { acceptProviderKeys, useProviderKeys } from "./useCloudModels";
 
@@ -136,6 +138,11 @@ function ProviderKey({ provider }: { provider: CloudProviderId }) {
   );
 }
 
-export function ProviderSettings() {
-  return <ProviderKey provider="openrouter" />;
+export function ProviderSettings({ profiles }: { profiles: readonly Profile[] }) {
+  return (
+    <>
+      <LocalServerSettings profiles={profiles} />
+      <ProviderKey provider="openrouter" />
+    </>
+  );
 }
