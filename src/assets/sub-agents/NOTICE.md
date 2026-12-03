@@ -23,8 +23,10 @@ The figures are AI-generated images, not drawings by hand.
 
 ## License
 
+- **License of these files:** Copyright (c) 2026 Feoren. All rights reserved. The figures were
+  made privately for Hangar and are not covered by the MIT License of the app. Using, copying or
+  changing them outside Hangar needs the owner's written permission.
 - **Generator's license or terms for its output:** not recorded.
-- **License of these files:** no license of their own is recorded for them.
 
 ## Trademarks
 

@@ -541,7 +541,8 @@ monograms drawn for Hangar; their trademark notes are in
 [`src/assets/agent-icons/NOTICE.md`](src/assets/agent-icons/NOTICE.md). The Ollama and LM Studio
 marks come from Simple Icons (CC0), see
 [`src/assets/local-llm/NOTICE.md`](src/assets/local-llm/NOTICE.md), and the sub-agent figures
-name their origin in [`src/assets/sub-agents/NOTICE.md`](src/assets/sub-agents/NOTICE.md) and
+are not under the MIT License: they were made privately for Hangar, all rights reserved. Their
+origin and terms are in [`src/assets/sub-agents/NOTICE.md`](src/assets/sub-agents/NOTICE.md) and
 [`src/assets/sub-agents-animated/NOTICE.md`](src/assets/sub-agents-animated/NOTICE.md). The
 bundled fonts carry their licenses next to them in `src/assets/fonts/`. The color schemes carry
 Hangar's own names; the palettes they are adapted from, with sources, licenses and trademark

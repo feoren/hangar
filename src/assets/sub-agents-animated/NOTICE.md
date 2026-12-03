@@ -24,4 +24,5 @@ The loops are AI-generated from the stills, one video per figure.
 ## License
 
 - **License of the video model, the LoRA and the matting weights:** not recorded.
-- **License of these files:** no license of their own is recorded for them.
+- **License of these files:** Copyright (c) 2026 Feoren. All rights reserved, like the stills:
+  the loops are not covered by the MIT License of the app.
