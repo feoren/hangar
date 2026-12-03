@@ -1266,9 +1266,11 @@ const de = {
   "providers.reachable": "Erreichbar",
   "providers.unreachable": "Unter dieser Adresse nicht erreichbar.",
   "providers.defaultOnly":
-    "Nicht im Startmenü, weil sie nur die Standardadresse erreichen: {programs}.",
+    "Seine Modelle gibt es nicht für Programme, die nur die Standardadresse erreichen: {programs}.",
   "terminal.localDefaultOnly":
     "[{program} erreicht {server} nur unter der Standardadresse. Setz die Adresse in den Einstellungen unter Anbieter zurück und starte die Session dann neu.]",
+  "terminal.localGone":
+    "[{program} kann {server} nicht mehr nutzen. Schließ diese Session und starte {program} mit einem anderen Modell neu.]",
   "providers.plainHttp":
     "Prompts gehen unverschlüsselt durchs Netzwerk. Nimm https, wenn der Server es anbietet.",
   "providers.address.invalid": "Gib eine Adresse wie http://192.0.2.20:11434 ein.",
@@ -4084,9 +4086,11 @@ const en: Record<MessageKey, string> = {
   "providers.reachable": "Reachable",
   "providers.unreachable": "Not reachable at this address.",
   "providers.defaultOnly":
-    "Not in the start menu, as they only reach the default address: {programs}.",
+    "Its models are not offered for programs that only reach the default address: {programs}.",
   "terminal.localDefaultOnly":
     "[{program} reaches {server} only at its default address. Reset the address in Settings under Providers, then restart the session.]",
+  "terminal.localGone":
+    "[{program} can no longer use {server}. Close this session and start {program} again with another model.]",
   "providers.plainHttp":
     "Prompts cross the network unencrypted. Use https if the server offers it.",
   "providers.address.invalid": "Enter an address such as http://192.0.2.20:11434.",
@@ -6908,9 +6912,11 @@ const el: Record<MessageKey, string> = {
   "providers.reachable": "Προσβάσιμο",
   "providers.unreachable": "Δεν είναι προσβάσιμο σε αυτή τη διεύθυνση.",
   "providers.defaultOnly":
-    "Δεν εμφανίζονται στο μενού έναρξης, επειδή φτάνουν μόνο στην προεπιλεγμένη διεύθυνση: {programs}.",
+    "Τα μοντέλα του δεν προσφέρονται για προγράμματα που φτάνουν μόνο στην προεπιλεγμένη διεύθυνση: {programs}.",
   "terminal.localDefaultOnly":
     "[Το {program} φτάνει στο {server} μόνο στην προεπιλεγμένη διεύθυνση. Επανάφερε τη διεύθυνση στις Ρυθμίσεις, στους Παρόχους, και ξεκίνα ξανά τη συνεδρία.]",
+  "terminal.localGone":
+    "[Το {program} δεν μπορεί πλέον να χρησιμοποιήσει το {server}. Κλείσε αυτή τη συνεδρία και ξεκίνα ξανά το {program} με άλλο μοντέλο.]",
   "providers.plainHttp":
     "Τα prompts περνούν από το δίκτυο χωρίς κρυπτογράφηση. Χρησιμοποίησε https, αν το προσφέρει ο διακομιστής.",
   "providers.address.invalid": "Γράψε μια διεύθυνση όπως http://192.0.2.20:11434.",
@@ -9765,9 +9771,11 @@ const es: Record<MessageKey, string> = {
   "providers.reachable": "Accesible",
   "providers.unreachable": "No es accesible en esta dirección.",
   "providers.defaultOnly":
-    "No aparecen en el menú de inicio, porque solo llegan a la dirección predeterminada: {programs}.",
+    "Sus modelos no se ofrecen a los programas que solo llegan a la dirección predeterminada: {programs}.",
   "terminal.localDefaultOnly":
     "[{program} solo llega a {server} en su dirección predeterminada. Restablece la dirección en Ajustes, en Proveedores, y reinicia la sesión.]",
+  "terminal.localGone":
+    "[{program} ya no puede usar {server}. Cierra esta sesión e inicia {program} de nuevo con otro modelo.]",
   "providers.plainHttp":
     "Los prompts viajan sin cifrar por la red. Usa https si el servidor lo ofrece.",
   "providers.address.invalid": "Escribe una dirección como http://192.0.2.20:11434.",
@@ -12609,9 +12617,11 @@ const fr: Record<MessageKey, string> = {
   "providers.reachable": "Joignable",
   "providers.unreachable": "Injoignable à cette adresse.",
   "providers.defaultOnly":
-    "Absents du menu de démarrage, car ils n'atteignent que l'adresse par défaut : {programs}.",
+    "Ses modèles ne sont pas proposés aux programmes qui n'atteignent que l'adresse par défaut : {programs}.",
   "terminal.localDefaultOnly":
     "[{program} n'atteint {server} qu'à son adresse par défaut. Réinitialise l'adresse dans les Réglages, sous Fournisseurs, puis relance la session.]",
+  "terminal.localGone":
+    "[{program} ne peut plus utiliser {server}. Ferme cette session et relance {program} avec un autre modèle.]",
   "providers.plainHttp":
     "Les prompts traversent le réseau sans chiffrement. Utilise https si le serveur le propose.",
   "providers.address.invalid": "Saisis une adresse comme http://192.0.2.20:11434.",
@@ -15465,9 +15475,11 @@ const it: Record<MessageKey, string> = {
   "providers.reachable": "Raggiungibile",
   "providers.unreachable": "Non raggiungibile a questo indirizzo.",
   "providers.defaultOnly":
-    "Non compaiono nel menu di avvio, perché raggiungono solo l'indirizzo predefinito: {programs}.",
+    "I suoi modelli non sono offerti ai programmi che raggiungono solo l'indirizzo predefinito: {programs}.",
   "terminal.localDefaultOnly":
     "[{program} raggiunge {server} solo all'indirizzo predefinito. Reimposta l'indirizzo nelle Impostazioni, in Provider, poi riavvia la sessione.]",
+  "terminal.localGone":
+    "[{program} non può più usare {server}. Chiudi questa sessione e avvia di nuovo {program} con un altro modello.]",
   "providers.plainHttp":
     "I prompt attraversano la rete senza cifratura. Usa https se il server lo offre.",
   "providers.address.invalid": "Inserisci un indirizzo come http://192.0.2.20:11434.",
@@ -18308,9 +18320,11 @@ const ja: Record<MessageKey, string> = {
   "providers.reachable": "接続できます",
   "providers.unreachable": "このアドレスには接続できません。",
   "providers.defaultOnly":
-    "既定のアドレスにしか接続できないため、スタートメニューに表示されません: {programs}。",
+    "既定のアドレスにしか接続できないプログラムには、このサーバーのモデルは表示されません: {programs}。",
   "terminal.localDefaultOnly":
     "[{program} は {server} に既定のアドレスでしか接続できません。設定の「プロバイダー」でアドレスをリセットしてから、セッションを再起動してください。]",
+  "terminal.localGone":
+    "[{program} は {server} を使えなくなりました。このセッションを閉じて、別のモデルで {program} を起動し直してください。]",
   "providers.plainHttp":
     "プロンプトは暗号化されずにネットワークを流れます。サーバーが対応していれば https を使ってください。",
   "providers.address.invalid": "http://192.0.2.20:11434 のようなアドレスを入力してください。",
@@ -21131,9 +21145,11 @@ const pl: Record<MessageKey, string> = {
   "providers.reachable": "Osiągalny",
   "providers.unreachable": "Nieosiągalny pod tym adresem.",
   "providers.defaultOnly":
-    "Brak w menu startowym, bo docierają tylko pod adres domyślny: {programs}.",
+    "Jego modele nie są oferowane programom, które docierają tylko pod adres domyślny: {programs}.",
   "terminal.localDefaultOnly":
     "[{program} dociera do {server} tylko pod adresem domyślnym. Przywróć adres w Ustawieniach, w sekcji Dostawcy, i uruchom sesję ponownie.]",
+  "terminal.localGone":
+    "[{program} nie może już korzystać z {server}. Zamknij tę sesję i uruchom {program} ponownie z innym modelem.]",
   "providers.plainHttp":
     "Prompty idą przez sieć bez szyfrowania. Użyj https, jeśli serwer je oferuje.",
   "providers.address.invalid": "Wpisz adres taki jak http://192.0.2.20:11434.",
@@ -23945,9 +23961,11 @@ const pt: Record<MessageKey, string> = {
   "providers.reachable": "Acessível",
   "providers.unreachable": "Inacessível neste endereço.",
   "providers.defaultOnly":
-    "Fora do menu de início, pois só alcançam o endereço padrão: {programs}.",
+    "Seus modelos não são oferecidos aos programas que só alcançam o endereço padrão: {programs}.",
   "terminal.localDefaultOnly":
     "[{program} só alcança o {server} no endereço padrão. Redefina o endereço nas Configurações, em Provedores, e reinicie a sessão.]",
+  "terminal.localGone":
+    "[{program} não pode mais usar o {server}. Feche esta sessão e inicie o {program} de novo com outro modelo.]",
   "providers.plainHttp":
     "Os prompts passam pela rede sem criptografia. Use https se o servidor oferecer.",
   "providers.address.invalid": "Informe um endereço como http://192.0.2.20:11434.",
@@ -26758,9 +26776,11 @@ const ru: Record<MessageKey, string> = {
   "providers.reachable": "Доступен",
   "providers.unreachable": "Недоступен по этому адресу.",
   "providers.defaultOnly":
-    "Нет в меню запуска, так как они доступны только по адресу по умолчанию: {programs}.",
+    "Его модели не предлагаются программам, которые подключаются только к адресу по умолчанию: {programs}.",
   "terminal.localDefaultOnly":
     "[{program} подключается к {server} только по адресу по умолчанию. Сбрось адрес в настройках, в разделе «Провайдеры», и перезапусти сессию.]",
+  "terminal.localGone":
+    "[{program} больше не может использовать {server}. Закрой этот сеанс и запусти {program} заново с другой моделью.]",
   "providers.plainHttp":
     "Промпты идут по сети без шифрования. Используй https, если сервер его поддерживает.",
   "providers.address.invalid": "Укажи адрес вроде http://192.0.2.20:11434.",
@@ -29553,9 +29573,11 @@ const tr: Record<MessageKey, string> = {
   "providers.reachable": "Erişilebilir",
   "providers.unreachable": "Bu adreste erişilemiyor.",
   "providers.defaultOnly":
-    "Yalnızca varsayılan adrese ulaşabildikleri için başlat menüsünde yok: {programs}.",
+    "Modelleri, yalnızca varsayılan adrese ulaşabilen programlara sunulmaz: {programs}.",
   "terminal.localDefaultOnly":
     "[{program}, {server} sunucusuna yalnızca varsayılan adresinden ulaşır. Ayarlar'da Sağlayıcılar altında adresi sıfırla, ardından oturumu yeniden başlat.]",
+  "terminal.localGone":
+    "[{program} artık {server} kullanamıyor. Bu oturumu kapat ve {program} programını başka bir modelle yeniden başlat.]",
   "providers.plainHttp": "Promptlar ağda şifrelenmeden gider. Sunucu destekliyorsa https kullan.",
   "providers.address.invalid": "http://192.0.2.20:11434 gibi bir adres gir.",
   "providers.address.scheme": "Adres http:// veya https:// ile başlar.",
@@ -32276,9 +32298,11 @@ const zh: Record<MessageKey, string> = {
   "providers.addressChecking": "正在检查地址…",
   "providers.reachable": "可以连接",
   "providers.unreachable": "此地址无法连接。",
-  "providers.defaultOnly": "以下程序只能访问默认地址，因此不在开始菜单中：{programs}。",
+  "providers.defaultOnly": "只能访问默认地址的程序无法使用它的模型：{programs}。",
   "terminal.localDefaultOnly":
     "[{program} 只能通过默认地址访问 {server}。请在设置的“提供商”中重置地址，然后重新启动会话。]",
+  "terminal.localGone":
+    "[{program} 无法再使用 {server}。请关闭此会话，然后用其他模型重新启动 {program}。]",
   "providers.plainHttp": "提示词会以未加密的方式经过网络。如果服务器支持，请使用 https。",
   "providers.address.invalid": "请输入类似 http://192.0.2.20:11434 的地址。",
   "providers.address.scheme": "地址以 http:// 或 https:// 开头。",

@@ -6839,6 +6839,11 @@ label.setting-line:hover {
   color: var(--error);
 }
 
+/* A help made of separate statements (a status, then notes): one line each. */
+.setting-help-line {
+  display: block;
+}
+
 .setting-control {
   display: flex;
   flex: none;

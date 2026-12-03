@@ -91,9 +91,24 @@ export function defaultOnlyPrograms(
   return [...new Set(names)].sort((a, b) => a.localeCompare(b));
 }
 
-// The server names as start_model.rs `LocalServer::name` writes them (localLlm.ts SERVER_NAMES;
-// not imported, as localLlm.ts reaches this module through cloudModels.ts).
-const DEFAULT_ONLY = /^(.{1,200}) reaches (Ollama|LM Studio) only at its default address/;
+// The backend's texts in full (start_model.rs `ModelError`, held by its test
+// `the_local_refusals_keep_the_text_the_window_reads`), with the server names as
+// `LocalServer::name` writes them (localLlm.ts SERVER_NAMES; not imported, as localLlm.ts reaches
+// this module through cloudModels.ts). Anchored at both ends: a cloud provider's refusal starts
+// the same way ("... cannot run against OpenRouter").
+const DEFAULT_ONLY =
+  /^(.{1,200}) reaches (Ollama|LM Studio) only at its default address, not at the one in Settings$/;
+const NO_LOCAL = /^(.{1,200}) cannot run against (Ollama|LM Studio)$/;
+
+function programAndServer(
+  pattern: RegExp,
+  error: string,
+): { program: string; server: string } | null {
+  const match = pattern.exec(error);
+  const program = match?.[1];
+  const server = match?.[2];
+  return program === undefined || server === undefined ? null : { program, server };
+}
 
 /**
  * The notice for a start refused because the program cannot follow the server's address
@@ -101,11 +116,18 @@ const DEFAULT_ONLY = /^(.{1,200}) reaches (Ollama|LM Studio) only at its default
  * any other error.
  */
 export function defaultAddressProblem(error: string, t: Translate): string | null {
-  const match = DEFAULT_ONLY.exec(error);
-  const program = match?.[1];
-  const server = match?.[2];
-  if (program === undefined || server === undefined) return null;
-  return t("terminal.localDefaultOnly", { program, server });
+  const found = programAndServer(DEFAULT_ONLY, error);
+  return found === null ? null : t("terminal.localDefaultOnly", found);
+}
+
+/**
+ * The notice for a start refused because the program no longer runs against that server at all
+ * (start_model.rs `ModelError::NoLocal`, for instance a restored session after the catalog entry
+ * lost the server): what to do, in the language; `null` for any other error.
+ */
+export function localGoneProblem(error: string, t: Translate): string | null {
+  const found = programAndServer(NO_LOCAL, error);
+  return found === null ? null : t("terminal.localGone", found);
 }
 
 /** What the field sends: `null` (the default) for a blank field, else the trimmed text. */

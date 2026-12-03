@@ -544,8 +544,8 @@ marks come from Simple Icons (CC0), see
 name their origin in [`src/assets/sub-agents/NOTICE.md`](src/assets/sub-agents/NOTICE.md) and
 [`src/assets/sub-agents-animated/NOTICE.md`](src/assets/sub-agents-animated/NOTICE.md). The
 bundled fonts carry their licenses next to them in `src/assets/fonts/`. The color schemes carry
-Hangar's own names;
-the palettes they are adapted from, with sources, licenses and trademark notes, are listed in
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), together with the licenses and copyright
-notices of every Rust crate, npm package and font the app ships. The app shows the same file under
-**Settings > Updates > Open-source licenses**, and every installer carries it.
+Hangar's own names; the palettes they are adapted from, with sources, licenses and trademark
+notes, are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), together with the
+licenses and copyright notices of every Rust crate, npm package and font the app ships. The app
+shows the same file under **Settings > Updates > Open-source licenses**, and every installer
+carries it.

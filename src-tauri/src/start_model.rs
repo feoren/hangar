@@ -1331,6 +1331,29 @@ mod tests {
     }
 
     #[test]
+    fn the_local_refusals_keep_the_text_the_window_reads() {
+        // The window recognizes these two texts by regex (src/localServers.ts, `DEFAULT_ONLY` and
+        // `NO_LOCAL`) and shows its own notice instead; src/localServers.test.ts holds the same
+        // literal texts. A change here needs the same change there.
+        assert_eq!(
+            ModelError::DefaultAddressOnly {
+                program: "Codex CLI".into(),
+                server: LocalServer::Lmstudio.name(),
+            }
+            .to_string(),
+            "Codex CLI reaches LM Studio only at its default address, not at the one in Settings"
+        );
+        assert_eq!(
+            ModelError::NoLocal {
+                program: "Claude Code".into(),
+                server: LocalServer::Ollama.name(),
+            }
+            .to_string(),
+            "Claude Code cannot run against Ollama"
+        );
+    }
+
+    #[test]
     fn the_choice_serializes_as_the_window_sends_it() {
         let choice = choice(ModelSource::Lmstudio, "qwen/qwen3-8b");
         let json = serde_json::to_value(&choice).unwrap();

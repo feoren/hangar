@@ -8,6 +8,7 @@ import {
   addressToSend,
   defaultAddressProblem,
   defaultOnlyPrograms,
+  localGoneProblem,
   parseLocalAddresses,
   parseLocalServersSaved,
 } from "./localServers";
@@ -84,19 +85,54 @@ describe("defaultOnlyPrograms", () => {
   });
 });
 
+// The backend's texts verbatim, as start_model.rs
+// `the_local_refusals_keep_the_text_the_window_reads` holds them: change both together.
+const DEFAULT_ONLY_ERROR =
+  "Codex CLI reaches LM Studio only at its default address, not at the one in Settings";
+const NO_LOCAL_ERROR = "Claude Code cannot run against Ollama";
+
 describe("defaultAddressProblem", () => {
   it("turns the backend's refusal into what to do, in the language", () => {
-    const error =
-      "Codex CLI reaches LM Studio only at its default address, not at the one in Settings";
-    expect(defaultAddressProblem(error, en)).toBe(
+    expect(defaultAddressProblem(DEFAULT_ONLY_ERROR, en)).toBe(
       "[Codex CLI reaches LM Studio only at its default address. Reset the address in Settings under Providers, then restart the session.]",
     );
     expect(
-      defaultAddressProblem("Codex CLI reaches Elsewhere only at its default address", en),
+      defaultAddressProblem(
+        "Codex CLI reaches Elsewhere only at its default address, not at the one in Settings",
+        en,
+      ),
     ).toBeNull();
+    expect(defaultAddressProblem(NO_LOCAL_ERROR, en)).toBeNull();
     expect(defaultAddressProblem("boom", en)).toBeNull();
     // The session's notice goes the same way.
-    expect(startProblem(error, en)).toBe(defaultAddressProblem(error, en));
+    expect(startProblem(DEFAULT_ONLY_ERROR, en)).toBe(
+      defaultAddressProblem(DEFAULT_ONLY_ERROR, en),
+    );
+  });
+});
+
+describe("localGoneProblem", () => {
+  it("turns the backend's refusal into what to do, in the language", () => {
+    expect(localGoneProblem(NO_LOCAL_ERROR, en)).toBe(
+      "[Claude Code can no longer use Ollama. Close this session and start Claude Code again with another model.]",
+    );
+    expect(localGoneProblem(NO_LOCAL_ERROR, createTranslator("de"))).toBe(
+      "[Claude Code kann Ollama nicht mehr nutzen. Schließ diese Session und starte Claude Code mit einem anderen Modell neu.]",
+    );
+    // A cloud provider's refusal reads the same up to the name; it is not a local server.
+    expect(localGoneProblem("Aider cannot run against OpenRouter", en)).toBeNull();
+    expect(localGoneProblem(`${NO_LOCAL_ERROR}, not at all`, en)).toBeNull();
+    expect(localGoneProblem(DEFAULT_ONLY_ERROR, en)).toBeNull();
+    // The session's notice goes the same way.
+    expect(startProblem(NO_LOCAL_ERROR, en)).toBe(localGoneProblem(NO_LOCAL_ERROR, en));
+  });
+
+  it("leaves other refusals of a local start with the backend's reason", () => {
+    const invalid =
+      "The model id must be 1 to 160 characters from A-Z a-z 0-9 . _ : / @ + - [ ] and must not start with '-'";
+    const unsafe = "The model's arguments for Claude Code would not pass its cmd.exe launcher";
+    expect(startProblem(invalid, en)).toBe(en("terminal.startFailed", { error: invalid }));
+    expect(startProblem(unsafe, en)).toBe(en("terminal.startFailed", { error: unsafe }));
   });
 });
 

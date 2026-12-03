@@ -51,7 +51,7 @@ function ServerAddress({
 }) {
   const t = useT();
   const local = useLocalLlm();
-  // Named while another address is set: these leave the server out of their start menu.
+  // Named while another address is set: these are not offered the server's models.
   const blocked = defaultOnlyPrograms(profiles, id);
   const stored = view.address ?? "";
   const [value, setValue] = useState(stored);
@@ -87,15 +87,23 @@ function ServerAddress({
   const status =
     error !== null ? t(error) : busy ? t("providers.addressChecking") : reachText(local?.[id], t);
   // While another address is set: what that costs, and a word on plain http over the network.
-  const help = [
-    status,
-    view.address !== null && error === null && blocked.length > 0
-      ? t("providers.defaultOnly", { programs: blocked.join(", ") })
-      : "",
-    view.plainRemote && error === null ? t("providers.plainHttp") : "",
-  ]
-    .filter((text) => text !== "")
-    .join(" ");
+  // One line each: the status ends without a full stop, so run on it would read as one sentence.
+  const lines = [
+    { key: "status", text: status },
+    {
+      key: "defaultOnly",
+      text:
+        view.address !== null && error === null && blocked.length > 0
+          ? t("providers.defaultOnly", { programs: blocked.join(", ") })
+          : "",
+    },
+    { key: "plainHttp", text: view.plainRemote && error === null ? t("providers.plainHttp") : "" },
+  ].filter((line) => line.text !== "");
+  const help = lines.map((line) => (
+    <span key={line.key} className="setting-help-line">
+      {line.text}
+    </span>
+  ));
 
   return (
     <SettingRow

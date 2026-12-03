@@ -217,7 +217,8 @@ computer in the network (a GPU machine). Settings > Providers gets one field per
   `ProfileView.localDefaultOnly` names them, the state carries `custom: true` per server, the
   start menu leaves that section out for those programs, and `launch` refuses the start with
   `ModelError::DefaultAddressOnly`. Settings name the installed programs concerned while an
-  address is set ("Not in the start menu, as they only reach the default address: Codex CLI.").
+  address is set ("Its models are not offered for programs that only reach the default address:
+  Codex CLI."), on a line of its own below the reachability status.
 - **A restore never leaves the local server unasked.** Until 2026-12-03 a restore whose stored
   choice no longer fitted started with the program's own model; for a local choice that is, for
   most programs, a cloud model, and whoever picked a local model may have picked it to keep the
@@ -228,7 +229,9 @@ computer in the network (a GPU machine). Settings > Providers gets one field per
   model starts without it. The session stays as a placeholder with the reason; for
   `DefaultAddressOnly` it says what to do ("Reset the address in Settings under Providers, then
   restart the session.", `terminal.localDefaultOnly`), and its restart starts once the address is
-  reset. A vendor model that is gone still falls back to the program's own model: that stays with
+  reset; for `NoLocal` it says to close the session and start the program with another model
+  (`terminal.localGone`). The window finds both by their English text (`src/localServers.ts`),
+  which a test in `start_model.rs` holds verbatim. A vendor model that is gone still falls back to the program's own model: that stays with
   the same vendor.
 - **What goes there:** the probe sends `GET` with `Accept` and the user agent only; no
   credentials (the shape has none), no cookies (reqwest keeps none), no proxy, no redirects, the

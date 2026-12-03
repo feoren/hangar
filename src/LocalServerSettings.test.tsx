@@ -186,7 +186,7 @@ describe("LocalServerSettings", () => {
     expect(host.textContent).toContain("Prompts cross the network unencrypted.");
     // The installed programs that cannot follow it are named; LM Studio keeps its default.
     expect(host.textContent).toContain(
-      "Not in the start menu, as they only reach the default address: Codex CLI.",
+      "Its models are not offered for programs that only reach the default address: Codex CLI.",
     );
     expect(host.textContent).not.toContain("Goose");
     expect(host.textContent).not.toContain("Hermes Agent");
@@ -232,7 +232,7 @@ describe("LocalServerSettings", () => {
     // https: no word about unencrypted prompts. Both programs that cannot follow are named.
     expect(host.textContent).not.toContain("unencrypted");
     expect(host.textContent).toContain(
-      "Not in the start menu, as they only reach the default address: Codex CLI, Hermes Agent.",
+      "Its models are not offered for programs that only reach the default address: Codex CLI, Hermes Agent.",
     );
     await act(async () => {
       buttons("Reset")[0]?.click();
@@ -242,6 +242,28 @@ describe("LocalServerSettings", () => {
     expect(mocks.setAddress).toHaveBeenCalledWith("lmstudio", null);
     expect(field(1).value).toBe("");
     expect(buttons("Reset")).toHaveLength(0);
-    expect(host.textContent).not.toContain("Not in the start menu");
+    expect(host.textContent).not.toContain("Its models are not offered");
+  });
+
+  it("shows the status and each note as lines of their own", async () => {
+    mocks.addresses = {
+      ...mocks.addresses,
+      ollama: mocks.view("http://192.0.2.20:11434", "http://127.0.0.1:11434", true),
+    };
+    await render();
+    const help = field(0).getAttribute("aria-describedby");
+    const lines = Array.from(
+      host.querySelectorAll(`[id="${help ?? ""}"] > .setting-help-line`),
+      (line) => line.textContent,
+    );
+    // The status ends without a full stop: run on, it would read "2 models Its models ...".
+    expect(lines).toEqual([
+      "Reachable · 2 models",
+      "Its models are not offered for programs that only reach the default address: Codex CLI.",
+      t("providers.plainHttp"),
+    ]);
+    for (const element of host.querySelectorAll("*")) {
+      expect(element.textContent).not.toMatch(/models (Its|Prompts)/);
+    }
   });
 });
