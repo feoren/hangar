@@ -1246,6 +1246,8 @@ export const api = {
   hangarDriveOpen: () => invoke<null>("hangar_drive_open"),
   /** Opens the public product page of an app of the Hangar family in the browser. */
   familyOpenPage: (app: FamilyApp) => invoke<null>("family_open_page", { app }),
+  /** THIRD_PARTY_NOTICES.md as built into the program (a string; anything else means none). */
+  thirdPartyNotices: () => invoke<unknown>("third_party_notices"),
 };
 
 /** The other desktop apps of the Hangar family (Rust: `FamilyApp` in family.rs). */

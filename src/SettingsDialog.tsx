@@ -8,6 +8,7 @@ import { DialogResizeHandles, useDialogSize, type DialogSizeBounds } from "./Dia
 import { GeneralSettings, type ClosedHistory } from "./GeneralSettings";
 import { useT, type MessageKey } from "./i18n";
 import { CheckIcon, CloseIcon } from "./icons";
+import { LicensesDialog } from "./LicensesDialog";
 import { clampFontSize, FONT_SIZE } from "./layout";
 import { availableProfiles, type BadgeLook } from "./programPrefs";
 import type { ProgramVersions } from "./programs";
@@ -955,10 +956,15 @@ function ProgramsSection(props: Props) {
   );
 }
 
-/** Hangar's own updates, then the installed programs' (npm, PyPI, GitHub), then Hangar's siblings. */
+/**
+ * Hangar's own updates and its open-source licenses, then the installed programs' updates (npm,
+ * PyPI, GitHub), then Hangar's siblings.
+ */
 function UpdatesSection(props: Props) {
   const { settings, onChange, update, version, onCheckUpdates } = props;
   const t = useT();
+  const [licensesOpen, setLicensesOpen] = useState(false);
+  const licensesButton = useRef<HTMLButtonElement>(null);
   return (
     <>
       <SettingsGroup title={t("settings.groupHangar")}>
@@ -986,9 +992,35 @@ function UpdatesSection(props: Props) {
             onChange({ autoUpdate: checked });
           }}
         />
+        <SettingRow
+          label={t("settings.licenses")}
+          help={t("settings.licensesHelp")}
+          control={({ labelId, helpId }) => (
+            <button
+              ref={licensesButton}
+              type="button"
+              className="secondary-button"
+              aria-describedby={[labelId, helpId].filter(Boolean).join(" ")}
+              onClick={() => {
+                setLicensesOpen(true);
+              }}
+            >
+              {t("settings.licensesShow")}
+            </button>
+          )}
+        />
       </SettingsGroup>
       <ProgramUpdatesGroup settings={settings} state={props.programUpdates} onChange={onChange} />
       <HangarFamily />
+      {licensesOpen && (
+        <LicensesDialog
+          onClose={() => {
+            setLicensesOpen(false);
+            // Back to the button that opened it, so the settings stay usable by keyboard.
+            requestAnimationFrame(() => licensesButton.current?.focus());
+          }}
+        />
+      )}
     </>
   );
 }

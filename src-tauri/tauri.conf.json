@@ -40,6 +40,18 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "../src/assets/fonts/cascadia-mono/OFL.txt": "licenses/fonts/cascadia-mono/OFL.txt",
+      "../src/assets/fonts/fira-code/OFL.txt": "licenses/fonts/fira-code/OFL.txt",
+      "../src/assets/fonts/geist-mono/OFL.txt": "licenses/fonts/geist-mono/OFL.txt",
+      "../src/assets/fonts/hack/LICENSE.md": "licenses/fonts/hack/LICENSE.md",
+      "../src/assets/fonts/ibm-plex-mono/OFL.txt": "licenses/fonts/ibm-plex-mono/OFL.txt",
+      "../src/assets/fonts/jetbrains-mono/OFL.txt": "licenses/fonts/jetbrains-mono/OFL.txt",
+      "../src/assets/fonts/selawik/OFL.txt": "licenses/fonts/selawik/OFL.txt",
+      "../src/assets/fonts/source-code-pro/OFL.txt": "licenses/fonts/source-code-pro/OFL.txt",
+      "../src/assets/fonts/victor-mono/OFL.txt": "licenses/fonts/victor-mono/OFL.txt"
+    },
     "macOS": {
       "entitlements": "Entitlements.plist",
       "minimumSystemVersion": "13.0",

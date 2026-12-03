@@ -70,6 +70,7 @@ use crate::notes::{
     FolderInfo, NoteDelete, NoteFolder, NoteInfo, NoteRename, NoteText, NoteWrite, NotesError,
     NotesStore, SearchHit, TrashInfo,
 };
+use crate::notices;
 use crate::notify::{self, Notifier};
 use crate::panel_window::{self, PanelMessage, PanelScope, PanelWindowError};
 use crate::partner_service::{
@@ -5645,6 +5646,13 @@ pub async fn family_open_page(
         .await
         .map_err(|error| FamilyError::Task(error.to_string()))?
         .map_err(|error| FamilyError::Open(error.to_string()))
+}
+
+/// The licenses and copyright notices of everything Hangar ships (notices.rs), for Settings >
+/// Updates. Public text built into the program, so any window may read it.
+#[tauri::command]
+pub fn third_party_notices() -> &'static str {
+    notices::THIRD_PARTY_NOTICES
 }
 
 /// The windows with a notes area: the main window and the detached panel.

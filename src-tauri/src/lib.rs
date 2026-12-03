@@ -85,6 +85,7 @@ pub mod note_sends;
 pub mod notes;
 pub mod notes_lock;
 pub mod notes_watch;
+pub mod notices;
 pub mod notify;
 pub mod output;
 pub mod panel_window;
@@ -1107,6 +1108,7 @@ pub fn run() -> tauri::Result<()> {
             commands::hangar_drive_can_open,
             commands::hangar_drive_open,
             commands::family_open_page,
+            commands::third_party_notices,
         ])
         .build(tauri::generate_context!())?;
 

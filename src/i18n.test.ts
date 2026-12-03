@@ -35,6 +35,7 @@ const SHORT_KEYS = [
   "update.pill",
   "update.later",
   "settings.checkNow",
+  "settings.licensesShow",
   "common.ok",
   "common.cancel",
   "common.close",
