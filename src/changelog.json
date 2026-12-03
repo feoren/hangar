@@ -1,7 +1,7 @@
 [
   {
     "version": "0.20.0",
-    "date": null,
+    "date": "2026-12-03",
     "items": [
       {
         "de": "Ollama oder LM Studio auf einem anderen Port oder Computer im Netzwerk? Trag die Adresse in den Einstellungen unter Anbieter ein, Hangar prüft sie sofort.",
