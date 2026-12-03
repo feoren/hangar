@@ -1645,9 +1645,11 @@ mod tests {
     #[test]
     fn provider_accounts_never_meet_a_profile_secret() {
         for provider in CloudProvider::ALL {
+            // The messages name the provider, not the keychain entry: CodeQL treats any value
+            // called an account as sensitive (alerts 22 and 23), though it is only a fixed name.
             let account = provider.account();
-            assert!(!account.contains('/'), "{account}");
-            assert!(crate::secrets::is_valid_name(account), "{account}");
+            assert!(!account.contains('/'), "{provider:?}");
+            assert!(crate::secrets::is_valid_name(account), "{provider:?}");
             for protocol in [Protocol::Anthropic, Protocol::Openai, Protocol::Origin] {
                 assert!(provider.base(protocol).starts_with("https://"));
             }
