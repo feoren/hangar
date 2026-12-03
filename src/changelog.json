@@ -16,6 +16,34 @@
         "ru": "Ollama или LM Studio на другом порту или на другом компьютере в твоей сети? Укажи адрес в Настройках, в разделе «Провайдеры»; Hangar сразу его проверит.",
         "tr": "Ollama veya LM Studio başka bir portta ya da ağındaki başka bir bilgisayarda mı? Adresini Ayarlar'da Sağlayıcılar altına gir; Hangar hemen kontrol eder.",
         "zh": "Ollama 或 LM Studio 运行在其他端口或网络中的另一台电脑上？在设置的“提供商”中输入它的地址，Hangar 会立即检查。"
+      },
+      {
+        "de": "Alle Open-Source-Lizenzen der mitgelieferten Bausteine stehen jetzt in Einstellungen > Updates, mit Suche. Jeder Installer bringt sie mit.",
+        "en": "All open-source licenses of the parts Hangar ships are now in Settings > Updates, with a search. Every installer carries them too.",
+        "el": "Όλες οι άδειες ανοιχτού κώδικα όσων περιέχει το Hangar βρίσκονται πλέον στις Ρυθμίσεις > Ενημερώσεις, με αναζήτηση, και σε κάθε πρόγραμμα εγκατάστασης.",
+        "es": "Todas las licencias de código abierto de lo que incluye Hangar están ahora en Configuración > Actualizaciones, con búsqueda, y en cada instalador.",
+        "fr": "Toutes les licences open source de ce que Hangar contient sont désormais dans Paramètres > Mises à jour, avec une recherche, et dans chaque installateur.",
+        "it": "Tutte le licenze open source di ciò che Hangar include sono ora in Impostazioni > Aggiornamenti, con ricerca, e in ogni programma di installazione.",
+        "ja": "Hangar に含まれる部品のオープンソースライセンスを、設定 > アップデートですべて確認できるようになりました。検索もできます。各インストーラーにも同梱されています。",
+        "pl": "Wszystkie licencje open source składników dołączonych do Hangara są teraz w Ustawieniach > Aktualizacje, z wyszukiwaniem. Zawiera je też każdy instalator.",
+        "pt": "Todas as licenças de código aberto dos componentes que o Hangar inclui estão agora em Configurações > Atualizações, com busca. Cada instalador também as traz.",
+        "ru": "Все лицензии открытого ПО для компонентов, входящих в Hangar, теперь в Настройках > Обновления, с поиском. Они есть и в каждом установщике.",
+        "tr": "Hangar ile gelen bileşenlerin tüm açık kaynak lisansları artık Ayarlar > Güncellemeler altında, aramayla birlikte. Her kurulum dosyası da bunları içerir.",
+        "zh": "Hangar 所含组件的全部开源许可证现在位于设置 > 更新中，并支持搜索。每个安装程序也都附带这些许可证。"
+      },
+      {
+        "de": "Alle Agenten tragen jetzt eigene Buchstaben-Symbole von Hangar statt Herstellerlogos.",
+        "en": "Every agent now wears Hangar's own letter icon instead of a vendor logo.",
+        "el": "Κάθε agent έχει πλέον το δικό του εικονίδιο με γράμματα από το Hangar αντί για λογότυπο κατασκευαστή.",
+        "es": "Cada agente lleva ahora un icono de letras propio de Hangar en lugar del logotipo del fabricante.",
+        "fr": "Chaque agent porte désormais une icône à lettres propre à Hangar au lieu du logo de l'éditeur.",
+        "it": "Ogni agente ha ora un'icona a lettere propria di Hangar al posto del logo del produttore.",
+        "ja": "すべてのエージェントのアイコンが、メーカーのロゴではなく Hangar 独自の文字アイコンになりました。",
+        "pl": "Każdy agent ma teraz własną ikonę literową Hangara zamiast logo producenta.",
+        "pt": "Cada agente agora usa um ícone de letras próprio do Hangar em vez do logotipo do fabricante.",
+        "ru": "У каждого агента теперь собственный буквенный значок Hangar вместо логотипа производителя.",
+        "tr": "Her ajan artık üretici logosu yerine Hangar'ın kendi harf simgesini taşıyor.",
+        "zh": "每个智能体现在都使用 Hangar 自己的字母图标，而不是厂商标志。"
       }
     ]
   },
