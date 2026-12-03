@@ -109,6 +109,14 @@ Option 2.
   > [!question] Unverified
   > That this was the cause on that PC is a conclusion: the test reproduces the closing, the
   > other PC was not measured.
+- Measured on 2026-12-02 with 0.19.0: the resets on the owner's PC came from the AdGuard ad
+  blocker for Windows (8.0, WFP driver `adgnetworkwfpdrv`), not from Hangar. Two to ten hooks sent
+  at once lost 37 to 65 % of their connections to a reset with no byte of the answer; a minimal
+  Rust server with nothing of Hangar's code lost them the same way. With the AdGuard service
+  stopped, 0 of 1000 failed on both, AdGuard VPN still running. The errors in the Claude Code
+  transcripts start on the day AdGuard was installed (none before, about one in three tool calls
+  after the `PreToolUse` notice of 2026-11-29 doubled the requests). Remedy on such a machine:
+  exclude `claude.exe`, `node.exe` and `hangar.exe` from AdGuard's filtering, or stop AdGuard.
 
 ## Evidence
 - [[claude-notification-hooks-reference]]: event types, hook types per event, http answers.

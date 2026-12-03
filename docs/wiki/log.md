@@ -2231,6 +2231,12 @@ the source `ranking`. The README scenes of 0.19.0 are `openrouter`, `notes-panel
 `github-issue`, `usage-limit`, `where-was-i` and `split`.
 Pages changed: [[cloud-models-per-agent]], [[release-rollout]].
 
+## [2026-12-02] query | Hook failed: read ECONNRESET, cause measured
+The repeated `PreToolUse:Bash hook failed: read ECONNRESET` came from the AdGuard ad blocker's
+network filter, which reset loopback connections to the hook endpoint; a minimal server failed the
+same way and both were clean with AdGuard stopped. No change in Hangar.
+Updated: [[0016-permission-notices]].
+
 ## [2026-12-02] update | Agent icons are all monograms
 A license review found that ten agent icons showed vendor marks from Simple Icons recolored and
 scaled onto a brand-colored tile. They are replaced by monograms drawn for Hangar, so all 24 agent
