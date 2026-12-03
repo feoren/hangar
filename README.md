@@ -42,7 +42,7 @@ your own accounts, on your own machine. The desktop app is open source under the
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-light.png">
-  <img alt="Hangar with two sessions side by side: on the left Claude Code leads with three sub-agents, hangar-backend, hangar-frontend and hangar-tester, shown as chips above its terminal, and Hangar's status line under its prompt with model, folder, branch, context, cost and the 5 hour limit; on the right Gemini CLI has finished the refund docs. The sidebar groups the sessions by project, each row wears its model as a small pill (Opus · High, glm-5.3-flash through OpenRouter, Sonnet, Pro) and the Hangar Note logo beside its folder, the Claude Code row writes 84 tok/s, counts its 3 running sub-agents on its avatar and lists them below it, a teal bracket labeled Link group · 3 holds the linked sessions, hangar-security has an open question and has waited for 12 minutes, and the top bar shows Ollama and LM Studio running and a globe with a green dot because Hangar's website is reachable" src="docs/images/hangar-dark.png">
+  <img alt="Hangar with two sessions side by side: on the left Claude Code leads with three sub-agents, hangar-backend, hangar-frontend and hangar-tester, shown as chips above its terminal, and Hangar's status line under its prompt with model, folder, branch, context, cost and the 5 hour limit; on the right Gemini CLI has finished the refund docs. The sidebar groups the sessions by project, each row wears its model as a small pill (Opus · High, glm-5.3-flash through OpenRouter, Sonnet, Pro) and the Hangar Note logo beside its folder, the lead's row, Webhooks, writes 84 tok/s, shows a red dot with 3 for its running sub-agents right next to its title and lists them below it, a teal bracket labeled Link group · 3 holds the linked sessions, hangar-security has an open question and has waited for 12 minutes, and the top bar shows Ollama and LM Studio running and a globe with a green dot because Hangar's website is reachable" src="docs/images/hangar-dark.png">
 </picture>
 
 ## Features
@@ -194,8 +194,8 @@ your own accounts, on your own machine. The desktop app is open source under the
 - **Approvals Hangar can see.** Claude Code's hooks tell Hangar when a session waits for your
   approval, also in private sessions, so the row shows it and nothing presses Enter for you.
 - **Watch sub-agents work.** The sub-agents of a Claude Code session appear as a tree below it, each
-  with what it does right now, its run time and its tokens, and a calm pill with a group glyph on
-  the session's row counts the ones still running, also while the tree is collapsed. One click shows a sub-agent beside the
+  with what it does right now, its run time and its tokens, and a red dot with a number right next
+  to the session's title counts the ones still running, also while the tree is collapsed. One click shows a sub-agent beside the
   terminal the way Claude Code itself does, with recognizable keys and passwords masked; drag the
   line between them to give either side more room, and close finished ones with one click.
 - **Your crew beside the terminal.** Running sub-agents stand as figures in a column next to the
@@ -342,6 +342,8 @@ Team features need the Team plan; the free plan is for one person. See
   away; programs from the Microsoft Store are left to the Store.
 - **Website one click away.** A globe next to "Buy me a coffee" opens Hangar's website; a green dot
   on it shows whether the site is reachable, checked every 5 minutes.
+- **Open-source licenses in the app.** _Settings > Updates > Open-source licenses_ lists the
+  license and copyright notice of every part Hangar ships, with a search.
 - **Settings your size.** Drag the settings window larger or smaller by its edges and corners; it
   remembers its size, and every section opens at its top.
 - **One window.** Starting Hangar a second time brings the running window to the front instead of
@@ -353,6 +355,22 @@ Team features need the Team plan; the free plan is for one person. See
   <tr>
     <td width="50%" valign="top">
       <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-local-servers-light.png">
+        <img alt="Settings, section Providers, group Local models: Ollama has the address http://192.168.1.40:11434 with Save and Reset and says Reachable · 4 models, that its models are not offered for programs that only reach the default address, Codex CLI, and that prompts cross the network unencrypted, use https if the server offers it. LM Studio keeps its default address and says Reachable · 1 model. Below, the OpenRouter group with a key stored in the system's keychain" src="docs/images/hangar-local-servers-dark.png">
+      </picture>
+      <br><sub>Ollama or LM Studio on another port or another computer: enter its address under Providers, and Hangar checks it at once.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-licenses-light.png">
+        <img alt="The dialog Open-source licenses over Settings, Updates: the search holds xterm and shows Results: 5, and the list below gives the xterm.js packages @xterm/addon-fit, @xterm/addon-search, @xterm/addon-serialize, @xterm/addon-unicode-graphemes and @xterm/xterm, each with its version, license MIT and copyright lines" src="docs/images/hangar-licenses-dark.png">
+      </picture>
+      <br><sub>Every open-source license Hangar ships, searchable in Settings; every installer carries them too.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-openrouter-light.png">
         <img alt="Starting a new Claude Code session from New session: the model menu lists Claude Code's own models Fable, Opus, Sonnet and Haiku, the Ollama and LM Studio models, and under OpenRouter the two models picked last, Z.ai: GLM 5.3 Flash · High and Qwen: Qwen3.6 Coder, then Top 20 and Search model. The Top 20 submenu ranks OpenRouter's most used tool-calling models from 1 Anthropic: Claude Sonnet 5.5 to 20 MoonshotAI: Kimi K3 Turbo and ends with Source: OpenRouter (openrouter.ai/rankings), as of Nov 10, 2026 · CC BY 4.0; beside 2 DeepSeek: DeepSeek V4.1 Flash the efforts Low, Medium and High are open with High selected" src="docs/images/hangar-openrouter-dark.png">
       </picture>
@@ -361,7 +379,7 @@ Team features need the Team plan; the free plan is for one person. See
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-notes-panel-light.png">
-        <img alt="The notes panel beside the lead session's terminal, in Hangar Note's look: search, the scopes This project, All and General, a New note button, and acme-shop's notes with their first lines and dates, among them Webhook retry plan and Release 2.4 checklist at 3/5. The row menu of Cart rounding findings is open with Open in Hangar Note first, then Edit in Hangar, Send to Webhook retries, Send to another session and Copy as Markdown" src="docs/images/hangar-notes-panel-dark.png">
+        <img alt="The notes panel beside the lead session's terminal, in Hangar Note's look: search, the scopes This project, All and General, a New note button, and acme-shop's notes with their first lines and dates, among them Webhook retry plan and Release 2.4 checklist at 3/5. The row menu of Cart rounding findings is open with Open in Hangar Note first, then Edit in Hangar, Send to Webhooks, Send to another session and Copy as Markdown" src="docs/images/hangar-notes-panel-dark.png">
       </picture>
       <br><sub>With Hangar Note installed, one click opens a note there; drag a note into a terminal to insert its text.</sub>
     </td>
@@ -377,25 +395,9 @@ Team features need the Team plan; the free plan is for one person. See
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-usage-limit-light.png">
-        <img alt="Two Claude Code sessions stacked. Above the first, Webhook retries, a bar says 5-hour limit reached, resets at 06:00 PM, with Hand over to Codex CLI and Start at reset; its terminal shows the limit message. Above the second, hangar-security, a bar says Queued message starts at 06:02 PM with Cancel start. In the sidebar both rows say paused" src="docs/images/hangar-usage-limit-dark.png">
+        <img alt="Two Claude Code sessions stacked. Above the first, Webhooks, a bar says 5-hour limit reached, resets at 06:00 PM, with Hand over to Codex CLI and Start at reset; its terminal shows the limit message. Above the second, hangar-security, a bar says Queued message starts at 06:02 PM with Cancel start. In the sidebar both rows say paused" src="docs/images/hangar-usage-limit-dark.png">
       </picture>
       <br><sub>At a usage limit, hand the session over to another agent, or queue a message that Hangar sends at the reset.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-where-was-i-light.png">
-        <img alt="The sidebar with each row showing its last task under the title, a bell for hangar-security's open question, a green test light on Webhook retries and a red one with 2 on Cart rounding. The pointer rests on Cart rounding, whose preview says Tests failed: 2 of 38, Vitest, and names the last task, Find out why the cart total is one cent off for discounted items" src="docs/images/hangar-where-was-i-dark.png">
-      </picture>
-      <br><sub>Where was I? Each row names its last task and open question, and a test light shows the last test run.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-split-light.png">
-        <img alt="Two sessions stacked: Webhook retries on top, whose tests just passed, and Cart rounding in Codex CLI below. Over the top pane the layout chooser, Choose a place for Webhook retries, offers one, two side by side, three, a main pane with two, four, and the new Two stacked, which is selected with its upper half marked" src="docs/images/hangar-split-dark.png">
-      </picture>
-      <br><sub>The new layout Two stacked; drag a session to the edge of a pane and Hangar splits it there.</sub>
     </td>
   </tr>
 </table>

@@ -2273,3 +2273,13 @@ program's badge or the row's corner. It shares the title's room (`.session-name`
 row's right parts keep their places; the rail keeps it on the badge's corner, in the same red.
 Contrast of the digits: 5.22 : 1 (dark), 5.36 : 1 (light). Pages changed:
 [[agent-workflow-features]], [[0014-session-links]].
+
+## [2026-12-03] update | README scenes for 0.20.0
+
+The README and the website show the overview plus six scenes: `local-servers` (Settings >
+Providers with an Ollama address on another computer) and `licenses` (the Open-source licenses
+dialog searching for xterm) are new; `openrouter`, `github-issue`, `usage-limit` and
+`notes-panel` stay; `where-was-i` and `split` are gone. The mock's lead session is now called
+"Webhooks", since the red sub-agent dot beside the title cut "Webhook retries" short; the overview
+scene now checks that no session title in the sidebar is cut off. Pages changed:
+[[release-rollout]].

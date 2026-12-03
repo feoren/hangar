@@ -7,11 +7,14 @@
 // agent started with a model of its own, Ollama and LM Studio run on the computer and an
 // OpenRouter key is stored. acme-shop lives on GitHub, Hangar Note is installed and Hangar Drive
 // is not, and Hangar's website answers.
-// Per scene it adds what that scene shows: OpenRouter's top models, the project's notes, the
-// repository's open issues, a used up 5-hour limit with a message queued for the reset, what each
-// session recalls after a restart, the lead alone beside Codex CLI in two stacked panes.
+// Per scene it adds what that scene shows: Ollama on another computer in the network, the
+// open-source licenses, OpenRouter's top models, the project's notes, the repository's open
+// issues and a used up 5-hour limit with a message queued for the reset.
 // The driver (run.mjs) picks what each screenshot shows by clicking through the real frontend.
-// Nothing here talks to a real process, file or network, and every name in it is made up.
+// Nothing here talks to a real process, file or network, and every name in it is made up; only
+// the licenses dialog shows the real THIRD_PARTY_NOTICES.md, bundled in as the app bundles it.
+
+import THIRD_PARTY_NOTICES from "../../THIRD_PARTY_NOTICES.md?raw";
 
 declare const __README_SHOTS_VERSION__: string;
 
@@ -48,10 +51,10 @@ const SCENE = ((): string => {
 /** The scene whose sidebar rows send output fast enough for the flow to run busy. */
 const FAST_OUTPUT = SCENE === "overview";
 /**
- * The split scene: the lead works alone, without a crew, so its terminal in the wide top pane
- * ends on its passed test run and the status line has its full width.
+ * The local servers scene: Ollama runs on a workstation in the network, set in Settings under
+ * Providers; LM Studio keeps its default address on this computer.
  */
-const SOLO = SCENE === "split";
+const REMOTE_OLLAMA = SCENE === "local-servers";
 /**
  * The usage limit scene: both Claude Code sessions have used up the account's 5-hour limit; the
  * lead offers the handover to Codex CLI, the security agent has a message queued for the reset.
@@ -197,6 +200,9 @@ const profiles = [
       model("gpt-6-luna", "GPT-6 Luna"),
     ],
     localSources: LOCAL,
+    // Codex CLI picks the local server by name (`--local-provider`) and takes no address, so it
+    // reaches both only at their defaults (agent_catalog.toml, start_model.rs `default_only`).
+    localDefaultOnly: LOCAL,
     remoteSources: REMOTE,
     remoteEfforts: CLOUD_EFFORTS,
   },
@@ -257,7 +263,9 @@ const cartModel =
 /** The sidebar of every scene: five sessions, two of them Claude Code. */
 const baseSessions = [
   {
-    ...plainSession(1, "claude", ROOT, "Webhook retries"),
+    // Short, so the title stands whole beside the crown, the red sub-agent dot, the model pill,
+    // the output rate and the state.
+    ...plainSession(1, "claude", ROOT, "Webhooks"),
     cliSessionId: "cccccccc-0000-4000-8000-000000000001",
     model: started("opus", "high"),
   },
@@ -305,35 +313,12 @@ const testRun = (passed: number, failed: number, minutes: number) => ({
   passed,
   at: ago(minutes * MINUTE),
 });
-const shownTask = (text: string) => ({ kind: "shown", text });
 /**
- * "Where was I?" (sessionRecap.ts `StoredRecap`) by session number, as the workspace kept it when
- * Hangar quit: the last task, a question that was open and the newest test run. The overview has
- * only the lead's green test light; the where-was-i scene recalls every agent's task, the lead's
- * passed run, Codex CLI's run with two failures and the security agent's open question.
+ * What the workspace kept of each session when Hangar quit (sessionRecap.ts `StoredRecap`), by
+ * session number: in the overview the lead's newest test run, which lights its test light green.
  */
 const recaps: Record<number, object> =
-  SCENE === "where-was-i"
-    ? {
-        1: {
-          task: shownTask(
-            "Add retries with backoff to the payment webhook and cover them with tests",
-          ),
-          tests: testRun(48, 0, 6),
-        },
-        2: {
-          task: shownTask("Find out why the cart total is one cent off for discounted items"),
-          tests: testRun(36, 2, 3),
-        },
-        3: {
-          task: shownTask("Check the payment client for known advisories"),
-          question: "permission",
-        },
-        4: { task: shownTask("Document the refund endpoints with a curl example each") },
-      }
-    : SCENE === "overview"
-      ? { 1: { tests: testRun(48, 0, 4) } }
-      : {};
+  SCENE === "overview" ? { 1: { tests: testRun(48, 0, 4) } } : {};
 
 /** When the 5-hour limit of the usage limit scene resets: the same evening, 18:00. */
 const LIMIT_RESET = Date.UTC(2026, 10, 10, 18, 0, 0);
@@ -542,41 +527,6 @@ const claudeCrewOut = [
   dim("     +9 more tool uses"),
 ];
 
-/**
- * The split scene: the lead works on the retries alone, so its terminal has the wide top pane and
- * the status line its full width. Its test run lights the row's test light green (testRuns.ts).
- */
-const claudeSoloOut = [
-  dim("> ") + "Add retries with backoff to the payment webhook and cover them with tests",
-  "",
-  "● I'll wrap the delivery in a retry loop with three delays, then add tests for the",
-  "  success after a retry and for giving up.",
-  "",
-  `${green("●")} ${bold("Update")}(src/payments/webhook.ts)`,
-  dim("  ⎿  ") + "Updated src/payments/webhook.ts with 14 additions and 3 removals",
-  dim("      36 ") + "   const url = endpointFor(event);",
-  dim("      37 ") + "   log.debug(`delivering ${event.id}`);",
-  dim("      38 ") + red("-  const res = await send(event);"),
-  dim("      38 ") + green("+  const delays = [250, 500, 1000];"),
-  dim("      39 ") + green("+  for (const delay of delays) {"),
-  dim("      40 ") + green("+    const res = await send(event);"),
-  dim("      41 ") + green("+    if (res.ok) return res;"),
-  dim("      42 ") + green("+    await sleep(delay);"),
-  dim("      43 ") + green("+  }"),
-  dim("      44 ") + green('+  throw new DeliveryError("gave up after three retries");'),
-  "",
-  `${green("●")} ${bold("Write")}(src/payments/webhook.test.ts)`,
-  dim("  ⎿  ") + "Wrote 58 lines to src/payments/webhook.test.ts",
-  "",
-  `${green("●")} ${bold("Bash")}(pnpm test payments)`,
-  dim("  ⎿  ") + green("✓") + " src/payments/webhook.test.ts (6 tests) 412ms",
-  dim("     ") + "Test Files  " + green("1 passed") + " (1)",
-  dim("     ") + "     Tests  " + green("6 passed") + " (6)",
-  "",
-  "● All six tests pass. Next I'll show a banner in the support view when a delivery",
-  "  finally failed.",
-];
-
 /** Claude Code's notice when the account's 5-hour limit stops it, as it prints it. */
 const claudeLimitLines = [
   dim("  ⎿  ") + red("5-hour limit reached ∙ resets 6pm"),
@@ -741,7 +691,7 @@ const mainScripts: Record<number, (cols: number, rows: number) => string> = {
   1: (cols, rows) =>
     LIMIT
       ? claudeScreen(claudeLimitOut, cols, rows, false)
-      : claudeScreen(SOLO ? claudeSoloOut : claudeCrewOut, cols, rows),
+      : claudeScreen(claudeCrewOut, cols, rows),
   2: () => CLEAR + codexOut + codexSpinner(CODEX_START_SECONDS, 0) + codexFooter,
   3: (cols, rows) =>
     LIMIT
@@ -998,8 +948,8 @@ const buildCrew = [
     61_870,
   ),
 ];
-/** The lead works alone in the split scene and has stopped at its limit in the usage limit one. */
-const subAgents = SOLO || LIMIT ? [] : buildCrew;
+/** The lead has stopped at its limit in the usage limit scene, its crew with it. */
+const subAgents = LIMIT ? [] : buildCrew;
 
 /** The watch's channel per session, and the sub-agent whose log it streams. */
 const subAgentWatch = new Map<number, number>();
@@ -1219,26 +1169,64 @@ const contextUsage = {
 
 // Ollama and LM Studio run on this computer at their default addresses (local_llm.rs,
 // local_address.rs): the pills in the top bar count their models, and "New session" offers them
-// beside the vendors' own.
+// beside the vendors' own. In the local servers scene Ollama runs on a workstation in the network
+// instead, with the larger models its graphics card holds.
 const localModel = (id: string, label: string, loaded = false) => ({ id, label, loaded });
+const named = (id: string, loaded = false) => localModel(id, id, loaded);
 const localLlm = {
-  ollama: {
-    running: true,
-    models: [
-      localModel("qwen3-coder:30b", "qwen3-coder:30b", true),
-      localModel("gpt-oss:20b", "gpt-oss:20b"),
-      localModel("devstral:24b", "devstral:24b"),
-    ],
-  },
+  ollama: REMOTE_OLLAMA
+    ? {
+        running: true,
+        custom: true,
+        models: [
+          named("qwen3-coder:30b", true),
+          named("gpt-oss:120b"),
+          named("devstral:24b"),
+          named("deepseek-r1:70b"),
+        ],
+      }
+    : {
+        running: true,
+        models: [named("qwen3-coder:30b", true), named("gpt-oss:20b"), named("devstral:24b")],
+      },
   lmstudio: {
     running: true,
     models: [localModel("openai/gpt-oss-120b", "gpt-oss-120b")],
   },
 };
-const localAddresses = {
-  ollama: { address: null, defaultAddress: "http://127.0.0.1:11434", plainRemote: false },
-  lmstudio: { address: null, defaultAddress: "http://127.0.0.1:1234", plainRemote: false },
+/** The default addresses, as local_address.rs names them. */
+const LOCAL_DEFAULTS = { ollama: "http://127.0.0.1:11434", lmstudio: "http://127.0.0.1:1234" };
+/** A workstation in the network (a private address), where Ollama runs in the local servers scene. */
+const OLLAMA_REMOTE = "http://192.168.1.40:11434";
+/**
+ * The addresses as `local_servers` answers: `null` for the default. Plain http to another
+ * computer than this one counts as remote (local_address.rs `LocalAddress::plain_remote`).
+ */
+const addressView = (server: keyof typeof LOCAL_DEFAULTS, address: string | null) => ({
+  address,
+  defaultAddress: LOCAL_DEFAULTS[server],
+  plainRemote:
+    address !== null &&
+    address.startsWith("http://") &&
+    !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|$)/.test(address),
+});
+let localAddresses = {
+  ollama: addressView("ollama", REMOTE_OLLAMA ? OLLAMA_REMOTE : null),
+  lmstudio: addressView("lmstudio", null),
 };
+/**
+ * `set_local_server_address`: keeps the address (`null` for the default) and answers with all
+ * addresses and the probe made with them. No scene saves one; the probe repeats the current state.
+ */
+function setLocalServerAddress(args: Args): unknown {
+  const server = args.server === "lmstudio" ? "lmstudio" : "ollama";
+  const address =
+    typeof args.address === "string" && args.address !== ""
+      ? args.address.toLowerCase().replace(/\/+$/, "")
+      : null;
+  localAddresses = { ...localAddresses, [server]: addressView(server, address) };
+  return { addresses: localAddresses, state: localLlm };
+}
 
 // Git: where each folder's repository is and how many files are changed per checkout.
 const repoOf = (cwd: string) => (cwd === DOCS ? cwd : ROOT);
@@ -1349,7 +1337,7 @@ const sessionCosts = [
   { sessionId: 3, ...costAmount(12_800, 3_100, 210_000, 1.37) },
 ].filter((entry) => entry.sessionId <= mainSessions.length);
 const costTitles: Record<number, [string, string]> = {
-  1: ["Webhook retries", "Claude Code"],
+  1: ["Webhooks", "Claude Code"],
   2: ["Cart rounding", "Codex CLI"],
   3: ["hangar-security", "Claude Code"],
 };
@@ -1835,12 +1823,18 @@ const handlers: Record<string, (args: Args) => unknown> = {
   hangar_note_status: () => ({ installed: true, newFolder: true, openShared: true }),
   // Hangar Drive is not installed: no logo beside the folders.
   hangar_drive_status: () => ({ ready: false, home: null, marks: [], refused: [] }),
+  // Settings > Updates lists Hangar's siblings: Hangar Drive cannot be opened, as it is missing.
+  hangar_drive_can_open: () => false,
   // Hangar's website answers: the globe in the top bar wears a green dot (useWebsiteStatus.ts).
   website_status: () => "up",
   // An OpenRouter key is stored (never the key itself), with its top list and its whole list.
   provider_keys: () => ({ openrouter: true }),
-  // Both local servers at their default addresses on this computer (local_address.rs).
+  // The addresses of the local servers (local_address.rs): the defaults on this computer, except
+  // Ollama's in the local servers scene.
   local_servers: () => localAddresses,
+  set_local_server_address: setLocalServerAddress,
+  // The licenses dialog reads the notices the backend builds in (notices.rs): the same file.
+  third_party_notices: () => THIRD_PARTY_NOTICES,
   provider_top_models: () => topModels,
   provider_models: () => openRouterModels,
   session_limits: () => sessionLimits,

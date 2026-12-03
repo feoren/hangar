@@ -1,6 +1,6 @@
 // Renders the README screenshots into docs/images from the real frontend with a mocked backend
 // (mock.ts) in a headless Chromium based browser: one image per scene and color scheme, e.g.
-// hangar-dark.png (the overview) and hangar-split-light.png.
+// hangar-dark.png (the overview) and hangar-licenses-light.png.
 //
 // Usage: pnpm readme:shots [--scene <name>]...   (default: every scene)
 //
@@ -61,6 +61,11 @@ const working = (count) => `(() => {
  */
 const SETTLED = `(${working(2)} && ${shows(".session", "done")})`;
 
+/** True while no session title in the sidebar is cut off with an ellipsis. */
+const TITLES_WHOLE = `[...document.querySelectorAll(".session .session-title")].every(
+  (el) => el.scrollWidth <= el.clientWidth,
+)`;
+
 /** The tree flow in its default style, without the rates at the rows' ends. */
 const FLOW = { treeFlow: { enabled: true, style: "stream", showRate: false } };
 
@@ -76,6 +81,30 @@ const press = (key) => `(() => {
   target.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }));
   return true;
 })()`;
+
+/**
+ * Types `text` into the field matching `selector` as one input, the way React hears it: through
+ * the value setter of the element's own prototype, then an input event.
+ */
+const typeInto = (selector, text) => `(() => {
+  const field = document.querySelector(${JSON.stringify(selector)});
+  if (!(field instanceof HTMLInputElement)) throw new Error("No field " + ${JSON.stringify(selector)});
+  field.focus();
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(text)});
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
+})()`;
+
+/** The steps that open Settings on `section` through the menu, File > Settings. */
+const openSettings = (section) => [
+  { run: click(".menu-button"), ready: shows('[role="menuitem"]', "File") },
+  { run: click('[role="menuitem"]', "File"), ready: shows('[role="menuitem"]', "Settings") },
+  { run: click('[role="menuitem"]', "Settings"), ready: shows(".settings-tab") },
+  {
+    run: click(`#settings-tab-${section}`),
+    ready: `document.querySelector("#settings-tab-${section}")?.getAttribute("aria-selected") === "true"`,
+  },
+];
 
 /** True once the focused element's text contains `text`. */
 const focused = (text) =>
@@ -151,7 +180,8 @@ const SCENES = [
     // status line under the prompt, beside it Gemini CLI done with the refund docs under the slim
     // Hangar bar (model and folder). In the sidebar every row wears its model as a pill, the lead
     // writes 84 tok/s, its last test run lit the green test light, and the pill on its badge
-    // counts its three running sub-agents. Hangar Note's logo sits after each session's
+    // counts its three running sub-agents in the red dot right after its title, which stands
+    // whole like every other (TITLES_WHOLE). Hangar Note's logo sits after each session's
     // folder, the link group's bracket and light flow to the working sessions, and the asking
     // session has waited for 12 minutes with its question open. Codex CLI runs on OpenRouter's
     // GLM 5.3 Flash, so its pill names a cloud model. The top bar shows Ollama and LM Studio
@@ -173,12 +203,55 @@ const SCENES = [
           document.querySelectorAll(".recent-row").length === 2 &&
           document.querySelectorAll(".local-llm-badge.running").length === 2 &&
           document.querySelector(".session .subagent-count") !== null &&
+          ${TITLES_WHOLE} &&
           document.querySelector(".session-tests.passed") !== null &&
           document.querySelectorAll(".session .note-mark").length === 4 &&
           document.querySelector('.main-bar-website[data-status="up"]') !== null &&
           ${shows(".session-model", "glm-5.3-flash")} &&
           ${shows(".hangar-bar", "Pro")} &&
           ${shows(".session", "tok/s")})`,
+      },
+    ],
+  },
+  {
+    // Settings > Providers, "Local models": Ollama runs on a workstation in the network at
+    // http://192.168.1.40:11434 and answers with its four models; below the field, each on a line
+    // of its own, that Codex CLI reaches Ollama only at its default address and that plain http
+    // crosses the network unencrypted. LM Studio keeps its default address on this computer, the
+    // address as the field's placeholder. Under them the stored OpenRouter key.
+    name: "local-servers",
+    file: "hangar-local-servers",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
+    steps: [
+      ...openSettings("providers"),
+      {
+        ready: `(${shows(".setting-help-line", "Reachable · 4 models")} &&
+          ${shows(".setting-help-line", "Reachable · 1 model")} &&
+          ${shows(".setting-help-line", "Codex CLI")} &&
+          ${shows(".setting-help-line", "unencrypted")} &&
+          [...document.querySelectorAll(".push-input")].some((el) => el.value === "http://192.168.1.40:11434"))`,
+      },
+      { run: BLUR, ready: "true" },
+    ],
+  },
+  {
+    // Settings > Updates > Open-source licenses: the notices of everything Hangar contains, searched
+    // for "xterm": the five xterm.js packages the terminal is built on, each with its version,
+    // license and copyright lines.
+    name: "licenses",
+    file: "hangar-licenses",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
+    steps: [
+      ...openSettings("updates"),
+      {
+        run: click(".settings-panel .secondary-button", "Show"),
+        ready: `document.querySelector(".licenses-text") !== null`,
+      },
+      {
+        run: typeInto(".licenses-search input", "xterm"),
+        ready: shows(".licenses-count", "Results: 5"),
       },
     ],
   },
@@ -216,34 +289,6 @@ const SCENES = [
       { run: press("ArrowRight"), ready: focused("Low") },
       { run: press("ArrowDown"), ready: focused("Medium") },
       { run: press("ArrowDown"), ready: focused("High") },
-    ],
-  },
-  {
-    // The notes panel beside the lead, as Hangar Note's companion: acme-shop's notes in Hangar
-    // Note's look, each with its first lines, the release checklist with its progress. The row
-    // menu of the cart rounding findings is open, its first entry "Open in Hangar Note" under the
-    // pointer, then editing in Hangar and sending the note to a session.
-    name: "notes-panel",
-    file: "hangar-notes-panel",
-    maxBytes: 300 * KB,
-    layout: {
-      snapLayout: "single",
-      closedGroups: FOLDED,
-      sideOpen: true,
-      sideTab: "notes",
-      notesWidth: 340,
-    },
-    hover: { selector: ".notes .popup-menu .menu-item", index: 0 },
-    steps: [
-      {
-        ready: `(document.querySelectorAll(".note-look .note-row").length === 6 &&
-          ${shows(".note-row-excerpt", "dead letter")} &&
-          ${shows(".note-progress", "3/5")})`,
-      },
-      {
-        run: noteMenu("Cart rounding findings"),
-        ready: shows(".notes .popup-menu .menu-item", "Open in Hangar Note"),
-      },
     ],
   },
   {
@@ -292,39 +337,31 @@ const SCENES = [
     ],
   },
   {
-    // "Where was I?" after Hangar started again: each agent's row recalls its last task, the
-    // security agent with the bell of the permission it asked for; the lead's test light is green,
-    // Codex CLI's red with its two failures. The pointer rests on Codex CLI's row, whose peek
-    // spells out its failed test run and its last task.
-    name: "where-was-i",
-    file: "hangar-where-was-i",
+    // The notes panel beside the lead, as Hangar Note's companion: acme-shop's notes in Hangar
+    // Note's look, each with its first lines, the release checklist with its progress. The row
+    // menu of the cart rounding findings is open, its first entry "Open in Hangar Note" under the
+    // pointer, then editing in Hangar and sending the note to a session.
+    name: "notes-panel",
+    file: "hangar-notes-panel",
     maxBytes: 300 * KB,
-    layout: SINGLE,
-    hover: { selector: ".session-main", index: 1 },
+    layout: {
+      snapLayout: "single",
+      closedGroups: FOLDED,
+      sideOpen: true,
+      sideTab: "notes",
+      notesWidth: 340,
+    },
+    hover: { selector: ".notes .popup-menu .menu-item", index: 0 },
     steps: [
       {
-        ready: `(document.querySelectorAll(".session-recap").length === 4 &&
-          document.querySelector(".session-tests.passed") !== null &&
-          ${shows(".session-tests.failed", "2")})`,
+        ready: `(document.querySelectorAll(".note-look .note-row").length === 6 &&
+          ${shows(".note-row-excerpt", "dead letter")} &&
+          ${shows(".note-progress", "3/5")})`,
       },
-    ],
-  },
-  {
-    // "Two stacked": the lead alone in the wide top pane, ending on its passed test run above its
-    // status line, Codex CLI below it on the cart rounding. The snap layout bar is open over the
-    // top pane with "Two stacked" as the current layout.
-    name: "split",
-    file: "hangar-split",
-    maxBytes: 300 * KB,
-    layout: { snapLayout: "rows", paneRatios: { rows: [0.5] }, closedGroups: FOLDED },
-    steps: [
-      { ready: `(${shows(".pane-title", "Cart rounding")} && ${shows(".session-tests.passed")})` },
-      { run: click(".menu-button"), ready: shows('[role="menuitem"]', "View") },
       {
-        run: click('[role="menuitem"]', "View"),
-        ready: shows('[role="menuitem"]', "Choose layout"),
+        run: noteMenu("Cart rounding findings"),
+        ready: shows(".notes .popup-menu .menu-item", "Open in Hangar Note"),
       },
-      { run: click('[role="menuitem"]', "Choose layout"), ready: shows(".snap-bar.pick") },
     ],
   },
 ];
