@@ -6500,6 +6500,59 @@ body.resizing-horizontal * {
   gap: 8px;
 }
 
+/* Open-source licenses (LicensesDialog.tsx): THIRD_PARTY_NOTICES.md as plain text, wrapped, in
+   the monospace font its license texts are laid out for. */
+.dialog.licenses {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 32px));
+  height: min(720px, calc(100vh - 32px));
+}
+
+.dialog .licenses-intro {
+  margin: 4px 0 12px;
+  font-size: 13px;
+}
+
+.licenses-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.licenses-search .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.licenses-count {
+  flex: none;
+  font-size: 12px;
+}
+
+.licenses-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.licenses-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 /* Terminals & agents */
 
 .dialog .settings-intro {

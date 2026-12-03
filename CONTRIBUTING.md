@@ -44,6 +44,14 @@ python3 crates/hangar-team-crypto/test_vectors.py
 pnpm format:check && pnpm lint && pnpm test && pnpm build
 ```
 
+`THIRD_PARTY_NOTICES.md` is generated from `src-tauri/Cargo.lock`, `pnpm-lock.yaml`, the fonts and
+`tools/notices/handwritten.md`. After changing any of them, regenerate it (needs
+`cargo install cargo-about --version 0.9.3 --locked --features cli` and installed `node_modules`):
+
+```sh
+python3 tools/third_party_notices.py          # Windows: py -3; --check only compares, as CI does
+```
+
 `pnpm tauri build` builds an installer. Custom programs are defined under **Settings > Terminals &
 agents** (stored in `profiles.toml`; **Help > About Hangar** shows the path), API keys go to the
 system keychain.

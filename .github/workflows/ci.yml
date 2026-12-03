@@ -233,6 +233,18 @@ jobs:
             echo "::error::hangar-send is missing from the .deb"
             exit 1
           fi
+          # The license texts (bundle.resources in tauri.conf.json) ship in both bundles, in the
+          # resource folder below usr/lib.
+          for file in THIRD_PARTY_NOTICES.md licenses/fonts/hack/LICENSE.md; do
+            if [ -z "$(find "$root/usr/lib" -path "*/$file" -print -quit)" ]; then
+              echo "::error::$file is missing from the AppImage"
+              exit 1
+            fi
+            if ! grep -Eq " (\./)?usr/lib/[^ ]+/$file\$" <<<"$contents"; then
+              echo "::error::$file is missing from the .deb"
+              exit 1
+            fi
+          done
           # objdump fails on files that are not ELF; the ELF ones still print their symbols.
           symbols=$(objdump -T "$root"/usr/bin/* 2>/dev/null || true)
           glibc=$(grep -o 'GLIBC_[0-9.]*' <<<"$symbols" | sort -uV | tail -n 1)
@@ -452,6 +464,13 @@ jobs:
               exit 1
             fi
           done
+          # The license texts (bundle.resources in tauri.conf.json) ship in the app's resources.
+          for file in THIRD_PARTY_NOTICES.md licenses/fonts/hack/LICENSE.md; do
+            if [ ! -f "$app/Contents/Resources/$file" ]; then
+              echo "::error::$file is missing from Hangar.app/Contents/Resources"
+              exit 1
+            fi
+          done
           plist="$app/Contents/Info.plist"
           [ "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")" = "13.0" ]
           /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$plist" >/dev/null
@@ -593,6 +612,18 @@ jobs:
 
       - name: Rust licenses and sources
         run: cargo deny --manifest-path src-tauri/Cargo.toml check licenses sources bans
+
+      # THIRD_PARTY_NOTICES.md (shipped in every installer and shown in the app) is generated from
+      # Cargo.lock and pnpm-lock.yaml by tools/third_party_notices.py; a lock file change without
+      # a regenerated file fails here. cargo-about at the fixed version the tool requires, from its
+      # own lock file; pnpm's license list reads the installed packages.
+      - name: Install cargo-about
+        run: cargo install cargo-about --version 0.9.3 --locked --features cli
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Third-party notices
+        run: python3 tools/third_party_notices.py --check
 
       # Reads pnpm-lock.yaml only; nothing is installed or run. Without --prod: the build chain
       # (vite, the Tauri CLI) produces the shipped bundle, so its advisories count too.

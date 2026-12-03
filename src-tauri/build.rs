@@ -265,6 +265,7 @@ const COMMANDS: &[&str] = &[
     "hangar_drive_can_open",
     "hangar_drive_open",
     "family_open_page",
+    "third_party_notices",
 ];
 
 fn main() {
