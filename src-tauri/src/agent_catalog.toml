@@ -491,7 +491,7 @@ capabilities = { pre_edit_block = true, context_inject = false, per_session_conf
 # (`opencode debug agents --standalone` lists the copy); 1.x is not measured and gets no copies:
 # docs/wiki/pages/sources/sub-agent-formats-measurement.md.
 agent_program = "opencode"
-icon = "OC"
+icon = "O"
 homepage = "https://opencode.ai"
 install_windows = "npm install -g @opencode/cli"
 install_unix = "curl -fsSL https://opencode.ai/v2/install | bash"
@@ -714,7 +714,7 @@ job_breakaway = true
 # with "provider 'custom' resolved without credentials"; the alias with CUSTOM_BASE_URL answered
 # through Ollama when run on 2026-11-27 (docs/wiki/pages/syntheses/local-models-per-agent.md).
 local = { ollama = { args = ["chat", "--cli", "--provider", "ollama", "-m", "{model}"], env = { CUSTOM_BASE_URL = "{base}/v1" } }, lmstudio = { args = ["chat", "--provider", "lmstudio", "-m", "{model}"] } }
-icon = "H"
+icon = "He"
 homepage = "https://github.com/NousResearch/hermes-agent"
 install_windows = "iex (irm https://hermes-agent.nousresearch.com/install.ps1)"
 install_unix = "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash"
