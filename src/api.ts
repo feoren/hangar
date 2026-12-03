@@ -94,6 +94,11 @@ export interface Profile {
    */
   localSources?: LocalServerId[];
   /**
+   * Of `localSources`, the servers the program reaches only at their default address; the menu
+   * leaves them out while Settings name another. Missing: none.
+   */
+  localDefaultOnly?: LocalServerId[];
+  /**
    * The cloud providers the program can run against (ADR 0038); missing: none. Read them with
    * `profileRemoteSources` (cloudModels.ts). The menu offers one only while its key is stored.
    */
@@ -814,6 +819,15 @@ export const api = {
   localLlmStatus: () => invoke<unknown>("local_llm_status"),
   /** Probes both servers at once and answers with the new state, as `localLlmStatus`. */
   localLlmRefresh: () => invoke<unknown>("local_llm_refresh"),
+  /** The local servers' addresses for Settings; check with `parseLocalAddresses`. */
+  localServers: () => invoke<unknown>("local_servers"),
+  /**
+   * Sets a local server's address (`null`: the default) and probes it at once; answers the
+   * addresses and the new state (`parseLocalServersSaved`). Refused with a short code
+   * (`addressErrorText`).
+   */
+  setLocalServerAddress: (server: LocalServerId, address: string | null) =>
+    invoke<unknown>("set_local_server_address", { server, address }),
   /** Whether a key is stored per cloud provider, never the key; check with `parseProviderKeys`. */
   providerKeys: () => invoke<unknown>("provider_keys"),
   /** Stores a cloud provider's key in the OS keychain; answers as `providerKeys`. */

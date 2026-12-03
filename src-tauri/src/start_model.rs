@@ -14,6 +14,8 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::local_address::LocalAddresses;
+
 /// The placeholder for the model id, in `model_args` and in `local.*.args` and `env` values.
 pub const MODEL: &str = "{model}";
 /// The placeholder for the server's base URL, in `local.*` and `remote.*` args and env values.
@@ -71,6 +73,18 @@ pub struct LocalLaunch {
     pub env: BTreeMap<String, String>,
 }
 
+impl LocalLaunch {
+    /// The entry names the server's address (`{base}`). One that does not leaves the address to
+    /// the program, which then knows only the default (Codex CLI's `--oss`): it cannot follow an
+    /// address set in Settings.
+    pub fn uses_base(&self) -> bool {
+        self.args
+            .iter()
+            .chain(self.env.values())
+            .any(|text| text.contains(BASE))
+    }
+}
+
 /// `local = { ollama = {...}, lmstudio = {...} }` of a catalog entry or profile.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -96,6 +110,16 @@ impl LocalSpecs {
             .filter(|server| self.get(*server).is_some())
             .collect()
     }
+
+    /// The servers this program reaches only at their default address
+    /// ([`LocalLaunch::uses_base`]), in menu order. The start menu leaves them out while
+    /// Settings name another address.
+    pub fn default_only(&self) -> Vec<LocalServer> {
+        LocalServer::ALL
+            .into_iter()
+            .filter(|server| self.get(*server).is_some_and(|launch| !launch.uses_base()))
+            .collect()
+    }
 }
 
 /// A local LLM server Hangar knows.
@@ -109,8 +133,9 @@ pub enum LocalServer {
 impl LocalServer {
     pub const ALL: [Self; 2] = [Self::Ollama, Self::Lmstudio];
 
-    /// The server's base URL on this machine, the value of `{base}`. Loopback only.
-    pub fn base(self) -> &'static str {
+    /// The server's default base URL on this machine, the value of `{base}` while Settings name
+    /// no other address ([`crate::local_address::LocalAddresses::base`]).
+    pub fn default_base(self) -> &'static str {
         match self {
             Self::Ollama => "http://127.0.0.1:11434",
             Self::Lmstudio => "http://127.0.0.1:1234",
@@ -283,6 +308,11 @@ pub enum ModelError {
         program: String,
         server: &'static str,
     },
+    #[error("{program} reaches {server} only at its default address, not at the one in Settings")]
+    DefaultAddressOnly {
+        program: String,
+        server: &'static str,
+    },
     #[error("{program} cannot run against {provider}")]
     NoRemote {
         program: String,
@@ -316,6 +346,27 @@ pub fn valid_id(id: &str) -> bool {
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "._:/@+-[]".contains(c))
+}
+
+/// Characters a hostile model name could use to reorder or hide text: control characters, the
+/// bidi embeddings and isolates (U+202A to U+202E, U+2066 to U+2069), the zero-width characters
+/// and marks (U+200B to U+200F) and the byte order mark (U+FEFF).
+fn hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200B}'..='\u{200F}' | '\u{FEFF}')
+}
+
+/// A model name from outside (a cloud provider's list, a local server) for display: the
+/// [`hidden`] characters dropped, trimmed, at most `max_chars` characters. One rule for every
+/// source, so a name cannot pose as another one in the start menu.
+pub fn display_label(text: &str, max_chars: usize) -> String {
+    text.chars()
+        .filter(|c| !hidden(*c))
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(max_chars)
+        .collect()
 }
 
 /// A reasoning effort Hangar passes on: 1 to [`MAX_EFFORT_CHARS`] characters from `a-z 0-9 -`,
@@ -580,10 +631,15 @@ fn expand(text: &str, model: &str, base: &str) -> String {
     text.replace(MODEL, model).replace(BASE, base)
 }
 
-/// Checks `choice` against `spec` and returns what it adds to a start. Every expanded argument
-/// must pass a cmd.exe launcher ([`crate::batch::argument_ok`]), whatever the program is: the
-/// same choice must start the same way on every machine.
-pub fn launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch, ModelError> {
+/// Checks `choice` against `spec` and returns what it adds to a start; a local server's `{base}`
+/// is its address in `addresses` (Settings, or the default). Every expanded argument must pass a
+/// cmd.exe launcher ([`crate::batch::argument_ok`]), whatever the program is: the same choice must
+/// start the same way on every machine.
+pub fn launch(
+    spec: ModelSpec<'_>,
+    choice: &StartModel,
+    addresses: &LocalAddresses,
+) -> Result<ModelLaunch, ModelError> {
     if !valid_id(&choice.id) {
         return Err(ModelError::InvalidId);
     }
@@ -648,7 +704,15 @@ pub fn launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch, M
                     program: spec.program.to_owned(),
                     server: server.name(),
                 })?;
-            let base = server.base();
+            // The program would talk to the default address while the menu listed the models of
+            // the server set in Settings: refused, never started against the wrong server.
+            if addresses.is_custom(server) && !local.uses_base() {
+                return Err(ModelError::DefaultAddressOnly {
+                    program: spec.program.to_owned(),
+                    server: server.name(),
+                });
+            }
+            let base = addresses.base(server);
             ModelLaunch {
                 args: local
                     .args
@@ -917,7 +981,7 @@ mod tests {
             effort_args: Some(&effort_args),
             ..make_spec(&models, Some(&model_args), None)
         };
-        let launch = launch(spec, &with_effort(ModelSource::Provider, "opus", "max")).unwrap();
+        let launch = start(spec, &with_effort(ModelSource::Provider, "opus", "max")).unwrap();
         assert_eq!(
             launch.args,
             strings(&["--model", "opus", "-c", "model_reasoning_effort=max"])
@@ -925,23 +989,23 @@ mod tests {
         // A .cmd launcher takes the expanded arguments as they are.
         assert!(crate::batch::check(std::path::Path::new(r"C:\x\codex.cmd"), &launch.args).is_ok());
         // Without an effort the program's default stays: no effort argument.
-        let plain = super::launch(spec, &choice(ModelSource::Provider, "opus")).unwrap();
+        let plain = start(spec, &choice(ModelSource::Provider, "opus")).unwrap();
         assert_eq!(plain.args, strings(&["--model", "opus"]));
         // An effort the model does not list, a model without efforts, a bad effort.
         for (id, effort) in [("opus", "high"), ("haiku", "low")] {
             assert!(matches!(
-                super::launch(spec, &with_effort(ModelSource::Provider, id, effort)),
+                start(spec, &with_effort(ModelSource::Provider, id, effort)),
                 Err(ModelError::EffortNotOffered { .. })
             ));
         }
         assert_eq!(
-            super::launch(spec, &with_effort(ModelSource::Provider, "opus", "-x")),
+            start(spec, &with_effort(ModelSource::Provider, "opus", "-x")),
             Err(ModelError::InvalidEffort)
         );
         // Without effort_args no effort starts, and the menu shows none.
         let bare = make_spec(&models, Some(&model_args), None);
         assert!(matches!(
-            super::launch(bare, &with_effort(ModelSource::Provider, "opus", "low")),
+            start(bare, &with_effort(ModelSource::Provider, "opus", "low")),
             Err(ModelError::EffortNotOffered { .. })
         ));
         assert!(bare.menu().iter().all(|model| model.efforts.is_empty()));
@@ -953,7 +1017,7 @@ mod tests {
             ..make_spec(&[], None, Some(&local))
         };
         assert!(matches!(
-            super::launch(spec, &with_effort(ModelSource::Ollama, "qwen3:8b", "low")),
+            start(spec, &with_effort(ModelSource::Ollama, "qwen3:8b", "low")),
             Err(ModelError::EffortNotOffered { .. })
         ));
     }
@@ -1093,6 +1157,11 @@ mod tests {
         assert!(check_old(None, None, Some(&bad), true).is_err());
     }
 
+    /// [`launch`] at the default addresses.
+    fn start(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch, ModelError> {
+        launch(spec, choice, &LocalAddresses::default())
+    }
+
     fn make_spec<'a>(
         models: &'a [ModelOption],
         args: Option<&'a [String]>,
@@ -1113,28 +1182,28 @@ mod tests {
         let args = strings(&["--model={model}"]);
         let models = [option("opus")];
         let spec = make_spec(&models, Some(&args), None);
-        let launch = launch(spec, &choice(ModelSource::Provider, "opus")).unwrap();
+        let launch = start(spec, &choice(ModelSource::Provider, "opus")).unwrap();
         assert_eq!(launch.args, strings(&["--model=opus"]));
         assert!(launch.env.is_empty());
         assert!(matches!(
-            super::launch(spec, &choice(ModelSource::Provider, "gpt")),
+            start(spec, &choice(ModelSource::Provider, "gpt")),
             Err(ModelError::NotOffered { .. })
         ));
         assert_eq!(
-            super::launch(spec, &choice(ModelSource::Provider, "-opus")),
+            start(spec, &choice(ModelSource::Provider, "-opus")),
             Err(ModelError::InvalidId)
         );
         // Without model_args nothing is offered.
         let bare = make_spec(&models, None, None);
         assert!(bare.offered().is_empty());
-        assert!(super::launch(bare, &choice(ModelSource::Provider, "opus")).is_err());
+        assert!(start(bare, &choice(ModelSource::Provider, "opus")).is_err());
     }
 
     #[test]
     fn a_local_model_needs_the_local_entry() {
         let local = local();
         let spec = make_spec(&[], None, Some(&local));
-        let launch = launch(spec, &choice(ModelSource::Ollama, "qwen3:8b")).unwrap();
+        let launch = start(spec, &choice(ModelSource::Ollama, "qwen3:8b")).unwrap();
         assert_eq!(launch.args, strings(&["--model", "qwen3:8b"]));
         assert_eq!(
             launch.env,
@@ -1147,14 +1216,101 @@ mod tests {
             ]
         );
         assert_eq!(
-            super::launch(spec, &choice(ModelSource::Lmstudio, "qwen3:8b")),
+            start(spec, &choice(ModelSource::Lmstudio, "qwen3:8b")),
             Err(ModelError::NoLocal {
                 program: "Claude Code".into(),
                 server: "LM Studio",
             })
         );
         let none = make_spec(&[], None, None);
-        assert!(super::launch(none, &choice(ModelSource::Ollama, "qwen3:8b")).is_err());
+        assert!(start(none, &choice(ModelSource::Ollama, "qwen3:8b")).is_err());
+    }
+
+    fn addresses(ollama: &str, lmstudio: &str) -> LocalAddresses {
+        use crate::local_address::LocalAddress;
+        let mut addresses = LocalAddresses::default();
+        addresses.set(LocalServer::Ollama, LocalAddress::parse(ollama).ok());
+        addresses.set(LocalServer::Lmstudio, LocalAddress::parse(lmstudio).ok());
+        addresses
+    }
+
+    #[test]
+    fn a_local_start_carries_the_address_set_in_settings() {
+        let local = LocalSpecs {
+            ollama: Some(LocalLaunch {
+                args: strings(&["--model", "{model}", "--base={base}/v1"]),
+                env: BTreeMap::from([
+                    ("ANTHROPIC_BASE_URL".to_owned(), "{base}".to_owned()),
+                    ("ANTHROPIC_API_KEY".to_owned(), String::new()),
+                ]),
+            }),
+            lmstudio: Some(LocalLaunch {
+                args: strings(&["--model", "{model}"]),
+                env: BTreeMap::from([("OPENAI_BASE_URL".to_owned(), "{base}/v1".to_owned())]),
+            }),
+        };
+        let spec = make_spec(&[], None, Some(&local));
+        let set = addresses("http://GPU-Box.example:11434/", "https://192.0.2.5:4321");
+        let ollama = launch(spec, &choice(ModelSource::Ollama, "qwen3:8b"), &set).unwrap();
+        assert_eq!(
+            ollama.args,
+            strings(&[
+                "--model",
+                "qwen3:8b",
+                "--base=http://gpu-box.example:11434/v1"
+            ])
+        );
+        assert!(ollama.env.contains(&(
+            "ANTHROPIC_BASE_URL".to_owned(),
+            "http://gpu-box.example:11434".to_owned()
+        )));
+        let lmstudio = launch(spec, &choice(ModelSource::Lmstudio, "m"), &set).unwrap();
+        assert_eq!(
+            lmstudio.env,
+            vec![(
+                "OPENAI_BASE_URL".to_owned(),
+                "https://192.0.2.5:4321/v1".to_owned()
+            )]
+        );
+        // A refused value is no address: the default applies.
+        let broken = addresses("http://u:p@evil.example:1", "http://host/v1");
+        let ollama = launch(spec, &choice(ModelSource::Ollama, "m"), &broken).unwrap();
+        assert!(ollama.env.contains(&(
+            "ANTHROPIC_BASE_URL".to_owned(),
+            "http://127.0.0.1:11434".to_owned()
+        )));
+        let lmstudio = launch(spec, &choice(ModelSource::Lmstudio, "m"), &broken).unwrap();
+        assert_eq!(lmstudio.env[0].1, "http://127.0.0.1:1234/v1");
+    }
+
+    #[test]
+    fn an_entry_without_the_base_is_only_offered_at_the_default_address() {
+        // Codex CLI's `--oss` finds the server on its own, at the default address only.
+        let local = LocalSpecs {
+            ollama: Some(LocalLaunch {
+                args: strings(&["--oss", "--local-provider", "ollama", "-m", "{model}"]),
+                env: BTreeMap::new(),
+            }),
+            lmstudio: Some(LocalLaunch {
+                args: strings(&["-m", "{model}"]),
+                env: BTreeMap::from([("BASE".to_owned(), "{base}".to_owned())]),
+            }),
+        };
+        assert_eq!(local.default_only(), [LocalServer::Ollama]);
+        let spec = make_spec(&[], None, Some(&local));
+        assert!(start(spec, &choice(ModelSource::Ollama, "m")).is_ok());
+        let set = addresses(
+            "http://gpu-box.example:11434",
+            "http://gpu-box.example:1234",
+        );
+        assert_eq!(
+            launch(spec, &choice(ModelSource::Ollama, "m"), &set),
+            Err(ModelError::DefaultAddressOnly {
+                program: "Claude Code".into(),
+                server: "Ollama",
+            })
+        );
+        assert!(launch(spec, &choice(ModelSource::Lmstudio, "m"), &set).is_ok());
     }
 
     #[test]
@@ -1169,7 +1325,7 @@ mod tests {
         };
         let spec = make_spec(&[], None, Some(&local));
         assert_eq!(
-            launch(spec, &choice(ModelSource::Lmstudio, "m")),
+            start(spec, &choice(ModelSource::Lmstudio, "m")),
             Err(ModelError::UnsafeArgument("Claude Code".into()))
         );
     }
@@ -1287,7 +1443,7 @@ mod tests {
             remote: Some(&specs),
             ..make_spec(&[], None, None)
         };
-        let launch = launch(
+        let launch = start(
             spec,
             &choice(ModelSource::Openrouter, "anthropic/claude-sonnet-4.5"),
         )
@@ -1317,8 +1473,7 @@ mod tests {
             remote: Some(&openai),
             ..make_spec(&[], None, None)
         };
-        let launch =
-            super::launch(spec, &choice(ModelSource::Openrouter, "qwen/qwen3-coder")).unwrap();
+        let launch = start(spec, &choice(ModelSource::Openrouter, "qwen/qwen3-coder")).unwrap();
         assert_eq!(
             launch.env,
             vec![(
@@ -1328,14 +1483,14 @@ mod tests {
         );
         // No effort, no entry, no bad id.
         assert!(matches!(
-            super::launch(
+            start(
                 spec,
                 &with_effort(ModelSource::Openrouter, "qwen/qwen3-coder", "low")
             ),
             Err(ModelError::EffortNotOffered { .. })
         ));
         assert_eq!(
-            super::launch(
+            start(
                 make_spec(&[], None, None),
                 &choice(ModelSource::Openrouter, "qwen/qwen3-coder")
             ),
@@ -1345,12 +1500,12 @@ mod tests {
             })
         );
         assert_eq!(
-            super::launch(spec, &choice(ModelSource::Openrouter, "a b")),
+            start(spec, &choice(ModelSource::Openrouter, "a b")),
             Err(ModelError::InvalidId)
         );
         // Local and vendor sources carry no key.
         let local = local();
-        let plain = super::launch(
+        let plain = start(
             make_spec(&[], None, Some(&local)),
             &choice(ModelSource::Ollama, "qwen3:8b"),
         )
@@ -1395,7 +1550,7 @@ mod tests {
             ..make_spec(&[], None, None)
         };
         assert_eq!(spec.cloud_efforts(), strings(&["low", "medium", "high"]));
-        let started = launch(
+        let started = start(
             spec,
             &with_effort(ModelSource::Openrouter, "qwen/qwen3-max", "high"),
         )
@@ -1406,12 +1561,12 @@ mod tests {
         );
         assert_eq!(started.key, Some(CloudProvider::Openrouter));
         // Without an effort the program's default stays.
-        let plain = launch(spec, &choice(ModelSource::Openrouter, "qwen/qwen3-max")).unwrap();
+        let plain = start(spec, &choice(ModelSource::Openrouter, "qwen/qwen3-max")).unwrap();
         assert_eq!(plain.args, strings(&["--model", "qwen/qwen3-max"]));
         // Levels beyond the shared three, and any level without effort_args, are refused.
         for effort in ["xhigh", "max", "ultra", "minimal"] {
             assert!(matches!(
-                launch(spec, &with_effort(ModelSource::Openrouter, "a/b", effort)),
+                start(spec, &with_effort(ModelSource::Openrouter, "a/b", effort)),
                 Err(ModelError::EffortNotOffered { .. })
             ));
         }
@@ -1421,7 +1576,7 @@ mod tests {
         };
         assert!(bare.cloud_efforts().is_empty());
         assert!(matches!(
-            launch(bare, &with_effort(ModelSource::Openrouter, "a/b", "low")),
+            start(bare, &with_effort(ModelSource::Openrouter, "a/b", "low")),
             Err(ModelError::EffortNotOffered { .. })
         ));
         // effort_args without a remote entry offer no cloud efforts either.

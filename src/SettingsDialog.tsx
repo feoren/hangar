@@ -346,7 +346,7 @@ function SectionContent(props: Props & { section: SettingsSection }) {
     case "programs":
       return <ProgramsSection {...props} />;
     case "providers":
-      return <ProviderSettings />;
+      return <ProviderSettings profiles={props.profiles} />;
     case "subAgents":
       return <SubAgentSettings settings={props.settings} onChange={props.onChange} />;
     case "snippets":

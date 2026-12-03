@@ -130,23 +130,9 @@ pub struct CloudModel {
     pub reasoning: bool,
 }
 
-/// A label for display: control characters dropped, trimmed, at most [`MAX_LABEL_CHARS`].
-/// Characters a hostile name could use to reorder or hide text: control characters, the bidi
-/// embeddings and isolates (U+202A to U+202E, U+2066 to U+2069), the zero-width characters and
-/// marks (U+200B to U+200F) and the byte order mark (U+FEFF).
-fn hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200B}'..='\u{200F}' | '\u{FEFF}')
-}
-
+/// A label for display, at most [`MAX_LABEL_CHARS`] ([`crate::start_model::display_label`]).
 fn clean_label(text: &str) -> String {
-    text.chars()
-        .filter(|c| !hidden(*c))
-        .collect::<String>()
-        .trim()
-        .chars()
-        .take(MAX_LABEL_CHARS)
-        .collect()
+    crate::start_model::display_label(text, MAX_LABEL_CHARS)
 }
 
 /// Longest `canonical_slug` kept; OpenRouter's are an id plus a date (`openai/gpt-4-20240101`).

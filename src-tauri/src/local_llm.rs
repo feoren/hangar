@@ -1,14 +1,17 @@
-//! Whether a local LLM server runs on this machine and which models it has (ADR 0022):
-//! Ollama on port 11434 and LM Studio on port 1234, both on `127.0.0.1` only.
+//! Whether a local LLM server answers and which models it has (ADR 0022): Ollama and LM Studio at
+//! their addresses ([`crate::local_address`]), by default `127.0.0.1:11434` and `127.0.0.1:1234`
+//! on this machine, or another computer in the network set in Settings.
 //!
 //! One thread probes both servers every [`POLL_INTERVAL`] ([`SAVING_INTERVAL`] while the machine
 //! runs on battery) and emits [`EVENT`] only when the state changed; `local_llm_status` returns
-//! the last state, `local_llm_refresh` probes at once (the window calls it when it gains focus).
+//! the last state, `local_llm_refresh` probes at once (the window calls it when it gains focus,
+//! Settings after a new address). A probe that ran while the address changed is dropped.
 //!
-//! The requests never leave the machine: loopback only, no proxy, no redirects, a short time
-//! limit and a bounded body. The answers are untrusted input: parsed into a fixed shape, at most
-//! [`MAX_MODELS`] models per server, ids that fail [`crate::start_model::valid_id`] dropped. The
-//! frontend never talks to the servers itself; the CSP stays as it is.
+//! The requests carry no credentials and no cookies, use no proxy, follow no redirects (not to
+//! another host, not on the same one), have a short time limit and a bounded body. The answers
+//! are untrusted input: parsed into a fixed shape, at most [`MAX_MODELS`] models per server, ids
+//! that fail [`crate::start_model::valid_id`] dropped. The frontend never talks to the servers
+//! itself; the CSP stays as it is.
 
 use std::collections::HashSet;
 use std::io;
@@ -20,6 +23,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::local_address::LocalAddressBook;
 use crate::lock;
 use crate::start_model::{valid_id, LocalServer};
 
@@ -56,6 +60,9 @@ pub struct LocalModel {
 pub struct ServerState {
     pub running: bool,
     pub models: Vec<LocalModel>,
+    /// Settings name another address than the default; programs that reach the server only at
+    /// its default ([`crate::start_model::LocalSpecs::default_only`]) are not offered then.
+    pub custom: bool,
 }
 
 /// What the window gets: `{ ollama: Server, lmstudio: Server }`.
@@ -96,17 +103,22 @@ impl Fetched {
 pub trait Fetch: Send + Sync {
     /// GET of `path` (starting with `/`) on the server's base URL.
     fn get(&self, server: LocalServer, path: &str) -> Fetched;
+
+    /// Whether the server is set to another address than its default.
+    fn custom(&self, _server: LocalServer) -> bool {
+        false
+    }
+
+    /// Changes with every new address; a probe that saw it change is dropped.
+    fn generation(&self) -> u64 {
+        0
+    }
 }
 
-/// A label for display: control characters dropped, trimmed, at most [`MAX_LABEL_CHARS`].
+/// A label for display, at most [`MAX_LABEL_CHARS`] ([`crate::start_model::display_label`]): a
+/// server in the network is no more trusted than a cloud provider's list.
 fn clean_label(text: &str) -> String {
-    text.chars()
-        .filter(|c| !c.is_control())
-        .collect::<String>()
-        .trim()
-        .chars()
-        .take(MAX_LABEL_CHARS)
-        .collect()
+    crate::start_model::display_label(text, MAX_LABEL_CHARS)
 }
 
 /// The array `key` of a JSON object.
@@ -220,6 +232,7 @@ pub fn probe_ollama(fetch: &dyn Fetch) -> ServerState {
     ServerState {
         running: true,
         models,
+        custom: false,
     }
 }
 
@@ -231,6 +244,7 @@ pub fn probe_lmstudio(fetch: &dyn Fetch) -> ServerState {
         return ServerState {
             running: true,
             models,
+            custom: false,
         };
     }
     if !current.answered() {
@@ -244,27 +258,39 @@ pub fn probe_lmstudio(fetch: &dyn Fetch) -> ServerState {
         Some(models) => ServerState {
             running: true,
             models,
+            custom: false,
         },
         None => ServerState::default(),
     }
 }
 
-/// Both servers, one after the other.
+/// Both servers, one after the other, each marked with whether its address is the default.
 pub fn probe(fetch: &dyn Fetch) -> LocalLlmState {
-    LocalLlmState {
+    let mut state = LocalLlmState {
         ollama: probe_ollama(fetch),
         lmstudio: probe_lmstudio(fetch),
-    }
+    };
+    state.ollama.custom = fetch.custom(LocalServer::Ollama);
+    state.lmstudio.custom = fetch.custom(LocalServer::Lmstudio);
+    state
 }
 
-/// The app's [`Fetch`]: reqwest on loopback, no proxy, no redirects, [`REQUEST_LIMIT`],
-/// [`BODY_LIMIT`]. Blocks the calling thread, which must not be an async task.
+/// The app's [`Fetch`]: reqwest at the servers' addresses ([`LocalAddressBook`], read at every
+/// request), no proxy, no redirects, no credentials, [`REQUEST_LIMIT`], [`BODY_LIMIT`]. Blocks
+/// the calling thread, which must not be an async task.
 pub struct HttpFetch {
     client: Option<reqwest::Client>,
+    addresses: Arc<LocalAddressBook>,
 }
 
 impl Default for HttpFetch {
     fn default() -> Self {
+        Self::new(Arc::default())
+    }
+}
+
+impl HttpFetch {
+    pub fn new(addresses: Arc<LocalAddressBook>) -> Self {
         crate::updates::ensure_crypto_provider();
         let client = reqwest::Client::builder()
             .user_agent(format!("Hangar/{}", env!("CARGO_PKG_VERSION")))
@@ -274,7 +300,7 @@ impl Default for HttpFetch {
             .no_proxy()
             .build()
             .ok();
-        Self { client }
+        Self { client, addresses }
     }
 }
 
@@ -283,8 +309,16 @@ impl Fetch for HttpFetch {
         let Some(client) = &self.client else {
             return Fetched::Unreachable;
         };
-        let url = format!("{}{path}", server.base());
+        let url = format!("{}{path}", self.addresses.current().base(server));
         tauri::async_runtime::block_on(get(client, &url))
+    }
+
+    fn custom(&self, server: LocalServer) -> bool {
+        self.addresses.current().is_custom(server)
+    }
+
+    fn generation(&self) -> u64 {
+        self.addresses.generation()
     }
 }
 
@@ -353,7 +387,9 @@ impl LocalLlmMonitor {
         thread::Builder::new()
             .name("local-llm".into())
             .spawn(move || loop {
-                if let Some(state) = Self::store(&latest, probe(fetch.as_ref())) {
+                if let Some(state) = Self::probe_unchanged(fetch.as_ref())
+                    .and_then(|state| Self::store(&latest, state))
+                {
                     emit(&state);
                 }
                 let until = Instant::now() + interval();
@@ -372,15 +408,28 @@ impl LocalLlmMonitor {
 
     /// Probes at once, as `local_llm_refresh` does: the new state and whether it changed (for
     /// the event). Before [`Self::start`] the last state, unchanged. Blocks for up to four
-    /// requests, so never on the main thread.
+    /// requests (a second round when the address changed meanwhile), so never on the main
+    /// thread.
     pub fn refresh(&self) -> (LocalLlmState, bool) {
         let fetch = lock(&self.fetch).clone();
         let Some(fetch) = fetch else {
             return (self.current(), false);
         };
-        let state = probe(fetch.as_ref());
-        let changed = Self::store(&self.latest, state.clone()).is_some();
-        (state, changed)
+        for _ in 0..2 {
+            if let Some(state) = Self::probe_unchanged(fetch.as_ref()) {
+                let changed = Self::store(&self.latest, state.clone()).is_some();
+                return (state, changed);
+            }
+        }
+        (self.current(), false)
+    }
+
+    /// One probe, `None` when an address changed while it ran: its answers may mix the old
+    /// server and the new one, and the next probe covers the new address.
+    fn probe_unchanged(fetch: &dyn Fetch) -> Option<LocalLlmState> {
+        let generation = fetch.generation();
+        let state = probe(fetch);
+        (fetch.generation() == generation).then_some(state)
     }
 
     /// The last state seen.
@@ -504,7 +553,8 @@ mod tests {
             state,
             ServerState {
                 running: true,
-                models: Vec::new()
+                models: Vec::new(),
+                custom: false,
             }
         );
         // No /api/ps for an empty list.
@@ -616,6 +666,23 @@ mod tests {
     }
 
     #[test]
+    fn labels_lose_characters_that_reorder_or_hide_text() {
+        // A server in the network names its models as it likes: bidi overrides and isolates,
+        // zero-width characters and the byte order mark go, as for a cloud provider's list.
+        let name = "\u{202E}evil\u{202C} \u{2066}x\u{2069}\u{200B}y\u{200F}\u{FEFF}z";
+        let body = format!(r#"{{"models":[{{"type":"llm","key":"k","display_name":"{name}"}}]}}"#);
+        assert_eq!(
+            parse_lmstudio(body.as_bytes()).unwrap()[0].label,
+            "evil xyz"
+        );
+        // A name of hidden characters only falls back to the id.
+        let hidden = "\u{202E}\u{200B}\u{FEFF}";
+        let body =
+            format!(r#"{{"models":[{{"type":"llm","key":"k","display_name":"{hidden}"}}]}}"#);
+        assert_eq!(parse_lmstudio(body.as_bytes()).unwrap()[0].label, "k");
+    }
+
+    #[test]
     fn the_state_serializes_as_the_contract_says() {
         let fixtures = Fixtures::default()
             .json(
@@ -628,12 +695,50 @@ mod tests {
         assert_eq!(
             json,
             serde_json::json!({
-                "ollama": { "running": true, "models": [
+                "ollama": { "running": true, "custom": false, "models": [
                     { "id": "qwen3:8b", "label": "qwen3:8b", "loaded": true }
                 ] },
-                "lmstudio": { "running": false, "models": [] }
+                "lmstudio": { "running": false, "custom": false, "models": [] }
             })
         );
+    }
+
+    #[test]
+    fn a_probe_across_an_address_change_is_dropped() {
+        /// Answers as Ollama and moves the address on during its first request.
+        struct Moving {
+            generation: std::sync::atomic::AtomicU64,
+            moves: AtomicBool,
+        }
+        impl Fetch for Moving {
+            fn get(&self, server: LocalServer, _: &str) -> Fetched {
+                if self.moves.swap(false, Ordering::SeqCst) {
+                    self.generation.fetch_add(1, Ordering::SeqCst);
+                }
+                if server == LocalServer::Ollama {
+                    Fetched::Answer {
+                        status: 200,
+                        body: br#"{"models":[]}"#.to_vec(),
+                    }
+                } else {
+                    Fetched::Unreachable
+                }
+            }
+            fn custom(&self, server: LocalServer) -> bool {
+                server == LocalServer::Ollama
+            }
+            fn generation(&self) -> u64 {
+                self.generation.load(Ordering::SeqCst)
+            }
+        }
+        let fetch = Moving {
+            generation: std::sync::atomic::AtomicU64::new(0),
+            moves: AtomicBool::new(true),
+        };
+        assert_eq!(LocalLlmMonitor::probe_unchanged(&fetch), None);
+        let state = LocalLlmMonitor::probe_unchanged(&fetch).unwrap();
+        assert!(state.ollama.running && state.ollama.custom);
+        assert!(!state.lmstudio.custom);
     }
 
     #[test]
@@ -686,6 +791,76 @@ mod tests {
         assert_eq!(interval_for(PowerState::NoBattery), POLL_INTERVAL);
         assert_eq!(interval_for(PowerState::Battery), SAVING_INTERVAL);
         assert_eq!(interval_for(PowerState::Saver), SAVING_INTERVAL);
+    }
+
+    /// The app's fetch at an address set in Settings: the request goes there, carries no
+    /// credentials or cookies, and a redirect to another host is not followed. The test server
+    /// is this test's own, on 127.0.0.1 with a free port (another address than the default).
+    #[test]
+    fn the_probe_goes_to_the_address_in_settings_without_credentials() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+
+        fn serve(reply: &'static [u8]) -> (u16, mpsc::Receiver<String>) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let (tx, rx) = mpsc::channel();
+            thread::spawn(move || {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut buffer = [0u8; 4096];
+                    let read = stream.read(&mut buffer).unwrap_or(0);
+                    let _ = tx.send(String::from_utf8_lossy(&buffer[..read]).into_owned());
+                    let _ = stream.write_all(reply);
+                }
+            });
+            (port, rx)
+        }
+        let book = Arc::new(LocalAddressBook::default());
+        let fetch = HttpFetch::new(Arc::clone(&book));
+        assert!(!fetch.custom(LocalServer::Ollama));
+        let (port, asked) = serve(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 13\r\nConnection: close\r\n\r\n{\"models\":[]}",
+        );
+        book.set(
+            LocalServer::Ollama,
+            Some(&format!("http://127.0.0.1:{port}/")),
+        )
+        .unwrap();
+        assert!(fetch.custom(LocalServer::Ollama));
+        assert_eq!(
+            fetch.get(LocalServer::Ollama, "/api/tags"),
+            Fetched::Answer {
+                status: 200,
+                body: br#"{"models":[]}"#.to_vec()
+            }
+        );
+        let request = asked
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .to_ascii_lowercase();
+        assert!(
+            request.starts_with("get /api/tags http/1.1\r\n"),
+            "{request}"
+        );
+        assert!(
+            request.contains(&format!("host: 127.0.0.1:{port}")),
+            "{request}"
+        );
+        assert!(!request.contains("authorization"), "{request}");
+        assert!(!request.contains("cookie"), "{request}");
+        // A redirect to another host is an answer of its own, never followed.
+        let (port, _asked) = serve(
+            b"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://example.org/api/tags\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        book.set(
+            LocalServer::Ollama,
+            Some(&format!("http://127.0.0.1:{port}")),
+        )
+        .unwrap();
+        assert!(matches!(
+            fetch.get(LocalServer::Ollama, "/api/tags"),
+            Fetched::Answer { status: 307, .. }
+        ));
     }
 
     /// The real client against a one-shot server on 127.0.0.1, so the limits are measured, not

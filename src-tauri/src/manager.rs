@@ -1042,6 +1042,9 @@ pub struct SessionManager {
     /// Texts of the first prompts, from the embedded catalog; `None` if it had none (a test
     /// makes sure it has).
     start_prompts: Option<StartPrompts>,
+    /// Where Ollama and LM Studio are, read at every start with a local model; the defaults until
+    /// [`Self::with_local_addresses`].
+    local_addresses: Arc<crate::local_address::LocalAddressBook>,
 }
 
 impl SessionManager {
@@ -1064,7 +1067,19 @@ impl SessionManager {
             start_prompts: crate::agent_catalog::builtin_start_prompts()
                 .inspect_err(|error| eprintln!("hangar: {error}"))
                 .ok(),
+            local_addresses: Arc::default(),
         }
+    }
+
+    /// The local servers' addresses Settings keep (ADR 0022); a new start or a restore with a
+    /// local model reads them then, so a change applies without a restart of Hangar.
+    #[must_use]
+    pub fn with_local_addresses(
+        mut self,
+        book: Arc<crate::local_address::LocalAddressBook>,
+    ) -> Self {
+        self.local_addresses = book;
+        self
     }
 
     /// Where `HANGAR.md` lives; sessions started with [`StartRequest::instructions`] read it.
@@ -1530,8 +1545,10 @@ impl SessionManager {
         let store = Arc::clone(&self.shared.secrets);
         let has_key =
             |provider: CloudProvider| crate::cloud_models::key_stored(store.as_ref(), provider);
-        let (launch, chosen) = model_for_start(&profile_now, request.model, resume, &has_key)
-            .map_err(ManagerError::from)?;
+        let addresses = self.local_addresses.current();
+        let (launch, chosen) =
+            model_for_start(&profile_now, request.model, resume, &has_key, &addresses)
+                .map_err(ManagerError::from)?;
         extras.model = launch;
         if let Some(name) = &extras.sub_agent {
             if !crate::agent_defs::valid_name(name) {
@@ -2438,40 +2455,49 @@ pub fn session_title(title: &str) -> Result<String, ManagerError> {
 /// choice that cannot start, also a cloud model whose provider has no key stored (`has_key`). On
 /// `resume` (a stored choice) a reasoning effort that is gone costs only the effort, a model that
 /// is gone (or whose key is) costs the whole choice; the session then keeps what really started.
+/// A local model starts against the server's address in `addresses` (Settings, or the default).
 fn model_for_start(
     profile: &crate::profile::Profile,
     choice: Option<StartModel>,
     resume: bool,
     has_key: &dyn Fn(CloudProvider) -> bool,
+    addresses: &crate::local_address::LocalAddresses,
 ) -> Result<(Option<ModelLaunch>, Option<StartModel>), start_model::ModelError> {
     let Some(choice) = choice else {
         return Ok((None, None));
     };
     let spec = profile.model_spec();
     let checked = |choice: &StartModel| {
-        start_model::launch(spec, choice).and_then(|launch| match launch.key {
+        start_model::launch(spec, choice, addresses).and_then(|launch| match launch.key {
             Some(provider) if !has_key(provider) => {
                 Err(start_model::ModelError::NoKey(provider.name()))
             }
             _ => Ok(launch),
         })
     };
+    // A start that may not fall back to the program's own model, also not on a restore: a cloud
+    // model without its key (ADR 0038) and a local model whose server moved to an address the
+    // program cannot reach (ADR 0022). The conversation would go on at another provider unasked;
+    // the session stays with the reason and starts once the key is back or the address reset.
+    let stays = |error: &start_model::ModelError| {
+        matches!(
+            error,
+            start_model::ModelError::NoKey(_) | start_model::ModelError::DefaultAddressOnly { .. }
+        )
+    };
     let error = match checked(&choice) {
         Ok(launch) => return Ok((Some(launch), Some(choice))),
-        // A cloud model without its key is never swapped for the program's default, also not on
-        // a restore: the conversation would go on at another provider unasked. The session stays
-        // with the reason and starts once the key is back (ADR 0038).
-        Err(error @ start_model::ModelError::NoKey(_)) => return Err(error),
-        Err(error) if !resume => return Err(error),
+        Err(error) if stays(&error) || !resume => return Err(error),
         Err(error) => error,
     };
+    let local = choice.source.server().is_some();
     if choice.effort.is_some() {
         let plain = StartModel {
             effort: None,
             ..choice
         };
         match checked(&plain) {
-            Err(error @ start_model::ModelError::NoKey(_)) => return Err(error),
+            Err(error) if stays(&error) => return Err(error),
             Err(_) => {}
             Ok(launch) => {
                 eprintln!(
@@ -2481,6 +2507,13 @@ fn model_for_start(
                 return Ok((Some(launch), Some(plain)));
             }
         }
+    }
+    // A local model that no longer fits (the entry lost that server, an id or argument the
+    // launcher refuses) is not swapped for the program's own model either: for most programs
+    // that is a cloud model, and whoever picked a local one may have picked it to keep the
+    // prompts on their own machine.
+    if local {
+        return Err(error);
     }
     eprintln!(
         "hangar: starting {} without its stored model: {error}",
@@ -2622,18 +2655,36 @@ remote = { openrouter = { protocol = "anthropic", args = ["--model", "{model}"],
         };
         let with = |_: CloudProvider| true;
         let without = |_: CloudProvider| false;
-        let (launch, chosen) =
-            model_for_start(&profile, Some(choice.clone()), false, &with).unwrap();
+        let (launch, chosen) = model_for_start(
+            &profile,
+            Some(choice.clone()),
+            false,
+            &with,
+            &Default::default(),
+        )
+        .unwrap();
         assert_eq!(chosen, Some(choice.clone()));
         assert_eq!(launch.unwrap().key, Some(CloudProvider::Openrouter));
         assert_eq!(
-            model_for_start(&profile, Some(choice.clone()), false, &without),
+            model_for_start(
+                &profile,
+                Some(choice.clone()),
+                false,
+                &without,
+                &Default::default()
+            ),
             Err(start_model::ModelError::NoKey("OpenRouter"))
         );
         // A restore without the key does not start either: never the program's default, whose
         // provider would get the conversation. Not even when the stored effort is gone too.
         assert_eq!(
-            model_for_start(&profile, Some(choice.clone()), true, &without),
+            model_for_start(
+                &profile,
+                Some(choice.clone()),
+                true,
+                &without,
+                &Default::default()
+            ),
             Err(start_model::ModelError::NoKey("OpenRouter"))
         );
         let with_gone_effort = StartModel {
@@ -2641,11 +2692,24 @@ remote = { openrouter = { protocol = "anthropic", args = ["--model", "{model}"],
             ..choice
         };
         assert_eq!(
-            model_for_start(&profile, Some(with_gone_effort.clone()), true, &without),
+            model_for_start(
+                &profile,
+                Some(with_gone_effort.clone()),
+                true,
+                &without,
+                &Default::default()
+            ),
             Err(start_model::ModelError::NoKey("OpenRouter"))
         );
         // With the key the gone effort costs only the effort, as for vendor models.
-        let (_, kept) = model_for_start(&profile, Some(with_gone_effort), true, &with).unwrap();
+        let (_, kept) = model_for_start(
+            &profile,
+            Some(with_gone_effort),
+            true,
+            &with,
+            &Default::default(),
+        )
+        .unwrap();
         assert_eq!(kept.and_then(|model| model.effort), None);
         // A keychain that fails is no key: nothing starts.
         let launch = start_model::launch(
@@ -2655,12 +2719,95 @@ remote = { openrouter = { protocol = "anthropic", args = ["--model", "{model}"],
                 id: "a/b".into(),
                 effort: None,
             },
+            &Default::default(),
         )
         .unwrap();
         assert_eq!(
             model_env(&Broken, Some(&launch)),
             Err(start_model::ModelError::KeyUnreadable("OpenRouter"))
         );
+    }
+
+    fn local_profile() -> crate::profile::Profile {
+        let source = r#"
+[[profile]]
+id = "local"
+name = "Local"
+command = "agent"
+local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_API_KEY = "" } }, lmstudio = { args = ["--oss", "-m", "{model}"] } }
+"#;
+        crate::profile::parse(source).unwrap().remove(0)
+    }
+
+    #[test]
+    fn a_local_model_starts_and_restores_against_the_address_in_settings() {
+        let profile = local_profile();
+        let book = crate::local_address::LocalAddressBook::default();
+        book.set(
+            start_model::LocalServer::Ollama,
+            Some("http://GPU-box.example:11434"),
+        )
+        .unwrap();
+        let addresses = book.current();
+        let no_key = |_: CloudProvider| false;
+        let ollama = StartModel {
+            source: start_model::ModelSource::Ollama,
+            id: "qwen3:8b".into(),
+            effort: None,
+        };
+        for resume in [false, true] {
+            let (launch, chosen) =
+                model_for_start(&profile, Some(ollama.clone()), resume, &no_key, &addresses)
+                    .unwrap();
+            assert_eq!(chosen, Some(ollama.clone()));
+            assert!(launch.unwrap().env.contains(&(
+                "ANTHROPIC_BASE_URL".to_owned(),
+                "http://gpu-box.example:11434".to_owned()
+            )));
+        }
+        // An entry that cannot follow the address: a new start and a restore are refused, the
+        // restore never goes on with the program's own (cloud) model.
+        let mut both = addresses.clone();
+        both.set(
+            start_model::LocalServer::Lmstudio,
+            crate::local_address::LocalAddress::parse("http://gpu-box.example:1234").ok(),
+        );
+        let lmstudio = StartModel {
+            source: start_model::ModelSource::Lmstudio,
+            id: "m".into(),
+            effort: None,
+        };
+        for resume in [false, true] {
+            assert!(matches!(
+                model_for_start(&profile, Some(lmstudio.clone()), resume, &no_key, &both),
+                Err(start_model::ModelError::DefaultAddressOnly { .. })
+            ));
+        }
+        // Also with a reasoning effort, which a restore otherwise drops before giving up.
+        let with_effort = StartModel {
+            effort: Some("high".into()),
+            ..lmstudio.clone()
+        };
+        assert!(matches!(
+            model_for_start(&profile, Some(with_effort), true, &no_key, &both),
+            Err(start_model::ModelError::DefaultAddressOnly { .. })
+        ));
+        // Any other local model that no longer fits stays local too: the profile knows no such
+        // server any more, or the stored id would not pass.
+        let mut plain = profile.clone();
+        plain.local = None;
+        for (profile, id) in [(&plain, "qwen3:8b"), (&profile, "-bad")] {
+            let stored = StartModel {
+                source: start_model::ModelSource::Ollama,
+                id: id.into(),
+                effort: None,
+            };
+            assert!(model_for_start(profile, Some(stored), true, &no_key, &addresses).is_err());
+        }
+        // At the default address it starts as before.
+        let (launch, _) =
+            model_for_start(&profile, Some(lmstudio), false, &no_key, &addresses).unwrap();
+        assert_eq!(launch.unwrap().args, ["--oss", "-m", "m"]);
     }
 
     #[test]
@@ -2671,7 +2818,8 @@ remote = { openrouter = { protocol = "anthropic", args = ["--model", "{model}"],
             id: "anthropic/claude-sonnet-4.5".into(),
             effort: None,
         };
-        let launch = start_model::launch(profile.model_spec(), &choice).unwrap();
+        let launch =
+            start_model::launch(profile.model_spec(), &choice, &Default::default()).unwrap();
         // The launch the session keeps holds the placeholder, never the key.
         assert!(!format!("{launch:?}").contains("OR-KEY-MARKER"));
         let store = OneKey(Some("OR-KEY-MARKER"));

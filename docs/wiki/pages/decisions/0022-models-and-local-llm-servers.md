@@ -3,10 +3,10 @@ title: "ADR 0022: Model choice per start, local LLM servers (Ollama, LM Studio),
 type: decision
 status: accepted
 superseded_by:
-tags: [agents, catalog, models, ollama, lm-studio, local-llm, sidebar, top-bar]
+tags: [agents, catalog, models, ollama, lm-studio, local-llm, sidebar, top-bar, settings]
 sources: []
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-12-03
 ---
 
 # ADR 0022: Model choice per start, local LLM servers (Ollama, LM Studio), Hermes and OpenClaw
@@ -50,7 +50,8 @@ replaces the catalog's):
   `models` is set.
 - `local = { ollama = { args = [...], env = { ... } }, lmstudio = { args = [...], env = { ... } } }`:
   how the agent runs against a local server. `{model}` and `{base}` (the server's base URL,
-  `http://127.0.0.1:11434` or `http://127.0.0.1:1234`) are the only placeholders, in args and
+  `http://127.0.0.1:11434` or `http://127.0.0.1:1234`, or the address set in Settings, see "Server
+  addresses") are the only placeholders, in args and
   env values. An env value may be empty (sets the variable empty). `{model}` must appear in the
   args or in at least one env value (amended 2026-11-27: some programs take the model only from a
   variable, such as Goose's `GOOSE_MODEL`); an entry with it in neither is refused.
@@ -98,7 +99,9 @@ Both with icon SVG, NOTICE row and `agent.<id>.description` in 12 languages, lik
 - A restore, a restart of a placeholder or a reopened recent session (`create_session` with
   `resume`) whose stored model no longer fits (the catalog or the profile dropped it, the
   program lost its `local` entry) starts with the program's default and logs why; the session
-  then carries no model. Only a new start from the menu is refused.
+  then carries no model. Only a new start from the menu is refused. Since 2026-12-03 this holds
+  for vendor models only: a local choice that no longer fits is refused on a restore too (see "A
+  restore never leaves the local server unasked" below).
 - On a resume the model's arguments follow `resume_args`. Codex CLI accepts them there:
   `codex resume` flattens the full interactive option set (`SessionTuiCli(TuiCli)`), which holds
   `-m`, `--oss` and `--local-provider`.
@@ -146,9 +149,10 @@ opens a submenu of its levels, and the chosen one goes into the start.
   saving), emits `local-llm-changed` only on change, command `local_llm_status` returns the
   current state, command `local_llm_refresh` probes at once (the frontend calls it when the
   window gains focus).
-- Loopback only (`127.0.0.1`), no proxy, no redirects, 800 ms timeout, body at most 1 MiB, at
-  most 200 models per server, names cut to 160 characters and dropped when they fail the `id`
-  rule above.
+- At the server's address: `127.0.0.1` by default, another one when Settings name it (see
+  "Server addresses" below; until 2026-12-03 loopback only). No proxy, no redirects, 800 ms
+  timeout, body at most 1 MiB, at most 200 models per server, names cut to 160 characters and
+  dropped when they fail the `id` rule above.
 - Ollama: running when `/api/tags` answers with valid JSON; models from `models[].name`,
   `loaded` from `/api/ps`. LM Studio: `/api/v1/models`, only `type == "llm"`, id `key`, label
   `display_name`, `loaded` when `loaded_instances` is not empty; falling back to `/v1/models`
@@ -176,12 +180,98 @@ opens a submenu of its levels, and the chosen one goes into the start.
   entries. A click starts the session with that model.
 - A session row's tooltip names the chosen model.
 
+### Server addresses (amended 2026-12-03, the owner's wish)
+"Someone may use another address or port": Ollama or LM Studio on another port, or on another
+computer in the network (a GPU machine). Settings > Providers gets one field per server.
+
+- **Shape** (`src-tauri/src/local_address.rs`, `LocalAddress::parse`, the domain rule; the
+  command only passes the text): `http` or `https`, a host (name, IPv4 or IPv6 in brackets) and an
+  optional port 1 to 65535. Refused, each with its own reason for the window: no `://`, another
+  scheme, a user name or password (any `@`), a path other than `/`, a query or fragment (any `?`
+  or `#`), more than 200 characters, control characters or white space, and `0.0.0.0` or `::` (a
+  listening address, not one to connect to). Stored normalized: scheme and host in lower case
+  (international names as `xn--`), the scheme's own port left out, no trailing `/`. Its characters
+  pass a cmd.exe launcher (`batch::argument_ok`), also with `/v1` appended (test).
+- **No path prefix.** The catalog appends API paths itself (`{base}/v1`), the probe asks
+  `/api/tags` and `/api/v1/models` at the root, and several programs take only a host
+  (`OLLAMA_HOST`, `LMSTUDIO_HOST`); a server behind a reverse proxy at a sub-path would work for
+  some programs and silently fail for others. A port or a host name of its own covers that case.
+- **Default:** an empty field. The default typed out is stored as the default.
+- **Storage:** `local-servers.json` in the local app data folder (`{ "ollama": "http://…" |
+  null, "lmstudio": … }`), written atomically. Not the keychain (it is no secret) and not the
+  window's `localStorage`: the backend needs it at the start, before the window loads, for the
+  probe and for restored sessions, and like the protected settings (`main_store.rs`) only the
+  main window may read or set it (`check_main`), since a planted address would send the next local
+  session's prompts elsewhere. A broken file or a value that fails the shape gives that server its
+  default, with a log line without the value; nothing else is lost.
+- **Where it applies:** the probe (`HttpFetch`, read at every request), `{base}` of every start and
+  every restore or reopened recent session (`start_model::launch` takes the addresses;
+  `SessionManager` reads them at each start). A change applies at once: the backend writes the
+  file, swaps the addresses, probes at once and sends `local-llm-changed` when the state changed.
+  A probe that ran across the change is dropped (a generation counter). A running session and a
+  restart of it keep the address it started with, as they keep their expanded model arguments.
+- **Programs that cannot follow:** an entry whose args and env hold no `{base}` leaves the address
+  to the program (`LocalLaunch::uses_base`). In the built-in catalog these are Codex CLI (both
+  servers, `--oss --local-provider`) and Hermes Agent with LM Studio (`--provider lmstudio`). While
+  a server has another address, such an entry is not offered ([[only-offer-what-works]]):
+  `ProfileView.localDefaultOnly` names them, the state carries `custom: true` per server, the
+  start menu leaves that section out for those programs, and `launch` refuses the start with
+  `ModelError::DefaultAddressOnly`. Settings name the installed programs concerned while an
+  address is set ("Not in the start menu, as they only reach the default address: Codex CLI.").
+- **A restore never leaves the local server unasked.** Until 2026-12-03 a restore whose stored
+  choice no longer fitted started with the program's own model; for a local choice that is, for
+  most programs, a cloud model, and whoever picked a local model may have picked it to keep the
+  prompts on their machine. Now a restore (also a reopened recent session or a placeholder's
+  restart) of a local choice that fails is refused like a cloud model without its key (ADR 0038):
+  `DefaultAddressOnly`, and also `NoLocal` (the entry lost that server) or an id or argument the
+  launcher refuses (`model_for_start`). Only a stored reasoning effort is still dropped when the
+  model starts without it. The session stays as a placeholder with the reason; for
+  `DefaultAddressOnly` it says what to do ("Reset the address in Settings under Providers, then
+  restart the session.", `terminal.localDefaultOnly`), and its restart starts once the address is
+  reset. A vendor model that is gone still falls back to the program's own model: that stays with
+  the same vendor.
+- **What goes there:** the probe sends `GET` with `Accept` and the user agent only; no
+  credentials (the shape has none), no cookies (reqwest keeps none), no proxy, no redirects, the
+  limits above (test against a local server). A start sends what the program sends: `local`
+  entries may not hold `{key}` (`check_local`, test), and the entries set the key variables of the
+  protocol they configure to empty values or placeholders (`ANTHROPIC_API_KEY=`,
+  `ANTHROPIC_AUTH_TOKEN=ollama`, `OPENAI_API_KEY=lm-studio`) after the profile's secrets, as
+  before.
+- **Interface:** a group "Local models" first in Settings > Providers: a short help, then one row
+  per server with the field (placeholder: the default), "Save", and "Reset" only while an address
+  is set. The line below says what the live state says ("Reachable · 4 models" / "Not reachable at
+  this address."), "Checking the address…" while it saves, or the refusal in words. Plain `http` to
+  a host that is not this machine adds "Prompts cross the network unencrypted. Use https if the
+  server offers it." This machine means `127.0.0.0/8`, `::1`, an IPv4 address written as IPv6
+  (`[::ffff:127.0.0.1]`, canonicalized first, so `[::ffff:0.0.0.0]` is refused like `0.0.0.0`) and
+  the name `localhost` (also `localhost.`); a subdomain such as `ai.localhost` is up to the
+  resolver and gets the warning.
+- **Model names** from a server in the network are no more trusted than a cloud provider's list:
+  both go through one rule (`start_model::display_label`) that drops control characters, bidi
+  embeddings and isolates, zero-width characters and the byte order mark before the start menu
+  shows them.
+
+> [!question] Unverified
+> Codex CLI 0.171.0 holds the strings `CODEX_OSS_BASE_URL` and `CODEX_OSS_PORT` (read from its
+> binary on 2026-12-03); whether they move `--oss` for both Ollama and LM Studio, and with or
+> without `/v1`, was not measured. Until it is, Codex CLI stays at the default address.
+>
+> Keys from the user's own environment: Hangar sets the key variables of the protocol an entry
+> configures, but a program may read further ones and send them to `{base}`. Candidates are
+> `OLLAMA_API_KEY` (Aider, Oh My Pi, Hermes Agent with Ollama), `OPENAI_API_KEY` where the entry
+> does not set it, and `CUSTOM_API_KEY` (Hermes Agent). While the address is this machine that
+> stays local; at an address in the network such a key would reach that server, over plain `http`
+> readable on the way. Whether each program sends them needs a measurement per program (a local
+> test server that logs the request headers); until then Hangar does not clear them.
+
 ## Consequences
 - Models become one click; local LLMs work with Claude Code, Codex CLI and Aider without any
   setup beyond a running server.
 - Vendor model names age: the lists live in the catalog (data, not code) and a user's
   `profiles.toml` can replace them.
-- Two small HTTP probes every 10 s on loopback; nothing leaves the machine.
+- Two small HTTP probes every 10 s on loopback; nothing leaves the machine. Since 2026-12-03 a
+  server may sit at another address set in Settings; then the probes and the sessions' prompts go
+  there.
 - Open: OpenClaw models (no start flag), the collapsed rail and the app menu do not offer models
   yet.
 - Update 2026-11-27: Hermes against Ollama is offered after all (`--provider custom --base-url`

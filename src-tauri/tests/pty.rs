@@ -2504,24 +2504,68 @@ fn a_chosen_model_reaches_the_program_and_survives_a_restart() {
 #[test]
 fn a_restore_whose_stored_model_is_gone_starts_without_it() {
     let manager = SessionManager::new(vec![model_profile()], Vec::new(), common::home());
-    for (source, id) in [
-        (ModelSource::Provider, "sonnet"),
-        (ModelSource::Lmstudio, "qwen3:8b"),
-    ] {
-        let request = StartRequest {
-            model: Some(StartModel {
-                source,
-                id: id.into(),
-                effort: None,
-            }),
-            ..StartRequest::default()
-        };
-        // `resume`: a restore, a restart of a placeholder or a reopened recent session.
-        let (info, rx) = start_requested(&manager, "modeled", true, request);
-        assert_eq!(info.model, None);
+    let request = |source, id: &str| StartRequest {
+        model: Some(StartModel {
+            source,
+            id: id.into(),
+            effort: None,
+        }),
+        ..StartRequest::default()
+    };
+    // `resume`: a restore, a restart of a placeholder or a reopened recent session.
+    let (info, rx) = start_requested(
+        &manager,
+        "modeled",
+        true,
+        request(ModelSource::Provider, "sonnet"),
+    );
+    assert_eq!(info.model, None);
+    let (output, _) = collect_until_exit(&manager, info.id, &rx);
+    assert!(!output.contains("--model"), "{output:?}");
+    assert!(!output.contains("--local"), "{output:?}");
+
+    // A local model that no longer fits is not swapped for the program's own: that would move
+    // the conversation from the user's machine to the vendor unasked.
+    let refused = manager.create_requested(
+        "modeled",
+        None,
+        SIZE,
+        true,
+        None,
+        SessionMode::Private,
+        request(ModelSource::Lmstudio, "qwen3:8b"),
+        |_| {},
+    );
+    assert!(matches!(refused, Err(ManagerError::Model(_))));
+}
+
+#[test]
+fn a_local_model_starts_and_restores_at_the_address_in_settings() {
+    let book = Arc::new(hangar_lib::local_address::LocalAddressBook::default());
+    let manager = SessionManager::new(vec![model_profile()], Vec::new(), common::home())
+        .with_local_addresses(Arc::clone(&book));
+    let request = || StartRequest {
+        model: Some(StartModel {
+            source: ModelSource::Ollama,
+            id: "qwen3:8b".into(),
+            effort: None,
+        }),
+        ..StartRequest::default()
+    };
+    // Set after the manager exists: a change applies to the next start without a restart.
+    book.set(
+        hangar_lib::start_model::LocalServer::Ollama,
+        Some("HTTP://GPU-Box.example:11434/"),
+    )
+    .unwrap();
+    for resume in [false, true] {
+        let (info, rx) = start_requested(&manager, "modeled", resume, request());
+        assert_eq!(info.model.as_ref().map(|m| m.id.as_str()), Some("qwen3:8b"));
         let (output, _) = collect_until_exit(&manager, info.id, &rx);
-        assert!(!output.contains("--model"), "{output:?}");
-        assert!(!output.contains("--local"), "{output:?}");
+        assert!(
+            output.contains("MODEL=[http://gpu-box.example:11434][local][local]"),
+            "{output:?}"
+        );
     }
 }
 

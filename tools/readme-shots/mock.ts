@@ -1217,8 +1217,9 @@ const contextUsage = {
   ],
 };
 
-// Ollama and LM Studio run on this computer (local_llm.rs): the pills in the top bar count their
-// models, and "New session" offers them beside the vendors' own.
+// Ollama and LM Studio run on this computer at their default addresses (local_llm.rs,
+// local_address.rs): the pills in the top bar count their models, and "New session" offers them
+// beside the vendors' own.
 const localModel = (id: string, label: string, loaded = false) => ({ id, label, loaded });
 const localLlm = {
   ollama: {
@@ -1233,6 +1234,10 @@ const localLlm = {
     running: true,
     models: [localModel("openai/gpt-oss-120b", "gpt-oss-120b")],
   },
+};
+const localAddresses = {
+  ollama: { address: null, defaultAddress: "http://127.0.0.1:11434", plainRemote: false },
+  lmstudio: { address: null, defaultAddress: "http://127.0.0.1:1234", plainRemote: false },
 };
 
 // Git: where each folder's repository is and how many files are changed per checkout.
@@ -1834,6 +1839,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
   website_status: () => "up",
   // An OpenRouter key is stored (never the key itself), with its top list and its whole list.
   provider_keys: () => ({ openrouter: true }),
+  // Both local servers at their default addresses on this computer (local_address.rs).
+  local_servers: () => localAddresses,
   provider_top_models: () => topModels,
   provider_models: () => openRouterModels,
   session_limits: () => sessionLimits,

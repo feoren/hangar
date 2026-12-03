@@ -62,7 +62,8 @@ your own accounts, on your own machine. The desktop app is open source under the
   newest commits and dev servers, and a calendar of your commits over the last year with weekday
   names and a legend.
 - **Pick a model when you start.** The "›" next to Claude Code, Codex CLI, Gemini CLI and others
-  under New session opens their models, and local models from Ollama and LM Studio as well. For a
+  under New session opens their models, and local models from Ollama and LM Studio as well, on
+  this computer or at an address you set in Settings, such as another machine in your network. For a
   model that reasons, pick the effort too, such as low, medium or high; Codex CLI offers its
   current models straight from its own list. Small pills in the top bar show whether Ollama and
   LM Studio run and how many models they hold. Drag the programs under New session into the order

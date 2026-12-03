@@ -43,6 +43,11 @@ export interface LocalModel {
 export interface LocalServer {
   running: boolean;
   models: LocalModel[];
+  /**
+   * Settings name another address than the default (Settings > Providers); programs that reach
+   * the server only at its default are not offered then. Missing: the default.
+   */
+  custom?: true;
 }
 
 export type LocalLlmState = Readonly<Record<LocalServerId, LocalServer>>;
@@ -145,7 +150,7 @@ function parseServer(value: unknown): LocalServer | null {
       });
     }
   }
-  return { running, models };
+  return field(value, "custom") === true ? { running, models, custom: true } : { running, models };
 }
 
 /**
@@ -165,6 +170,7 @@ export function parseLocalLlmState(value: unknown): LocalLlmState | null {
 function sameServer(a: LocalServer, b: LocalServer): boolean {
   return (
     a.running === b.running &&
+    a.custom === b.custom &&
     a.models.length === b.models.length &&
     a.models.every((model, index) => {
       const other = b.models[index];
@@ -256,6 +262,21 @@ export function profileLocalSources(profile: Pick<Profile, "localSources">): Loc
   return LOCAL_SERVERS.filter((id) => items.includes(id));
 }
 
+/**
+ * The local servers the program can use right now: its `localSources`, without those it reaches
+ * only at their default address while Settings name another one for them.
+ */
+function usableLocalSources(
+  profile: Pick<Profile, "localSources" | "localDefaultOnly">,
+  local: LocalLlmState,
+): LocalServerId[] {
+  const fixed: unknown = profile.localDefaultOnly;
+  const defaultOnly: readonly unknown[] = Array.isArray(fixed) ? fixed : [];
+  return profileLocalSources(profile).filter(
+    (id) => local[id].custom !== true || !defaultOnly.includes(id),
+  );
+}
+
 /** "Ollama runs · 4 models" / "Ollama is off": the badge's tooltip and accessible name. */
 export function serverText(id: LocalServerId, server: LocalServer, t: Translate): string {
   const name = SERVER_NAMES[id];
@@ -314,7 +335,10 @@ export interface CloudMenuState {
  * entries are left out; empty means the row gets no "›".
  */
 export function modelSections(
-  profile: Pick<Profile, "name" | "models" | "localSources" | "remoteSources" | "remoteEfforts">,
+  profile: Pick<
+    Profile,
+    "name" | "models" | "localSources" | "localDefaultOnly" | "remoteSources" | "remoteEfforts"
+  >,
   local: LocalLlmState | null,
   cloud: CloudMenuState | null = null,
 ): ModelSection[] {
@@ -333,7 +357,7 @@ export function modelSections(
       })),
     });
   }
-  for (const id of local === null ? [] : profileLocalSources(profile)) {
+  for (const id of local === null ? [] : usableLocalSources(profile, local)) {
     const server = local?.[id];
     if (server === undefined || !server.running || server.models.length === 0) continue;
     sections.push({

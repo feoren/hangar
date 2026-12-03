@@ -1258,6 +1258,27 @@ const de = {
   "terminal.cloudKeyMissing":
     "[Der {provider}-Schlüssel fehlt. Trag ihn in den Einstellungen unter Anbieter ein und starte die Session dann neu.]",
   "providers.openKeyPage": "Seite öffnen",
+  "providers.localTitle": "Lokale Modelle",
+  "providers.localHelp":
+    "Hangar sucht Ollama und LM Studio auf diesem Computer. Läuft deiner auf einem anderen Port oder einem anderen Computer in deinem Netzwerk, trag hier seine Adresse ein. Ein leeres Feld heißt Standard.",
+  "providers.reset": "Zurücksetzen",
+  "providers.addressChecking": "Adresse wird geprüft …",
+  "providers.reachable": "Erreichbar",
+  "providers.unreachable": "Unter dieser Adresse nicht erreichbar.",
+  "providers.defaultOnly":
+    "Nicht im Startmenü, weil sie nur die Standardadresse erreichen: {programs}.",
+  "terminal.localDefaultOnly":
+    "[{program} erreicht {server} nur unter der Standardadresse. Setz die Adresse in den Einstellungen unter Anbieter zurück und starte die Session dann neu.]",
+  "providers.plainHttp":
+    "Prompts gehen unverschlüsselt durchs Netzwerk. Nimm https, wenn der Server es anbietet.",
+  "providers.address.invalid": "Gib eine Adresse wie http://192.0.2.20:11434 ein.",
+  "providers.address.scheme": "Die Adresse beginnt mit http:// oder https://.",
+  "providers.address.credentials": "Lass Benutzername und Passwort weg.",
+  "providers.address.path": "Nur Host und Port, ohne Pfad, ? oder #.",
+  "providers.address.tooLong": "Diese Adresse ist zu lang.",
+  "providers.address.anyHost":
+    "0.0.0.0 sagt nur, wo ein Server lauscht. Gib seine eigene Adresse ein, etwa 127.0.0.1.",
+  "providers.address.saveFailed": "Die Adresse konnte nicht gespeichert werden.",
   "model.searchCloud": "Modell suchen …",
   "model.searchCloudHint": "Alle Modelle von {provider} durchsuchen",
   "model.top": "Top {count}",
@@ -4055,6 +4076,27 @@ const en: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[The {provider} key is missing. Enter it in Settings under Providers, then restart the session.]",
   "providers.openKeyPage": "Open page",
+  "providers.localTitle": "Local models",
+  "providers.localHelp":
+    "Hangar looks for Ollama and LM Studio on this computer. If yours runs on another port or on another computer in your network, enter its address here. An empty field means the default.",
+  "providers.reset": "Reset",
+  "providers.addressChecking": "Checking the address…",
+  "providers.reachable": "Reachable",
+  "providers.unreachable": "Not reachable at this address.",
+  "providers.defaultOnly":
+    "Not in the start menu, as they only reach the default address: {programs}.",
+  "terminal.localDefaultOnly":
+    "[{program} reaches {server} only at its default address. Reset the address in Settings under Providers, then restart the session.]",
+  "providers.plainHttp":
+    "Prompts cross the network unencrypted. Use https if the server offers it.",
+  "providers.address.invalid": "Enter an address such as http://192.0.2.20:11434.",
+  "providers.address.scheme": "The address starts with http:// or https://.",
+  "providers.address.credentials": "Leave out the user name and password.",
+  "providers.address.path": "Only host and port, without a path, ? or #.",
+  "providers.address.tooLong": "This address is too long.",
+  "providers.address.anyHost":
+    "0.0.0.0 only says where a server listens. Enter its own address, such as 127.0.0.1.",
+  "providers.address.saveFailed": "The address could not be saved.",
   "model.searchCloud": "Search model…",
   "model.searchCloudHint": "Search all models of {provider}",
   "model.top": "Top {count}",
@@ -6858,6 +6900,27 @@ const el: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[Λείπει το κλειδί του {provider}. Καταχώρισέ το στις Ρυθμίσεις, στους Παρόχους, και ξεκίνα ξανά τη συνεδρία.]",
   "providers.openKeyPage": "Άνοιγμα σελίδας",
+  "providers.localTitle": "Τοπικά μοντέλα",
+  "providers.localHelp":
+    "Το Hangar αναζητά το Ollama και το LM Studio σε αυτόν τον υπολογιστή. Αν το δικό σου τρέχει σε άλλη θύρα ή σε άλλον υπολογιστή του δικτύου σου, γράψε εδώ τη διεύθυνσή του. Ένα κενό πεδίο σημαίνει την προεπιλογή.",
+  "providers.reset": "Επαναφορά",
+  "providers.addressChecking": "Έλεγχος διεύθυνσης…",
+  "providers.reachable": "Προσβάσιμο",
+  "providers.unreachable": "Δεν είναι προσβάσιμο σε αυτή τη διεύθυνση.",
+  "providers.defaultOnly":
+    "Δεν εμφανίζονται στο μενού έναρξης, επειδή φτάνουν μόνο στην προεπιλεγμένη διεύθυνση: {programs}.",
+  "terminal.localDefaultOnly":
+    "[Το {program} φτάνει στο {server} μόνο στην προεπιλεγμένη διεύθυνση. Επανάφερε τη διεύθυνση στις Ρυθμίσεις, στους Παρόχους, και ξεκίνα ξανά τη συνεδρία.]",
+  "providers.plainHttp":
+    "Τα prompts περνούν από το δίκτυο χωρίς κρυπτογράφηση. Χρησιμοποίησε https, αν το προσφέρει ο διακομιστής.",
+  "providers.address.invalid": "Γράψε μια διεύθυνση όπως http://192.0.2.20:11434.",
+  "providers.address.scheme": "Η διεύθυνση αρχίζει με http:// ή https://.",
+  "providers.address.credentials": "Άφησε έξω όνομα χρήστη και κωδικό.",
+  "providers.address.path": "Μόνο host και θύρα, χωρίς διαδρομή, ? ή #.",
+  "providers.address.tooLong": "Αυτή η διεύθυνση είναι πολύ μεγάλη.",
+  "providers.address.anyHost":
+    "Το 0.0.0.0 λέει μόνο πού ακούει ένας διακομιστής. Γράψε τη δική του διεύθυνση, π.χ. 127.0.0.1.",
+  "providers.address.saveFailed": "Η διεύθυνση δεν μπόρεσε να αποθηκευτεί.",
   "model.searchCloud": "Αναζήτηση μοντέλου…",
   "model.searchCloudHint": "Αναζήτηση σε όλα τα μοντέλα του {provider}",
   "model.top": "Top {count}",
@@ -9694,6 +9757,27 @@ const es: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[Falta la clave de {provider}. Introdúcela en Ajustes, en Proveedores, y reinicia la sesión.]",
   "providers.openKeyPage": "Abrir página",
+  "providers.localTitle": "Modelos locales",
+  "providers.localHelp":
+    "Hangar busca Ollama y LM Studio en este ordenador. Si el tuyo funciona en otro puerto o en otro ordenador de tu red, escribe aquí su dirección. Un campo vacío significa la predeterminada.",
+  "providers.reset": "Restablecer",
+  "providers.addressChecking": "Comprobando la dirección…",
+  "providers.reachable": "Accesible",
+  "providers.unreachable": "No es accesible en esta dirección.",
+  "providers.defaultOnly":
+    "No aparecen en el menú de inicio, porque solo llegan a la dirección predeterminada: {programs}.",
+  "terminal.localDefaultOnly":
+    "[{program} solo llega a {server} en su dirección predeterminada. Restablece la dirección en Ajustes, en Proveedores, y reinicia la sesión.]",
+  "providers.plainHttp":
+    "Los prompts viajan sin cifrar por la red. Usa https si el servidor lo ofrece.",
+  "providers.address.invalid": "Escribe una dirección como http://192.0.2.20:11434.",
+  "providers.address.scheme": "La dirección empieza por http:// o https://.",
+  "providers.address.credentials": "Omite el usuario y la contraseña.",
+  "providers.address.path": "Solo host y puerto, sin ruta, ? ni #.",
+  "providers.address.tooLong": "Esta dirección es demasiado larga.",
+  "providers.address.anyHost":
+    "0.0.0.0 solo indica dónde escucha un servidor. Escribe su propia dirección, por ejemplo 127.0.0.1.",
+  "providers.address.saveFailed": "No se pudo guardar la dirección.",
   "model.searchCloud": "Buscar modelo…",
   "model.searchCloudHint": "Buscar en todos los modelos de {provider}",
   "model.top": "Top {count}",
@@ -12517,6 +12601,27 @@ const fr: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[La clé {provider} manque. Saisis-la dans les Réglages, sous Fournisseurs, puis relance la session.]",
   "providers.openKeyPage": "Ouvrir la page",
+  "providers.localTitle": "Modèles locaux",
+  "providers.localHelp":
+    "Hangar cherche Ollama et LM Studio sur cet ordinateur. Si le tien tourne sur un autre port ou sur un autre ordinateur de ton réseau, saisis ici son adresse. Un champ vide signifie l'adresse par défaut.",
+  "providers.reset": "Réinitialiser",
+  "providers.addressChecking": "Vérification de l'adresse…",
+  "providers.reachable": "Joignable",
+  "providers.unreachable": "Injoignable à cette adresse.",
+  "providers.defaultOnly":
+    "Absents du menu de démarrage, car ils n'atteignent que l'adresse par défaut : {programs}.",
+  "terminal.localDefaultOnly":
+    "[{program} n'atteint {server} qu'à son adresse par défaut. Réinitialise l'adresse dans les Réglages, sous Fournisseurs, puis relance la session.]",
+  "providers.plainHttp":
+    "Les prompts traversent le réseau sans chiffrement. Utilise https si le serveur le propose.",
+  "providers.address.invalid": "Saisis une adresse comme http://192.0.2.20:11434.",
+  "providers.address.scheme": "L'adresse commence par http:// ou https://.",
+  "providers.address.credentials": "Laisse de côté le nom d'utilisateur et le mot de passe.",
+  "providers.address.path": "Seulement l'hôte et le port, sans chemin, ? ni #.",
+  "providers.address.tooLong": "Cette adresse est trop longue.",
+  "providers.address.anyHost":
+    "0.0.0.0 indique seulement où un serveur écoute. Saisis sa propre adresse, par exemple 127.0.0.1.",
+  "providers.address.saveFailed": "L'adresse n'a pas pu être enregistrée.",
   "model.searchCloud": "Chercher un modèle…",
   "model.searchCloudHint": "Chercher parmi tous les modèles de {provider}",
   "model.top": "Top {count}",
@@ -15352,6 +15457,27 @@ const it: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[Manca la chiave {provider}. Inseriscila nelle Impostazioni, in Provider, poi riavvia la sessione.]",
   "providers.openKeyPage": "Apri pagina",
+  "providers.localTitle": "Modelli locali",
+  "providers.localHelp":
+    "Hangar cerca Ollama e LM Studio su questo computer. Se il tuo gira su un'altra porta o su un altro computer della tua rete, inserisci qui il suo indirizzo. Un campo vuoto significa quello predefinito.",
+  "providers.reset": "Ripristina",
+  "providers.addressChecking": "Verifica dell'indirizzo…",
+  "providers.reachable": "Raggiungibile",
+  "providers.unreachable": "Non raggiungibile a questo indirizzo.",
+  "providers.defaultOnly":
+    "Non compaiono nel menu di avvio, perché raggiungono solo l'indirizzo predefinito: {programs}.",
+  "terminal.localDefaultOnly":
+    "[{program} raggiunge {server} solo all'indirizzo predefinito. Reimposta l'indirizzo nelle Impostazioni, in Provider, poi riavvia la sessione.]",
+  "providers.plainHttp":
+    "I prompt attraversano la rete senza cifratura. Usa https se il server lo offre.",
+  "providers.address.invalid": "Inserisci un indirizzo come http://192.0.2.20:11434.",
+  "providers.address.scheme": "L'indirizzo inizia con http:// o https://.",
+  "providers.address.credentials": "Ometti nome utente e password.",
+  "providers.address.path": "Solo host e porta, senza percorso, ? o #.",
+  "providers.address.tooLong": "Questo indirizzo è troppo lungo.",
+  "providers.address.anyHost":
+    "0.0.0.0 dice solo dove un server è in ascolto. Inserisci il suo indirizzo, per esempio 127.0.0.1.",
+  "providers.address.saveFailed": "Non è stato possibile salvare l'indirizzo.",
   "model.searchCloud": "Cerca modello…",
   "model.searchCloudHint": "Cerca tra tutti i modelli di {provider}",
   "model.top": "Top {count}",
@@ -18174,6 +18300,27 @@ const ja: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[{provider} のキーがありません。設定の「プロバイダー」で入力してから、セッションを再起動してください。]",
   "providers.openKeyPage": "ページを開く",
+  "providers.localTitle": "ローカルモデル",
+  "providers.localHelp":
+    "Hangar はこのコンピューター上の Ollama と LM Studio を探します。別のポートやネットワーク内の別のコンピューターで動いている場合は、ここにそのアドレスを入力してください。空欄のときは既定のアドレスを使います。",
+  "providers.reset": "リセット",
+  "providers.addressChecking": "アドレスを確認しています…",
+  "providers.reachable": "接続できます",
+  "providers.unreachable": "このアドレスには接続できません。",
+  "providers.defaultOnly":
+    "既定のアドレスにしか接続できないため、スタートメニューに表示されません: {programs}。",
+  "terminal.localDefaultOnly":
+    "[{program} は {server} に既定のアドレスでしか接続できません。設定の「プロバイダー」でアドレスをリセットしてから、セッションを再起動してください。]",
+  "providers.plainHttp":
+    "プロンプトは暗号化されずにネットワークを流れます。サーバーが対応していれば https を使ってください。",
+  "providers.address.invalid": "http://192.0.2.20:11434 のようなアドレスを入力してください。",
+  "providers.address.scheme": "アドレスは http:// または https:// で始めてください。",
+  "providers.address.credentials": "ユーザー名とパスワードは入れないでください。",
+  "providers.address.path": "ホストとポートだけを入力し、パス、?、# は付けないでください。",
+  "providers.address.tooLong": "このアドレスは長すぎます。",
+  "providers.address.anyHost":
+    "0.0.0.0 はサーバーの待ち受け先を示すだけです。127.0.0.1 などサーバー自身のアドレスを入力してください。",
+  "providers.address.saveFailed": "アドレスを保存できませんでした。",
   "model.searchCloud": "モデルを検索…",
   "model.searchCloudHint": "{provider} のすべてのモデルを検索",
   "model.top": "トップ {count}",
@@ -20976,6 +21123,27 @@ const pl: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[Brakuje klucza {provider}. Wpisz go w Ustawieniach, w sekcji Dostawcy, i uruchom sesję ponownie.]",
   "providers.openKeyPage": "Otwórz stronę",
+  "providers.localTitle": "Modele lokalne",
+  "providers.localHelp":
+    "Hangar szuka Ollamy i LM Studio na tym komputerze. Jeśli twój działa na innym porcie albo na innym komputerze w twojej sieci, wpisz tu jego adres. Puste pole oznacza adres domyślny.",
+  "providers.reset": "Przywróć",
+  "providers.addressChecking": "Sprawdzanie adresu…",
+  "providers.reachable": "Osiągalny",
+  "providers.unreachable": "Nieosiągalny pod tym adresem.",
+  "providers.defaultOnly":
+    "Brak w menu startowym, bo docierają tylko pod adres domyślny: {programs}.",
+  "terminal.localDefaultOnly":
+    "[{program} dociera do {server} tylko pod adresem domyślnym. Przywróć adres w Ustawieniach, w sekcji Dostawcy, i uruchom sesję ponownie.]",
+  "providers.plainHttp":
+    "Prompty idą przez sieć bez szyfrowania. Użyj https, jeśli serwer je oferuje.",
+  "providers.address.invalid": "Wpisz adres taki jak http://192.0.2.20:11434.",
+  "providers.address.scheme": "Adres zaczyna się od http:// lub https://.",
+  "providers.address.credentials": "Pomiń nazwę użytkownika i hasło.",
+  "providers.address.path": "Tylko host i port, bez ścieżki, ? ani #.",
+  "providers.address.tooLong": "Ten adres jest za długi.",
+  "providers.address.anyHost":
+    "0.0.0.0 mówi tylko, gdzie serwer nasłuchuje. Wpisz jego własny adres, na przykład 127.0.0.1.",
+  "providers.address.saveFailed": "Nie udało się zapisać adresu.",
   "model.searchCloud": "Szukaj modelu…",
   "model.searchCloudHint": "Przeszukaj wszystkie modele {provider}",
   "model.top": "Top {count}",
@@ -23769,6 +23937,27 @@ const pt: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[Falta a chave do {provider}. Insira-a nas Configurações, em Provedores, e reinicie a sessão.]",
   "providers.openKeyPage": "Abrir página",
+  "providers.localTitle": "Modelos locais",
+  "providers.localHelp":
+    "O Hangar procura o Ollama e o LM Studio neste computador. Se o seu roda em outra porta ou em outro computador da sua rede, informe aqui o endereço dele. Um campo vazio significa o padrão.",
+  "providers.reset": "Redefinir",
+  "providers.addressChecking": "Verificando o endereço…",
+  "providers.reachable": "Acessível",
+  "providers.unreachable": "Inacessível neste endereço.",
+  "providers.defaultOnly":
+    "Fora do menu de início, pois só alcançam o endereço padrão: {programs}.",
+  "terminal.localDefaultOnly":
+    "[{program} só alcança o {server} no endereço padrão. Redefina o endereço nas Configurações, em Provedores, e reinicie a sessão.]",
+  "providers.plainHttp":
+    "Os prompts passam pela rede sem criptografia. Use https se o servidor oferecer.",
+  "providers.address.invalid": "Informe um endereço como http://192.0.2.20:11434.",
+  "providers.address.scheme": "O endereço começa com http:// ou https://.",
+  "providers.address.credentials": "Deixe de fora o nome de usuário e a senha.",
+  "providers.address.path": "Apenas host e porta, sem caminho, ? ou #.",
+  "providers.address.tooLong": "Este endereço é longo demais.",
+  "providers.address.anyHost":
+    "0.0.0.0 só indica onde um servidor escuta. Informe o endereço dele, por exemplo 127.0.0.1.",
+  "providers.address.saveFailed": "Não foi possível salvar o endereço.",
   "model.searchCloud": "Buscar modelo…",
   "model.searchCloudHint": "Buscar em todos os modelos do {provider}",
   "model.top": "Top {count}",
@@ -26561,6 +26750,27 @@ const ru: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[Нет ключа {provider}. Введи его в настройках, в разделе «Провайдеры», и перезапусти сессию.]",
   "providers.openKeyPage": "Открыть страницу",
+  "providers.localTitle": "Локальные модели",
+  "providers.localHelp":
+    "Hangar ищет Ollama и LM Studio на этом компьютере. Если твой работает на другом порту или на другом компьютере в твоей сети, укажи здесь его адрес. Пустое поле означает адрес по умолчанию.",
+  "providers.reset": "Сбросить",
+  "providers.addressChecking": "Проверка адреса…",
+  "providers.reachable": "Доступен",
+  "providers.unreachable": "Недоступен по этому адресу.",
+  "providers.defaultOnly":
+    "Нет в меню запуска, так как они доступны только по адресу по умолчанию: {programs}.",
+  "terminal.localDefaultOnly":
+    "[{program} подключается к {server} только по адресу по умолчанию. Сбрось адрес в настройках, в разделе «Провайдеры», и перезапусти сессию.]",
+  "providers.plainHttp":
+    "Промпты идут по сети без шифрования. Используй https, если сервер его поддерживает.",
+  "providers.address.invalid": "Укажи адрес вроде http://192.0.2.20:11434.",
+  "providers.address.scheme": "Адрес начинается с http:// или https://.",
+  "providers.address.credentials": "Не указывай имя пользователя и пароль.",
+  "providers.address.path": "Только хост и порт, без пути, ? и #.",
+  "providers.address.tooLong": "Этот адрес слишком длинный.",
+  "providers.address.anyHost":
+    "0.0.0.0 лишь говорит, где сервер слушает. Укажи его собственный адрес, например 127.0.0.1.",
+  "providers.address.saveFailed": "Не удалось сохранить адрес.",
   "model.searchCloud": "Найти модель…",
   "model.searchCloudHint": "Искать среди всех моделей {provider}",
   "model.top": "Топ {count}",
@@ -29335,6 +29545,26 @@ const tr: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[{provider} anahtarı eksik. Ayarlar'da Sağlayıcılar altında gir, ardından oturumu yeniden başlat.]",
   "providers.openKeyPage": "Sayfayı aç",
+  "providers.localTitle": "Yerel modeller",
+  "providers.localHelp":
+    "Hangar, Ollama ve LM Studio'yu bu bilgisayarda arar. Seninki başka bir portta ya da ağındaki başka bir bilgisayarda çalışıyorsa adresini buraya gir. Boş alan varsayılan adres demektir.",
+  "providers.reset": "Sıfırla",
+  "providers.addressChecking": "Adres kontrol ediliyor…",
+  "providers.reachable": "Erişilebilir",
+  "providers.unreachable": "Bu adreste erişilemiyor.",
+  "providers.defaultOnly":
+    "Yalnızca varsayılan adrese ulaşabildikleri için başlat menüsünde yok: {programs}.",
+  "terminal.localDefaultOnly":
+    "[{program}, {server} sunucusuna yalnızca varsayılan adresinden ulaşır. Ayarlar'da Sağlayıcılar altında adresi sıfırla, ardından oturumu yeniden başlat.]",
+  "providers.plainHttp": "Promptlar ağda şifrelenmeden gider. Sunucu destekliyorsa https kullan.",
+  "providers.address.invalid": "http://192.0.2.20:11434 gibi bir adres gir.",
+  "providers.address.scheme": "Adres http:// veya https:// ile başlar.",
+  "providers.address.credentials": "Kullanıcı adını ve parolayı yazma.",
+  "providers.address.path": "Yalnızca ana makine ve port; yol, ? veya # olmadan.",
+  "providers.address.tooLong": "Bu adres çok uzun.",
+  "providers.address.anyHost":
+    "0.0.0.0 yalnızca sunucunun nerede dinlediğini söyler. Sunucunun kendi adresini gir, örneğin 127.0.0.1.",
+  "providers.address.saveFailed": "Adres kaydedilemedi.",
   "model.searchCloud": "Model ara…",
   "model.searchCloudHint": "{provider} modellerinin tümünde ara",
   "model.top": "İlk {count}",
@@ -32039,6 +32269,25 @@ const zh: Record<MessageKey, string> = {
   "terminal.cloudKeyMissing":
     "[缺少 {provider} 密钥。请在设置的“提供商”中填写，然后重新启动会话。]",
   "providers.openKeyPage": "打开页面",
+  "providers.localTitle": "本地模型",
+  "providers.localHelp":
+    "Hangar 会在这台电脑上查找 Ollama 和 LM Studio。如果你的服务运行在其他端口或网络中的另一台电脑上，请在此输入它的地址。留空表示使用默认地址。",
+  "providers.reset": "重置",
+  "providers.addressChecking": "正在检查地址…",
+  "providers.reachable": "可以连接",
+  "providers.unreachable": "此地址无法连接。",
+  "providers.defaultOnly": "以下程序只能访问默认地址，因此不在开始菜单中：{programs}。",
+  "terminal.localDefaultOnly":
+    "[{program} 只能通过默认地址访问 {server}。请在设置的“提供商”中重置地址，然后重新启动会话。]",
+  "providers.plainHttp": "提示词会以未加密的方式经过网络。如果服务器支持，请使用 https。",
+  "providers.address.invalid": "请输入类似 http://192.0.2.20:11434 的地址。",
+  "providers.address.scheme": "地址以 http:// 或 https:// 开头。",
+  "providers.address.credentials": "请不要填写用户名和密码。",
+  "providers.address.path": "只填写主机和端口，不带路径、? 或 #。",
+  "providers.address.tooLong": "此地址太长。",
+  "providers.address.anyHost":
+    "0.0.0.0 只表示服务器在哪里监听。请输入它自己的地址，例如 127.0.0.1。",
+  "providers.address.saveFailed": "无法保存地址。",
   "model.searchCloud": "搜索模型…",
   "model.searchCloudHint": "搜索 {provider} 的全部模型",
   "model.top": "前 {count} 名",

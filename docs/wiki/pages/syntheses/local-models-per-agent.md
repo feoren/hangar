@@ -4,7 +4,7 @@ type: synthesis
 tags: [agents, catalog, models, ollama, lm-studio, local-llm]
 sources: ["[[0022-models-and-local-llm-servers]]"]
 created: 2026-11-27
-updated: 2026-11-30
+updated: 2026-12-03
 ---
 
 # Local models per agent (Ollama, LM Studio)
@@ -13,7 +13,11 @@ Cloud providers (OpenRouter) are in [[cloud-models-per-agent]].
 
 Which catalog agents Hangar starts against a local Ollama (`{base}` = `http://127.0.0.1:11434`)
 or LM Studio (`{base}` = `http://127.0.0.1:1234`) server, through the `local` field of
-`src-tauri/src/agent_catalog.toml` ([[0022-models-and-local-llm-servers]], [[catalog]]).
+`src-tauri/src/agent_catalog.toml` ([[0022-models-and-local-llm-servers]], [[catalog]]). Since
+2026-12-03 `{base}` is the address set in Settings > Providers when there is one (another port or
+another computer in the network). An entry without `{base}` cannot follow it and is offered only
+while the server keeps its default address: Codex CLI (both servers) and Hermes Agent with LM
+Studio ("Server addresses" in [[0022-models-and-local-llm-servers]]).
 
 ## Rule
 An agent is offered for a server only when its official docs, README or source show that the
