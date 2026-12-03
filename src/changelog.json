@@ -44,6 +44,20 @@
         "ru": "У каждого агента теперь собственный буквенный значок Hangar вместо логотипа производителя.",
         "tr": "Her ajan artık üretici logosu yerine Hangar'ın kendi harf simgesini taşıyor.",
         "zh": "每个智能体现在都使用 Hangar 自己的字母图标，而不是厂商标志。"
+      },
+      {
+        "de": "Wie viele Sub-Agents in einer Session laufen, zeigt jetzt ein roter Punkt mit Zahl direkt neben ihrem Titel.",
+        "en": "How many sub-agents a session runs now shows as a red dot with a number right next to its title.",
+        "el": "Πόσοι υπο-πράκτορες τρέχουν σε μια συνεδρία δείχνει τώρα μια κόκκινη κουκκίδα με αριθμό ακριβώς δίπλα στον τίτλο της.",
+        "es": "Cuántos subagentes ejecuta una sesión se ve ahora en un punto rojo con un número, justo al lado de su título.",
+        "fr": "Le nombre de sous-agents en cours dans une session s'affiche désormais dans un point rouge chiffré, juste à côté de son titre.",
+        "it": "Quanti sotto-agenti sono in esecuzione in una sessione ora lo indica un punto rosso con un numero, subito accanto al titolo.",
+        "ja": "セッションで実行中のサブエージェント数が、タイトルのすぐ隣に数字入りの赤い点で表示されるようになりました。",
+        "pl": "Liczbę działających podagentów sesji pokazuje teraz czerwona kropka z liczbą tuż obok jej tytułu.",
+        "pt": "Quantos subagentes uma sessão está executando agora aparece num ponto vermelho com número, logo ao lado do título.",
+        "ru": "Число работающих субагентов сессии теперь показывает красная точка с цифрой прямо рядом с её названием.",
+        "tr": "Bir oturumda çalışan alt ajan sayısı artık başlığının hemen yanında sayılı kırmızı bir noktayla görünüyor.",
+        "zh": "会话中正在运行的子代理数量，现在以带数字的红点显示在其标题旁边。"
       }
     ]
   },

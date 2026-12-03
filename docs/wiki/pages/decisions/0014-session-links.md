@@ -6,7 +6,7 @@ superseded_by:
 tags: [sessions, agents, hooks, security, pty, sidebar]
 sources: ["[[0012-cross-project-messages]]", "[[cross-project-paste-measurement]]", "[[paste-opencode-gemini-measurement]]", "[[unattended-settings-reading]]"]
 created: 2026-11-19
-updated: 2026-11-29
+updated: 2026-12-03
 ---
 
 # ADR 0014: Linked sessions that work together
@@ -504,7 +504,7 @@ backend is unchanged. Each rule is built with a test.
   A message that waits for a click is a card and not counted, also while a click's paste claims
   it. Its tooltip and, for screen readers, its description list each one as
   "app to web: first line". It sits in the label's own row, not on a session row, so it takes no
-  width from a row and cannot be mistaken for the red sub-agent count on a row's program badge.
+  width from a row and cannot be mistaken for the red sub-agent count beside a row's title.
 - **Message stack.** From two cards below one row on, the cards sum up in one line: "3 messages
   from the group", the senders, a secret hint when any of them seems to hold a key
   ([[0015-secret-guard]]), "Send all", "Discard all" and "Show each" for the single cards. Its

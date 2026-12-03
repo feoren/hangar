@@ -92,11 +92,10 @@ export interface RowBodyProps {
    */
   rate?: ReactNode;
   /**
-   * The running sub-agents' dot (SubAgentCount.tsx), decorative, on the corner of the program's
-   * badge wherever the row shows it; outside the flow, so it takes no width. Missing or `null`:
-   * none.
+   * The running sub-agents' dot (SubAgentCount.tsx), decorative, right after the title in every
+   * layout; the title gives way, the dot never. Missing or `null`: none.
    */
-  badgeCount?: ReactNode;
+  titleCount?: ReactNode;
   /**
    * Hangar Drive's logo (DriveMark.tsx) right after the folder's name, on the folder's line; it
    * stays whole while the name gives way. Missing or `null`: none, and none without a folder.
@@ -114,23 +113,15 @@ function Look({
   crop,
   ...props
 }: { look: BadgeLook; crop?: "full" | "head" } & RowBodyProps) {
-  const shown =
-    props.session === undefined ? (
-      <Badge look={look} />
-    ) : (
-      <SessionLook
-        look={look}
-        session={props.session}
-        {...(crop === undefined ? {} : { crop })}
-        {...(props.programName === undefined ? {} : { programName: props.programName })}
-      />
-    );
-  if (props.badgeCount === undefined || props.badgeCount === null) return shown;
-  return (
-    <span className="badge-anchor">
-      {shown}
-      {props.badgeCount}
-    </span>
+  return props.session === undefined ? (
+    <Badge look={look} />
+  ) : (
+    <SessionLook
+      look={look}
+      session={props.session}
+      {...(crop === undefined ? {} : { crop })}
+      {...(props.programName === undefined ? {} : { programName: props.programName })}
+    />
   );
 }
 
@@ -333,7 +324,12 @@ function RowElementView({ element, ...props }: { element: RowElement } & RowBody
         <>
           <SessionMarker marker={props.marker} tooltip={false} />
           {props.beforeTitle}
-          <span className="session-title">{props.name}</span>
+          {/* The name and the sub-agent dot share the title's room: the name gives way with an
+              ellipsis, the dot stays right after it (styles.css, "First line"). */}
+          <span className="session-name">
+            <span className="session-title">{props.name}</span>
+            {props.titleCount}
+          </span>
           {/* The whole sentence with the program and how long ("Claude Code has been working
               for 3 min"), whatever the state's form, also while it is hidden. */}
           <span className="sr-only">{props.line.full}</span>

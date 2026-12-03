@@ -2392,8 +2392,8 @@ function SessionItem({
             recap={recap}
             language={language}
             drive={logosAt("sessionCard", "in-card", true)}
-            badgeCount={
-              subAgents > 0 ? <SubAgentCountMark running={subAgents} place="badge" /> : null
+            titleCount={
+              subAgents > 0 ? <SubAgentCountMark running={subAgents} place="title" /> : null
             }
             rate={
               showRate ? (
@@ -2453,9 +2453,6 @@ function SessionItem({
           <SubAgentCountLabel running={subAgents} />
         </button>
       )}
-      {/* Without a badge in the row's layout the dot takes the row's top right corner (styles.css
-          hides it while the badge carries one). */}
-      <SubAgentCountMark running={subAgents} place="corner" />
       <div className="session-actions">
         <span className="row-pulse" aria-hidden="true" />
         {!editing && (

@@ -588,22 +588,56 @@ describe("where was I on the row", () => {
   });
 });
 
-describe("the sub-agent count on the badge", () => {
-  const dot = <span className="subagent-count badge-count">2</span>;
+describe("the sub-agent count beside the title", () => {
+  const dot = <span className="subagent-count">2</span>;
+  const besideTitle =
+    /<span class="session-name"><span class="session-title">hangar<\/span><span class="subagent-count">2<\/span><\/span>/;
 
-  it("sits on the program's badge, outside the lines' flow", () => {
-    const html = row(DEFAULT_ROW_LAYOUT, { badge: PROGRAM, badgeCount: dot });
-    expect(count(html, "badge-anchor")).toBe(1);
-    expect(html).toMatch(
-      /class="badge-anchor"><span class="badge"[^>]*>C<\/span><span class="subagent-count badge-count">2<\/span><\/span>/,
-    );
-    const avatar = row(presetLayout("avatar"), { badgeCount: dot });
-    expect(avatar).toMatch(/class="session-avatar"[^>]*><span class="badge-anchor">/);
+  /** The markup of the line that holds the title. */
+  function titleLine(html: string): string {
+    const lines = html.split('<span class="row-line');
+    return lines.find((line) => line.includes('class="session-title"')) ?? "";
+  }
+
+  it("stands right after the title, in the title's line, in every template", () => {
+    for (const preset of ROW_PRESETS) {
+      const html = row(presetLayout(preset), { badge: PROGRAM, titleCount: dot });
+      expect(count(html, "subagent-count"), preset).toBe(1);
+      expect(html, preset).toMatch(besideTitle);
+      expect(titleLine(html), preset).toMatch(/^ session-title-row/);
+      expect(titleLine(html), preset).toContain('class="subagent-count"');
+    }
   });
 
-  it("is left out where the row shows no badge, and adds nothing without a count", () => {
-    expect(count(row(DEFAULT_ROW_LAYOUT, { badgeCount: dot }), "badge-count")).toBe(0);
-    const none = row(DEFAULT_ROW_LAYOUT, { badge: PROGRAM, badgeCount: null });
-    expect(count(none, "badge-anchor")).toBe(0);
+  it("stays beside the title when the title stands at a line's right edge or after a crown", () => {
+    const right = parseRowLayout({ lines: [{ left: ["state"], right: ["signs", "title"] }] });
+    expect(row(right, { titleCount: dot })).toMatch(besideTitle);
+    const crowned = row(DEFAULT_ROW_LAYOUT, {
+      beforeTitle: <span className="lead-crown" />,
+      titleCount: dot,
+    });
+    expect(crowned).toMatch(/class="lead-crown"><\/span><span class="session-name">/);
+    expect(crowned).toMatch(besideTitle);
+  });
+
+  it("is no longer drawn on the program's badge or the avatar", () => {
+    for (const preset of ["avatar", "card"] as const) {
+      const html = row(presetLayout(preset), { badge: PROGRAM, titleCount: dot });
+      const avatar = /<span class="session-avatar"[\s\S]*?<span class="state-dot"><\/span>/.exec(
+        html,
+      );
+      expect(avatar?.[0], preset).toBeDefined();
+      expect(avatar?.[0], preset).not.toContain("subagent-count");
+      expect(count(html, "badge-anchor"), preset).toBe(0);
+    }
+  });
+
+  it("adds nothing without a count, the title keeps its room alone", () => {
+    for (const html of [row(DEFAULT_ROW_LAYOUT, { titleCount: null }), row(DEFAULT_ROW_LAYOUT)]) {
+      expect(count(html, "subagent-count")).toBe(0);
+      expect(html).toContain(
+        '<span class="session-name"><span class="session-title">hangar</span></span>',
+      );
+    }
   });
 });

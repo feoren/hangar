@@ -5,7 +5,7 @@ status: accepted
 tags: [notifications, search, split-view, launcher, git, worktree, snippets, themes, profiles, secrets, tray]
 sources: ["[[terminal-font-coverage-measurement]]", "[[session-report-transcripts]]", "[[worktree-remove-missing-measurement]]"]
 created: 2026-11-08
-updated: 2026-11-22
+updated: 2026-12-03
 ---
 
 # Agent workflow features (0.3.0)
@@ -912,14 +912,19 @@ menu paste uses the clipboard plugin.
     `fellBack`, which also clears `resumed`). A fallback that arrives before `create_session`
     answers is kept on the terminal and applied after the session is added.
     Count on every row (0.17.0, owner's request: with many sessions one could not see how many
-    sub-agents each one runs): a round red dot with the number of running sub-agents (white on
-    `--subagent-count-bg`, ringed in the sidebar color, "9+" from ten on, no animation; nothing
-    at 0 and nothing once the session has ended, even while its last sub-agents still count as
-    running for up to a minute). It always lies outside the flow, so it takes no width from the
-    row (its right parts stay in line with the next rows, the title line's container queries do
-    not switch): on the top right corner of the program's badge or avatar where the row layout
-    shows one (`badgeCount` of `SessionRowBody`), else at the row's top right corner, below the
-    hover actions; on the collapsed rail on the badge's top right corner. Its tooltip and
+    sub-agents each one runs): a round dot with the number of running sub-agents ("9+" from ten
+    on, no animation; nothing at 0 and nothing once the session has ended, even while its last
+    sub-agents still count as running for up to a minute). Since 0.20.0 (owner's request: it
+    should catch the eye like a notification dot) it is red with white digits
+    (`--subagent-count-bg`, `--subagent-count-fg`; 5.22 : 1 in dark mode, 5.36 : 1 in light mode,
+    where it takes `--danger`) and stands right after the title in every row layout
+    (`titleCount` of `SessionRowBody`), inside the title's room `.session-name`: that room keeps
+    the old title's share of the line (`flex: 1 1 0`), the name inside takes only its own width
+    and gives way with an ellipsis, the dot never shrinks. So the row's right parts keep their
+    places and the title line's container queries do not switch when it appears. Before 0.20.0 it
+    was a calm accent pill on the program's badge or the row's corner, outside the flow. On the
+    collapsed rail, which shows no title, the same red dot lies on the badge's top right corner,
+    ringed in the panel color. Its tooltip and
     spoken text name the exact count (`subAgents.runningCount`; the rail button reads it through
     `aria-describedby`, since its `aria-label` hides its content). Backend
     (`src-tauri/src/subagent_counts.rs`): one thread for all sessions with a sub-agent source

@@ -60,12 +60,12 @@
   --scrim: rgb(0 0 0 / 38%);
   --danger: #b3392f;
   --danger-hover: #c4453a;
-  /* The pill with the number of running sub-agents on a session row: calm accent, no alarm
-     colour, since running sub-agents are work, not a problem. About 7 : 1 here and 5.6 : 1 in
-     light mode (overridden there). */
-  --subagent-count-bg: color-mix(in srgb, var(--accent) 22%, var(--panel));
-  --subagent-count-fg: #9ccbff;
-  --subagent-count-edge: color-mix(in srgb, var(--accent) 45%, var(--panel));
+  /* The dot with the number of running sub-agents beside a session's title: red like a
+     notification dot, as the owner asked, so it catches the eye among many rows. A shade of
+     --danger, a little brighter here so it stands off the dark panel (3.35 : 1 against it);
+     white digits on it keep 5.22 : 1 here and 5.36 : 1 in light mode (overridden there). */
+  --subagent-count-bg: #c8362d;
+  --subagent-count-fg: #ffffff;
   /* Notes: Markdown highlighting and preview */
   --md-heading: #e6edf3;
   --md-code: #e0b4ff;
@@ -220,9 +220,8 @@
   --text: #1f2328;
   --muted: #59636e;
   --accent: #0969da;
-  --subagent-count-bg: color-mix(in srgb, var(--accent) 14%, var(--panel));
-  --subagent-count-fg: #0550ae;
-  --subagent-count-edge: color-mix(in srgb, var(--accent) 35%, var(--panel));
+  /* --danger's red: white digits 5.36 : 1, the dot 4.90 : 1 against the light panel. */
+  --subagent-count-bg: #cf222e;
   --worktree: #17673f;
   --active-tint-strong: color-mix(in srgb, var(--accent) 13%, transparent);
   --row-hover-shade: color-mix(in srgb, #000 6%, transparent);
@@ -796,11 +795,28 @@ h2 .beta-badge {
   gap: 5px;
 }
 
-/* From no width up, the title takes what the signs and the state leave, so the state keeps its
-   full width while the title can still give way; only at --title-min does the state shrink. */
-.session-title-row .session-title {
+/* From no width up, the title's room (the name and the sub-agent dot) takes what the signs and
+   the state leave, so the state keeps its full width while the title can still give way; only at
+   --title-min does the state shrink. */
+.session-title-row .session-name {
+  display: flex;
   flex: 1 1 0;
+  align-items: center;
+  gap: 5px;
   min-width: var(--title-min);
+}
+
+/* Inside its room the name takes only its own width, so the dot stands right after the text, not
+   at the room's far end; a long name gives way with an ellipsis while the dot stays whole. */
+.session-name > .session-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* With a dot the room grows by the dot's least width and the gap (16 px + 5 px), so the name
+   itself still keeps --title-min. */
+.session-title-row .session-name:has(> .subagent-count) {
+  min-width: calc(var(--title-min) + 21px);
 }
 
 /* Problem signs, layout glyph, dev server and teammates before the title, never shrinking. */
@@ -815,75 +831,29 @@ h2 .beta-badge {
   display: none;
 }
 
-/* Sub-agent count (SubAgentCount.tsx): a small pill with a group glyph and the number of running
-   sub-agents ("9+" from ten on), cut free by a ring in the sidebar's color. Always outside the
-   flow, so it never takes width from the row's lines (their right parts stay in line with the
-   next rows and the title line's container queries do not switch). No animation: it changes only
-   when a sub-agent starts or ends. Below the hover actions (z-index 2), which lie over it. */
+/* Sub-agent count (SubAgentCount.tsx): a round red dot with the number of running sub-agents in
+   white ("9+" from ten on, then a short pill), right after the session's title like an app's
+   notification dot. It never shrinks; the title gives way instead. It sits inside the title's
+   room, which takes the line's free width anyway, so the right parts keep their places and the
+   title line's container queries do not switch. No animation: it changes only when a sub-agent
+   starts or ends. The collapsed rail draws the same dot on the badge's corner (.rail-subagents). */
 .subagent-count {
-  position: absolute;
-  z-index: 1;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: 2px;
   box-sizing: border-box;
   min-width: 16px;
   height: 16px;
-  padding: 0 5px 0 4px;
-  border: 1px solid var(--subagent-count-edge);
+  padding: 0 4px;
   border-radius: 8px;
   background: var(--subagent-count-bg);
   color: var(--subagent-count-fg);
-  box-shadow: 0 0 0 1.5px var(--panel);
   font-size: 10px;
-  font-weight: 650;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  letter-spacing: 0.01em;
   white-space: nowrap;
-}
-
-.subagent-count svg {
-  flex: none;
-  display: block;
-}
-
-/* On a badge or the narrow rail the number alone, as a round dot, so the badge stays visible. */
-.subagent-count.badge-count,
-.subagent-count.rail-subagents {
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
-  font-size: 9px;
-}
-
-/* The program's badge in the row carries the dot on its top right corner (the state dot of an
-   avatar sits on the bottom right one). */
-.badge-anchor {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-}
-
-.badge-count {
-  top: -6px;
-  right: -7px;
-}
-
-/* A row whose layout shows no badge: the dot takes the row's top right corner. */
-.row-corner {
-  top: 2px;
-  right: 3px;
-}
-
-.session:has(.badge-count) > .row-corner {
-  display: none;
-}
-
-/* A layout with the avatar beside the lines and the program in a line: one dot, on the avatar. */
-.session-text:has(.row-span .badge-count) .row-line .badge-count {
-  display: none;
 }
 
 /* The state at the right end of the title line, in the quieter size of the lines below. */
@@ -4950,11 +4920,19 @@ body.resizing-horizontal * {
   line-height: 1;
 }
 
-/* The sub-agent count in the badge's top right corner, ringed in the panel color so it stands
-   off the badge; an emoji there moves down to the middle of the edge. */
+/* The sub-agent count on the badge's top right corner, outside the flow and a little smaller than
+   beside a title, ringed in the panel color so it stands off the badge; an emoji there moves down
+   to the middle of the edge. */
 .rail-subagents {
+  position: absolute;
+  z-index: 1;
   top: 1px;
   right: 4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  box-shadow: 0 0 0 1.5px var(--panel);
+  font-size: 9px;
 }
 
 .rail-session:has(.rail-subagents) .rail-emoji {

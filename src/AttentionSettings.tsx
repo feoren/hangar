@@ -429,7 +429,9 @@ function LookRow({
               <span className="session-text">
                 {/* Like a session row's first line: the title, its state at the right edge. */}
                 <span className="row-line session-title-row">
-                  <span className="session-title">{t("settings.preview")}</span>
+                  <span className="session-name">
+                    <span className="session-title">{t("settings.preview")}</span>
+                  </span>
                   <span className="row-push" />
                   <span className="session-state">
                     <span className="state-dot" aria-hidden="true" />

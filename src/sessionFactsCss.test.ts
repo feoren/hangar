@@ -178,7 +178,8 @@ describe("the first line: signs, title, state", () => {
     // "Entscheidung" in bold, the widest word in every language: 70.3 px at 11.5 px.
     const em = /^(\d+(?:\.\d+)?)em$/.exec(declarations(":root").get("--state-word") ?? "");
     expect(Number(em?.[1]) * 11.5).toBeGreaterThanOrEqual(70.3);
-    const title = declarations(".session-title-row .session-title");
+    // The title's room: the name and, while sub-agents run, their dot right after it.
+    const title = declarations(".session-title-row .session-name");
     expect(title.get("flex")).toBe("1 1 0");
     expect(title.get("min-width")).toBe("var(--title-min)");
     expect(declarations(":root").get("--title-min")).toBe("4em");

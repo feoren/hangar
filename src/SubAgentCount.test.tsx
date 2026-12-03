@@ -102,19 +102,16 @@ describe("badge text and label", () => {
 
 describe("SubAgentCountMark and SubAgentCountLabel", () => {
   it("show nothing while no sub-agent runs", () => {
-    expect(render(<SubAgentCountMark running={0} place="badge" />)).toBe("");
+    expect(render(<SubAgentCountMark running={0} place="title" />)).toBe("");
+    expect(render(<SubAgentCountMark running={0} place="rail" />)).toBe("");
     expect(render(<SubAgentCountLabel running={0} />)).toBe("");
   });
 
-  it("show a decorative mark with a hover text and a spoken text", () => {
-    expect(render(<SubAgentCountMark running={3} place="badge" />)).toBe(
-      '<span class="subagent-count badge-count" title="Laufende Sub-Agents: 3" aria-hidden="true">3</span>',
+  it("show a decorative dot with only the number, a hover text and a spoken text", () => {
+    expect(render(<SubAgentCountMark running={3} place="title" />)).toBe(
+      '<span class="subagent-count" title="Laufende Sub-Agents: 3" aria-hidden="true">3</span>',
     );
-    const corner = render(<SubAgentCountMark running={3} place="corner" />);
-    expect(corner).toContain('class="subagent-count row-corner"');
-    // Only the row's corner has room for the group glyph beside the number.
-    expect(corner).toContain("<svg");
-    expect(corner).toContain(">3</span>");
+    expect(render(<SubAgentCountMark running={3} place="rail" />)).not.toContain("<svg");
     expect(render(<SubAgentCountLabel running={3} />)).toBe(
       '<span class="sr-only">Laufende Sub-Agents: 3</span>',
     );

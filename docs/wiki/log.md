@@ -2265,3 +2265,11 @@ usually cloud, model. Settings name the programs that only reach the default add
 names from local servers lose bidi and zero-width characters like cloud names; IPv4-mapped IPv6
 loopback counts as this machine, `*.localhost` no longer does. Open: keys from the user's
 environment per program. Pages changed: [[0022-models-and-local-llm-servers]].
+
+## [2026-12-03] update | Sub-agent count beside the title
+On the owner's request the count of running sub-agents on a session row is now a red dot with
+white digits right after the title, in every row layout, instead of a calm accent pill on the
+program's badge or the row's corner. It shares the title's room (`.session-name`), so the
+row's right parts keep their places; the rail keeps it on the badge's corner, in the same red.
+Contrast of the digits: 5.22 : 1 (dark), 5.36 : 1 (light). Pages changed:
+[[agent-workflow-features]], [[0014-session-links]].
