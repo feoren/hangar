@@ -12,7 +12,7 @@ Contents:
 - Color schemes
 - Local dictation: libraries in the program
 - Fonts (9)
-- Rust crates (496)
+- Rust crates (493)
 - npm packages (72)
 - Notice files (8)
 - License texts (37)
@@ -3304,14 +3304,6 @@ crate; where these hold none, the authors in its manifest are named.
 - Copyright: Copyright 2023 Jacob Pratt et al.
 - License text: MIT #10
 
-### ppv-lite86 0.2.21
-
-- License: MIT OR Apache-2.0
-- Used under: MIT
-- Copyright: Copyright (c) 2019 The CryptoCorrosion Contributors
-- Copyright: Copyright 2019 The CryptoCorrosion Contributors
-- License text: MIT #10
-
 ### precomputed-hash 0.1.1
 
 - License: MIT
@@ -3396,25 +3388,7 @@ crate; where these hold none, the authors in its manifest are named.
 - Authors: David Tolnay <dtolnay@gmail.com>
 - License text: MIT #10
 
-### rand 0.9.5
-
-- License: MIT OR Apache-2.0
-- Used under: MIT
-- Copyright: Copyright 2018 Developers of the Rand project
-- Copyright: Copyright (c) 2014 The Rust Project Developers
-- License text: MIT #10
-- Notice: Notice #4
-
-### rand_chacha 0.9.0
-
-- License: MIT OR Apache-2.0
-- Used under: MIT
-- Copyright: Copyright 2018 Developers of the Rand project
-- Copyright: Copyright (c) 2014 The Rust Project Developers
-- License text: MIT #10
-- Notice: Notice #4
-
-### rand_core 0.9.5
+### rand 0.10.4
 
 - License: MIT OR Apache-2.0
 - Used under: MIT
@@ -3704,13 +3678,14 @@ crate; where these hold none, the authors in its manifest are named.
 - Authors: The Servo Project Developers
 - License text: MIT #10
 
-### sha1 0.10.7
+### sha1 0.11.0
 
 - License: MIT OR Apache-2.0
 - Used under: MIT
-- Copyright: Copyright (c) 2006-2009 Graydon Hoare
-- Copyright: Copyright (c) 2009-2013 Mozilla Foundation
+- Copyright: Copyright (c) 2016-2026 The RustCrypto Project Developers
 - Copyright: Copyright (c) 2016 Artyom Pavlov
+- Copyright: Copyright (c) 2009-2013 Mozilla Foundation
+- Copyright: Copyright (c) 2006-2009 Graydon Hoare
 - License text: MIT #10
 
 ### sha2 0.10.9
@@ -3987,7 +3962,7 @@ crate; where these hold none, the authors in its manifest are named.
 - Copyright: Copyright (c) 2017 - Present Tauri Apps Contributors
 - License text: MIT #7
 
-### tauri-utils 2.10.2
+### tauri-utils 2.10.4
 
 - License: Apache-2.0 OR MIT
 - Used under: MIT
@@ -4090,7 +4065,7 @@ crate; where these hold none, the authors in its manifest are named.
 - Copyright: Copyright 2017 quininer kel
 - License text: MIT #10
 
-### tokio-tungstenite 0.29.0
+### tokio-tungstenite 0.30.0
 
 - License: MIT
 - Copyright: Copyright (c) 2017 Daniel Abramov
@@ -4227,7 +4202,7 @@ crate; where these hold none, the authors in its manifest are named.
 - Copyright: Copyright (c) 2016 Alex Crichton
 - License text: MIT #10
 
-### tungstenite 0.29.0
+### tungstenite 0.30.0
 
 - License: MIT OR Apache-2.0
 - Used under: MIT
@@ -4329,7 +4304,7 @@ crate; where these hold none, the authors in its manifest are named.
 - License text: MIT #10
 - Notice: Notice #1
 
-### uuid 1.29.1
+### uuid 1.29.3
 
 - License: Apache-2.0 OR MIT
 - Used under: MIT

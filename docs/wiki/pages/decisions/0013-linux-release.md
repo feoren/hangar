@@ -6,7 +6,7 @@ superseded_by:
 tags: [linux, release, appimage, deb, updater, environment, platform]
 sources: ["[[linux-bundling-reading]]", "[[tauri-updater-and-nsis]]", "[[freedesktop-notifications]]", "[[platform-parity-reading]]", "[[launcher-entry-and-macos-usage-reading]]"]
 created: 2026-11-18
-updated: 2026-11-20
+updated: 2026-12-04
 ---
 
 # ADR 0013: Linux x64 release
@@ -63,9 +63,12 @@ job on ubuntu-latest), but nothing is bundled, and three things would hurt a fir
   launcher icon carries the count ("Platform check" below), and desktop notifications are offered
   on every platform.
 - **Desktop notifications on Linux** through `org.freedesktop.Notifications` with zbus directly
-  (already in the tree; notify-rust would add zbus 6, tauri-plugin-notification a second path
-  next to WinRT): one per session via `replaces_id`, a click switches to the session where the
-  server reports actions ([[freedesktop-notifications]]).
+  (already in the tree as zbus 5; notify-rust would add zbus 6,
+  tauri-plugin-notification a second path next to WinRT): one per session via `replaces_id`, a
+  click switches to the session where the server reports actions ([[freedesktop-notifications]]).
+  On 2026-12-04 a port to zbus 6 was measured and deliberately deferred: keyring and the
+  single-instance plugin still pull zbus 5, so it would add a second D-Bus stack, and it was not
+  tried on a real desktop ([[freedesktop-notifications]]).
 
 ## Platform check (Linux)
 | Area | State on Linux | What Hangar does |

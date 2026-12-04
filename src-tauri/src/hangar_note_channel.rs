@@ -287,11 +287,11 @@ pub fn proof_key(token: &str) -> Zeroizing<[u8; OUTPUT]> {
 /// [`KEY_LABEL`], Hangar's own (`hangar_channel.rs`) `hangar-app-channel-server`, so an answer of
 /// one app's server never passes as the other's, even with equal tokens.
 ///
-/// The key and the pads are wiped; the hashers' internal state is not, since `sha2` 0.10 has no
-/// `zeroize` support, so its block buffer may leave up to 63 bytes of the token's tail on the
-/// stack. Accepted: only a process that can read Hangar's memory would find them, and such a
-/// process runs as the same user and can read `endpoint.json` (owner only) directly; Hangar Note's
-/// side has the same limit.
+/// The key and the pads are wiped, and so are the hashers' state and block buffer when they drop
+/// (`sha2`'s `zeroize` feature, see Cargo.toml). Copies the compiler may leave on the stack while
+/// moving values, such as the digest `finalize` returns, are not. Accepted: only a process that
+/// can read Hangar's memory would find them, and such a process runs as the same user and can read
+/// `endpoint.json` (owner only) directly.
 pub fn proof_key_with(label: &[u8], token: &str) -> Zeroizing<[u8; OUTPUT]> {
     let mut hasher = Sha256::new();
     hasher.update(label);
@@ -302,8 +302,8 @@ pub fn proof_key_with(label: &[u8], token: &str) -> Zeroizing<[u8; OUTPUT]> {
 }
 
 /// HMAC-SHA256 (RFC 2104) over the concatenation of `parts`. Written out on `sha2`, as on Hangar
-/// Note's side: RustCrypto's `hmac` 0.13 in the tree is built on `sha2` 0.11, not the 0.10 Hangar
-/// uses, and the RFC 4231 vectors in the tests pin the construction.
+/// Note's side, rather than taking RustCrypto's `hmac` as a direct dependency for these few lines;
+/// the RFC 4231 vectors in the tests pin the construction.
 pub fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; OUTPUT] {
     let mut block = Zeroizing::new([0u8; BLOCK]);
     if key.len() > BLOCK {
@@ -1161,6 +1161,14 @@ mod tests {
     use std::net::TcpListener;
 
     // ---- Proof ----
+
+    /// `proof_key_with` and `hmac_sha256` rely on the hasher wiping its state and block buffer
+    /// on drop; this stops compiling when `sha2`'s `zeroize` feature goes missing.
+    #[test]
+    fn the_hasher_wipes_itself_on_drop() {
+        fn wipes_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+        wipes_on_drop::<Sha256>();
+    }
 
     /// RFC 4231, test cases 1, 2 and 6 (a key longer than the block is hashed first).
     #[test]

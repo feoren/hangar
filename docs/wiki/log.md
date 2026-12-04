@@ -2283,3 +2283,18 @@ dialog searching for xterm) are new; `openrouter`, `github-issue`, `usage-limit`
 "Webhooks", since the red sub-agent dot beside the title cut "Webhook retries" short; the overview
 scene now checks that no session title in the sidebar is cut off. Pages changed:
 [[release-rollout]].
+
+## [2026-12-04] update | zbus 6 measured and deferred
+Tried a port of `src-tauri/src/notify/dbus.rs` and `src-tauri/src/launcher_badge.rs` to zbus 6
+(6.6.0), which has no blocking API (every call through `zbus::block_on`). Measured the trial
+`dbus.rs` in WSL against a fake notification server (raw/2026-12-04-zbus6-port-measurement.md):
+owner, click, close, launcher signal and the owner's loss all arrived, 10 of 10 runs. Deferred
+anyway: keyring's Secret Service store and tauri-plugin-single-instance still pull zbus 5, so it
+would add a second D-Bus stack, and it was not tried on a real desktop. The code stays on zbus 5;
+Dependabot ignores zbus majors for `/src-tauri`. Pages changed: [[freedesktop-notifications]],
+[[0013-linux-release]].
+
+## [2026-12-04] update | sha2 0.11 wipes the note channel's hashers
+`src-tauri` moved to `sha2` 0.11 with its `zeroize` feature, so the hashers of the Hangar Note
+channel's proof key and HMAC now wipe their state and block buffer on drop; a test pins the
+feature. Pages changed: [[0026-hangar-note-channel]].

@@ -6,7 +6,7 @@ superseded_by:
 tags: [hangar-note, notes, ipc, cli, security, loopback, hmac]
 sources: []
 created: 2026-11-28
-updated: 2026-11-30
+updated: 2026-12-04
 ---
 
 # ADR 0026: Finding, starting and asking Hangar Note (contract 1, Hangar as a client)
@@ -107,11 +107,13 @@ Hangar Note writes it.
   checked before anything is sent (absolute folder, text at most 1 MiB, a query of at most 200
   characters without control characters, a title that is not empty).
 - Routes: `capture` (`{ ok: true, id }` required), `create` (`{ id }`), `search` (`{ hits }`),
-  `flush` (`{ saved }`); every answer must carry `version: 1`. HMAC is written out on `sha2` 0.10
-  as on Hangar Note's side; the `hmac` crate in the tree is built on `sha2` 0.11. The key and the
-  pads are wiped, the hashers' state is not (`sha2` 0.10 has no `zeroize`): its block buffer may
-  leave part of the token on the stack. Accepted, since only a process of the same user could read
-  it, and that process can read the owner-only `endpoint.json` directly.
+  `flush` (`{ saved }`); every answer must carry `version: 1`. HMAC is written out on `sha2`
+  as on Hangar Note's side. The key and the pads are wiped; since 2026-12-04 (`sha2` 0.11 with its
+  `zeroize` feature) the hashers' state and block buffer are wiped on drop too (`sha2`
+  `src/block_api.rs`, `digest` 0.11 feature `zeroize` = `block-buffer?/zeroize`). Copies the
+  compiler leaves on the stack while moving values are not. Accepted, since only a process of the
+  same user could read them, and that process can read the owner-only `endpoint.json` directly.
+  Before, on `sha2` 0.10, the block buffer was not wiped.
 
 ### Interface
 - The notes area asks `hangar_note_status` when it mounts and whenever the window gets the focus.

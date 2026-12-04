@@ -13,6 +13,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # keyring (through zbus-secret-service-keyring-store) and tauri-plugin-single-instance still
+      # pull zbus 5; a new major for Hangar's own D-Bus code would put a second D-Bus stack into
+      # the Linux build. Revisit once both have moved.
+      - dependency-name: zbus
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: cargo
     directory: /crates/hangar-team-crypto

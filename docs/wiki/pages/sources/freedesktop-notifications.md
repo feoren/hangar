@@ -3,11 +3,11 @@ title: "Linux desktop notifications over D-Bus"
 type: source
 tags: [notifications, linux, dbus, zbus]
 sources: []
-raw: raw/2026-11-18-freedesktop-notifications-measurement.md
+raw: raw/2026-11-18-freedesktop-notifications-measurement.md, raw/2026-12-04-zbus6-port-measurement.md
 url: https://specifications.freedesktop.org/notification/latest/
 retrieved: 2026-11-18
 created: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-04
 ---
 
 # Linux desktop notifications over D-Bus
@@ -34,12 +34,30 @@ notify-rust 4.19.0. Built against a private session bus in WSL Ubuntu with a fak
   `blocking::MessageIterator::for_match_rule` adds the match rule on the bus.
 - notify-rust 4.19 (MIT/Apache-2.0, maintained, default feature `z` = zbus) depends on zbus 6:
   a second D-Bus stack next to zbus 5 in the Linux build.
+- **zbus 6 measured, deliberately deferred (2026-12-04).** keyring's
+  `zbus-secret-service-keyring-store` 1.0.1 and tauri-plugin-single-instance 2.5.5 (also
+  3.0.0-alpha.3) still require zbus 5, so moving Hangar's own code to zbus 6 would put two D-Bus
+  stacks into the Linux build (the same reason that kept notify-rust out), and the port was not
+  tried on a real desktop. Hangar stays on the newest zbus 5.x; Dependabot ignores zbus majors for
+  `/src-tauri` (`.github/dependabot.yml`) until both dependencies have moved.
+  What a port needs, from a trial port: zbus 6.0.0 removed the blocking API (`zbus::blocking`),
+  renamed `zvariant::Value` to `Variant` (re-exported at the crate root), defers match rule and
+  builder errors to `build()` and takes queue sizes as `NonZeroUsize` (zbus `CHANGELOG.md`,
+  6.0.0). Every call then runs in `zbus::block_on`, which drives zbus's own runtime (zruntime) on
+  the calling thread; after it returns, a helper thread keeps the connection served, so a
+  connection built on one thread works from any other. It panics when called from inside another
+  `block_on` future or a task zbus runs (zbus `utils.rs`, zruntime `runtime.rs`). Measured in WSL
+  against a fake server with the trial port of `dbus.rs` on zbus 6.6.0: owner, click, close, a
+  second notify, the launcher count's signal and the owner's loss all arrived, called from
+  Tokio's blocking pool, a plain thread and the connecting thread
+  (raw/2026-12-04-zbus6-port-measurement.md). The trial port is not in the code.
 - tauri-plugin-notification 2.8 shows notifications through notify-rust; it has no per-session
   replace or withdraw and its own JavaScript API, a second path next to the WinRT one.
 
 ## Decision
 `src-tauri/src/notify/dbus.rs` talks to `org.freedesktop.Notifications` with zbus directly:
-no new crate, one connection and one signal thread for all clicks. The bookkeeping sits behind
+no new crate, one connection and one signal thread for all clicks, on zbus 5 (zbus 6 deferred,
+see above). The bookkeeping sits behind
 the `Bus` trait in `src-tauri/src/notify/freedesktop.rs` and is unit tested on every platform.
 
 ## Behavior as built
@@ -49,8 +67,8 @@ the `Bus` trait in `src-tauri/src/notify/freedesktop.rs` and is unit tested on e
 - Signals are believed only from the current owner of `org.freedesktop.Notifications`
   (`GetNameOwner` at connect, then `NameOwnerChanged`, itself believed only from
   `org.freedesktop.DBus`). A sender in the match rule would not do: zbus 5.19 does not check a
-  well-known sender (`match_rule/mod.rs`, `matches`), and a signal sent straight to Hangar
-  bypasses the bus's matching.
+  well-known sender (`match_rule/mod.rs`, `matches`; not re-read for 6.6, the notifier's own
+  check stays either way), and a signal sent straight to Hangar bypasses the bus's matching.
 - `NotificationClosed` drops the session's id; a new server owner drops all ids, so no
   `replaces_id` of an old server reaches a new one.
 - Two reader threads only parse and forward into a channel; one dispatch thread runs the click
