@@ -2298,3 +2298,13 @@ Dependabot ignores zbus majors for `/src-tauri`. Pages changed: [[freedesktop-no
 `src-tauri` moved to `sha2` 0.11 with its `zeroize` feature, so the hashers of the Hangar Note
 channel's proof key and HMAC now wipe their state and block buffer on drop; a test pins the
 feature. Pages changed: [[0026-hangar-note-channel]].
+
+## [2026-12-04] ingest | Claude Code StopFailure measurement
+
+Measured Claude Code 2.1.337 in print mode against a mock server that answers `/v1/messages` with
+LM Studio's broken chat template text (HTTP 500 and HTTP 400): `StopFailure` fires instead of
+`Stop`, `error` is `server_error` (500, after 10 retries) or `unknown` (400), `error_details` is
+absent, `last_assistant_message` holds "API Error: <status> <body>" with the server's words.
+Hangar now registers `StopFailure` as a notice hook, counts it as the end of a turn and shows a
+failure notice above the session, with the template case explained. Pages changed:
+[[claude-stopfailure-measurement]] (new), [[0016-permission-notices]].

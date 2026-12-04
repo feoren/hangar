@@ -4,9 +4,9 @@ type: decision
 status: accepted
 superseded_by:
 tags: [claude-code, hooks, attention, links, queue, sessions]
-sources: ["[[claude-notification-hooks-reference]]", "[[claude-permission-hooks-measurement]]", "[[claude-http-hook-measurement]]", "[[claude-repo-settings-hooks-measurement]]"]
+sources: ["[[claude-notification-hooks-reference]]", "[[claude-permission-hooks-measurement]]", "[[claude-http-hook-measurement]]", "[[claude-repo-settings-hooks-measurement]]", "[[claude-stopfailure-measurement]]"]
 created: 2026-11-20
-updated: 2026-11-29
+updated: 2026-12-04
 ---
 
 # ADR 0016: Permission notices from Claude Code hooks
@@ -78,6 +78,29 @@ Option 2.
   them on the same `permission-waits-changed` signal. A link message uses it to go in while a
   background task keeps the output busy ([[0014-session-links]], "At the prompt by the agent's
   hooks"). No hook was added.
+- **Failed turns (2026-12-04, 0.21.0):** a turn that ends on an API error sends `StopFailure`
+  instead of `Stop` (measured with Claude Code 2.1.337, [[claude-stopfailure-measurement]];
+  2.1.329 already took an http hook on it, [[claude-permission-hooks-measurement]]; the event
+  exists since 2.1.78 by Claude Code's changelog, "Added `StopFailure` hook event that fires when
+  the turn ends due to an API error", https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md,
+  so every version since `CLAUDE_NOTIFY_SINCE` (2.1.268) knows it). Before, such a session never counted as waiting at
+  its prompt and a dialog signal from that turn stayed until its time limit. `StopFailure` is now
+  one of the clear route's events (no matcher, every error kind) and counts as "at prompt" like
+  `Stop`. Its body is the one notice body whose text Hangar keeps: the `error` kind and the
+  server's words from `last_assistant_message` (else `error_details`), the JSON body's message
+  taken out of Claude Code's "API Error: <status> <body>" line, control and invisible characters
+  removed, cut to 300 characters (`src-tauri/src/turn_failures.rs`). The text of any other event
+  (a `Stop`'s reply included) is skipped unread once the event is named. The failure lives in
+  memory per session (`TurnFailures`), is never logged or sent, and goes with the session's next
+  `UserPromptSubmit`, a `Stop`, `SessionEnd`, the process end or the person's x
+  (`dismiss_turn_failure`). The main window reads it with `turn_failures` (main window only, like
+  `permission_waiting`) on the same payload-free signal and shows it as a bar above the terminal
+  in the limit rescue's style (`src/TurnFailureNotice.tsx`): the kind in plain words, or, when the
+  text names a jinja template or "must be at the beginning", that the local server's chat
+  template refuses the request, that trying again does not help, and that the model's Prompt
+  Template in LM Studio or another build of the model does; the server's words follow in one cut
+  line. The kind alone cannot tell the template case (HTTP 500 gave `server_error`, HTTP 400
+  `unknown`).
 
 ## Consequences
 - ADR 0008 changes in one point: private Claude Code sessions now carry report-only hooks. They
@@ -147,6 +170,10 @@ Option 2.
   `gate_service::tests::a_tool_call_ends_the_prompt_even_without_a_prompt_submit`,
   `gate_service::tests::a_claimed_delivery_takes_the_prompt_until_the_next_stop`,
   `gate_service::tests::a_held_claim_gives_the_prompt_back_unless_the_agent_spoke_since`,
+  `gate_service::tests::a_turn_that_ends_on_an_api_error_waits_at_its_prompt`,
+  `gate_service::tests::a_failed_turn_shows_its_notice_until_the_next_prompt_or_a_close`,
+  `gate::tests::a_stop_failure_gives_its_kind_and_the_servers_words_only`,
+  `turn_failures::tests::*`, `src/turnFailures.test.ts`, `src/TurnFailureNotice.test.tsx`,
   `link_service::tests::an_automatic_claim_tells_who_takes_the_prompt`,
   `tests/pty.rs` `a_private_session_gets_the_notice_hooks_but_never_the_gate`,
   `tests/contract.rs` `permission_signal_carries_no_payload_and_its_command_checks_the_window`,

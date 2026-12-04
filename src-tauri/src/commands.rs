@@ -99,6 +99,7 @@ use crate::telemetry::{self, SettingsInput};
 use crate::telemetry_catalog::{self, Feature};
 use crate::telemetry_service::TelemetryService;
 use crate::tray::{self, TrayError, TrayLabels};
+use crate::turn_failures::SessionFailure;
 use crate::unattended;
 use crate::updates::{self, UpdateCache, UpdateInfo};
 use crate::version::{self, VersionCache};
@@ -4102,6 +4103,30 @@ pub fn agents_at_prompt(
 ) -> Result<Vec<SessionId>, PanelWindowError> {
     panel_window::check_main(window.label())?;
     Ok(gate.agents_at_prompt())
+}
+
+/// The sessions whose agent's last turn ended on an API error, with its kind and the server's
+/// words, cleaned and cut (ADR 0016). Main window only: the text never reaches another window.
+/// Read again on the same `permission-waits-changed` signal as `permission_waiting`.
+#[tauri::command]
+pub fn turn_failures(
+    window: tauri::Window,
+    gate: State<'_, GateService>,
+) -> Result<Vec<SessionFailure>, PanelWindowError> {
+    panel_window::check_main(window.label())?;
+    Ok(gate.turn_failures())
+}
+
+/// The person closed the failure notice of session `id` (ADR 0016). Main window only.
+#[tauri::command]
+pub fn dismiss_turn_failure(
+    window: tauri::Window,
+    gate: State<'_, GateService>,
+    id: SessionId,
+) -> Result<(), PanelWindowError> {
+    panel_window::check_main(window.label())?;
+    gate.dismiss_failure(id);
+    Ok(())
 }
 
 /// The person's answer to a waiting edit; `false` when it no longer waits (answered, timed out,

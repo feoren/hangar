@@ -153,6 +153,8 @@
     "allow-permission-waiting",
     "allow-permission-answered",
     "allow-agents-at-prompt",
+    "allow-turn-failures",
+    "allow-dismiss-turn-failure",
     "allow-answer-gate",
     "allow-gate-rules",
     "allow-delete-gate-rule",

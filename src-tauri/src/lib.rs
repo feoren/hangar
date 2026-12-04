@@ -139,6 +139,7 @@ mod test_support;
 pub mod text;
 pub mod token_usage;
 pub mod tray;
+pub mod turn_failures;
 pub mod unattended;
 pub mod updates;
 pub mod version;
@@ -998,6 +999,8 @@ pub fn run() -> tauri::Result<()> {
             commands::permission_waiting,
             commands::permission_answered,
             commands::agents_at_prompt,
+            commands::turn_failures,
+            commands::dismiss_turn_failure,
             commands::answer_gate,
             commands::gate_rules,
             commands::delete_gate_rule,

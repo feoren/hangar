@@ -21,7 +21,8 @@ use crate::session::SessionId;
 /// What one notice says about the agent's turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnNotice {
-    /// The turn ended (`Stop`): the prompt waits for the next one.
+    /// The turn ended (`Stop`, or `StopFailure` on an API error): the prompt waits for the next
+    /// one.
     AtPrompt,
     /// A turn runs (`UserPromptSubmit`, a tool about to run or finished), a dialog waits for the
     /// person, the session ended or Hangar just delivered a message there: no message may go in
@@ -46,7 +47,8 @@ pub fn turn_notice(body: &NoticeBody, asks: bool) -> Option<TurnNotice> {
         return None;
     }
     match body.event.as_deref()? {
-        "Stop" => Some(TurnNotice::AtPrompt),
+        // A turn that ended on an API error sends `StopFailure` instead of `Stop`.
+        "Stop" | "StopFailure" => Some(TurnNotice::AtPrompt),
         "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "SessionEnd" => {
             Some(TurnNotice::NotAtPrompt)
         }
@@ -149,6 +151,18 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn a_turn_that_failed_on_an_api_error_ends_like_stop() {
+        // Claude Code sends `StopFailure` instead of `Stop` (measured with 2.1.337,
+        // docs/wiki/pages/sources/claude-stopfailure-measurement.md): the prompt waits all the same.
+        assert_eq!(
+            turn_notice(&event("StopFailure"), false),
+            Some(TurnNotice::AtPrompt)
+        );
+        // A sub-agent's says nothing about the main agent's turn.
+        assert_eq!(turn_notice(&sub_agent("StopFailure"), false), None);
     }
 
     #[test]

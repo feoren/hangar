@@ -567,6 +567,12 @@
           "markdownDescription": "Enables the discard_link_offer command without any pre-configured scope."
         },
         {
+          "description": "Enables the dismiss_turn_failure command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dismiss-turn-failure",
+          "markdownDescription": "Enables the dismiss_turn_failure command without any pre-configured scope."
+        },
+        {
           "description": "Enables the edit_link_group command without any pre-configured scope.",
           "type": "string",
           "const": "allow-edit-link-group",
@@ -1719,6 +1725,12 @@
           "markdownDescription": "Enables the third_party_notices command without any pre-configured scope."
         },
         {
+          "description": "Enables the turn_failures command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-turn-failures",
+          "markdownDescription": "Enables the turn_failures command without any pre-configured scope."
+        },
+        {
           "description": "Enables the unlink_group command without any pre-configured scope.",
           "type": "string",
           "const": "allow-unlink-group",
@@ -2161,6 +2173,12 @@
           "type": "string",
           "const": "deny-discard-link-offer",
           "markdownDescription": "Denies the discard_link_offer command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dismiss_turn_failure command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dismiss-turn-failure",
+          "markdownDescription": "Denies the dismiss_turn_failure command without any pre-configured scope."
         },
         {
           "description": "Denies the edit_link_group command without any pre-configured scope.",
@@ -3313,6 +3331,12 @@
           "type": "string",
           "const": "deny-third-party-notices",
           "markdownDescription": "Denies the third_party_notices command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the turn_failures command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-turn-failures",
+          "markdownDescription": "Denies the turn_failures command without any pre-configured scope."
         },
         {
           "description": "Denies the unlink_group command without any pre-configured scope.",

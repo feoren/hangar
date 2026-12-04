@@ -1081,6 +1081,13 @@ export const api = {
    * tell (ADR 0014); check with `parsePermissionWaiting`. Main window only.
    */
   agentsAtPrompt: () => invoke<unknown>("agents_at_prompt"),
+  /**
+   * The sessions whose agent's last turn ended on an API error (`StopFailure`, ADR 0016), with
+   * the kind and the server's words; check with `parseTurnFailures`. Main window only.
+   */
+  turnFailures: () => invoke<unknown>("turn_failures"),
+  /** The person closed the failure notice of session `id`. */
+  dismissTurnFailure: (id: number) => invoke<null>("dismiss_turn_failure", { id }),
   /** The person answered the reported dialog of session `id` with a key (ADR 0016). */
   permissionAnswered: (id: number) => invoke<null>("permission_answered", { id }),
   /** `false`: the decision no longer waits (answered elsewhere, timed out, session ended). */
@@ -1324,9 +1331,9 @@ export const CLAIMS_CHANGED = "claims-changed";
 /** Signal without a payload: the gate changed; read it with `api.gateSnapshot`. */
 export const GATE_CHANGED = "gate-changed";
 /**
- * Signal without payload: the sessions whose agent shows a permission or input dialog, or waits
- * at its prompt, changed (ADR 0016, ADR 0014); read them with `permissionWaiting` and
- * `agentsAtPrompt`.
+ * Signal without payload: the sessions whose agent shows a permission or input dialog, waits at
+ * its prompt or ended its turn on an API error changed (ADR 0016, ADR 0014); read them with
+ * `permissionWaiting`, `agentsAtPrompt` and `turnFailures`.
  */
 export const PERMISSION_WAITS_CHANGED = "permission-waits-changed";
 /**

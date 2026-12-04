@@ -26,6 +26,7 @@ use crate::session::SessionId;
 use crate::team_decisions::{self, TeamDecision};
 use crate::team_share::{self, TeammateFile};
 use crate::team_tasks::{self, TeamTask};
+use crate::turn_failures::TurnFailure;
 
 /// Environment variable of the PTY child that carries its session's token. Claude Code puts it
 /// into the hook's `Authorization` header (`allowedEnvVars`); it is never written to a file.
@@ -168,16 +169,18 @@ pub const NOTIFY_ASK_TYPES: &[&str] = &[
 /// `Notification` types that mean the MCP server's question was answered.
 pub const NOTIFY_CLEAR_TYPES: &[&str] = &["elicitation_response", "elicitation_complete"];
 /// Events after which no dialog of the agent waits any more (measured: `PostToolUse` after an
-/// allowed tool, `Stop` after a denied one, `UserPromptSubmit` before every turn). `PreToolUse`
-/// comes before a tool's dialog, so it clears nothing that stands; it is here because it starts
-/// a turn's work even when no `UserPromptSubmit` came (`agent_turns.rs`). A sub-agent's event
-/// (with `agent_id`) clears nothing ([`notice_counts`]).
+/// allowed tool, `Stop` after a denied one, `UserPromptSubmit` before every turn, `StopFailure`
+/// instead of `Stop` after a turn that ended on an API error, measured with 2.1.337; 2.1.329
+/// already took a hook on it). `PreToolUse` comes before a tool's dialog, so it clears nothing that
+/// stands; it is here because it starts a turn's work even when no `UserPromptSubmit` came
+/// (`agent_turns.rs`). A sub-agent's event (with `agent_id`) clears nothing ([`notice_counts`]).
 pub const NOTIFY_CLEAR_EVENTS: &[&str] = &[
     "UserPromptSubmit",
     "PreToolUse",
     "PostToolUse",
     "PostToolUseFailure",
     "Stop",
+    "StopFailure",
     "SessionEnd",
 ];
 /// Bytes of a notice hook's body that are read and looked at; the rest is read and dropped.
@@ -540,8 +543,11 @@ pub fn parse_prompt_submit(reader: impl Read) -> Result<Option<String>, HookErro
 }
 
 /// What a notice hook's body says, as far as Hangar looks: the event, for `Notification` its
-/// type, and whether a sub-agent sent it. Nothing else of the body is read into memory, and the
-/// text of a notification never leaves this function.
+/// type, whether a sub-agent sent it, and for `StopFailure` the failed turn. The text of a
+/// notification, a prompt or an agent's reply never leaves this function. Of a `StopFailure`
+/// only the error's kind and the server's words are kept, cleaned and cut
+/// ([`crate::turn_failures`]): in memory, for the main window's notice only, never logged or sent
+/// anywhere.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NoticeBody {
     pub event: Option<String>,
@@ -551,13 +557,37 @@ pub struct NoticeBody {
     /// docs/wiki/raw/2026-11-22-claude-hook-agent-id-measurement.md). Only its presence is kept,
     /// never the id.
     pub sub_agent: bool,
+    /// The turn ended on an API error (`StopFailure`); `None` for every other event.
+    pub failure: Option<TurnFailure>,
+}
+
+/// What a notice body's scan collects before [`parse_notice`] keeps what it needs.
+#[derive(Default)]
+struct NoticeFields {
+    body: NoticeBody,
+    /// `StopFailure`'s `error`, `error_details` and `last_assistant_message`, as sent.
+    error: Option<String>,
+    error_details: Option<String>,
+    last_message: Option<String>,
+}
+
+impl NoticeFields {
+    /// Whether a text field may belong to a `StopFailure`: once another event is named, the text
+    /// (for `Stop` the agent's reply) is skipped unread. Claude Code names the event first
+    /// (measured, docs/wiki/pages/sources/claude-stopfailure-measurement.md).
+    fn may_fail(&self) -> bool {
+        self.body
+            .event
+            .as_deref()
+            .is_none_or(|event| event == "StopFailure")
+    }
 }
 
 /// The top-level fields of a notice body, taken in the order they come. A body cut off at
 /// [`MAX_NOTIFY_BODY_BYTES`] still gives what came before the cut: Claude Code writes the event's
 /// name and `agent_id` before `tool_input` and `tool_response` (measured, see [`NoticeBody`]),
 /// which are what makes a tool hook's body large.
-struct NoticeScan<'a>(&'a mut NoticeBody);
+struct NoticeScan<'a>(&'a mut NoticeFields);
 
 impl<'de> serde::de::Visitor<'de> for NoticeScan<'_> {
     type Value = ();
@@ -568,12 +598,22 @@ impl<'de> serde::de::Visitor<'de> for NoticeScan<'_> {
 
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
         use serde::de::IgnoredAny;
+        let fields = self.0;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
-                "hook_event_name" => self.0.event = map.next_value()?,
-                "notification_type" => self.0.notification_type = map.next_value()?,
+                "hook_event_name" => fields.body.event = map.next_value()?,
+                "notification_type" => fields.body.notification_type = map.next_value()?,
                 "agent_id" => {
-                    self.0.sub_agent = map.next_value::<Option<IgnoredAny>>()?.is_some();
+                    fields.body.sub_agent = map.next_value::<Option<IgnoredAny>>()?.is_some();
+                }
+                "error" if fields.may_fail() => {
+                    fields.error = map.next_value::<TextField>()?.0;
+                }
+                "error_details" if fields.may_fail() => {
+                    fields.error_details = map.next_value::<TextField>()?.0;
+                }
+                "last_assistant_message" if fields.may_fail() => {
+                    fields.last_message = map.next_value::<TextField>()?.0;
                 }
                 _ => {
                     map.next_value::<IgnoredAny>()?;
@@ -601,10 +641,11 @@ pub fn parse_notice(mut reader: impl Read, length: u64) -> NoticeBody {
     if read.is_err() {
         return NoticeBody::default();
     }
-    let mut notice = NoticeBody::default();
+    let mut fields = NoticeFields::default();
     let whole = serde_json::Deserializer::from_slice(&body)
-        .deserialize_map(NoticeScan(&mut notice))
+        .deserialize_map(NoticeScan(&mut fields))
         .is_ok();
+    let notice = &mut fields.body;
     // A `Notification` cut off or broken before its type is no "other type", which
     // [`notice_counts`] ignores: like any body Hangar cannot read, the route decides, so a dialog
     // on the asks route is never missed.
@@ -615,10 +656,20 @@ pub fn parse_notice(mut reader: impl Read, length: u64) -> NoticeBody {
         notice.event = None;
     }
     let short = |value: Option<String>| value.filter(|text| text.len() <= 64);
+    let event = short(notice.event.take());
+    // A body cut off inside the server's text still reports the failure, with what came before.
+    let failure = (event.as_deref() == Some("StopFailure")).then(|| {
+        TurnFailure::from_hook(
+            fields.error.as_deref(),
+            fields.last_message.as_deref(),
+            fields.error_details.as_deref(),
+        )
+    });
     NoticeBody {
-        event: short(notice.event),
-        notification_type: short(notice.notification_type),
-        sub_agent: notice.sub_agent,
+        event,
+        notification_type: short(fields.body.notification_type),
+        sub_agent: fields.body.sub_agent,
+        failure,
     }
 }
 
@@ -2424,6 +2475,9 @@ mod tests {
                 "{event}"
             );
         }
+        // A turn that ends on an API error sends `StopFailure` instead of `Stop`, for every
+        // error type (no matcher).
+        assert!(hooks.contains(&("StopFailure".into(), String::new(), clear.into())));
         for group in json["hooks"].as_object().unwrap().values() {
             for hook in group[0]["hooks"].as_array().unwrap() {
                 assert_eq!(hook["type"], "http");
@@ -2511,6 +2565,7 @@ mod tests {
                 event: Some("Notification".into()),
                 notification_type: Some("permission_prompt".into()),
                 sub_agent: false,
+                failure: None,
             }
         );
         assert!(!format!("{notice:?}").contains("needs your permission"));
@@ -2520,6 +2575,7 @@ mod tests {
             event: Some("Notification".into()),
             notification_type: Some("idle_prompt".into()),
             sub_agent: false,
+            failure: None,
         };
         assert!(!notice_counts(&idle, true));
         assert!(!notice_counts(&idle, false));
@@ -2527,6 +2583,7 @@ mod tests {
             event: Some("Notification".into()),
             notification_type: Some("elicitation_response".into()),
             sub_agent: false,
+            failure: None,
         };
         assert!(notice_counts(&answered, false));
         // Other events and bodies Hangar does not read: the route decides.
@@ -2560,6 +2617,7 @@ mod tests {
                 event: Some("PostToolUse".into()),
                 notification_type: None,
                 sub_agent: true,
+                failure: None,
             }
         );
         // The id itself is not kept.
@@ -2576,6 +2634,58 @@ mod tests {
             assert!(!notice.sub_agent);
             assert!(notice_counts(&notice, false));
         }
+    }
+
+    #[test]
+    fn a_stop_failure_gives_its_kind_and_the_servers_words_only() {
+        use crate::turn_failures::FailureKind;
+        // As measured with Claude Code 2.1.337 against a server answering HTTP 500
+        // (docs/wiki/raw/2026-12-04-claude-stopfailure-measurement.md), the address shortened.
+        let body = br#"{"session_id":"5ab9","transcript_path":"C:\\t.jsonl","cwd":"C:\\w","prompt_id":"31dd","hook_event_name":"StopFailure","error":"server_error","last_assistant_message":"API Error: 500 {\"error\":\"Error rendering prompt with jinja template: \\\"Error: System message must be at the beginning.\\\". This is usually an issue with the model's prompt template.\"}. This is a server-side issue, usually temporary. If it persists, check your inference gateway (127.0.0.1:1234)."}"#;
+        let notice = parse_notice(&body[..], body.len() as u64);
+        assert_eq!(notice.event.as_deref(), Some("StopFailure"));
+        let failure = notice.failure.clone().unwrap();
+        assert_eq!(failure.kind, FailureKind::ServerError);
+        assert!(failure.template);
+        assert_eq!(
+            failure.detail.as_deref(),
+            Some("Error rendering prompt with jinja template: \"Error: System message must be at the beginning.\". This is usually an issue with the model's prompt template.")
+        );
+        // Claude Code's own advice and the paths are not kept.
+        let kept = format!("{notice:?}");
+        assert!(!kept.contains("usually temporary") && !kept.contains("t.jsonl"));
+        // The order of the fields does not matter while the event is not named yet.
+        let first = br#"{"error":"rate_limit","error_details":"429 Too Many Requests","hook_event_name":"StopFailure"}"#;
+        let failure = parse_notice(&first[..], first.len() as u64)
+            .failure
+            .unwrap();
+        assert_eq!(failure.kind, FailureKind::RateLimit);
+        assert_eq!(failure.detail.as_deref(), Some("429 Too Many Requests"));
+        // Fields of another type are no text; a server text cut off by the size limit still
+        // reports the failure.
+        let odd =
+            br#"{"hook_event_name":"StopFailure","error":5,"last_assistant_message":{"a":1}}"#;
+        assert_eq!(
+            parse_notice(&odd[..], odd.len() as u64)
+                .failure
+                .unwrap()
+                .kind,
+            FailureKind::Unknown
+        );
+        let long = format!(
+            r#"{{"hook_event_name":"StopFailure","error":"server_error","last_assistant_message":"{}"}}"#,
+            "x".repeat((MAX_NOTIFY_BODY_BYTES * 2) as usize)
+        );
+        let cut = parse_notice(long.as_bytes(), long.len() as u64)
+            .failure
+            .unwrap();
+        assert_eq!(cut.kind, FailureKind::ServerError);
+        assert_eq!(cut.detail, None);
+        // Another event's text is never read: a `Stop`'s reply holds the agent's own words.
+        let stop = br#"{"hook_event_name":"Stop","error":"server_error","last_assistant_message":"secret reply"}"#;
+        let notice = parse_notice(&stop[..], stop.len() as u64);
+        assert_eq!(notice.failure, None);
+        assert!(!format!("{notice:?}").contains("secret reply"));
     }
 
     #[test]

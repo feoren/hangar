@@ -21,10 +21,12 @@
 //! report-only hooks when a permission or input dialog appears and when it is gone, with a token
 //! of scope [`TokenScope::Notify`] in [`NOTIFY_TOKEN_ENV`]. The routes never decide: they answer
 //! an empty 200, read at most [`gate::MAX_NOTIFY_BODY_BYTES`] of the body and look only at the
-//! event's and the notification's name. The window hears [`PERMISSION_EVENT`] (no payload) and
-//! reads the set with [`GateService::permission_waiting`]. The same notices say when the agent's
-//! turn ended and its prompt waits (`agent_turns.rs`, ADR 0014), read with
-//! [`GateService::agents_at_prompt`] on the same signal.
+//! event's and the notification's name, and for `StopFailure` at the error's kind and the
+//! server's words. The window hears [`PERMISSION_EVENT`] (no payload) and reads the set with
+//! [`GateService::permission_waiting`]. The same notices say when the agent's turn ended and its
+//! prompt waits (`agent_turns.rs`, ADR 0014), read with [`GateService::agents_at_prompt`], and
+//! which turn ended on an API error (`turn_failures.rs`), read with
+//! [`GateService::turn_failures`], on the same signal.
 //!
 //! How the hooks reach one session depends on the program's [`HookFormat`] (recipes in
 //! `hook_recipes.rs`): start arguments, and for some formats files in a folder of the session's
@@ -91,6 +93,7 @@ use crate::status_line;
 use crate::team_decisions::TeamDecision;
 use crate::team_share::TeammateFile;
 use crate::team_tasks::TeamTask;
+use crate::turn_failures::{self, SessionFailure, TurnFailures};
 
 /// Event to the main window with the newest [`GateSnapshot`].
 pub const EVENT: &str = "gate-changed";
@@ -230,7 +233,10 @@ struct Inner {
     permission: Mutex<PermissionWaits>,
     /// Sessions whose agent ended its turn and waits at its prompt (ADR 0014).
     turns: Mutex<AgentTurns>,
-    /// Announces a change of [`Inner::permission`] or [`Inner::turns`], once the app set it.
+    /// Sessions whose agent's last turn ended on an API error (`StopFailure`, ADR 0016).
+    failures: Mutex<TurnFailures>,
+    /// Announces a change of [`Inner::permission`], [`Inner::turns`] or [`Inner::failures`], once
+    /// the app set it.
     permission_signal: Mutex<Option<Signal>>,
     /// Hangar's status line inside the agents' own (ADR 0023): off until the app reads the
     /// person's setting ([`GateService::set_status_line`]).
@@ -354,6 +360,7 @@ impl GateService {
                 members: Mutex::new(None),
                 permission: Mutex::new(PermissionWaits::default()),
                 turns: Mutex::new(AgentTurns::default()),
+                failures: Mutex::new(TurnFailures::default()),
                 permission_signal: Mutex::new(None),
                 status_line: AtomicBool::new(false),
                 status_dir: Mutex::new(None),
@@ -495,6 +502,19 @@ impl GateService {
     /// hooks report it (ADR 0014). A session without the hooks is never in it.
     pub fn agents_at_prompt(&self) -> Vec<SessionId> {
         lock(&self.inner.turns).sessions()
+    }
+
+    /// The sessions whose agent's last turn ended on an API error, with its kind and the server's
+    /// words (ADR 0016), until the next prompt, the end of the process or [`Self::dismiss_failure`].
+    pub fn turn_failures(&self) -> Vec<SessionFailure> {
+        lock(&self.inner.failures).all()
+    }
+
+    /// The person closed the failure notice of `session`.
+    pub fn dismiss_failure(&self, session: SessionId) {
+        if lock(&self.inner.failures).clear(session) {
+            self.inner.permission_changed();
+        }
     }
 
     /// Hangar claimed a link message to paste into `session` with Enter: its prompt counts as
@@ -1446,7 +1466,8 @@ impl LaunchGate for GateService {
         // Under the session lock: the window is told on a signal only, nothing waits here.
         let waited = lock(&self.inner.permission).clear(session);
         let at_prompt = lock(&self.inner.turns).clear(session);
-        if waited || at_prompt {
+        let failed = lock(&self.inner.failures).clear(session);
+        if waited || at_prompt || failed {
             self.inner.permission_changed();
         }
     }
@@ -2160,14 +2181,17 @@ impl Inner {
     }
 
     /// A notice hook of `session`: on the asks route a dialog appeared, on the clear route it is
-    /// gone; `Stop` and the start of a turn also say whether the prompt waits (`agent_turns.rs`).
+    /// gone; `Stop` and the start of a turn also say whether the prompt waits (`agent_turns.rs`),
+    /// and `StopFailure` sets the session's failure notice, which the next prompt clears
+    /// (`turn_failures.rs`).
     /// Answers an empty 200 always, so no notice ever decides or blocks anything.
     fn notice(&self, session: SessionId, head: &Head, body: &mut impl Read) -> (Status, String) {
         let asks = head.path == ROUTE_NOTIFY_ASKS;
         let notice = gate::parse_notice(body, head.content_length);
         let counts = gate::notice_counts(&notice, asks);
         let turn = agent_turns::turn_notice(&notice, asks);
-        if counts || turn.is_some() {
+        let failure = turn_failures::failure_notice(&notice, asks);
+        if counts || turn.is_some() || failure.is_some() {
             let changed = {
                 // The process may have ended while the body was read: its `ended` cleared the
                 // signal and dropped the token, and a late notice must not set it again. The
@@ -2186,7 +2210,9 @@ impl Inner {
                     }
                 };
                 let turned = turn.is_some_and(|turn| lock(&self.turns).apply(session, turn));
-                waited || turned
+                let failed =
+                    failure.is_some_and(|failure| lock(&self.failures).apply(session, failure));
+                waited || turned || failed
             };
             if changed {
                 self.permission_changed();
@@ -3463,6 +3489,73 @@ mod tests {
         assert!(fixture.service.agents_at_prompt().is_empty());
         assert_eq!(signals.load(Ordering::SeqCst), before + 1);
         assert_eq!(clear(&token, stop), 401);
+    }
+
+    #[test]
+    fn a_turn_that_ends_on_an_api_error_waits_at_its_prompt() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        let (port, token, _) = notice_launch(&fixture, 4);
+        let ask = |body: &str| post(port, ROUTE_NOTIFY_ASKS, Some(&token), body).0;
+        let clear = |body: &str| post(port, ROUTE_NOTIFY_CLEAR, Some(&token), body).0;
+        // A dialog stood, then the turn ended on an API error: Claude Code sends `StopFailure`
+        // and no `Stop` (docs/wiki/pages/sources/claude-stopfailure-measurement.md).
+        assert_eq!(ask(r#"{"hook_event_name":"PermissionRequest"}"#), 200);
+        assert_eq!(fixture.service.permission_waiting(), [4]);
+        let failed = r#"{"hook_event_name":"StopFailure","error":"server_error"}"#;
+        assert_eq!(clear(failed), 200);
+        assert!(fixture.service.permission_waiting().is_empty());
+        assert_eq!(fixture.service.agents_at_prompt(), [4]);
+    }
+
+    #[test]
+    fn a_failed_turn_shows_its_notice_until_the_next_prompt_or_a_close() {
+        use crate::turn_failures::FailureKind;
+        let fixture = fixture(DECISION_TIMEOUT);
+        let signals = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&signals);
+        fixture.service.set_permission_signal(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        let (port, token, _) = notice_launch(&fixture, 4);
+        let clear = |body: &str| post(port, ROUTE_NOTIFY_CLEAR, Some(&token), body).0;
+        let failed = r#"{"hook_event_name":"StopFailure","error":"server_error","last_assistant_message":"API Error: 500 {\"error\":\"Error rendering prompt with jinja template\"}"}"#;
+        assert_eq!(clear(failed), 200);
+        let failures = fixture.service.turn_failures();
+        assert_eq!(failures.len(), 1);
+        assert_eq!(failures[0].id, 4);
+        assert_eq!(failures[0].failure.kind, FailureKind::ServerError);
+        assert!(failures[0].failure.template);
+        assert_eq!(
+            failures[0].failure.detail.as_deref(),
+            Some("Error rendering prompt with jinja template")
+        );
+        // The window hears it once, for the turn and the notice together.
+        assert_eq!(signals.load(Ordering::SeqCst), 1);
+        // Neither the asks route, a tool hook nor a sub-agent's prompt clears it.
+        for body in [
+            r#"{"hook_event_name":"PostToolUse"}"#,
+            r#"{"agent_id":"a1","hook_event_name":"UserPromptSubmit"}"#,
+        ] {
+            assert_eq!(clear(body), 200);
+            assert_eq!(fixture.service.turn_failures().len(), 1, "{body}");
+        }
+        // The next prompt does.
+        assert_eq!(clear(r#"{"hook_event_name":"UserPromptSubmit"}"#), 200);
+        assert!(fixture.service.turn_failures().is_empty());
+        // Closed by the person, and gone with the process.
+        assert_eq!(clear(failed), 200);
+        let before = signals.load(Ordering::SeqCst);
+        fixture.service.dismiss_failure(4);
+        assert!(fixture.service.turn_failures().is_empty());
+        assert_eq!(signals.load(Ordering::SeqCst), before + 1);
+        fixture.service.dismiss_failure(4);
+        assert_eq!(signals.load(Ordering::SeqCst), before + 1);
+        assert_eq!(clear(failed), 200);
+        fixture.service.ended(4);
+        assert!(fixture.service.turn_failures().is_empty());
+        // A late failure after the end sets nothing.
+        assert_eq!(clear(failed), 401);
+        assert!(fixture.service.turn_failures().is_empty());
     }
 
     #[test]

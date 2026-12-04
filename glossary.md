@@ -66,6 +66,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Meldender Hook                                  | notice hook                       | ADR 0016; report-only Claude Code hook: a dialog appeared or is gone                             |
 | Melde-Token                                     | notice token                      | token of scope `Notify` on the hook endpoint, in `HANGAR_NOTIFY_TOKEN`                           |
 | wartet auf Freigabe                             | waits for approval                | attention reason `permission`, set by the notice hooks                                           |
+| Fehlerhinweis (gescheiterter Zug)               | failure notice                    | bar above a session whose last turn ended on an API error (`StopFailure`); `turn_failures.rs`    |
 | Partnerliste                                    | partner book                      | the named projects and their pairs, `partner-projects.json`; `PartnerBook`                       |
 | Link-Gruppe, in der UI „Verbund“                | link group                        | agent sessions linked to message each other, ADR 0014; `links.rs`; UI never „Gruppe“             |
 | Mitgliedsname                                   | member name                       | `[a-z0-9-]{1,32}` name of a session in its link group, `hangar-send <name>`                      |

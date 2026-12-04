@@ -145,6 +145,8 @@ const COMMANDS: &[&str] = &[
     "permission_waiting",
     "permission_answered",
     "agents_at_prompt",
+    "turn_failures",
+    "dismiss_turn_failure",
     "answer_gate",
     "gate_rules",
     "delete_gate_rule",

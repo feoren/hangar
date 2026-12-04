@@ -2,7 +2,22 @@
   {
     "version": "0.21.0",
     "date": null,
-    "items": []
+    "items": [
+      {
+        "de": "Endet eine Anfrage mit einem Fehler des Anbieters, sagt Hangar an der Session, was los ist. Scheitert sie an LM Studios Chat-Vorlage, erfährst du, was hilft.",
+        "en": "When a request ends with a provider error, Hangar says what happened right at the session. If LM Studio's chat template refuses it, you learn what helps.",
+        "el": "Όταν ένα αίτημα τελειώνει με σφάλμα του παρόχου, το Hangar το λέει στη συνεδρία. Αν το πρότυπο συνομιλίας του LM Studio το απορρίπτει, μαθαίνεις τι βοηθά.",
+        "es": "Si una solicitud termina con un error del proveedor, Hangar lo explica en la sesión. Si la plantilla de chat de LM Studio la rechaza, te dice qué ayuda.",
+        "fr": "Si une requête se termine par une erreur du fournisseur, Hangar l’explique dans la session. Si le gabarit de chat de LM Studio la refuse, tu sais quoi faire.",
+        "it": "Se una richiesta termina con un errore del provider, Hangar lo spiega nella sessione. Se il template di chat di LM Studio la rifiuta, scopri cosa aiuta.",
+        "ja": "リクエストがプロバイダーのエラーで終わると、Hangar がセッションで原因を伝えます。LM Studio のチャットテンプレートが拒否した場合は、対処法も表示します。",
+        "pl": "Gdy żądanie kończy się błędem dostawcy, Hangar mówi o tym przy sesji. Jeśli szablon czatu w LM Studio je odrzuca, dowiesz się, co pomoże.",
+        "pt": "Quando uma solicitação termina com erro do provedor, o Hangar explica na sessão. Se o template de chat do LM Studio a recusa, você descobre o que ajuda.",
+        "ru": "Если запрос завершается ошибкой провайдера, Hangar сообщает об этом в сессии. Если шаблон чата в LM Studio его отклоняет, ты узнаешь, что поможет.",
+        "tr": "Bir istek sağlayıcı hatasıyla biterse Hangar bunu oturumda söyler. LM Studio'nun sohbet şablonu isteği reddederse neyin işe yaradığını öğrenirsin.",
+        "zh": "请求因提供商错误而结束时，Hangar 会在会话中说明原因。如果 LM Studio 的聊天模板拒绝了请求，你会看到解决办法。"
+      }
+    ]
   },
   {
     "version": "0.20.0",

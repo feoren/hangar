@@ -550,6 +550,7 @@ import {
 import { ProjectInstructionsDialog } from "./ProjectInstructionsDialog";
 import { ProjectSetupDialog } from "./ProjectSetupDialog";
 import { ProjectSetupNotice } from "./ProjectSetupNotice";
+import { TurnFailureNotice } from "./TurnFailureNotice";
 import { setupFolder } from "./projectSetup";
 import { useProjectSetup } from "./useProjectSetup";
 import { TeamWindow } from "./TeamWindow";
@@ -575,7 +576,7 @@ import {
 import { gateReady, useGate } from "./useGate";
 import { withPermission } from "./permissionWaits";
 import { secretLabels } from "./secretScan";
-import { useAgentsAtPrompt, usePermissionWaits } from "./usePermissionWaits";
+import { useAgentsAtPrompt, usePermissionWaits, useTurnFailures } from "./usePermissionWaits";
 import { useSpokenQuestions } from "./useSpokenQuestions";
 import { useRuleNotes } from "./useRuleNotes";
 import {
@@ -2201,6 +2202,8 @@ export function App() {
   // Sessions whose agent's hooks report its prompt waiting after a turn (ADR 0014): a link
   // message goes in even while a background task keeps the output, and so the state, busy.
   const agentsAtPrompt = useAgentsAtPrompt();
+  // Sessions whose agent's last turn ended on an API error (`StopFailure`, ADR 0016).
+  const turnFailures = useTurnFailures();
   const atPromptRef = useRef<ReadonlySet<number>>(new Set());
   // Prompts an automatic delivery took: free again with the agent's next `Stop` (links.ts).
   const takenPromptsRef = useRef<TakenPrompts>(new Map());
@@ -6054,6 +6057,23 @@ export function App() {
     );
   };
   /**
+   * The notice above a running session whose agent's last turn ended on an API error
+   * (TurnFailureNotice.tsx, ADR 0016). The backend holds it and drops it with the next prompt or
+   * on the x, then signals the window to read again.
+   */
+  const turnFailureNoticeFor = (session: SessionView): React.ReactNode => {
+    const failure = turnFailures.get(session.id);
+    if (failure === undefined || session.status !== "running") return null;
+    return (
+      <TurnFailureNotice
+        failure={failure}
+        onDismiss={() => {
+          api.dismissTurnFailure(session.id).catch(showError);
+        }}
+      />
+    );
+  };
+  /**
    * The limit rescue's bar above a running agent session (LimitNotice.tsx, ADR 0029): only with
    * limits from its status line or a timed message. The handover goes to another installed
    * program only (limitRescue.ts `rescueTarget`).
@@ -8473,6 +8493,7 @@ export function App() {
                     statusBar={
                       <>
                         {hangarBarFor(session)}
+                        {turnFailureNoticeFor(session)}
                         {limitNoticeFor(session)}
                         {setupNoticeFor(session)}
                       </>

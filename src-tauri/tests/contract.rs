@@ -119,6 +119,8 @@ fn commands_are_registered_allowed_and_wired() {
         "delete_gate_rule",
         "permission_waiting",
         "permission_answered",
+        "turn_failures",
+        "dismiss_turn_failure",
     ] {
         assert!(commands.iter().any(|c| c == command), "{command} missing");
     }
@@ -199,6 +201,9 @@ fn commands_are_registered_allowed_and_wired() {
         // Which sessions wait for a dialog (ADR 0016): the main window's alone.
         "permission_waiting",
         "permission_answered",
+        // A failed turn's notice holds the server's words.
+        "turn_failures",
+        "dismiss_turn_failure",
         "set_panel_session",
         "take_update_results",
         "claims_snapshot",
@@ -698,6 +703,8 @@ fn permission_signal_carries_no_payload_and_its_command_checks_the_window() {
         "permission_waiting",
         "permission_answered",
         "agents_at_prompt",
+        "turn_failures",
+        "dismiss_turn_failure",
     ] {
         assert!(
             command_body(&commands, name).contains("panel_window::check_main(window.label())?;"),
@@ -709,6 +716,8 @@ fn permission_signal_carries_no_payload_and_its_command_checks_the_window() {
             "allow-permission-waiting",
             "allow-permission-answered",
             "allow-agents-at-prompt",
+            "allow-turn-failures",
+            "allow-dismiss-turn-failure",
         ] {
             assert!(
                 !read(path).contains(permission),

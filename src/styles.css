@@ -3455,6 +3455,34 @@ button.last-prompt:focus-visible {
   flex: none;
 }
 
+/* A turn that ended on an API error (TurnFailureNotice.tsx): the same bar, but its sentence wraps
+   in full, as its end says what to do (a narrow pane would cut the advice off); the server's
+   words follow in one cut line with the whole text on hover. */
+.turn-failure-notice {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.turn-failure-texts {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.turn-failure-notice .limit-notice-text {
+  color: var(--warn);
+  white-space: normal;
+}
+
+.turn-failure-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
 .hangar-bar-group {
   display: flex;
   align-items: center;
