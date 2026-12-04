@@ -2308,3 +2308,9 @@ absent, `last_assistant_message` holds "API Error: <status> <body>" with the ser
 Hangar now registers `StopFailure` as a notice hook, counts it as the end of a turn and shows a
 failure notice above the session, with the template case explained. Pages changed:
 [[claude-stopfailure-measurement]] (new), [[0016-permission-notices]].
+
+## [2026-12-04] ingest | LM Studio chat template rejects a system message
+Filed the owner's screenshot of a Claude Code session against LM Studio: the model's GGUF chat
+template raises "System message must be at the beginning." on every prompt, LM Studio answers
+HTTP 500 and Claude Code calls it temporary. The fix is on the server; Hangar's failure notice now
+says so. Pages changed: [[lmstudio-template-system-message]] (new).
