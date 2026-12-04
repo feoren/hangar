@@ -27,7 +27,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # macOS tests on the Intel image: GitHub's arm64 runners are short ("not acquired by
+        # Runner of type hosted even after multiple attempts" on 2026-12-03, the job was cancelled
+        # without a single step), so each run waits for one arm64 runner instead of two;
+        # macos-bundle still builds, checks and starts the arm64 app (ADR 0017).
+        os: [windows-latest, macos-26-intel, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     # A hung test or install must not hold a runner for the default six hours.
     timeout-minutes: 60
@@ -73,8 +77,8 @@ jobs:
             ~/.cargo/git/db/
             src-tauri/target/
             crates/*/target/
-          key: cargo-check-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: cargo-check-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
+          key: cargo-check-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-check-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.cachekey }}-
 
       # Per the Tauri prerequisites for Linux: WebKitGTK 4.1 and companion libraries. The local
       # dictation builds whisper.cpp from source (CMake, libclang for bindgen) and captures the

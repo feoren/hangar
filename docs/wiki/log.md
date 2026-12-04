@@ -2314,3 +2314,10 @@ Filed the owner's screenshot of a Claude Code session against LM Studio: the mod
 template raises "System message must be at the beginning." on every prompt, LM Studio answers
 HTTP 500 and Claude Code calls it temporary. The fix is on the server; Hangar's failure notice now
 says so. Pages changed: [[lmstudio-template-system-message]] (new).
+
+## [2026-12-04] update | macOS test job on the Intel image
+CI's `check` job runs its macOS leg on `macos-26-intel`, because GitHub gave its `macos-latest`
+leg no arm64 runner on 2026-12-03 and cancelled it after 15 minutes (an arm64 bundle job of an
+earlier run that day failed the same way); its cache key now names the runner architecture. The
+ADR names the two runs and that the unit and integration tests no longer run on arm64. Pages
+changed: [[0017-macos-release]].

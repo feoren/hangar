@@ -6,7 +6,7 @@ superseded_by:
 tags: [macos, release, dmg, updater, signing, gatekeeper, environment, platform]
 sources: ["[[macos-release-reading]]", "[[linux-bundling-reading]]", "[[tauri-updater-and-nsis]]", "[[platform-parity-reading]]", "[[launcher-entry-and-macos-usage-reading]]"]
 created: 2026-11-20
-updated: 2026-11-20
+updated: 2026-12-04
 ---
 
 # ADR 0017: macOS release
@@ -44,6 +44,15 @@ hurt a first macOS user:
   runner for public repositories ([[macos-release-reading]]). `macos-13` no longer exists. When
   GitHub drops the Intel images, the x64 entry moves to `macos-latest` with the target it already
   names (`--target x86_64-apple-darwin`); whisper.cpp's cross build is then untested.
+- **The test job on Intel (amended 2026-12-04):** CI's `check` job runs its macOS leg on
+  `macos-26-intel`. On 2026-12-03 its `macos-latest` leg got no arm64 runner ("The job was not
+  acquired by Runner of type hosted even after multiple attempts", with GitHub's note that arm64
+  runners "may experience longer queue times") and was cancelled after 15 minutes without a step,
+  while both bundle jobs ran. Earlier that day the arm64 bundle job of another run was cancelled
+  with the same annotation, so the shortage hits whichever arm64 job waits. Now only the arm64
+  bundle job waits for an arm64 runner, one instead of two per run. It builds, checks and starts
+  the arm64 app; the unit and integration tests run on Intel only, so a fault that shows only on
+  arm64 surfaces in the start test or not at all. When the Intel images go, the leg moves back.
 - **`.app.tar.gz` plus `.dmg`.** The updater replaces the `.app` from a gzip tar with `Hangar.app`
   as its only top folder; the `.dmg` is for the first download. Both hold the same app.
 - **One target list** (`bundle.targets` `["nsis", "appimage", "deb", "app", "dmg"]`): the bundler
@@ -146,7 +155,7 @@ hurt a first macOS user:
 - README "Requirements" and the website's download list stay as they are until macOS ships; the
   first release with macOS adds them, plus a short Gatekeeper note on the download page.
 - Each release has two more CI jobs on macOS runners (and one merge job); the Intel runner can be
-  slow to start under load.
+  slow to start under load. Since 2026-12-04 the `check` job's macOS leg runs on Intel as well.
 - With an Apple Developer ID the bundles are signed and notarized in CI; the Gatekeeper section
   above then no longer applies. Nothing in the repository changes for that.
 
@@ -159,3 +168,8 @@ hurt a first macOS user:
 - Code: `src-tauri/tauri.conf.json`, `src-tauri/src/login_path.rs`, `src-tauri/src/app_menu.rs`,
   `src-tauri/src/lib.rs`, `src-tauri/tests/contract.rs`, `.github/workflows/ci.yml`
   (`macos-bundle`, `macos-bundles`), `tools/release.py` (`--macos`).
+- CI runs on `feoren/hangar` (`gh run view`, `gh api .../check-runs/<id>/annotations`, read
+  2026-12-04): run 47207897785 (2026-12-03 21:33 UTC), job `check (macos-latest)` cancelled after
+  15 minutes with "The job was not acquired by Runner of type hosted even after multiple
+  attempts"; run 47164691706 (2026-12-03 17:38 UTC), job `macos-bundle` for `aarch64` cancelled
+  after 28 minutes with the same annotation, while its `check (macos-latest)` passed.
