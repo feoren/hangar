@@ -8355,6 +8355,14 @@ export function App() {
                 }
               : null
           }
+          onOpenBrain={
+            brainOffered
+              ? (id) => {
+                  const session = state.sessions.find((each) => each.id === id);
+                  if (session !== undefined) openBrain(session.cwd);
+                }
+              : null
+          }
           brainDock={
             dockState !== "none" && brainPlace !== null ? (
               <BrainDockSection

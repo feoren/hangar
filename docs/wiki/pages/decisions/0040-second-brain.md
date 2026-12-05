@@ -46,6 +46,10 @@ Own WebGL2 renderer, no new dependency, loaded with `React.lazy` only when a bra
   chosen project, else the active session's; a brain button in the bar above the session (left of
   the panel switch) opens the active session's project. Both are pressed while the view shows and
   close it again.
+- Each session row's hover actions hold a brain button as well (`RowBrainButton` in
+  `src/Sidebar.tsx`; not while the row is renamed, not for update sessions): it opens the big view
+  on that session's folder without activating the row, so any project in the list is one click
+  away.
 - The view takes the body like the home view (the sessions step aside and keep running): a head
   with the title, the project chooser, the search, "Dock in the sidebar" and the way back, the
   brain, a caption. The home button leads from the brain to the home view; choosing a session
@@ -60,9 +64,10 @@ Own WebGL2 renderer, no new dependency, loaded with `React.lazy` only when a bra
   folded there is no minimap.
 - The chosen project and the dock live in the layout (`layout.brain`) and survive a restart.
 - The setting is now "Offer the Second Brain" (Settings > Appearance, on by default). It stays
-  because the two buttons take room in the sidebar header and above every session; turned off,
-  neither the buttons nor the minimap show and the code is never loaded. Without WebGL2
-  (`src/brainSupport.ts` asks once with a throwaway context) nothing is offered either.
+  because the buttons take room in the sidebar header, above every session and in each row's
+  hover actions; turned off, neither the buttons nor the minimap show and the code is never
+  loaded. Without WebGL2 (`src/brainSupport.ts` asks once with a throwaway context) nothing is
+  offered either.
 
 **Data (backend).** The command `project_brain(folder)` (`src-tauri/src/brain.rs`, main window
 only) takes a folder, since the chooser offers recent places without a session, but reads it only

@@ -263,6 +263,11 @@ interface Props {
    * where it is not offered (setting off, no WebGL2).
    */
   brain?: { shown: boolean; onToggle: () => void } | null;
+  /**
+   * The brain button in a row's hover actions: opens the second brain on that session's folder;
+   * `null` where the second brain is not offered.
+   */
+  onOpenBrain?: ((id: number) => void) | null;
   /** The docked minimap's section, above "Recently opened"; `null` while not docked. */
   brainDock?: React.ReactNode;
   onMenuClose: () => void;
@@ -2242,6 +2247,7 @@ function SessionItem({
   overlaps,
   filesOpen,
   onToggleFiles,
+  onOpenBrain,
   devServers,
   language,
   queued: queuedMessages,
@@ -2535,6 +2541,9 @@ function SessionItem({
             onRun={onAgentCommand}
           />
         )}
+        {onOpenBrain && !editing && session.kind !== "update" && (
+          <RowBrainButton sessionId={session.id} onOpen={onOpenBrain} />
+        )}
         {active && !editing && (
           <button
             type="button"
@@ -2662,6 +2671,30 @@ function openSessionMenu(
   }
   const rect = event.currentTarget.getBoundingClientRect();
   open(id, rect.left + 24, rect.bottom);
+}
+
+/**
+ * The brain in a row's hover actions: opens the second brain on this session's project. It sits
+ * outside the row's own button, so a click never activates, drags or renames the row.
+ */
+export function RowBrainButton({
+  sessionId,
+  onOpen,
+}: {
+  sessionId: number;
+  onOpen: (id: number) => void;
+}) {
+  const t = useT();
+  return (
+    <IconButton
+      label={t("brain.openProject")}
+      onClick={() => {
+        onOpen(sessionId);
+      }}
+    >
+      <BrainIcon />
+    </IconButton>
+  );
 }
 
 function IconButton({
