@@ -2351,3 +2351,12 @@ model choice: on the owner's machine `hangar-researcher.md` and `hangar-tester.m
 text with `model: sonnet` and CRLF in no manifest, and all fifteen files match a listed hash
 (measured read-only). Rule on the page: whoever changes a shipped text adds its new hash and keeps
 the old ones; a test names a missing one. Pages changed: [[sub-agent-library]].
+
+## [2026-12-05] update | Arena names the file and the way out
+A winner that turns a project folder into a file (`docs/a.md` removed, `docs` new) used to end in a
+false `conflict` answer: the copy found the folder where the new file should go. It now refuses with
+`arena_folder_became_file` and the relative path, like `arena_file_became_folder`; both deliver the
+path as a detail line (`[code] text\n<path>`) and the window shows it in its own sentence. The
+"too many files" hint sits on a row of its own, names the contestant's branch and says to commit in
+the worktree and merge it; the page warns that discarding the worktree first deletes the branch
+(`branch -D`) and with it the commits. Pages changed: [[agent-arena]].

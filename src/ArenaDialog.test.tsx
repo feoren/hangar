@@ -118,7 +118,11 @@ describe("ArenaDialog", () => {
     const button = applyButton();
     expect(button?.disabled).toBe(true);
     const hintId = button?.getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(hintId)?.textContent).toBe(t("arena.tooManyFiles"));
+    const hint = document.getElementById(hintId);
+    expect(hint?.textContent).toBe(t("arena.tooManyFiles", { branch: worktree.branch }));
+    expect(hint?.querySelector("code")?.textContent).toBe(worktree.branch);
+    // On a row of its own, not in the narrow column of the buttons.
+    expect(hint?.closest("td")?.classList.contains("arena-actions")).toBe(false);
   });
 
   it("offers taking over without the hint when every file was counted", async () => {
@@ -126,6 +130,6 @@ describe("ArenaDialog", () => {
     const button = applyButton();
     expect(button?.disabled).toBe(false);
     expect(button?.hasAttribute("aria-describedby")).toBe(false);
-    expect(document.body.textContent).not.toContain(t("arena.tooManyFiles"));
+    expect(document.body.textContent).not.toContain(worktree.branch);
   });
 });

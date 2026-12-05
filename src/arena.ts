@@ -7,6 +7,7 @@ import type { Worktree } from "./api";
 import type { AttentionState } from "./attention";
 import { splitBackendError } from "./backendError";
 import type { MessageKey, Translate } from "./i18n";
+import { revealInvisible } from "./invisible";
 import { knownWorktreeErrorText, parseWorktree } from "./worktree";
 
 export const ARENA_MIN = 2;
@@ -424,7 +425,6 @@ const ERROR_MESSAGES: ReadonlyMap<string, MessageKey> = new Map<string, MessageK
   ["arena_copy", "arena.errorCopy"],
   ["arena_unsafe_path", "arena.errorUnsafePath"],
   ["arena_link", "arena.errorLink"],
-  ["arena_file_became_folder", "arena.errorFileBecameFolder"],
   ["arena_changed", "arena.errorChanged"],
   ["arena_remove", "arena.errorRemove"],
   ["arena_command", "arena.errorCommand"],
@@ -442,7 +442,7 @@ const PROGRAM_NOT_FOUND = /^The program (.+) was not found$/;
  */
 export function arenaErrorText(error: unknown, t: Translate): string {
   if (typeof error !== "string") return t("error.unknown");
-  const { code, text } = splitBackendError(error);
+  const { code, text, detail } = splitBackendError(error);
   if (code === null) return knownWorktreeErrorText(error, t) ?? t("error.unknown");
   if (code === "arena_count") {
     return t("arena.errorCount", { min: ARENA_MIN, max: ARENA_MAX });
@@ -450,6 +450,17 @@ export function arenaErrorText(error: unknown, t: Translate): string {
   if (code === "arena_program_not_found") {
     const program = PROGRAM_NOT_FOUND.exec(text)?.[1];
     return program === undefined ? t("arena.errorNoProgram") : t("arena.errorProgram", { program });
+  }
+  if (code === "arena_file_became_folder" || code === "arena_folder_became_file") {
+    // The path is the detail line; without it the sentence would name nothing.
+    const path = detail?.trim() ?? "";
+    if (path === "") return t("error.unknown");
+    return t(
+      code === "arena_file_became_folder"
+        ? "arena.errorFileBecameFolder"
+        : "arena.errorFolderBecameFile",
+      { file: revealInvisible(path) },
+    );
   }
   const key = ERROR_MESSAGES.get(code);
   return key === undefined ? t("error.unknown") : t(key);

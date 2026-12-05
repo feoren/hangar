@@ -44,6 +44,20 @@
         "ru": "У субагентов Hangar стали короче описания, и они подходят к любому проекту и любой программе-агенту.",
         "tr": "Hangar'ın alt ajanlarının açıklamaları daha kısa ve her projeye ve her ajan programına uyuyor.",
         "zh": "Hangar 的子代理描述更简短，适用于任何项目和任何代理程序。"
+      },
+      {
+        "de": "Die Arena nennt bei Fehlern die Datei und sagt, wie es weitergeht. Ein Ordner, der zur Datei wird, meldet keinen falschen Konflikt mehr.",
+        "en": "The arena names the file in its errors and says what to do next. A folder that became a file no longer reports a false conflict.",
+        "el": "Η Arena αναφέρει το αρχείο στα σφάλματα και λέει τι να κάνεις μετά. Φάκελος που έγινε αρχείο δεν δίνει πια ψευδή σύγκρουση.",
+        "es": "La arena nombra el archivo en sus errores e indica qué hacer. Una carpeta que pasó a ser archivo ya no da un falso conflicto.",
+        "fr": "L’arène nomme le fichier dans ses erreurs et indique la suite. Un dossier devenu fichier ne signale plus de faux conflit.",
+        "it": "L’arena indica il file negli errori e dice come proseguire. Una cartella diventata file non segnala più un falso conflitto.",
+        "ja": "アリーナはエラーでファイル名と次の手順を示します。フォルダーがファイルになった場合も、誤った競合は出なくなりました。",
+        "pl": "Arena podaje w błędach nazwę pliku i mówi, co dalej. Folder zamieniony w plik nie zgłasza już fałszywego konfliktu.",
+        "pt": "A arena cita o arquivo nos erros e diz o que fazer. Uma pasta que virou arquivo não mostra mais um falso conflito.",
+        "ru": "Арена называет файл в ошибках и подсказывает, что делать. Папка, ставшая файлом, больше не даёт ложный конфликт.",
+        "tr": "Arena hatalarda dosyayı belirtir ve sonraki adımı söyler. Dosyaya dönüşen klasör artık yanlış çakışma bildirmez.",
+        "zh": "竞技场的错误会写明文件并说明下一步。文件夹变成文件时，不再误报冲突。"
       }
     ]
   },

@@ -80,6 +80,8 @@ pub enum ArenaError {
     Link(String),
     #[error("{0} is a file in the project and a folder in the changes, which is not taken over")]
     FileBecameFolder(String),
+    #[error("{0} is a folder in the project and a file in the changes, which is not taken over")]
+    FolderBecameFile(String),
     #[error("The changes are no longer the ones that were shown")]
     Changed,
     #[error("The worktree could not be deleted: {0}")]
@@ -112,6 +114,7 @@ impl ArenaError {
             Self::UnsafePath(_) => Some("arena_unsafe_path"),
             Self::Link(_) => Some("arena_link"),
             Self::FileBecameFolder(_) => Some("arena_file_became_folder"),
+            Self::FolderBecameFile(_) => Some("arena_folder_became_file"),
             Self::Changed => Some("arena_changed"),
             Self::Remove(_) => Some("arena_remove"),
             Self::Command(_) => Some("arena_command"),
@@ -122,13 +125,30 @@ impl ArenaError {
     }
 }
 
+/// The path a refusal names, for the window to show in its own sentence.
+impl ArenaError {
+    fn detail(&self) -> Option<&str> {
+        match self {
+            Self::FileBecameFolder(path) | Self::FolderBecameFile(path) => Some(path.as_str()),
+            _ => None,
+        }
+    }
+}
+
 /// Errors reach the frontend as readable text, prefixed with `[code] ` when they have a code
-/// (the same form as `ManagerError`).
+/// (the same form as `ManagerError`). A refusal that names a path adds a newline and the path
+/// (`src/backendError.ts`, as `SnapshotError`); the English text never holds a newline, so the
+/// detail is everything after the first one. The detail stays as it is: the window shows a line
+/// break in a path as `<U+000A>` (`revealInvisible`), where a space would name another file.
 impl Serialize for ArenaError {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self.code() {
-            Some(code) => serializer.serialize_str(&format!("[{code}] {self}")),
-            None => serializer.serialize_str(&self.to_string()),
+        let text = self.to_string().replace(['\r', '\n'], " ");
+        match (self.code(), self.detail()) {
+            (Some(code), Some(detail)) => {
+                serializer.serialize_str(&format!("[{code}] {text}\n{detail}"))
+            }
+            (Some(code), None) => serializer.serialize_str(&format!("[{code}] {text}")),
+            (None, _) => serializer.serialize_str(&text),
         }
     }
 }
@@ -544,6 +564,28 @@ pub fn files_turned_folders(tracked: &[String], untracked: &[String]) -> Vec<Str
     found
 }
 
+/// New files the winner made where the project has a folder (`a/b` was removed, `a` is a file
+/// now), sorted. A tracked change below the new file's path means the folder existed in the
+/// project; the copy would otherwise run into it and report a conflict that is none.
+pub fn folders_turned_files(tracked: &[String], untracked: &[String]) -> Vec<String> {
+    let parents: BTreeSet<String> = tracked
+        .iter()
+        .flat_map(|path| {
+            path.match_indices('/')
+                .map(|(end, _)| fold(&path[..end]))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let mut found: Vec<String> = untracked
+        .iter()
+        .filter(|path| parents.contains(&fold(path)))
+        .cloned()
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
 /// Files with uncommitted changes in the project folder, untracked ones included.
 fn dirty_files(
     git: &Git,
@@ -603,9 +645,9 @@ fn check_owner(git: &Git, worktree: &Worktree, deadline: Instant) -> Result<(), 
 /// copied. `expected` is the file list the user confirmed (from [`diff_stat`]); when the changes
 /// differ from it by now, nothing is touched. Refuses, before touching anything, when the project
 /// folder has its own changes in any of those files or a new file is already there, when a
-/// tracked file became a folder of new files, and when a path could reach a git folder or passes
-/// a link. New files go in before the patch, and are
-/// taken back when the patch fails.
+/// tracked file became a folder of new files or a folder a new file, and when a path could reach
+/// a git folder or passes a link. New files go in before the patch, and are taken back when the
+/// patch fails.
 pub fn apply(
     git: &Git,
     base: &Path,
@@ -655,6 +697,12 @@ pub fn apply(
         .next()
     {
         return Err(ArenaError::FileBecameFolder(file));
+    }
+    if let Some(folder) = folders_turned_files(&tracked, &untracked)
+        .into_iter()
+        .next()
+    {
+        return Err(ArenaError::FolderBecameFile(folder));
     }
     if !tracked.is_empty() {
         // The same arguments as the patch below, so this sees exactly what `git apply` would get.
@@ -1251,6 +1299,10 @@ mod tests {
                 ArenaError::FileBecameFolder("a".to_owned()),
                 "arena_file_became_folder",
             ),
+            (
+                ArenaError::FolderBecameFile("a".to_owned()),
+                "arena_folder_became_file",
+            ),
             (ArenaError::Changed, "arena_changed"),
             (ArenaError::Remove("in use".to_owned()), "arena_remove"),
             (ArenaError::Command("empty".to_owned()), "arena_command"),
@@ -1270,7 +1322,11 @@ mod tests {
         let mut codes = BTreeSet::new();
         for (error, code) in &cases {
             assert_eq!(error.code(), Some(*code), "{error}");
-            assert_eq!(serialized(error), format!("[{code}] {error}"));
+            let detail = error
+                .detail()
+                .map(|path| format!("\n{path}"))
+                .unwrap_or_default();
+            assert_eq!(serialized(error), format!("[{code}] {error}{detail}"));
             assert!(codes.insert(*code), "duplicate code {code}");
         }
     }
@@ -1610,6 +1666,48 @@ mod tests {
         let other_case = files_turned_folders(&tracked, &labels(&["C.TXT/x"]));
         if cfg!(any(windows, target_os = "macos")) {
             assert_eq!(other_case, ["c.txt"]);
+        } else {
+            assert!(other_case.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_refusal_names_its_path_as_detail() {
+        let plain =
+            serde_json::to_value(ArenaError::FileBecameFolder("my docs/a.md".to_owned())).unwrap();
+        let text = plain.as_str().unwrap();
+        let (head, detail) = text.split_once('\n').unwrap();
+        assert!(head.starts_with("[arena_file_became_folder] "), "{head}");
+        assert_eq!(detail, "my docs/a.md");
+        // A line break inside the path stays out of the text and whole in the detail, so the
+        // window can show it as a placeholder instead of a space that names another file.
+        let odd = serde_json::to_value(ArenaError::FolderBecameFile("a\nb\rc".to_owned())).unwrap();
+        let text = odd.as_str().unwrap();
+        let (head, detail) = text.split_once('\n').unwrap();
+        assert!(
+            head.starts_with("[arena_folder_became_file] a b c is a folder"),
+            "{head}"
+        );
+        assert_eq!(detail, "a\nb\rc");
+        let none = serde_json::to_value(ArenaError::Changed).unwrap();
+        assert!(!none.as_str().unwrap().contains('\n'));
+    }
+
+    #[test]
+    fn folders_turned_files_are_new_files_above_tracked_changes() {
+        let tracked = labels(&["docs/guide.md", "src/deep/a.ts", "c.txt"]);
+        assert!(folders_turned_files(
+            &tracked,
+            &labels(&["doc", "docs.md", "src/deep/a.ts.bak", "x/docs", "c.txt"])
+        )
+        .is_empty());
+        assert_eq!(
+            folders_turned_files(&tracked, &labels(&["src", "docs", "src/deep"])),
+            ["docs", "src", "src/deep"]
+        );
+        let other_case = folders_turned_files(&tracked, &labels(&["DOCS"]));
+        if cfg!(any(windows, target_os = "macos")) {
+            assert_eq!(other_case, ["DOCS"]);
         } else {
             assert!(other_case.is_empty());
         }
@@ -2134,6 +2232,30 @@ mod tests {
             "one\n"
         );
         assert!(!repo.join("new.txt").exists());
+        assert_eq!(status(&git, &repo), "");
+    }
+
+    #[test]
+    fn a_folder_that_became_a_file_is_refused_before_anything_changes() {
+        let Some(git) = git() else { return };
+        let tmp = TempDir::new("arena-folder-file");
+        let base = tmp.path().join(worktree::DIR_NAME);
+        let repo = tmp.path().join("repo");
+        init_repo(&git, &repo);
+        fs::create_dir_all(repo.join("docs")).unwrap();
+        fs::write(repo.join("docs").join("guide.md"), "guide\n").unwrap();
+        commit_all(&git, &repo, "first");
+        let base_commit = head(&git, &repo);
+        let arena = create(&git, &base, &repo, &labels(&["A", "B"])).unwrap();
+        let winner = &arena.worktrees[0];
+        fs::remove_dir_all(winner.path.join("docs")).unwrap();
+        fs::write(winner.path.join("docs"), "now a file\n").unwrap();
+        let refused = apply_shown(&git, &base, winner, &base_commit);
+        assert!(
+            matches!(&refused, Err(ArenaError::FolderBecameFile(path)) if path == "docs"),
+            "{refused:?}"
+        );
+        assert!(repo.join("docs").join("guide.md").is_file());
         assert_eq!(status(&git, &repo), "");
     }
 }

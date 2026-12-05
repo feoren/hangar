@@ -1,7 +1,8 @@
 // Backend errors with a stable code: `[code] English text` (ManagerError in manager.rs,
 // ArenaError in arena.rs, FileViewerError in file_viewer.rs, NotesError in notes.rs, HangarNoteError
 // in hangar_note.rs, ChannelError in hangar_note_channel.rs, DriveError in hangar_drive.rs, GithubError in github.rs), and for errors that name a path or a reason
-// `[code] English text\n<detail>` (SnapshotError in git_snapshots.rs). Known codes are shown in
+// `[code] English text\n<detail>` (SnapshotError in git_snapshots.rs, ArenaError for the path of a
+// file that changed its kind). Known codes are shown in
 // the window's own words; the English text is the fallback for codes this window does not know
 // yet. Arena codes are translated by `arenaErrorText` (arena.ts), snapshot codes by
 // `timelineErrorText` (timeline.ts).

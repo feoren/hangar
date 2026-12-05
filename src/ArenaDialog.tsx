@@ -268,6 +268,24 @@ function testText(tests: TestState, t: ReturnType<typeof useT>): string {
   }
 }
 
+/** Stands in for the branch while the text is split, so the branch can be set in monospace. */
+const BRANCH_MARK = "\u0001";
+
+/** Why taking over is locked, and the way that works instead, with the contestant's branch. */
+function TooManyFiles({ branch }: { branch: string }) {
+  const t = useT();
+  const [before = "", after = ""] = t("arena.tooManyFiles", { branch: BRANCH_MARK }).split(
+    BRANCH_MARK,
+  );
+  return (
+    <>
+      {before}
+      <code className="arena-branch">{branch}</code>
+      {after}
+    </>
+  );
+}
+
 function testClass(tests: TestState): string {
   if (tests.kind === "error") return "failed";
   if (tests.kind !== "done") return "";
@@ -472,13 +490,17 @@ function ArenaCompare({
                     >
                       {t("arena.apply")}
                     </button>
-                    {stat?.truncated === true && (
-                      <div id={`arena-too-many-${String(id)}`} className="muted arena-help">
-                        {t("arena.tooManyFiles")}
-                      </div>
-                    )}
                   </td>
                 </tr>
+                {stat?.truncated === true && (
+                  <tr className="arena-hint-row">
+                    <td colSpan={arena.testCommand !== "" ? 7 : 6}>
+                      <div id={`arena-too-many-${String(id)}`} className="muted arena-help">
+                        <TooManyFiles branch={contestant.worktree.branch} />
+                      </div>
+                    </td>
+                  </tr>
+                )}
                 {expanded && stat !== null && (
                   <tr className="arena-details">
                     <td colSpan={arena.testCommand !== "" ? 7 : 6}>

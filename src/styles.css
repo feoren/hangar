@@ -9416,6 +9416,25 @@ label.setting-line:hover {
   font-size: 12px;
 }
 
+/* Under `.arena-table td`'s padding and border, which come later in this file. */
+.arena-table .arena-hint-row td {
+  padding-top: 0;
+  border-top: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* The hint belongs to the row above it, so it shares the leading row's background. */
+.arena-table .arena-row.leading + .arena-hint-row td {
+  background: var(--hover);
+}
+
+/* Kept on one line, so the name reads and copies as one. */
+.arena-branch {
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
 .arena-problem {
   margin-top: 8px;
   color: var(--error);

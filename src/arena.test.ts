@@ -237,10 +237,6 @@ describe("arenaErrorText", () => {
       ["[arena_unsafe_path] .git./x cannot be taken over", de("arena.errorUnsafePath")],
       ["[arena_link] lnk is a link or a submodule", de("arena.errorLink")],
       [
-        "[arena_file_became_folder] a is a file in the project and a folder in the changes",
-        de("arena.errorFileBecameFolder"),
-      ],
-      [
         "[arena_changed] The changes are no longer the ones that were shown",
         de("arena.errorChanged"),
       ],
@@ -259,6 +255,36 @@ describe("arenaErrorText", () => {
     );
     expect(arenaErrorText("[arena_program_not_found] Something else", de)).toBe(
       de("arena.errorNoProgram"),
+    );
+  });
+
+  it("names the file or folder that changed its kind", () => {
+    const fileToFolder =
+      "[arena_file_became_folder] my docs/a.md is a file in the project and a folder in the changes, which is not taken over\nmy docs/a.md";
+    const folderToFile =
+      "[arena_folder_became_file] src/docs is a folder in the project and a file in the changes, which is not taken over\nsrc/docs";
+    expect(arenaErrorText(fileToFolder, de)).toBe(
+      de("arena.errorFileBecameFolder", { file: "my docs/a.md" }),
+    );
+    expect(arenaErrorText(fileToFolder, de)).toContain("my docs/a.md");
+    expect(arenaErrorText(folderToFile, de)).toBe(
+      de("arena.errorFolderBecameFile", { file: "src/docs" }),
+    );
+    expect(arenaErrorText(folderToFile, de)).toContain("src/docs");
+    // Without a detail there is no path to name.
+    expect(arenaErrorText("[arena_folder_became_file] Something else", de)).toBe(
+      de("error.unknown"),
+    );
+    expect(arenaErrorText("[arena_file_became_folder] Something else\n  ", de)).toBe(
+      de("error.unknown"),
+    );
+    // A path shows every character, an invisible one as its code point.
+    const hidden = arenaErrorText("[arena_file_became_folder] Something else\nsrc/a‮b.md", de);
+    expect(hidden).toContain("src/a<U+202E>b.md");
+    expect(hidden).not.toContain("‮");
+    // A line break in the path stays visible instead of reading as a space.
+    expect(arenaErrorText("[arena_folder_became_file] Something else\nsrc/a\nb", de)).toContain(
+      "src/a<U+000A>b",
     );
   });
 

@@ -4,7 +4,7 @@ type: synthesis
 tags: [arena, worktree, git, agents]
 sources: []
 created: 2026-11-13
-updated: 2026-11-22
+updated: 2026-12-05
 ---
 
 # Agent arena
@@ -58,7 +58,9 @@ form of `ManagerError`); errors passed through from git and worktree keep their 
 code. `arenaErrorText` (`src/arena.ts`) shows each code as a translated sentence, the common git
 errors as for `create_worktree`, and anything else as "Unknown error", so no English text reaches
 the user. `arena_program_not_found` keeps the fixed text `The program <name> was not found`, from
-which the window reads the program name.
+which the window reads the program name. Refusals that name a path (`arena_file_became_folder`,
+`arena_folder_became_file`) add it as a detail line after a newline, the form of `SnapshotError`
+(`src/backendError.ts`).
 
 **Diff stats:** `git diff --numstat --no-renames <base> --` in the worktree covers committed,
 staged and unstaged changes; new files come from `ls-files --others --exclude-standard` (ignored
@@ -80,6 +82,15 @@ contestant's worktree; otherwise nothing happens. Then, before anything changes:
   NTFS short name `git~<n>` (`git_actions::names_git_folder`, shared with the git panel); on
   Windows also no trailing dot or space and no device name (`nul`, `com1.txt`, `CONOUT$`).
   Otherwise `arena_unsafe_path`.
+- A tracked file that became a folder of new files (`FileBecameFolder`, `arena_file_became_folder`)
+  and a folder that became a new file (`FolderBecameFile`, `arena_folder_became_file`: a tracked
+  change lies below the new file's path) are refused with the relative path as the detail line
+  (`[code] text\n<path>`; the path stays whole, and the window shows it with `revealInvisible`,
+  so a line break in it reads `<U+000A>`, never a space that names another file). Without the second check the copy met the project's folder and answered
+  `conflict` for a file the user never touched. A list too long to take over (`truncated`) says,
+  on a row of its own under the contestant, to commit in the contestant's worktree and merge its
+  branch (named, `hangar/arena-<id>-<agent>`). Careful: "delete worktree" before the merge loses
+  those commits, because the discard deletes the branch with `branch -D`.
 - `git diff --raw` with the patch's own arguments must show no symbolic link (mode 120000) or
   submodule (160000) on either side (`arena_link`).
 - A file the winner changed that is modified, staged or untracked in the project folder
