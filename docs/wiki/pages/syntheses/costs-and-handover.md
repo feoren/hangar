@@ -2,9 +2,9 @@
 title: Costs per session and day, session handover
 type: synthesis
 tags: [costs, tokens, handover, claude-code]
-sources: ["[[token-usage-measurement]]", "[[context-window-measurement]]"]
+sources: ["[[token-usage-measurement]]", "[[context-window-measurement]]", "[[openrouter-usage-reading]]", "[[codex-usage-reading]]"]
 created: 2026-11-13
-updated: 2026-11-22
+updated: 2026-12-05
 ---
 
 # Costs per session and day, session handover
@@ -13,9 +13,22 @@ updated: 2026-11-22
 
 | Agent | Source | Shown |
 | --- | --- | --- |
-| Claude Code | `assistant` records of the main transcript and of `<session>/subagents/agent-*.jsonl`, usage per `message.id` ([[token-usage-measurement]]) | tokens, estimated cost |
-| Codex CLI | `token_count` events in rollout files, but no reliable link from a Hangar session to its rollout ([[context-window-measurement]]) | nothing |
-| Gemini CLI, OpenCode, Aider and the rest | no documented local usage log Hangar can tie to a session | nothing |
+| Claude Code, Anthropic models | `assistant` records of the main transcript and of `<session>/subagents/agent-*.jsonl`, usage per `message.id` ([[token-usage-measurement]]); built-in price table | tokens, estimated cost |
+| Claude Code against OpenRouter | the same records; `message.model` is the OpenRouter id (`vendor/model`) and there is no cost field ([[openrouter-usage-reading]]); prices from OpenRouter's public model list | tokens, estimated cost |
+| Any program using the stored OpenRouter key | `GET /api/v1/key` (`usage_daily`, `usage`), one line in the dialog, in credits, never added to a session or the budget | account line |
+| Codex CLI | `token_count` events in rollout files ([[codex-usage-reading]]), but no reliable link from a Hangar session to its rollout | nothing, named as not counted |
+| Gemini CLI, OpenCode, Aider and the rest | no local usage log Hangar can tie to a session | nothing, named as not counted |
+
+## Next steps (not built)
+
+- Codex CLI: read `token_count` (`info.total_token_usage` and `last_token_usage`, model from
+  `turn_context.model`) once a rollout can be tied to a session. Candidate, [UNVERIFIED]: start the
+  session with `CODEX_INTERNAL_ORIGINATOR_OVERRIDE` set to a per-session value, which `codex exec`
+  writes as `originator` in `session_meta`; open are the TUI and whether the backend accepts a
+  foreign `originator` header without side effects. OpenAI's price list
+  (developers.openai.com/api/docs/pricing) joins the table only with this reader.
+- Gemini CLI: documented telemetry (`GEMINI_TELEMETRY_OUTFILE`, `session.id`); not installed, not
+  measured.
 
 > [!question] Unverified
 > Gemini CLI keeps chat files under `~/.gemini/tmp/` that may carry token counts; neither the
@@ -32,6 +45,16 @@ updated: 2026-11-22
   Synthetic and empty responses are skipped. A response id seen in two files counts once.
 - Local day: `system_local_day` (Windows `SystemTimeToTzSpecificLocalTime`, Unix `localtime_r`), so
   daylight saving time is applied; tests use a fixed Europe/Berlin zone.
+- Prices, second layer: a model id not in the table above that has the form `vendor/model` is
+  looked up in OpenRouter's model list (`cloud_models::remote_prices`, per million tokens from the
+  list's per-token strings; no cache price listed means the input price, no 1 hour write price
+  means the 5 minute one; `-1` and malformed values give no price). The built-in and user tables
+  win, a hit needs the exact id, and the list is asked only while a stored OpenRouter key exists
+  and an id is unpriced, at most every 5 minutes (the list itself is cached for an hour). The
+  report names source and day (`providerPriceSource`, `providerPriceDate`); `reprice` in
+  `token_usage.rs` prices the ledger's unpriced tokens once a price arrives.
+- Not counted: `uncounted` lists the programs (once each, sorted) of running agent sessions that
+  are neither Claude Code nor a shell, so the dialog names them instead of showing zero.
 - Prices: `model_prices.toml` (built in, with source and date) plus the user's
   `model-prices.toml` next to profiles.toml (same format; same `id` replaces). An id matches
   exactly or with a date (`-20251101`) or option suffix (`[1m]`), never a longer model id. A
@@ -66,7 +89,13 @@ updated: 2026-11-22
 - Link groups ([[0014-session-links]]): "Edit group" shows "Group's cost today", the sum of the
   members' shares of today (`groupCost`: `days[today].sessions` by session id, so a conversation
   that began yesterday counts from midnight; partial when one member is or has no price).
-- View menu "Costs …": today per session, the last 7 days as bars, the price source and date.
+- View menu "Costs …": today per session, the last 7 days as bars, below them the notes: the
+  OpenRouter price source and day (when used), the programs not counted, the account line
+  "OpenRouter, everything spent with your key (all programs): X credits today (UTC day), Y credits
+  in total" (only with a stored key and an answer; `provider_usage`, asked on opening and every
+  60 s by `useProviderUsage`, the backend reuses an answer for 5 minutes), and the price source
+  and date. The account line says "credits" because one credit being one dollar is
+  [UNVERIFIED]; it is a sum for the key, so it counts other programs too.
 - Settings, Attention, Resources: daily budget in dollars and, with a budget, "Warn early at"
   (off, 50, 70, 80 or 90 %, default 80). Each level (`early`, `reached`) shows once per local day;
   during quiet hours they wait until they end, and when the cost passed both meanwhile only

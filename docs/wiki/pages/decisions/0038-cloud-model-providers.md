@@ -231,3 +231,9 @@ gate also uses, and an id outside its own list silently starts another model. De
 values: [[cloud-models-per-agent]]. Of the agents named under "Open" above only Cline stays out (the
 key could only go as an argument); every agent that is not offered now names its reason, shown in
 Settings > Providers ([[0022-models-and-local-llm-servers]], amendment of the same day).
+
+## Amendment 2026-12-05: prices and key usage
+The public model list also carries each model's prices; the cost overview uses them for Claude Code
+runs against OpenRouter, and `GET /api/v1/key` gives the key's own spending, shown as one line in
+credits ([[openrouter-usage-reading]], [[costs-and-handover]]). Both use the stored key only on the
+backend and only toward `openrouter.ai`.

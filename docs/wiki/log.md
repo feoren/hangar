@@ -2436,3 +2436,10 @@ Six shapes for the second brain (brain, galaxy, tree, sphere, double helix, nebu
 settings and switched in the big view, neurons gliding into the new shape; `project_brain` sends
 the time a file last changed for the helix. Layout times measured (nebula 105 ms for 1490
 neurons). Pages changed: [[0040-second-brain]].
+
+## [2026-12-05] query | Costs beyond Claude prices
+The cost overview prices Claude Code runs against OpenRouter from OpenRouter's model list, names
+running programs whose usage Hangar cannot read instead of showing zero, and shows what the stored
+OpenRouter key spent (in credits). Codex and Gemini CLI stay unread; the next steps are filed.
+Pages changed: [[openrouter-usage-reading]] (new), [[codex-usage-reading]] (new),
+[[costs-and-handover]].
