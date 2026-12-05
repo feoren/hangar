@@ -14900,8 +14900,9 @@ body.session-dragging .session-actions {
 
 /* --- End of row layout --- */
 
-/* One line (oneLineRows.ts): rows and group headers set close, so a long list of sessions fits
-   without scrolling. Outside the row layout's section: it tightens the group headers as well. */
+/* Rows on one line (Sidebar.tsx `data-one-line`, a row layout that draws one line, rowLines.ts):
+   rows and group headers set close, so a long list of sessions fits without scrolling. Outside
+   the row layout's section: it tightens the group headers as well. */
 [data-one-line] .session-main {
   padding-top: 3px;
   padding-bottom: 3px;

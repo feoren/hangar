@@ -20,6 +20,11 @@ export type MenuItem =
       detail?: string;
       shortcut?: string;
       disabled?: boolean;
+      /**
+       * One choice among its neighbors (lines per session row): read out as a radio item, the
+       * chosen one checked and set bold like the popup menu's current row.
+       */
+      checked?: boolean;
       run: () => void;
     }
   | { type: "submenu"; label: string; disabled?: boolean; items: MenuItem[] }
@@ -246,6 +251,7 @@ function MenuPanel({
           return <li key={`sep-${String(index)}`} role="separator" className="menu-separator" />;
         }
         const isOpen = item.type === "submenu" && openIndex === index;
+        const checked = item.type === "action" ? item.checked : undefined;
         return (
           <li
             key={item.label}
@@ -257,13 +263,16 @@ function MenuPanel({
           >
             <button
               type="button"
-              role="menuitem"
+              role={checked === undefined ? "menuitem" : "menuitemradio"}
+              aria-checked={checked}
               ref={(element) => {
                 if (element) buttons.current.set(index, element);
                 else buttons.current.delete(index);
               }}
               tabIndex={index === current ? 0 : -1}
-              className={isOpen ? "menu-item open" : "menu-item"}
+              className={
+                (checked === true ? "menu-item current" : "menu-item") + (isOpen ? " open" : "")
+              }
               disabled={item.disabled}
               aria-haspopup={item.type === "submenu" ? "menu" : undefined}
               aria-expanded={item.type === "submenu" ? isOpen : undefined}

@@ -1,15 +1,16 @@
 // How a session row in the sidebar lays out its facts: the row builder in the settings. The user
-// places each element (title, state, folder, ...) on one of four lines, in the line's left or
-// right part, in any order, and picks its form (the state as a word or a pill, the context as a
-// bar or a ring, ...). An element on no line is hidden. Groups, tree guides and sub-agent rows
-// stay the same whatever the layout; it changes only the inside of a row (SessionRow.tsx,
-// styles.css "Row layout"). The fourteen fixed row styles of earlier versions are presets now, and
-// a stored style becomes its layout once (`parseRowLayout`); a layout stored before the output
-// rate existed gets it once, where the state is (`withSpeed`), and one stored before the model
-// badge existed gets that once, right after the title (`withModelBadge`), and one stored before the
-// test light existed gets that once, beside the state (`withTests`), and "Where was I?" (the
-// recap) once at the start of the load's line (`recapAtLoad`): the recap shows only while the
-// session does not work, when the load says little, so the row never grows for it. Pure.
+// places each element (title, state, folder, ...) on one of the layout's lines (four, three, two or
+// one: there is one layout per line count, rowLines.ts), in the line's left or right part, in any
+// order, and picks its form (the state as a word or a pill, the context as a bar or a ring, ...).
+// An element on no line is hidden. Groups, tree guides and sub-agent rows stay the same whatever
+// the layout; it changes only the inside of a row (SessionRow.tsx, styles.css "Row layout"). The
+// fourteen fixed row styles of earlier versions are presets now, and a stored style becomes its
+// layout once (`parseRowLayout`); a layout stored before the output rate existed gets it once,
+// where the state is (`withSpeed`), and one stored before the model badge existed gets that once,
+// right after the title (`withModelBadge`), and one stored before the test light existed gets that
+// once, beside the state (`withTests`), and "Where was I?" (the recap) once at the start of the
+// load's line (`recapAtLoad`): the recap shows only while the session does not work, when the load
+// says little, so the row never grows for it. Pure.
 
 import type { ResourceParts } from "./resources";
 
@@ -116,11 +117,25 @@ export interface RowLine {
   right: readonly RowElement[];
 }
 
-/** A row has this many lines; empty ones take no room. */
-export const ROW_LINES = 4;
+/**
+ * How many lines a row has: the person designs one layout for each count and picks the count the
+ * sidebar shows (rowLines.ts). Listed as the editor and the menus offer them, most lines first.
+ */
+export const ROW_LINE_COUNTS = [4, 3, 2, 1] as const;
+export type RowLineCount = (typeof ROW_LINE_COUNTS)[number];
+
+/** The most lines a row can have; a stored layout is never read beyond them. */
+export const MAX_ROW_LINES: RowLineCount = 4;
+
+export function isRowLineCount(value: unknown): value is RowLineCount {
+  return ROW_LINE_COUNTS.some((count) => count === value);
+}
 
 export interface RowLayout {
-  /** Always `ROW_LINES` lines; each element sits on at most one of them. */
+  /**
+   * The layout's lines, as many as its line count (`RowLineCount`); empty ones take no room. Each
+   * element sits on at most one of them.
+   */
   lines: readonly RowLine[];
   /** The form of each element, kept while it is hidden. */
   forms: RowForms;
@@ -152,8 +167,9 @@ function layout(
   lines: readonly (readonly [readonly RowElement[], readonly RowElement[]])[],
   forms: Partial<RowForms> = {},
   frame: RowFrame = "flat",
+  count: RowLineCount = MAX_ROW_LINES,
 ): RowLayout {
-  const filled = Array.from({ length: ROW_LINES }, (_, index) => {
+  const filled = Array.from({ length: count }, (_, index) => {
     const line = lines[index];
     return { left: line?.[0] ?? [], right: line?.[1] ?? [] };
   });
@@ -218,7 +234,7 @@ export function withRecap(value: RowLayout): RowLayout {
   const empty = value.lines.findIndex(
     (line, index) => index > titleLine && line.left.length + line.right.length === 0,
   );
-  const line = empty >= 0 ? empty : ROW_LINES - 1;
+  const line = empty >= 0 ? empty : value.lines.length - 1;
   const length = value.lines[line]?.left.length ?? 0;
   return placeElement(value, "recap", { line, side: "left", index: length });
 }
@@ -249,6 +265,79 @@ export const DEFAULT_ROW_LAYOUT: RowLayout = layout([
   [["load"], []],
   [["runtime", "context"], ["tokens"]],
 ]);
+
+/** The one-line row: title, small context bar and state on one close line. */
+const ONE_LINE_LAYOUT: RowLayout = {
+  ...layout([[TITLE_LINE, ["context", "state"]]], { context: "mini" }, "flat", 1),
+  density: "compact",
+};
+
+/**
+ * The standard row for each line count, what "Reset to standard" brings back. Four lines are the
+ * long-standing row. Three keep the title's line, folder and branch, and run time, context and
+ * tokens: the load goes, since the peek spells it out when the row leaves it off, and the recap
+ * goes with it, as it shares the load's line. Two are the "compact" template: the title's line,
+ * and folder and branch with a small context bar. One is the one-line row, set close.
+ */
+const STANDARD_LAYOUTS: Readonly<Record<RowLineCount, RowLayout>> = {
+  4: DEFAULT_ROW_LAYOUT,
+  3: layout(
+    [[TITLE_LINE, ["state"]], WHERE_LINE, [["runtime", "context"], ["tokens"]]],
+    {},
+    "flat",
+    3,
+  ),
+  2: layout(
+    [
+      [TITLE_LINE, ["state"]],
+      [["folder"], ["branch", "context"]],
+    ],
+    { context: "mini" },
+    "flat",
+    2,
+  ),
+  1: ONE_LINE_LAYOUT,
+};
+
+export function standardLayout(count: RowLineCount): RowLayout {
+  return STANDARD_LAYOUTS[count];
+}
+
+/** The lines that hold anything: what the row draws. */
+export function usedLines(value: RowLayout): number {
+  return value.lines.filter((line) => line.left.length + line.right.length > 0).length;
+}
+
+/** The line count a layout needs: its used lines, at least one. */
+export function neededLines(value: RowLayout): RowLineCount {
+  const used = usedLines(value);
+  return ROW_LINE_COUNTS.find((count) => count === used) ?? (used > MAX_ROW_LINES ? 4 : 1);
+}
+
+/**
+ * The layout with exactly `count` lines and nothing the row draws changed where it fits: missing
+ * lines are added empty, surplus empty lines go first from the bottom (empty lines take no room).
+ * Lines that still do not fit join the last line, so no element is lost.
+ */
+export function withLineCount(value: RowLayout, count: RowLineCount): RowLayout {
+  if (value.lines.length === count) return value;
+  const lines: RowLine[] = [...value.lines];
+  for (let index = lines.length - 1; index >= 0 && lines.length > count; index -= 1) {
+    const line = lines[index];
+    if (line !== undefined && line.left.length + line.right.length === 0) lines.splice(index, 1);
+  }
+  while (lines.length > count) {
+    const extra = lines.pop();
+    const last = lines[lines.length - 1];
+    if (extra === undefined || last === undefined) break;
+    lines[lines.length - 1] = {
+      left: [...last.left, ...extra.left],
+      right: [...last.right, ...extra.right],
+    };
+  }
+  while (lines.length < count) lines.push({ left: [], right: [] });
+  return { ...value, lines };
+}
 
 /** The row styles of earlier versions, now starting points for the builder. */
 export const ROW_PRESETS = [
@@ -349,13 +438,37 @@ const PRESETS: Record<RowPreset, RowLayout> = {
   ),
 };
 
-export function presetLayout(preset: RowPreset): RowLayout {
-  return PRESETS[preset];
+/**
+ * A preset as a layout of `count` lines. "standard" is the standard row of that count; any other
+ * preset keeps its lines and gets empty ones up to `count` (the editor offers only presets of
+ * exactly `count` lines, `presetsFor`).
+ */
+export function presetLayout(preset: RowPreset, count: RowLineCount = MAX_ROW_LINES): RowLayout {
+  if (preset === "standard") return standardLayout(count);
+  return withLineCount(PRESETS[preset], count);
+}
+
+/**
+ * The presets the editor offers for `count` lines: the standard row of that count first, then
+ * every preset that uses exactly `count` lines and differs from it by more than the spacing (which
+ * the editor sets right below). A preset with more lines is not folded onto fewer: crowded lines
+ * would hide elements by width, and the row would no longer be what the preset promises. One with
+ * fewer lines is left out too: under "4 lines" the sidebar would then show one line.
+ */
+export function presetsFor(count: RowLineCount): RowPreset[] {
+  const standard = standardLayout(count);
+  return ROW_PRESETS.filter(
+    (preset) =>
+      preset === "standard" ||
+      (usedLines(PRESETS[preset]) === count &&
+        !sameLayout({ ...presetLayout(preset, count), density: standard.density }, standard)),
+  );
 }
 
 /** The preset a layout equals, for the editor's "load template" choice; `null` for one's own. */
 export function matchingPreset(value: RowLayout): RowPreset | null {
-  return ROW_PRESETS.find((preset) => sameLayout(PRESETS[preset], value)) ?? null;
+  const count = isRowLineCount(value.lines.length) ? value.lines.length : MAX_ROW_LINES;
+  return presetsFor(count).find((preset) => sameLayout(presetLayout(preset, count), value)) ?? null;
 }
 
 export function sameLayout(a: RowLayout, b: RowLayout): boolean {
@@ -374,15 +487,22 @@ function field(value: object, key: string): unknown {
 }
 
 /**
- * The stored layout, checked strictly: unknown elements are dropped, each element shows at most
- * once (its first place wins), lines beyond four are dropped and missing ones are empty, unknown
- * forms fall back to the default. The title always shows: a layout without it gets it at the end
- * of the first line's left part. Without a stored layout, a row style of an earlier version
- * (`legacyStyle`) becomes its preset; anything else gives the standard row.
+ * The stored layout for `count` lines, checked strictly: unknown elements are dropped, each element
+ * shows at most once (its first place wins), lines beyond four are dropped, the rest is brought to
+ * `count` lines (`withLineCount`), unknown forms fall back to the default. The title always shows:
+ * a layout without it gets it at the end of the first line's left part. Without a stored layout, a
+ * row style of an earlier version (`legacyStyle`, four lines only) becomes its preset; anything
+ * else gives the standard row of `count` lines.
  */
-export function parseRowLayout(value: unknown, legacyStyle?: unknown): RowLayout {
+export function parseRowLayout(
+  value: unknown,
+  legacyStyle?: unknown,
+  count: RowLineCount = MAX_ROW_LINES,
+): RowLayout {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return isRowPreset(legacyStyle) ? presetLayout(legacyStyle) : DEFAULT_ROW_LAYOUT;
+    return count === MAX_ROW_LINES && isRowPreset(legacyStyle)
+      ? presetLayout(legacyStyle)
+      : standardLayout(count);
   }
   const revision = field(value, "revision");
   const knew = typeof revision === "number" ? revision : 0;
@@ -398,8 +518,8 @@ export function parseRowLayout(value: unknown, legacyStyle?: unknown): RowLayout
     return kept;
   };
   const rawLines = field(value, "lines");
-  const stored = Array.isArray(rawLines) ? rawLines.slice(0, ROW_LINES) : [];
-  const lines: RowLine[] = Array.from({ length: ROW_LINES }, (_, index) => {
+  const stored = Array.isArray(rawLines) ? rawLines.slice(0, MAX_ROW_LINES) : [];
+  const lines: RowLine[] = Array.from({ length: Math.max(stored.length, 1) }, (_, index) => {
     const line: unknown = stored[index];
     if (typeof line !== "object" || line === null) return { left: [], right: [] };
     return { left: slot(field(line, "left")), right: slot(field(line, "right")) };
@@ -410,20 +530,23 @@ export function parseRowLayout(value: unknown, legacyStyle?: unknown): RowLayout
   }
   const rawForms = field(value, "forms");
   const forms: object = typeof rawForms === "object" && rawForms !== null ? rawForms : {};
-  const parsed: RowLayout = {
-    lines,
-    forms: {
-      state: pick(STATE_FORMS, field(forms, "state"), DEFAULT_FORMS.state),
-      program: pick(PROGRAM_FORMS, field(forms, "program"), DEFAULT_FORMS.program),
-      folder: pick(PLACE_FORMS, field(forms, "folder"), DEFAULT_FORMS.folder),
-      branch: pick(PLACE_FORMS, field(forms, "branch"), DEFAULT_FORMS.branch),
-      load: pick(LOAD_FORMS, field(forms, "load"), DEFAULT_FORMS.load),
-      context: pick(CONTEXT_FORMS, field(forms, "context"), DEFAULT_FORMS.context),
+  const parsed: RowLayout = withLineCount(
+    {
+      lines,
+      forms: {
+        state: pick(STATE_FORMS, field(forms, "state"), DEFAULT_FORMS.state),
+        program: pick(PROGRAM_FORMS, field(forms, "program"), DEFAULT_FORMS.program),
+        folder: pick(PLACE_FORMS, field(forms, "folder"), DEFAULT_FORMS.folder),
+        branch: pick(PLACE_FORMS, field(forms, "branch"), DEFAULT_FORMS.branch),
+        load: pick(LOAD_FORMS, field(forms, "load"), DEFAULT_FORMS.load),
+        context: pick(CONTEXT_FORMS, field(forms, "context"), DEFAULT_FORMS.context),
+      },
+      frame: pick(ROW_FRAMES, field(value, "frame"), "flat"),
+      density: pick(ROW_DENSITIES, field(value, "density"), "normal"),
+      revision: ROW_LAYOUT_REVISION,
     },
-    frame: pick(ROW_FRAMES, field(value, "frame"), "flat"),
-    density: pick(ROW_DENSITIES, field(value, "density"), "normal"),
-    revision: ROW_LAYOUT_REVISION,
-  };
+    count,
+  );
   const rated = knew >= 2 ? parsed : withSpeed(parsed);
   const modeled = knew >= 3 ? rated : withModelBadge(rated);
   return knew >= 4 ? modeled : recapAtLoad(withTests(modeled));
@@ -468,7 +591,7 @@ function withoutElement(value: RowLayout, element: RowElement): RowLine[] {
  * the element moves within its own part. Out of range places are clamped.
  */
 export function placeElement(value: RowLayout, element: RowElement, spot: RowSpot): RowLayout {
-  const lineIndex = Math.min(Math.max(Math.trunc(spot.line), 0), ROW_LINES - 1);
+  const lineIndex = Math.min(Math.max(Math.trunc(spot.line), 0), value.lines.length - 1);
   const target = value.lines[lineIndex]?.[spot.side] ?? [];
   let index = Math.min(Math.max(Math.trunc(spot.index), 0), target.length);
   const from = findElement(value, element);
@@ -503,8 +626,11 @@ export function showElement(value: RowLayout, element: RowElement): RowLayout {
   if (element === "recap") return withRecap(value);
   const home = findElement(DEFAULT_ROW_LAYOUT, element) ??
     EXTRA_HOMES[element] ?? { line: 0, side: "left" };
-  const length = value.lines[home.line]?.[home.side].length ?? 0;
-  return placeElement(value, element, { ...home, index: length });
+  // The home lines are those of the four-line standard row: a shorter layout takes the element on
+  // its last line, at the end of the part, so it never lands before the title.
+  const line = Math.min(home.line, value.lines.length - 1);
+  const length = value.lines[line]?.[home.side].length ?? 0;
+  return placeElement(value, element, { line, side: home.side, index: length });
 }
 
 export type RowStep = "left" | "right" | "up" | "down";
@@ -543,7 +669,7 @@ export function stepElement(value: RowLayout, element: RowElement, step: RowStep
     case "up":
     case "down": {
       const target = from.line + (step === "up" ? -1 : 1);
-      if (target < 0 || target >= ROW_LINES) return value;
+      if (target < 0 || target >= value.lines.length) return value;
       return placeElement(value, element, { line: target, side: from.side, index: from.index });
     }
   }

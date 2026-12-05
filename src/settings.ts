@@ -14,7 +14,8 @@ import { DEFAULT_FIGURE_MOTION, parseFigureMotion, type FigureMotion } from "./f
 import { clamp } from "./layout";
 import { isLanguage, type Language } from "./i18n";
 import { DEFAULT_PROGRAM_PREFS, parseProgramPrefs, type ProgramPrefs } from "./programPrefs";
-import { DEFAULT_ROW_LAYOUT, parseRowLayout, type RowLayout } from "./rowLayout";
+import type { RowLineCount } from "./rowLayout";
+import { DEFAULT_ROW_LAYOUTS, DEFAULT_ROW_LINES, parseRowLines, type RowLayouts } from "./rowLines";
 import { DEFAULT_DRIVE_PLACE, parseDrivePlace, type DrivePlace } from "./hangarDrive";
 import { DEFAULT_NOTE_PLACE, parseNotePlace, type NotePlace } from "./hangarNote";
 import {
@@ -132,13 +133,13 @@ export interface Settings {
   looks: StateLooks;
   /** How the dots of a working session move (dotAnimation.ts). */
   dotAnimation: DotAnimation;
-  /** How a session row in the sidebar lays out its facts: the row builder (rowLayout.ts). */
-  rowLayout: RowLayout;
   /**
-   * The layout before "One line" was turned on (oneLineRows.ts), brought back when it is turned
-   * off; `null` while it is off.
+   * How a session row in the sidebar lays out its facts, one layout per line count: the row
+   * builder (rowLayout.ts, rowLines.ts).
    */
-  rowLayoutBefore: RowLayout | null;
+  rowLayouts: RowLayouts;
+  /** The line count whose layout the sidebar shows (rowLines.ts). */
+  rowLines: RowLineCount;
   /** The animated flow on the sidebar's tree guides and the rate on the rows (treeFlow.ts). */
   treeFlow: TreeFlowPrefs;
   quietSeconds: number;
@@ -339,8 +340,8 @@ export function defaultSettings(language: Language): Settings {
     attentionEnabled: true,
     looks: DEFAULT_LOOKS,
     dotAnimation: DEFAULT_DOT_ANIMATION,
-    rowLayout: DEFAULT_ROW_LAYOUT,
-    rowLayoutBefore: null,
+    rowLayouts: DEFAULT_ROW_LAYOUTS,
+    rowLines: DEFAULT_ROW_LINES,
     treeFlow: DEFAULT_TREE_FLOW,
     quietSeconds: QUIET_SECONDS.default,
     stallMinutes: STALL_MINUTES.default,
@@ -428,7 +429,13 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
   const quiet = get("quietSeconds");
   const stall = get("stallMinutes");
   const wait = get("waitMinutes");
-  const before = get("rowLayoutBefore");
+  const rows = parseRowLines({
+    rowLayouts: get("rowLayouts"),
+    rowLines: get("rowLines"),
+    rowLayout: Reflect.get(raw, "rowLayout"),
+    rowLayoutBefore: Reflect.get(raw, "rowLayoutBefore"),
+    rowStyle: Reflect.get(raw, "rowStyle"),
+  });
   const lines = get("scrollbackLines");
   const volume = get("chimeVolume");
   const scheme = get("terminalScheme");
@@ -445,10 +452,10 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     // Older versions stored one attention color instead; it carries over to both waiting states.
     looks: parseStateLooks(get("looks"), Reflect.get(raw, "attentionColor")),
     dotAnimation: parseDotAnimation(get("dotAnimation")),
-    // Versions before the row builder stored one of fourteen row styles; it becomes its preset
-    // once, and the next save stores the layout instead.
-    rowLayout: parseRowLayout(get("rowLayout"), Reflect.get(raw, "rowStyle")),
-    rowLayoutBefore: typeof before === "object" && before !== null ? parseRowLayout(before) : null,
+    // Earlier versions stored one layout (and before the row builder one of fourteen row
+    // styles); it goes to its line count once, and the next save stores the layouts instead.
+    rowLayouts: rows.rowLayouts,
+    rowLines: rows.rowLines,
     treeFlow: parseTreeFlow(get("treeFlow")),
     quietSeconds:
       typeof quiet === "number" && Number.isFinite(quiet)

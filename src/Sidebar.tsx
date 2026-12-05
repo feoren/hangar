@@ -122,15 +122,17 @@ import type { UpdateState } from "./useUpdater";
 import { useWaitingEdges } from "./useWaitingEdges";
 import { resourceParts } from "./resources";
 import { contextHint, outputRateHint } from "./contextUsage";
-import { isOneLine, oneLineLabelKey } from "./oneLineRows";
 import {
   isPlaced,
   loadSummary,
   planRow,
+  ROW_LINE_COUNTS,
   rowAttributes,
   type RowLayout,
+  type RowLineCount,
   type RowPlan,
 } from "./rowLayout";
+import { ROW_LINE_NAMES } from "./rowLines";
 import { SessionRowBody } from "./SessionRow";
 import { useSessionRecap } from "./recapStore";
 import { recapNotes } from "./sessionRecap";
@@ -430,10 +432,12 @@ interface Props {
    * opens it again. If the row is not in the list (a folded group), the session is shown instead.
    */
   peekRequest: { id: number; token: number } | null;
-  /** How a session row lays out its facts (rowLayout.ts). */
+  /** How a session row lays out its facts: the layout of the shown line count (rowLines.ts). */
   rowLayout: RowLayout;
-  /** "One line" in the group menu (oneLineRows.ts): every row on one close line, and back. */
-  onToggleOneLine: () => void;
+  /** The line count the rows show, checked in the group menu. */
+  rowLines: RowLineCount;
+  /** "4 lines" to "1 line" in the group menu: shows the layout of that count (rowLines.ts). */
+  onRowLines: (count: RowLineCount) => void;
 }
 
 /** The peek's line about a queued message: when it goes out, then the text. */
@@ -1451,7 +1455,8 @@ export function Sidebar(props: Props) {
       <div
         className="session-groups"
         {...rowAttributes(plan)}
-        data-one-line={isOneLine(props.rowLayout) ? "" : undefined}
+        // Rows on one line (whatever the count): group headers set close as well (styles.css).
+        data-one-line={plan.lines.length <= 1 ? "" : undefined}
       >
         <WaitingEdge edge="above" hint={edgeHints.above} onReveal={revealRow} />
         <ul
@@ -1499,15 +1504,19 @@ export function Sidebar(props: Props) {
                 props.onGrouping(by);
               },
             })),
-            { type: "separator", key: "one-line-separator" },
-            {
+            { type: "separator", key: "row-lines-separator" },
+            { type: "heading", key: "row-lines", label: t("rowLines.label") },
+            ...ROW_LINE_COUNTS.map((count): PopupItem => ({
               type: "action",
-              key: "one-line",
-              label: t(oneLineLabelKey(props.rowLayout)),
-              run: props.onToggleOneLine,
-            },
+              key: `row-lines-${String(count)}`,
+              label: t(ROW_LINE_NAMES[count]),
+              current: props.rowLines === count,
+              run: () => {
+                props.onRowLines(count);
+              },
+            })),
           ]}
-          label={t("sidebar.groupBy")}
+          label={t("sidebar.groupMenu")}
           position={groupingMenu}
           onClose={(reason) => {
             const from = groupingMenu.from;

@@ -58,6 +58,20 @@
         "ru": "Арена называет файл в ошибках и подсказывает, что делать. Папка, ставшая файлом, больше не даёт ложный конфликт.",
         "tr": "Arena hatalarda dosyayı belirtir ve sonraki adımı söyler. Dosyaya dönüşen klasör artık yanlış çakışma bildirmez.",
         "zh": "竞技场的错误会写明文件并说明下一步。文件夹变成文件时，不再误报冲突。"
+      },
+      {
+        "de": "Gestalte die Session-Zeile für 4, 3, 2 und 1 Zeile, jede für sich. Welche gilt, wählst du per Rechtsklick auf eine Gruppe oder unter Ansicht.",
+        "en": "Design the session row for 4, 3, 2 and 1 lines, each on its own. Pick the one the sidebar shows by right-clicking a group or under View.",
+        "el": "Σχεδίασε τη γραμμή συνεδρίας για 4, 3, 2 και 1 γραμμή, καθεμία χωριστά. Διάλεξε ποια φαίνεται με δεξί κλικ σε ομάδα ή στην Προβολή.",
+        "es": "Diseña la fila de sesión para 4, 3, 2 y 1 línea, cada una por separado. Elige cuál se ve con clic derecho en un grupo o en Ver.",
+        "fr": "Conçois la ligne de session pour 4, 3, 2 et 1 ligne, chacune à part. Choisis celle affichée d’un clic droit sur un groupe ou dans Affichage.",
+        "it": "Progetta la riga della sessione per 4, 3, 2 e 1 riga, ognuna a sé. Scegli quale mostrare con un clic destro su un gruppo o in Visualizza.",
+        "ja": "セッション行を 4、3、2、1 行それぞれで作れます。表示する行数は、グループの右クリックか「表示」メニューで選べます。",
+        "pl": "Zaprojektuj wiersz sesji osobno dla 4, 3, 2 i 1 linii. Który widać, wybierzesz prawym kliknięciem grupy albo w menu Widok.",
+        "pt": "Crie a linha da sessão para 4, 3, 2 e 1 linha, cada uma à parte. Escolha qual aparece com clique direito num grupo ou em Exibir.",
+        "ru": "Строку сеанса можно оформить отдельно для 4, 3, 2 и 1 строки. Какую показывать, выбери правым щелчком по группе или в меню Вид.",
+        "tr": "Oturum satırını 4, 3, 2 ve 1 satır için ayrı ayrı tasarla. Hangisinin görüneceğini gruba sağ tıklayarak ya da Görünüm'den seç.",
+        "zh": "可分别为 4、3、2 和 1 行设计会话行。在分组上右键单击或在“视图”菜单中选择侧边栏显示哪一种。"
       }
     ]
   },

@@ -15,9 +15,12 @@ import {
   ROW_PRESETS,
   setFormByName,
   showElement,
+  standardLayout,
   type RowLayout,
+  type RowLineCount,
 } from "./rowLayout";
 import { RowLayoutField, RowLayoutPreview, RowLayoutSetting } from "./RowLayoutSettings";
+import { DEFAULT_ROW_LAYOUTS, setRowLayout, type RowLinesState } from "./rowLines";
 import { SessionRowBody, type RowBodyProps } from "./SessionRow";
 import { SessionLoad } from "./SessionLoad";
 import { EMPTY_RECAP, type SessionRecap } from "./sessionRecap";
@@ -309,10 +312,57 @@ describe("the settings' preview", () => {
   });
 });
 
+/** The layouts with `layout` as the shown one of `count` lines. */
+function rows(layout: RowLayout, count: RowLineCount = 4): RowLinesState {
+  return setRowLayout({ rowLayouts: DEFAULT_ROW_LAYOUTS, rowLines: count }, count, layout);
+}
+
 describe("the builder", () => {
   const html = render(
-    <RowLayoutField value={DEFAULT_ROW_LAYOUT} language="en" onChange={() => undefined} />,
+    <RowLayoutField value={rows(DEFAULT_ROW_LAYOUT)} language="en" onChange={() => undefined} />,
   );
+
+  it("offers the four line counts on top, the shown one chosen", () => {
+    expect(html).toContain('aria-labelledby="settings-row-lines"');
+    expect(html).toContain('aria-describedby="settings-row-lines-help"');
+    for (const name of ["4 lines", "3 lines", "2 lines", "1 line"]) {
+      expect(html).toContain(`<span>${name}</span>`);
+    }
+    expect(html).toContain('<input type="radio" name="row-lines" checked="" value="4"/>');
+    expect(html).not.toContain('checked="" value="2"');
+  });
+
+  it("edits the layout of the chosen count, with exactly its lines and the presets that fit", () => {
+    const two = render(
+      <RowLayoutField
+        value={rows(standardLayout(2), 2)}
+        language="en"
+        onChange={() => undefined}
+      />,
+    );
+    expect(two).toContain('<input type="radio" name="row-lines" checked="" value="2"/>');
+    expect(count(two, "row-builder-line")).toBe(2);
+    expect(two).not.toContain('aria-label="Line 3, left"');
+    // The standard row of two lines; "Compact" is that very row and not offered twice, a preset
+    // with more or fewer lines not at all.
+    expect(two).toContain('<option value="standard" selected="">Standard</option>');
+    expect(two).toContain('<option value="columns">Columns</option>');
+    expect(two).not.toContain('<option value="accordion"');
+    expect(two).not.toContain('<option value="compact"');
+    expect(two).not.toContain('<option value="tiles"');
+    expect(two).toMatch(/<button type="button" class="secondary-button" disabled="">Reset/);
+    const one = render(
+      <RowLayoutField
+        value={rows(standardLayout(1), 1)}
+        language="en"
+        onChange={() => undefined}
+      />,
+    );
+    expect(count(one, "row-builder-line")).toBe(1);
+    // One line has only its standard row: no template picker, "Reset" brings it back.
+    expect(one).not.toContain("row-builder-preset");
+    expect(one).toContain("Reset to standard");
+  });
 
   it("shows four lines with a left and a right part each", () => {
     expect(count(html, "row-builder-line")).toBe(4);
@@ -330,7 +380,7 @@ describe("the builder", () => {
     expect(html).toContain('aria-label="Show Cost"');
     const everything = render(
       <RowLayoutField
-        value={showElement(showElement(DEFAULT_ROW_LAYOUT, "cost"), "recap")}
+        value={rows(showElement(showElement(DEFAULT_ROW_LAYOUT, "cost"), "recap"))}
         language="en"
         onChange={() => undefined}
       />,
@@ -341,7 +391,7 @@ describe("the builder", () => {
   it("offers hidden elements back and names the preset in use", () => {
     const hidden = render(
       <RowLayoutField
-        value={hideElement(DEFAULT_ROW_LAYOUT, "tokens")}
+        value={rows(hideElement(DEFAULT_ROW_LAYOUT, "tokens"))}
         language="en"
         onChange={() => undefined}
       />,
@@ -354,16 +404,28 @@ describe("the builder", () => {
 });
 
 describe("the builder's line in the settings", () => {
-  it("stays closed and names the template in use, or your own layout", () => {
+  it("stays closed and names the line count and the template in use, or your own layout", () => {
     const standard = render(
-      <RowLayoutSetting value={DEFAULT_ROW_LAYOUT} language="en" onChange={() => undefined} />,
+      <RowLayoutSetting
+        value={rows(DEFAULT_ROW_LAYOUT)}
+        language="en"
+        onChange={() => undefined}
+      />,
     );
     expect(standard).toContain('aria-expanded="false"');
-    expect(standard).toContain("Standard");
+    expect(standard).toContain("4 lines · Standard");
+    const two = render(
+      <RowLayoutSetting
+        value={rows(presetLayout("columns", 2), 2)}
+        language="en"
+        onChange={() => undefined}
+      />,
+    );
+    expect(two).toContain("2 lines · Columns");
     expect(count(standard, "row-builder-line")).toBe(0);
     const own = render(
       <RowLayoutSetting
-        value={hideElement(DEFAULT_ROW_LAYOUT, "tokens")}
+        value={rows(hideElement(DEFAULT_ROW_LAYOUT, "tokens"))}
         language="en"
         onChange={() => undefined}
       />,

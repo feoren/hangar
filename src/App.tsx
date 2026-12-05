@@ -373,7 +373,8 @@ import { QueueDialog } from "./QueueDialog";
 import { StallMonitor, stallThresholdMs, wallClock } from "./stall";
 import { WaitMonitor, waitingIds, waitThresholdMs } from "./waitHint";
 import { loadProjectItems, searchNoteItems } from "./launcherSearch";
-import { oneLineLabelKey, toggleOneLine } from "./oneLineRows";
+import { ROW_LINE_COUNTS, type RowLineCount } from "./rowLayout";
+import { activeRowLayout, ROW_LINE_NAMES, setRowLines } from "./rowLines";
 import type { SearchHit } from "./notes";
 import { setSystemUsageEnabled } from "./useSystemUsage";
 import { projectFolder, sessionLabels } from "./sessionLabel";
@@ -2530,9 +2531,9 @@ export function App() {
     setProjectFocus((current) => ({ key, token: (current?.token ?? 0) + 1 }));
   };
 
-  /** "One line" (oneLineRows.ts): every row on one close line, and back to the layout before. */
-  const toggleRowsOneLine = () => {
-    setSettings((current) => ({ ...current, ...toggleOneLine(current) }));
+  /** Lines per session row (rowLines.ts): the sidebar shows the layout of `count` lines. */
+  const showRowLines = (count: RowLineCount) => {
+    setSettings((current) => ({ ...current, ...setRowLines(current, count) }));
   };
 
   /** Shows the warning for the session `name` and resolves with the user's answer. */
@@ -6464,9 +6465,18 @@ export function App() {
           run: showProjects,
         },
         {
-          type: "action",
-          label: t(oneLineLabelKey(settings.rowLayout)),
-          run: toggleRowsOneLine,
+          type: "submenu",
+          label: t("rowLines.label"),
+          items: ROW_LINE_COUNTS.map((count): MenuItem => ({
+            type: "action",
+            label: t(ROW_LINE_NAMES[count]),
+            checked: settings.rowLines === count,
+            // Marked like the snap layout in use further down the same menu.
+            ...(settings.rowLines === count ? { detail: t("folders.current") } : {}),
+            run: () => {
+              showRowLines(count);
+            },
+          })),
         },
         { type: "separator" },
         ...LAYOUT_IDS.map((id): MenuItem => ({
@@ -8363,8 +8373,9 @@ export function App() {
           longWaits={longWaits}
           waitThresholdMs={waitThresholdMs(settings.waitMinutes)}
           peekRequest={peekRequest}
-          rowLayout={settings.rowLayout}
-          onToggleOneLine={toggleRowsOneLine}
+          rowLayout={activeRowLayout(settings)}
+          rowLines={settings.rowLines}
+          onRowLines={showRowLines}
           peekLines={(id) => {
             // A session on screen needs no peek; its own terminal shows more.
             if (shownRef.current.has(id)) return null;

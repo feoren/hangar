@@ -1785,6 +1785,9 @@ const handlers: Record<string, (args: Args) => unknown> = {
   gate_rules: () => [],
   gate_snapshot: () => ({ enabled: true, pending: [], log: [] }),
   permission_waiting: () => [],
+  // No session's last turn ended on a provider error in these scenes (turnFailures.ts).
+  turn_failures: () => [],
+  dismiss_turn_failure: () => null,
   // Sub-agent definitions and their figures.
   sub_agent_library: () => subAgentLibrary,
   sub_agent_figures: () => subAgentFigures,

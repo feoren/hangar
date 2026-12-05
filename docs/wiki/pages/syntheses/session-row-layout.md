@@ -4,7 +4,7 @@ type: synthesis
 tags: [sidebar, settings, session-row, accessibility, contract]
 sources: []
 created: 2026-11-15
-updated: 2026-11-15
+updated: 2026-12-05
 ---
 
 # Session row layout (row builder)
@@ -15,8 +15,11 @@ same for every layout; only the row's inside changes.
 
 ## Model (`src/rowLayout.ts`)
 
-- A `RowLayout` has exactly four lines (`ROW_LINES`); each line has a `left` and a `right` part,
-  each an ordered list of element ids. Empty lines take no room.
+- A `RowLayout` has as many lines as its line count (`RowLineCount`: 4, 3, 2 or 1, at most
+  `MAX_ROW_LINES`); each line has a `left` and a `right` part, each an ordered list of element
+  ids. Empty lines take no room. `withLineCount` brings a layout to a count: missing lines come
+  empty, surplus empty lines go first from the bottom (the row draws the same), lines that still
+  do not fit join the last line so no element is lost. Moves stay within the layout's own lines.
 - Elements: `title`, `state`, `program`, `signs`, `folder`, `branch`, `load`, `runtime`,
   `context`, `tokens`. An element on no line is hidden; the title can never be hidden.
 - Forms (`forms`, kept while an element is hidden):
@@ -27,10 +30,10 @@ same for every layout; only the row's inside changes.
     the state dot on its corner)
   - folder, branch: `text`, `tag`
 - Row-wide: `frame` (`flat`, `card`) and `density` (`normal`, `compact`).
-- `parseRowLayout(value, legacyStyle)` validates stored JSON strictly: unknown ids dropped, each
-  element at most once (first place wins), at most 32 entries read per part, lines beyond four
-  dropped, unknown forms, frame and density fall back to the default, a missing title is added
-  to the end of line 1's left part.
+- `parseRowLayout(value, legacyStyle, count)` validates stored JSON strictly: unknown ids dropped,
+  each element at most once (first place wins), at most 32 entries read per part, lines beyond
+  four dropped and the rest brought to `count` lines (`withLineCount`), unknown forms, frame and
+  density fall back to the default, a missing title is added to the end of line 1's left part.
 - Moves are pure: `placeElement` (drag and drop; the index counts the part as it is now),
   `stepElement` (arrow buttons: left and right walk the line across both parts, up and down keep
   the part and the place), `hideElement`, `showElement` (back to where the standard row has it),
@@ -60,6 +63,34 @@ in Hangar 0.8.0 (title and signs with the state as a pill; folder with branch an
 as pills with the tokens; context in segments). It is a starting point like the others and does
 not change the default row.
 
+## Lines per row (`src/rowLines.ts`, 0.21.0)
+
+The person designs one layout per line count and picks the count the sidebar shows; switching
+keeps every layout. Settings store `rowLayouts` (keys `"4"` to `"1"`) and `rowLines`.
+
+- Standard rows (`standardLayout`, what "Reset to standard" brings back): 4 is the long-standing
+  row. 3 keeps the title's line, folder and branch, and run time, context and tokens; the load
+  goes (the peek spells it out when the row leaves it off) and the recap with it, as it shares the
+  load's line. 2 is the "compact" preset (folder and branch with a small context bar). 1 is the
+  one-line row ("accordion" with compact density), the layout "One line" used before.
+- Presets (`presetsFor`): the editor offers for a count "Standard" (that count's standard row)
+  and every preset that uses exactly the count's lines and differs from the standard by more than
+  the spacing; for 2 lines "Compact" is left out as it equals the standard, for 1 line "One line"
+  as only its spacing differs. A preset with more lines is not folded onto fewer: crowded lines
+  would hide elements by width (`rowFit.ts`), and the row would not be what the preset promises.
+  One with fewer lines is not offered either: "4 lines" would be checked while the sidebar shows
+  one line. With only "Standard" left (1 line) the template picker is not shown; "Reset to
+  standard" does the same.
+- Migration (`parseRowLines`): without `rowLayouts`, the stored `rowLayout` (or the `rowStyle`
+  before it) goes to the count of the lines it uses (`neededLines`) and is shown, a stored
+  `rowLayoutBefore` (the layout before "One line" was turned on) to its own count unless the shown
+  layout took it; every other count gets its standard row. The sidebar therefore looks as before.
+  Broken stored layouts fall back per count to the standard row, an unknown count to four lines.
+- The one-line switch is gone: the group menu (right-click a group header) and View > "Lines per
+  session" offer "4 lines" to "1 line" as radio items with the shown one checked. There was no
+  keyboard shortcut for it. `data-one-line` on the session list (close group headers) follows the
+  drawn row: set whenever the shown layout draws one line.
+
 ## Rendering (`src/SessionRow.tsx`, styles.css "Row layout")
 
 - Each line is a flex row: left elements, a zero-width spacer (`.row-push`) that pushes the
@@ -77,13 +108,15 @@ not change the default row.
 
 ## Editor (`src/RowLayoutSettings.tsx`)
 
-Live preview on top (the same markup as the sidebar), a template picker and "Reset to standard",
-then the four lines with their two parts as drop zones and the hidden elements below. Chips are
-dragged with pointer events (pointer capture, 4 px threshold, `elementFromPoint` for the target,
-an accent bar marks the place). For the keyboard and screen readers a chip is chosen with Enter
-and moved with its four arrow buttons or the arrow keys; focus follows the moved chip, a polite
-live region says where it went. Each chip has its form picker and an "x"; hidden elements come
-back with "+".
+On top the line count switch ("4 lines" to "1 line", a segmented control): it picks the layout to
+edit and shows it in the sidebar at once, so the person sees live what they design. Then the live
+preview (the same markup as the sidebar), a template picker and "Reset to standard" (both for the
+chosen count only), then the layout's lines with their two parts as drop zones and the hidden
+elements below. Chips are dragged with pointer events (pointer capture, 4 px threshold,
+`elementFromPoint` for the target, an accent bar marks the place). For the keyboard and screen
+readers a chip is chosen with Enter and moved with its four arrow buttons or the arrow keys; focus
+follows the moved chip, a polite live region says where it went. Each chip has its form picker and
+an "x"; hidden elements come back with "+".
 
 ## Verification (2026-11-15, acceptance review)
 

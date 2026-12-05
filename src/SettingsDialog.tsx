@@ -409,10 +409,10 @@ function AppearanceSection(props: Props) {
           }}
         />
         <RowLayoutSetting
-          value={settings.rowLayout}
+          value={settings}
           language={settings.language}
-          onChange={(rowLayout) => {
-            onChange({ rowLayout });
+          onChange={({ rowLayouts, rowLines }) => {
+            onChange({ rowLayouts, rowLines });
           }}
         />
         <DrivePlaceField

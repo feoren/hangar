@@ -5,6 +5,7 @@ import {
   findElement,
   hiddenElements,
   hideElement,
+  isRowLineCount,
   loadSummary,
   matchingPreset,
   parseRowLayout,
@@ -12,14 +13,20 @@ import {
   placeElement,
   planRow,
   presetLayout,
+  presetsFor,
   ROW_ELEMENTS,
-  ROW_LINES,
+  MAX_ROW_LINES,
+  neededLines,
   ROW_LAYOUT_REVISION,
+  ROW_LINE_COUNTS,
   ROW_PRESETS,
   rowAttributes,
   setFormByName,
   showElement,
+  standardLayout,
   stepElement,
+  usedLines,
+  withLineCount,
   type RowElement,
   type RowLayout,
 } from "./rowLayout";
@@ -90,10 +97,10 @@ describe("parsing a stored layout", () => {
       right: [],
     }));
     const value = parseRowLayout({ lines: many, revision: ROW_LAYOUT_REVISION });
-    expect(value.lines).toHaveLength(ROW_LINES);
+    expect(value.lines).toHaveLength(MAX_ROW_LINES);
     expect(placed(value)).toEqual(["title", "state", "program", "signs"]);
-    expect(parseRowLayout({ lines: [{ left: ["title"] }] }).lines).toHaveLength(ROW_LINES);
-    expect(parseRowLayout({ lines: "none" }).lines).toHaveLength(ROW_LINES);
+    expect(parseRowLayout({ lines: [{ left: ["title"] }] }).lines).toHaveLength(MAX_ROW_LINES);
+    expect(parseRowLayout({ lines: "none" }).lines).toHaveLength(MAX_ROW_LINES);
   });
 
   it("always shows the title", () => {
@@ -237,8 +244,9 @@ describe("moving a stored row style to its layout once", () => {
       seen.add(JSON.stringify(value));
       expect(new Set(placed(value)).size).toBe(placed(value).length);
       expect(isTitled(value)).toBe(true);
-      expect(value.lines).toHaveLength(ROW_LINES);
-      expect(matchingPreset(value)).toBe(preset);
+      expect(value.lines).toHaveLength(MAX_ROW_LINES);
+      // A preset of fewer lines in four lines is your own layout: the editor offers it only for its count.
+      expect(matchingPreset(value)).toBe(presetsFor(4).includes(preset) ? preset : null);
     }
     expect(seen.size).toBe(ROW_PRESETS.length);
   });
@@ -562,5 +570,157 @@ describe("the test light and the recap", () => {
     expect(lines(showElement(filled, "recap"))[3]).toBe("runtime context recap | tokens");
     const shown = showElement(filled, "recap");
     expect(sameLayout(parseRowLayout(JSON.parse(JSON.stringify(shown))), shown)).toBe(true);
+  });
+});
+
+describe("a layout for each line count", () => {
+  it("keeps title, state, context and folder with branch in every standard row", () => {
+    expect(standardLayout(4)).toBe(DEFAULT_ROW_LAYOUT);
+    expect(lines(standardLayout(3))).toEqual([
+      "program signs title model | speed tests state",
+      "folder | branch",
+      "runtime context | tokens",
+    ]);
+    expect(lines(standardLayout(2))).toEqual([
+      "program signs title model | speed tests state",
+      "folder | branch context",
+    ]);
+    expect(standardLayout(2).forms.context).toBe("mini");
+    expect(lines(standardLayout(1))).toEqual([
+      "program signs title model | context speed tests state",
+    ]);
+    expect(standardLayout(1).density).toBe("compact");
+    for (const count of ROW_LINE_COUNTS) {
+      const value = standardLayout(count);
+      expect(value.lines).toHaveLength(count);
+      expect(usedLines(value)).toBe(count);
+      for (const element of ["title", "state", "context"] as const) {
+        expect(isPlaced(value, element), `${element} in ${String(count)}`).toBe(true);
+      }
+      if (count > 1) {
+        expect(isPlaced(value, "folder")).toBe(true);
+        expect(isPlaced(value, "branch")).toBe(true);
+      }
+    }
+  });
+
+  it("brings a layout to a line count without changing what the row draws where it fits", () => {
+    const gapped = placeElement(
+      hideElement(hideElement(DEFAULT_ROW_LAYOUT, "load"), "recap"),
+      "tokens",
+      { line: 1, side: "right", index: 1 },
+    );
+    expect(lines(gapped)).toEqual([
+      "program signs title model | speed tests state",
+      "folder | branch tokens",
+      "|",
+      "runtime context |",
+    ]);
+    const three = withLineCount(gapped, 3);
+    expect(lines(three)).toEqual(lines(gapped).filter((line) => line !== "|"));
+    expect(planRow(three).lines).toEqual(planRow(gapped).lines);
+    // Lines that do not fit join the last line, so nothing is lost.
+    expect(lines(withLineCount(DEFAULT_ROW_LAYOUT, 2))).toEqual([
+      "program signs title model | speed tests state",
+      "folder recap load runtime context | branch tokens",
+    ]);
+    // Missing lines come empty, and a layout that already fits stays the very same object.
+    expect(lines(withLineCount(standardLayout(1), 3))).toEqual([
+      "program signs title model | context speed tests state",
+      "|",
+      "|",
+    ]);
+    expect(withLineCount(DEFAULT_ROW_LAYOUT, 4)).toBe(DEFAULT_ROW_LAYOUT);
+  });
+
+  it("counts the lines a layout needs, at least one", () => {
+    expect(neededLines(DEFAULT_ROW_LAYOUT)).toBe(4);
+    expect(neededLines(presetLayout("ring"))).toBe(3);
+    expect(neededLines(presetLayout("compact"))).toBe(2);
+    expect(neededLines(presetLayout("accordion"))).toBe(1);
+    expect(isRowLineCount(3)).toBe(true);
+    expect(isRowLineCount(0)).toBe(false);
+    expect(isRowLineCount("2")).toBe(false);
+  });
+
+  it("offers for each count the standard row first and only the presets of exactly its lines", () => {
+    // A preset of fewer lines is not offered: under "4 lines" the sidebar would show one line.
+    expect(presetsFor(4)).toEqual([
+      "hangar",
+      "standard",
+      "pill",
+      "avatar",
+      "tags",
+      "tiles",
+      "edge",
+      "band",
+      "segments",
+      "counters",
+    ]);
+    expect(presetsFor(3)).toEqual(["standard", "ring", "card"]);
+    // "Compact" is the standard row of two lines and not offered twice; "One line" differs from
+    // the standard row of one line only by the spacing, which the editor sets anyway.
+    expect(presetsFor(2)).toEqual(["standard", "columns"]);
+    expect(presetsFor(1)).toEqual(["standard"]);
+    for (const preset of ROW_PRESETS) {
+      const count = neededLines(presetLayout(preset));
+      expect(
+        presetsFor(count).includes(preset) || preset === "compact" || preset === "accordion",
+      ).toBe(true);
+    }
+    for (const count of ROW_LINE_COUNTS) {
+      expect(presetLayout("standard", count)).toBe(standardLayout(count));
+      for (const preset of presetsFor(count)) {
+        const value = presetLayout(preset, count);
+        expect(value.lines, `${preset} in ${String(count)}`).toHaveLength(count);
+        expect(matchingPreset(value)).toBe(preset);
+      }
+    }
+    expect(matchingPreset(hideElement(standardLayout(2), "branch"))).toBeNull();
+  });
+
+  it("reads a stored layout for its count, a broken one as that count's standard row", () => {
+    const two = presetLayout("columns", 2);
+    expect(parseRowLayout(JSON.parse(JSON.stringify(two)), undefined, 2)).toEqual(two);
+    expect(parseRowLayout("none", "ring", 2)).toBe(standardLayout(2));
+    expect(parseRowLayout(undefined, undefined, 1)).toBe(standardLayout(1));
+    // Four stored lines read for one line all join it.
+    const stored: unknown = JSON.parse(JSON.stringify(DEFAULT_ROW_LAYOUT));
+    expect(lines(parseRowLayout(stored, undefined, 1))).toEqual([
+      "program signs title model folder recap load runtime context | speed tests state branch tokens",
+    ]);
+  });
+
+  it("moves elements only within the layout's own lines", () => {
+    const two = standardLayout(2);
+    expect(stepElement(two, "folder", "down")).toBe(two);
+    expect(lines(stepElement(two, "state", "down"))[1]).toBe("folder | branch context state");
+    const clamped = placeElement(two, "load", { line: 3, side: "left", index: 0 });
+    expect(lines(clamped)).toEqual([
+      "program signs title model | speed tests state",
+      "load folder | branch context",
+    ]);
+    const one = standardLayout(1);
+    expect(stepElement(one, "title", "down")).toBe(one);
+    expect(lines(showElement(one, "recap"))).toEqual([
+      "program signs title model recap | context speed tests state",
+    ]);
+  });
+
+  it("brings an element back at the end of its part when its home line is beyond the layout", () => {
+    // The standard row keeps the folder on line 2 and the load and cost on lines 3 and 4: in a
+    // shorter layout they come back at the end of the last line's part, never before the title.
+    expect(lines(showElement(standardLayout(1), "folder"))).toEqual([
+      "program signs title model folder | context speed tests state",
+    ]);
+    expect(lines(showElement(standardLayout(2), "load"))).toEqual([
+      "program signs title model | speed tests state",
+      "folder load | branch context",
+    ]);
+    expect(lines(showElement(standardLayout(3), "cost"))).toEqual([
+      "program signs title model | speed tests state",
+      "folder | branch",
+      "runtime context | tokens cost",
+    ]);
   });
 });

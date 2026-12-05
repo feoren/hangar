@@ -2360,3 +2360,11 @@ path as a detail line (`[code] text\n<path>`) and the window shows it in its own
 "too many files" hint sits on a row of its own, names the contestant's branch and says to commit in
 the worktree and merge it; the page warns that discarding the worktree first deletes the branch
 (`branch -D`) and with it the commits. Pages changed: [[agent-arena]].
+
+## [2026-12-05] update | A row layout for each line count
+The row builder now keeps one layout each for 4, 3, 2 and 1 lines (`src/rowLines.ts`) and a shown
+count, picked in the editor's new switch, in the group menu and under View; the "One line" switch
+and `oneLineRows.ts` are gone. The page records the standard row of each count and why, why the
+editor offers only presets that fit instead of folding longer ones, and the one-time migration of
+`rowLayout` and `rowLayoutBefore` to the count of the lines each uses, so the sidebar looks as
+before. Pages changed: [[session-row-layout]].

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
-// Roles of the floating menu's rows: a choice among neighbors is a radio item, a switch of its own
-// (the sidebar's "One line") a checkbox item, so screen readers do not count it to the group.
+// Roles of the floating menu's rows: a choice among neighbors is a radio item (the group menu's
+// grouping and lines per row), a switch of its own a checkbox item, so screen readers do not count
+// it to the group.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";

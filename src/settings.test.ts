@@ -19,9 +19,22 @@ import {
   withoutBackendKeys,
 } from "./settings";
 import { DEFAULT_QUIET_HOURS } from "./quietHours";
-import { DEFAULT_ROW_LAYOUT, presetLayout, ROW_PRESETS } from "./rowLayout";
+import {
+  DEFAULT_ROW_LAYOUT,
+  neededLines,
+  planRow,
+  presetLayout,
+  ROW_PRESETS,
+  type RowLayout,
+} from "./rowLayout";
+import { activeRowLayout, DEFAULT_ROW_LAYOUTS } from "./rowLines";
 import { defaultSnippets } from "./snippets";
 import { DEFAULT_LOOKS } from "./stateLook";
+
+/** What the sidebar draws of a layout: its plan, its forms and looks, but no empty lines. */
+function drawn(layout: RowLayout) {
+  return { ...planRow(layout), layout: { ...layout, lines: [] } };
+}
 
 describe("parseSettings", () => {
   it("reads the notes panel's settings with a default each (ADR 0037)", () => {
@@ -65,8 +78,13 @@ describe("parseSettings", () => {
         failed: { color: "#f5a3c7", pulse: "subtle", seconds: 1.6 },
       },
       dotAnimation: "wave",
-      rowLayout: presetLayout("ring"),
-      rowLayoutBefore: presetLayout("tiles"),
+      rowLayouts: {
+        4: presetLayout("tiles"),
+        3: presetLayout("ring", 3),
+        2: presetLayout("columns", 2),
+        1: presetLayout("accordion", 1),
+      },
+      rowLines: 3,
       treeFlow: { enabled: true, style: "pulse", showRate: false },
       quietSeconds: 10,
       stallMinutes: 12,
@@ -168,6 +186,8 @@ describe("parseSettings", () => {
       dotAnimation: "spin",
       rowStyle: "fancy",
       rowLayout: "grid",
+      rowLayoutBefore: 7,
+      rowLines: 5,
       treeFlow: "on",
       sessionGrouping: "folder",
     };
@@ -544,17 +564,24 @@ describe("parseSettings", () => {
     expect(parsed.looks.working.color).toBe("#8cc8ff");
     expect(parsed.looks.failed).toEqual(DEFAULT_LOOKS.failed);
     expect(parsed.dotAnimation).toBe("bounce");
-    expect(parsed.rowLayout).toEqual(DEFAULT_ROW_LAYOUT);
+    expect(parsed.rowLayouts).toEqual(DEFAULT_ROW_LAYOUTS);
+    expect(activeRowLayout(parsed)).toBe(DEFAULT_ROW_LAYOUT);
   });
 
-  it("turns a row style of an earlier version into its layout once", () => {
+  it("turns a row style of an earlier version into its layout once, looking the same", () => {
     for (const preset of ROW_PRESETS) {
       const parsed = parseSettings(JSON.stringify({ rowStyle: preset }), "de");
-      expect(parsed.rowLayout).toEqual(presetLayout(preset));
-      // Saved again, only the layout is stored.
+      const old = presetLayout(preset);
+      expect(parsed.rowLines).toBe(neededLines(old));
+      expect(drawn(activeRowLayout(parsed))).toEqual(drawn(old));
+      // Saved again, only the layouts are stored.
       const saved = withoutBackendKeys(parsed);
       expect(saved).not.toHaveProperty("rowStyle");
-      expect(parseSettings(JSON.stringify(saved), "de").rowLayout).toEqual(presetLayout(preset));
+      expect(saved).not.toHaveProperty("rowLayout");
+      expect(saved).not.toHaveProperty("rowLayoutBefore");
+      const again = parseSettings(JSON.stringify(saved), "de");
+      expect(again.rowLayouts).toEqual(parsed.rowLayouts);
+      expect(again.rowLines).toBe(parsed.rowLines);
     }
   });
 

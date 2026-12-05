@@ -1,10 +1,11 @@
-// The row builder in the settings (Appearance): a live preview of a group with two sessions on
-// top, drawn from the same markup and CSS as the sidebar's rows (SessionRow.tsx, styles.css "Row
-// layout"); below it the four lines, each with a left and a right part holding the elements as
-// chips. A chip is dragged to another place (pointer events), or chosen and moved with the arrow
-// buttons or arrow keys; its form is picked on the chip, its "x" hides it, and a hidden element
-// comes back with its "+". The presets are the row styles of earlier versions. The model and every
-// move live in rowLayout.ts.
+// The row builder in the settings (Appearance): on top the switch for the lines per row (4, 3, 2 or
+// 1), which picks the layout to edit and shows it in the sidebar at once (rowLines.ts); then a live
+// preview of a group with two sessions, drawn from the same markup and CSS as the sidebar's rows
+// (SessionRow.tsx, styles.css "Row layout"); below it the layout's lines, each with a left and a
+// right part holding the elements as chips. A chip is dragged to another place (pointer events), or
+// chosen and moved with the arrow buttons or arrow keys; its form is picked on the chip, its "x"
+// hides it, and a hidden element comes back with its "+". The presets are the row styles of earlier
+// versions. The model and every move live in rowLayout.ts.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -17,7 +18,6 @@ import type { BadgeLook } from "./programPrefs";
 import { formatCpu, formatMemory, type ResourceParts } from "./resources";
 import { DisclosureRow } from "./SettingsParts";
 import {
-  DEFAULT_ROW_LAYOUT,
   ELEMENT_FORMS,
   hasForms,
   hiddenElements,
@@ -27,14 +27,16 @@ import {
   placeElement,
   planRow,
   presetLayout,
+  presetsFor,
   ROW_DENSITIES,
   ROW_FRAMES,
-  ROW_PRESETS,
+  ROW_LINE_COUNTS,
   ROW_SIDES,
   rowAttributes,
   sameLayout,
   setFormByName,
   showElement,
+  standardLayout,
   stepElement,
   type RowDensity,
   type RowElement,
@@ -47,6 +49,13 @@ import {
   type RowSpot,
   type RowStep,
 } from "./rowLayout";
+import {
+  activeRowLayout,
+  ROW_LINE_NAMES,
+  setRowLayout,
+  setRowLines,
+  type RowLinesState,
+} from "./rowLines";
 import type { SessionRecap } from "./sessionRecap";
 import { edgeClass, type ChipKind } from "./sessionChip";
 import { SessionRowBody } from "./SessionRow";
@@ -160,23 +169,24 @@ interface Drag {
 
 /**
  * The builder behind one line in the Sidebar group: most people never change the row, so it stays
- * closed and the line names the template in use.
+ * closed and the line names the line count and the template in use.
  */
 export function RowLayoutSetting({
   value,
   language,
   onChange,
 }: {
-  value: RowLayout;
+  value: RowLinesState;
   language: string;
-  onChange: (value: RowLayout) => void;
+  onChange: (value: RowLinesState) => void;
 }) {
   const t = useT();
-  const preset = matchingPreset(value);
+  const preset = matchingPreset(activeRowLayout(value));
+  const look = preset === null ? t("rowLayout.own") : t(ROW_PRESET_NAMES[preset]);
   return (
     <DisclosureRow
       label={t("settings.rowStyleEdit")}
-      help={preset === null ? t("rowLayout.own") : t(ROW_PRESET_NAMES[preset])}
+      help={`${t(ROW_LINE_NAMES[value.rowLines])} · ${look}`}
     >
       <RowLayoutField value={value} language={language} onChange={onChange} />
     </DisclosureRow>
@@ -184,15 +194,21 @@ export function RowLayoutSetting({
 }
 
 export function RowLayoutField({
-  value,
+  value: rows,
   language,
-  onChange,
+  onChange: onRowsChange,
 }: {
-  value: RowLayout;
+  value: RowLinesState;
   language: string;
-  onChange: (value: RowLayout) => void;
+  onChange: (value: RowLinesState) => void;
 }) {
   const t = useT();
+  const count = rows.rowLines;
+  /** The layout being edited: the one the sidebar shows. */
+  const value = activeRowLayout(rows);
+  const onChange = (next: RowLayout) => {
+    onRowsChange(setRowLayout(rows, count, next));
+  };
   const plan = useMemo(() => planRow(value), [value]);
   const [selected, setSelected] = useState<RowElement | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -203,6 +219,9 @@ export function RowLayoutField({
   /** A press that ended a drag is no click. */
   const dragged = useRef(false);
   const preset = matchingPreset(value);
+  // One line has only its standard row as a template (the old "One line" differs from it only
+  // in the spacing, set below): a picker with a single entry would only repeat "Reset".
+  const presets = presetsFor(count);
   const hidden = hiddenElements(value);
   const name = (element: RowElement) => t(ROW_ELEMENT_NAMES[element]);
 
@@ -334,37 +353,51 @@ export function RowLayoutField({
       <p id="settings-row-layout-help" className="muted">
         {t("settings.rowStyleHelp")}
       </p>
+      <OptionGroup
+        id="row-lines"
+        label={t("rowLines.label")}
+        help={t("rowLines.help")}
+        options={ROW_LINE_COUNTS}
+        names={ROW_LINE_NAMES}
+        value={count}
+        onChange={(next) => {
+          setSelected(null);
+          onRowsChange(setRowLines(rows, next));
+        }}
+      />
       <RowLayoutPreview plan={plan} language={language} />
 
       <div className="row-builder-tools">
-        <label className="row-builder-preset">
-          <span>{t("rowLayout.preset")}</span>
-          <select
-            className="select"
-            value={preset ?? ""}
-            onChange={(event) => {
-              const chosen = event.currentTarget.value;
-              if (isRowPreset(chosen)) {
-                setSelected(null);
-                onChange(presetLayout(chosen));
-              }
-            }}
-          >
-            {preset === null && <option value="">{t("rowLayout.own")}</option>}
-            {ROW_PRESETS.map((entry) => (
-              <option key={entry} value={entry}>
-                {t(ROW_PRESET_NAMES[entry])}
-              </option>
-            ))}
-          </select>
-        </label>
+        {presets.length > 1 && (
+          <label className="row-builder-preset">
+            <span>{t("rowLayout.preset")}</span>
+            <select
+              className="select"
+              value={preset ?? ""}
+              onChange={(event) => {
+                const chosen = event.currentTarget.value;
+                if (isRowPreset(chosen)) {
+                  setSelected(null);
+                  onChange(presetLayout(chosen, count));
+                }
+              }}
+            >
+              {preset === null && <option value="">{t("rowLayout.own")}</option>}
+              {presets.map((entry) => (
+                <option key={entry} value={entry}>
+                  {t(ROW_PRESET_NAMES[entry])}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           type="button"
           className="secondary-button"
-          disabled={sameLayout(value, DEFAULT_ROW_LAYOUT)}
+          disabled={sameLayout(value, standardLayout(count))}
           onClick={() => {
             setSelected(null);
-            onChange(DEFAULT_ROW_LAYOUT);
+            onChange(standardLayout(count));
           }}
         >
           {t("rowLayout.reset")}
@@ -653,9 +686,10 @@ function RowChip({
   );
 }
 
-function OptionGroup<T extends string>({
+function OptionGroup<T extends string | number>({
   id,
   label,
+  help,
   options,
   names,
   value,
@@ -663,8 +697,10 @@ function OptionGroup<T extends string>({
 }: {
   id: string;
   label: string;
+  /** A sentence below the choices, read with the group. */
+  help?: string;
   options: readonly T[];
-  names: Record<T, MessageKey>;
+  names: Readonly<Record<T, MessageKey>>;
   value: T;
   onChange: (value: T) => void;
 }) {
@@ -672,13 +708,18 @@ function OptionGroup<T extends string>({
   return (
     <div className="row-builder-option">
       <span id={`settings-${id}`}>{label}</span>
-      <div className="segmented" role="radiogroup" aria-labelledby={`settings-${id}`}>
+      <div
+        className="segmented"
+        role="radiogroup"
+        aria-labelledby={`settings-${id}`}
+        aria-describedby={help === undefined ? undefined : `settings-${id}-help`}
+      >
         {options.map((option) => (
           <label key={option} className="segment">
             <input
               type="radio"
               name={id}
-              value={option}
+              value={String(option)}
               checked={value === option}
               onChange={() => {
                 onChange(option);
@@ -688,6 +729,11 @@ function OptionGroup<T extends string>({
           </label>
         ))}
       </div>
+      {help !== undefined && (
+        <p id={`settings-${id}-help`} className="muted">
+          {help}
+        </p>
+      )}
     </div>
   );
 }

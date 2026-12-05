@@ -94,7 +94,8 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Status-Chip                                     | status chip                       | state pill at the end of a session row's title line                                              |
 | Session-Zeile (Anordnung)                       | row layout                        | which elements a session row shows, where and in which form, `rowLayout.ts`                      |
 | Vorlage (Session-Zeile)                         | row preset                        | a ready-made row layout to start from, `ROW_PRESETS`                                             |
-| Einzeilig (Session-Zeilen)                      | one line                          | `oneLineRows.ts`; every row on one compact line, the layout before is kept                       |
+| Zeilen je Session (Zeilenzahl)                  | line count, lines per row         | `rowLines.ts`; 4, 3, 2 or 1 lines, one row layout each; the sidebar shows the chosen count       |
+| Einzeilig (Session-Zeilen)                      | one line                          | line count 1: every row on one compact line, the other layouts are kept                          |
 | fragt (Glocke, BEL)                             | asks (bell)                       | waiting reason after BEL, `AttentionReason`                                                      |
 | Hinweiston                                      | chime                             | synthesized two-tone sound, `chime.ts`                                                           |
 | Taskleiste blinken                              | taskbar flash                     |                                                                                                  |
