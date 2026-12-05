@@ -202,6 +202,20 @@ describe("tree guides", () => {
     expect(declaration(".subagent-tree-item::before", "display", SINGLE)).toBe("none");
     expect(declaration(".subagent-tree", "padding", BASE)).toBe("0 0 0 var(--subagent-indent)");
   });
+
+  it("hangs the sub-agent tree's rows below the chevron of its head line", () => {
+    // One indent for the head line and the list, set on the row that holds both.
+    expect(declaration(".subagent-tree-row", "--subagent-indent")).toBe("20px");
+    expect(declaration(".agent-rows .subagent-tree-row", "--subagent-indent")).toBe("11px");
+    expect(declaration(".subagent-tree", "--subagent-indent")).toBeUndefined();
+    // The 12 px chevron's center lies on the guide's dot.
+    expect(declaration(".subagent-tree-toggle", "padding")).toBe(
+      "0 8px 0 calc(var(--subagent-indent) + var(--tree-dot) / 2 - 6px)",
+    );
+    expect(CSS).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.subagent-tree-toggle svg \{\s*transition: none;/,
+    );
+  });
 });
 
 // A link group's members sit in a box (linkBoxes.ts, LinkMark.tsx); the group's guide runs on

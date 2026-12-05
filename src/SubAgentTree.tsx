@@ -1,15 +1,19 @@
 // The active session's sub-agents as a small tree below its row in the sidebar: two lines each
 // (name, run time and tokens; what it does right now), a click shows that sub-agent's activity
 // beside the terminal. A finished row carries a quiet "close" text button at the end of its second
-// line, and with several finished ones a last row closes them all. Which rows show is decided by
-// subAgentTree in subAgents.ts; this component renders them.
+// line, and with several finished ones a last row closes them all. A head line above the rows
+// folds the tree, per session; folded, it still tells how many there are and how many have gone
+// quiet. Which rows show is decided by subAgentTree in subAgents.ts; this component renders
+// them.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 
 import { AgentFigure, useCrewFigure } from "./AgentFigure";
 import { useT } from "./i18n";
+import { ChevronIcon } from "./icons";
 import {
   activityText,
+  countsText,
   agentName,
   agentTitle,
   elapsedMs,
@@ -17,6 +21,7 @@ import {
   formatElapsed,
   formatTokens,
   STATUS_LABELS,
+  statusCounts,
   subAgentTree,
   visibleAgents,
   type SubAgent,
@@ -39,6 +44,9 @@ interface Props {
   picked: string | null;
   /** Sub-agents removed from the tree (finished ones only). */
   hidden: ReadonlySet<string>;
+  /** The rows show; folded, only the head line does (layout.ts `closedSubAgentTrees`). */
+  open: boolean;
+  onToggle: (sessionId: number) => void;
   /** `null` agent: the "+N more" row (opens the list of all of them). */
   onShow: (sessionId: number, agentId: string | null, byKeyboard: boolean) => void;
   /**
@@ -55,10 +63,13 @@ export function SubAgentTree({
   watchKey,
   picked,
   hidden,
+  open,
+  onToggle,
   onShow,
   onDismiss,
 }: Props) {
   const t = useT();
+  const listId = useId();
   const now = useClock(TICK_MS);
   const agents = visibleAgents(useSubAgentView(watchKey).view.agents, hidden);
   const tree = subAgentTree(agents, undefined, picked);
@@ -92,69 +103,150 @@ export function SubAgentTree({
     onDismiss([id], focused);
   };
 
+  const head = (
+    <SubAgentTreeToggle
+      agents={agents}
+      open={open}
+      listId={listId}
+      onToggle={() => {
+        onToggle(sessionId);
+      }}
+    />
+  );
+  // Folded: the list stays as an empty, hidden element, so aria-controls always points at one,
+  // and none of its rows render (or tick with the clock) out of sight.
+  if (!open) {
+    return (
+      <>
+        {head}
+        <ul id={listId} className="subagent-tree" hidden />
+      </>
+    );
+  }
+
   return (
-    <ul
-      className="subagent-tree"
-      aria-label={t("subAgents.region", { title: sessionTitle })}
-      ref={list}
+    <>
+      {head}
+      <ul
+        id={listId}
+        className="subagent-tree"
+        aria-label={t("subAgents.region", { title: sessionTitle })}
+        ref={list}
+      >
+        {flow.end !== null && <TreeFlowBranch sessionId={sessionId} live={flow.live.length > 0} />}
+        {tree.agents.map((agent) => (
+          <SubAgentItem
+            key={agent.id}
+            agent={agent}
+            flow={{
+              sessionId,
+              live: agent.status === "running",
+              end: agent.id === flow.end,
+            }}
+            cwd={cwd}
+            now={now}
+            picked={agent.id === picked}
+            onShow={(byKeyboard) => {
+              onShow(sessionId, agent.id, byKeyboard);
+            }}
+            onClose={(byKeyboard) => {
+              dismissOne(agent.id, byKeyboard);
+            }}
+          />
+        ))}
+        {tree.more > 0 && (
+          <li className="subagent-tree-item">
+            <button
+              type="button"
+              className="subagent-node more"
+              title={t("subAgents.showAll")}
+              onClick={(event) => {
+                onShow(sessionId, null, event.detail === 0);
+              }}
+            >
+              <span className="subagent-node-name">
+                {t("subAgents.more", { count: tree.more })}
+              </span>
+            </button>
+          </li>
+        )}
+        {finished.length >= 2 && (
+          <li className="subagent-tree-item">
+            <button
+              type="button"
+              className="subagent-node clear"
+              title={t("subAgents.dismissHelp")}
+              onClick={(event) => {
+                if (event.detail === 0) {
+                  focusAfter.current =
+                    tree.agents.find((agent) => agent.status !== "finished")?.id ?? null;
+                }
+                onDismiss(finished, event.detail === 0);
+              }}
+            >
+              <span className="subagent-node-name">{t("subAgents.dismissFinished")}</span>
+              <span className="subagent-node-time" aria-hidden="true">
+                {finished.length}
+              </span>
+            </button>
+          </li>
+        )}
+      </ul>
+    </>
+  );
+}
+
+/**
+ * The tree's head line: a chevron like the sidebar groups' headers, "Sub-agents" and their number.
+ * Folded, it adds how many have gone quiet (no activity for a minute, often a question waiting for
+ * an answer) with the rows' own ring, so nothing that needs a look hides; how many run, the row's
+ * count above already says.
+ */
+export function SubAgentTreeToggle({
+  agents,
+  open,
+  listId,
+  onToggle,
+}: {
+  agents: readonly SubAgent[];
+  open: boolean;
+  /** The list it folds, for aria-controls. */
+  listId: string;
+  onToggle: () => void;
+}) {
+  const t = useT();
+  const counts = statusCounts(agents);
+  const summary = countsText(agents, t);
+  return (
+    <button
+      type="button"
+      className="subagent-tree-toggle"
+      aria-expanded={open}
+      aria-controls={listId}
+      title={summary}
+      onClick={onToggle}
     >
-      {flow.end !== null && <TreeFlowBranch sessionId={sessionId} live={flow.live.length > 0} />}
-      {tree.agents.map((agent) => (
-        <SubAgentItem
-          key={agent.id}
-          agent={agent}
-          flow={{
-            sessionId,
-            live: agent.status === "running",
-            end: agent.id === flow.end,
-          }}
-          cwd={cwd}
-          now={now}
-          picked={agent.id === picked}
-          onShow={(byKeyboard) => {
-            onShow(sessionId, agent.id, byKeyboard);
-          }}
-          onClose={(byKeyboard) => {
-            dismissOne(agent.id, byKeyboard);
-          }}
-        />
-      ))}
-      {tree.more > 0 && (
-        <li className="subagent-tree-item">
-          <button
-            type="button"
-            className="subagent-node more"
-            title={t("subAgents.showAll")}
-            onClick={(event) => {
-              onShow(sessionId, null, event.detail === 0);
-            }}
-          >
-            <span className="subagent-node-name">{t("subAgents.more", { count: tree.more })}</span>
-          </button>
-        </li>
-      )}
-      {finished.length >= 2 && (
-        <li className="subagent-tree-item">
-          <button
-            type="button"
-            className="subagent-node clear"
-            title={t("subAgents.dismissHelp")}
-            onClick={(event) => {
-              if (event.detail === 0) {
-                focusAfter.current =
-                  tree.agents.find((agent) => agent.status !== "finished")?.id ?? null;
-              }
-              onDismiss(finished, event.detail === 0);
-            }}
-          >
-            <span className="subagent-node-name">{t("subAgents.dismissFinished")}</span>
-            <span className="subagent-node-time" aria-hidden="true">
-              {finished.length}
+      <ChevronIcon size={12} />
+      <span className="subagent-tree-title" aria-hidden="true">
+        {t("subAgents.treeTitle")}
+      </span>
+      <span className="agent-group-count subagent-tree-count" aria-hidden="true">
+        {agents.length}
+      </span>
+      <span className="sr-only">{t("subAgents.treeCount", { count: agents.length })}</span>
+      {!open && (
+        <>
+          {/* Only the quiet ones get a mark: the row's count already says how many run. */}
+          {counts.stale > 0 && (
+            <span className="subagent-tree-state stale" aria-hidden="true">
+              <span className="subagent-dot stale" />
+              {counts.stale}
             </span>
-          </button>
-        </li>
+          )}
+          <span className="sr-only">{summary}</span>
+        </>
       )}
-    </ul>
+    </button>
   );
 }
 

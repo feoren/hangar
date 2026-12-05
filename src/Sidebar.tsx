@@ -382,8 +382,18 @@ interface Props {
   /** Settings on the Account section. */
   onOpenAccount: () => void;
   onOpenSettings: () => void;
-  /** Sub-agents of the active session for the tree below its row; `null`: none watched. */
-  subAgentTree: { sessionId: number; watchKey: string; hidden: ReadonlySet<string> } | null;
+  /**
+   * Sub-agents of the active session for the tree below its row; `null`: none watched. `open`:
+   * its rows show, else only its head line (folded per session, layout.ts).
+   */
+  subAgentTree: {
+    sessionId: number;
+    watchKey: string;
+    hidden: ReadonlySet<string>;
+    open: boolean;
+  } | null;
+  /** The tree's head line: folds or unfolds that session's tree. */
+  onToggleSubAgentTree: (sessionId: number) => void;
   /** Session whose sub-agent view is open, otherwise `null`. */
   subAgentsOpen: number | null;
   /** Sub-agent shown in the open view. */
@@ -1483,6 +1493,8 @@ export function Sidebar(props: Props) {
               watchKey={tree.watchKey}
               picked={props.subAgentsOpen === session.id ? props.subAgentPick : null}
               hidden={tree.hidden}
+              open={tree.open}
+              onToggle={props.onToggleSubAgentTree}
               onShow={props.onShowSubAgent}
               onDismiss={props.onDismissSubAgents}
             />

@@ -2450,3 +2450,9 @@ arrows step on, a jump under reduced motion); files changed on the local day glo
 kept apart from the impulses so they cost no frames; a click opens a card at the neuron that
 follows a drag and passes the file on as `@path` to an agent of the project or starts a new
 session with it. Pages changed: [[0040-second-brain]].
+
+## [2026-12-06] query | Folding the sub-agent tree
+The sidebar's sub-agent tree folds through a head line with the groups' chevron and the number of
+sub-agents; folded, it marks quiet ones (`stale`), the only status besides running and finished.
+The fold is kept per session by workspace key in the layout and survives a restart. Pages changed:
+[[agent-workflow-features]].

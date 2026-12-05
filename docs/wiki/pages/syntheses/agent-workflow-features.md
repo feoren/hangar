@@ -905,6 +905,23 @@ menu paste uses the clipboard plugin.
     with a clean tree anyway. Closing the shown sub-agent closes the view; closing by keyboard
     moves the focus to the next row (or the previous one), and to the terminal once the tree
     is empty; by mouse the terminal gets the focus back.
+    Folding the tree (0.21.0, owner's request: fold the sub-agents shown in the sidebar): a head
+    line above the rows (`SubAgentTreeToggle`), a disclosure button with the groups' chevron,
+    "Sub-agents" and their number in the groups' count pill; its chevron sits on the tree's guide,
+    so the rows hang below it. A separate line rather than a control on the session row: the
+    row's count dot lies inside the row's button (activate, drag, rename by double click), a
+    nested button is invalid, and a button laid over the row would compete with its hover
+    actions and the drag; the head line also gives the folded tree a place to say what it hides.
+    Folded, the line keeps the number and marks quiet sub-agents (`stale`, no activity for a
+    minute, often a question waiting) with the rows' warning ring and their count; running ones
+    need no mark, the row's count says how many run. There is no "waiting" or "failed" status:
+    the backend knows `running`, `finished` and `stale` only, and a failed run ends as
+    `finished`. The tooltip and the screen reader text give the full `countsText`. Folded, the
+    list stays as an empty hidden element (`aria-controls` always points at it) and its rows do
+    not render; the watch keeps running, so the counts stay live. The fold is stored per session
+    by its workspace key in the layout (`closedSubAgentTrees` in `src/layout.ts`, local storage,
+    at most the newest 64, open by default) and dropped when the session closes, so it survives
+    a restart without a workspace format change or a backend call.
     As built, conversation ids (`src/workspace.ts`, `src/sessions.ts`): `cliSessionId` is saved
     per entry (lower case, invalid or duplicate ids dropped to `null`, so the backend never
     refuses the workspace), passed to `create_session` on restore and on restarting a

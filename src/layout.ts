@@ -1,6 +1,6 @@
 // Adjustable layout: sidebar width, heights of the sidebar's groups, collapsed state, collapsed
-// groups, font size, right panel (notes and changes), split view and the sizes of its panes.
-// Remembered per machine in localStorage; without storage, the defaults apply.
+// groups, folded sub-agent trees, font size, right panel (notes and changes), split view and the
+// sizes of its panes. Remembered per machine in localStorage; without storage, the defaults apply.
 
 import type { MessageKey } from "./i18n";
 
@@ -59,6 +59,11 @@ export interface Layout {
    * group boxes (linkBoxes.ts `linkBoxKey`).
    */
   closedAgentGroups: string[];
+  /**
+   * Sessions whose sub-agent tree in the sidebar is folded, by workspace key (terminal.ts `key`,
+   * the same across restarts). Open is the default, so only folds are stored.
+   */
+  closedSubAgentTrees: string[];
   fontSize: number;
   /** Right panel visible next to the terminal. */
   sideOpen: boolean;
@@ -83,6 +88,7 @@ export const DEFAULT_LAYOUT: Layout = {
   collapsed: false,
   closedGroups: [],
   closedAgentGroups: [],
+  closedSubAgentTrees: [],
   fontSize: FONT_SIZE.default,
   sideOpen: false,
   sideTab: "notes",
@@ -168,6 +174,41 @@ export function parseClosedAgentGroups(value: unknown): string[] {
     if (key !== null && !keys.includes(key)) keys.push(key);
   }
   return keys.slice(-CLOSED_AGENT_GROUPS_MAX);
+}
+
+/** At most this many folded sub-agent trees are remembered; the oldest fold goes first. */
+export const CLOSED_SUB_AGENT_TREES_MAX = 64;
+const SESSION_KEY_MAX = 200;
+
+/** A session's sub-agent tree is open unless it was folded. */
+export function isSubAgentTreeOpen(layout: Layout, key: string): boolean {
+  return !layout.closedSubAgentTrees.includes(key);
+}
+
+/** Folds or unfolds a session's sub-agent tree; the newest fold goes last. */
+export function toggleSubAgentTree(layout: Layout, key: string): Layout {
+  const closed = isSubAgentTreeOpen(layout, key)
+    ? [...layout.closedSubAgentTrees, key].slice(-CLOSED_SUB_AGENT_TREES_MAX)
+    : layout.closedSubAgentTrees.filter((other) => other !== key);
+  return { ...layout, closedSubAgentTrees: closed };
+}
+
+/** Drops a closed session's fold, so its key does not linger; unchanged when it had none. */
+export function forgetSubAgentTree(layout: Layout, key: string): Layout {
+  return isSubAgentTreeOpen(layout, key)
+    ? layout
+    : { ...layout, closedSubAgentTrees: layout.closedSubAgentTrees.filter((k) => k !== key) };
+}
+
+/** Stored folds: non-empty short strings, each once, at most the newest 64. */
+export function parseClosedSubAgentTrees(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const keys: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || item.length === 0 || item.length > SESSION_KEY_MAX) continue;
+    if (!keys.includes(item)) keys.push(item);
+  }
+  return keys.slice(-CLOSED_SUB_AGENT_TREES_MAX);
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -421,6 +462,10 @@ export function parseLayout(text: string | null): Layout {
       : DEFAULT_LAYOUT.closedGroups,
     closedAgentGroups: parseClosedAgentGroups(
       "closedAgentGroups" in raw ? raw.closedAgentGroups : undefined,
+    ),
+    // Layouts saved before trees could fold start with every tree open.
+    closedSubAgentTrees: parseClosedSubAgentTrees(
+      "closedSubAgentTrees" in raw ? raw.closedSubAgentTrees : undefined,
     ),
     fontSize: clampFontSize(number("fontSize", DEFAULT_LAYOUT.fontSize)),
     sideOpen: typeof sideOpen === "boolean" ? sideOpen : DEFAULT_LAYOUT.sideOpen,

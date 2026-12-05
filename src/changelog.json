@@ -198,6 +198,20 @@
         "ru": "Second Brain: поиск летит к совпадению, сегодняшние файлы светятся, а карточка у нейрона передаёт файл твоему агенту как контекст.",
         "tr": "Second Brain: arama sonuca uçar, bugünkü dosyalar parlar ve nörondaki kart dosyayı ajanına bağlam olarak iletir.",
         "zh": "Second Brain：搜索飞到匹配项，今天修改的文件会发光，神经元旁的卡片可把文件作为上下文交给你的智能体。"
+      },
+      {
+        "de": "Die Sub-Agents unter einer Session kannst du jetzt ein- und ausklappen. Hangar merkt sich das pro Session, auch nach einem Neustart.",
+        "en": "You can now fold and unfold the sub-agents below a session. Hangar remembers this per session, even after a restart.",
+        "el": "Μπορείς πλέον να συμπτύσσεις και να αναπτύσσεις τους υπο-πράκτορες κάτω από μια συνεδρία. Το Hangar το θυμάται ανά συνεδρία, ακόμη και μετά από επανεκκίνηση.",
+        "es": "Ahora puedes plegar y desplegar los subagentes bajo una sesión. Hangar lo recuerda por sesión, incluso tras reiniciar.",
+        "fr": "Tu peux maintenant replier et déplier les sous-agents sous une session. Hangar s’en souvient pour chaque session, même après un redémarrage.",
+        "it": "Ora puoi comprimere ed espandere i sotto-agenti sotto una sessione. Hangar lo ricorda per ogni sessione, anche dopo un riavvio.",
+        "ja": "セッションの下のサブエージェントを折りたたんだり展開したりできるようになりました。状態はセッションごとに保存され、再起動後も保持されます。",
+        "pl": "Podagentów pod sesją możesz teraz zwijać i rozwijać. Hangar zapamiętuje to dla każdej sesji, także po ponownym uruchomieniu.",
+        "pt": "Agora você pode recolher e expandir os subagentes abaixo de uma sessão. O Hangar lembra disso por sessão, mesmo após reiniciar.",
+        "ru": "Субагентов под сеансом теперь можно сворачивать и разворачивать. Hangar запоминает это для каждого сеанса, даже после перезапуска.",
+        "tr": "Bir oturumun altındaki alt ajanları artık daraltıp genişletebilirsin. Hangar bunu her oturum için hatırlar, yeniden başlatmadan sonra bile.",
+        "zh": "现在可以折叠和展开会话下方的子代理。Hangar 会按会话记住这一状态，重启后也不变。"
       }
     ]
   },

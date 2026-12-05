@@ -4,16 +4,19 @@ import {
   BRAIN_HEIGHT,
   clampFontSize,
   CLOSED_AGENT_GROUPS_MAX,
+  CLOSED_SUB_AGENT_TREES_MAX,
   dragGroupHeights,
   clampNotesWidth,
   clampSidebarWidth,
   DEFAULT_LAYOUT,
   fitGroupHeights,
   FOOTER_HEIGHT,
+  forgetSubAgentTree,
   GROUP_FLOOR,
   groupHeights,
   groupLimits,
   isGroupOpen,
+  isSubAgentTreeOpen,
   openGroup,
   NOTES_WIDTH,
   OVERLAY_BELOW,
@@ -25,6 +28,7 @@ import {
   TERMINAL_MIN_WIDTH,
   toggleAgentGroup,
   toggleGroup,
+  toggleSubAgentTree,
   withGroupHeights,
 } from "./layout";
 import { linkBoxKey } from "./linkBoxes";
@@ -289,6 +293,7 @@ describe("parseLayout", () => {
       collapsed: true,
       closedGroups: [],
       closedAgentGroups: [],
+      closedSubAgentTrees: [],
       fontSize: 16,
       sideOpen: false,
       sideTab: "notes",
@@ -496,6 +501,51 @@ describe("sidebar groups", () => {
     let layout = DEFAULT_LAYOUT;
     for (const key of many) layout = toggleAgentGroup(layout, key);
     expect(layout.closedAgentGroups).toHaveLength(CLOSED_AGENT_GROUPS_MAX);
+  });
+});
+
+describe("sub-agent trees", () => {
+  const read = (closedSubAgentTrees: unknown) =>
+    parseLayout(JSON.stringify({ closedSubAgentTrees })).closedSubAgentTrees;
+
+  it("are open by default, also in layouts saved before they could fold", () => {
+    expect(DEFAULT_LAYOUT.closedSubAgentTrees).toEqual([]);
+    expect(isSubAgentTreeOpen(DEFAULT_LAYOUT, "s-1")).toBe(true);
+    expect(parseLayout(JSON.stringify({ sidebarWidth: 320 })).closedSubAgentTrees).toEqual([]);
+  });
+
+  it("fold per session by its workspace key and stay folded across a restart", () => {
+    const one = toggleSubAgentTree(DEFAULT_LAYOUT, "s-1");
+    const two = toggleSubAgentTree(one, "s-2");
+    expect(isSubAgentTreeOpen(two, "s-1")).toBe(false);
+    expect(isSubAgentTreeOpen(two, "s-3")).toBe(true);
+    const restarted = parseLayout(JSON.stringify(two));
+    expect(restarted.closedSubAgentTrees).toEqual(["s-1", "s-2"]);
+    expect(isSubAgentTreeOpen(restarted, "s-2")).toBe(false);
+    const unfolded = toggleSubAgentTree(restarted, "s-1");
+    expect(unfolded.closedSubAgentTrees).toEqual(["s-2"]);
+    // Nothing else of the layout changes.
+    expect({ ...unfolded, closedSubAgentTrees: [] }).toEqual(DEFAULT_LAYOUT);
+  });
+
+  it("forget a closed session's fold and leave the layout alone without one", () => {
+    const folded = toggleSubAgentTree(toggleSubAgentTree(DEFAULT_LAYOUT, "s-1"), "s-2");
+    expect(forgetSubAgentTree(folded, "s-1").closedSubAgentTrees).toEqual(["s-2"]);
+    expect(forgetSubAgentTree(folded, "s-9")).toBe(folded);
+  });
+
+  it("are read robustly and keep at most the newest folds", () => {
+    expect(read("s-1")).toEqual([]);
+    expect(read(null)).toEqual([]);
+    expect(read(["s-1", 3, null, "", "s-1", "x".repeat(201), "s-2"])).toEqual(["s-1", "s-2"]);
+    const many = Array.from({ length: CLOSED_SUB_AGENT_TREES_MAX + 3 }, (_, i) => `s-${String(i)}`);
+    const kept = read(many);
+    expect(kept).toHaveLength(CLOSED_SUB_AGENT_TREES_MAX);
+    expect(kept[0]).toBe("s-3");
+    let layout = DEFAULT_LAYOUT;
+    for (const key of many) layout = toggleSubAgentTree(layout, key);
+    expect(layout.closedSubAgentTrees).toHaveLength(CLOSED_SUB_AGENT_TREES_MAX);
+    expect(isSubAgentTreeOpen(layout, "s-0")).toBe(true);
   });
 });
 

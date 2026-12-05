@@ -290,8 +290,10 @@ import {
   clampSidebarWidth,
   DEFAULT_LAYOUT,
   FONT_SIZE,
+  forgetSubAgentTree,
   groupHeights,
   isGroupOpen,
+  isSubAgentTreeOpen,
   loadLayout,
   NOTES_WIDTH,
   openGroup,
@@ -300,6 +302,7 @@ import {
   SIDEBAR_RAIL_WIDTH,
   toggleAgentGroup,
   toggleGroup,
+  toggleSubAgentTree,
   type Layout,
   type SideTab,
   type SidebarGroup,
@@ -3667,6 +3670,9 @@ export function App() {
         api.deleteScrollback(terminal.key).catch(() => undefined);
         // Its queued message goes with it.
         changeQueue(discardMessage(queueRef.current, terminal.key));
+        // And its folded sub-agent tree, so the key does not linger in the layout.
+        const key = terminal.key;
+        setLayout((current) => forgetSubAgentTree(current, key));
         terminal.dispose();
       }
       terminals.delete(id);
@@ -8529,9 +8535,19 @@ export function App() {
             watchedId !== null &&
             watchedId === state.activeId &&
             subAgentWatch.count > 0
-              ? { sessionId: watchedId, watchKey: subAgentKey, hidden: subAgentHidden }
+              ? {
+                  sessionId: watchedId,
+                  watchKey: subAgentKey,
+                  hidden: subAgentHidden,
+                  // Folded per session by its workspace key, so the fold survives a restart.
+                  open: isSubAgentTreeOpen(layout, terminals.get(watchedId)?.key ?? ""),
+                }
               : null
           }
+          onToggleSubAgentTree={(sessionId: number) => {
+            const key = terminals.get(sessionId)?.key;
+            if (key !== undefined) setLayout((current) => toggleSubAgentTree(current, key));
+          }}
           subAgentsOpen={subAgentsOf}
           subAgentPick={subAgentPick}
           onShowSubAgent={showSubAgent}

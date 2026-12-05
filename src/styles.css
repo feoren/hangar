@@ -2526,7 +2526,7 @@ h2 .beta-badge {
 }
 
 /* The sub-agent tree hangs below the row's state dot now that the row has no badge. */
-.agent-rows .subagent-tree {
+.agent-rows .subagent-tree-row {
   --subagent-indent: 11px;
 }
 
@@ -4064,12 +4064,73 @@ button.last-prompt:focus-visible {
 /* Sidebar: the active session's sub-agents as a tree below its row. The guide line starts
    under the badge's center; each row hangs off it with a short elbow, the last one ends it. */
 .subagent-tree-row {
+  --subagent-indent: 20px;
   position: relative;
   margin: -1px 0 4px;
 }
 
+/* The tree's head line folds it, like a sidebar group's header: its chevron sits where the guide
+   line runs, so the line starts below it and the rows hang off it. */
+.subagent-tree-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 8px 0 calc(var(--subagent-indent) + var(--tree-dot) / 2 - 6px);
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: left;
+  border-radius: 5px;
+}
+
+.subagent-tree-toggle:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.subagent-tree-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.subagent-tree-toggle svg {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.subagent-tree-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.subagent-tree-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Folded: how many went quiet, with the rows' own ring, at the line's end. */
+.subagent-tree-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--warn);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subagent-tree-toggle svg {
+    transition: none;
+  }
+}
+
 .subagent-tree {
-  --subagent-indent: 20px;
   position: relative;
   margin: 0;
   padding: 0 0 0 var(--subagent-indent);
