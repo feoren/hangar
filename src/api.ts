@@ -139,7 +139,24 @@ export interface SessionModel {
 
 /** Rust `LabelKey`: a command label Hangar translates (`agentCommand.<key>` in i18n.ts). */
 export type AgentCommandLabel =
-  "compact" | "clear" | "new" | "model" | "usage" | "context" | "status" | "stats";
+  | "compact"
+  | "clear"
+  | "new"
+  | "model"
+  | "usage"
+  | "context"
+  | "status"
+  | "stats"
+  | "effort"
+  | "plan"
+  | "rewind"
+  | "resume"
+  | "init"
+  | "memory"
+  | "mcp"
+  | "review"
+  | "diff"
+  | "permissions";
 
 /** Rust `AgentCommand`: exactly one of `labelKey` and `label` is set. */
 export interface AgentCommand {

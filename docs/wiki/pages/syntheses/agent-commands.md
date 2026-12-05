@@ -2,9 +2,9 @@
 title: Agent commands and compacting from the context meter
 type: synthesis
 tags: [agents, slash-commands, session-menu, quick-access, context-meter, profiles]
-sources: ["[[agent-commands-measurement]]"]
+sources: ["[[agent-commands-measurement]]", "[[agent-commands-extended-measurement]]"]
 created: 2026-11-14
-updated: 2026-11-14
+updated: 2026-12-05
 ---
 
 # Agent commands and compacting from the context meter
@@ -25,7 +25,8 @@ row's actions. The commands are data, not code.
   ([[catalog]]).
 - One entry: `{ label_key = "compact", text = "/compact", submit = true, confirm = false }`.
   Exactly one of `label_key` (translated by Hangar: `compact`, `clear`, `new`, `model`, `usage`,
-  `context`, `status`, `stats`) or `label` (own text, 1 to 40 characters). `text`: one line, 1 to
+  `context`, `status`, `stats`, `effort`, `plan`, `rewind`, `resume`, `init`, `memory`, `mcp`,
+  `review`, `diff`, `permissions`) or `label` (own text, 1 to 40 characters). `text`: one line, 1 to
   200 characters, no leading space (it would turn `/clear` into a plain prompt), each text once
   per program. `submit` (default true): Enter follows. `confirm` (default false): a dialog asks
   first; only for the label keys `clear` and `new` it also says that the context starts empty.
@@ -39,13 +40,36 @@ row's actions. The commands are data, not code.
 
 | Program | Commands (label key) | Evidence |
 | ------- | -------------------- | -------- |
-| Claude Code 2.1.325 | `/compact` (compact), `/context` (context), `/usage` (usage), `/model` (model), `/clear` (clear, confirm) | command table in the binary |
-| Codex CLI 0.169.0 | `/compact` (compact), `/status` (status), `/model` (model), `/new` (new, confirm) | name table and help text in the binary |
+| Claude Code 2.1.337 | `/compact`, `/context`, `/usage`, `/model`, `/effort`, `/plan`, `/diff`, `/memory`, `/mcp`, `/rewind`, `/resume`, `/clear` (confirm) | command table in the binary ([[agent-commands-extended-measurement]]) |
+| Codex CLI 0.174.0 | `/compact`, `/status`, `/model`, `/plan`, `/diff`, `/review`, `/permissions`, `/mcp`, `/init`, `/resume`, `/new` (confirm) | popup descriptions and help text in the binary ([[agent-commands-extended-measurement]]) |
 | Gemini CLI | `/compress` (compact), `/stats` (stats), `/model` (model), `/clear` (clear, confirm) | vendor command reference only |
 
-`/clear` and `/new` start over with an empty context, so they ask first. Claude Code keeps the
+`/clear` and `/new` start over with an empty context at once, so they ask first. `/resume` and
+`/rewind` do not: each opens the program's own chooser, which Esc leaves without a change, so a
+second question in Hangar would only add a click. Claude Code keeps the
 previous session on disk and Codex in its history ([[agent-commands-measurement]]); the dialog
 does not promise that, because Gemini's reference does not say so.
+
+## Choosing the commands
+
+- Order: what a running session needs most comes first (compact, context, usage, model), then
+  settings and views, and last the commands that replace the conversation (`resume`, `clear`,
+  `new`), so a stray click on a top entry never discards anything. Quick access keeps the same
+  order.
+- At most 12 per program (`agent_catalog.rs` test): with 12 entries and the caption the menu is
+  381 px high (measured in Chromium with `src/styles.css`), and the smallest window is 420 px
+  high. Commands a profile adds can make it longer; then the menu scrolls inside the window
+  (`.command-menu` in `src/styles.css`). No groups or separators: a flat list of 12 short rows is quicker than
+  headings, and the order already groups it.
+- Only commands that run without an argument. `/effort`, `/resume` and `/rewind` open a chooser
+  in the terminal; `/add-dir <path>` and Codex `/mention` need input and are left out.
+- Left out of Claude Code on purpose: `/exit`, `/logout`, `/login`, `/vim`, `/terminal-setup`,
+  `/theme`, `/config` (reconfigure without helping a running task), and `/permissions`, `/init`,
+  `/status`, `/export`, `/hooks`, `/doctor`, `/release-notes`, `/help` (rarely needed in the
+  middle of a task, and the program's own `/help` lists them). `/review` and `/security-review`
+  do not exist as commands in 2.1.337, `/todos` neither, `/agents` is removed.
+- Left out of Codex: `/mention`, `/fork`, `/rename`, `/clear` (it clears the screen and starts a
+  chat, like `/new`), `/logout`, `/quit`, `/exit` and the debug entries.
 
 ## Sending
 

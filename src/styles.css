@@ -3118,6 +3118,13 @@ h2 .beta-badge {
   text-overflow: ellipsis;
 }
 
+/* A session's commands: the built-in lists fit the smallest window, commands a profile adds
+   may not, so the menu scrolls inside the window like the model menu. */
+.command-menu {
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+
 /* A row's submenu beside its menu (a model's reasoning efforts): a few short words. */
 .popup-submenu {
   min-width: 150px;

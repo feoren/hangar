@@ -42,6 +42,26 @@ pub enum LabelKey {
     Status,
     /// Session statistics (Gemini `/stats`).
     Stats,
+    /// Set how much the model reasons (Claude Code `/effort`).
+    Effort,
+    /// Switch to plan mode (Claude Code and Codex `/plan`).
+    Plan,
+    /// Restore an earlier point of the conversation or the code (Claude Code `/rewind`).
+    Rewind,
+    /// Pick up another saved conversation (`/resume`); it replaces the current one.
+    Resume,
+    /// Create the project's instruction file (Codex `/init`).
+    Init,
+    /// Edit the memory and instruction files (Claude Code `/memory`).
+    Memory,
+    /// Manage MCP servers (Claude Code and Codex `/mcp`).
+    Mcp,
+    /// Review the current changes (Codex `/review`).
+    Review,
+    /// Show the uncommitted changes (Claude Code and Codex `/diff`).
+    Diff,
+    /// Choose what the program may do without asking (Codex `/permissions`).
+    Permissions,
 }
 
 /// One command of a program. In TOML exactly one of `label_key` (a label Hangar translates) and

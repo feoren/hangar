@@ -100,6 +100,20 @@
         "ru": "Связка теперь стоит в боковой панели в рамке своего цвета. Сверни её стрелкой: то, что ждёт, остаётся на виду.",
         "tr": "Bir ağ artık kenar çubuğunda kendi renginde bir kutuda duruyor. Okla daralt; bekleyen her şey görünür kalır.",
         "zh": "关联现在在侧边栏中显示在自己颜色的框里。用箭头即可收起，等待中的内容依然可见。"
+      },
+      {
+        "de": "Das Befehlsmenü einer Session bietet mehr Befehle von Claude Code und Codex: Plan-Modus, Änderungen, Zurückspulen, Fortsetzen und mehr.",
+        "en": "The session's command menu now offers more Claude Code and Codex commands, such as plan mode, changes, rewind and resume.",
+        "el": "Το μενού εντολών της συνεδρίας έχει περισσότερες εντολές Claude Code και Codex: λειτουργία σχεδίου, αλλαγές, επαναφορά, συνέχιση.",
+        "es": "El menú de comandos de la sesión ofrece ahora más comandos de Claude Code y Codex, como modo plan, cambios, rebobinar y reanudar.",
+        "fr": "Le menu des commandes de la session propose plus de commandes Claude Code et Codex : mode plan, modifications, retour en arrière, reprise.",
+        "it": "Il menu dei comandi della sessione offre più comandi di Claude Code e Codex, come modalità piano, modifiche, riavvolgi e riprendi.",
+        "ja": "セッションのコマンドメニューに、プランモード、変更の表示、巻き戻し、再開など、Claude Code と Codex のコマンドが増えました。",
+        "pl": "Menu poleceń sesji oferuje więcej poleceń Claude Code i Codex, np. tryb planowania, zmiany, cofnij i wznów.",
+        "pt": "O menu de comandos da sessão tem mais comandos do Claude Code e Codex: modo de plano, alterações, voltar atrás, retomar.",
+        "ru": "В меню команд сессии стало больше команд Claude Code и Codex: режим плана, изменения, откат и продолжение разговора.",
+        "tr": "Oturumun komut menüsünde Claude Code ve Codex için daha çok komut var: plan modu, değişiklikler, geri sarma, sürdürme.",
+        "zh": "会话的命令菜单现在提供更多 Claude Code 和 Codex 命令，如计划模式、更改、回退和恢复对话。"
       }
     ]
   },

@@ -9382,6 +9382,7 @@ export function App() {
         {commandMenu !== null && commandMenuSession !== undefined && (
           <PopupMenu
             items={commandItems}
+            className="command-menu"
             label={t("agentCommand.menuFor", { session: commandMenuSession.title })}
             position={commandMenu}
             onClose={() => {

@@ -22,6 +22,16 @@ const LABELS: Record<AgentCommandLabel, MessageKey> = {
   context: "agentCommand.context",
   status: "agentCommand.status",
   stats: "agentCommand.stats",
+  effort: "agentCommand.effort",
+  plan: "agentCommand.plan",
+  rewind: "agentCommand.rewind",
+  resume: "agentCommand.resume",
+  init: "agentCommand.init",
+  memory: "agentCommand.memory",
+  mcp: "agentCommand.mcp",
+  review: "agentCommand.review",
+  diff: "agentCommand.diff",
+  permissions: "agentCommand.permissions",
 };
 
 /** What a command needs from its session. */

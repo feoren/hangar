@@ -14,10 +14,10 @@ import {
   showCompact,
   startsOver,
 } from "./agentCommands";
-import type { AgentCommand } from "./api";
+import type { AgentCommand, AgentCommandLabel } from "./api";
 import type { BroadcastTarget } from "./broadcast";
 import { HIGH_SHARE } from "./contextUsage";
-import { createTranslator } from "./i18n";
+import { createTranslator, LANGUAGES } from "./i18n";
 
 const t = createTranslator("en");
 
@@ -64,6 +64,40 @@ describe("labels and the submenu", () => {
     expect(commandLabel(compact, t)).toBe("Compact context");
     expect(commandLabel(compact, createTranslator("de"))).toBe("Kontext komprimieren");
     expect(commandLabel(own, t)).toBe("Pick a model");
+  });
+
+  it("translates every label key in every language, short enough for one menu line", () => {
+    const keys: AgentCommandLabel[] = [
+      "compact",
+      "clear",
+      "new",
+      "model",
+      "usage",
+      "context",
+      "status",
+      "stats",
+      "effort",
+      "plan",
+      "rewind",
+      "resume",
+      "init",
+      "memory",
+      "mcp",
+      "review",
+      "diff",
+      "permissions",
+    ];
+    for (const language of LANGUAGES) {
+      const tr = createTranslator(language);
+      const labels = keys.map((labelKey) =>
+        commandLabel({ labelKey, text: "/x", submit: true, confirm: false }, tr),
+      );
+      expect(new Set(labels).size).toBe(keys.length);
+      for (const label of labels) {
+        expect(label.startsWith("agentCommand.")).toBe(false);
+        expect(label.length).toBeLessThanOrEqual(40);
+      }
+    }
   });
 
   it("lists the commands under the session's name, each with its text", () => {

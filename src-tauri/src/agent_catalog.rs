@@ -1083,12 +1083,31 @@ mod tests {
                 .map(|c| c.text.clone())
                 .collect()
         };
-        // Evidence: docs/wiki/pages/sources/agent-commands-measurement.md
+        // Evidence: docs/wiki/pages/sources/agent-commands-measurement.md and
+        // docs/wiki/pages/sources/agent-commands-extended-measurement.md
         assert_eq!(
             texts("claude"),
-            ["/compact", "/context", "/usage", "/model", "/clear"]
+            [
+                "/compact", "/context", "/usage", "/model", "/effort", "/plan", "/diff", "/memory",
+                "/mcp", "/rewind", "/resume", "/clear"
+            ]
         );
-        assert_eq!(texts("codex"), ["/compact", "/status", "/model", "/new"]);
+        assert_eq!(
+            texts("codex"),
+            [
+                "/compact",
+                "/status",
+                "/model",
+                "/plan",
+                "/diff",
+                "/review",
+                "/permissions",
+                "/mcp",
+                "/init",
+                "/resume",
+                "/new"
+            ]
+        );
         assert_eq!(texts("gemini"), ["/compress", "/stats", "/model", "/clear"]);
         for agent in &agents {
             let compact = agent
@@ -1097,6 +1116,12 @@ mod tests {
                 .filter(|c| c.label_key == Some(LabelKey::Compact))
                 .count();
             assert!(compact <= 1, "{} has {compact} compact commands", agent.id);
+            // The built-in list fits the session menu in the smallest window without scrolling.
+            assert!(
+                agent.agent_commands.len() <= 12,
+                "{} menu too long",
+                agent.id
+            );
             if !["claude", "codex", "gemini"].contains(&agent.id.as_str()) {
                 assert!(
                     agent.agent_commands.is_empty(),
@@ -1104,7 +1129,8 @@ mod tests {
                     agent.id
                 );
             }
-            // Commands that start over ask first.
+            // Commands that start over at once ask first; /resume and /rewind open the program's
+            // own chooser, which can be left without a change.
             for command in &agent.agent_commands {
                 let starts_over =
                     matches!(command.label_key, Some(LabelKey::Clear | LabelKey::New));
@@ -1143,7 +1169,10 @@ mod tests {
         let merged = merge(vec![same], agents.clone());
         assert_eq!(
             texts(&merged[0]),
-            ["/compact", "/context", "/usage", "/model", "/clear", "/review"]
+            [
+                "/compact", "/context", "/usage", "/model", "/effort", "/plan", "/diff", "/memory",
+                "/mcp", "/rewind", "/resume", "/clear", "/review"
+            ]
         );
         // Another program behind the catalog id keeps only its own commands.
         let merged = merge(vec![wrapper], agents.clone());

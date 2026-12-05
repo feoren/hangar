@@ -2384,3 +2384,12 @@ counts, waiting messages), the fold survives a restart under a key from the memb
 frame is dashed while the brake holds. A group that forms or grows pulls its members together
 once at the topmost member's place; after that the person's order stands, with one box per run.
 Pages changed: [[0014-session-links]].
+
+## [2026-12-05] ingest | Slash command tables of Claude Code 2.1.337 and Codex 0.174.0
+Measured the installed executables (strings only, no session): Claude Code has `/effort`,
+`/plan`, `/diff`, `/memory`, `/mcp`, `/rewind`, `/resume` besides the first five, but no `/review`;
+Codex 0.174.0 has `/plan`, `/diff`, `/review`, `/permissions`, `/mcp`, `/init`, `/resume`. The
+built-in lists grew to 12 (Claude Code) and 11 (Codex) entries with ten new label keys, most used
+first, replacing commands last; `/clear` and `/new` ask first, `/resume` and `/rewind` open
+the program's own chooser. Pages changed: [[agent-commands]],
+[[agent-commands-extended-measurement]].
