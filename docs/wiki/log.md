@@ -2321,3 +2321,33 @@ leg no arm64 runner on 2026-12-03 and cancelled it after 15 minutes (an arm64 bu
 earlier run that day failed the same way); its cache key now names the runner architecture. The
 ADR names the two runs and that the unit and integration tests no longer run on arm64. Pages
 changed: [[0017-macos-release]].
+
+## [2026-12-05] update | A model keeps a bundled sub-agent Hangar's
+The manifest of the bundled `hangar-*` definitions now hashes a copy without its frontmatter's
+`model` field, so a model chosen in Settings (or written by hand) no longer turns Hangar's copy
+into the user's: it stays "From Hangar", gets new versions with the model's lines carried over as
+they stood, and its Codex CLI copy stays careful. Old manifests match unchanged, as no shipped
+text ever had a `model` line. A `<name>.md` without a manifest entry that holds the current text
+(a model aside) is adopted; why that keeps "a foreign file is never touched" is on the page, as
+are the shared agents folder of the main and the preview instance and the fact that the Markdown
+copies carry no `tools`, so read-only roles are read-only there only by their prompt. Pages
+changed: [[sub-agent-library]].
+
+## [2026-12-05] update | The bundled sub-agents read right in any project
+The fifteen bundled `hangar-*` texts were rewritten: short descriptions (about 3,600 characters for
+all fifteen instead of about 9,500), "use proactively" only for tester, security and manager, house
+rules that defer to the project's own rules and name the instruction files of every target
+program, no role named by its file name, one git rule for all. `hangar-researcher` moved from a
+`tools` allowlist to `disallowedTools: Write, Edit, NotebookEdit` (Claude Code documentation read
+the same day). The page now says which tool fields stay and why, and its two notes on read-only
+roles name `disallowedTools`. Pages changed: [[sub-agent-library]].
+
+## [2026-12-05] update | Earlier bundled texts are taken back
+A `hangar-*.md` without a manifest entry is now also adopted when it holds a text Hangar shipped
+before (`SHIPPED` in `bundled_agents.rs`, from the history of `src-tauri/bundled-agents`), and
+then updated in the same run with LF line ends and the user's model kept; the copy hash ignores
+CRLF as well as the `model` field. This heals the copies 0.20.x dropped from the manifest over a
+model choice: on the owner's machine `hangar-researcher.md` and `hangar-tester.md` held the old
+text with `model: sonnet` and CRLF in no manifest, and all fifteen files match a listed hash
+(measured read-only). Rule on the page: whoever changes a shipped text adds its new hash and keeps
+the old ones; a test names a missing one. Pages changed: [[sub-agent-library]].

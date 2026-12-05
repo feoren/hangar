@@ -1066,6 +1066,9 @@ pub fn set_model(
     }
     // A run of the copies would write a copy's old model back over this change.
     let _run = (program == DefProgram::Codex).then(crate::agent_provision::run_lock);
+    // A run of Hangar's bundled copies could replace the file between this read and write.
+    let _bundled =
+        (program == DefProgram::Claude && folder.is_none()).then(crate::bundled_agents::run_lock);
     let path = match program {
         DefProgram::Claude => def_path(home, name, folder)?,
         DefProgram::Codex => codex_def_path(home, name, folder)?,

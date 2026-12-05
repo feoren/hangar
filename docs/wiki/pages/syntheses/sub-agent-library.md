@@ -4,7 +4,7 @@ type: synthesis
 tags: [agents, claude-code, sub-agents, settings, figures]
 sources: [[claude-agent-flag-measurement]], [[claude-agent-frontmatter-reading]], [[sub-agent-models-research]], [[codex-subagent-model-measurement]], [[sub-agent-formats-measurement]], [[figure-motion-measurement-2026-11-22]]
 created: 2026-11-15
-updated: 2026-11-25
+updated: 2026-12-05
 ---
 
 # Sub-agent library and figures
@@ -202,8 +202,25 @@ Hangar ships fifteen Claude Code definitions of its own (`hangar-backend`, `hang
 read from the installation folder at run time. A test keeps every file parsable with `parse_def`
 and its `name` equal to its file name. The owner decided that every user gets them without doing
 anything. The `hangar-` prefix keeps them apart from the user's own names (and gives them their
-figures); they name each other with it (`hangar-frontend`). They set no `model`, so they take the
-session's model: a fixed `opus` would cost users who never chose it. `color` and `tools` stay.
+figures). Their prompts name no other role by its file name ("a frontend specialist", "the
+fitting role among the available sub-agents"), and their house rules defer to the project's own
+rules and name the instruction files of every program Hangar copies them to (`CLAUDE.md`,
+`AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md`), so they read right in any project,
+with any set of agents and in every target program. Descriptions stay short (one sentence of
+scope, one of when to use, one limit; about 3,600 characters for all fifteen), because Claude Code
+puts every description into the main session's context; "use proactively" stands only in
+`hangar-tester`, `hangar-security` and `hangar-manager`, which the main agent should call without
+being asked. They set no `model`, so they take the session's model: a fixed `opus` would cost
+users who never chose it. The user may choose one per role in Settings (section "Models"); the
+copy stays Hangar's then ("Manifest instead of a marker"). `color` stays, and so do the tool
+fields: `tools` as an allowlist for the roles that only write documents (`hangar-contracts`,
+`hangar-finance`, `hangar-marketing`, `hangar-sales`, `hangar-social-media`), and
+`disallowedTools: Write, Edit, NotebookEdit` for `hangar-researcher`, which so keeps `Bash` and
+the session's MCP tools for research but cannot edit files. Claude Code's documentation
+(code.claude.com/docs/en/sub-agents, read 2026-12-05): an omitted `tools` "inherits every tool
+available to subagents", MCP tools included, and `disallowedTools` lists "tools to deny, removed
+from inherited or specified list". MCP tools with side effects stay reachable for the researcher;
+its prompt keeps it read-only there.
 
 - **Switch:** "Provide Hangar's sub-agents" in Settings > Sub-agents, on by default, stored as
   `bundledOff` in `sub-agent-settings.json` (`main_store.rs`, main window only).
@@ -216,36 +233,94 @@ session's model: a fixed `opus` would cost users who never chose it. `color` and
   creates no `~/.claude` on such a machine.
 - **Manifest instead of a marker:** a marker line would end up in the prompt. Hangar keeps
   `bundled-agents.json` in its local app data folder: per name either `provided` with the SHA-256
-  of the bytes it last wrote, or `removed`. A missing or damaged manifest is empty, so every
-  existing file then counts as the user's. A manifest that exists but cannot be read (locked, a
-  folder) stops the run without a change, so a passing error never forgets Hangar's copies.
+  of the text it last wrote with LF line ends and without the frontmatter's `model` field (the
+  field's lines exactly as `set_frontmatter_model` removes them,
+  `agent_models::take_frontmatter_model`), or `removed` (`copy_hash`). Every check of a copy
+  (update, removal, left-aside files, listing, adoption) hashes the file the same way, so a copy
+  that differs from Hangar's text only in its `model` field (added, changed or removed) or in its
+  line ends (an editor that writes CRLF) is still Hangar's: choosing a model for a role in
+  Settings must not cut it off from updates. A missing or damaged manifest is empty, so every
+  existing file then counts as the user's, except one that holds a text Hangar shipped (see
+  "Foreign file"). A manifest that exists but cannot be read (locked, a folder) stops the run
+  without a change, so a passing error never forgets Hangar's copies.
+- **Manifests from 0.20.0 and before** hold the hash of the whole file. Hangar always wrote LF
+  (`agent_defs::file_bytes`), no shipped text ever had a `model` line (`git log -G"^model:" --
+  src-tauri/bundled-agents` is empty), and the text without a field it does not have is the text
+  itself, so those hashes equal the new ones: old entries
+  keep matching without a format change or migration (test
+  `a_manifest_from_before_models_counted_still_matches`). A shipped text that gets a `model` line
+  later needs no migration either, as its hash is then written in the new way.
 - **Creating:** a name no global definition holds, by file name (`<name>.md` in any case, also a
   broken file) or by `name` in another file, gets `~/.claude/agents/<name>.md`: LF line ends,
   written to a temporary file and hard linked to its name, or created with `create_new` where hard
   links are missing (`agent_defs::write_exact`). A file that appears meanwhile wins and the name
   counts as taken.
-- **Updating:** a `provided` copy whose bytes still match the manifest's hash is Hangar's; when the
-  embedded text differs, it is replaced and the hash updated.
+- **Updating:** a `provided` copy whose text without the `model` field still matches the
+  manifest's hash is Hangar's; when the embedded text differs, it is replaced and the hash
+  updated. The copy's `model` field goes over to the new text exactly as it stood (its lines,
+  also a quoted value or a comment; where the new text has no `model` field, as its last field),
+  so the model the user chose stays (`agent_models::put_frontmatter_model`). A copy whose text is
+  current is left alone, whatever its model and wherever its `model` line stands.
 - **Move first, then check:** replacing and deleting never trust an earlier read. The copy is
   renamed to a temporary name in the same folder (`take_if_unchanged`), and the hash of the
   renamed file decides: equal, it is deleted or the new text is created under the name with the
   same never-replacing write as a new copy (a file that took the name meanwhile wins); not equal,
   it is put back with a hard link that fails on a taken name, so an edit made between the check
-  and the change is never lost.
+  and the change is never lost. The `model` field that goes over to the new text is read from the
+  renamed file, so a model changed between the first read and the move is the one kept.
+  Hangar's own model change of a global Claude Code definition (`agent_defs::set_model`) holds
+  the same lock as a run, so the two never interleave.
 - **Left aside:** a crash or failure between moving and finishing leaves
   `.<name>.md.<pid>.<n>.old`. Every run looks for them first: put back when the name is free (so
-  the copy is not taken for one the user deleted), deleted when they hold Hangar's unchanged copy,
-  else left alone, as they may hold the user's text.
-- **Edited:** a copy whose bytes differ from the hash (or that is no longer a plain file) belongs
-  to the user from then on: it leaves the manifest and is never touched again, even if its text
-  later matches Hangar's again.
-- **Foreign file:** a file of a bundled name without a manifest entry is never touched.
+  the copy is not taken for one the user deleted), deleted when they hold Hangar's unchanged copy
+  and either no `model` field or the same one as the file under the name (else the model the user
+  chose would be lost), else left alone, as they may hold the user's text.
+- **Edited:** a copy whose `copy_hash` differs from the manifest's (or that is no longer a plain
+  file) belongs to the user from then on: it leaves the manifest and is not touched again, unless
+  its text later matches a text Hangar shipped again (see "Foreign file"). A model plus any other
+  change is an edit; so are a second `model` line, blank lines added after the field and a BOM.
+- **Foreign file:** a file of a bundled name without a manifest entry is never touched, with one
+  exception: `<name>.md` whose `copy_hash` is the current text's or one of the texts Hangar
+  shipped for that name before (`SHIPPED` in `bundled_agents.rs`) is taken over (`adopted`: a
+  `provided` entry with the file's own hash), while the switch is on. An earlier text is then
+  updated in the same run like any copy of Hangar's: LF line ends, the model kept. This keeps the
+  rule's purpose, that nothing of the user's is ever lost or displaced: such a file holds nothing
+  of the user's but possibly a model and its line ends, the update keeps the model, and the text
+  it replaces is Hangar's own, which the user could not tell from a copy Hangar wrote. It heals
+  the cases where Hangar lost track of its own copy: a lost or damaged manifest, a copy Hangar's
+  other instance wrote (see "Shared folder"), a copy the user had edited and then set back to a
+  text Hangar shipped, and above all the copies 0.20.x dropped from the manifest because the user
+  chose a model for them (measured on the owner's machine on 2026-12-05: `hangar-researcher.md`
+  and `hangar-tester.md` held the 0.20.x text with `model: sonnet` and CRLF and stood in no
+  manifest; all fifteen `hangar-*.md` there match a `SHIPPED` hash). Anything else, also a text
+  Hangar never shipped, stays the user's. A `removed` entry is never adopted from: the user deleted
+  that copy, and a file of that name that appears later is theirs. Switching off adopts nothing.
+- **Shipped texts (`SHIPPED`):** per name the `copy_hash` of every text Hangar has shipped,
+  taken from the history of `src-tauri/bundled-agents` (commits 4374042 and eb9fc30, both first
+  released in 0.13.0 and unchanged up to 0.20.0) plus the texts rewritten for 0.21.0: 31
+  entries, two per name and three for `hangar-manager`. All 31 were recalculated from those
+  commits and the working tree on 2026-12-05 (SHA-256 of the text with LF line ends; no shipped
+  text has a `model` field). Whoever changes a text there adds the new text's hash and keeps
+  every old one, so a copy of the old text is still taken back once it is no longer current. A test
+  (`every_current_text_is_listed_as_shipped`) fails while a current text is missing and names the
+  line to add; another checks that every entry names a bundled definition and is 64 hex
+  characters.
 - **Deleted:** a `provided` copy that is missing is marked `removed` and not created again.
 - **Unreadable for now:** a copy another program holds locked is left as it is and stays in the
   manifest; the next run updates or removes it.
-- **Switched off:** unchanged copies are deleted, edited ones stay, and the manifest forgets every
-  name except a copy that could not be read or deleted. Switching on again therefore creates whatever is missing, also copies the user had
+- **Switched off:** unchanged copies are deleted, also one the user only gave a model (the switch
+  asks for Hangar's roles to go, and a model chosen for one of them is a setting of that role),
+  edited ones stay, and the manifest forgets every name except a copy that could not be read or
+  deleted. Switching on again therefore creates whatever is missing, also copies the user had
   deleted: turning the switch on is the user's deliberate choice.
+- **Shared folder:** the main instance and the preview (`com.feoren.hangar.preview`, own data
+  folder) both write `~/.claude/agents`, each with its own manifest. The instance that did not
+  create a copy used to see a foreign file; it now adopts it while the text is one it knows. Once
+  one instance ships a newer text, the other (older) one sees a changed copy and lets it go (as
+  before), and adopts it again when its own text catches up; the newer instance knows the older
+  text from `SHIPPED` and keeps updating. A model set from either instance no longer cuts
+  the copy off in the other. Unchanged by this: an instance without an entry creates a copy the
+  other instance's user deleted. Measured only in tests, not with two running instances.
 - **Listing:** `sub_agent_library` names the global definitions that are unchanged bundled copies
   (`bundled`); Settings adds "From Hangar" to their place. A project file of a bundled name is the
   repository's and is never marked. `unchanged` walks the embedded list and only looks names up
@@ -255,11 +330,13 @@ session's model: a fixed `opus` would cost users who never chose it. `color` and
   carefully than the user's own definitions (`agent_provision::sync_with`, `bundled`): its copy
   only takes a free name in `~/.codex/agents` (or updates Hangar's own copy there, found by its
   marker), never sets a user's file of that name aside as `.bak`, and never reaches a project's
-  `.codex/agents`. The user never asked for these agents, so they must not displace anything.
+  `.codex/agents`. The user never asked for these agents, so they must not displace anything. A
+  role the user gave a model stays in `unchanged` and so stays this careful (test
+  `a_copy_with_a_model_still_goes_to_codex_carefully`); the model itself never moves to a copy.
 
 > [!question] Open: a read-only sandbox for read-only roles
-> `hangar-researcher` and the other definitions whose `tools` hold no `Write`, `Edit` or
-> `NotebookEdit` cannot be made read-only in Codex CLI from their copy: Codex CLI's documentation
+> `hangar-researcher` (`disallowedTools: Write, Edit, NotebookEdit`) and any other read-only
+> definition cannot be made read-only in Codex CLI from their copy: Codex CLI's documentation
 > on custom agents says `sandbox_mode` and `approval_policy` in a custom agent file "don't override
 > the parent configuration"; a sub-agent inherits the parent turn's sandbox (learn.chatgpt.com,
 > docs/agent-configuration/subagents, read 2026-11-21, Codex CLI 0.171.0 installed). Hangar
@@ -298,7 +375,9 @@ Evidence: [[sub-agent-models-research]] (Claude Code 2.1.325, Codex CLI 0.169.0)
   than writing `inherit`: the file then reads as the user would write it, and the program's own
   order applies (field, then default, then the main session's model). A project's file belongs
   to its repository: the backend refuses it without `confirmed` (`confirm`), and the window asks
-  inline first.
+  inline first. A model set on one of Hangar's bundled copies keeps it Hangar's: it still shows
+  "From Hangar", follows new versions and keeps the model (section "Bundled definitions",
+  "Updating").
 - **Default per program:** `sub-agent-settings.json` in the local app data folder, beside the
   other protected settings (`main_store.rs`, main window only, checked on reading and writing).
   "Not set" is the default. Applied at every agent process start (also restart and fallback):
@@ -351,7 +430,11 @@ repository.
   `name: "<name>"` (Copilot CLI and Gemini CLI), `description: "<whole description>"` (a YAML
   double-quoted scalar, one line, `"`, `\`, line breaks and control characters escaped),
   `mode: subagent` (OpenCode), `---`, a blank line and the prompt (CRLF as LF, one closing line
-  break). Nothing else: Gemini CLI 0.70.0 rejects any unknown key. Files and folders:
+  break). Nothing else: Gemini CLI 0.70.0 rejects any unknown key. So `tools` and
+  `disallowedTools` do not move over either (nor to Codex CLI, see below): a role that is
+  read-only in Claude Code (`hangar-researcher`, whose `disallowedTools` deny `Write` and `Edit`) is
+  read-only in Copilot CLI, OpenCode and Gemini CLI only through its prompt, never by a tool
+  list those programs enforce. Files and folders:
   `~/.copilot/agents/<name>.agent.md`, `~/.config/opencode/agents/<name>.md`,
   `~/.gemini/agents/<name>.md`; backups `<file>.bak`, which none of them reads. A set
   `COPILOT_HOME`, `XDG_CONFIG_HOME` or `GEMINI_CLI_HOME` moves the folder the program reads;
@@ -376,7 +459,7 @@ repository.
   string with escapes for backslash, quote and control characters when the prompt holds `'''`,
   ends with `'` or holds control characters. Not copied: `model` (Claude Code's aliases mean
   nothing there; the copy's own model comes from Settings), `tools` (Codex CLI names its tools
-  differently), `color`, `hooks`, `mcpServers`, `permissionMode`.
+  differently; neither is `disallowedTools`), `color`, `hooks`, `mcpServers`, `permissionMode`.
 - **Marker:** the first line `# Managed by Hangar from ~/.claude/agents/<name>.md.` (plus
   ` Replaced file kept as <backup>.` after a replacement) and ` sha256:<hex>`, the hash over every
   byte after that line. Only a file whose marker is intact is Hangar's; a copy edited by hand

@@ -224,11 +224,19 @@ fn indented(line: &str) -> bool {
     line.starts_with([' ', '\t'])
 }
 
-/// `text` with its frontmatter's `model` field set to `model` (replaced where it stands, else
-/// added as the last field) or removed (`None`, with any indented lines that continue it).
-/// Everything else stays byte for byte, including the line breaks the file uses. `None` when the
-/// text has no frontmatter.
-pub fn set_frontmatter_model(text: &str, model: Option<&str>) -> Option<String> {
+/// Where a frontmatter's `model` field stands, as byte offsets into the whole text.
+struct ModelSpan {
+    /// The field's lines (with indented lines that continue it, without blank lines after it)
+    /// and the first line's line break; `None` without a `model` field.
+    field: Option<(std::ops::Range<usize>, String)>,
+    /// Where the closing `---` line starts.
+    closing: usize,
+    /// The opening line's line break, for a field that is added.
+    eol: String,
+}
+
+/// The frontmatter's `model` field in `text`; `None` when the text has no frontmatter.
+fn model_span(text: &str) -> Option<ModelSpan> {
     let bom = if text.starts_with('\u{feff}') { 3 } else { 0 };
     let all = lines(&text[bom..]);
     if all.first()?.content().trim_end() != "---" {
@@ -240,7 +248,6 @@ pub fn set_frontmatter_model(text: &str, model: Option<&str>) -> Option<String> 
         .position(|line| line.content().trim_end() == "---")?
         + 1;
     let body = &all[1..close];
-    let eol = all[0].eol().to_owned();
     let found = body.iter().position(|line| {
         !indented(line.text)
             && line
@@ -248,38 +255,78 @@ pub fn set_frontmatter_model(text: &str, model: Option<&str>) -> Option<String> 
                 .split_once(':')
                 .is_some_and(|(key, _)| key.trim() == "model")
     });
-    let new_line = model.map(|model| format!("model: {model}{eol}"));
-    let at = |line: &Line<'_>| bom + line.start;
-    let mut out = String::with_capacity(text.len() + 32);
-    match found {
-        Some(index) => {
-            let mut end = index + 1;
-            while end < body.len()
-                && (indented(body[end].text) || body[end].content().trim().is_empty())
-            {
-                end += 1;
-            }
-            // Blank lines after the field stay: they belong to the layout, not the value.
-            while end > index + 1 && body[end - 1].content().trim().is_empty() {
-                end -= 1;
-            }
-            let line_eol = body[index].eol();
-            let replaced = model.map(|model| format!("model: {model}{line_eol}"));
-            out.push_str(&text[..at(&body[index])]);
-            out.push_str(replaced.as_deref().unwrap_or(""));
-            out.push_str(&text[bom + body[end - 1].end()..]);
+    let field = found.map(|index| {
+        let mut end = index + 1;
+        while end < body.len()
+            && (indented(body[end].text) || body[end].content().trim().is_empty())
+        {
+            end += 1;
         }
-        None => {
-            let Some(line) = new_line else {
-                return Some(text.to_owned());
-            };
-            let closing = &all[close];
-            out.push_str(&text[..at(closing)]);
-            out.push_str(&line);
-            out.push_str(&text[at(closing)..]);
+        // Blank lines after the field stay: they belong to the layout, not the value.
+        while end > index + 1 && body[end - 1].content().trim().is_empty() {
+            end -= 1;
         }
+        (
+            bom + body[index].start..bom + body[end - 1].end(),
+            body[index].eol().to_owned(),
+        )
+    });
+    Some(ModelSpan {
+        field,
+        closing: bom + all[close].start,
+        eol: all[0].eol().to_owned(),
+    })
+}
+
+/// `text` with `lines` in place of its frontmatter's `model` field, or before the closing `---`
+/// when it has none.
+fn put_field(text: &str, span: &ModelSpan, lines: &str) -> String {
+    let (start, end) = match &span.field {
+        Some((range, _)) => (range.start, range.end),
+        None => (span.closing, span.closing),
+    };
+    let mut out = String::with_capacity(text.len() + lines.len());
+    out.push_str(&text[..start]);
+    out.push_str(lines);
+    out.push_str(&text[end..]);
+    out
+}
+
+/// `text` with its frontmatter's `model` field set to `model` (replaced where it stands, else
+/// added as the last field) or removed (`None`, with any indented lines that continue it).
+/// Everything else stays byte for byte, including the line breaks the file uses. `None` when the
+/// text has no frontmatter.
+pub fn set_frontmatter_model(text: &str, model: Option<&str>) -> Option<String> {
+    let span = model_span(text)?;
+    let eol = match (&span.field, model) {
+        (Some((_, line_eol)), _) => line_eol,
+        (None, Some(_)) => &span.eol,
+        (None, None) => return Some(text.to_owned()),
+    };
+    let line = model.map_or(String::new(), |model| format!("model: {model}{eol}"));
+    Some(put_field(text, &span, &line))
+}
+
+/// `text` without its frontmatter's `model` field (as [`set_frontmatter_model`] removes it), and
+/// that field's lines exactly as they stand. `None` when the text has no frontmatter.
+pub fn take_frontmatter_model(text: &str) -> Option<(String, Option<String>)> {
+    let span = model_span(text)?;
+    let Some((range, _)) = &span.field else {
+        return Some((text.to_owned(), None));
+    };
+    let field = text[range.clone()].to_owned();
+    Some((put_field(text, &span, ""), Some(field)))
+}
+
+/// `text` with `field` (a `model` field's lines from [`take_frontmatter_model`]) in place of its
+/// own `model` field, else added as the last field. `None` when the text has no frontmatter.
+pub fn put_frontmatter_model(text: &str, field: &str) -> Option<String> {
+    let span = model_span(text)?;
+    if field.ends_with('\n') {
+        return Some(put_field(text, &span, field));
     }
-    Some(out)
+    let eol = span.field.as_ref().map_or(&span.eol, |(_, eol)| eol);
+    Some(put_field(text, &span, &format!("{field}{eol}")))
 }
 
 /// `text` (a Codex CLI agent file) with `model` and `model_reasoning_effort` set or removed;
@@ -496,6 +543,43 @@ mod tests {
         assert_eq!(added, "---\r\nname: x\r\nmodel: opus\r\n---\r\n");
         assert!(set_frontmatter_model("no frontmatter", Some("opus")).is_none());
         assert!(set_frontmatter_model("---\nname: open", Some("opus")).is_none());
+    }
+
+    #[test]
+    fn the_model_field_is_taken_and_put_back_as_it_stands() {
+        let (rest, field) = take_frontmatter_model(DEF).unwrap();
+        assert_eq!(rest, set_frontmatter_model(DEF, None).unwrap());
+        assert_eq!(field.as_deref(), Some("model: opus\n"));
+        // Put back into another text: as its last field, byte for byte.
+        let other = "---\nname: x\n---\nBody\n";
+        assert_eq!(
+            put_frontmatter_model(other, "model: \"opus\" # mine\n").unwrap(),
+            "---\nname: x\nmodel: \"opus\" # mine\n---\nBody\n"
+        );
+        // A field the text has is replaced; one without a line break gets the text's own.
+        assert_eq!(put_frontmatter_model(DEF, "model: haiku").unwrap(), {
+            DEF.replace("model: opus", "model: haiku")
+        });
+        // Continued values, CRLF and a BOM.
+        let text =
+            "\u{feff}---\r\nname: x\r\nmodel: >\r\n  opus\r\n\r\ntools: Read\r\n---\r\nBody\r\n";
+        let (rest, field) = take_frontmatter_model(text).unwrap();
+        assert_eq!(
+            rest,
+            "\u{feff}---\r\nname: x\r\n\r\ntools: Read\r\n---\r\nBody\r\n"
+        );
+        assert_eq!(field.as_deref(), Some("model: >\r\n  opus\r\n"));
+        assert_eq!(
+            put_frontmatter_model(&rest, field.as_deref().unwrap()).unwrap(),
+            "\u{feff}---\r\nname: x\r\n\r\ntools: Read\r\nmodel: >\r\n  opus\r\n---\r\nBody\r\n"
+        );
+        // No field: the text as it is; no frontmatter: nothing.
+        assert_eq!(
+            take_frontmatter_model(other).unwrap(),
+            (other.to_owned(), None)
+        );
+        assert!(take_frontmatter_model("no frontmatter").is_none());
+        assert!(put_frontmatter_model("no frontmatter", "model: x\n").is_none());
     }
 
     #[test]

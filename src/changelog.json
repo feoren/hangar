@@ -18,6 +18,20 @@
         "zh": "请求因提供商错误而结束时，Hangar 会在会话中说明原因。如果 LM Studio 的聊天模板拒绝了请求，你会看到解决办法。"
       },
       {
+        "de": "Wählst du für einen von Hangars Sub-Agenten ein Modell, bleibt er trotzdem von Hangar: Er bekommt neue Fassungen und behält dein Modell.",
+        "en": "Choosing a model for one of Hangar's sub-agents no longer cuts it off: it stays Hangar's, gets new versions and keeps your model.",
+        "el": "Αν διαλέξεις μοντέλο για έναν από τους υπο-πράκτορες του Hangar, μένει του Hangar: παίρνει νέες εκδόσεις και κρατά το μοντέλο σου.",
+        "es": "Si eliges un modelo para uno de los subagentes de Hangar, sigue siendo de Hangar: recibe nuevas versiones y conserva tu modelo.",
+        "fr": "Si tu choisis un modèle pour l’un des sous-agents de Hangar, il reste fourni par Hangar : il reçoit les nouvelles versions et garde ton modèle.",
+        "it": "Se scegli un modello per uno dei sotto-agenti di Hangar, resta di Hangar: riceve le nuove versioni e mantiene il tuo modello.",
+        "ja": "Hangar のサブエージェントにモデルを選んでも、Hangar 提供のままです。新しい版が届き、選んだモデルはそのまま残ります。",
+        "pl": "Gdy wybierzesz model dla jednego z podagentów Hangara, nadal pozostaje od Hangara: dostaje nowe wersje i zachowuje twój model.",
+        "pt": "Se você escolher um modelo para um dos subagentes do Hangar, ele continua sendo do Hangar: recebe novas versões e mantém o seu modelo.",
+        "ru": "Если выбрать модель для одного из субагентов Hangar, он всё равно остаётся субагентом Hangar: получает новые версии и сохраняет твою модель.",
+        "tr": "Hangar'ın alt ajanlarından birine model seçsen de o Hangar'dan kalır: yeni sürümleri alır ve seçtiğin modeli korur.",
+        "zh": "为 Hangar 的子代理选择模型后，它仍然来自 Hangar：会收到新版本，并保留你选择的模型。"
+      },
+      {
         "de": "Hangars Sub-Agenten haben kürzere Beschreibungen und passen zu jedem Projekt und jedem Agentenprogramm.",
         "en": "Hangar's sub-agents have shorter descriptions and fit any project and any agent program.",
         "el": "Οι υπο-πράκτορες του Hangar έχουν πιο σύντομες περιγραφές και ταιριάζουν σε κάθε έργο και κάθε πρόγραμμα πράκτορα.",
