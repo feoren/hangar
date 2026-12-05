@@ -113,7 +113,13 @@ for notes and their links, `--link-1` for files changed together, the state look
 Depth fades and blurs a little away from the brain's middle; in ink far less (a third of the
 blur, a quarter of the growth, a fainter halo) and the dust lighter and smaller, so the light
 theme reads as a clear drawing instead of grey blots. Until the person zooms, a narrow view steps
-back so the whole brain fits (`fitDistance`).
+back so the whole brain fits (`fitDistance`). Synapses are quiet threads (dark: folder lines at
+0.09 alpha, note links at most 0.4, files changed together at most 0.32; ink a little stronger), so
+the glow belongs to the neurons and the impulses; an impulse runs 2.4 brain units per second, about
+a second across the brain. The owner found the first look (alphas about twice as high, 0.75 units
+per second) too bright and too slow (2026-12-05). In the minimap at 10 frames per second an
+impulse moves 0.24 units per frame, so a synapse of half a unit is crossed in about two frames:
+there its impulses read as short flashes rather than travel.
 
 **Rest.** No frame at all while reduced motion is asked for, while power saving is on, while the
 window is hidden or the canvas is out of view; then one still frame, redrawn on input, with the

@@ -41,7 +41,7 @@ describe("firing and impulses", () => {
     expect(state.activation[2]).toBe(1);
     expect(state.tints[2]).toBe(tintIndex("working"));
     expect(state.pulses).toHaveLength(2);
-    // 0.1 long at 0.75 per second: arrived after 0.2 seconds.
+    // 0.1 long at 2.4 per second: arrived well within 0.2 seconds.
     step(state, wiring, 0.2, random, still);
     expect(state.activation[1]).toBeGreaterThan(0.9);
     expect(state.activation[3]).toBeGreaterThan(0.9);

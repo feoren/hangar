@@ -445,14 +445,16 @@ export class BrainScene {
       const a = positionOf(positions, synapse.from);
       const b = positionOf(positions, synapse.to);
       const color = palette[synapse.kind];
+      // Quiet threads: in the dark theme the lines add up where they cross, so they stay faint
+      // and leave the glow to the neurons and the impulses.
       const alpha =
         synapse.kind === "tree"
           ? palette.dark
-            ? 0.22
-            : 0.26
+            ? 0.09
+            : 0.16
           : synapse.kind === "link"
-            ? Math.min(0.85, 0.5 + synapse.weight * 0.08)
-            : Math.min(0.7, 0.3 + synapse.weight * 0.05);
+            ? Math.min(0.4, 0.22 + synapse.weight * 0.04)
+            : Math.min(0.32, 0.14 + synapse.weight * 0.03);
       at = writeCurve(lines, at, a, b, bendOf(synapse.kind, distance(a, b)), color, alpha);
     }
     this.lineVertices = at / LINE_FLOATS;

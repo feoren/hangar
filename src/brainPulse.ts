@@ -8,7 +8,7 @@ export const DECAY_SECONDS = 1.6;
 /** Impulses alive at most; a busy agent never floods the brain. */
 export const MAX_PULSES = 160;
 /** Speed of an impulse in brain units per second (the brain is about 2 units long). */
-export const PULSE_SPEED = 0.75;
+export const PULSE_SPEED = 2.4;
 /** An impulse below this strength stops instead of passing on. */
 const MIN_STRENGTH = 0.18;
 /** Share of the strength an impulse keeps at each neuron it passes. */
