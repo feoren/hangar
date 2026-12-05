@@ -156,6 +156,12 @@ pub enum NodeKind {
 pub struct BrainNode {
     pub path: String,
     pub kind: NodeKind,
+    /// When the file last changed, in seconds since the Unix epoch: the newest commit that
+    /// touched it inside a repository (see [`HISTORY_COMMITS`]; a file the history does not
+    /// reach has none), the modification time elsewhere. Folders have none. The shape of the
+    /// double helix orders the neurons by it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -196,16 +202,21 @@ pub struct BrainGraph {
 /// Builds the graph of `root` from its file tree `index`. `git` adds the repository root and
 /// the synapses of files changed together; without it the notes' links still connect.
 pub fn build(root: &Path, index: PathIndex, git: Option<&Git>) -> BrainGraph {
-    let (nodes, mut truncated) = select(&index.entries);
+    let (mut nodes, mut truncated) = select(&index.entries);
     truncated |= index.truncated;
     let lookup = Lookup::new(&nodes);
     let (mut synapses, cut) = note_synapses(root, &nodes, &lookup, Instant::now() + NOTE_TIME);
     truncated |= cut;
     let top = git.and_then(|git| repo_top(git, root));
+    let mut dated = false;
     if let (Some(git), Some(_)) = (git, top.as_ref()) {
         if let Some(log) = history(git, root) {
             synapses.extend(together_synapses(&log, &lookup));
+            dated = apply_commit_times(&mut nodes, &log, &lookup);
         }
+    }
+    if !dated {
+        apply_modified_times(root, &mut nodes);
     }
     BrainGraph {
         root: file_tree::display_path(&fs::canonicalize(root).unwrap_or_else(|_| root.into())),
@@ -251,6 +262,7 @@ fn select_limited(entries: &[IndexEntry], limit: usize) -> (Vec<BrainNode>, bool
     let mut nodes = vec![BrainNode {
         path: String::new(),
         kind: NodeKind::Dir,
+        time: None,
     }];
     let mut folders: HashSet<String> = HashSet::new();
     let mut truncated = false;
@@ -269,11 +281,13 @@ fn select_limited(entries: &[IndexEntry], limit: usize) -> (Vec<BrainNode>, bool
             nodes.push(BrainNode {
                 path: folder.to_owned(),
                 kind: NodeKind::Dir,
+                time: None,
             });
         }
         nodes.push(BrainNode {
             path: path.to_owned(),
             kind: if note { NodeKind::Note } else { NodeKind::File },
+            time: None,
         });
     }
     // Folders before what they hold, then by path: the window lays them out in this order.
@@ -636,9 +650,16 @@ fn repo_top(git: &Git, root: &Path) -> Option<PathBuf> {
         .and_then(|top| fs::canonicalize(top).ok())
 }
 
-/// The files of the newest commits below `root`, relative to it, one list per commit; `None`
-/// when git fails.
-fn history(git: &Git, root: &Path) -> Option<Vec<Vec<String>>> {
+/// One commit of the history: when it was made and the files it changed, relative to the root.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Commit {
+    /// Seconds since the Unix epoch; `None` when git printed none.
+    pub time: Option<u64>,
+    pub files: Vec<String>,
+}
+
+/// The newest commits below `root`, `None` when git fails.
+fn history(git: &Git, root: &Path) -> Option<Vec<Commit>> {
     let output = git
         .run(
             root,
@@ -655,7 +676,7 @@ fn history(git: &Git, root: &Path) -> Option<Vec<Vec<String>>> {
                 "--relative",
                 "--name-only",
                 "-z",
-                "--format=%x01",
+                "--format=%x01%ct",
                 "-n",
                 HISTORY_COMMITS,
             ],
@@ -669,14 +690,20 @@ fn history(git: &Git, root: &Path) -> Option<Vec<Vec<String>>> {
     Some(parse_history(&output.stdout, output.truncated))
 }
 
-/// `git log -z --name-only --format=%x01`: each commit starts with a record `\x01`, the first
-/// path after it carries the newline git puts after the header. A cut output drops its last,
-/// possibly partial commit.
-pub fn parse_history(output: &[u8], truncated: bool) -> Vec<Vec<String>> {
-    let mut commits: Vec<Vec<String>> = Vec::new();
+/// `git log -z --name-only --format=%x01%ct`: each commit starts with a record `\x01` and the
+/// commit time, the first path after it carries the newline git puts after the header. A cut
+/// output drops its last, possibly partial commit.
+pub fn parse_history(output: &[u8], truncated: bool) -> Vec<Commit> {
+    let mut commits: Vec<Commit> = Vec::new();
     for record in output.split(|b| *b == 0) {
-        if record == b"\x01" {
-            commits.push(Vec::new());
+        if let Some(header) = record.strip_prefix(b"\x01") {
+            let time = std::str::from_utf8(header)
+                .ok()
+                .and_then(|text| text.trim().parse().ok());
+            commits.push(Commit {
+                time,
+                files: Vec::new(),
+            });
             continue;
         }
         let record = record.strip_prefix(b"\n").unwrap_or(record);
@@ -686,7 +713,7 @@ pub fn parse_history(output: &[u8], truncated: bool) -> Vec<Vec<String>> {
         let (Some(commit), Ok(path)) = (commits.last_mut(), std::str::from_utf8(record)) else {
             continue;
         };
-        commit.push(path.to_owned());
+        commit.files.push(path.to_owned());
     }
     if truncated {
         commits.pop();
@@ -697,13 +724,14 @@ pub fn parse_history(output: &[u8], truncated: bool) -> Vec<Vec<String>> {
 /// Synapses between files that changed together in at least [`MIN_TOGETHER`] commits, the
 /// strongest [`MAX_TOGETHER`]; commits with more than [`MAX_FILES_PER_COMMIT`] files and files
 /// outside the graph are left out.
-pub fn together_synapses(commits: &[Vec<String>], lookup: &Lookup) -> Vec<Synapse> {
+pub fn together_synapses(commits: &[Commit], lookup: &Lookup) -> Vec<Synapse> {
     let mut counts: HashMap<(u32, u32), u32> = HashMap::new();
     for commit in commits {
-        if commit.len() > MAX_FILES_PER_COMMIT {
+        if commit.files.len() > MAX_FILES_PER_COMMIT {
             continue;
         }
         let mut files: Vec<u32> = commit
+            .files
             .iter()
             .filter_map(|path| lookup.exact.get(path.as_str()))
             .filter_map(|index| u32::try_from(*index).ok())
@@ -734,6 +762,44 @@ pub fn together_synapses(commits: &[Vec<String>], lookup: &Lookup) -> Vec<Synaps
     });
     synapses.truncate(MAX_TOGETHER);
     synapses
+}
+
+/// Gives each file the time of the newest commit that changed it; returns whether any file got
+/// one. A file the history does not reach keeps none (the helix puts it at the bottom).
+pub fn apply_commit_times(nodes: &mut [BrainNode], commits: &[Commit], lookup: &Lookup) -> bool {
+    let mut any = false;
+    for commit in commits {
+        let Some(time) = commit.time else { continue };
+        for path in &commit.files {
+            let Some(index) = lookup.exact.get(path.as_str()) else {
+                continue;
+            };
+            let node = &mut nodes[*index];
+            if node.kind != NodeKind::Dir && node.time.is_none_or(|known| known < time) {
+                node.time = Some(time);
+                any = true;
+            }
+        }
+    }
+    any
+}
+
+/// Gives each file its modification time, for a folder outside a repository. Reads the entry
+/// itself, never what a link leads to, and no content, so a cloud placeholder is not downloaded.
+pub fn apply_modified_times(root: &Path, nodes: &mut [BrainNode]) {
+    for node in nodes.iter_mut().filter(|node| node.kind != NodeKind::Dir) {
+        let Ok(meta) = fs::symlink_metadata(root.join(&node.path)) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        node.time = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|elapsed| elapsed.as_secs());
+    }
 }
 
 #[cfg(test)]
@@ -910,13 +976,17 @@ mod tests {
 
     #[test]
     fn parse_history_splits_commits_and_drops_a_cut_one() {
-        let output = b"\x01\0\na.rs\0b.rs\0\x01\0\0\x01\0\nc.rs\0d";
+        let output = b"\x011700000300\0\na.rs\0b.rs\0\x01\0\0\x011700000100\0\nc.rs\0d";
+        let commit = |time: Option<u64>, files: &[&str]| Commit {
+            time,
+            files: files.iter().map(|file| (*file).to_owned()).collect(),
+        };
         assert_eq!(
             parse_history(output, false),
             [
-                vec!["a.rs".to_owned(), "b.rs".to_owned()],
-                vec![],
-                vec!["c.rs".to_owned(), "d".to_owned()],
+                commit(Some(1_700_000_300), &["a.rs", "b.rs"]),
+                commit(None, &[]),
+                commit(Some(1_700_000_100), &["c.rs", "d"]),
             ]
         );
         assert_eq!(parse_history(output, true).len(), 2);
@@ -932,9 +1002,14 @@ mod tests {
         let (nodes, _) = select(&entries);
         let lookup = Lookup::new(&nodes);
         let index = |path: &str| u32::try_from(lookup.exact[path]).unwrap();
-        let commit = |paths: &[&str]| paths.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>();
+        let commit = |paths: &[&str]| Commit {
+            time: None,
+            files: paths.iter().map(|p| (*p).to_owned()).collect(),
+        };
         let mut large = commit(&["a.rs", "c.rs"]);
-        large.extend((0..MAX_FILES_PER_COMMIT).map(|n| format!("gone{n}.rs")));
+        large
+            .files
+            .extend((0..MAX_FILES_PER_COMMIT).map(|n| format!("gone{n}.rs")));
         let commits = [
             commit(&["a.rs", "b.rs"]),
             commit(&["b.rs", "a.rs", "outside.rs"]),
@@ -1091,5 +1166,52 @@ mod tests {
         assert_eq!(together.len(), 1);
         let (a, b) = together[0];
         assert_eq!((a.min(b), a.max(b)), ("a.rs", "b.rs"));
+        // Files of a repository carry their newest commit's time, folders none.
+        let time = |path: &str| graph.nodes.iter().find(|n| n.path == path).unwrap().time;
+        assert!(time("a.rs").is_some());
+        assert!(time("c.rs") >= time("a.rs"));
+        assert_eq!(time(""), None);
+    }
+
+    #[test]
+    fn commit_times_take_the_newest_commit_and_leave_unreached_files_without() {
+        let entries = [
+            entry("a.rs", EntryKind::File),
+            entry("src/b.rs", EntryKind::File),
+            entry("old.rs", EntryKind::File),
+        ];
+        let (mut nodes, _) = select(&entries);
+        let lookup = Lookup::new(&nodes);
+        let commit = |time: Option<u64>, files: &[&str]| Commit {
+            time,
+            files: files.iter().map(|file| (*file).to_owned()).collect(),
+        };
+        let commits = [
+            commit(Some(300), &["a.rs", "gone.rs", "src"]),
+            commit(None, &["src/b.rs"]),
+            commit(Some(100), &["a.rs", "src/b.rs"]),
+        ];
+        assert!(apply_commit_times(&mut nodes, &commits, &lookup));
+        let time = |path: &str| nodes.iter().find(|n| n.path == path).unwrap().time;
+        assert_eq!(time("a.rs"), Some(300));
+        assert_eq!(time("src/b.rs"), Some(100));
+        assert_eq!(time("old.rs"), None);
+        assert_eq!(time("src"), None);
+        assert!(!apply_commit_times(&mut nodes, &[], &lookup));
+    }
+
+    #[test]
+    fn outside_a_repository_files_carry_their_modification_time() {
+        let dir = TempDir::new("brain-times");
+        let root = dir.path();
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("sub/a.txt"), "x").unwrap();
+        let index = FileTree::default().index(root, None).unwrap();
+        let graph = build(root, index, None);
+        let time = |path: &str| graph.nodes.iter().find(|n| n.path == path).unwrap().time;
+        assert!(time("sub/a.txt").is_some_and(|seconds| seconds > 1_000_000_000));
+        assert_eq!(time("sub"), None);
+        let json = serde_json::to_value(&graph.nodes[0]).unwrap();
+        assert!(json.get("time").is_none());
     }
 }
