@@ -55,7 +55,11 @@ export function BrainShapePicker({
 }) {
   const t = useT();
   return (
-    <WideRow label={t("settings.brainShape")} help={t("settings.brainShapeHelp")}>
+    <WideRow
+      setting="brainShape"
+      label={t("settings.brainShape")}
+      help={t("settings.brainShapeHelp")}
+    >
       {({ labelId, helpId }) => (
         <>
           <div

@@ -138,7 +138,7 @@ export function HangarFamily() {
   const t = useT();
   const [installed, recheck] = useInstalled();
   return (
-    <SettingsGroup title={t("family.title")}>
+    <SettingsGroup setting="family" title={t("family.title")}>
       {SIBLINGS.map((sibling) => (
         <FamilyRow
           key={sibling.app}

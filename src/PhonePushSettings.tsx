@@ -227,7 +227,7 @@ export function PhonePushSettings() {
         : t(shown.kind === "saved" ? "push.saved" : "push.testSent");
 
   return (
-    <SettingsGroup title={t("push.heading")} description={t("push.help")}>
+    <SettingsGroup setting="phonePush" title={t("push.heading")} description={t("push.help")}>
       <SegmentedField
         label={t("push.provider")}
         value={provider}

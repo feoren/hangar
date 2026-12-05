@@ -240,6 +240,7 @@ export function SubAgentSettings({
       )}
       <SettingsGroup title={t("settings.groupSubAgentDisplay")}>
         <SwitchRow
+          setting="crewColumn"
           label={t("settings.crewColumn")}
           help={t("settings.crewColumnHelp")}
           checked={appSettings.crewColumn}
@@ -256,6 +257,7 @@ export function SubAgentSettings({
           />
         )}
         <SwitchRow
+          setting="subAgentExcerpts"
           label={t("settings.subAgentExcerpts")}
           help={t("settings.subAgentExcerptsHelp")}
           checked={appSettings.subAgentExcerpts}
@@ -299,6 +301,7 @@ function FigureMotionField({
   const reason = useFigureStillReason();
   return (
     <SegmentedField
+      setting="figureMotion"
       label={t("settings.figureMotion")}
       help={t(reason === null ? "settings.figureMotionHelp" : STILL_REASONS[reason])}
       value={value}
@@ -702,6 +705,7 @@ function ModelDefaults({
     <>
       {library.installed.length > 0 && (
         <SettingsGroup
+          setting="subAgentModels"
           title={t("subAgentLib.defaults")}
           description={t("subAgentLib.defaultsHelp")}
         >
@@ -726,6 +730,7 @@ function ModelDefaults({
       )}
       <SettingsGroup title={t("subAgentLib.files")}>
         <SwitchRow
+          setting="subAgentFiles"
           label={t("subAgentLib.provideBundled")}
           help={t("subAgentLib.provideBundledHelp")}
           checked={!settings.bundledOff}

@@ -31,6 +31,7 @@ export function SecuritySettings({
     <>
       <SettingsGroup>
         <SwitchRow
+          setting="warnMultilinePaste"
           label={t("settings.warnMultilinePaste")}
           help={t("settings.warnMultilinePasteHelp")}
           checked={settings.warnMultilinePaste}
@@ -39,6 +40,7 @@ export function SecuritySettings({
           }}
         />
         <SwitchRow
+          setting="claims"
           label={t("settings.claims")}
           help={t("settings.claimsHelp")}
           checked={settings.claimsEnabled}
@@ -47,6 +49,7 @@ export function SecuritySettings({
           }}
         >
           <SwitchRow
+            setting="gate"
             label={t("settings.gate")}
             help={t("settings.gateHelp")}
             checked={settings.gateEnabled}
@@ -55,6 +58,7 @@ export function SecuritySettings({
             }}
           >
             <SwitchRow
+              setting="commandGuard"
               label={t("settings.commandGuard")}
               help={t("settings.commandGuardHelp", { programs: GUARDED_PROGRAMS })}
               checked={settings.commandGuardEnabled}
@@ -67,7 +71,11 @@ export function SecuritySettings({
       </SettingsGroup>
 
       {rules.length > 0 && (
-        <SettingsGroup title={t("settings.gateRules")} description={t("settings.gateRulesHelp")}>
+        <SettingsGroup
+          setting="gateRules"
+          title={t("settings.gateRules")}
+          description={t("settings.gateRulesHelp")}
+        >
           <GateRuleList rules={rules} label={t("settings.gateRules")} onRemove={remove} />
         </SettingsGroup>
       )}

@@ -2456,3 +2456,9 @@ The sidebar's sub-agent tree folds through a head line with the groups' chevron 
 sub-agents; folded, it marks quiet ones (`stale`), the only status besides running and finished.
 The fold is kept per session by workspace key in the layout and survives a restart. Pages changed:
 [[agent-workflow-features]].
+
+## [2026-12-06] query | Findable settings, simple mode and shortcut overview
+One catalog of every setting feeds a search in the Settings header, a simple mode with 15
+essential settings (on by default, "Show all settings" remembered) and single settings in quick
+access, which also lists recently used entries first. A shortcut overview opens with "?" outside
+terminals and fields. Pages changed: [[0041-findable-settings-and-shortcuts]] (new).

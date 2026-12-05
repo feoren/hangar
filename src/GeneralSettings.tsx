@@ -7,10 +7,12 @@ import { NOTES_OPEN_IN, type NotesOpenIn } from "./notesMode";
 import { powerKnown } from "./power";
 import { RangeField } from "./RangeField";
 import { clampScrollbackLines, SCROLLBACK_LINES, type Settings } from "./settings";
+import type { SettingId } from "./settingsCatalog";
 import {
   ActionRow,
   InlineConfirm,
   SegmentedField,
+  SettingBox,
   SettingRow,
   SettingsGroup,
   Switch,
@@ -66,6 +68,7 @@ export function GeneralSettings({
     <>
       <SettingsGroup>
         <SettingRow
+          setting="language"
           label={t("settings.language")}
           help={t("settings.languageHelp")}
           control={({ labelId, helpId }) => (
@@ -93,6 +96,7 @@ export function GeneralSettings({
 
       <SettingsGroup title={t("settings.groupOnClose")}>
         <SwitchRow
+          setting="keepInTray"
           label={t("settings.keepInTray")}
           help={t("settings.keepInTrayHelp")}
           checked={settings.keepInTray}
@@ -101,6 +105,7 @@ export function GeneralSettings({
           }}
         />
         <SwitchRow
+          setting="restoreSessions"
           label={t("settings.restoreSessions")}
           help={t("settings.restoreSessionsHelp")}
           checked={settings.restoreSessions}
@@ -108,7 +113,7 @@ export function GeneralSettings({
             onChange({ restoreSessions });
           }}
         >
-          <div className="setting">
+          <SettingBox setting="scrollbackLines">
             <div className="setting-line">
               <RangeField
                 id="scrollback-lines"
@@ -125,13 +130,14 @@ export function GeneralSettings({
                 }}
               />
             </div>
-          </div>
+          </SettingBox>
           <ClearScrollbacks onClear={onClearScrollbacks} texts={RESTORE_TEXTS} />
         </SwitchRow>
       </SettingsGroup>
 
       <SettingsGroup title={t("settings.groupPerformance")}>
         <SwitchRow
+          setting="showResources"
           label={t("settings.showResources")}
           help={t("settings.showResourcesHelp")}
           checked={settings.showResources}
@@ -142,6 +148,7 @@ export function GeneralSettings({
         {/* Only where the backend can tell battery from AC (only offer what works). */}
         {powerKnown(power) && (
           <SwitchRow
+            setting="powerSaving"
             label={t("settings.powerSaving")}
             help={t("settings.powerSavingHelp")}
             checked={settings.powerSaving}
@@ -165,6 +172,7 @@ export function GeneralSettings({
           />
         </BudgetRow>
         <SwitchRow
+          setting="morningReview"
           label={t("morning.setting")}
           help={t("morning.settingHelp")}
           checked={settings.morningReview}
@@ -185,6 +193,7 @@ export function GeneralSettings({
       <SettingsGroup title={t("settings.groupPrivacy")}>
         {/* Not a clickable line: the help holds the link to the field list. */}
         <SettingRow
+          setting="usageStats"
           label={t("usage.setting")}
           help={
             <>
@@ -205,6 +214,7 @@ export function GeneralSettings({
           )}
         />
         <SwitchRow
+          setting="keepClosed"
           label={t("settings.keepClosed")}
           help={t("settings.keepClosedHelp")}
           checked={closedHistory.enabled === true}
@@ -241,6 +251,7 @@ function NotesSettings({
     <SettingsGroup title={t("settings.notesGroup")}>
       {!hidden && (
         <SegmentedField
+          setting="notesOpenIn"
           label={t("settings.notesOpenIn")}
           help={t("settings.notesOpenInHelp")}
           value={openIn}
@@ -251,6 +262,7 @@ function NotesSettings({
         />
       )}
       <SwitchRow
+        setting="notesHide"
         label={t("settings.notesHide")}
         help={t("settings.notesHideHelp", {
           shortcut: formatShortcut(SHORTCUT_LABELS.quickNote, t),
@@ -264,8 +276,9 @@ function NotesSettings({
   );
 }
 
-/** The texts of one "Delete histories …" button. */
+/** The texts of one "Delete histories …" button, and its entry in the catalog. */
 interface ClearTexts {
+  setting: SettingId;
   action: MessageKey;
   help: MessageKey;
   confirm: MessageKey;
@@ -274,6 +287,7 @@ interface ClearTexts {
 
 /** The scrollback that restores open sessions. */
 const RESTORE_TEXTS: ClearTexts = {
+  setting: "clearScrollbacks",
   action: "settings.clearScrollbacks",
   help: "settings.clearScrollbacksHelp",
   confirm: "settings.clearConfirm",
@@ -282,6 +296,7 @@ const RESTORE_TEXTS: ClearTexts = {
 
 /** The kept text of closed sessions (ADR 0034). */
 const CLOSED_TEXTS: ClearTexts = {
+  setting: "clearClosed",
   action: "settings.clearClosed",
   help: "settings.clearClosedHelp",
   confirm: "settings.clearClosedConfirm",
@@ -329,6 +344,7 @@ function ClearScrollbacks({ onClear, texts }: { onClear: () => Promise<void>; te
   }
   return (
     <ActionRow
+      setting={texts.setting}
       status={status ? status.text : t(texts.help)}
       error={status !== null && !status.ok}
       action={t(texts.action)}
@@ -368,6 +384,7 @@ function BudgetRow({
   };
   return (
     <SettingRow
+      setting="dailyBudget"
       label={t("costs.budget")}
       help={t("costs.budgetHelp")}
       expanded={value !== null}
@@ -416,6 +433,7 @@ function EarlyWarningRow({
       : [...EARLY_PERCENTS, value].sort((a, b) => a - b);
   return (
     <SettingRow
+      setting="budgetEarly"
       label={t("costs.earlyWarning")}
       help={t("costs.earlyHelp")}
       control={({ labelId, helpId }) => (

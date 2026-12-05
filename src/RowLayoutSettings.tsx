@@ -185,6 +185,7 @@ export function RowLayoutSetting({
   const look = preset === null ? t("rowLayout.own") : t(ROW_PRESET_NAMES[preset]);
   return (
     <DisclosureRow
+      setting="rowLayout"
       label={t("settings.rowStyleEdit")}
       help={`${t(ROW_LINE_NAMES[value.rowLines])} · ${look}`}
     >

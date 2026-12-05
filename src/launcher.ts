@@ -5,6 +5,7 @@
 import { fuzzyMatch } from "./fuzzy";
 
 export const LAUNCHER_SECTIONS = [
+  "recent",
   "sessions",
   "projects",
   "start",
@@ -25,6 +26,16 @@ export const SECTION_LIMIT = 5;
 
 /** With a query: at most this many in all. */
 export const MATCH_LIMIT = 24;
+
+/** Without a query: at most this many recently used entries above the rest. */
+export const RECENT_LIMIT = 5;
+
+/**
+ * With a query: the most recently used entry gains this much, each older one a point less, so of
+ * two similar matches the one used lately comes first. Small next to a better match: a word start
+ * alone is worth 7 (fuzzy.ts).
+ */
+export const RECENT_BONUS = 6;
 
 export interface RankLimits {
   /** Without a query. */
@@ -83,24 +94,37 @@ function searchText(entry: LauncherEntry): string {
 }
 
 /**
- * The entries to show for this query, grouped by section. Without a query: the primary entries in
- * their given order, at most `idle`. With a query: the best matches, at most `perSection` per
- * section and `total` in all; sections appear in the order of their best entry, entries within a
- * section by score. Ties keep the given order.
+ * The entries to show for this query, grouped by section. Without a query: the recently used
+ * entries first (`recent`, newest first, at most `RECENT_LIMIT`, in a section of their own), then
+ * the other primary entries in their given order, at most `idle`. With a query: the best matches,
+ * at most `perSection` per section and `total` in all; sections appear in the order of their best
+ * entry, entries within a section by score, and a recently used entry gains a little
+ * (`RECENT_BONUS`). Ties keep the given order.
  */
 export function rankEntries<T extends LauncherEntry>(
   entries: readonly T[],
   query: string,
   limits: Partial<RankLimits> = {},
+  recent: readonly string[] = [],
 ): RankedSection<T>[] {
   const { idle, perSection, total } = { ...DEFAULT_LIMITS, ...limits };
   const searching = query.trim() !== "";
   const ranked: { entry: T; positions: number[]; score: number; index: number }[] = [];
+  const sections: RankedSection<T>[] = [];
   if (!searching) {
+    const byKey = new Map(entries.map((entry) => [entry.key, entry]));
+    const used = recentEntries(recent, byKey);
+    if (used.length > 0) {
+      sections.push({ section: "recent", items: used.map((entry) => ({ entry, positions: [] })) });
+    }
+    const shownKeys = new Set(used.map((entry) => entry.key));
     entries.forEach((entry, index) => {
-      if (entry.primary === true) ranked.push({ entry, positions: [], score: 0, index });
+      if (entry.primary === true && !shownKeys.has(entry.key)) {
+        ranked.push({ entry, positions: [], score: 0, index });
+      }
     });
   } else {
+    const bonus = new Map(recent.map((key, place) => [key, Math.max(0, RECENT_BONUS - place)]));
     // A full-text hit counts like the query matching itself, just below a label that matches it.
     const whole = (fuzzyMatch(query, query)?.score ?? 1) - 1;
     entries.forEach((entry, index) => {
@@ -110,13 +134,12 @@ export function rankEntries<T extends LauncherEntry>(
         return;
       }
       const positions = match.positions.filter((position) => position < entry.label.length);
-      const score = entry.found === true ? Math.max(match.score, whole) : match.score;
-      ranked.push({ entry, positions, score, index });
+      const base = entry.found === true ? Math.max(match.score, whole) : match.score;
+      ranked.push({ entry, positions, score: base + (bonus.get(entry.key) ?? 0), index });
     });
     ranked.sort((a, b) => b.score - a.score || a.index - b.index);
   }
   const cap = searching ? total : idle;
-  const sections: RankedSection<T>[] = [];
   let shown = 0;
   for (const item of ranked) {
     if (shown >= cap) break;
@@ -130,6 +153,21 @@ export function rankEntries<T extends LauncherEntry>(
     shown += 1;
   }
   return sections;
+}
+
+/** The recently used entries that still exist and can run, newest first. */
+function recentEntries<T extends LauncherEntry>(
+  recent: readonly string[],
+  byKey: ReadonlyMap<string, T>,
+): T[] {
+  const found: T[] = [];
+  for (const key of recent) {
+    const entry = byKey.get(key);
+    if (entry === undefined || entry.disabled === true) continue;
+    found.push(entry);
+    if (found.length >= RECENT_LIMIT) break;
+  }
+  return found;
 }
 
 /** Entries in display order, for keyboard navigation across sections. */

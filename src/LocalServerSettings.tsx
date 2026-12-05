@@ -179,7 +179,11 @@ export function LocalServerSettings({ profiles }: { profiles: readonly ProgramVi
   // Outside Tauri, or before the backend answered: no fields that could not save.
   if (addresses === null) return null;
   return (
-    <SettingsGroup title={t("providers.localTitle")} description={t("providers.localHelp")}>
+    <SettingsGroup
+      setting="localServers"
+      title={t("providers.localTitle")}
+      description={t("providers.localHelp")}
+    >
       {LOCAL_SERVERS.map((id) => (
         <ServerAddress
           key={id}

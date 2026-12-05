@@ -112,6 +112,11 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Hintergrund-Session                             | background session                |                                                                                                       |
 | Neu bei Hangar                                  | What's New                        | dialog title                                                                                          |
 | Einstellungen                                   | Settings                          |                                                                                                       |
+| Einstellungskatalog                             | settings catalog                  | `settingsCatalog.ts`; every setting with section, name and help, ADR 0041                             |
+| Einfache Ansicht (Einstellungen)                | simple mode                       | only the essential settings; `showAllSettings` off, ADR 0041                                          |
+| Wichtigste Einstellungen                        | essential settings                | `ESSENTIAL_SETTINGS`; what simple mode shows                                                          |
+| Alle Einstellungen zeigen                       | show all settings                 | the switch below the sections; setting `showAllSettings`                                              |
+| Einstellungssuche                               | settings search                   | the field in the Settings header; jumps to a setting and lights it up                                 |
 | Bereich (in den Einstellungen)                  | section                           |                                                                                                       |
 | Sidebar, Seitenleiste                           | sidebar                           |                                                                                                       |
 | Gruppe (Sidebar)                                | group                             | only the sidebar's project and program groups, never a link group                                     |
@@ -121,6 +126,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Trennlinie (ziehbar)                            | splitter                          |                                                                                                       |
 | Trennlinie (statisch)                           | divider                           |                                                                                                       |
 | Tastenkürzel, Kürzel                            | shortcut                          |                                                                                                       |
+| Tastenkürzel-Übersicht                          | shortcut overview                 | `ShortcutsDialog.tsx`; opened by "?" outside terminals and fields, Help menu, quick access            |
 | Reihenfolge                                     | order                             |                                                                                                       |
 | Sichtbarkeit, ein-/ausblenden                   | visibility, show/hide             |                                                                                                       |
 | Platzhalter                                     | placeholder                       |                                                                                                       |
@@ -210,6 +216,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Geteilte Ansicht                                | split view                        | `split.ts`; one, two side by side or four in a grid                                                   |
 | Fokussierter Bereich                            | focused pane                      | the pane with the active session                                                                      |
 | Schnellzugriff                                  | quick access, launcher            | `launcher.ts`; "launcher" in code                                                                     |
+| Zuletzt genutzt (Schnellzugriff)                | recently used                     | `launcherRecent.ts`; entries chosen lately, first without a query                                     |
 | Suche in allen Sessions                         | search across sessions            | `sessionSearch.ts`; every open terminal, and the closed scrollback                                    |
 | Verlauf geschlossener Sessions                  | closed scrollback                 | `closed_scrollback.rs`, ADR 0034; plain text of a closed session, masked, kept 30 days                |
 | Nur-Lese-Ansicht (geschlossene Session)         | closed scrollback view            | `ClosedScrollbackView.tsx`; a closed session's text with the hit, "Reopen session"                    |

@@ -11,6 +11,7 @@ import {
   type LauncherEntry,
   type LauncherSection,
 } from "./launcher";
+import { loadRecent, rememberRecent } from "./launcherRecent";
 
 export interface LauncherItem extends LauncherEntry {
   /** Leading image, e.g. the program's badge. */
@@ -42,6 +43,7 @@ interface Props {
 export const SEARCH_DELAY_MS = 200;
 
 const SECTION_NAMES: Record<LauncherSection, MessageKey> = {
+  recent: "launcher.recent",
   sessions: "sidebar.sessions",
   projects: "projects.title",
   start: "launcher.start",
@@ -55,9 +57,9 @@ const SECTION_NAMES: Record<LauncherSection, MessageKey> = {
 
 /**
  * Quick access (Ctrl+Shift+P): one field for sessions, programs, files, notes, commits, snippets,
- * settings and commands; a few results per section. Arrows choose, Enter runs, Escape closes.
- * Combobox pattern: the focus stays in the field, the chosen entry is announced via
- * aria-activedescendant.
+ * settings and commands; a few results per section, the entries chosen lately on top
+ * (launcherRecent.ts). Arrows choose, Enter runs, Escape closes. Combobox pattern: the focus stays
+ * in the field, the chosen entry is announced via aria-activedescendant.
  */
 export function LauncherDialog({ buildItems, loaders, searchers, onClose, onRun }: Props) {
   const t = useT();
@@ -85,7 +87,9 @@ export function LauncherDialog({ buildItems, loaders, searchers, onClose, onRun 
     () => (shownFound.length === 0 ? items : [...items, ...shownFound]),
     [items, shownFound],
   );
-  const sections = useMemo(() => rankEntries(all, ranked), [all, ranked]);
+  // Read once on open: what is chosen now counts from the next time on.
+  const [recent] = useState(loadRecent);
+  const sections = useMemo(() => rankEntries(all, ranked, {}, recent), [all, ranked, recent]);
   const flat = useMemo(() => flatEntries(sections), [sections]);
   const [chosen, setSelected] = useState(() => firstSelectable(flat));
   const list = useRef<HTMLDivElement>(null);
@@ -162,6 +166,7 @@ export function LauncherDialog({ buildItems, loaders, searchers, onClose, onRun 
   const run = (index: number) => {
     const item = flat[index];
     if (!item || item.disabled === true) return;
+    rememberRecent(item.key);
     onRun(item);
   };
 

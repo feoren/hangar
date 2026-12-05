@@ -100,6 +100,7 @@ describe("parseSettings", () => {
       powerSaving: false,
       keepInTray: true,
       showVersions: false,
+      showAllSettings: true,
       showIcons: false,
       autoUpdate: false,
       checkProgramUpdates: false,
@@ -173,6 +174,7 @@ describe("parseSettings", () => {
       powerSaving: "yes",
       keepInTray: 1,
       showVersions: "no",
+      showAllSettings: "yes",
       showIcons: null,
       autoUpdate: 1,
       checkProgramUpdates: "yes",
@@ -193,7 +195,11 @@ describe("parseSettings", () => {
       treeFlow: "on",
       sessionGrouping: "folder",
     };
-    expect(parseSettings(JSON.stringify(stored), "de")).toEqual(defaultSettings("de"));
+    // A stored choice that is not a boolean counts as none: stored settings then show everything.
+    expect(parseSettings(JSON.stringify(stored), "de")).toEqual({
+      ...defaultSettings("de"),
+      showAllSettings: true,
+    });
   });
 
   it("warns before a multi-line paste by default, also for older settings", () => {
@@ -307,6 +313,19 @@ describe("parseSettings", () => {
     for (const theme of ["Dark", "", 1, null, true]) {
       expect(parseSettings(JSON.stringify({ theme }), "de").theme).toBe("system");
     }
+  });
+
+  it("shows only the essential settings on a new install and remembers the choice", () => {
+    expect(defaultSettings("de").showAllSettings).toBe(false);
+    expect(parseSettings(null, "de").showAllSettings).toBe(false);
+    // Settings stored before simple mode keep the full dialog, so nothing seems gone.
+    expect(parseSettings(JSON.stringify({ language: "en" }), "de").showAllSettings).toBe(true);
+    expect(parseSettings(JSON.stringify({ showAllSettings: false }), "de").showAllSettings).toBe(
+      false,
+    );
+    expect(parseSettings(JSON.stringify({ showAllSettings: true }), "de").showAllSettings).toBe(
+      true,
+    );
   });
 
   it("shows versions and icons by default", () => {

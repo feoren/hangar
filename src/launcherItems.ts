@@ -17,6 +17,7 @@ import type { LauncherItem } from "./LauncherDialog";
 import type { NoteFolderInfo } from "./notes";
 import type { QueueOffer } from "./sessionMenu";
 import type { SessionView } from "./sessions";
+import { plainText, SETTINGS_CATALOG, type SettingId } from "./settingsCatalog";
 import { SECTION_NAMES, SETTINGS_SECTIONS, type SettingsSection } from "./settingsSections";
 import { snippetLabel, type Snippet } from "./snippets";
 import { LAYOUT_IDS, LAYOUT_NAMES, type LayoutId } from "./snapLayouts";
@@ -175,6 +176,8 @@ export interface LauncherContext {
   } | null;
   /** Opens the Settings dialog on this section. */
   openSettings: (section: SettingsSection) => void;
+  /** Opens the Settings dialog on this one setting, which lights up there. */
+  openSetting?: (setting: SettingId) => void;
   /** The app menu: its working entries become commands, so every action can be found here. */
   menu: readonly MenuGroup[];
   /** Labels of menu entries that quick access leaves out (e.g. the one that opens it). */
@@ -402,6 +405,21 @@ export function buildLauncherItems(ctx: LauncherContext): LauncherItem[] {
       detail: t("settings.title"),
       run: () => {
         ctx.openSettings(section);
+      },
+    });
+  }
+  // Every single setting, found by its name; the section says where it lives. Only by searching:
+  // there are many, and without a query the list stays short.
+  const openSetting = ctx.openSetting;
+  for (const entry of openSetting === undefined ? [] : SETTINGS_CATALOG) {
+    items.push({
+      key: `setting:${entry.id}`,
+      section: "settings",
+      label: plainText(t(entry.label)),
+      detail: `${t("settings.title")} › ${t(SECTION_NAMES[entry.section])}`,
+      keywords: (entry.keywords ?? []).map((key) => plainText(t(key))).join(" "),
+      run: () => {
+        openSetting?.(entry.id);
       },
     });
   }

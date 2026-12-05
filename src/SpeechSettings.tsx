@@ -33,6 +33,7 @@ export function SpeechSettings({ settings, onChange }: Props) {
   };
   return (
     <SwitchRow
+      setting="speech"
       label={t("speech.enabled")}
       help={t("speech.enabledHelp")}
       checked={prefs.enabled}

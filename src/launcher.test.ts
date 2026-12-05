@@ -7,6 +7,7 @@ import {
   MATCH_LIMIT,
   moveSelection,
   rankEntries,
+  RECENT_LIMIT,
   SECTION_LIMIT,
   type LauncherEntry,
 } from "./launcher";
@@ -112,6 +113,52 @@ describe("rankEntries", () => {
 
   it("returns nothing when no entry matches", () => {
     expect(rankEntries(entries, "zzz")).toEqual([]);
+  });
+});
+
+describe("recently used entries", () => {
+  it("come first without a query, newest first, and only once", () => {
+    const sections = rankEntries(entries, "", {}, ["p2", "s2"]);
+    expect(sections[0]?.section).toBe("recent");
+    expect(sections[0]?.items.map((item) => item.entry.key)).toEqual(["p2", "s2"]);
+    const keys = flatEntries(sections).map((entry) => entry.key);
+    expect(keys).toEqual(["p2", "s2", "s1", "x1", "c1"]);
+  });
+
+  it("skip entries that are gone or cannot run, and stop at the limit", () => {
+    const withDisabled: LauncherEntry[] = [
+      ...entries,
+      { key: "off", section: "snippets", label: "Disabled", disabled: true },
+    ];
+    const sections = rankEntries(withDisabled, "", {}, ["gone", "off", "p1"]);
+    expect(sections[0]?.items.map((item) => item.entry.key)).toEqual(["p1"]);
+    const many = Array.from({ length: 10 }, (_, index) => `k${String(index)}`);
+    const manyEntries: LauncherEntry[] = many.map((key) => ({
+      key,
+      section: "commands",
+      label: key,
+    }));
+    expect(rankEntries(manyEntries, "", {}, many)[0]?.items).toHaveLength(RECENT_LIMIT);
+  });
+
+  it("leave the list as before when nothing was used", () => {
+    expect(rankEntries(entries, "", {}, [])).toEqual(rankEntries(entries, ""));
+  });
+
+  it("rise among similar matches while searching", () => {
+    const without = flatEntries(rankEntries(entries, "claude code")).map((entry) => entry.key);
+    expect(without.indexOf("s1")).toBeLessThan(without.indexOf("p3"));
+    const withRecent = flatEntries(rankEntries(entries, "claude code", {}, ["p3"])).map(
+      (entry) => entry.key,
+    );
+    expect(withRecent[0]).toBe("p3");
+  });
+
+  it("never beat an entry that matches clearly better", () => {
+    const keys = flatEntries(rankEntries(entries, "powershell", {}, ["s1"])).map(
+      (entry) => entry.key,
+    );
+    expect(keys).toEqual(["s2"]);
   });
 });
 

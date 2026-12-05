@@ -482,6 +482,7 @@ import {
 } from "./settings";
 import { SettingsDialog } from "./SettingsDialog";
 import type { SettingsSection } from "./settingsSections";
+import type { SettingId } from "./settingsCatalog";
 import type { SkillTask } from "./skills";
 import {
   focusCycleStep,
@@ -489,11 +490,14 @@ import {
   ignoresRepeat,
   isReloadKey,
   matchShortcut,
+  opensShortcutHelp,
   nextFocusZone,
+  SHORTCUT_HELP,
   SHORTCUT_LABELS,
   type AppAction,
   type Shortcut,
 } from "./shortcuts";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { barTitle, MainBar } from "./MainBar";
 import { Sidebar } from "./Sidebar";
 import { useSidebarMotion, useWindowResizing } from "./sidebarMotion";
@@ -737,6 +741,7 @@ type OpenDialog =
   | "githubIssue"
   | "worktreeCleanup"
   | "dailyReview"
+  | "shortcuts"
   | null;
 
 /**
@@ -995,6 +1000,8 @@ export function App() {
   const [dialog, setDialog] = useState<OpenDialog>(null);
   /** The section Settings opens on; `null`: the one chosen last. */
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  /** A single setting to open the Settings on (quick access); `null`: the section only. */
+  const [settingsTarget, setSettingsTarget] = useState<SettingId | null>(null);
   /** The Team window floats over the terminals and is not modal, so it is not a `dialog`. */
   const [teamOpen, setTeamOpen] = useState(false);
   /** What's New starting at this version; `null` shows all entries (opened from the menu). */
@@ -2505,6 +2512,15 @@ export function App() {
   const openSettings = useCallback((section: SettingsSection | null = null) => {
     setTeamOpen(false);
     setSettingsSection(section);
+    setSettingsTarget(null);
+    setDialog("settings");
+  }, []);
+
+  /** Settings on one setting (quick access): its section, the row in view and lit up briefly. */
+  const openSetting = useCallback((setting: SettingId) => {
+    setTeamOpen(false);
+    setSettingsSection(null);
+    setSettingsTarget(setting);
     setDialog("settings");
   }, []);
 
@@ -6085,6 +6101,19 @@ export function App() {
         event.preventDefault();
         return;
       }
+      // "?" opens the shortcut overview, but only where typing it means nothing else: never in
+      // the terminal (the program gets it) or a field (it is a character there).
+      if (
+        opensShortcutHelp(event, {
+          modal: modalRef.current,
+          terminal: inTerminal(event.target),
+          field: editable(event.target),
+        })
+      ) {
+        event.preventDefault();
+        if (!event.repeat) setDialog("shortcuts");
+        return;
+      }
       const step = focusCycleStep(event);
       if (step !== null && !modalRef.current) {
         if (cycleFocusRef.current(step, inTerminal(event.target))) event.preventDefault();
@@ -6289,6 +6318,24 @@ export function App() {
         setDialog("whatsNew");
       })
       .catch(showError);
+  };
+  /**
+   * The second brain (ADR 0040): offered where the setting is on and WebGL2 is there; its
+   * projects are the open sessions' folders and the recent places, the shown one is the last
+   * chosen (layout), else the active session's. Before the menu, which offers it too.
+   */
+  const brainOffered = settings.secondBrain && webgl2Available();
+  const brainShown = brainOffered && brainOpen;
+  /** Opens the big view on `folder`, or on the last chosen project. */
+  const openBrain = (folder: string | null) => {
+    if (folder !== null) {
+      setLayout((current) => ({ ...current, brain: chooseBrainFolder(current.brain, folder) }));
+    }
+    setBrainOpen(true);
+  };
+  const closeBrain = () => {
+    setBrainOpen(false);
+    focusTerminal();
   };
   const menu: MenuGroup[] = [
     {
@@ -6565,6 +6612,19 @@ export function App() {
           label: t("projects.menu"),
           run: showProjects,
         },
+        // Hidden, not greyed out, where the second brain is off or WebGL2 is missing.
+        ...(brainOffered
+          ? [
+              {
+                type: "action" as const,
+                label: brainShown ? t("brain.close") : t("brain.openView"),
+                run: () => {
+                  if (brainShown) closeBrain();
+                  else openBrain(null);
+                },
+              },
+            ]
+          : []),
         {
           type: "submenu",
           label: t("rowLines.label"),
@@ -6694,6 +6754,14 @@ export function App() {
           run: () => void updater.check(true),
         },
         { type: "separator" },
+        {
+          type: "action",
+          label: t("shortcuts.menu"),
+          shortcut: formatShortcut(SHORTCUT_HELP, t),
+          run: () => {
+            setDialog("shortcuts");
+          },
+        },
         { type: "action", label: t("menu.whatsNew"), run: openWhatsNew },
         {
           type: "action",
@@ -8163,6 +8231,7 @@ export function App() {
             },
       agentCommands: launcherCommands(),
       openSettings,
+      openSetting,
       menu,
       skipLabels: [t("menu.launcher")],
     });
@@ -8226,13 +8295,6 @@ export function App() {
       };
     });
 
-  /**
-   * The second brain (ADR 0040): offered where the setting is on and WebGL2 is there; its
-   * projects are the open sessions' folders and the recent places, the shown one is the last
-   * chosen (layout), else the active session's.
-   */
-  const brainOffered = settings.secondBrain && webgl2Available();
-  const brainShown = brainOffered && brainOpen;
   /** What the work area shows: the sessions, the home view or the second brain. */
   const body = bodyView(brainShown, homeShown);
   const brainPlaceList = brainPlaces(
@@ -8242,17 +8304,6 @@ export function App() {
     folders.favorites,
   );
   const brainPlace = chosenPlace(brainPlaceList, layout.brain.folder);
-  /** Opens the big view on `folder`, or on the last chosen project. */
-  const openBrain = (folder: string | null) => {
-    if (folder !== null) {
-      setLayout((current) => ({ ...current, brain: chooseBrainFolder(current.brain, folder) }));
-    }
-    setBrainOpen(true);
-  };
-  const closeBrain = () => {
-    setBrainOpen(false);
-    focusTerminal();
-  };
   const dockState = minimapState({
     dock: layout.brain,
     offered: brainOffered,
@@ -10123,9 +10174,16 @@ export function App() {
             onClose={closeTeam}
           />
         )}
+        {dialog === "shortcuts" && (
+          <ShortcutsDialog
+            dictationKey={settings.dictationEnabled ? settings.dictation.key : null}
+            onClose={closeDialog}
+          />
+        )}
         {dialog === "settings" && (
           <SettingsDialog
             initialSection={settingsSection}
+            initialSetting={settingsTarget}
             settings={settings}
             profiles={profiles}
             versions={programs.versions}

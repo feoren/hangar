@@ -24,7 +24,7 @@ import {
 import type { ProgramVersions } from "./programs";
 import { ProgramUpdateOffer, type UpdateActions } from "./ProgramUpdateOffer";
 import type { Settings } from "./settings";
-import { SettingsGroup, Switch, SwitchRow } from "./SettingsParts";
+import { SettingScope, SettingsGroup, Switch, SwitchRow, useSettingAnchor } from "./SettingsParts";
 import type { ProgramUpdateState } from "./useProgramUpdates";
 
 interface Props {
@@ -73,6 +73,7 @@ export function ProgramsSettings(props: Props) {
   const shownIds = arranged.map((profile) => profile.id);
   const [announcement, setAnnouncement] = useState("");
   const [resetDone, setResetDone] = useState(false);
+  const anchor = useSettingAnchor("programList");
   /** Counts resets, so an open icon choice starts over from the stored (default) icon. */
   const [resets, setResets] = useState(0);
   /** Profile form: an entry's id, "new" for a new program, or `null`. */
@@ -226,225 +227,236 @@ export function ProgramsSettings(props: Props) {
 
   return (
     <>
-      <section className="setting-group" aria-labelledby="programs-installed">
-        <h4 id="programs-installed" className="setting-group-title">
-          {t("settings.installedPrograms")}
-        </h4>
-        {arranged.length === 0 ? (
-          <p className="muted setting-group-desc">{t("settings.noInstalled")}</p>
-        ) : (
-          <>
-            <p id="programs-installed-help" className="muted setting-group-desc">
-              {t("settings.installedHelp")}
-            </p>
-            {/* Column header for the switches; each switch carries the text itself too (aria-label). */}
-            <div className="program-list-head" aria-hidden="true">
-              <span className="program-list-head-label">{t("settings.showInSidebar")}</span>
-            </div>
-            <ul
-              className={drag ? "program-list dragging-active" : "program-list"}
-              aria-labelledby="programs-installed"
-              aria-describedby="programs-installed-help"
-            >
-              {shown.map((profile, index) => {
-                const hidden = isHidden(prefs, profile.id);
-                const version = versions.get(profile.id);
-                const programUpdate = programUpdates.updates.get(profile.id);
-                const className = [
-                  "program-item",
-                  drag?.id === profile.id ? "dragging" : "",
-                  hidden ? "is-hidden" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ");
-                return (
-                  <li
-                    key={profile.id}
-                    className={className}
-                    ref={(element) => {
-                      if (element) rows.current.set(profile.id, element);
-                      else rows.current.delete(profile.id);
-                    }}
-                  >
-                    <div className="program-row">
-                      {/* Mouse only; by keyboard, the arrow buttons move the row. */}
-                      <span
-                        className="drag-handle"
-                        aria-hidden="true"
-                        title={t("settings.dragHandle", { name: profile.name })}
-                        onPointerDown={(event) => {
-                          onHandleDown(event, profile.id);
-                        }}
-                        onPointerMove={onHandleMove}
-                        onPointerUp={() => {
-                          endDrag(true);
-                        }}
-                        onPointerCancel={() => {
-                          endDrag(false);
+      {anchor.shown && (
+        <section
+          className={anchor.flash ? "setting-group setting-flash" : "setting-group"}
+          data-setting="programList"
+          aria-labelledby="programs-installed"
+        >
+          <SettingScope>
+            <h4 id="programs-installed" className="setting-group-title">
+              {t("settings.installedPrograms")}
+            </h4>
+            {arranged.length === 0 ? (
+              <p className="muted setting-group-desc">{t("settings.noInstalled")}</p>
+            ) : (
+              <>
+                <p id="programs-installed-help" className="muted setting-group-desc">
+                  {t("settings.installedHelp")}
+                </p>
+                {/* Column header for the switches; each switch carries the text itself too (aria-label). */}
+                <div className="program-list-head" aria-hidden="true">
+                  <span className="program-list-head-label">{t("settings.showInSidebar")}</span>
+                </div>
+                <ul
+                  className={drag ? "program-list dragging-active" : "program-list"}
+                  aria-labelledby="programs-installed"
+                  aria-describedby="programs-installed-help"
+                >
+                  {shown.map((profile, index) => {
+                    const hidden = isHidden(prefs, profile.id);
+                    const version = versions.get(profile.id);
+                    const programUpdate = programUpdates.updates.get(profile.id);
+                    const className = [
+                      "program-item",
+                      drag?.id === profile.id ? "dragging" : "",
+                      hidden ? "is-hidden" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ");
+                    return (
+                      <li
+                        key={profile.id}
+                        className={className}
+                        ref={(element) => {
+                          if (element) rows.current.set(profile.id, element);
+                          else rows.current.delete(profile.id);
                         }}
                       >
-                        <GripIcon />
-                      </span>
-                      <Badge look={badgeFor(profile.id)} />
-                      <span className="program-name">
-                        <span className="program-title-line">
-                          <span className="program-title" title={profile.name}>
-                            {profile.name}
+                        <div className="program-row">
+                          {/* Mouse only; by keyboard, the arrow buttons move the row. */}
+                          <span
+                            className="drag-handle"
+                            aria-hidden="true"
+                            title={t("settings.dragHandle", { name: profile.name })}
+                            onPointerDown={(event) => {
+                              onHandleDown(event, profile.id);
+                            }}
+                            onPointerMove={onHandleMove}
+                            onPointerUp={() => {
+                              endDrag(true);
+                            }}
+                            onPointerCancel={() => {
+                              endDrag(false);
+                            }}
+                          >
+                            <GripIcon />
                           </span>
-                          {hidden && <span className="program-tag">{t("settings.hidden")}</span>}
+                          <Badge look={badgeFor(profile.id)} />
+                          <span className="program-name">
+                            <span className="program-title-line">
+                              <span className="program-title" title={profile.name}>
+                                {profile.name}
+                              </span>
+                              {hidden && (
+                                <span className="program-tag">{t("settings.hidden")}</span>
+                              )}
+                            </span>
+                            {version && <span className="program-version">{version}</span>}
+                          </span>
+                          <span className="program-actions">
+                            {/* Shown on hover and while the focus is in the row; Tab always reaches them. */}
+                            <span className="program-move">
+                              <button
+                                type="button"
+                                className="icon-button"
+                                ref={(element) => {
+                                  const key = `${profile.id}:up`;
+                                  if (element) buttons.current.set(key, element);
+                                  else buttons.current.delete(key);
+                                }}
+                                aria-label={t("settings.moveUp", { name: profile.name })}
+                                title={t("settings.moveUp", { name: profile.name })}
+                                disabled={index === 0}
+                                onClick={() => {
+                                  moveBy(profile.id, -1);
+                                }}
+                              >
+                                <ArrowUpIcon />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-button"
+                                ref={(element) => {
+                                  const key = `${profile.id}:down`;
+                                  if (element) buttons.current.set(key, element);
+                                  else buttons.current.delete(key);
+                                }}
+                                aria-label={t("settings.moveDown", { name: profile.name })}
+                                title={t("settings.moveDown", { name: profile.name })}
+                                disabled={index === shown.length - 1}
+                                onClick={() => {
+                                  moveBy(profile.id, 1);
+                                }}
+                              >
+                                <ArrowDownIcon />
+                              </button>
+                            </span>
+                            {formButton(profile)}
+                          </span>
+                          <span className="program-visible">
+                            <Switch
+                              checked={!hidden}
+                              label={`${t("settings.showInSidebar")}: ${profile.name}`}
+                              onChange={(visible) => {
+                                update(withHidden(prefs, profile.id, !visible));
+                              }}
+                            />
+                          </span>
+                        </div>
+                        {programUpdate?.updateAvailable && (
+                          <ProgramUpdateOffer
+                            className="in-settings"
+                            details
+                            name={profile.name}
+                            update={programUpdate}
+                            updating={props.updateActions.updating.has(profile.id)}
+                            confirming={props.updateActions.confirming === profile.id}
+                            onRequest={() => {
+                              props.updateActions.request(profile.id);
+                            }}
+                            onConfirm={() => {
+                              props.updateActions.confirm(profile.id);
+                            }}
+                            onCancel={props.updateActions.cancel}
+                          />
+                        )}
+                        {formFor(profile, true)}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+            <div className="sr-only" role="status">
+              {announcement}
+            </div>
+            {missing.length > 0 && (
+              <>
+                <h5 className="settings-minor">{t("profile.missingTitle")}</h5>
+                <ul className="program-list">
+                  {missing.map((profile) => (
+                    <li key={profile.id} className="program-item is-hidden">
+                      <div className="program-row">
+                        <Badge look={badgeFor(profile.id)} />
+                        <span className="program-name">
+                          <span className="program-title-line">
+                            <span className="program-title" title={profile.name}>
+                              {profile.name}
+                            </span>
+                            <span className="program-tag">{t("profile.notFound")}</span>
+                          </span>
+                          <span className="program-version mono" title={profile.command}>
+                            {profile.command}
+                          </span>
                         </span>
-                        {version && <span className="program-version">{version}</span>}
-                      </span>
-                      <span className="program-actions">
-                        {/* Shown on hover and while the focus is in the row; Tab always reaches them. */}
-                        <span className="program-move">
-                          <button
-                            type="button"
-                            className="icon-button"
-                            ref={(element) => {
-                              const key = `${profile.id}:up`;
-                              if (element) buttons.current.set(key, element);
-                              else buttons.current.delete(key);
-                            }}
-                            aria-label={t("settings.moveUp", { name: profile.name })}
-                            title={t("settings.moveUp", { name: profile.name })}
-                            disabled={index === 0}
-                            onClick={() => {
-                              moveBy(profile.id, -1);
-                            }}
-                          >
-                            <ArrowUpIcon />
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-button"
-                            ref={(element) => {
-                              const key = `${profile.id}:down`;
-                              if (element) buttons.current.set(key, element);
-                              else buttons.current.delete(key);
-                            }}
-                            aria-label={t("settings.moveDown", { name: profile.name })}
-                            title={t("settings.moveDown", { name: profile.name })}
-                            disabled={index === shown.length - 1}
-                            onClick={() => {
-                              moveBy(profile.id, 1);
-                            }}
-                          >
-                            <ArrowDownIcon />
-                          </button>
-                        </span>
-                        {formButton(profile)}
-                      </span>
-                      <span className="program-visible">
-                        <Switch
-                          checked={!hidden}
-                          label={`${t("settings.showInSidebar")}: ${profile.name}`}
-                          onChange={(visible) => {
-                            update(withHidden(prefs, profile.id, !visible));
-                          }}
-                        />
-                      </span>
-                    </div>
-                    {programUpdate?.updateAvailable && (
-                      <ProgramUpdateOffer
-                        className="in-settings"
-                        details
-                        name={profile.name}
-                        update={programUpdate}
-                        updating={props.updateActions.updating.has(profile.id)}
-                        confirming={props.updateActions.confirming === profile.id}
-                        onRequest={() => {
-                          props.updateActions.request(profile.id);
-                        }}
-                        onConfirm={() => {
-                          props.updateActions.confirm(profile.id);
-                        }}
-                        onCancel={props.updateActions.cancel}
-                      />
-                    )}
-                    {formFor(profile, true)}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-        <div className="sr-only" role="status">
-          {announcement}
-        </div>
-        {missing.length > 0 && (
-          <>
-            <h5 className="settings-minor">{t("profile.missingTitle")}</h5>
-            <ul className="program-list">
-              {missing.map((profile) => (
-                <li key={profile.id} className="program-item is-hidden">
-                  <div className="program-row">
-                    <Badge look={badgeFor(profile.id)} />
-                    <span className="program-name">
-                      <span className="program-title-line">
-                        <span className="program-title" title={profile.name}>
-                          {profile.name}
-                        </span>
-                        <span className="program-tag">{t("profile.notFound")}</span>
-                      </span>
-                      <span className="program-version mono" title={profile.command}>
-                        {profile.command}
-                      </span>
-                    </span>
-                    <span className="program-actions">{formButton(profile)}</span>
-                  </div>
-                  {formFor(profile, false)}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        <div className="settings-row">
-          <button
-            ref={newButton}
-            type="button"
-            className="secondary-button with-icon"
-            aria-expanded={openForm === "new"}
-            onClick={() => {
-              switchForm(openForm === "new" ? null : "new");
-            }}
-          >
-            <PlusIcon size={12} />
-            {t("profile.new")}
-          </button>
-        </div>
-        {openForm === "new" && (
-          <div className="program-new">
-            <ProfileEditor
-              profile={null}
-              takenIds={takenIds}
-              onProfiles={props.onProfiles}
-              onClose={closeForm}
-              closeGuardRef={closeGuard}
-            />
-          </div>
-        )}
-        <p className="setting-footer">
-          <button
-            type="button"
-            className="link-button"
-            aria-describedby="reset-programs-help"
-            onClick={() => {
-              onChange({ programs: DEFAULT_PROGRAM_PREFS });
-              setResets((count) => count + 1);
-              setResetDone(true);
-            }}
-          >
-            {t("settings.resetPrograms")}
-          </button>
-          <span id="reset-programs-help" className="muted" role="status">
-            {resetDone ? t("settings.programsResetDone") : t("settings.resetProgramsHelp")}
-          </span>
-        </p>
-      </section>
+                        <span className="program-actions">{formButton(profile)}</span>
+                      </div>
+                      {formFor(profile, false)}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <div className="settings-row">
+              <button
+                ref={newButton}
+                type="button"
+                className="secondary-button with-icon"
+                aria-expanded={openForm === "new"}
+                onClick={() => {
+                  switchForm(openForm === "new" ? null : "new");
+                }}
+              >
+                <PlusIcon size={12} />
+                {t("profile.new")}
+              </button>
+            </div>
+            {openForm === "new" && (
+              <div className="program-new">
+                <ProfileEditor
+                  profile={null}
+                  takenIds={takenIds}
+                  onProfiles={props.onProfiles}
+                  onClose={closeForm}
+                  closeGuardRef={closeGuard}
+                />
+              </div>
+            )}
+            <p className="setting-footer">
+              <button
+                type="button"
+                className="link-button"
+                aria-describedby="reset-programs-help"
+                onClick={() => {
+                  onChange({ programs: DEFAULT_PROGRAM_PREFS });
+                  setResets((count) => count + 1);
+                  setResetDone(true);
+                }}
+              >
+                {t("settings.resetPrograms")}
+              </button>
+              <span id="reset-programs-help" className="muted" role="status">
+                {resetDone ? t("settings.programsResetDone") : t("settings.resetProgramsHelp")}
+              </span>
+            </p>
+          </SettingScope>
+        </section>
+      )}
 
       <SettingsGroup title={t("settings.display")}>
         <SwitchRow
+          setting="showVersions"
           label={t("settings.showVersions")}
           help={t("settings.showVersionsHelp")}
           checked={settings.showVersions}
@@ -453,6 +465,7 @@ export function ProgramsSettings(props: Props) {
           }}
         />
         <SwitchRow
+          setting="showIcons"
           label={t("settings.showIcons")}
           checked={settings.showIcons}
           onChange={(showIcons) => {
@@ -627,6 +640,7 @@ function IconEditor({
 export function AvailableList({ profiles }: { profiles: Profile[] }) {
   const t = useT();
   const [feedback, setFeedback] = useState<{ id: string; ok: boolean } | null>(null);
+  const anchor = useSettingAnchor("availablePrograms");
 
   const copy = (profile: Profile, command: string) => {
     navigator.clipboard
@@ -639,8 +653,13 @@ export function AvailableList({ profiles }: { profiles: Profile[] }) {
       });
   };
 
+  if (!anchor.shown) return null;
   return (
-    <section className="setting-group" aria-labelledby="programs-available">
+    <section
+      className={anchor.flash ? "setting-group setting-flash" : "setting-group"}
+      data-setting="availablePrograms"
+      aria-labelledby="programs-available"
+    >
       <h4 id="programs-available" className="setting-group-title">
         {t("settings.available")}
       </h4>

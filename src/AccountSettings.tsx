@@ -58,6 +58,7 @@ export function AccountSettings() {
         <AccountStateSection view={view} showServer={false} />
       </div>
       <DisclosureRow
+        setting="accountServer"
         label={t("account.server")}
         help={
           view.official

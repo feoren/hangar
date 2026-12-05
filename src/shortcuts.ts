@@ -9,7 +9,7 @@
 // stays with the shell. Claude Code, Codex, Gemini CLI and Aider bind no Ctrl+Shift
 // combination. Ctrl+Shift+T also opens something new (a tab) in Windows Terminal.
 
-import type { Translate } from "./i18n";
+import type { MessageKey, Translate } from "./i18n";
 import { currentPlatform, type Platform } from "./platform";
 
 export type AppAction =
@@ -382,7 +382,35 @@ export class KeyHold {
   }
 }
 
-export type Modifier = "ctrl" | "shift";
+/**
+ * "?" opens the shortcut overview, but only where typing it means nothing else: the caller checks
+ * that the focus is neither in a terminal nor in a field (App.tsx). Shift is part of the
+ * character on most layouts ("?" is Shift+ß in German, Shift+/ in US), so only Ctrl, Alt and Meta
+ * rule it out; AltGr arrives as Ctrl+Alt and never matches.
+ */
+export function isShortcutHelpKey(event: KeyInfo): boolean {
+  return event.key === "?" && !event.ctrlKey && !event.altKey && !event.metaKey;
+}
+
+/** Where the focus is when "?" is pressed. */
+export interface HelpKeyPlace {
+  /** A dialog is open: it is modal, and "?" may be typed in it. */
+  modal: boolean;
+  /** The focus is in a terminal: the program gets the key. */
+  terminal: boolean;
+  /** The focus is in a field or an editor: "?" is a character there. */
+  field: boolean;
+}
+
+/** Whether "?" opens the shortcut overview here: only outside dialogs, terminals and fields. */
+export function opensShortcutHelp(event: KeyInfo, place: HelpKeyPlace): boolean {
+  return isShortcutHelpKey(event) && !place.modal && !place.terminal && !place.field;
+}
+
+/** The overview's own key, shown in its list and next to its menu entry. */
+export const SHORTCUT_HELP: Shortcut = { mods: [], key: "?" };
+
+export type Modifier = "ctrl" | "shift" | "alt" | "meta";
 
 export interface Shortcut {
   mods: readonly Modifier[];
@@ -426,12 +454,136 @@ export function dictationKeyName(key: DictationKey, t: Translate, inline = false
   return FUNCTION_KEYS[key] ?? key;
 }
 
-/** Keys of the shortcut in display order, modifiers in the UI language. */
-export function shortcutKeys(shortcut: Shortcut, t: Translate): string[] {
-  const names: Record<Modifier, string> = { ctrl: t("key.ctrl"), shift: t("key.shift") };
-  const key = shortcut.key === "Space" ? t("key.space") : shortcut.key;
-  return [...shortcut.mods.map((mod) => names[mod]), key];
+/** macOS writes modifiers as symbols; the app's shortcuts use Control there too (`matchShortcut`). */
+const MAC_MODIFIERS: Record<Modifier, string> = { ctrl: "⌃", shift: "⇧", alt: "⌥", meta: "⌘" };
+
+/** Keys whose name is a word or a symbol rather than the key's own character. */
+function keyName(key: string, t: Translate): string {
+  switch (key) {
+    case "Space":
+      return t("key.space");
+    case "Click":
+      return t("key.click");
+    case "ArrowUp":
+      return "↑";
+    case "ArrowDown":
+      return "↓";
+    default:
+      return key;
+  }
 }
+
+/**
+ * Keys of the shortcut in display order, modifiers in the UI language; on macOS as the symbols
+ * the Mac prints on its keys (⌃ ⇧ ⌥ ⌘).
+ */
+export function shortcutKeys(
+  shortcut: Shortcut,
+  t: Translate,
+  platform: Platform | null = null,
+): string[] {
+  const names: Record<Modifier, string> =
+    platform === "mac"
+      ? MAC_MODIFIERS
+      : { ctrl: t("key.ctrl"), shift: t("key.shift"), alt: t("key.alt"), meta: "⌘" };
+  return [...shortcut.mods.map((mod) => names[mod]), keyName(shortcut.key, t)];
+}
+
+/** One line of the shortcut overview: what it does and its keys (alternatives side by side). */
+export interface ShortcutLine {
+  id: string;
+  label: MessageKey;
+  keys: readonly Shortcut[];
+  /** The keys on macOS where they differ (the select click takes ⌘ there). */
+  macKeys?: readonly Shortcut[];
+  /** The app action behind it, so the overview provably lists every one (shortcuts.test.ts). */
+  action?: AppAction;
+}
+
+export interface ShortcutGroup {
+  id: "sessions" | "find" | "view" | "terminal" | "sidebar";
+  title: MessageKey;
+  lines: readonly ShortcutLine[];
+}
+
+function actionLine(action: AppAction, label: MessageKey): ShortcutLine {
+  return { id: action, label, keys: [SHORTCUT_LABELS[action]], action };
+}
+
+/**
+ * The shortcut overview ("?"), grouped by what the keys are for. Every `AppAction` appears once;
+ * the keys that only count in one place (terminal, sidebar rows) follow in their own groups. The
+ * dictation key depends on the settings, so the dialog adds it to the terminal group itself.
+ */
+export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
+  {
+    id: "sessions",
+    title: "shortcuts.groupSessions",
+    lines: [
+      actionLine("newSession", "menu.newSession"),
+      actionLine("reopenRecent", "menu.reopenRecent"),
+      actionLine("closeSession", "menu.closeSession"),
+      actionLine("nextSession", "menu.nextSession"),
+      actionLine("prevSession", "menu.prevSession"),
+      actionLine("nextWaiting", "menu.nextWaiting"),
+      actionLine("overview", "menu.overview"),
+      actionLine("home", "shortcuts.home"),
+    ],
+  },
+  {
+    id: "find",
+    title: "shortcuts.groupFind",
+    lines: [
+      actionLine("launcher", "launcher.title"),
+      actionLine("find", "menu.find"),
+      actionLine("searchAll", "menu.searchAll"),
+      { id: "help", label: "shortcuts.help", keys: [SHORTCUT_HELP] },
+    ],
+  },
+  {
+    id: "view",
+    title: "menu.view",
+    lines: [
+      actionLine("toggleSidebar", "shortcuts.sidebar"),
+      actionLine("toggleChanges", "shortcuts.changes"),
+      actionLine("quickNote", "notes.quickNoteMenu"),
+      actionLine("openSettings", "settings.title"),
+      actionLine("fontBigger", "menu.fontBigger"),
+      actionLine("fontSmaller", "menu.fontSmaller"),
+      actionLine("fontReset", "menu.fontReset"),
+    ],
+  },
+  {
+    id: "terminal",
+    title: "shortcuts.groupTerminal",
+    lines: [
+      { id: "copy", label: "shortcuts.copy", keys: [{ mods: ["ctrl"], key: "C" }] },
+      { id: "paste", label: "menu.paste", keys: [{ mods: ["ctrl"], key: "V" }] },
+      { id: "newline", label: "shortcuts.newline", keys: [{ mods: ["shift"], key: "Enter" }] },
+    ],
+  },
+  {
+    id: "sidebar",
+    title: "shortcuts.groupSidebar",
+    lines: [
+      {
+        id: "rowMove",
+        label: "shortcuts.rowMove",
+        keys: [
+          { mods: ["alt"], key: "ArrowUp" },
+          { mods: ["alt"], key: "ArrowDown" },
+        ],
+      },
+      {
+        id: "selectClick",
+        label: "shortcuts.selectClick",
+        keys: [{ mods: ["ctrl"], key: "Click" }],
+        macKeys: [{ mods: ["meta"], key: "Click" }],
+      },
+      { id: "focusCycle", label: "shortcuts.focusCycle", keys: [{ mods: [], key: "F6" }] },
+    ],
+  },
+];
 
 export function formatShortcut(shortcut: Shortcut, t: Translate): string {
   return shortcutKeys(shortcut, t).join("+");

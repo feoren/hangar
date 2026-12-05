@@ -11,7 +11,9 @@ import {
   menuCommands,
   type LauncherContext,
 } from "./launcherItems";
+import { flatEntries, rankEntries } from "./launcher";
 import type { SessionView } from "./sessions";
+import { SETTING_IDS } from "./settingsCatalog";
 import type { AgentDef } from "./subAgentLibrary";
 
 function profile(id: string, teamCapable = false): Profile {
@@ -157,6 +159,24 @@ describe("quick access beyond sessions", () => {
     ]);
     settings[1]?.run();
     expect(openSettings).toHaveBeenCalledWith("security");
+  });
+
+  it("offers every single setting by its name, only when searched", () => {
+    const openSetting = vi.fn();
+    const items = buildLauncherItems(context({ openSetting }));
+    const settings = items.filter((item) => item.key.startsWith("setting:"));
+    expect(settings.length).toBe(SETTING_IDS.length);
+    expect(settings.every((item) => item.primary !== true)).toBe(true);
+    const ranked = flatEntries(rankEntries(items, "cursor"));
+    const cursor = ranked.find((item) => item.key === "setting:cursor");
+    expect(cursor?.detail).toBe("Settings › Appearance");
+    cursor?.run();
+    expect(openSetting).toHaveBeenCalledWith("cursor");
+  });
+
+  it("offers no single settings without a way to open them", () => {
+    const items = buildLauncherItems(context());
+    expect(items.some((item) => item.key.startsWith("setting:"))).toBe(false);
   });
 
   it("turns working menu entries into commands, once each", () => {

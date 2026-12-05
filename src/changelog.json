@@ -4,6 +4,20 @@
     "date": null,
     "items": [
       {
+        "de": "Einfacher: Die Einstellungen zeigen erst das Wichtigste, ihre Suche findet jede Einstellung, Strg+Umschalt+P auch, und ? zeigt alle Tastenkürzel.",
+        "en": "Simpler: Settings show the essentials first, their search finds every setting, Ctrl+Shift+P finds single settings too, and ? shows all keyboard shortcuts.",
+        "el": "Πιο απλό: οι Ρυθμίσεις δείχνουν πρώτα τα βασικά, η αναζήτηση βρίσκει κάθε ρύθμιση, το Ctrl+Shift+P και μεμονωμένες ρυθμίσεις, και το ? όλες τις συντομεύσεις.",
+        "es": "Más sencillo: la configuración muestra primero lo esencial, su búsqueda encuentra cada ajuste, Ctrl+Shift+P también, y ? muestra todos los atajos.",
+        "fr": "Plus simple : les paramètres montrent d’abord l’essentiel, leur recherche trouve chaque réglage, Ctrl+Shift+P aussi, et ? affiche tous les raccourcis clavier.",
+        "it": "Più semplice: le impostazioni mostrano prima l’essenziale, la ricerca trova ogni impostazione, Ctrl+Shift+P anche le singole e ? mostra tutte le scorciatoie.",
+        "ja": "よりシンプルに。設定はまず主な項目だけを表示し、検索ですべての設定を見つけられます。Ctrl+Shift+P でも個々の設定を開け、? ですべてのショートカットを表示します。",
+        "pl": "Prościej: ustawienia pokazują najpierw najważniejsze, wyszukiwarka znajduje każde ustawienie, Ctrl+Shift+P też pojedyncze, a ? pokazuje wszystkie skróty.",
+        "pt": "Mais simples: as configurações mostram primeiro o essencial, a busca encontra cada uma, Ctrl+Shift+P também acha configurações e ? mostra todos os atalhos.",
+        "ru": "Проще: настройки сначала показывают главное, поиск находит любую настройку, Ctrl+Shift+P тоже, а ? показывает все сочетания клавиш.",
+        "tr": "Daha basit: Ayarlar önce en önemlilerini gösterir, arama her ayarı bulur, Ctrl+Shift+P tek tek ayarları da bulur ve ? tüm kısayolları gösterir.",
+        "zh": "更简单：设置先只显示最重要的项，搜索能找到每个设置，Ctrl+Shift+P 也能找到单个设置，按 ? 可查看所有快捷键。"
+      },
+      {
         "de": "Neuer Bereich „Skills“ in den Einstellungen: finden, gruppieren, ein- und ausschalten und von einem Agenten pflegen lassen.",
         "en": "New Skills area in Settings: find, group and switch skills on or off, and let an agent create or update them.",
         "el": "Νέα ενότητα Skills στις Ρυθμίσεις: βρες, ομαδοποίησε, ενεργοποίησε ή απενεργοποίησε skills και ανάθεσέ τα σε agent.",

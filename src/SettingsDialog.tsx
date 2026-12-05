@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { AccountSettings } from "./AccountSettings";
 import { BrainShapePicker } from "./BrainShapePicker";
@@ -7,6 +15,7 @@ import type { Profile } from "./api";
 import { Dialog } from "./Dialog";
 import { DialogResizeHandles, useDialogSize, type DialogSizeBounds } from "./DialogResize";
 import { GeneralSettings, type ClosedHistory } from "./GeneralSettings";
+import { highlightRuns } from "./fuzzy";
 import { useT, type MessageKey } from "./i18n";
 import { CheckIcon, CloseIcon } from "./icons";
 import { LicensesDialog } from "./LicensesDialog";
@@ -22,11 +31,15 @@ import { RowLayoutSetting } from "./RowLayoutSettings";
 import {
   ActionRow,
   SegmentedField,
+  SettingBox,
   SettingRow,
+  SettingsFilterProvider,
   SettingsGroup,
   Switch,
   SwitchRow,
+  useSettingAnchor,
   WideRow,
+  type SettingsFilter,
 } from "./SettingsParts";
 import { HangarDriveLogo } from "./DriveMark";
 import { HangarFamily } from "./HangarFamily";
@@ -43,11 +56,16 @@ import { SkillSettings } from "./SkillSettings";
 import type { SkillTask } from "./skills";
 import { SubAgentSettings } from "./SubAgentSettings";
 import {
-  nextTabIndex,
-  SECTION_NAMES,
-  SETTINGS_SECTIONS,
-  type SettingsSection,
-} from "./settingsSections";
+  isSettingId,
+  listedSections,
+  searchSettings,
+  settingChain,
+  settingEntry,
+  trimmedInSimpleMode,
+  type SettingId,
+  type SettingsHit,
+} from "./settingsCatalog";
+import { nextTabIndex, SECTION_NAMES, type SettingsSection } from "./settingsSections";
 import {
   canvasMeasure,
   CURSOR_STYLES,
@@ -86,6 +104,8 @@ import { VersionText } from "./VersionText";
 interface Props {
   /** The section to open on; `null`: the one chosen last. */
   initialSection: SettingsSection | null;
+  /** A single setting to open on (quick access): its section shows and the setting lights up. */
+  initialSetting?: SettingId | null;
   settings: Settings;
   profiles: Profile[];
   versions: ProgramVersions;
@@ -221,18 +241,75 @@ const SIZE_BOUNDS: DialogSizeBounds = {
   min: { width: 640, height: 420 },
 };
 
+/** How long a setting lights up after a jump to it; the animation in styles.css matches it. */
+export const FLASH_MS = 1800;
+
+/** Everything a jump can hand the focus to, in the row it lands on. */
+const FOCUSABLE_IN_ROW = "input:not(:disabled), select:not(:disabled), button:not(:disabled)";
+
+/** A jump to a setting; `token` makes a second jump to the same one count again. */
+interface Jump {
+  id: SettingId;
+  token: number;
+}
+
+/** The row of `id` in the page, or that of the nearest setting it sits under. */
+function findAnchor(root: HTMLElement | null, id: SettingId): HTMLElement | null {
+  if (root === null) return null;
+  for (const candidate of settingChain(id)) {
+    const element = root.querySelector<HTMLElement>(`[data-setting="${candidate}"]`);
+    if (element !== null) return element;
+  }
+  return null;
+}
+
+/** Opens every collapsed "Advanced" part around `element`, so a jump can show it. */
+function openDetailsAround(element: HTMLElement): void {
+  for (
+    let details = element.closest("details");
+    details !== null;
+    details = details.parentElement?.closest("details") ?? null
+  ) {
+    details.open = true;
+  }
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 /**
  * Sections as vertical tabs on the left (WAI-ARIA Tabs, automatic activation), content on the
  * right. Every change takes effect immediately and is saved right away, so there is neither a
  * Save button nor a second Close button: the X in the header closes, as does Escape.
+ *
+ * Until "Show all settings" is on, the sections show only their essential settings (ADR 0041,
+ * settingsCatalog.ts); the search in the header always finds every setting and jumps to it.
  */
 export function SettingsDialog(props: Props) {
   const t = useT();
-  const [section, setSection] = useState<SettingsSection>(props.initialSection ?? lastSection);
+  const id = useId();
+  const initialSetting = props.initialSetting ?? null;
+  const [section, setSection] = useState<SettingsSection>(
+    initialSetting === null
+      ? (props.initialSection ?? lastSection)
+      : settingEntry(initialSetting).section,
+  );
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [jump, setJump] = useState<Jump | null>(
+    initialSetting === null ? null : { id: initialSetting, token: 1 },
+  );
+  const [flash, setFlash] = useState<SettingId | null>(null);
   const tabs = useRef(new Map<SettingsSection, HTMLButtonElement>());
   const panel = useRef<HTMLDivElement>(null);
+  const showAllSwitch = useRef<HTMLInputElement>(null);
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow);
   const size = useDialogSize(SIZE_BOUNDS);
+  const showAll = props.settings.showAllSettings;
+  const sections = listedSections(showAll, section);
+  const hits = useMemo(() => searchSettings(query, t), [query, t]);
+  const searching = query.trim() !== "";
 
   useEffect(() => {
     lastSection = section;
@@ -240,18 +317,93 @@ export function SettingsDialog(props: Props) {
   // Every section opens at its top, also when the dialog opens on the last one.
   useScrollToTop(panel, section);
 
+  // A jump: the row (or the one it sits under) scrolls into view, takes the focus and lights up.
+  // After the section's own scroll to the top, which runs before paint.
+  useEffect(() => {
+    if (jump === null) return;
+    const element = findAnchor(panel.current, jump.id);
+    if (element === null) return;
+    openDetailsAround(element);
+    element.scrollIntoView({
+      block: "center",
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+    element.querySelector<HTMLElement>(FOCUSABLE_IN_ROW)?.focus({ preventScroll: true });
+    const found = element.dataset.setting;
+    setFlash(isSettingId(found) ? found : null);
+    const timer = window.setTimeout(() => {
+      setFlash(null);
+    }, FLASH_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [jump]);
+
+  /** Simple mode trims only the sections that hold essential settings; the others show whole. */
+  const filter = useMemo<SettingsFilter>(
+    () => ({
+      simple: !showAll && trimmedInSimpleMode(section),
+      revealed: new Set(jump === null ? [] : settingChain(jump.id)),
+      flash,
+    }),
+    [showAll, section, jump, flash],
+  );
+
   const select = (next: SettingsSection, focus: boolean) => {
+    setQuery("");
     setSection(next);
     if (focus) tabs.current.get(next)?.focus();
   };
 
   const onTabKey = (event: React.KeyboardEvent) => {
-    const index = SETTINGS_SECTIONS.indexOf(section);
-    const next = nextTabIndex(event.key, index, SETTINGS_SECTIONS.length);
-    const target = next === null ? undefined : SETTINGS_SECTIONS[next];
+    const index = sections.indexOf(section);
+    const next = nextTabIndex(event.key, index, sections.length);
+    const target = next === null ? undefined : sections[next];
     if (target === undefined) return;
     event.preventDefault();
     select(target, true);
+  };
+
+  /** Goes to a hit: its section, and for a setting its row. The search empties. */
+  const open = (hit: SettingsHit) => {
+    setQuery("");
+    setSection(hit.section);
+    if (hit.kind === "section") {
+      setJump(null);
+      requestAnimationFrame(() => tabs.current.get(hit.section)?.focus());
+      return;
+    }
+    setJump((current) => ({ id: hit.id, token: (current?.token ?? 0) + 1 }));
+  };
+
+  const shownActive = Math.min(active, Math.max(hits.length - 1, 0));
+  const hitId = (index: number) => `${id}-hit-${String(index)}`;
+
+  const onSearchKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // Enter and the arrows belong to the input method while it composes (Japanese, Chinese).
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape" && query !== "") {
+      // The first Escape empties the search; the next one closes the dialog.
+      event.stopPropagation();
+      setQuery("");
+      return;
+    }
+    if (!searching || hits.length === 0) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive((shownActive + step + hits.length) % hits.length);
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const hit = hits[shownActive];
+      if (hit !== undefined) open(hit);
+    }
+  };
+
+  const turnShowAll = (on: boolean) => {
+    props.onChange({ showAllSettings: on });
   };
 
   return (
@@ -261,8 +413,27 @@ export function SettingsDialog(props: Props) {
       style={size.style}
       onClose={props.onClose}
     >
-      <div className="dialog-header">
+      <div className="dialog-header settings-header">
         <h2 id="settings-title">{t("settings.title")}</h2>
+        <input
+          type="search"
+          className="text-input settings-search"
+          role="combobox"
+          aria-label={t("settings.search")}
+          aria-expanded={searching && hits.length > 0}
+          aria-controls={`${id}-results`}
+          aria-autocomplete="list"
+          aria-activedescendant={searching && hits.length > 0 ? hitId(shownActive) : undefined}
+          placeholder={t("settings.searchPlaceholder")}
+          value={query}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            setActive(0);
+          }}
+          onKeyDown={onSearchKey}
+        />
         <button
           type="button"
           className="icon-button"
@@ -273,57 +444,174 @@ export function SettingsDialog(props: Props) {
           <CloseIcon />
         </button>
       </div>
+      {/* Always mounted, so screen readers hear the count as it changes. */}
+      <p className="sr-only" role="status">
+        {searching ? t("settings.searchCount", { count: hits.length }) : ""}
+      </p>
 
       <div className="settings-body">
-        <div
-          className="settings-tabs"
-          role="tablist"
-          aria-orientation={narrow ? "horizontal" : "vertical"}
-          aria-label={t("settings.sections")}
-          onKeyDown={onTabKey}
-        >
-          {SETTINGS_SECTIONS.map((id) => {
-            const selected = id === section;
-            return (
-              <button
-                key={id}
-                ref={(element) => {
-                  if (element) tabs.current.set(id, element);
-                  else tabs.current.delete(id);
-                }}
-                type="button"
-                role="tab"
-                id={`settings-tab-${id}`}
-                className="settings-tab"
-                aria-selected={selected}
-                aria-controls={selected ? `settings-panel-${id}` : undefined}
-                tabIndex={selected ? 0 : -1}
-                data-autofocus={selected ? true : undefined}
-                onClick={() => {
-                  select(id, false);
-                }}
-              >
-                {t(SECTION_NAMES[id])}
-              </button>
-            );
-          })}
+        <div className="settings-side">
+          <div
+            className="settings-tabs"
+            role="tablist"
+            aria-orientation={narrow ? "horizontal" : "vertical"}
+            aria-label={t("settings.sections")}
+            onKeyDown={onTabKey}
+          >
+            {sections.map((tab) => {
+              const selected = tab === section;
+              return (
+                <button
+                  key={tab}
+                  ref={(element) => {
+                    if (element) tabs.current.set(tab, element);
+                    else tabs.current.delete(tab);
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`settings-tab-${tab}`}
+                  className="settings-tab"
+                  aria-selected={selected}
+                  aria-controls={selected && !searching ? `settings-panel-${tab}` : undefined}
+                  tabIndex={selected ? 0 : -1}
+                  data-autofocus={selected ? true : undefined}
+                  onClick={() => {
+                    select(tab, false);
+                  }}
+                >
+                  {t(SECTION_NAMES[tab])}
+                </button>
+              );
+            })}
+          </div>
+          <label className="settings-show-all">
+            <input
+              ref={showAllSwitch}
+              type="checkbox"
+              role="switch"
+              className="switch"
+              checked={showAll}
+              onChange={(event) => {
+                turnShowAll(event.currentTarget.checked);
+              }}
+            />
+            <span>{t("settings.showAll")}</span>
+          </label>
         </div>
 
-        <div
-          ref={panel}
-          className="settings-panel"
-          role="tabpanel"
-          id={`settings-panel-${section}`}
-          aria-labelledby={`settings-tab-${section}`}
-          tabIndex={0}
-        >
-          <h3 className="settings-panel-title">{t(SECTION_NAMES[section])}</h3>
-          <SectionContent section={section} {...props} />
-        </div>
+        {searching ? (
+          <div ref={panel} className="settings-panel settings-results-panel">
+            <h3 className="settings-panel-title">{t("settings.searchResults")}</h3>
+            {hits.length === 0 ? (
+              <p className="muted">{t("settings.searchNone")}</p>
+            ) : (
+              <ul
+                id={`${id}-results`}
+                className="settings-results"
+                role="listbox"
+                aria-label={t("settings.searchResults")}
+              >
+                {hits.map((hit, index) => (
+                  <SearchHitRow
+                    key={hit.kind === "section" ? `section:${hit.section}` : hit.id}
+                    id={hitId(index)}
+                    hit={hit}
+                    selected={index === shownActive}
+                    onPoint={() => {
+                      if (index !== shownActive) setActive(index);
+                    }}
+                    onOpen={() => {
+                      open(hit);
+                    }}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <div
+            ref={panel}
+            className={filter.simple ? "settings-panel simple" : "settings-panel"}
+            role="tabpanel"
+            id={`settings-panel-${section}`}
+            aria-labelledby={`settings-tab-${section}`}
+            tabIndex={0}
+          >
+            <h3 className="settings-panel-title">{t(SECTION_NAMES[section])}</h3>
+            <SettingsFilterProvider value={filter}>
+              <SectionContent section={section} {...props} />
+            </SettingsFilterProvider>
+            {filter.simple && (
+              <p className="setting-footer settings-simple-note">
+                <span className="muted">{t("settings.simpleNote")}</span>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    turnShowAll(true);
+                    // The link goes away with simple mode; the switch says what changed.
+                    requestAnimationFrame(() => showAllSwitch.current?.focus());
+                  }}
+                >
+                  {t("settings.showAll")}
+                </button>
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <DialogResizeHandles state={size} />
     </Dialog>
+  );
+}
+
+/** One hit of the search: the name with the matched letters, where it lives, its help. */
+function SearchHitRow({
+  id,
+  hit,
+  selected,
+  onPoint,
+  onOpen,
+}: {
+  id: string;
+  hit: SettingsHit;
+  selected: boolean;
+  onPoint: () => void;
+  onOpen: () => void;
+}) {
+  const t = useT();
+  const where =
+    hit.kind === "section" ? t("settings.searchSection") : t(SECTION_NAMES[hit.section]);
+  return (
+    <li
+      id={id}
+      role="option"
+      aria-selected={selected}
+      className={selected ? "settings-hit selected" : "settings-hit"}
+      onPointerMove={onPoint}
+      onMouseDown={(event) => {
+        // Keep the focus in the search field.
+        event.preventDefault();
+      }}
+      onClick={onOpen}
+    >
+      <span className="settings-hit-head">
+        <span className="settings-hit-label">
+          {highlightRuns(hit.label, hit.positions).map((segment, part) =>
+            segment.match ? (
+              <mark key={part}>{segment.text}</mark>
+            ) : (
+              <span key={part}>{segment.text}</span>
+            ),
+          )}
+        </span>
+        <span className="settings-hit-where">{where}</span>
+      </span>
+      {hit.kind === "setting" && hit.help !== "" && (
+        <span className="settings-hit-help">{hit.help}</span>
+      )}
+    </li>
   );
 }
 
@@ -391,6 +679,7 @@ function AppearanceSection(props: Props) {
     <>
       <SettingsGroup title={t("settings.groupInterface")}>
         <SegmentedField
+          setting="theme"
           label={t("settings.theme")}
           help={t("settings.themeHelp")}
           value={settings.theme}
@@ -400,6 +689,7 @@ function AppearanceSection(props: Props) {
           }}
         />
         <SwitchRow
+          setting="secondBrain"
           label={t("settings.secondBrain")}
           help={t("settings.secondBrainHelp")}
           checked={settings.secondBrain}
@@ -419,6 +709,7 @@ function AppearanceSection(props: Props) {
       <TerminalLookGroup {...props} />
       <SettingsGroup title={t("settings.groupSidebar")}>
         <SegmentedField
+          setting="sessionGrouping"
           label={t("sidebar.groupBy")}
           help={t("sidebar.groupByHelp")}
           value={settings.sessionGrouping}
@@ -490,6 +781,7 @@ export function DrivePlaceField({
   if (!ready) return null;
   return (
     <LogoPlaceField
+      setting="drivePlace"
       logo={<HangarDriveLogo size={16} />}
       label={t("settings.drivePlace")}
       help={t("settings.drivePlaceHelp")}
@@ -516,6 +808,7 @@ export function NotePlaceField({
   if (!installed) return null;
   return (
     <LogoPlaceField
+      setting="notePlace"
       logo={<HangarNoteLogo size={16} />}
       label={t("settings.notePlace")}
       help={t("settings.notePlaceHelp")}
@@ -526,12 +819,14 @@ export function NotePlaceField({
 }
 
 function LogoPlaceField({
+  setting,
   logo,
   label,
   help,
   value,
   onChange,
 }: {
+  setting: SettingId;
   logo: ReactNode;
   label: string;
   help: string;
@@ -541,6 +836,7 @@ function LogoPlaceField({
   const t = useT();
   return (
     <SettingRow
+      setting={setting}
       label={
         <span className="drive-place-label">
           {logo}
@@ -573,8 +869,13 @@ function LogoPlaceField({
 function ResetLayoutLink({ onReset }: { onReset: () => void }) {
   const t = useT();
   const [done, setDone] = useState(false);
+  const anchor = useSettingAnchor("resetLayout");
+  if (!anchor.shown) return null;
   return (
-    <p className="setting-footer">
+    <p
+      className={anchor.flash ? "setting-footer setting-flash" : "setting-footer"}
+      data-setting="resetLayout"
+    >
       <button
         type="button"
         className="link-button"
@@ -602,7 +903,11 @@ function TerminalLookGroup(props: Props) {
     <SettingsGroup title={t("settings.terminal")}>
       {/* A direct child of the card, so it can stay in view while the pickers scroll. */}
       <TerminalPreview settings={settings} theme={props.theme} fontSize={props.fontSize} />
-      <WideRow label={t("settings.colorScheme")} help={t("settings.colorSchemeHelp")}>
+      <WideRow
+        setting="terminalScheme"
+        label={t("settings.colorScheme")}
+        help={t("settings.colorSchemeHelp")}
+      >
         {({ labelId, helpId }) => (
           <div
             className="scheme-picker"
@@ -640,7 +945,7 @@ function TerminalLookGroup(props: Props) {
           </div>
         )}
       </WideRow>
-      <WideRow label={t("settings.font")} help={t("settings.fontHelp")}>
+      <WideRow setting="terminalFont" label={t("settings.font")} help={t("settings.fontHelp")}>
         {({ labelId, helpId }) => (
           <div
             className="font-picker"
@@ -673,7 +978,7 @@ function TerminalLookGroup(props: Props) {
           </div>
         )}
       </WideRow>
-      <div className="setting">
+      <SettingBox setting="fontSize">
         <div className="setting-line">
           <RangeField
             id="font-size"
@@ -687,7 +992,7 @@ function TerminalLookGroup(props: Props) {
             }}
           />
         </div>
-      </div>
+      </SettingBox>
       <CursorRow
         cursorStyle={settings.cursorStyle}
         blink={settings.cursorBlink}
@@ -713,6 +1018,7 @@ function CursorRow(props: {
   const blinkId = `${useId()}-blink`;
   return (
     <SettingRow
+      setting="cursor"
       label={t("settings.cursor")}
       control={({ labelId }) => (
         <span className="cursor-control">
@@ -748,7 +1054,11 @@ function ViewerThemeGroup(props: Props) {
   const t = useT();
   return (
     <SettingsGroup title={t("settings.viewer")}>
-      <WideRow label={t("settings.colorScheme")} help={t("settings.viewerHelp")}>
+      <WideRow
+        setting="viewerTheme"
+        label={t("settings.colorScheme")}
+        help={t("settings.viewerHelp")}
+      >
         {({ labelId, helpId }) => (
           <div
             className="viewer-theme-picker"
@@ -998,6 +1308,7 @@ function UpdatesSection(props: Props) {
     <>
       <SettingsGroup title={t("settings.groupHangar")}>
         <ActionRow
+          setting="hangarUpdate"
           label={
             version === null ? undefined : (
               <>
@@ -1014,6 +1325,7 @@ function UpdatesSection(props: Props) {
           onAction={onCheckUpdates}
         />
         <SwitchRow
+          setting="autoUpdate"
           label={t("settings.autoUpdate")}
           help={t("settings.autoUpdateHelp")}
           checked={settings.autoUpdate}
@@ -1022,6 +1334,7 @@ function UpdatesSection(props: Props) {
           }}
         />
         <SettingRow
+          setting="licenses"
           label={t("settings.licenses")}
           help={t("settings.licensesHelp")}
           control={({ labelId, helpId }) => (
@@ -1068,6 +1381,7 @@ function ProgramUpdatesGroup({
   return (
     <SettingsGroup title={t("settings.groupPrograms")}>
       <SwitchRow
+        setting="checkProgramUpdates"
         label={t("settings.checkProgramUpdates")}
         help={t("settings.checkProgramUpdatesHelp")}
         checked={settings.checkProgramUpdates}

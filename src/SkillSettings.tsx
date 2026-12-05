@@ -183,6 +183,7 @@ export function SkillSettings({ profiles, language, onTask }: Props) {
     <>
       <SettingsGroup description={t("skills.intro")}>
         <SettingRow
+          setting="skillNew"
           label={t("skills.newWithAgent")}
           help={agents.length === 0 ? t("skills.noAgent") : undefined}
           control={() => (

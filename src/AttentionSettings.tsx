@@ -17,7 +17,8 @@ import {
   QUIET_SECONDS,
   type Settings,
 } from "./settings";
-import { Advanced, SettingsGroup, SwitchRow } from "./SettingsParts";
+import type { SettingId } from "./settingsCatalog";
+import { Advanced, SettingBox, SettingsGroup, SwitchRow } from "./SettingsParts";
 import { SpeechSettings } from "./SpeechSettings";
 import {
   chosenSwatch,
@@ -115,6 +116,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
     <>
       <SettingsGroup>
         <SwitchRow
+          setting="attentionEnabled"
           label={t("settings.attentionEnabled")}
           help={t("settings.attentionHelp")}
           checked={enabled}
@@ -127,6 +129,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
       {enabled && (
         <SettingsGroup title={t("settings.groupWaiting")}>
           <SwitchRow
+            setting="taskbarFlash"
             label={t("settings.taskbarFlash")}
             help={t("settings.taskbarFlashHelp")}
             checked={settings.taskbarFlash}
@@ -135,6 +138,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
             }}
           />
           <SwitchRow
+            setting="notifyDesktop"
             label={t("settings.notifyDesktop")}
             help={t("settings.notifyDesktopHelp")}
             checked={settings.notifyDesktop}
@@ -143,6 +147,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
             }}
           />
           <SwitchRow
+            setting="chime"
             label={t("settings.chime")}
             help={t("settings.chimeHelp")}
             checked={settings.chime}
@@ -150,7 +155,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
               onChange({ chime });
             }}
           >
-            <div className="setting">
+            <SettingBox setting="chimeVolume">
               <div className="setting-line chime-line">
                 <RangeField
                   id="chime-volume"
@@ -174,7 +179,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
                   {t("settings.chimePreview")}
                 </button>
               </div>
-            </div>
+            </SettingBox>
           </SwitchRow>
           <SpeechSettings settings={settings} onChange={onChange} />
         </SettingsGroup>
@@ -193,7 +198,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
 
       {enabled && <PhonePushSettings />}
 
-      <SettingsGroup title={t("look.heading")} description={t("look.help")}>
+      <SettingsGroup setting="stateLooks" title={t("look.heading")} description={t("look.help")}>
         <LookList states={states} settings={settings} theme={theme} onChange={onChange} />
       </SettingsGroup>
 
@@ -201,6 +206,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
         <Advanced>
           <SettingsGroup>
             <SliderRow
+              setting="quietTime"
               id="quiet-seconds"
               label={t("settings.quietTime")}
               help={t("settings.quietTimeHelp")}
@@ -213,6 +219,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
               }}
             />
             <SliderRow
+              setting="stallTime"
               id="stall-minutes"
               label={t("settings.stallTime")}
               help={t("settings.stallHelp")}
@@ -229,6 +236,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
               }}
             />
             <SliderRow
+              setting="waitTime"
               id="wait-minutes"
               label={t("settings.waitTime")}
               help={t("settings.waitHelp")}
@@ -253,6 +261,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
 
 /** A slider on its own line with a help below it that describes the slider. */
 function SliderRow({
+  setting,
   id,
   label,
   help,
@@ -262,6 +271,7 @@ function SliderRow({
   display,
   onChange,
 }: {
+  setting: SettingId;
   id: string;
   label: string;
   help: string;
@@ -272,7 +282,7 @@ function SliderRow({
   onChange: (value: number) => void;
 }) {
   return (
-    <div className="setting">
+    <SettingBox setting={setting}>
       <div className="setting-line">
         <span className="setting-text">
           <RangeField
@@ -290,7 +300,7 @@ function SliderRow({
           </span>
         </span>
       </div>
-    </div>
+    </SettingBox>
   );
 }
 
@@ -323,6 +333,7 @@ function QuietHoursRow({
   );
   return (
     <SwitchRow
+      setting="quietHours"
       label={t("settings.quietHours")}
       help={t("settings.quietHoursHelp")}
       checked={value.enabled}

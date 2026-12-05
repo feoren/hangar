@@ -15,7 +15,13 @@ import {
 import { formatBytes } from "./format";
 import { useT, type MessageKey } from "./i18n";
 import type { Settings } from "./settings";
-import { InlineConfirm, SettingRow, SettingsGroup, SwitchRow } from "./SettingsParts";
+import {
+  InlineConfirm,
+  SettingRow,
+  SettingsGroup,
+  SwitchRow,
+  useSettingAnchor,
+} from "./SettingsParts";
 import { DICTATION_KEYS, dictationKeyName } from "./shortcuts";
 import { useDictationStatus } from "./useDictation";
 
@@ -80,6 +86,8 @@ export function DictationSettings({ settings, onChange }: Props) {
   const [consent, setConsent] = useState<DictationModel | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const modelTitle = useId();
+  // Essential (ADR 0041), so it always shows; the anchor lets search and quick access land here.
+  const modelAnchor = useSettingAnchor("dictationModel");
   const downloadButtons = useRef(new Map<DictationModel, HTMLButtonElement>());
   const choices = useRef(new Map<DictationModel, HTMLInputElement>());
   /**
@@ -140,6 +148,7 @@ export function DictationSettings({ settings, onChange }: Props) {
     <>
       <SettingsGroup>
         <SwitchRow
+          setting="dictationEnabled"
           label={t("dictation.enabled")}
           help={t("dictation.enabledHelp", { shortcut })}
           checked={settings.dictationEnabled}
@@ -148,6 +157,7 @@ export function DictationSettings({ settings, onChange }: Props) {
           }}
         >
           <SettingRow
+            setting="dictationKey"
             label={t("dictation.key")}
             control={({ labelId }) => (
               <select
@@ -170,6 +180,7 @@ export function DictationSettings({ settings, onChange }: Props) {
             )}
           />
           <SettingRow
+            setting="dictationLanguage"
             label={t("dictation.language")}
             help={t("dictation.languageHelp")}
             control={({ labelId, helpId }) => (
@@ -198,7 +209,11 @@ export function DictationSettings({ settings, onChange }: Props) {
 
       {settings.dictationEnabled && (
         // The cards stand on their own, without the group frame: a frame around frames is one too many.
-        <section className="setting-group" aria-labelledby={modelTitle}>
+        <section
+          className={modelAnchor.flash ? "setting-group setting-flash" : "setting-group"}
+          data-setting="dictationModel"
+          aria-labelledby={modelTitle}
+        >
           <h4 id={modelTitle} className="setting-group-title">
             {t("dictation.model")}
           </h4>

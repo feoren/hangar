@@ -5510,14 +5510,166 @@ body.resizing-horizontal * {
   margin-top: 12px;
 }
 
+/* The tabs with the "Show all settings" switch below them, in one column with its edge. */
+.settings-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  border-right: 1px solid var(--border);
+}
+
 .settings-tabs {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
   min-height: 0;
   padding-right: 12px;
   overflow-y: auto;
-  border-right: 1px solid var(--border);
+}
+
+/* Quiet at the foot of the column: a view choice, not a setting. The whole line is the target. */
+.settings-show-all {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  margin-right: 12px;
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.settings-show-all:hover {
+  color: var(--text);
+}
+
+.settings-show-all .switch {
+  flex: none;
+}
+
+/* The search sits in the header between the title and the close button. */
+.settings-header h2 {
+  flex: none;
+}
+
+.settings-search {
+  flex: 0 1 260px;
+  min-width: 0;
+  min-height: 32px;
+  margin-left: auto;
+}
+
+.settings-search:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.settings-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.settings-hit.selected {
+  background: var(--hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.settings-hit-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.settings-hit-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.settings-hit-label mark {
+  font-weight: 600;
+  color: var(--accent);
+  background: none;
+}
+
+.settings-hit-where {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-hit-help {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Simple mode (ADR 0041): a group or an "Advanced" part left without a row goes away. A block
+   that is an entry itself (data-setting) stays. */
+.settings-panel.simple .setting-group:not([data-setting]):not(:has(.setting, [data-setting])),
+.settings-panel.simple .setting-advanced:not(:has(.setting, [data-setting])) {
+  display: none;
+}
+
+.settings-simple-note {
+  margin-top: var(--space-3);
+}
+
+.settings-simple-note .muted {
+  margin-right: 6px;
+}
+
+/* After a jump from the search or quick access, the setting lights up once and fades. */
+.setting-flash {
+  border-radius: 8px;
+  animation: setting-flash 1800ms var(--ease-out);
+}
+
+@keyframes setting-flash {
+  0%,
+  35% {
+    background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+
+  100% {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 2px transparent;
+  }
+}
+
+/* Without motion: no fade, the mark simply stands for the same time. */
+@media (prefers-reduced-motion: reduce) {
+  .setting-flash {
+    animation: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
 }
 
 .settings-tab {
@@ -5563,12 +5715,21 @@ body.resizing-horizontal * {
     gap: 12px;
   }
 
-  .settings-tabs {
-    flex-flow: row wrap;
-    padding: 0 0 8px;
-    overflow: visible;
+  .settings-side {
+    padding-bottom: 4px;
     border-right: none;
     border-bottom: 1px solid var(--border);
+  }
+
+  .settings-tabs {
+    flex-flow: row wrap;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .settings-show-all {
+    margin-right: 0;
+    border-top: none;
   }
 
   .settings-tab[aria-selected="true"] {
@@ -18528,4 +18689,79 @@ button.sub-agent-card:focus-visible {
   .skills-switches {
     align-items: flex-start;
   }
+}
+
+/* Shortcut overview ("?"): the groups in two columns where there is room, each a list of what a
+   key does and the key. */
+.dialog.shortcuts-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(820px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+}
+
+.dialog .shortcuts-intro {
+  margin: 0 0 var(--space-2);
+}
+
+.shortcut-groups {
+  display: grid;
+  /* One column as wide as the dialog where 320 px do not fit (narrow windows), so no key is cut. */
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: var(--space-2) var(--space-3);
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px 4px;
+  overflow-y: auto;
+}
+
+.shortcut-group-title {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.shortcut-list {
+  margin: 0;
+}
+
+.shortcut-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 30px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.shortcut-line:last-child {
+  border-bottom: none;
+}
+
+.shortcut-line dt {
+  min-width: 0;
+}
+
+.shortcut-line dd {
+  flex: none;
+  margin: 0;
+  color: var(--muted);
+  text-align: right;
+}
+
+.shortcut-plus {
+  margin: 0 2px;
+  font-size: 11px;
+}
+
+.shortcut-or {
+  font-size: 11px;
+}
+
+.shortcut-line kbd {
+  color: var(--text);
 }

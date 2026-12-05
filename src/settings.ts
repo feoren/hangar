@@ -188,6 +188,11 @@ export interface Settings {
   keepInTray: boolean;
   /** Off: Hangar launches no programs to read their version. */
   showVersions: boolean;
+  /**
+   * The Settings dialog shows every setting; off, only the essential ones (ADR 0041,
+   * settingsCatalog.ts). Display only, so it lives in localStorage.
+   */
+  showAllSettings: boolean;
   /** Off: Hangar reads no program icons and shows letter badges. */
   showIcons: boolean;
   autoUpdate: boolean;
@@ -326,6 +331,7 @@ type Flag =
   | "powerSaving"
   | "keepInTray"
   | "showVersions"
+  | "showAllSettings"
   | "showIcons"
   | "autoUpdate"
   | "checkProgramUpdates"
@@ -366,6 +372,8 @@ export function defaultSettings(language: Language): Settings {
     powerSaving: true,
     keepInTray: false,
     showVersions: true,
+    // Newcomers see the essentials first; one switch shows the rest.
+    showAllSettings: false,
     showIcons: true,
     autoUpdate: true,
     checkProgramUpdates: true,
@@ -494,6 +502,9 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     powerSaving: flag("powerSaving"),
     keepInTray: flag("keepInTray"),
     showVersions: flag("showVersions"),
+    // Settings stored before simple mode existed keep showing everything: whoever knows the
+    // full dialog would otherwise find sections and rows gone. New installs start simple.
+    showAllSettings: typeof get("showAllSettings") === "boolean" ? flag("showAllSettings") : true,
     showIcons: flag("showIcons"),
     // Never from localStorage, like the switches below: the backend keeps them (mainStore.ts).
     autoUpdate: defaults.autoUpdate,

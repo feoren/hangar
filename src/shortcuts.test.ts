@@ -24,7 +24,12 @@ import {
   matchShortcut,
   noteRowKey,
   rowMoveStep,
+  isShortcutHelpKey,
+  opensShortcutHelp,
+  SHORTCUT_GROUPS,
+  SHORTCUT_HELP,
   SHORTCUT_LABELS,
+  shortcutKeys,
 } from "./shortcuts";
 
 function key(
@@ -601,5 +606,95 @@ describe("select click", () => {
     expect(selectClickLabel(createTranslator("de"), "windows")).toBe("Strg+Klick");
     expect(selectClickLabel(createTranslator("en"), "linux")).toBe("Ctrl+click");
     expect(selectClickLabel(createTranslator("en"), "mac")).toBe("⌘+click");
+  });
+});
+
+describe("shortcut overview", () => {
+  const plain = (
+    keyName: string,
+    mods: Partial<Record<"ctrl" | "shift" | "alt" | "meta", boolean>>,
+  ) => key(keyName, "", { ctrl: false, ...mods });
+
+  it("opens with ? on German and US keyboards, Shift included", () => {
+    expect(isShortcutHelpKey(plain("?", { shift: true }))).toBe(true);
+    expect(isShortcutHelpKey(plain("?", {}))).toBe(true);
+  });
+
+  it("leaves ? with Ctrl, Alt (AltGr) or Meta and other keys alone", () => {
+    expect(isShortcutHelpKey(plain("?", { ctrl: true }))).toBe(false);
+    expect(isShortcutHelpKey(plain("?", { ctrl: true, alt: true }))).toBe(false);
+    expect(isShortcutHelpKey(plain("?", { meta: true }))).toBe(false);
+    expect(isShortcutHelpKey(plain("/", {}))).toBe(false);
+    expect(isShortcutHelpKey(plain("ß", {}))).toBe(false);
+  });
+
+  it("is never also an app shortcut", () => {
+    expect(matchShortcut(plain("?", { shift: true }))).toBeNull();
+  });
+
+  it("opens only outside dialogs, terminals and fields", () => {
+    const question = plain("?", { shift: true });
+    const free = { modal: false, terminal: false, field: false };
+    expect(opensShortcutHelp(question, free)).toBe(true);
+    expect(opensShortcutHelp(question, { ...free, terminal: true })).toBe(false);
+    expect(opensShortcutHelp(question, { ...free, field: true })).toBe(false);
+    expect(opensShortcutHelp(question, { ...free, modal: true })).toBe(false);
+    expect(opensShortcutHelp(plain("a", {}), free)).toBe(false);
+  });
+
+  it("lists every app action exactly once", () => {
+    const listed = SHORTCUT_GROUPS.flatMap((group) =>
+      group.lines.flatMap((line) => (line.action === undefined ? [] : [line.action])),
+    );
+    const actions: string[] = Object.keys(SHORTCUT_LABELS);
+    expect([...listed].sort()).toEqual(actions.sort());
+  });
+
+  it("shows each action with the keys that trigger it", () => {
+    for (const line of SHORTCUT_GROUPS.flatMap((group) => group.lines)) {
+      if (line.action !== undefined) expect(line.keys).toEqual([SHORTCUT_LABELS[line.action]]);
+    }
+  });
+
+  it("names every line once and every group once", () => {
+    const ids = SHORTCUT_GROUPS.flatMap((group) => group.lines.map((line) => line.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    const groups = SHORTCUT_GROUPS.map((group) => group.id);
+    expect(new Set(groups).size).toBe(groups.length);
+  });
+
+  it("includes its own key", () => {
+    const keys = SHORTCUT_GROUPS.flatMap((group) => group.lines.flatMap((line) => line.keys));
+    expect(keys).toContainEqual(SHORTCUT_HELP);
+  });
+
+  it("writes keys in the UI language on Windows and Linux", () => {
+    const de = createTranslator("de");
+    expect(shortcutKeys(SHORTCUT_LABELS.launcher, de, "windows")).toEqual([
+      "Strg",
+      "Umschalt",
+      "P",
+    ]);
+    expect(shortcutKeys({ mods: ["alt"], key: "ArrowUp" }, de, "linux")).toEqual(["Alt", "↑"]);
+    expect(shortcutKeys({ mods: ["ctrl"], key: "Click" }, de, "windows")).toEqual([
+      "Strg",
+      "Klick",
+    ]);
+  });
+
+  it("writes modifiers as the Mac's symbols on macOS", () => {
+    const en = createTranslator("en");
+    expect(shortcutKeys(SHORTCUT_LABELS.launcher, en, "mac")).toEqual(["⌃", "⇧", "P"]);
+    expect(shortcutKeys({ mods: ["meta"], key: "Click" }, en, "mac")).toEqual(["⌘", "click"]);
+  });
+
+  it("gives the select click ⌘ on macOS, as isSelectClick accepts it", () => {
+    const line = SHORTCUT_GROUPS.flatMap((group) => group.lines).find(
+      (entry) => entry.id === "selectClick",
+    );
+    expect(line?.macKeys).toEqual([{ mods: ["meta"], key: "Click" }]);
+    expect(isSelectClick({ ctrlKey: false, metaKey: true, altKey: false, shiftKey: false })).toBe(
+      true,
+    );
   });
 });

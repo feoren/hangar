@@ -58,6 +58,7 @@ export function AgentInstructionsGroup({
   return (
     <SettingsGroup title={t("settings.agentInstructions")}>
       <SwitchRow
+        setting="hangarMd"
         label={t("settings.hangarMd")}
         help={t("settings.hangarMdHelp")}
         checked={settings.hangarMd}
@@ -86,6 +87,7 @@ export function StatusLineGroup({ settings, onChange }: { settings: Settings; on
   return (
     <SettingsGroup title={t("settings.statusLineGroup")}>
       <SwitchRow
+        setting="statusLine"
         label={t("settings.statusLine")}
         help={t("settings.statusLineHelp")}
         checked={settings.statusLine}
@@ -94,6 +96,7 @@ export function StatusLineGroup({ settings, onChange }: { settings: Settings; on
         }}
       />
       <SwitchRow
+        setting="hangarBar"
         label={t("settings.hangarBar")}
         help={t("settings.hangarBarHelp")}
         checked={settings.hangarBar}
@@ -142,6 +145,7 @@ export function ProgramsAdvanced({
     <Advanced>
       <SettingsGroup>
         <SwitchRow
+          setting="worktreeUpstreamCheck"
           label={t("settings.worktreeUpstreamCheck")}
           help={t("settings.worktreeUpstreamCheckHelp")}
           checked={settings.worktreeUpstreamCheck}
@@ -150,6 +154,7 @@ export function ProgramsAdvanced({
           }}
         />
         <SettingRow
+          setting="profileFile"
           label={t("settings.profileFile")}
           help={status?.text ?? t("settings.profileFileHelp")}
           helpIsStatus

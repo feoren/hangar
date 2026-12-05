@@ -27,6 +27,7 @@ export function TreeFlowField({
   if (!supported) return null;
   return (
     <SwitchRow
+      setting="treeFlow"
       label={t("treeFlow.enabled")}
       help={t("treeFlow.enabledHelp")}
       checked={value.enabled}

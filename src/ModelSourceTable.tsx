@@ -77,7 +77,7 @@ export function ModelSourceTable({ profiles }: { profiles: readonly Profile[] })
   if (installed.length === 0 && other.length === 0) return null;
   const title = t("providers.matrixTitle");
   return (
-    <SettingsGroup title={title} description={t("providers.matrixHelp")}>
+    <SettingsGroup setting="modelSources" title={title} description={t("providers.matrixHelp")}>
       <div className="source-table-wrap">
         {installed.length > 0 && <Rows rows={installed} label={title} />}
         {other.length > 0 && (

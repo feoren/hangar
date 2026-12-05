@@ -72,6 +72,7 @@ function ProviderKey({ provider }: { provider: CloudProviderId }) {
   return (
     <SettingsGroup title={name} description={t("providers.openrouterHelp")}>
       <SettingRow
+        setting="providerKey"
         label={t("providers.key")}
         help={help}
         helpIsStatus
