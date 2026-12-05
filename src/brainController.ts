@@ -1,11 +1,13 @@
 // The second brain's loop and input on one canvas (ADR 0040): the camera (drag turns, the wheel
 // zooms, a spin that coasts after a drag), picking the neuron under the pointer, the agents'
-// cores with their thoughts and sub-agents, and the frames: 60 per second while something moves,
-// 30 while it only breathes, none at all while it must stand still (then one calm frame on each
-// change). The rules live in the pure modules; this class wires them to the DOM.
+// cores with their thoughts and sub-agents, the search's flight to a match, the neuron whose card
+// is open, the afterglow of the files changed today, and the frames: 60 per second while something
+// moves, 30 while it only breathes, none at all while it must stand still (then one calm frame on
+// each change). The rules live in the pure modules; this class wires them to the DOM.
 
 import { otherEnd, synapsesByNeuron, type BrainGraph, type Synapse } from "./brain";
 import { MAX_HELD, type Core } from "./brainActivity";
+import { aimAt, FLY_SECONDS, flyCamera } from "./brainCamera";
 import {
   fitDistance,
   hashText,
@@ -32,6 +34,7 @@ import {
   BrainScene,
   project,
   pulsePoint,
+  viewMatrix,
   type BrainPalette,
   type Camera,
   type Rgb,
@@ -50,6 +53,7 @@ import {
   type BendRule,
   type BrainShape,
 } from "./brainShapes";
+import { todayGlow } from "./brainToday";
 import type { LookState } from "./stateLook";
 
 /** Session cores shown at most; more sessions in one folder share the brain's middle poorly. */
@@ -64,6 +68,10 @@ const ZOOM = { min: 1.5, max: 4.6, start: 2.45 } as const;
 const PITCH_LIMIT = 1.15;
 /** The minimap looks a little closer: the brain fills its small frame. */
 const MINI_DISTANCE = 1.95;
+/** Steady glows that sit under the impulses: a search match, the match flown to, an open card. */
+const MATCH_GLOW = 0.45;
+const CURRENT_GLOW = 0.85;
+const SELECTED_GLOW = 0.8;
 
 export type Hit =
   { kind: "neuron"; index: number } | { kind: "core"; sessionId: number; index: number };
@@ -73,7 +81,10 @@ export interface ControllerEvents {
   onHover: (hit: Hit | null) => void;
   /** Where the hovered thing is drawn now, each frame while it moves; `null` when hidden. */
   onHoverMove: (point: { x: number; y: number } | null) => void;
-  onClick: (hit: Hit) => void;
+  /** A click (not a drag) on a neuron or core, or beside them (`null`). */
+  onClick: (hit: Hit | null) => void;
+  /** Where the neuron or core of the open card is drawn now, each frame; `null` when hidden. */
+  onSelectedMove: (point: { x: number; y: number } | null) => void;
   /** The GPU dropped the context; the view shows its hint. */
   onLost: () => void;
 }
@@ -135,6 +146,18 @@ export class BrainController {
   private sinceThought = 0;
   private dim: Float32Array | null = null;
   private matches: readonly number[] = [];
+  /** The match the search flew to; it glows brighter than the others. */
+  private current: number | null = null;
+  /** The neuron or core whose card is open. */
+  private selected: Hit | null = null;
+  /** The camera on its way to a match. */
+  private flight: { from: Camera; to: Camera; t: number } | null = null;
+  /** The depth that stays sharp, eased toward the match or the card's neuron; 0 until drawn. */
+  private focusDepth = 0;
+  /** Neurons whose file changed today: they glow softly after (brainToday.ts). */
+  private recent: readonly number[] = [];
+  /** Glows under the impulses, per neuron, with their tints; rebuilt each frame (`baseGlow`). */
+  private base = { glow: new Float32Array(0), tints: new Uint8Array(0) };
   private hovered: Hit | null = null;
   private pointer: { x: number; y: number } | null = null;
   private drag: {
@@ -260,6 +283,10 @@ export class BrainController {
       this.pulses = createPulseState(graph.neurons.length + MAX_CORES, this.random);
       this.dim = null;
       this.matches = [];
+      this.current = null;
+      this.selected = null;
+      this.flight = null;
+      this.recent = [];
       this.setHovered(null);
     }
     this.rewire();
@@ -362,12 +389,45 @@ export class BrainController {
     if (matches === null) {
       this.dim = null;
       this.matches = [];
+      this.current = null;
     } else {
       const dim = new Float32Array(graph.neurons.length).fill(1);
       for (const index of matches) dim[index] = 0;
       this.dim = dim;
       this.matches = matches;
     }
+    this.requestDraw();
+  }
+
+  /**
+   * The match the search shows now: the camera flies there (or jumps while the brain stands
+   * still), the neuron lights up and stays brighter than the other matches; `null` for none.
+   */
+  focusMatch(index: number | null): void {
+    if (index === this.current) return;
+    this.current = index;
+    if (index !== null) this.flyTo(index);
+    this.requestDraw();
+  }
+
+  /** The neuron or core whose card is open, or `null`; its place goes to `onSelectedMove`. */
+  select(hit: Hit | null): void {
+    const same =
+      hit === this.selected ||
+      (hit !== null &&
+        this.selected !== null &&
+        hit.kind === this.selected.kind &&
+        hit.index === this.selected.index);
+    if (same) return;
+    this.selected = hit;
+    this.refocus();
+    this.events.onSelectedMove(hit === null ? null : this.hitPoint(hit));
+    this.requestDraw();
+  }
+
+  /** The neurons whose file changed today (brainToday.ts `todayNeurons`). */
+  setRecent(neurons: readonly number[]): void {
+    this.recent = neurons;
     this.requestDraw();
   }
 
@@ -384,6 +444,11 @@ export class BrainController {
     } else {
       this.stop();
       this.spin = 0;
+      // Nor a flight: the camera is where it was headed.
+      if (this.flight !== null) {
+        this.camera = this.flight.to;
+        this.flight = null;
+      }
       // A glide never stays half way on a brain that stands still.
       if (this.morph !== null) {
         this.morph.t = 1;
@@ -453,11 +518,80 @@ export class BrainController {
     });
   }
 
+  /**
+   * Turns the camera toward a neuron and a little closer: a flight while the brain may move, with
+   * the neuron firing on arrival of the eye, else a jump (reduced motion, power saving).
+   */
+  private flyTo(index: number): void {
+    const layout = this.target ?? this.layout;
+    if (layout === null || index < 0 || index >= (this.graph?.neurons.length ?? 0)) return;
+    const to = aimAt(positionOf(layout.positions, index), this.camera, {
+      pitch: PITCH_LIMIT,
+      min: ZOOM.min,
+    });
+    // The person's distance from now on: a resize keeps it.
+    this.zoomed = true;
+    this.spin = 0;
+    if (!this.moving) {
+      this.flight = null;
+      this.camera = to;
+      if (this.hovered !== null) this.setHovered(null);
+      return;
+    }
+    this.flight = { from: { ...this.camera }, to, t: 0 };
+    fire(
+      this.pulses,
+      this.wiring,
+      index,
+      { strength: 1, hops: 2, tint: tintIndex("ambient") },
+      this.random,
+    );
+  }
+
+  /**
+   * While a card is open or the search shows a match, the brain holds still for it: the idle turn
+   * pauses, so the neuron stays where the person looks.
+   */
+  private steady(): boolean {
+    return this.selected !== null || this.current !== null;
+  }
+
+  /**
+   * How far from the eye the match flown to or the card's neuron lies, so it is drawn sharp; the
+   * brain's middle otherwise, as before.
+   */
+  private focusTarget(): number {
+    const subject = this.current ?? (this.selected?.kind === "neuron" ? this.selected.index : null);
+    const layout = this.layout;
+    if (subject === null || layout === null) return this.camera.distance;
+    const [x, y, z] = positionOf(layout.positions, subject);
+    const view = viewMatrix(this.camera);
+    const depth = -(
+      (view[2] ?? 0) * x +
+      (view[6] ?? 0) * y +
+      (view[10] ?? 0) * z +
+      (view[14] ?? 0)
+    );
+    return Math.max(0.2, depth);
+  }
+
   /** Moves time on; returns whether something moves faster than the idle breath. */
   private advance(dt: number): boolean {
     this.time += dt;
-    if (this.drag === null) {
-      this.spin = coast(this.spin, dt);
+    const focus = this.focusTarget();
+    this.focusDepth =
+      this.focusDepth === 0
+        ? focus
+        : this.focusDepth + (focus - this.focusDepth) * (1 - Math.exp(-dt * 4));
+    const refocusing = Math.abs(focus - this.focusDepth) > 0.01;
+    const flying = this.flight !== null;
+    const rest = this.steady() ? 0 : IDLE_SPIN;
+    if (this.flight !== null) {
+      this.flight.t += dt / FLY_SECONDS;
+      this.camera = flyCamera(this.flight.from, this.flight.to, this.flight.t);
+      if (this.flight.t >= 1) this.flight = null;
+    } else if (this.drag === null) {
+      this.spin = rest === 0 ? settle(this.spin, dt) : coast(this.spin, dt);
       this.camera = { ...this.camera, yaw: this.camera.yaw + this.spin * dt };
     }
     this.think(dt);
@@ -470,7 +604,14 @@ export class BrainController {
     const alive = step(this.pulses, this.wiring, dt, this.random, () =>
       neurons > 1 ? 1 + Math.floor(this.random() * (neurons - 1)) : null,
     );
-    return alive || gliding || this.drag !== null || Math.abs(this.spin - IDLE_SPIN) > 0.01;
+    return (
+      alive ||
+      gliding ||
+      flying ||
+      refocusing ||
+      this.drag !== null ||
+      Math.abs(this.spin - rest) > 0.01
+    );
   }
 
   /** A working agent sends a thought to one of its files now and then. */
@@ -646,11 +787,33 @@ export class BrainController {
     return sprites;
   }
 
+  /**
+   * The steady glows under the impulses: today's files as an ember, the search's matches, the
+   * match flown to and the neuron of the open card. Kept apart from the impulses' activation, so
+   * they never count as movement and the loop keeps its slow pace.
+   */
+  private baseGlow(breath: number): { glow: Float32Array; tints: Uint8Array } {
+    const count = this.graph?.neurons.length ?? 0;
+    if (this.base.glow.length !== count) {
+      this.base = { glow: new Float32Array(count), tints: new Uint8Array(count) };
+    }
+    const { glow, tints } = this.base;
+    glow.fill(0);
+    tints.fill(tintIndex("ambient"));
+    const lift = (index: number, value: number) => {
+      if (index >= 0 && index < count) glow[index] = Math.max(glow[index] ?? 0, value);
+    };
+    for (const index of this.recent) lift(index, todayGlow(index, this.time, breath));
+    for (const index of this.matches) lift(index, MATCH_GLOW);
+    if (this.current !== null) lift(this.current, CURRENT_GLOW);
+    if (this.selected?.kind === "neuron") lift(this.selected.index, SELECTED_GLOW);
+    return this.base;
+  }
+
   private draw(breath: number): void {
     if (this.graph === null) return;
-    // Matches glow softly; a still brain shows the files the agents hold as a steady light.
+    // A still brain shows the files the agents hold as a steady light.
     const activation = this.pulses.activation;
-    for (const index of this.matches) activation[index] = Math.max(activation[index] ?? 0, 0.45);
     if (breath === 0) {
       for (const core of this.cores) {
         for (const neuron of core.held) {
@@ -659,9 +822,12 @@ export class BrainController {
         }
       }
     }
+    // Standing still, the sharp depth is where it should be at once.
+    if (breath === 0 || this.focusDepth === 0) this.focusDepth = this.focusTarget();
     this.scene.render(
-      this.camera,
+      { ...this.camera, focus: this.focusDepth },
       this.pulses,
+      this.baseGlow(breath),
       this.dim,
       this.dim !== null,
       this.sprites(breath),
@@ -669,6 +835,7 @@ export class BrainController {
       breath,
     );
     if (this.hovered !== null) this.events.onHoverMove(this.hitPoint(this.hovered));
+    if (this.selected !== null) this.events.onSelectedMove(this.hitPoint(this.selected));
   }
 
   private hitPoint(hit: Hit): { x: number; y: number } | null {
@@ -724,24 +891,23 @@ export class BrainController {
         hit.index === this.hovered.index);
     if (same) return;
     this.hovered = hit;
-    const graph = this.graph;
-    const focus: number[] = [];
-    if (hit?.kind === "neuron" && graph !== null) {
-      for (const synapse of this.wiring.byNeuron[hit.index] ?? []) {
-        if (synapse < this.graphSynapses) focus.push(synapse);
-      }
-    }
-    this.scene.setFocus(focus);
-    this.canvas.classList.toggle("pointing", hit !== null && this.clickable(hit));
+    this.refocus();
+    this.canvas.classList.toggle("pointing", hit !== null);
     this.events.onHover(hit);
     this.events.onHoverMove(hit === null ? null : this.hitPoint(hit));
     this.requestDraw();
   }
 
-  private clickable(hit: Hit): boolean {
-    if (hit.kind === "core") return true;
-    const kind = this.graph?.neurons[hit.index]?.kind;
-    return kind === "file" || kind === "note";
+  /** The synapses of the neuron under the pointer light up, else those of the open card's. */
+  private refocus(): void {
+    const hit = this.hovered ?? this.selected;
+    const focus: number[] = [];
+    if (hit?.kind === "neuron" && this.graph !== null) {
+      for (const synapse of this.wiring.byNeuron[hit.index] ?? []) {
+        if (synapse < this.graphSynapses) focus.push(synapse);
+      }
+    }
+    this.scene.setFocus(focus);
   }
 
   private local(event: PointerEvent | WheelEvent): { x: number; y: number } {
@@ -753,6 +919,8 @@ export class BrainController {
     // A second finger or button while dragging changes nothing.
     if (this.drag !== null || event.button !== 0) return;
     const { x, y } = this.local(event);
+    // The person takes the camera: a flight under way stops where it is.
+    this.flight = null;
     this.drag = {
       id: event.pointerId,
       x,
@@ -803,13 +971,15 @@ export class BrainController {
       this.canvas.releasePointerCapture(event.pointerId);
     const { x, y } = this.local(event);
     if (Math.hypot(x - drag.startX, y - drag.startY) <= CLICK_SLOP) {
-      const hit = this.pick(x, y);
-      if (hit !== null && this.clickable(hit)) this.events.onClick(hit);
+      this.events.onClick(this.pick(x, y));
       return;
     }
     // A flick keeps turning and slows to the idle turn; a drag that stopped before release does not.
     const resting = performance.now() - drag.at > 120;
-    if (this.moving) this.spin = resting ? IDLE_SPIN : Math.max(-3, Math.min(3, drag.velocity));
+    if (this.moving) {
+      const calm = this.steady() ? 0 : IDLE_SPIN;
+      this.spin = resting ? calm : Math.max(-3, Math.min(3, drag.velocity));
+    }
     this.setHovered(this.pick(x, y));
   }
 
@@ -821,6 +991,7 @@ export class BrainController {
     // At the limit the page scrolls on, so the brain never traps the wheel.
     if (Math.abs(next - this.camera.distance) < 1e-4) return;
     event.preventDefault();
+    this.flight = null;
     this.camera = { ...this.camera, distance: next };
     this.zoomed = true;
     if (this.pointer !== null) this.setHovered(this.pick(this.pointer.x, this.pointer.y));
@@ -885,4 +1056,10 @@ export function readPalette(
   };
   probe.remove();
   return palette;
+}
+
+/** The spin left after a drag while the brain holds still for a card or a match: it comes to rest. */
+function settle(velocity: number, dt: number): number {
+  const slowed = velocity * Math.exp(-dt * 2.4);
+  return Math.abs(slowed) < 0.002 ? 0 : slowed;
 }

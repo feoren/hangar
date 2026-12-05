@@ -1,15 +1,18 @@
 // The second brain's views (ADR 0040), loaded on demand (App.tsx and BrainDockSection.tsx import
 // this module lazily), so its code costs nothing while no brain shows:
 // - `BrainPage`: the big view in the body, where the terminal or the home view stand otherwise,
-//   with the project chooser, the search, docking and the way back;
+//   with the project chooser, the search that flies to its matches, the card at a clicked neuron
+//   (BrainNeuronCard.tsx), docking and the way back;
 // - `BrainMinimap`: the small copy docked in the sidebar, calm, without input of its own.
 // Both read the graph from the backend (`project_brain`) and the live part from what the window
 // already has: the sessions, their states, their running sub-agents and the files their agents
 // changed (local claims).
 
 import {
+  useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -24,6 +27,7 @@ import {
   parseBrainGraph,
   parseCssColor,
   searchNeurons,
+  stepMatch,
   type BrainGraph,
 } from "./brain";
 import {
@@ -33,7 +37,9 @@ import {
   sameFolder,
   touchStamps,
   type BrainSession,
+  type Core,
 } from "./brainActivity";
+import { contextTargets, placeCard } from "./brainCard";
 import { BrainController, MAX_CORES, readPalette, type Hit } from "./brainController";
 import type { BrainPlace } from "./brainDock";
 import type { BrainLayout } from "./brainLayout";
@@ -50,11 +56,14 @@ import {
 import { brainMayMove, brainStillReason, MINI_FRAME_MS, type BrainMotion } from "./brainPulse";
 import { BRAIN_SHAPES, SHAPE_NAMES, type BrainShape } from "./brainShape";
 import { layoutShape } from "./brainShapes";
+import { msUntilNextDay, todayNeurons } from "./brainToday";
+import { BrainNeuronCard } from "./BrainNeuronCard";
 import { Pacer } from "./pacer";
 import type { ClaimsSnapshot } from "./claims";
 import { folderKeyOf } from "./fileTree";
 import { useT } from "./i18n";
 import { CloseIcon, DockLeftIcon } from "./icons";
+import type { TreePath } from "./pathQuote";
 import { LOOK_STATES, type LookState } from "./stateLook";
 import type { Theme } from "./theme";
 import { usePowerSaving } from "./usePower";
@@ -66,6 +75,10 @@ export interface BrainViewSession {
   title: string;
   cwd: string;
   look: LookState | null;
+  /** Its program is an agent CLI, not a plain shell: it can take a file as context. */
+  agent: boolean;
+  /** Its process still runs. */
+  running: boolean;
 }
 
 /** What both views share. */
@@ -185,6 +198,23 @@ function subscribeReduced(listener: () => void): () => void {
   };
 }
 
+/** Today's local date; it turns at midnight, so yesterday's files stop glowing. */
+function useToday(): Date {
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setTimeout(
+      () => {
+        setToday(new Date());
+      },
+      msUntilNextDay(today) + 1000,
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [today]);
+  return today;
+}
+
 function subscribeVisible(listener: () => void): () => void {
   document.addEventListener("visibilitychange", listener);
   return () => {
@@ -195,7 +225,8 @@ function subscribeVisible(listener: () => void): () => void {
 interface SceneEvents {
   onHover: (hit: Hit | null) => void;
   onHoverMove: (point: { x: number; y: number } | null) => void;
-  onClick: (hit: Hit) => void;
+  onClick: (hit: Hit | null) => void;
+  onSelectedMove: (point: { x: number; y: number } | null) => void;
 }
 
 interface Scene {
@@ -204,6 +235,10 @@ interface Scene {
   unavailable: boolean;
   still: ReturnType<typeof brainStillReason>;
   cores: readonly BrainSession[];
+  /** The cores with the neurons of the files their agents changed. */
+  working: readonly Core[];
+  /** Neurons whose file changed today. */
+  today: number;
   controller: RefObject<BrainController | null>;
   /** Grows when the GPU gave a lost context back and the scene was built anew. */
   restored: number;
@@ -213,6 +248,7 @@ const NO_EVENTS: SceneEvents = {
   onHover: () => undefined,
   onHoverMove: () => undefined,
   onClick: () => undefined,
+  onSelectedMove: () => undefined,
 };
 
 function useBrainScene(
@@ -263,6 +299,9 @@ function useBrainScene(
         },
         onClick: (hit) => {
           eventsRef.current.onClick(hit);
+        },
+        onSelectedMove: (point) => {
+          eventsRef.current.onSelectedMove(point);
         },
         onLost: () => {
           setUnavailable(true);
@@ -330,8 +369,18 @@ function useBrainScene(
     controllerRef.current?.setShape(shape, layoutFor(readyGraph, shape));
   }, [readyGraph, shape, restored]);
 
+  // The neurons whose file changed today glow softly after; the day turns at local midnight.
+  const today = useToday();
+  const recent = useMemo(
+    () => (readyGraph === null ? [] : todayNeurons(readyGraph.neurons, today)),
+    [readyGraph, today],
+  );
+  useEffect(() => {
+    if (readyGraph !== null) controllerRef.current?.setRecent(recent);
+  }, [readyGraph, recent, restored]);
+
   // The sessions as cores, with the files their agents changed; a new change fires its neuron.
-  const keys = useMemo(() => (ready === null ? null : neuronKeys(ready.graph)), [ready]);
+  const keys = useMemo(() => (readyGraph === null ? null : neuronKeys(readyGraph)), [readyGraph]);
   // The window re-renders often; the cores change only when one of these values does.
   const sessionsKey = JSON.stringify(
     own
@@ -339,27 +388,31 @@ function useBrainScene(
       .map((session) => [session.id, session.title, session.look, subAgents.get(session.id) ?? 0]),
   );
   const cores = useMemo(() => parseSessionsKey(sessionsKey), [sessionsKey]);
+  const working = useMemo(
+    () => (readyGraph === null || keys === null ? [] : coresOf(readyGraph, keys, cores, claims)),
+    [readyGraph, keys, cores, claims],
+  );
   const stampsRef = useRef<{ graph: BrainGraph; stamps: Map<string, string> } | null>(null);
   useEffect(() => {
     const controller = controllerRef.current;
-    if (controller === null || ready === null || keys === null) return;
-    controller.setCores(coresOf(ready.graph, keys, cores, claims));
+    if (controller === null || readyGraph === null || keys === null) return;
+    controller.setCores(working);
     const ids = new Set(cores.map((session) => session.id));
-    const stamps = touchStamps(ready.graph, keys, claims, ids);
+    const stamps = touchStamps(readyGraph, keys, claims, ids);
     // The first snapshot of a graph only sets the baseline: what changed before is no news, and
     // a graph read again numbers its neurons anew.
     const before = stampsRef.current;
-    if (before !== null && before.graph === ready.graph) {
+    if (before !== null && before.graph === readyGraph) {
       controller.touch(freshTouches(before.stamps, stamps));
     }
-    stampsRef.current = { graph: ready.graph, stamps };
-  }, [ready, keys, cores, claims, restored]);
+    stampsRef.current = { graph: readyGraph, stamps };
+  }, [readyGraph, keys, working, cores, claims, restored]);
 
   const motion: BrainMotion = { reducedMotion, powerSaving, windowVisible, onScreen };
   const moving = brainMayMove(motion);
   useEffect(() => {
     controllerRef.current?.setMoving(moving);
-  }, [moving, ready, restored]);
+  }, [moving, readyGraph, restored]);
 
   return {
     loaded,
@@ -367,6 +420,8 @@ function useBrainScene(
     unavailable,
     still: onScreen && windowVisible ? brainStillReason(motion) : null,
     cores,
+    working,
+    today: recent.length,
     controller: controllerRef,
     restored,
   };
@@ -387,6 +442,24 @@ export interface BrainPageProps extends Shared {
   onClose: () => void;
   onActivate: (id: number) => void;
   onOpenFile: (sessionId: number, path: string) => void;
+  /** The interface language, for "changed 3 hours ago". */
+  language: string;
+  /** The active session: the card offers it first as the target for a file. */
+  activeId: number | null;
+  /** The program a new session with a file starts (brainCard.ts); `null` when none can. */
+  starter: string | null;
+  /** Types a file's path into a session, as the Files tab does, without Enter. */
+  onContext: (sessionId: number, item: TreePath) => void;
+  /** Starts a session in the project's folder with the file's path as its first text. */
+  onNewSession: (item: TreePath) => void;
+}
+
+/** What the card at a neuron is about: kept by path and session, so a graph read again keeps it. */
+type CardFor = { kind: "neuron"; path: string } | { kind: "core"; sessionId: number };
+
+function sameHit(a: Hit | null, b: Hit | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.kind === b.kind && a.index === b.index;
 }
 
 export function BrainPage(props: BrainPageProps) {
@@ -396,19 +469,77 @@ export function BrainPage(props: BrainPageProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const neuronCardRef = useRef<HTMLDivElement>(null);
+  const firstActionRef = useRef<HTMLButtonElement>(null);
+  /** Where the card's neuron is drawn now, from the loop (CSS pixels in the stage). */
+  const anchorRef = useRef<{ x: number; y: number } | null>(null);
+  /** What had the focus before the card opened; it gets it back. */
+  const returnFocus = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState("");
+  /** Which of the matches the search shows: the best first, Enter and the arrows step on. */
+  const [at, setAt] = useState(0);
   const [hovered, setHovered] = useState<Hit | null>(null);
+  const [cardFor, setCardFor] = useState<CardFor | null>(null);
   const graphRef = useRef<BrainGraph | null>(null);
   const [queryFor, setQueryFor] = useState(place.cwd);
-  // Another project starts without the last search.
+  // Another project starts without the last search and without a card.
   if (!sameFolder(queryFor, place.cwd)) {
     setQueryFor(place.cwd);
     setQuery("");
+    setAt(0);
+    setCardFor(null);
   }
 
   const openFile = (path: string) => {
     if (place.sessionId !== null) props.onOpenFile(place.sessionId, path);
   };
+
+  /** Places the card at its neuron, inside the stage, its arrow on the neuron. */
+  const placeNeuronCard = useCallback(() => {
+    const card = neuronCardRef.current;
+    const host = hostRef.current;
+    if (card === null || host === null) return;
+    const point = anchorRef.current;
+    if (point === null) {
+      card.style.visibility = "hidden";
+      return;
+    }
+    const placed = placeCard(
+      point,
+      { width: card.offsetWidth, height: card.offsetHeight },
+      { width: host.clientWidth, height: host.clientHeight },
+    );
+    card.style.visibility = "visible";
+    card.style.transform = `translate(${String(Math.round(placed.left))}px, ${String(Math.round(placed.top))}px)`;
+    card.dataset.side = placed.side;
+    if (placed.arrow === null) {
+      card.dataset.arrow = "none";
+    } else {
+      delete card.dataset.arrow;
+      card.style.setProperty("--arrow-x", `${String(Math.round(placed.arrow))}px`);
+    }
+  }, []);
+
+  const openCard = (hit: Hit) => {
+    if (cardFor === null) {
+      const active = document.activeElement;
+      returnFocus.current =
+        active instanceof HTMLElement && active !== document.body ? active : null;
+    }
+    if (hit.kind === "core") {
+      setCardFor({ kind: "core", sessionId: hit.sessionId });
+      return;
+    }
+    const neuron = graphRef.current?.neurons[hit.index];
+    if (neuron !== undefined) setCardFor({ kind: "neuron", path: neuron.path });
+  };
+  const closeCard = useCallback(() => {
+    setCardFor(null);
+    const back = returnFocus.current;
+    returnFocus.current = null;
+    if (back?.isConnected === true) back.focus({ preventScroll: true });
+  }, []);
+
   const events: SceneEvents = {
     onHover: setHovered,
     onHoverMove: (point) => {
@@ -425,12 +556,16 @@ export function BrainPage(props: BrainPageProps) {
       card.style.transform = `translate(${String(Math.round(x))}px, ${String(Math.round(point.y))}px) translate(-50%, ${below ? "18px" : "calc(-100% - 14px)"})`;
     },
     onClick: (hit) => {
-      if (hit.kind === "core") {
-        props.onActivate(hit.sessionId);
+      // A click beside every neuron closes the card; on one, the card opens there.
+      if (hit === null) {
+        if (cardFor !== null) closeCard();
         return;
       }
-      const neuron = graphRef.current?.neurons[hit.index];
-      if (neuron !== undefined && neuron.kind !== "dir") openFile(neuron.path);
+      openCard(hit);
+    },
+    onSelectedMove: (point) => {
+      anchorRef.current = point;
+      placeNeuronCard();
     },
   };
 
@@ -443,18 +578,76 @@ export function BrainPage(props: BrainPageProps) {
     () => (graph === null || query.trim() === "" ? null : searchNeurons(graph.neurons, query)),
     [graph, query],
   );
+  const shown = matches === null || matches.length === 0 ? null : Math.min(at, matches.length - 1);
+  const current = shown === null ? null : (matches?.[shown] ?? null);
+  const currentNeuron = current === null ? undefined : graph?.neurons[current];
   // After the scene's own effects, so a new graph (which clears the search) gets it again.
   const controller = scene.controller;
   useEffect(() => {
     controller.current?.setMatches(matches);
   }, [controller, matches, graph, scene.restored]);
-  const counts = graph === null ? null : brainCounts(graph);
-  const openFirst = () => {
-    if (graph === null || matches === null) return;
-    const first = matches.find((index) => graph.neurons[index]?.kind !== "dir");
-    const neuron = first === undefined ? undefined : graph.neurons[first];
-    if (neuron !== undefined) openFile(neuron.path);
+  // The camera flies to the match shown (or jumps while the brain stands still).
+  useEffect(() => {
+    controller.current?.focusMatch(current);
+  }, [controller, current, graph, scene.restored]);
+  const stepSearch = (step: 1 | -1) => {
+    if (matches === null || matches.length === 0) return;
+    setAt(stepMatch(matches.length, shown, step) ?? 0);
   };
+
+  // The card's neuron or core in the graph shown now; gone with its file or session.
+  const cardHit = useMemo((): Hit | null => {
+    if (cardFor === null || graph === null) return null;
+    if (cardFor.kind === "core") {
+      const order = scene.cores.findIndex((core) => core.id === cardFor.sessionId);
+      return order < 0 ? null : { kind: "core", sessionId: cardFor.sessionId, index: order };
+    }
+    const index = graph.neurons.findIndex((neuron) => neuron.path === cardFor.path);
+    return index < 0 ? null : { kind: "neuron", index };
+  }, [cardFor, graph, scene.cores]);
+  if (cardFor !== null && graph !== null && cardHit === null) setCardFor(null);
+  const cardKey =
+    cardHit === null
+      ? null
+      : cardHit.kind === "core"
+        ? `core:${String(cardHit.sessionId)}`
+        : `neuron:${String(cardHit.index)}`;
+  useEffect(() => {
+    controller.current?.select(cardHit);
+  }, [controller, cardHit, scene.restored]);
+  // Once the card sits at its neuron, its first action takes the focus.
+  useEffect(() => {
+    if (cardKey !== null) firstActionRef.current?.focus({ preventScroll: true });
+  }, [cardKey]);
+  // A new text or a target list may change the card's size: place it again.
+  useLayoutEffect(() => {
+    placeNeuronCard();
+  });
+  // A click anywhere beside the card closes it; the canvas decides itself (a drag keeps it).
+  const cardOpen = cardFor !== null;
+  useEffect(() => {
+    if (!cardOpen) return;
+    const down = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (neuronCardRef.current?.contains(target) === true || target === canvasRef.current) return;
+      closeCard();
+    };
+    // Esc closes it also once a drag took the focus away from it; a field that uses Esc itself
+    // (the search clears its text) stops the key before it gets here.
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) closeCard();
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("keydown", key);
+    };
+  }, [cardOpen, closeCard]);
+
+  const targets = contextTargets(props.sessions, place.cwd, props.activeId);
+  const counts = graph === null ? null : brainCounts(graph);
   const dockLabel = props.docked ? t("brain.undock") : t("brain.dock");
 
   return (
@@ -495,29 +688,64 @@ export function BrainPage(props: BrainPageProps) {
           ))}
         </select>
         <div className="brain-tools">
+          {current !== null && currentNeuron !== undefined && (
+            <button
+              type="button"
+              className="link-button brain-current"
+              title={t("brain.showCard", { name: currentNeuron.path })}
+              aria-label={t("brain.showCard", { name: currentNeuron.name })}
+              onClick={() => {
+                openCard({ kind: "neuron", index: current });
+              }}
+            >
+              {currentNeuron.name}
+            </button>
+          )}
           <span className="brain-count" role="status">
-            {matches === null
-              ? ""
-              : matches.length === 0
-                ? t("brain.noMatches")
-                : t("brain.matches", { count: matches.length })}
+            {matches === null ? (
+              ""
+            ) : matches.length === 0 || shown === null ? (
+              t("brain.noMatches")
+            ) : (
+              <>
+                <span aria-hidden="true">
+                  {t("brain.matchOf", { index: shown + 1, count: matches.length })}
+                </span>
+                <span className="sr-only">
+                  {t("brain.matchSpoken", {
+                    name: currentNeuron?.name ?? "",
+                    index: shown + 1,
+                    count: matches.length,
+                  })}
+                </span>
+              </>
+            )}
           </span>
           <input
             className="text-input brain-search"
             type="search"
             placeholder={t("brain.search")}
             aria-label={t("brain.search")}
+            aria-keyshortcuts="Enter Shift+Enter ArrowDown ArrowUp"
             value={query}
             spellCheck={false}
             disabled={graph === null}
             onChange={(event) => {
               setQuery(event.currentTarget.value);
+              setAt(0);
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter") openFirst();
+              const back = event.key === "ArrowUp" || (event.key === "Enter" && event.shiftKey);
+              if (event.key === "Enter" || event.key === "ArrowDown" || event.key === "ArrowUp") {
+                if (matches === null) return;
+                event.preventDefault();
+                stepSearch(back ? -1 : 1);
+                return;
+              }
               if (event.key === "Escape" && query !== "") {
                 event.stopPropagation();
                 setQuery("");
+                setAt(0);
               }
             }}
           />
@@ -561,18 +789,54 @@ export function BrainPage(props: BrainPageProps) {
         />
         <HoverCard
           cardRef={cardRef}
-          hit={hovered}
+          hit={sameHit(hovered, cardHit) ? null : hovered}
           graph={graph}
           sessions={scene.cores}
-          canOpen={place.sessionId !== null}
           connections={(index) => scene.controller.current?.connections(index) ?? 0}
         />
+        {graph !== null && cardHit !== null && !scene.unavailable && (
+          <BrainNeuronCard
+            key={cardKey}
+            cardRef={neuronCardRef}
+            firstRef={firstActionRef}
+            graph={graph}
+            hit={cardHit}
+            cores={scene.working}
+            connections={
+              cardHit.kind === "neuron"
+                ? (scene.controller.current?.connections(cardHit.index) ?? 0)
+                : 0
+            }
+            language={props.language}
+            targets={targets}
+            canOpen={place.sessionId !== null}
+            starter={props.starter}
+            onClose={closeCard}
+            onOpen={(path) => {
+              setCardFor(null);
+              openFile(path);
+            }}
+            onContext={(sessionId, item) => {
+              setCardFor(null);
+              props.onContext(sessionId, item);
+            }}
+            onNewSession={(item) => {
+              setCardFor(null);
+              props.onNewSession(item);
+            }}
+            onToSession={(sessionId) => {
+              setCardFor(null);
+              props.onActivate(sessionId);
+            }}
+          />
+        )}
         <StageNotice loaded={scene.loaded} unavailable={scene.unavailable} />
       </div>
       {counts !== null && !scene.unavailable && (
         <p className="brain-caption">
           <span>
             {t("brain.counts", { files: counts.files, notes: counts.notes, links: counts.links })}
+            {scene.today > 0 ? ` · ${t("brain.today", { count: scene.today })}` : ""}
             {graph?.truncated === true ? ` ${t("brain.truncated")}` : ""}
           </span>
           <span className="brain-hint">
@@ -580,9 +844,11 @@ export function BrainPage(props: BrainPageProps) {
               ? t("brain.stillReduced")
               : scene.still === "powerSaving"
                 ? t("brain.stillPower")
-                : place.sessionId === null
-                  ? t("brain.hintNoSession")
-                  : t("brain.hint")}
+                : matches !== null && matches.length > 1
+                  ? t("brain.searchKeys")
+                  : place.sessionId === null
+                    ? t("brain.hintNoSession")
+                    : t("brain.hint")}
           </span>
         </p>
       )}
@@ -666,20 +932,17 @@ function HoverCard({
   hit,
   graph,
   sessions,
-  canOpen,
   connections,
 }: {
   cardRef: RefObject<HTMLDivElement | null>;
   hit: Hit | null;
   graph: BrainGraph | null;
   sessions: readonly BrainSession[];
-  canOpen: boolean;
   connections: (index: number) => number;
 }) {
   const t = useT();
   let title = "";
   let detail = "";
-  let action = "";
   if (hit?.kind === "core") {
     const session = sessions.find((entry) => entry.id === hit.sessionId);
     title = session?.title ?? "";
@@ -687,7 +950,6 @@ function HoverCard({
       session !== undefined && session.subAgents > 0
         ? t("brain.subAgents", { count: session.subAgents })
         : t("brain.kind.session");
-    action = t("brain.toSession");
   } else if (hit?.kind === "neuron" && graph !== null) {
     const neuron = graph.neurons[hit.index];
     if (neuron !== undefined) {
@@ -703,16 +965,22 @@ function HoverCard({
       detail = folder === "" ? kind : `${kind}, ${folder}`;
       const linked = connections(hit.index);
       if (linked > 0) detail = `${detail}, ${t("brain.connections", { count: linked })}`;
-      action = neuron.kind === "dir" || !canOpen ? "" : t("brain.open");
     }
   }
+  // Empty (the pointer rests on the neuron whose card is open): nothing shows, not even a frame.
   return (
-    <div ref={cardRef} className="brain-card" aria-hidden="true" style={{ visibility: "hidden" }}>
+    <div
+      ref={cardRef}
+      className="brain-card"
+      aria-hidden="true"
+      data-empty={title === "" ? "" : undefined}
+      style={{ visibility: "hidden" }}
+    >
       {title !== "" && (
         <>
           <strong className="brain-card-title">{title}</strong>
           <span className="brain-card-detail">{detail}</span>
-          {action !== "" && <span className="brain-card-action">{action}</span>}
+          <span className="brain-card-action">{t("brain.forDetails")}</span>
         </>
       )}
     </div>

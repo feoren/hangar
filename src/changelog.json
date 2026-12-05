@@ -184,6 +184,20 @@
         "ru": "Расходы: Claude Code с моделями OpenRouter теперь оценивается, траты ключа видны в кредитах, а нечитаемые программы названы, а не посчитаны как ноль.",
         "tr": "Maliyet: OpenRouter modelli Claude Code fiyatlandırılır, anahtarının harcaması kredi olarak görünür, okunamayan programlar sıfır sayılmaz, adıyla anılır.",
         "zh": "费用：使用 OpenRouter 模型的 Claude Code 现可计价，密钥花费以积分显示，无法读取的程序会被列出而不是按零计算。"
+      },
+      {
+        "de": "Second Brain: Die Suche fliegt zum Treffer, heute geänderte Dateien glimmen, und eine Karte am Neuron gibt die Datei als Kontext an deinen Agenten.",
+        "en": "Second Brain: search flies to the match, files changed today glow, and a card at the neuron passes the file to your agent as context.",
+        "el": "Second Brain: η αναζήτηση πετά στο αποτέλεσμα, τα σημερινά αρχεία λάμπουν και μια κάρτα στον νευρώνα δίνει το αρχείο στον agent σου ως πλαίσιο.",
+        "es": "Second Brain: la búsqueda vuela al resultado, los archivos de hoy brillan y una tarjeta en la neurona pasa el archivo a tu agente como contexto.",
+        "fr": "Second Brain : la recherche vole au résultat, les fichiers du jour luisent et une fiche au neurone passe le fichier à ton agent comme contexte.",
+        "it": "Second Brain: la ricerca vola al risultato, i file di oggi brillano e una scheda sul neurone passa il file al tuo agente come contesto.",
+        "ja": "Second Brain：検索が一致へ移動し、今日変更したファイルが光り、ニューロンのカードからファイルをコンテキストとしてエージェントに渡せます。",
+        "pl": "Second Brain: wyszukiwanie leci do wyniku, dzisiejsze pliki się żarzą, a karta przy neuronie przekazuje plik agentowi jako kontekst.",
+        "pt": "Second Brain: a busca voa até o resultado, os arquivos de hoje brilham e um cartão no neurônio passa o arquivo ao seu agente como contexto.",
+        "ru": "Second Brain: поиск летит к совпадению, сегодняшние файлы светятся, а карточка у нейрона передаёт файл твоему агенту как контекст.",
+        "tr": "Second Brain: arama sonuca uçar, bugünkü dosyalar parlar ve nörondaki kart dosyayı ajanına bağlam olarak iletir.",
+        "zh": "Second Brain：搜索飞到匹配项，今天修改的文件会发光，神经元旁的卡片可把文件作为上下文交给你的智能体。"
       }
     ]
   },

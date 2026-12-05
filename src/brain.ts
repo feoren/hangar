@@ -146,8 +146,24 @@ export function otherEnd(synapse: Synapse, neuron: number): number {
 export const MAX_MATCHES = 200;
 
 /**
- * Neurons whose path contains every word of `query` (no case), files and notes before folders,
- * then shallow before deep; empty for an empty query.
+ * How well a neuron's own name fits the query: 0 the name itself (or without its extension), 1 a
+ * name holding every word that starts with the first, 2 a name holding every word, 3 only the
+ * path holds them.
+ */
+function nameFit(name: string, words: readonly string[]): number {
+  const lower = name.toLowerCase();
+  const whole = words.join(" ");
+  if (lower === whole || lower.replace(/\.[^.]+$/, "") === whole) return 0;
+  if (!words.every((word) => lower.includes(word))) return 3;
+  return lower.startsWith(words[0] ?? "") ? 1 : 2;
+}
+
+/**
+ * Neurons whose path contains every word of `query` (no case), empty for an empty query. The best
+ * match first, which is where the search flies: a neuron named like the query, then one whose
+ * name starts with it, then one whose name holds it, then one whose path does; within each,
+ * files and notes before folders, then shallow before deep. So typing a folder's name finds the
+ * folder before the files inside it, and a file's name the file.
  */
 export function searchNeurons(neurons: readonly Neuron[], query: string): number[] {
   const words = query
@@ -155,20 +171,26 @@ export function searchNeurons(neurons: readonly Neuron[], query: string): number
     .split(/\s+/)
     .filter((word) => word !== "");
   if (words.length === 0) return [];
-  const found: number[] = [];
+  const found: { index: number; rank: number; depth: number }[] = [];
   for (const [index, neuron] of neurons.entries()) {
     if (index === 0) continue;
     const path = neuron.path.toLowerCase();
-    if (words.every((word) => path.includes(word))) found.push(index);
+    if (!words.every((word) => path.includes(word))) continue;
+    const rank = nameFit(neuron.name, words) * 2 + (neuron.kind === "dir" ? 1 : 0);
+    found.push({ index, rank, depth: neuron.depth });
   }
-  const rank = (index: number) => {
-    const neuron = neurons[index];
-    if (neuron === undefined) return 0;
-    const named = words.every((word) => neuron.name.toLowerCase().includes(word)) ? 0 : 1;
-    return (neuron.kind === "dir" ? 2 : 0) + named;
-  };
-  found.sort((a, b) => rank(a) - rank(b) || (neurons[a]?.depth ?? 0) - (neurons[b]?.depth ?? 0));
-  return found.slice(0, MAX_MATCHES);
+  found.sort((a, b) => a.rank - b.rank || a.depth - b.depth || a.index - b.index);
+  return found.slice(0, MAX_MATCHES).map((entry) => entry.index);
+}
+
+/**
+ * The match after (`step` 1) or before (`step` -1) the `current` one, round the list; the first
+ * for none yet. `null` without matches.
+ */
+export function stepMatch(count: number, current: number | null, step: 1 | -1): number | null {
+  if (count <= 0) return null;
+  if (current === null) return step > 0 ? 0 : count - 1;
+  return (((current + step) % count) + count) % count;
 }
 
 /** What the brain holds, for its caption. */

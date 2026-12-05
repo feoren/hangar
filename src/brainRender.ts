@@ -46,6 +46,8 @@ export interface Camera {
   yaw: number;
   pitch: number;
   distance: number;
+  /** The depth that stays sharp; the brain's middle (`distance`) when left out. */
+  focus?: number;
 }
 
 /** Vertical field of view. */
@@ -515,12 +517,15 @@ export class BrainScene {
   }
 
   /**
-   * One frame. `dim` per neuron (search), `state` for the glows and tints, `sprites` for cores,
-   * sub-agents and impulses, `time` in seconds for the twinkle; `breath` 0 stills the twinkle.
+   * One frame. `state` for the impulses' glows and tints, `base` for the steady glows beneath them
+   * (today's files, the search, the open card; the brighter of the two shows), `dim` per neuron
+   * (search), `sprites` for cores, sub-agents and impulses, `time` in seconds for the twinkle;
+   * `breath` 0 stills the twinkle.
    */
   render(
     camera: Camera,
     state: PulseState,
+    base: { glow: Float32Array; tints: Uint8Array } | null,
     dim: Float32Array | null,
     searching: boolean,
     sprites: readonly Sprite[],
@@ -570,7 +575,7 @@ export class BrainScene {
     gl.uniformMatrix4fv(pointUniform("uMvp"), false, this.mvp);
     gl.uniform1f(pointUniform("uScale"), scale);
     gl.uniform1f(pointUniform("uTime"), time);
-    gl.uniform1f(pointUniform("uFocus"), camera.distance);
+    gl.uniform1f(pointUniform("uFocus"), camera.focus ?? camera.distance);
     gl.uniform1f(pointUniform("uNear"), near);
     gl.uniform1f(pointUniform("uFar"), far);
     gl.uniform1f(pointUniform("uBreath"), breath);
@@ -587,8 +592,11 @@ export class BrainScene {
     gl.uniform1f(pointUniform("uDimAll"), 0);
     const dynamic = this.dynamic;
     for (let index = 0; index < this.neuronCount; index += 1) {
-      const tint = palette.tints[state.tints[index] ?? 0] ?? palette.file;
-      dynamic[index * 5] = state.activation[index] ?? 0;
+      const fired = state.activation[index] ?? 0;
+      const steady = base?.glow[index] ?? 0;
+      const own = steady > fired ? base?.tints[index] : state.tints[index];
+      const tint = palette.tints[own ?? 0] ?? palette.file;
+      dynamic[index * 5] = Math.max(fired, steady);
       dynamic[index * 5 + 1] = dim === null ? 0 : (dim[index] ?? 0);
       dynamic[index * 5 + 2] = tint[0];
       dynamic[index * 5 + 3] = tint[1];

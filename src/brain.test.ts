@@ -7,6 +7,7 @@ import {
   parseBrainGraph,
   parseCssColor,
   searchNeurons,
+  stepMatch,
   synapsesByNeuron,
 } from "./brain";
 
@@ -135,16 +136,60 @@ describe("searchNeurons", () => {
   const neurons = graph?.neurons ?? [];
   const paths = (query: string) => searchNeurons(neurons, query).map((i) => neurons[i]?.path);
 
-  it("finds every word in the path, files before folders, names before paths", () => {
+  it("finds every word in the path, names before paths", () => {
     expect(paths("plan")).toEqual(["docs/plan.md"]);
-    expect(paths("DOCS")).toEqual(["docs/plan.md", "docs"]);
+    // The folder named "docs" is the best match for "docs", before the files inside it.
+    expect(paths("DOCS")).toEqual(["docs", "docs/plan.md"]);
     expect(paths("src cart")).toEqual(["src/cart.ts"]);
     expect(paths("  ")).toEqual([]);
     expect(paths("missing")).toEqual([]);
   });
 
+  it("ranks the name itself, then a name that starts with the query, then one that holds it", () => {
+    const shop = parseBrainGraph({
+      root: "C:\\work\\shop",
+      repoRoot: null,
+      nodes: [
+        { path: "", kind: "dir" },
+        { path: "cart", kind: "dir" },
+        { path: "cart/minicart.ts", kind: "file" },
+        { path: "cart/cart.test.ts", kind: "file" },
+        { path: "cart/cart.ts", kind: "file" },
+        { path: "lib", kind: "dir" },
+        { path: "lib/cart", kind: "dir" },
+      ],
+      synapses: [],
+      truncated: false,
+    });
+    const all = shop?.neurons ?? [];
+    const found = searchNeurons(all, "cart").map((i) => all[i]?.path);
+    expect(found).toEqual([
+      "cart/cart.ts",
+      "cart",
+      "lib/cart",
+      "cart/cart.test.ts",
+      "cart/minicart.ts",
+    ]);
+    // A file's whole name, extension and all, is as good as its name without it.
+    expect(searchNeurons(all, "cart.test.ts").map((i) => all[i]?.path)).toEqual([
+      "cart/cart.test.ts",
+    ]);
+  });
+
   it("names a neuron's folder", () => {
     expect(neurons.map(folderOf)).toEqual(["", "", "", "", "docs", "src"]);
+  });
+});
+
+describe("stepMatch", () => {
+  it("goes round the matches both ways and starts at the first", () => {
+    expect(stepMatch(3, null, 1)).toBe(0);
+    expect(stepMatch(3, null, -1)).toBe(2);
+    expect(stepMatch(3, 0, 1)).toBe(1);
+    expect(stepMatch(3, 2, 1)).toBe(0);
+    expect(stepMatch(3, 0, -1)).toBe(2);
+    expect(stepMatch(1, 0, 1)).toBe(0);
+    expect(stepMatch(0, null, 1)).toBeNull();
   });
 });
 

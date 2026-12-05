@@ -1854,9 +1854,18 @@ function brainGraph(cwd: string): Record<string, unknown> {
   for (const [a, b, weight] of together) link(a, b, "together", weight);
   // When each file last changed (seconds since the epoch): the payments and checkout code is the
   // freshest, the decisions and the setup the oldest, so the double helix has a story to tell. A
-  // few files have none, like those older than the history the app reads.
-  const NOW = 1_764_000_000;
+  // few files have none, like those older than the history the app reads. The webhook work and
+  // the retro changed this morning on the mock's clock, so they glow as today's files.
+  const NOW = Math.floor(FIXED_START / 1000);
   const DAY = 86_400;
+  const HOUR = 3_600;
+  const today: [string, number][] = [
+    ["src/payments/webhook.ts", 1],
+    ["src/payments/webhook.test.ts", 1],
+    ["src/payments/retry.ts", 2],
+    ["src/ui/Checkout.tsx", 3],
+    ["notes/Retro November.md", 2],
+  ];
   const recent: [string, number][] = [
     ["src/payments", 2],
     ["src/ui", 6],
@@ -1871,6 +1880,8 @@ function brainGraph(cwd: string): Record<string, unknown> {
     ["docs", 120],
   ];
   const timed = nodes.map((node, at) => {
+    const hours = today.find(([path]) => path === node.path)?.[1];
+    if (hours !== undefined) return { ...node, time: NOW - hours * HOUR };
     if (node.kind === "dir" || at % 11 === 0) return node;
     const base = recent.find(([folder]) => node.path.startsWith(folder))?.[1] ?? 150;
     return { ...node, time: NOW - (base + ((at * 37) % 23)) * DAY };
@@ -1925,7 +1936,9 @@ const handlers: Record<string, (args: Args) => unknown> = {
     if (info && typeof args.title === "string") info.title = args.title;
     return info ?? null;
   },
-  write_session: () => null,
+  // The backend answers `false` while a session's input queue is full; anything but `true` makes
+  // the window send the same text again for 30 s (sessionInput.ts).
+  write_session: () => true,
   resize_session: resizeSession,
   ack_session: () => null,
   watch_sub_agents: watchSubAgents,

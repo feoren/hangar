@@ -2443,3 +2443,10 @@ running programs whose usage Hangar cannot read instead of showing zero, and sho
 OpenRouter key spent (in credits). Codex and Gemini CLI stay unread; the next steps are filed.
 Pages changed: [[openrouter-usage-reading]] (new), [[codex-usage-reading]] (new),
 [[costs-and-handover]].
+
+## [2026-12-06] query | Second brain: search that flies, today's afterglow, the card
+The search ranks a neuron's own name first and flies the camera to the best match (Enter and the
+arrows step on, a jump under reduced motion); files changed on the local day glow softly after,
+kept apart from the impulses so they cost no frames; a click opens a card at the neuron that
+follows a drag and passes the file on as `@path` to an agent of the project or starts a new
+session with it. Pages changed: [[0040-second-brain]].

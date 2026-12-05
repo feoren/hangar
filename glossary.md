@@ -225,6 +225,9 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Kern (einer Session)                            | core                              | a session's glowing point in the second brain's middle                                                |
 | Form (Second Brain)                             | shape                             | `brainShape.ts`, ADR 0040; brain, galaxy, tree, sphere, double helix or nebula: where the neurons sit |
 | Doppelhelix (Form)                              | double helix                      | the shape that orders files by their last change, old below, new above                                |
+| Karte (am Neuron)                               | card                              | `BrainNeuronCard.tsx`, ADR 0040; opens at a clicked neuron or core, with what to do with it           |
+| als Kontext weitergeben                         | pass on as context                | type a file's path into a running agent session (`@path`), without Enter                              |
+| heute geändert (Second Brain)                   | changed today                     | a file whose time is on the local day; its neuron glows softly (`brainToday.ts`)                      |
 | Nebel (Form)                                    | nebula                            | the shape where files changed together pull each other in                                             |
 | Projektkarte                                    | project card                      | `projectCards.ts`; a repository with its worktrees, or a plain folder                                 |
 | Checkout (einer Projektkarte)                   | checkout                          | a work tree of the project with sessions; `RepoPlace.workTree`                                        |

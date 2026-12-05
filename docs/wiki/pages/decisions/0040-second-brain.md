@@ -3,10 +3,10 @@ title: "ADR 0040: The second brain"
 type: decision
 status: accepted
 superseded_by:
-tags: [second-brain, webgl, notes, git, claims, sidebar, minimap, performance, power-saving]
+tags: [second-brain, webgl, notes, git, claims, sidebar, minimap, performance, power-saving, search, context]
 sources: []
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # ADR 0040: The second brain
@@ -144,9 +144,9 @@ context back.
 
 **Input (big view).** Drag turns (the spin coasts back to the idle turn), the wheel zooms (at the
 limit the page scrolls on), hover shows the name, kind, folder and number of connections and
-lights the synapses, a click opens a file or note in the read-only viewer or brings a session's
-terminal back, the search dims everything but the matches and Enter opens the first file. No new
-shortcut: the two buttons are enough, and a shortcut must not be a plain Ctrl+letter.
+lights the synapses, a click opens the card at the neuron or core (below), the search dims
+everything but the matches and flies to the best one. No new shortcut: the two buttons are
+enough, and a shortcut must not be a plain Ctrl+letter.
 
 ## Shapes
 The owner asked for more forms than the brain. A shape decides only where the neurons, the cores
@@ -184,6 +184,69 @@ the bottom of the helix. Folders have none.
 > [!question] Unverified
 > Behavior on a shallow clone (few commits, so most files have no time) was not checked.
 
+## Search, today and the card
+The owner asked for three things on 2026-12-05: a search that flies to what it finds, a quiet
+sign of what moved today, and a card right at a neuron that passes the file on as context.
+
+**Search that flies.** The matches are ranked by how well the neuron's own name fits
+(`searchNeurons` in `src/brain.ts`): the name itself (with or without its extension), then a name
+that starts with the query, then one that holds every word, then a path that does; within each,
+files and notes before folders, shallow before deep. So typing a folder's name finds the folder
+before its files (before, files always came first, and a folder could even fall behind the
+200-match cap). Typing shows the best match: the camera turns toward it and comes a little closer
+(`aimAt` in `src/brainCamera.ts`: yaw and pitch that put the neuron between the brain's middle and
+the eye, the shorter way round, distance 2.1 or nearer if the person zoomed in), 0.8 s eased, and
+the neuron fires once. The depth that stays sharp follows the match (`focus` on the camera), so
+it is not blurred as a near point. Enter or the down arrow go to the next match, Shift+Enter or
+the up arrow back, round the list (`stepMatch`); the head names the match shown (a button that
+opens its card) and "2 of 12", read out as "name, match 2 of 12". The caption says which keys
+step while there are several matches. While a match is shown or a card is open the idle turn
+rests, so the neuron stays where the person looks. With reduced motion, power saving or a hidden
+window the camera jumps instead of flying.
+
+A first try came to `|p| + 1.3` brain units from the middle: for an inner neuron that is the zoom
+limit, and the near neurons swelled into blots in the screenshot. 2.1 keeps the brain around the
+match.
+
+**What moved today.** Files and notes whose `time` falls on the local calendar day glow softly
+after (`src/brainToday.ts`): a base glow of 0.24 that swells by 0.07 on its own slow phase while
+the brain breathes and stands steady while it is still, below a search match (0.45) and far below
+an impulse (up to 1). These steady glows (today, matches, the match shown at 0.85, the card's
+neuron at 0.8) are kept apart from the impulses' activation (`render` takes a `base` beside the
+pulse state, the brighter one shows), so they never count as movement and the big view keeps its
+30 frames per second at rest. The day turns at local midnight (a timer per view, built from the
+calendar, so a day with a clock change is 23 or 25 hours). The caption says "Changed today: N".
+In a repository the time is the newest commit among the last 400, so a file changed but not yet
+committed today does not glow; the files the agents are changing show as their thoughts anyway.
+
+**The card.** A click on a neuron or a core opens a card right at it (`src/BrainNeuronCard.tsx`):
+name, kind and folder, last change ("Changed 2 hours ago", `relativeTime`), connections, and the
+sessions whose agent changed the file ("Being changed by Webhooks", from the local claims). The
+loop reports where the neuron is drawn each frame (`onSelectedMove`), and `placeCard`
+(`src/brainCard.ts`) puts the card above it, below when there is no room, on the side with more
+room when neither fits, always inside the stage with 8 px to spare; its arrow stays on the neuron,
+18 px away, and disappears when the neuron is zoomed out of view. The card follows a drag; a click
+beside every neuron, a click outside the stage, Esc (also after a drag took the focus) and its X
+close it. It is a non-modal dialog: once placed, its first action takes the focus, and closing it
+gives the focus back to what had it. It keeps its neuron by path, so a graph read again keeps the
+card, and closes when the file or the session is gone.
+
+Its actions:
+- "Pass on as context" types the path into a running agent session of this very folder, as the
+  Files tab does (`insertPath` in `App.tsx`, `insertPathText`: `@path` relative to the session's
+  folder, a folder with a trailing `/`), bracketed paste, no Enter; then that session shows and
+  takes the keys. Several sessions: a chooser in the card, the active one first
+  (`contextTargets`). Shells are left out, they would run the path.
+- Without such a session the button reads "New session with this file" (or folder): the program
+  started last if it is an agent, else the first agent that can start (`newSessionProgram`); it
+  starts privately in the project's folder, and once its input line is up the path is typed in,
+  without Enter, as a handover is. A path is one line, so it is typed even without bracketed
+  paste. Without any agent program the button is not offered.
+- "Open" for files and notes while a session of the folder runs (the viewer belongs to a
+  session); "Go to session" on a core. The project's own folder has no context action.
+
+No new backend command: the paste path, the session start and the viewer all existed.
+
 ## Consequences
 - No dependency, no notices change. The renderer is ours to keep working: context loss and
   shader compile failures fall back to the quiet hint.
@@ -191,7 +254,8 @@ the bottom of the helix. Folders have none.
   (sessions, favorites, recent places) and checks them as above; the panel and viewer windows do
   not hold the command.
 - The canvas is `role="img"` with a summary; keyboard users reach the files through the search.
-- Folders are not clickable; only files, notes and cores act on a click.
+- Every neuron and core opens a card on a click; a click no longer opens a file at once, the
+  card's "Open" does.
 
 ## Evidence
 - `cargo test brain` (16 tests): limits, skipping, link parsing and resolving, history parsing,
@@ -211,5 +275,16 @@ the bottom of the helix. Folders have none.
   38 ms, galaxy 39, tree 39, sphere 2, helix 31, nebula 105 (worst run 133). Looked at in Chrome
   on the README mock, every shape light and dark, big and as minimap, and a glide from brain to
   sphere (with reduced motion the first frame is already the sphere).
-- Production build: the brain's lazy chunk 42.8 kB (15.4 kB gzip); the main chunk holds only
-  the buttons, the dock section, the dock rules and the WebGL2 probe.
+- Search, today and the card (2026-12-06): `src/brain.test.ts` (ranking, stepping),
+  `src/brainCamera.test.ts` (the neuron lands in the middle of a projected view, closer never
+  farther, the short way round), `src/brainToday.test.ts` (local day, a minute before midnight,
+  folders left out, midnight timer), `src/brainCard.test.ts` (placement above, below, at the
+  edges, out of view and in a too small stage; targets; the program to start; who works on a
+  file). Looked at in Chrome on the README mock (five files changed "today" on the mock's clock),
+  dark and light: the flight centers the match, the card follows a drag, Esc and the X close it
+  and give the focus back, Enter and the arrows step through the matches, and "Pass on as
+  context" typed `@docs/guides/testing.md ` into the active Claude Code session.
+- Production build (2026-12-06, with the search flight, today's glow and the card): the brain's
+  lazy chunks are the views at 51.2 kB (17.3 kB gzip) and the shapes at 23.2 kB (8.8 kB gzip);
+  the main chunk holds only the buttons, the dock section, the dock rules, the WebGL2 probe and
+  the rule that picks the program for a new session from the card (`newSessionProgram`).

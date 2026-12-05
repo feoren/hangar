@@ -14187,6 +14187,156 @@ body.session-dragging .session-actions {
   color: var(--accent);
 }
 
+/* Nothing to say (the pointer rests on the neuron whose card is open): no empty frame. */
+.brain-card[data-empty] {
+  display: none;
+}
+
+/* The match the search shows, named beside the count: a click opens its card. */
+.brain-current {
+  order: -1;
+  max-width: 180px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--accent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brain-current:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* The card at a clicked neuron (BrainNeuronCard.tsx): a raised card right at the neuron with a
+   small arrow on it, placed by the loop (transform only, brainCard.ts `placeCard`), so it follows
+   a drag and stays inside the stage. It opens with a short, calm rise from its arrow. */
+.brain-neuron-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: max-content;
+  min-width: 230px;
+  max-width: min(320px, calc(100% - 16px));
+  padding: 8px 8px 10px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px var(--shadow);
+  transform-origin: var(--arrow-x, 50%) 100%;
+}
+
+.brain-neuron-card[data-side="below"] {
+  transform-origin: var(--arrow-x, 50%) 0;
+}
+
+/* The arrow: a square turned on its corner, half under the card's edge, in the card's own colors. */
+.brain-neuron-card::after {
+  position: absolute;
+  left: calc(var(--arrow-x, 50%) - 6px);
+  width: 11px;
+  height: 11px;
+  content: "";
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  transform: rotate(45deg);
+}
+
+.brain-neuron-card[data-side="above"]::after {
+  bottom: -7px;
+  border-top: none;
+  border-left: none;
+}
+
+.brain-neuron-card[data-side="below"]::after {
+  top: -7px;
+  border-right: none;
+  border-bottom: none;
+}
+
+.brain-neuron-card[data-arrow="none"]::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brain-neuron-card {
+    animation: brain-card-in 160ms var(--ease-out);
+  }
+}
+
+@keyframes brain-card-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+.brain-neuron-card-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.brain-neuron-card-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brain-neuron-card-line {
+  margin: 0;
+  padding-right: 4px;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brain-neuron-card-working {
+  margin: 0;
+  padding-right: 4px;
+  overflow: hidden;
+  color: var(--look-working-text, var(--ok));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brain-neuron-card-target {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+  padding-right: 4px;
+  color: var(--muted);
+}
+
+.brain-neuron-card-target .select {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.brain-neuron-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  padding-right: 4px;
+}
+
 .brain-notice {
   position: absolute;
   inset: 0;

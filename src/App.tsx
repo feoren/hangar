@@ -621,6 +621,7 @@ import {
   minimapState,
   undockBrain,
 } from "./brainDock";
+import { newSessionProgram } from "./brainCard";
 import { webgl2Available } from "./brainSupport";
 import type { BrainViewSession } from "./BrainView";
 import { DailyReviewDialog } from "./DailyReviewDialog";
@@ -8258,20 +8259,55 @@ export function App() {
   const brainSessions = (): (BrainViewSession & { kind?: string | undefined })[] =>
     state.sessions.map((session) => {
       const sessionState = attention.get(session.id) ?? "idle";
-      const chip = sessionChip(
-        session,
-        sessionState,
-        reasons.get(session.id) ?? null,
-        runsAgent(profileById.get(session.profileId)?.command, session.kind),
-      );
+      const agent = runsAgent(profileById.get(session.profileId)?.command, session.kind);
+      const chip = sessionChip(session, sessionState, reasons.get(session.id) ?? null, agent);
       return {
         id: session.id,
         title: session.title,
         cwd: session.cwd,
         kind: session.kind,
         look: rowLook(session, sessionState, chip),
+        agent,
+        running: session.status !== "exited",
       };
     });
+  /** The program a new session from the second brain's card starts (brainCard.ts). */
+  const brainStarter = newSessionProgram(startable, lastProgramId);
+  /**
+   * The card's "New session with this file": the program starts privately in the project's
+   * folder, and once its input line is up the file's path is typed in as the Files tab types it,
+   * without Enter. A path is one line, so it is typed even without bracketed paste.
+   */
+  const startWithPath = async (item: TreePath) => {
+    const profile = brainStarter;
+    if (!prefsReady || profile === undefined) return;
+    // A path no quoting makes safe (a line break, ESC) starts nothing: the session would only
+    // wait for a path that is never typed. The hint says why, as the Files tab does.
+    const text = insertPathText(item, item.root, shellKind(profile.command));
+    if (text === "") {
+      setStartHint(createTranslator(settingsRef.current.language)("paste.dropSkipped"));
+      return;
+    }
+    showSessionsBody();
+    const id = await start(profile, item.root);
+    if (id === null) return;
+    const terminal = terminals.get(id);
+    if (!terminal) return;
+    const ready = await waitUntilReady(
+      {
+        bracketedPaste: () => terminal.bracketedPaste(),
+        quietFor: () => {
+          const last = terminal.activity().lastOutput;
+          return last === null ? null : Date.now() - last;
+        },
+        gone: () => terminals.get(id) !== terminal,
+      },
+      delay,
+    );
+    if (ready === "gone") return;
+    pasteIntoSession(id, text);
+    countFeature("pathMentioned");
+  };
 
   /** Pane header contents in split view: badge, attention state and status text. */
   const paneLook = (session: SessionView) => () => {
@@ -8915,6 +8951,16 @@ export function App() {
                       focusTerminal();
                     }}
                     onOpenFile={openFile}
+                    language={settings.language}
+                    activeId={state.activeId}
+                    starter={brainStarter?.name ?? null}
+                    onContext={(sessionId, item) => {
+                      showSessionsBody();
+                      insertPath(item, sessionId);
+                    }}
+                    onNewSession={(item) => {
+                      void startWithPath(item);
+                    }}
                   />
                 </Suspense>
               )}
