@@ -2393,3 +2393,12 @@ built-in lists grew to 12 (Claude Code) and 11 (Codex) entries with ten new labe
 first, replacing commands last; `/clear` and `/new` ask first, `/resume` and `/rewind` open
 the program's own chooser. Pages changed: [[agent-commands]],
 [[agent-commands-extended-measurement]].
+
+## [2026-12-05] ingest | OpenRouter and local servers through a probe server
+Copilot CLI, Hermes Agent, Pi and OpenCode were started against a local probe server with dummy keys
+and isolated homes (raw record, source page). Copilot CLI, Hermes Agent and Pi are now offered for
+OpenRouter, Oh My Pi and Kimi Code CLI from their docs; OpenCode was left out (silent model
+substitution, shared `OPENCODE_CONFIG_CONTENT`, 1.x and 2.x). The catalog gained `model_sources_not`
+with seven fixed reasons and Settings > Providers a table of agents against sources. Pages changed:
+[[provider-probe-measurement]], [[cloud-models-per-agent]], [[local-models-per-agent]],
+[[0022-models-and-local-llm-servers]], [[0038-cloud-model-providers]].

@@ -108,6 +108,33 @@ export interface Profile {
    * empty: none, the program has no way to pass one. Read them with `profileRemoteEfforts`.
    */
   remoteEfforts?: string[];
+  /**
+   * Which of OpenRouter, Ollama and LM Studio the program can use, with the catalog's reason when
+   * it cannot (Rust `ModelSupport`); `null` for a program the catalog does not know, missing from
+   * older backends. Read it with `profileModelSupport` (modelSupport.ts).
+   */
+  modelSupport?: ModelSupport | null;
+}
+
+/** Why a program cannot use a model source (Rust `NoReason`, `model_sources.rs`). */
+export type NoReason =
+  | "own_models_only"
+  | "config_file_only"
+  | "login_required"
+  | "no_model_per_start"
+  | "key_as_argument_only"
+  | "other_protocol"
+  | "writes_user_settings";
+
+/** Whether a program can use one model source (Rust `SourceSupport`). */
+export type SourceSupport =
+  { state: "yes" } | { state: "no"; reason: NoReason } | { state: "unchecked" };
+
+/** Rust `ModelSupport`: the three model sources of one program. */
+export interface ModelSupport {
+  openrouter: SourceSupport;
+  ollama: SourceSupport;
+  lmstudio: SourceSupport;
 }
 
 /** Rust `ModelOption`: a vendor model of a program; `id` goes into the start, `label` is shown. */

@@ -308,3 +308,14 @@ Read on 2026-11-27:
 > [!question] Unverified
 > The lowest Ollama and LM Studio versions with `/v1/messages`; Hermes' default interface when
 > started without `--tui`/`--cli`.
+
+## Amendment 2026-12-05: reasons for "not offered"
+The catalog gets an optional field `model_sources_not = { openrouter, ollama, lmstudio }` per agent;
+each value is one of seven fixed reasons (`own_models_only`, `config_file_only`, `login_required`,
+`no_model_per_start`, `key_as_argument_only`, `other_protocol`, `writes_user_settings`), a Rust enum
+in `src-tauri/src/model_sources.rs`. An unknown name is a catalog error, and so is a reason beside a
+`local` or `remote` launch for the same source. The profile view carries, per source, "yes" (a launch
+exists), "no" with the reason, or "unchecked" (neither), so Settings > Providers can show a table of
+agents against sources without knowing any agent; programs the catalog does not know carry none.
+Texts are UI strings in all 12 languages. Reasons and agents: [[local-models-per-agent]]. OpenCode
+was measured and stays "config_file_only" ([[provider-probe-measurement]]).

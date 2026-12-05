@@ -35,6 +35,9 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Serveradresse (lokaler Server)                  | server address                    | `http(s)://host[:port]` set in Settings > Providers, else the default; `local_address.rs`        |
 | Cloud-Anbieter, Anbieter (Modelle)              | cloud provider                    | hosted model source with a key, version 1 OpenRouter only; `cloud_models.rs`, ADR 0038           |
 | Anbieter-Schlüssel                              | provider key                      | the cloud provider's API key, only in the keychain; never shown to the window                    |
+| Modellquelle                                    | model source                      | OpenRouter, Ollama or LM Studio; `model_sources.rs`, the Providers table in Settings             |
+| Grund (Modellquelle)                            | source reason                     | fixed category why an agent cannot use a model source: `NoReason`, `model_sources_not`           |
+| Testserver (Messung)                            | probe server                      | small local program under `tests/.tmp/` that records how an agent's request arrives              |
 | Top-Modelle, Top 20                             | top models                        | a cloud provider's most used models with tools last week; `cloud_top.rs`, ADR 0038               |
 | Bereitstellen, Kopie (einer Definition)         | provide, copy                     | the user's definitions in another program's format; `agent_provision.rs`                         |
 | Markierung (Kopie)                              | marker                            | first line of a copy with source and SHA-256; `codex_agents.rs`                                  |

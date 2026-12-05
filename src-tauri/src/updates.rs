@@ -1321,6 +1321,7 @@ mod tests {
             effort_args: None,
             local: None,
             remote: None,
+            model_sources_not: Default::default(),
         });
         agent
             .profile

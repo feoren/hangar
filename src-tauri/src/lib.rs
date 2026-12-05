@@ -81,6 +81,7 @@ pub mod main_window;
 pub mod manager;
 pub mod md_agents;
 pub mod model_prices;
+pub mod model_sources;
 pub mod no_links;
 pub mod note_sends;
 pub mod notes;

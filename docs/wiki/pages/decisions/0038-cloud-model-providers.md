@@ -222,3 +222,12 @@ the models people used most with tools last week, kept current without polling
   measured with Codex CLI 0.172.0, see [[cloud-models-per-agent]].
 - Aider: https://aider.chat/docs/llms/openrouter.html. Qwen Code and Goose: sources in
   [[cloud-models-per-agent]].
+
+## Amendment 2026-12-05: more agents
+`remote.openrouter` entries were added for GitHub Copilot CLI, Hermes Agent and Pi (measured against
+a local probe server, [[provider-probe-measurement]]) and for Oh My Pi and Kimi Code CLI (documentation
+only). OpenCode was measured and left out: its model lives in `OPENCODE_CONFIG_CONTENT`, which the
+gate also uses, and an id outside its own list silently starts another model. Details and the exact
+values: [[cloud-models-per-agent]]. Of the agents named under "Open" above only Cline stays out (the
+key could only go as an argument); every agent that is not offered now names its reason, shown in
+Settings > Providers ([[0022-models-and-local-llm-servers]], amendment of the same day).

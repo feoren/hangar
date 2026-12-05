@@ -2,9 +2,9 @@
 title: Cloud models per agent (OpenRouter)
 type: synthesis
 tags: [agents, catalog, models, openrouter, cloud]
-sources: ["[[0038-cloud-model-providers]]"]
+sources: ["[[0038-cloud-model-providers]]", "[[provider-probe-measurement]]"]
 created: 2026-11-30
-updated: 2026-12-01
+updated: 2026-12-05
 ---
 
 # Cloud models per agent (OpenRouter)
@@ -33,6 +33,10 @@ All sources were read on 2026-11-30.
 | Aider (`aider`) | `--model openrouter/{model} --set-env OPENROUTER_API_BASE={base}` (openai) | `OPENROUTER_API_KEY={key}`, `OPENROUTER_API_BASE={base}` | 5, 17, 18, 19 |
 | Qwen Code (`qwen`) | `--auth-type openai --model {model}` | `OPENAI_BASE_URL={base}` (openai), `OPENAI_API_KEY={key}`, `OPENAI_MODEL={model}` | 6 |
 | Goose (`goose session`) | none | `GOOSE_PROVIDER=openrouter`, `GOOSE_MODEL={model}`, `OPENROUTER_API_KEY={key}`, `OPENROUTER_HOST={base}` (origin: `https://openrouter.ai`) | 7, 20 |
+| GitHub Copilot CLI (`copilot`) | `--model {model}` | `COPILOT_PROVIDER_BASE_URL={base}` (openai), `COPILOT_PROVIDER_API_KEY={key}` | 13, [[provider-probe-measurement]] |
+| Hermes Agent (`hermes`) | `chat --cli --provider openrouter -m {model}` | `OPENROUTER_API_KEY={key}`, `OPENROUTER_BASE_URL={base}` (openai) | 15, [[provider-probe-measurement]] |
+| Oh My Pi (`omp`) | `--model openrouter/{model}` | `OPENROUTER_API_KEY={key}`, `OMP_SKIP_SETUP=1` (openai) | 30 |
+| Kimi Code CLI (`kimi`) | none | `KIMI_MODEL_NAME={model}`, `KIMI_MODEL_API_KEY={key}`, `KIMI_MODEL_PROVIDER_TYPE=openai`, `KIMI_MODEL_BASE_URL={base}` (openai) | 14 |
 
 ## Notes on the offered entries
 - **Claude Code:** OpenRouter's guide sets the base without `/v1` (with `/v1` the requests go to
@@ -74,6 +78,33 @@ All sources were read on 2026-11-30.
   `https://openrouter.ai`, the provider appends `api/v1/...`) through `get_param`, which takes the
   environment before the config files (source 20), so Hangar sets it.
 
+## Added on 2026-12-05
+Five entries, three of them measured against a local probe server
+([[provider-probe-measurement]]): the program started with the arguments and variables above, the
+request reached `{base}`, the id arrived unchanged with its `/` and `:free`, the key as a Bearer
+token, no login and no setup question.
+- **Copilot CLI 1.0.121:** measured headless and in a pseudo console. The variables beat a saved
+  `providers.json` (the help text: only `COPILOT_PROVIDERS_CONFIG` beats them), which settles the
+  contradiction below. The wire API stays unset (chat completions, which OpenRouter serves). An id
+  outside Copilot's catalog warns and uses default token limits.
+- **Hermes Agent 0.22.2:** measured headless and interactive; `OPENROUTER_BASE_URL` takes the
+  address and the setup question does not appear. A key in `~/.hermes/.env` wins over the
+  environment (measured), so a user with their own key there uses that one; the same file can
+  also name another address.
+- **Pi 1.8.0:** measured headless and interactive. The address is Pi's own (no variable); the user's
+  `models.json` can change it. Only suffixes Pi reads as thinking levels (`:high`) are cut from an
+  id; `:free` is kept. Ollama and LM Studio stay out ([[local-models-per-agent]]).
+- **Oh My Pi and Kimi Code CLI:** not installed here, so documentation only (sources 14, 30): the
+  provider `openrouter` with `OPENROUTER_API_KEY` and `--model openrouter/<id>` in Oh My Pi
+  (v19.4.4), the in-memory `KIMI_MODEL_*` provider in Kimi as for the local servers. Ids outside
+  Oh My Pi's built-in list are open.
+- **OpenCode 2.4.4 was measured and left out.** The model is a key of its configuration, which it
+  reads from `OPENCODE_CONFIG_CONTENT`: for an id in OpenCode's own list the request arrived
+  correctly, for one that is not (`qwen/qwen3-coder:free`) OpenCode started `stepfun/step-5`
+  without a word. That variable also carries Hangar's gate plugin, a catalog entry cannot merge two
+  JSON objects (`{` and `}` are rejected by the placeholder check), and 1.x and 2.x differ in
+  schema while one entry serves both. The same holds for Ollama and LM Studio.
+
 ## Reasoning efforts
 Hangar offers `low`, `medium` and `high` for an OpenRouter model whose `supported_parameters` hold
 `"reasoning"`, in Claude Code (`--effort`) and Codex CLI (`-c model_reasoning_effort=`)
@@ -111,27 +142,26 @@ Hangar offers `low`, `medium` and `high` for an OpenRouter model whose `supporte
 | Cursor CLI (`cursor-agent`) | no provider or base URL per start; requests go through Cursor's servers | [[local-models-per-agent]] (source 10 there) |
 | Amp (`amp`) | hosted models only | [[local-models-per-agent]] (source 23 there) |
 | Droid (`droid`) | own models only in `customModels` of `~/.factory/settings.json` | [[local-models-per-agent]] (source 22 there) |
-| OpenCode (`opencode`) | reads `OPENROUTER_API_KEY`, but the model is a config key; 2.x has no `--model` on the full TUI | 8, [[local-models-per-agent]] |
+| OpenCode (`opencode`) | model only through its configuration (`OPENCODE_CONFIG_CONTENT`), which the gate already uses; unknown ids silently start another model (measured 2.4.4); see "Added on 2026-12-05" | 8, [[provider-probe-measurement]] |
 | Kilo Code CLI | providers from `kilo.json`; no per-start variable found | 9 |
-| Pi (`pi`) | takes `OPENROUTER_API_KEY`; choosing an OpenRouter model per start with `--model openrouter/<id>` is only derived, later | 10 |
-| Oh My Pi (`omp`) | not checked for OpenRouter; later | none |
 | Crush (`crush`) | takes `OPENROUTER_API_KEY`; provider and model per start not documented | 11 |
 | Cline CLI (`cline`) | `-P openrouter -m <id> -k <key>` exists in older versions, but the key would be an argument and Cline saves the provider as its default | 12 |
+| Antigravity CLI (`agy`) | Gemini API only; an API key needs `modelProvider` in its settings file | [[local-models-per-agent]] (source 9 there) |
+| Kiro CLI (`kiro-cli`) | hosted models only, sign-in required | [[local-models-per-agent]] (source 12 there) |
+| ForgeCode (`forge`) | a provider needs an entry in its credentials file | [[local-models-per-agent]] (source 17 there) |
+| Kode CLI (`kode`) | models are profiles in `~/.kode.json` | [[local-models-per-agent]] (source 18 there) |
+| Codebuff (`codebuff`) | account required, own endpoints only through the interactive `/byok` | [[local-models-per-agent]] (source 19 there) |
+| OpenClaw (`openclaw tui --local`) | no model or provider flag on `openclaw tui` | [[local-models-per-agent]] (source 24 there) |
 
-Possible later, not part of version 1 (evidence partial):
-- **GitHub Copilot CLI:** `COPILOT_PROVIDER_TYPE`, `COPILOT_PROVIDER_BASE_URL`,
-  `COPILOT_PROVIDER_API_KEY`, `COPILOT_MODEL` per session (source 13); GitHub's own page now shows
-  `providers.json` instead.
-- **Kimi Code CLI:** `KIMI_MODEL_PROVIDER_TYPE=openai` with `KIMI_MODEL_BASE_URL` and
-  `KIMI_MODEL_API_KEY` (source 14), not tried against OpenRouter.
-- **Hermes Agent:** `hermes chat --provider openrouter --model <id>` with `OPENROUTER_API_KEY` from
-  the environment (source 15); whether it runs without `hermes config set` is not documented.
+Mistral Vibe (`vibe`) was not checked for OpenRouter; Settings > Providers shows it as "not checked".
 
-> [!warning] Contradiction
+Version 1 left GitHub Copilot CLI, Kimi Code CLI, Hermes Agent and Pi for later; they are offered since 2026-12-05 (above).
+
+> [!warning] Contradiction (settled 2026-12-05)
 > GitHub's BYOK page for Copilot CLI (read 2026-11-30) shows `providers.json`
 > (`COPILOT_PROVIDERS_CONFIG`), while Cloudflare's integration page and search excerpts of the same
 > GitHub page name the `COPILOT_PROVIDER_*` variables. Hangar's `local` entries use the variables
-> ([[local-models-per-agent]]); OpenRouter stays open until a run settles it.
+> ([[local-models-per-agent]]); the run of 2026-12-05 settled it for the variables ([[provider-probe-measurement]]).
 
 ## Model list
 `GET https://openrouter.ai/api/v1/models` without a key, 2026-11-30: HTTP 200, 912544 bytes,
@@ -231,3 +261,5 @@ Measured on 2026-12-01 (Windows 11, curl, no key, user agent `Hangar`):
 28. OpenRouter Data API cookbook: https://openrouter.ai/docs/cookbook/administration/data-api.md
 29. OpenRouter OpenAPI schema: https://openrouter.ai/openapi.json (`getRankingsDaily`,
     `RankingsDailyResponse`, `/models` parameters), retrieved 2026-12-01
+30. Oh My Pi at `aa7699e` (v19.4.4): https://github.com/can1357/oh-my-pi/blob/aa7699e/docs/providers.md,
+    https://github.com/can1357/oh-my-pi/blob/aa7699e/docs/cli-reference.md

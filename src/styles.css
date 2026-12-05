@@ -7050,6 +7050,73 @@ label.setting-line:hover {
   margin-top: var(--space-1);
 }
 
+/* Settings > Providers: which agent can use which model source. Text only, no frames: the state
+   word carries the meaning, color only helps. A reason sits under its "No" in the muted tone. */
+.source-table-wrap {
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  overflow-x: auto;
+}
+
+/* Fixed columns, so the table of installed programs and the one behind the disclosure line up. */
+.source-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.source-table thead th:first-child {
+  width: 28%;
+}
+
+.source-table th,
+.source-table td {
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.source-table thead th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.source-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.source-agent {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.source-state {
+  display: block;
+}
+
+.source-cell[data-state="yes"] .source-state {
+  color: var(--ok);
+  font-weight: 500;
+}
+
+.source-cell[data-state="no"] .source-state,
+.source-cell[data-state="unchecked"] .source-state {
+  color: var(--muted);
+}
+
+.source-cell[data-state="unchecked"] .source-state {
+  font-style: italic;
+}
+
+.source-reason {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .program-actions {
   display: flex;
   flex: none;

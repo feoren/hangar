@@ -69,9 +69,11 @@ your own accounts, on your own machine. The desktop app is open source under the
   LM Studio run and how many models they hold. Drag the programs under New session into the order
   you like.
 - **Hundreds of models through OpenRouter.** Enter your OpenRouter key in Settings, and Claude
-  Code, Codex CLI, Aider, Qwen Code and Goose start with any OpenRouter model that can use tools.
-  The start menu offers the week's top 20 from OpenRouter's ranking, refreshed by itself, and a
-  search through all the others. The key stays in your system's keychain.
+  Code, Codex CLI, GitHub Copilot CLI, Aider, Qwen Code, Goose, Hermes Agent, Pi, Oh My Pi and
+  Kimi Code CLI start with any OpenRouter model that can use tools. The start menu offers the
+  week's top 20 from OpenRouter's ranking, refreshed by itself, and a search through all the
+  others. The key stays in your system's keychain. Settings > Providers lists which agent can use
+  OpenRouter, Ollama and LM Studio, and why not where it cannot.
 - **Sessions you recognize.** The sidebar groups sessions by program or by project folder. A session
   leads with its project folder instead of your first prompt, names you give stay, and a small
   pill shows the model it runs. Each row shows its state, folder and branch, and its CPU, memory and GPU

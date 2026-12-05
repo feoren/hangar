@@ -4,6 +4,34 @@
     "date": null,
     "items": [
       {
+        "de": "GitHub Copilot, Hermes, Pi, Kimi und Oh My Pi starten jetzt auch mit OpenRouter-Modellen, sobald dein Schlüssel gespeichert ist.",
+        "en": "GitHub Copilot, Hermes, Pi, Kimi and Oh My Pi can now start with OpenRouter models once your key is saved.",
+        "el": "Τα GitHub Copilot, Hermes, Pi, Kimi και Oh My Pi ξεκινούν πλέον και με μοντέλα OpenRouter, μόλις αποθηκευτεί το κλειδί σου.",
+        "es": "GitHub Copilot, Hermes, Pi, Kimi y Oh My Pi ya pueden iniciarse con modelos de OpenRouter en cuanto guardes tu clave.",
+        "fr": "GitHub Copilot, Hermes, Pi, Kimi et Oh My Pi démarrent aussi avec des modèles OpenRouter dès que ta clé est enregistrée.",
+        "it": "GitHub Copilot, Hermes, Pi, Kimi e Oh My Pi ora partono anche con modelli OpenRouter, appena la tua chiave è salvata.",
+        "ja": "GitHub Copilot、Hermes、Pi、Kimi、Oh My Pi も、キーを保存すれば OpenRouter のモデルで起動できます。",
+        "pl": "GitHub Copilot, Hermes, Pi, Kimi i Oh My Pi startują teraz także z modelami OpenRouter, gdy tylko zapiszesz klucz.",
+        "pt": "GitHub Copilot, Hermes, Pi, Kimi e Oh My Pi agora também iniciam com modelos do OpenRouter, assim que sua chave for salva.",
+        "ru": "GitHub Copilot, Hermes, Pi, Kimi и Oh My Pi теперь запускаются и с моделями OpenRouter, как только сохранён твой ключ.",
+        "tr": "GitHub Copilot, Hermes, Pi, Kimi ve Oh My Pi artık anahtarın kaydedilir kaydedilmez OpenRouter modelleriyle de başlıyor.",
+        "zh": "保存密钥后，GitHub Copilot、Hermes、Pi、Kimi 和 Oh My Pi 也能用 OpenRouter 的模型启动了。"
+      },
+      {
+        "de": "Einstellungen > Anbieter zeigt in einer Tabelle, welcher Agent OpenRouter, Ollama und LM Studio nutzen kann, sonst mit Grund.",
+        "en": "Settings > Providers now has a table of which agent can use OpenRouter, Ollama and LM Studio, with the reason when not.",
+        "el": "Στις Ρυθμίσεις > Πάροχοι υπάρχει πίνακας με το ποιος πράκτορας χρησιμοποιεί OpenRouter, Ollama και LM Studio, με αιτιολογία.",
+        "es": "Ajustes > Proveedores muestra una tabla de qué agente puede usar OpenRouter, Ollama y LM Studio, con el motivo si no.",
+        "fr": "Réglages > Fournisseurs montre quel agent peut utiliser OpenRouter, Ollama et LM Studio, avec le motif sinon.",
+        "it": "Impostazioni > Provider mostra quale agente può usare OpenRouter, Ollama e LM Studio, con il motivo se non può.",
+        "ja": "設定 > プロバイダーに、どのエージェントが OpenRouter・Ollama・LM Studio を使えるか、不可なら理由付きの表を追加しました。",
+        "pl": "Ustawienia > Dostawcy pokazują tabelę, który agent może używać OpenRouter, Ollama i LM Studio, a jeśli nie, z powodem.",
+        "pt": "Ajustes > Provedores mostra uma tabela de qual agente pode usar OpenRouter, Ollama e LM Studio, com o motivo se não puder.",
+        "ru": "В Настройки > Провайдеры есть таблица: какой агент работает с OpenRouter, Ollama и LM Studio, а если нет, то почему.",
+        "tr": "Ayarlar > Sağlayıcılar, hangi ajanın OpenRouter, Ollama ve LM Studio kullanabildiğini, kullanamıyorsa nedenini tabloda gösterir.",
+        "zh": "设置 > 提供商新增一张表，显示哪个智能体能用 OpenRouter、Ollama 和 LM Studio，不能用时附原因。"
+      },
+      {
         "de": "Endet eine Anfrage mit einem Fehler des Anbieters, sagt Hangar an der Session, was los ist. Scheitert sie an LM Studios Chat-Vorlage, erfährst du, was hilft.",
         "en": "When a request ends with a provider error, Hangar says what happened right at the session. If LM Studio's chat template refuses it, you learn what helps.",
         "el": "Όταν ένα αίτημα τελειώνει με σφάλμα του παρόχου, το Hangar το λέει στη συνεδρία. Αν το πρότυπο συνομιλίας του LM Studio το απορρίπτει, μαθαίνεις τι βοηθά.",

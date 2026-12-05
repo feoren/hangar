@@ -178,6 +178,21 @@
 #                    effort_args and local, each one it does not set itself; its own value
 #                    replaces the catalog's. Only flags and variables from the vendor docs:
 #                    docs/wiki/pages/decisions/0022-models-and-local-llm-servers.md.
+#   remote           Optional. How the program runs against a cloud provider (OpenRouter, ADR
+#                    0038): { openrouter = { protocol = "anthropic" | "openai" | "origin",
+#                    args = [...], env = { NAME = "value" } } }. Like `local`, plus {key}: the
+#                    provider key, only in env values, filled from the keychain at each start.
+#                    {base} is the provider's address for the protocol. Offered only while the
+#                    key is stored. Evidence: docs/wiki/pages/syntheses/cloud-models-per-agent.md.
+#   model_sources_not  Optional. Why the program cannot use a model source it has no `local` or
+#                    `remote` launch for: { openrouter = "login_required", ollama = "...",
+#                    lmstudio = "..." }, each one of own_models_only, config_file_only,
+#                    login_required, no_model_per_start, key_as_argument_only, other_protocol,
+#                    writes_user_settings (an unknown name is an error, and so is a reason beside a
+#                    launch). Settings > Providers shows it in its table; a source with neither a
+#                    launch nor a reason shows as "not checked".
+#                    docs/wiki/pages/syntheses/cloud-models-per-agent.md,
+#                    docs/wiki/pages/syntheses/local-models-per-agent.md.
 #
 # Source of all entries: official vendor docs, as of 2026-11-07
 # (docs/wiki/raw/2026-11-07-agent-clis-research.md, rules in docs/wiki/pages/agents/catalog.md).
@@ -359,6 +374,8 @@ models = [
   { id = "flash-lite", label = "Flash Lite" },
 ]
 model_args = ["-m", "{model}"]
+# Speaks only the Gemini API, which none of the three sources serves.
+model_sources_not = { openrouter = "other_protocol", ollama = "other_protocol", lmstudio = "other_protocol" }
 icon = "G"
 homepage = "https://github.com/google-gemini/gemini-cli"
 install_windows = "npm install -g @google/gemini-cli"
@@ -371,6 +388,8 @@ id = "antigravity"
 name = "Antigravity CLI"
 commands = ["agy"]
 resume_args = ["--continue"]
+# Gemini API only, an API key needs `modelProvider` in its settings file.
+model_sources_not = { openrouter = "other_protocol", ollama = "other_protocol", lmstudio = "other_protocol" }
 icon = "Ag"
 homepage = "https://antigravity.google"
 install_windows = "irm https://antigravity.google/cli/install.ps1 | iex"
@@ -402,6 +421,12 @@ agent_program = "copilot"
 # and LM Studio serves POST /v1/responses (lmstudio.ai/docs/developer/openai-compat); only the
 # value "responses" is documented for COPILOT_PROVIDER_WIRE_API.
 local = { ollama = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "", COPILOT_PROVIDER_WIRE_API = "responses" } }, lmstudio = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "", COPILOT_PROVIDER_WIRE_API = "responses" } } }
+# OpenRouter through the same provider variables, without the wire API (chat completions, which
+# OpenRouter serves). Measured 2026-12-05 with 1.0.121 against a local probe server, headless and
+# interactive: the id keeps its `/` and `:free`, the key arrives as a Bearer token, no GitHub
+# sign-in; the variables beat a saved providers.json
+# (docs/wiki/pages/sources/provider-probe-measurement.md).
+remote = { openrouter = { protocol = "openai", args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}", COPILOT_PROVIDER_API_KEY = "{key}" } } }
 icon = "Co"
 homepage = "https://github.com/github/copilot-cli"
 install_windows = "winget install GitHub.Copilot"
@@ -423,6 +448,8 @@ resume_args = ["--continue"]
 # out. Cursor loads local plugins only when signed in:
 # docs/wiki/pages/sources/cursor-gate-live-measurement.md.
 capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "cursor_plugin", measured = true, min_version = "2026.11.19" }
+# Sign-in required, requests go through the vendor.
+model_sources_not = { openrouter = "login_required", ollama = "login_required", lmstudio = "login_required" }
 icon = "Cu"
 homepage = "https://cursor.com/cli"
 install_windows = "irm 'https://cursor.com/install?win32=true' | iex"
@@ -438,6 +465,9 @@ resume_args = ["--continue"]
 # signed in, so no /login (envOverlay.ts, tui welcome.ts at 62402f17). The key is required, a
 # placeholder serves a local server; the OpenAI provider type takes any /v1 base.
 local = { ollama = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "ollama", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, lmstudio = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "lm-studio", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } } }
+# OpenRouter through the same KIMI_MODEL_* provider, with the key in the variable. From the docs
+# and the source only, not installed here (docs/wiki/pages/syntheses/cloud-models-per-agent.md).
+remote = { openrouter = { protocol = "openai", env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}" } } }
 icon = "K"
 homepage = "https://github.com/MoonshotAI/kimi-code"
 install_windows = "irm https://code.kimi.com/kimi-code/install.ps1 | iex"
@@ -481,6 +511,8 @@ id = "kiro"
 name = "Kiro CLI"
 commands = ["kiro-cli"]
 resume_args = ["chat", "--resume"]
+# Hosted models only, sign-in required.
+model_sources_not = { openrouter = "login_required", ollama = "login_required", lmstudio = "login_required" }
 icon = "Ki"
 homepage = "https://kiro.dev"
 install_unix = "curl -fsSL https://cli.kiro.dev/install | bash"
@@ -514,6 +546,12 @@ capabilities = { pre_edit_block = true, context_inject = false, per_session_conf
 # (`opencode debug agents --standalone` lists the copy); 1.x is not measured and gets no copies:
 # docs/wiki/pages/sources/sub-agent-formats-measurement.md.
 agent_program = "opencode"
+# The model is a key of its configuration (`model`, from 2.x also `providers.<id>.settings`), which
+# OpenCode reads from OPENCODE_CONFIG_CONTENT. Not offered: that variable already carries Hangar's
+# gate plugin, a catalog launch cannot merge two JSON objects (`{` and `}` are placeholder
+# characters), 1.x and 2.x differ in schema, and an id missing from OpenCode's own list silently
+# starts another model (measured 2.4.4): docs/wiki/pages/sources/provider-probe-measurement.md.
+model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only" }
 icon = "O"
 homepage = "https://opencode.ai"
 install_windows = "npm install -g @opencode/cli"
@@ -595,6 +633,7 @@ remote = { openrouter = { protocol = "origin", env = { GOOSE_PROVIDER = "openrou
 id = "crush"
 name = "Crush"
 commands = ["crush"]
+model_sources_not = { openrouter = "no_model_per_start", ollama = "config_file_only", lmstudio = "config_file_only" }
 icon = "Cr"
 homepage = "https://github.com/charmbracelet/crush"
 install_windows = "winget install charmbracelet.crush"
@@ -612,6 +651,13 @@ resume_args = ["--continue"]
 # live Pi 1.5.2 process and a scripted model (hook fires before the write, HANGAR_GATE arrives, a
 # deny keeps the file from being written): docs/wiki/pages/sources/pi-gate-live-measurement.md.
 capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "pi_extension", measured = true, min_version = "1.5.2" }
+# OpenRouter is a built-in provider that takes OPENROUTER_API_KEY; `--model openrouter/<id>` keeps
+# an id with `/` and `:free`. Measured 2026-12-05 with 1.8.0 against a local probe server (the base
+# set in a test models.json, since the program offers no variable for it), headless and
+# interactive: docs/wiki/pages/sources/provider-probe-measurement.md. The address is the program's
+# own; the user's models.json can change it. Ollama and LM Studio only through models.json.
+remote = { openrouter = { protocol = "openai", args = ["--model", "openrouter/{model}"], env = { OPENROUTER_API_KEY = "{key}" } } }
+model_sources_not = { ollama = "config_file_only", lmstudio = "config_file_only" }
 icon = "Pi"
 homepage = "https://github.com/earendil-works/pi"
 install_windows = "powershell -c \"irm https://pi.dev/install.ps1 | iex\""
@@ -634,6 +680,10 @@ capabilities = { pre_edit_block = true, context_inject = false, per_session_conf
 # docs/cli-reference.md and docs/environment-variables.md at
 # https://github.com/can1357/oh-my-pi/tree/deddfd6134fbe856ef01cc306fb716fe6b91daa4/docs.
 local = { ollama = { args = ["--model", "ollama/{model}"], env = { OLLAMA_BASE_URL = "{base}", OMP_SKIP_SETUP = "1" } }, lmstudio = { args = ["--model", "lm-studio/{model}"], env = { LM_STUDIO_BASE_URL = "{base}/v1", OMP_SKIP_SETUP = "1" } } }
+# OpenRouter as a built-in provider with OPENROUTER_API_KEY and `--model openrouter/<id>`
+# (docs/providers.md, docs/cli-reference.md at https://github.com/can1357/oh-my-pi/tree/aa7699e,
+# v19.4.4). From the docs only, not installed here; ids outside its built-in list are open.
+remote = { openrouter = { protocol = "openai", args = ["--model", "openrouter/{model}"], env = { OPENROUTER_API_KEY = "{key}", OMP_SKIP_SETUP = "1" } } }
 icon = "OP"
 homepage = "https://github.com/can1357/oh-my-pi"
 install_windows = "irm https://omp.sh/install.ps1 | iex"
@@ -645,6 +695,7 @@ packages = { npm = "@oh-my-pi/pi-coding-agent" }
 id = "forge"
 name = "ForgeCode"
 commands = ["forge"]
+model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only" }
 icon = "F"
 homepage = "https://forgecode.dev"
 install_unix = "curl -fsSL https://forgecode.dev/cli | sh"
@@ -653,6 +704,7 @@ install_unix = "curl -fsSL https://forgecode.dev/cli | sh"
 id = "kode"
 name = "Kode CLI"
 commands = ["kode", "kwa"]
+model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only" }
 icon = "Ko"
 homepage = "https://github.com/shareAI-lab/Kode-CLI"
 install_windows = "npm install -g @shareai-lab/kode"
@@ -664,6 +716,8 @@ packages = { npm = "@shareai-lab/kode" }
 id = "codebuff"
 name = "Codebuff"
 commands = ["codebuff"]
+# Account required; an own endpoint only through the interactive /byok.
+model_sources_not = { openrouter = "login_required", ollama = "login_required", lmstudio = "login_required" }
 icon = "Cb"
 homepage = "https://codebuff.com"
 install_windows = "npm install -g codebuff"
@@ -675,6 +729,7 @@ packages = { npm = "codebuff" }
 id = "cline"
 name = "Cline CLI"
 commands = ["cline"]
+model_sources_not = { openrouter = "key_as_argument_only", ollama = "writes_user_settings", lmstudio = "writes_user_settings" }
 icon = "Cl"
 homepage = "https://docs.cline.bot/cline-cli/overview"
 install_windows = "npm i -g cline"
@@ -687,6 +742,7 @@ id = "vibe"
 name = "Mistral Vibe"
 commands = ["vibe"]
 resume_args = ["--continue"]
+model_sources_not = { ollama = "config_file_only", lmstudio = "config_file_only" }
 icon = "V"
 homepage = "https://github.com/mistralai/mistral-vibe"
 install_windows = "uv tool install mistral-vibe"
@@ -706,6 +762,7 @@ resume_args = ["--resume"]
 # measured = false keeps it off): docs/wiki/pages/syntheses/agent-gate-adapters.md. Floor: the
 # version the CLI reference names.
 capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "droid_settings", measured = false, min_version = "0.174.0" }
+model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only" }
 icon = "D"
 homepage = "https://docs.factory.com/cli/getting-started/quickstart"
 
@@ -713,6 +770,7 @@ homepage = "https://docs.factory.com/cli/getting-started/quickstart"
 id = "amp"
 name = "Amp"
 commands = ["amp"]
+model_sources_not = { openrouter = "own_models_only", ollama = "own_models_only", lmstudio = "own_models_only" }
 icon = "Am"
 homepage = "https://ampcode.com/manual"
 latest = { npm = "@sourcegraph/amp", compare = "equal" }
@@ -737,6 +795,13 @@ job_breakaway = true
 # with "provider 'custom' resolved without credentials"; the alias with CUSTOM_BASE_URL answered
 # through Ollama when run on 2026-11-27 (docs/wiki/pages/syntheses/local-models-per-agent.md).
 local = { ollama = { args = ["chat", "--cli", "--provider", "ollama", "-m", "{model}"], env = { CUSTOM_BASE_URL = "{base}/v1" } }, lmstudio = { args = ["chat", "--provider", "lmstudio", "-m", "{model}"] } }
+# OpenRouter: `--provider openrouter` with OPENROUTER_API_KEY and OPENROUTER_BASE_URL from the
+# environment, which also skips the first-run setup question. Measured 2026-12-05 with 0.22.2
+# against a local probe server (headless and interactive): the id keeps its `/` and `:free`, no
+# setup, the key arrives as a Bearer token. A key in ~/.hermes/.env wins over the environment
+# (override), so a user with their own key there uses that one
+# (docs/wiki/pages/sources/provider-probe-measurement.md).
+remote = { openrouter = { protocol = "openai", args = ["chat", "--cli", "--provider", "openrouter", "-m", "{model}"], env = { OPENROUTER_API_KEY = "{key}", OPENROUTER_BASE_URL = "{base}" } } }
 icon = "He"
 homepage = "https://github.com/NousResearch/hermes-agent"
 install_windows = "iex (irm https://hermes-agent.nousresearch.com/install.ps1)"
@@ -749,6 +814,7 @@ id = "openclaw"
 name = "OpenClaw"
 commands = ["openclaw"]
 args = ["tui", "--local"]
+model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only" }
 icon = "OC"
 homepage = "https://github.com/openclaw/openclaw"
 install_windows = "iwr -useb https://openclaw.ai/install.ps1 | iex"

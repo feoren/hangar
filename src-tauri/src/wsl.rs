@@ -116,6 +116,7 @@ pub fn agent(distro: &str) -> Agent {
         job_breakaway: false,
         prompting: crate::agent_catalog::Prompting::default(),
         npm_variants: Vec::new(),
+        source_nots: None,
     }
 }
 

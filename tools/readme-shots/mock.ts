@@ -166,6 +166,11 @@ const LOCAL = ["ollama", "lmstudio"];
 // `CLOUD_EFFORTS`).
 const REMOTE = ["openrouter"];
 const CLOUD_EFFORTS = ["low", "medium", "high"];
+// Which model sources a program can use, with the catalog's reason when it cannot
+// (model_sources.rs `ModelSupport`): Settings > Providers shows it as a table.
+const YES = { state: "yes" };
+const NO_PROTOCOL = { state: "no", reason: "other_protocol" };
+const ALL_YES = { openrouter: YES, ollama: YES, lmstudio: YES };
 
 const profiles = [
   {
@@ -179,6 +184,7 @@ const profiles = [
     localSources: LOCAL,
     remoteSources: REMOTE,
     remoteEfforts: CLOUD_EFFORTS,
+    modelSupport: ALL_YES,
     teamCapable: true,
     teamBlock: null,
     // As the agent catalog lists them for Claude Code.
@@ -205,6 +211,7 @@ const profiles = [
     localDefaultOnly: LOCAL,
     remoteSources: REMOTE,
     remoteEfforts: CLOUD_EFFORTS,
+    modelSupport: ALL_YES,
   },
   {
     ...catalogProfile("gemini", "Gemini CLI", null),
@@ -214,8 +221,13 @@ const profiles = [
       model("flash", "Flash"),
       model("flash-lite", "Flash Lite"),
     ],
+    modelSupport: { openrouter: NO_PROTOCOL, ollama: NO_PROTOCOL, lmstudio: NO_PROTOCOL },
   },
-  { ...catalogProfile("aider", "Aider", null), remoteSources: REMOTE },
+  {
+    ...catalogProfile("aider", "Aider", null),
+    remoteSources: REMOTE,
+    modelSupport: ALL_YES,
+  },
   {
     id: "pwsh",
     name: "PowerShell",

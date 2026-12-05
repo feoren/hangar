@@ -2,9 +2,9 @@
 title: Local models per agent (Ollama, LM Studio)
 type: synthesis
 tags: [agents, catalog, models, ollama, lm-studio, local-llm]
-sources: ["[[0022-models-and-local-llm-servers]]"]
+sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]"]
 created: 2026-11-27
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 
 # Local models per agent (Ollama, LM Studio)
@@ -115,12 +115,30 @@ Args are what Hangar appends after the catalog's `args`; env is set for the sess
   environment wins over the config file.
 
 ## Open
-- OpenCode 2.x could be offered with `--standalone` and `OPENCODE_CONFIG_CONTENT` (in the source
-  at v2.4.2, not in the docs); it needs a version switch (1.x has another schema) and must be
-  merged with the JSON Hangar's gate already sets for OpenCode.
+- OpenCode 2.x was measured on 2026-12-05 ([[provider-probe-measurement]]) and is still not offered, for
+  Ollama and LM Studio as for OpenRouter: the model comes from `OPENCODE_CONFIG_CONTENT`, which the gate
+  already uses and a catalog entry cannot merge (JSON braces, 1.x and 2.x schemas), and an id outside its
+  own list silently starts another model ([[cloud-models-per-agent]]).
 - Mistral Vibe could take `VIBE_PROVIDERS`, `VIBE_MODELS` and `VIBE_ACTIVE_MODEL` as JSON in the
   environment (tests and source at v3.1.5); whether the environment reaches its app server is not
   verified.
+
+## Reasons shown in Settings
+Settings > Providers lists every catalog agent against OpenRouter, Ollama and LM Studio: "Yes" where
+the catalog has a launch, "No" with one fixed reason from `model_sources_not`, "Not checked" for
+neither. The categories ([[0022-models-and-local-llm-servers]], `src-tauri/src/model_sources.rs`):
+
+| Reason | Meaning | Agents (2026-12-05) |
+| --- | --- | --- |
+| `own_models_only` | only the vendor's own models | Amp |
+| `config_file_only` | the model can only be set in a configuration | Pi, Crush, Forge, Kode, Droid, OpenClaw, OpenCode, Vibe (local) |
+| `login_required` | sign-in routes requests through the vendor | Cursor, Kiro, Codebuff |
+| `no_model_per_start` | no model choice at the start | Crush (OpenRouter) |
+| `key_as_argument_only` | the key could only go as an argument | Cline (OpenRouter) |
+| `other_protocol` | speaks the Gemini API | Gemini CLI, Antigravity |
+| `writes_user_settings` | the start would save the choice as the default | Cline (local) |
+
+Mistral Vibe with OpenRouter is the one entry that is not checked.
 
 ## Sources
 1. Hermes Agent at `28ef6e4e7d1df3015bf786dea6b0d355baf5c211`:

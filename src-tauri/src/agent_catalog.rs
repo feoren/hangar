@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::install_source::{is_foreign_launcher, Packages, SelfUpdate};
 use crate::instructions::StartPrompts;
+use crate::model_sources::{ModelSupport, SourceNots};
 use crate::profile::Profile;
 use crate::resolve::resolve_all;
 use crate::resolve::resolve_program;
@@ -109,6 +110,9 @@ pub struct CatalogAgent {
     /// How the program runs against a cloud provider (see [`Profile::remote`]).
     #[serde(default)]
     pub remote: Option<RemoteSpecs>,
+    /// Why the program cannot use a model source it has no launch for (see [`SourceNots`]).
+    #[serde(default)]
+    pub model_sources_not: SourceNots,
 }
 
 /// How Hangar hands a program its global instructions and a first prompt
@@ -515,6 +519,13 @@ pub fn parse(source: &str) -> Result<Vec<CatalogAgent>, CatalogError> {
         ) {
             return Err(invalid(problem));
         }
+        if let Err(problem) = crate::model_sources::check(
+            &agent.model_sources_not,
+            agent.local.as_ref(),
+            agent.remote.as_ref(),
+        ) {
+            return Err(invalid(problem));
+        }
     }
     Ok(file.agents)
 }
@@ -581,6 +592,9 @@ pub struct Agent {
     /// From the catalog; a user profile inherits them along with `latest` (see [`merge`]).
     /// [`crate::updates::enrich`] applies the one that fits the resolved program.
     pub npm_variants: Vec<NpmVariant>,
+    /// From the catalog, inherited like `capabilities`; `None` for a program the catalog does not
+    /// know, which the Settings table leaves out.
+    pub source_nots: Option<SourceNots>,
 }
 
 impl Agent {
@@ -604,6 +618,7 @@ impl Agent {
             job_breakaway: false,
             prompting: Prompting::default(),
             npm_variants: Vec::new(),
+            source_nots: None,
         }
     }
 
@@ -655,6 +670,7 @@ impl Agent {
                 agent_program: agent.agent_program,
             },
             npm_variants: agent.npm_variants,
+            source_nots: Some(agent.model_sources_not),
         }
     }
 
@@ -735,6 +751,9 @@ impl Agent {
                 .map(RemoteSpecs::providers)
                 .unwrap_or_default(),
             remote_efforts: self.profile.model_spec().cloud_efforts(),
+            model_support: self.source_nots.map(|nots| {
+                nots.support(self.profile.local.as_ref(), self.profile.remote.as_ref())
+            }),
         }
     }
 }
@@ -801,6 +820,9 @@ pub struct ProfileView {
     /// The reasoning efforts a cloud model that takes reasoning can start with (ADR 0038); empty
     /// when the program has no `effort_args`.
     pub remote_efforts: Vec<String>,
+    /// Which of OpenRouter, Ollama and LM Studio the program can use, with the reason when it
+    /// cannot ([`crate::model_sources`]); `null` for a program the catalog does not know.
+    pub model_support: Option<ModelSupport>,
 }
 
 /// User profiles in file order, followed by the catalog agents and then the detected WSL
@@ -849,6 +871,7 @@ pub fn merge_all(user: Vec<Profile>, catalog: Vec<CatalogAgent>, found: Vec<Agen
                     // The hooks belong to the program, like its session options.
                     agent.capabilities = from_catalog.capabilities;
                     agent.job_breakaway = from_catalog.job_breakaway;
+                    agent.source_nots = from_catalog.source_nots;
                     // So do its commands; the profile's own come after them.
                     agent.profile.agent_commands = crate::agent_commands::merge(
                         &from_catalog.profile.agent_commands,
@@ -1018,6 +1041,7 @@ mod tests {
             effort_args: None,
             local: None,
             remote: None,
+            model_sources_not: SourceNots::default(),
         }
     }
 
@@ -2183,10 +2207,16 @@ commands=['x']
             .filter(|agent| agent.remote.is_some())
             .map(|agent| agent.id.as_str())
             .collect();
-        // Exactly the five evidenced in docs/wiki/pages/syntheses/cloud-models-per-agent.md.
+        // Exactly the ones evidenced in docs/wiki/pages/syntheses/cloud-models-per-agent.md.
         let mut sorted = offered;
         sorted.sort_unstable();
-        assert_eq!(sorted, ["aider", "claude", "codex", "goose", "qwen"]);
+        assert_eq!(
+            sorted,
+            [
+                "aider", "claude", "codex", "copilot", "goose", "hermes", "kimi", "omp", "pi",
+                "qwen"
+            ]
+        );
         // Every entry starts with an OpenRouter id, passes a cmd.exe launcher, keeps the key out
         // of its arguments and hands it over in a variable.
         for agent in agents.iter().filter(|agent| agent.remote.is_some()) {
@@ -2267,7 +2297,9 @@ commands=['x']
         };
         assert_eq!(efforts("claude"), ["low", "medium", "high"]);
         assert_eq!(efforts("codex"), ["low", "medium", "high"]);
-        for id in ["aider", "goose", "qwen"] {
+        for id in [
+            "aider", "copilot", "goose", "hermes", "kimi", "omp", "pi", "qwen",
+        ] {
             assert!(efforts(id).is_empty(), "{id}");
         }
         // Aider and Goose get OpenRouter's address pinned, so a project's .env or config file
@@ -2307,6 +2339,146 @@ commands=['x']
         assert!(goose
             .env
             .contains(&("OPENROUTER_HOST".into(), "https://openrouter.ai".into())));
+        // The entries added on 2026-12-05: the id goes through unchanged (with `/` and `:free`),
+        // the key only into a variable, the address from the provider table.
+        let model = |id: &str| {
+            let agent = agents.iter().find(|a| a.id == id).unwrap();
+            let spec = ModelSpec {
+                program: &agent.name,
+                models: &[],
+                model_args: None,
+                effort_args: None,
+                local: None,
+                remote: agent.remote.as_ref(),
+            };
+            let choice = StartModel {
+                source: ModelSource::Openrouter,
+                id: "qwen/qwen3-coder:free".into(),
+                effort: None,
+            };
+            launch(spec, &choice, &Default::default()).unwrap()
+        };
+        let env_of = |launched: &crate::start_model::ModelLaunch, name: &str| {
+            launched
+                .env
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.clone())
+        };
+        let copilot = model("copilot");
+        assert_eq!(copilot.args, ["--model", "qwen/qwen3-coder:free"]);
+        assert_eq!(
+            env_of(&copilot, "COPILOT_PROVIDER_BASE_URL").as_deref(),
+            Some("https://openrouter.ai/api/v1")
+        );
+        assert_eq!(
+            env_of(&copilot, "COPILOT_PROVIDER_API_KEY").as_deref(),
+            Some(KEY)
+        );
+        let hermes = model("hermes");
+        assert_eq!(
+            hermes.args,
+            [
+                "chat",
+                "--cli",
+                "--provider",
+                "openrouter",
+                "-m",
+                "qwen/qwen3-coder:free"
+            ]
+        );
+        assert_eq!(
+            env_of(&hermes, "OPENROUTER_BASE_URL").as_deref(),
+            Some("https://openrouter.ai/api/v1")
+        );
+        for id in ["pi", "omp"] {
+            assert_eq!(
+                model(id).args,
+                ["--model", "openrouter/qwen/qwen3-coder:free"],
+                "{id}"
+            );
+        }
+        let kimi = model("kimi");
+        assert!(kimi.args.is_empty());
+        assert_eq!(
+            env_of(&kimi, "KIMI_MODEL_NAME").as_deref(),
+            Some("qwen/qwen3-coder:free")
+        );
+        assert_eq!(env_of(&kimi, "KIMI_MODEL_API_KEY").as_deref(), Some(KEY));
+        assert_eq!(
+            env_of(&kimi, "KIMI_MODEL_BASE_URL").as_deref(),
+            Some("https://openrouter.ai/api/v1")
+        );
+    }
+
+    #[test]
+    fn model_support_in_builtin_catalog() {
+        use crate::model_sources::{NoReason, SourceSupport};
+        let agents = builtin().unwrap();
+        let support = |id: &str| {
+            Agent::from_catalog(agents.iter().find(|a| a.id == id).unwrap().clone())
+                .view(None, None)
+                .model_support
+                .unwrap()
+        };
+        // Yes comes from a launch, no from the entry's own reason, the rest is not checked.
+        let claude = support("claude");
+        assert_eq!(claude.openrouter, SourceSupport::Yes);
+        assert_eq!(claude.ollama, SourceSupport::Yes);
+        assert_eq!(claude.lmstudio, SourceSupport::Yes);
+        let pi = support("pi");
+        assert_eq!(pi.openrouter, SourceSupport::Yes);
+        assert_eq!(
+            pi.ollama,
+            SourceSupport::No {
+                reason: NoReason::ConfigFileOnly
+            }
+        );
+        assert_eq!(
+            support("amp").openrouter,
+            SourceSupport::No {
+                reason: NoReason::OwnModelsOnly
+            }
+        );
+        assert_eq!(support("vibe").openrouter, SourceSupport::Unchecked);
+        // Every entry answers each source with one of the three, and a "no" never sits beside
+        // a launch (the catalog load refuses that).
+        for agent in &agents {
+            let view = Agent::from_catalog(agent.clone()).view(None, None);
+            let found = view.model_support.unwrap();
+            assert_eq!(
+                found.openrouter == SourceSupport::Yes,
+                agent
+                    .remote
+                    .as_ref()
+                    .is_some_and(|r| r.openrouter.is_some()),
+                "{}",
+                agent.id
+            );
+        }
+        // A user profile of an unknown program carries none; one of a catalog program inherits it.
+        let own = Agent::from_user(user("mine", "mine-cli")).view(None, None);
+        assert_eq!(own.model_support, None);
+        let merged = merge(vec![user("pi", "pi")], builtin().unwrap());
+        let pi_user = merged.iter().find(|a| a.id() == "pi").unwrap();
+        assert_eq!(pi_user.view(None, None).model_support, Some(pi));
+        // The column in the window: camelCase object with a state per source.
+        let json = serde_json::to_value(support("copilot")).unwrap();
+        assert_eq!(json["openrouter"], serde_json::json!({ "state": "yes" }));
+    }
+
+    #[test]
+    fn a_catalog_with_an_unknown_reason_or_one_beside_a_launch_is_an_error() {
+        let unknown = "[[agent]]\nid='x'\nname='X'\ncommands=['x']\n\
+            model_sources_not = { openrouter = 'because' }\n";
+        assert!(parse(unknown).is_err());
+        let beside = "[[agent]]\nid='x'\nname='X'\ncommands=['x']\n\
+            local = { ollama = { args = ['{model}'] } }\n\
+            model_sources_not = { ollama = 'config_file_only' }\n";
+        assert!(parse(beside).is_err());
+        let fine = "[[agent]]\nid='x'\nname='X'\ncommands=['x']\n\
+            model_sources_not = { ollama = 'config_file_only' }\n";
+        assert!(parse(fine).is_ok());
     }
 
     #[test]
