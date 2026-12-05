@@ -6,7 +6,7 @@ superseded_by:
 tags: [sessions, agents, hooks, security, pty, sidebar]
 sources: ["[[0012-cross-project-messages]]", "[[cross-project-paste-measurement]]", "[[paste-opencode-gemini-measurement]]", "[[unattended-settings-reading]]"]
 created: 2026-11-19
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 
 # ADR 0014: Linked sessions that work together
@@ -638,6 +638,39 @@ a limit, and the delivery also needed the output quiet for `READY_QUIET_MS`, whi
 > That a sub-agent's `PostToolUse` carries `agent_id` like its `PreToolUse`, and that the main
 > agent's hooks never do, follows from the hooks reference and the `PreToolUse` measurement and
 > is not measured for `PostToolUse` itself.
+
+## A box instead of the bracket (2026-12-05)
+Amends point 1 and the group's label ("On the way" and "The label's menu" under "Calmer
+groups, package 1") for the expanded sidebar: the box's head is that label now. The owner chose
+this form on 2026-12-05: the thin bracket in the group's color ran right beside the program
+group's gray tree guide and got lost there. Window only; `src/linkBoxes.ts` (pure, tested) and
+`LinkBox` in `src/LinkMark.tsx`; its texts are `links.box*` in `src/i18n.ts`.
+
+- **Box.** The members of a link group that follow each other in a sidebar group sit in a box
+  with a rounded frame in the group's color and a light tint of it. The box starts left of the
+  group's tree guide, which runs on through it, so the rows keep their place, width, elbows, the
+  accent way to the row on screen, the tree flow, the sub-agent tree and the waiting cards.
+- **Head.** Chain icon, "Link group · N", "2 on the way" as before; a click on the name opens the
+  group's menu, the chevron at its right folds the box. The lead's crown stays on its row.
+- **Folded.** Only the head stays and hangs off the tree guide like a row. It shows a ring with the
+  number of waiting sessions, a dot with the working ones (state colors) and the messages that
+  wait for a click, so nothing waiting folds away unseen. All boxes of a group fold together; the
+  fold is kept with the folded sidebar groups (`closedAgentGroups`) under a key hashed from the
+  sorted member names (`linkBoxKey`), because group ids start anew with every run and a
+  remembered group comes back with its names.
+- **Brake.** The frame is dashed while the loop brake holds: shape, not color alone.
+- **Order.** When a group forms or grows (linked, joined, merged into), its members are pulled
+  together once in the session list itself, per sidebar group, at the place of the topmost
+  member, so the list jumps least (`gatherMembers` in `src/sessionGroups.ts`, reducer action
+  `gathered`, `membersToGather` in `src/linkBoxes.ts`). A group that shrinks keeps its order, and
+  the first link state the window reads is only remembered, so a reload does not reorder. Pulling
+  them together only on screen was rejected: a drop below a member would then do nothing visible.
+  After that the person's order stands (drag, Alt+arrows); members moved apart again get one box
+  per run, each with its own head, as do members in another sidebar group. Alt+arrows pass a
+  folded box in one step (`groupStepIndex` with the hidden rows). The collapsed sidebar keeps its
+  colored edge per run (`linkRailEdges`).
+- **Sub-agents.** The sub-agent tree and its watch rest while the active session's box is folded,
+  as they do in a folded sidebar group.
 
 ## Evidence
 - [[cross-project-paste-measurement]]: a bracketed paste with a header line arrives as one prompt,

@@ -5,6 +5,7 @@ import {
   agentGroupKey,
   agentGroupOrder,
   agentGroups,
+  gatherMembers,
   groupDropIndex,
   groupedOrder,
   groupIds,
@@ -83,6 +84,37 @@ describe("program groups", () => {
     expect(groupPosition(items, 4)).toEqual({ position: 2, count: 2 });
     expect(groupPosition(items, 1)).toEqual({ position: 1, count: 2 });
     expect(groupPosition(items, 9)).toBeNull();
+  });
+
+  it("step past a folded link group box in one move, both ways", () => {
+    const items = [plain(1), plain(2), plain(3), plain(4), plain(5, "b")];
+    const folded = new Set([2, 3]);
+    // Down from above the box: past its last row; up from below it: before its first.
+    expect(groupStepIndex(items, 1, 1, "program", folded)).toBe(2);
+    expect(moveItem(items, 1, 2)?.map((s) => s.id)).toEqual([2, 3, 1, 4, 5]);
+    expect(groupStepIndex(items, 4, -1, "program", folded)).toBe(1);
+    expect(moveItem(items, 4, 1)?.map((s) => s.id)).toEqual([1, 4, 2, 3, 5]);
+    // Rows beside it step as before; the group's edge still ends the way.
+    expect(groupStepIndex(items, 3, 1, "program", folded)).toBe(3);
+    expect(groupStepIndex(items, 4, 1, "program", folded)).toBeNull();
+  });
+
+  it("pull a link group's members together within each group, the rest in order", () => {
+    // Another row between two members: the later member joins the first.
+    const items = [plain(1), plain(2), plain(3), plain(4, "b"), plain(5, "b"), plain(6, "b")];
+    expect(gatherMembers(items, [1, 3]).map((s) => s.id)).toEqual([1, 3, 2, 4, 5, 6]);
+    // Two sidebar groups: each gathers its own members at its own first member's place.
+    expect(gatherMembers(items, [2, 6, 1, 4]).map((s) => s.id)).toEqual([1, 2, 3, 4, 6, 5]);
+    // Members that stand together already, or no member at all: the same array.
+    expect(gatherMembers(items, [2, 3])).toBe(items);
+    expect(gatherMembers(items, [4])).toBe(items);
+    expect(gatherMembers(items, [])).toBe(items);
+  });
+
+  it("pull members together by project when the sidebar groups by project", () => {
+    const at = (id: number, cwd: string) => ({ id, profileId: "claude", cwd });
+    const items = [at(1, "/a"), at(2, "/a"), at(3, "/a"), at(4, "/b")];
+    expect(gatherMembers(items, [1, 3, 4], "project").map((s) => s.id)).toEqual([1, 3, 2, 4]);
   });
 
   it("show no row of a folded group, also not the active one", () => {

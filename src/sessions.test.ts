@@ -29,6 +29,16 @@ function withSessions(ids: number[], activeId: number | null): SessionsState {
 }
 
 describe("sessionsReducer", () => {
+  it("pulls a link group's members together at the topmost member's place", () => {
+    const state = withSessions([1, 2, 3, 4], 3);
+    const gathered = sessionsReducer(state, { type: "gathered", ids: [4, 2] });
+    expect(gathered.sessions.map((s) => s.id)).toEqual([1, 2, 4, 3]);
+    expect(gathered.activeId).toBe(3);
+    // Members that stand together already: nothing changes.
+    expect(sessionsReducer(gathered, { type: "gathered", ids: [2, 4] })).toBe(gathered);
+    expect(sessionsReducer(state, { type: "gathered", ids: [9] })).toBe(state);
+  });
+
   it("adds a session to its program's agent group, so the list follows the sidebar", () => {
     const claude = (id: number) => ({ ...session(id), profileId: "claude" });
     let state: SessionsState = initialSessions;

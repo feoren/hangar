@@ -14,6 +14,7 @@ export const FONT_SIZE = { min: 9, max: 28, default: 14 } as const;
 /** Width of the right panel (notes, changes) next to the terminal. */
 export const NOTES_WIDTH = { min: 305, max: 505, default: 380 } as const;
 
+import { LINK_BOX_PREFIX } from "./linkBoxes";
 import { parsePaneRatios, parseSubAgentRatios, type PaneRatios } from "./paneRatios";
 import { AGENT_GROUP_PREFIX, PROJECT_GROUP_PREFIX } from "./sessionGroups";
 import { migrateLayoutId, type LayoutId, type Ratios } from "./snapLayouts";
@@ -39,7 +40,10 @@ export interface Layout {
   collapsed: boolean;
   /** Collapsed groups; only their title row remains. */
   closedGroups: SidebarGroup[];
-  /** Folded groups of the session list, by key (sessionGroups.ts sessionGroupKey). */
+  /**
+   * Folded groups of the session list, by key (sessionGroups.ts sessionGroupKey), and folded link
+   * group boxes (linkBoxes.ts `linkBoxKey`).
+   */
   closedAgentGroups: string[];
   fontSize: number;
   /** Right panel visible next to the terminal. */
@@ -124,7 +128,8 @@ const OLD_SESSIONS_PREFIX = "sessions:";
  * same group and the ordinary sessions decide.
  */
 function migrateAgentGroupKey(key: string): string | null {
-  for (const prefix of [AGENT_GROUP_PREFIX, PROJECT_GROUP_PREFIX]) {
+  // Folded link group boxes (linkBoxes.ts `linkBoxKey`) are kept with the groups.
+  for (const prefix of [AGENT_GROUP_PREFIX, PROJECT_GROUP_PREFIX, LINK_BOX_PREFIX]) {
     if (key.startsWith(prefix)) return key.length > prefix.length ? key : null;
   }
   if (key.startsWith(OLD_SESSIONS_PREFIX) && key.length > OLD_SESSIONS_PREFIX.length) {

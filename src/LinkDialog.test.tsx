@@ -4,15 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import { createTranslator, I18nContext, type Language } from "./i18n";
 import { LinkDialog, LinkGroupDialog } from "./LinkDialog";
-import type { BracketPiece } from "./linkBracket";
+import type { LinkBoxSummary } from "./linkBoxes";
 import type { PendingDelivery } from "./linkCards";
-import {
-  LinkBracketHead,
-  LinkBracketLine,
-  LinkRailEdge,
-  linkMarkText,
-  pendingLines,
-} from "./LinkMark";
+import { LinkBox, LinkRailEdge, linkMarkText, pendingLines, summaryLines } from "./LinkMark";
 import type { LinkGroup } from "./links";
 import type { SessionView } from "./sessions";
 
@@ -53,29 +47,43 @@ const group: LinkGroup = {
 
 const none = () => Promise.resolve(null);
 
-const piece: BracketPiece = {
-  group: 4,
-  color: 3,
-  braked: false,
-  first: true,
-  last: false,
-  label: true,
-  members: 3,
-};
+const QUIET: LinkBoxSummary = { waiting: 0, working: 0, messages: 0, holdsActive: false };
 
-function head(
-  shown: BracketPiece = piece,
-  pending: readonly PendingDelivery[] = [],
-  language: Language = "en",
+interface BoxOptions {
+  braked?: boolean;
+  pending?: readonly PendingDelivery[];
+  language?: Language;
+  menuOpen?: boolean;
+  open?: boolean;
+  summary?: LinkBoxSummary;
+  treeLast?: boolean;
+}
+
+function box({
+  braked = false,
+  pending = [],
+  language = "en",
   menuOpen = false,
-): string {
+  open = true,
+  summary = QUIET,
+  treeLast = false,
+}: BoxOptions = {}): string {
   return render(
-    <LinkBracketHead
-      piece={shown}
+    <LinkBox
+      group={4}
+      color={3}
+      members={3}
+      braked={braked}
       pending={pending}
       menuOpen={menuOpen}
       onMenu={() => undefined}
-    />,
+      open={open}
+      onToggle={() => undefined}
+      summary={summary}
+      treeLast={treeLast}
+    >
+      <li className="session">row</li>
+    </LinkBox>,
     language,
   );
 }
@@ -85,43 +93,65 @@ const onTheWay: PendingDelivery[] = [
   { id: 8, fromName: null, toName: "docs", text: "You are linked with other agents" },
 ];
 
-describe("the link bracket", () => {
-  it("labels the group with its size, a button that opens the group's menu", () => {
-    const html = head();
-    expect(html).toContain('class="link-bracket-head"');
-    expect(html).toContain("--link-color:var(--link-3)");
+describe("the link box", () => {
+  it("holds the rows in a list item in the group's color", () => {
+    const html = box();
+    expect(html).toMatch(/^<li class="link-box" style="--link-color:var\(--link-3\)">/);
+    expect(html).toMatch(
+      /class="link-box-rows" aria-labelledby="[^"]+"><li class="session">row<\/li><\/ul><\/li>$/,
+    );
+  });
+
+  it("names the group with its size, a button that opens the group's menu", () => {
+    const html = box();
     // The name starts with the visible label (WCAG 2.5.3).
-    expect(html).toContain(
-      '>Link group · 3<span class="sr-only">: Link group with 3 sessions</span>',
+    expect(html).toMatch(
+      /class="link-box-label">Link group · 3<\/span><span class="sr-only">: Link group with 3 sessions<\/span>/,
     );
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain("aria-label=");
-    expect(head(piece, [], "en", true)).toContain('aria-expanded="true"');
-    expect(head(piece, [], "de")).toContain(
-      '>Verbund · 3<span class="sr-only">: Verbund mit 3 Sessions</span>',
+    expect(box({ menuOpen: true })).toMatch(/aria-haspopup="menu" aria-expanded="true"/);
+    expect(box({ language: "de" })).toMatch(
+      /class="link-box-label">Verbund · 3<\/span><span class="sr-only">: Verbund mit 3 Sessions<\/span>/,
     );
+    // The list of rows is named by the same label.
+    const label = /<span id="([^"]+)" class="link-box-label">/.exec(html)?.[1];
+    expect(html).toContain(`aria-labelledby="${label ?? "?"}"`);
   });
 
-  it("dashes its line and says why while the brake holds", () => {
-    const braked = { ...piece, braked: true };
-    const html = head(braked);
-    expect(html).toContain('class="link-bracket head braked"');
+  it("folds with a chevron at the head's right that says what it does", () => {
+    const html = box();
+    expect(html).toMatch(
+      /<button type="button" class="link-box-toggle" aria-label="Sessions in the link group" aria-expanded="true" aria-controls="([^"]+)" title="Collapse">/,
+    );
+    const controls = /aria-controls="([^"]+)"/.exec(html)?.[1];
+    expect(html).toContain(`<ul id="${controls ?? "?"}" class="link-box-rows"`);
+    const folded = box({ open: false, language: "de" });
+    expect(folded).toContain('aria-label="Sessions im Verbund" aria-expanded="false"');
+    expect(folded).toContain('title="Ausklappen"');
+    // Folded, the rows go and only the head stays; the list stays for aria-controls.
+    expect(folded).toMatch(/^<li class="link-box closed"/);
+    expect(folded).toMatch(/class="link-box-rows" aria-labelledby="[^"]+" hidden=""><\/ul><\/li>$/);
+    expect(folded).not.toContain("row</li>");
+  });
+
+  it("dashes its frame and says why while the brake holds", () => {
+    const html = box({ braked: true });
+    expect(html).toMatch(/^<li class="link-box braked"/);
     expect(html).toContain("Link group with 3 sessions, messages wait for your click");
-    expect(render(<LinkBracketLine piece={braked} />)).toContain('class="link-bracket braked"');
   });
 
   it("counts the messages on their way, quietly, and lists them in the tooltip", () => {
-    const html = head(piece, onTheWay);
-    expect(html).toContain('<span class="link-bracket-pending">2 on the way</span>');
+    const html = box({ pending: onTheWay });
+    expect(html).toContain('<span class="link-box-pending">2 on the way</span>');
     expect(html).toContain("app to web: Please run the tests");
     expect(html).toContain("Hangar to docs: You are linked with other agents");
     // Screen readers get the list as the button's description.
     expect(html).toMatch(/aria-describedby="[^"]+"/);
-    expect(head(piece, onTheWay, "de")).toContain("2 in Zustellung");
+    expect(box({ pending: onTheWay, language: "de" })).toContain("2 in Zustellung");
     // Nothing on the way: no count, no description.
-    expect(head()).not.toContain("link-bracket-pending");
-    expect(head()).not.toContain("aria-describedby");
+    expect(box()).not.toContain("link-box-pending");
+    expect(box()).not.toContain("aria-describedby");
   });
 
   it("cuts a long first line in the tooltip", () => {
@@ -130,20 +160,66 @@ describe("the link bracket", () => {
     expect(line).toBe(`app to web: ${"x".repeat(59)}…`);
   });
 
-  it("closes a run with ticks only where no label stands above it", () => {
-    expect(render(<LinkBracketLine piece={piece} />)).toContain('class="link-bracket"');
-    const later = { ...piece, label: false, last: true };
-    expect(render(<LinkBracketLine piece={later} />)).toContain('class="link-bracket start end"');
-    expect(render(<LinkBracketLine piece={later} between />)).toContain(
-      'class="link-bracket between"',
+  it("says in short what waits and works in a folded box", () => {
+    const summary = { waiting: 1, working: 2, messages: 3, holdsActive: false };
+    const html = box({ open: false, summary });
+    expect(html).toContain(
+      '<span class="link-box-count waiting" aria-hidden="true"><span class="dot attention"></span>1</span>',
+    );
+    expect(html).toContain(
+      '<span class="link-box-count working" aria-hidden="true"><span class="dot"></span>2</span>',
+    );
+    expect(html).toContain('<span class="link-box-count messages" aria-hidden="true">');
+    // Read out, and the description of the chevron.
+    expect(html).toMatch(
+      /<span id="([^"]+)" class="sr-only">Waiting: 1, Working: 2, Waiting messages: 3<\/span>.*aria-describedby="\1"/s,
+    );
+    expect(html).toContain('title="Waiting: 1\nWorking: 2\nWaiting messages: 3"');
+    // Open, the rows say it themselves.
+    expect(box({ summary })).not.toContain("link-box-summary");
+    // Only what there is.
+    const waiting = box({ open: false, summary: { ...QUIET, waiting: 2 } });
+    expect(waiting).toContain("link-box-count waiting");
+    expect(waiting).not.toContain("link-box-count working");
+    expect(box({ open: false })).not.toContain("link-box-summary");
+  });
+
+  it("stands in for the session on screen when it folds it away", () => {
+    const html = box({ open: false, summary: { ...QUIET, holdsActive: true } });
+    expect(html).toContain('<div class="link-box-head holds-active">');
+    expect(html).toMatch(
+      /<span id="([^"]+)" class="sr-only">Holds the active session<\/span>.*aria-describedby="\1"/s,
+    );
+    // Open, the active row shows itself.
+    expect(box({ summary: { ...QUIET, holdsActive: true } })).toContain(
+      '<div class="link-box-head">',
     );
   });
 
-  it("is decoration beside a row and in the rail, whose buttons name the link", () => {
-    expect(render(<LinkBracketLine piece={piece} />)).toContain('aria-hidden="true"');
-    const rail = render(<LinkRailEdge piece={{ ...piece, last: true }} />);
+  it("ends the group's tree at its head only while folded", () => {
+    expect(box({ open: false, treeLast: true })).toMatch(/^<li class="link-box closed tree-last"/);
+    expect(box({ treeLast: true })).toMatch(/^<li class="link-box" /);
+  });
+
+  it("writes one line per fact for the tooltip", () => {
+    const t = createTranslator("de");
+    expect(summaryLines({ waiting: 1, working: 0, messages: 2, holdsActive: true }, t)).toEqual([
+      "Wartend: 1",
+      "Wartende Nachrichten: 2",
+      "Enthält die aktive Session",
+    ]);
+    expect(summaryLines(QUIET, t)).toEqual([]);
+  });
+
+  it("is decoration in the rail, whose buttons name the link", () => {
+    const rail = render(
+      <LinkRailEdge piece={{ color: 3, braked: false, first: true, last: true }} />,
+    );
     expect(rail).toContain('class="rail-link-edge start end"');
     expect(rail).toContain('aria-hidden="true"');
+    expect(
+      render(<LinkRailEdge piece={{ color: 3, braked: true, first: false, last: false }} />),
+    ).toContain('class="rail-link-edge braked"');
   });
 
   it("names the member for screen readers, and the brake", () => {

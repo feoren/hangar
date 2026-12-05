@@ -650,7 +650,15 @@ h2 .beta-badge {
    elbow. The eye follows it from the header to the session the terminal shows. Solid on the way
    to the active row: a dotted line in the accent is too faint to follow. */
 .agent-rows:has(> .session.active)::before,
+.agent-rows:has(.link-box-rows > .session.active)::before,
 .agent-rows > .session:has(~ .session.active) > .tree-guide::before,
+.agent-rows > .session:has(~ .link-box .session.active) > .tree-guide::before,
+.agent-rows > .link-box:has(~ .session.active) .session > .tree-guide::before,
+.agent-rows > .link-box:has(~ .link-box .session.active) .session > .tree-guide::before,
+.agent-rows > .link-box:has(~ .session.active) > .link-box-head::before,
+.agent-rows > .link-box:has(~ .link-box .session.active) > .link-box-head::before,
+.agent-rows > .link-box:has(.session.active) > .link-box-head::before,
+.link-box-rows > .session:has(~ .session.active) > .tree-guide::before,
 .session.active > .tree-guide::after {
   background: var(--accent);
 }
@@ -1317,8 +1325,8 @@ h2 .beta-badge {
   height: 24px;
 }
 
-/* In the free column at the list's left edge, below the group header's chevron and left of the
-   link bracket's line; two side by side narrow their tiles to stay left of the tree's guide. */
+/* In the free column at the list's left edge, below the group header's chevron and left of a
+   link group's box; two side by side narrow their tiles to stay left of the tree's guide. */
 .row-logos.left-gutter {
   left: calc(-1 * (var(--agent-tree-x) + var(--tree-step) + var(--row-edge-drawn)));
   gap: 0;
@@ -2507,7 +2515,8 @@ h2 .beta-badge {
 /* Below a middle row with its sub-agents open, the guide runs on past them to the next row. It
    starts where the row's own guide ends (the tree's -1px margin collapses with the row's 2px),
    as a second dot drawn over the first would look darker. */
-.agent-rows > .subagent-tree-row.tree-continues::before {
+.agent-rows > .subagent-tree-row.tree-continues::before,
+.link-box-rows > .subagent-tree-row.tree-continues::before {
   position: absolute;
   top: 1px;
   bottom: -4px;
@@ -2530,27 +2539,32 @@ h2 .beta-badge {
    150 %, 175 % and 225 %); a single element has no joint. The rows keep only their elbows. The
    per-row pieces above stay as the fallback for a WebView without anchor positioning. */
 @supports (anchor-name: --tree-end) {
-  .agent-rows > .session.tree-last {
+  .agent-rows > .session.tree-last,
+  .link-box-rows > .session.tree-last {
     anchor-name: --tree-end;
   }
 
-  .agent-rows > .session.active {
+  .agent-rows > .session.active,
+  .link-box-rows > .session.active {
     anchor-name: --tree-lit;
   }
 
-  .agent-rows > .session.active.tree-last {
+  .agent-rows > .session.active.tree-last,
+  .link-box-rows > .session.active.tree-last {
     anchor-name: --tree-end, --tree-lit;
   }
 
   .agent-rows::before,
-  .agent-rows:has(> .session.active)::before {
+  .agent-rows:has(> .session.active)::before,
+  .agent-rows:has(.link-box-rows > .session.active)::before {
     bottom: calc(anchor(--tree-end top) - var(--agent-elbow-y) - var(--tree-dot));
     height: auto;
     background: var(--tree-dots-y);
   }
 
   /* Painted after the rows and the dotted line, so the accent lies on top. */
-  .agent-rows:has(> .session.active)::after {
+  .agent-rows:has(> .session.active)::after,
+  .agent-rows:has(.link-box-rows > .session.active)::after {
     position: absolute;
     top: calc(-7px + var(--tree-gap));
     bottom: calc(anchor(--tree-lit top) - var(--agent-elbow-y) - var(--tree-dot));
@@ -2562,7 +2576,8 @@ h2 .beta-badge {
   }
 
   .agent-rows .tree-guide::before,
-  .agent-rows > .subagent-tree-row.tree-continues::before {
+  .agent-rows > .subagent-tree-row.tree-continues::before,
+  .link-box-rows > .subagent-tree-row.tree-continues::before {
     display: none;
   }
 
@@ -2855,6 +2870,7 @@ h2 .beta-badge {
   transition: background-color var(--tree-flow-fade) var(--ease-out);
 }
 
+.agent-rows:has(.link-box-rows > .session.active):has(> .tree-flow-line.live)::after,
 .agent-rows:has(> .session.active):has(> .tree-flow-line.live)::after {
   background: var(--tree-lit-quiet);
 }
@@ -16883,147 +16899,206 @@ button.sub-agent-card:focus-visible {
   }
 }
 
-/* --- Link bracket (ADR 0014, linkBracket.ts, LinkMark.tsx) ---
-   A link group's members are held by a bracket in the group's color (--link-color, set per
-   element): a thin line in the free column left of the program group's tree guide, below the
-   header's chevron, so it crosses no elbow. A label above the group's first run names it and its
-   size and opens Edit link group; members further down (another sidebar group, or past other rows)
-   get the line alone. While the loop brake holds messages, the line is dashed: shape, not color
-   alone. Static: nothing moves. */
+/* --- Link box (ADR 0014, linkBoxes.ts, LinkMark.tsx) ---
+   The members of a link group that follow each other in a sidebar group sit in a box in the
+   group's color (--link-color, set per element): a rounded frame and a light tint of it. The box
+   starts left of the group's tree guide, which runs on through it, so its rows keep their place,
+   their elbows and their width. The head on top names the group; the chevron at its right folds
+   the box, and folded the head hangs off the guide like a row and says in short what waits and
+   works inside. While the loop brake holds messages, the frame is dashed: shape, not color
+   alone. Nothing moves but the chevron. */
 .agent-rows {
-  /* Where the bracket's line runs, from the rows' list edge; 12 px left of the tree guide. */
-  --link-bracket-x: calc(var(--agent-tree-x) - 12px);
-  --link-bracket-width: 2px;
-  --link-bracket-tick: 5px;
-}
-
-.link-bracket {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  /* From the item's padding edge back to the bracket's column; a row's colored edge is its
-     border, so a row takes that off as well. */
-  left: calc(
-    var(--link-bracket-x) - var(--agent-tree-x) - var(--tree-step) - var(--link-bracket-inset, 0px)
+  /* The box's left edge from the rows' list edge: 12 px left of the tree guide, right of the
+     logos in the list's left gutter. */
+  --link-box-x: calc(var(--agent-tree-x) - 12px);
+  /* From inside the box's frame to where a row starts, so a row in a box lines up with the rows
+     outside of it. */
+  --link-box-inset: calc(
+    var(--agent-tree-x) + var(--tree-step) - var(--link-box-x) - var(--hairline)
   );
-  width: var(--link-bracket-width);
-  pointer-events: none;
-  background: var(--link-color);
 }
 
-.link-bracket.braked {
-  background: repeating-linear-gradient(to bottom, var(--link-color) 0 4px, transparent 4px 7px);
+/* Into the list's side padding on the right, as far as the frame and the padding inside it, so
+   the rows in the box keep the width of every other row. */
+.agent-rows > li.link-box {
+  margin: 4px -4px 6px var(--link-box-x);
 }
 
-/* The ticks that close the bracket at its ends, pointing to the rows. */
-.link-bracket.head::before,
-.link-bracket.start::before,
-.link-bracket.end::after {
-  position: absolute;
-  left: 0;
-  width: var(--link-bracket-tick);
-  height: var(--link-bracket-width);
-  content: "";
-  background: var(--link-color);
-}
-
-.link-bracket.head::before,
-.link-bracket.start::before {
-  top: 0;
-}
-
-.link-bracket.end::after {
-  bottom: 0;
-}
-
-/* On a member row: from its outer top across the 2 px gap to the next row; a run's first row
-   (without the label above it) and its last row keep a little air at their ends. */
-.session > .link-bracket {
-  --link-bracket-inset: var(--row-edge-drawn);
-  top: calc(-1 * var(--row-border-drawn));
-  bottom: calc(-1 * (var(--row-border-drawn) + 2px));
-}
-
-/* A run's ends sit flush with the outer edges of its first and last row, so the bracket closes
-   exactly around the rows it holds. */
-.session > .link-bracket.start {
-  top: calc(-1 * var(--row-border-drawn));
-}
-
-.session > .link-bracket.end {
-  bottom: calc(-1 * var(--row-border-drawn));
-}
-
-/* Waiting messages and the sub-agent tree below a row inside the run: the line passes by, across
-   their 4 px gap to the next row. */
-.waiting-messages-row:has(> .link-bracket) {
-  position: relative;
-}
-
-.link-bracket.between {
-  top: 0;
-  bottom: -4px;
-}
-
-/* The label's own item above the group's first run. */
-.link-bracket-head {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 20px;
+.agent-rows > li.link-box:last-child {
   margin-bottom: 2px;
 }
 
-.link-bracket.head {
-  top: 50%;
-  bottom: -2px;
+.link-box {
+  padding: 0 3px 3px 0;
+  background: color-mix(in srgb, var(--link-color) 6%, transparent);
+  border: var(--hairline) solid color-mix(in srgb, var(--link-color) 55%, transparent);
+  border-radius: 8px;
 }
 
-.link-bracket-label {
-  display: inline-flex;
+.link-box.closed {
+  padding-bottom: 0;
+}
+
+.link-box.braked {
+  border-style: dashed;
+}
+
+.link-box-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link-box-rows[hidden] {
+  display: none;
+}
+
+.link-box-rows > li {
+  margin-left: var(--link-box-inset);
+}
+
+/* The head starts where the rows do; the guide passes by on its left. */
+.link-box-head {
+  position: relative;
+  display: flex;
   align-items: center;
-  min-height: 18px;
+  gap: 4px;
+  min-height: 26px;
+  margin-left: var(--link-box-inset);
+  border-radius: 6px;
+}
+
+/* Folded with the session on screen inside: the head stands in for its row, as a folded
+   group's header does. */
+.link-box-head.holds-active {
+  color: var(--text);
+  background: var(--panel-raised);
+  box-shadow: inset var(--row-edge) 0 0 var(--accent);
+}
+
+.link-box-name {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 22px;
   padding: 0 6px;
-  font: inherit;
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  /* Mixed toward the text color: readable on the panel in light and dark. */
+  /* Mixed toward the text color: readable on the tint in light and dark. */
   color: color-mix(in srgb, var(--link-color) 78%, var(--text));
-  cursor: pointer;
-  background: none;
-  border: 0;
-  border-radius: 4px;
+  white-space: nowrap;
+  border-radius: 5px;
 }
 
-.link-bracket-label:hover {
+.link-box-name:hover {
   background: var(--hover);
 }
 
-/* Messages on their way on their own: quiet text after the label, apart from the red count of
-   sub-agents on a row's program badge. */
-.link-bracket-pending {
-  margin-left: 6px;
+.link-box-name svg {
+  flex: none;
+}
+
+.link-box-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Messages on their way on their own: quiet text after the name. */
+.link-box-pending {
   color: var(--muted);
   font-weight: 400;
 }
 
-.link-bracket-pending::before {
-  margin-right: 6px;
+.link-box-pending::before {
+  margin-right: 5px;
   content: "\00B7";
 }
 
-[data-one-line] .link-bracket-head {
-  min-height: 18px;
-  margin-bottom: 0;
+/* Folded: what waits and works inside, each number after its state's mark. */
+.link-box-summary {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: 2px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--muted);
 }
 
-/* Without anchor positioning the tree's guide is drawn per row; it runs on past the label. */
-.agent-rows > .link-bracket-head::after {
+.link-box-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.link-box-count.waiting {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.link-box-count.working .dot {
+  background: var(--look-working-color);
+}
+
+.link-box-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  color: var(--muted);
+  border-radius: 5px;
+}
+
+.link-box-toggle:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.link-box-toggle svg {
+  transition: transform 150ms var(--ease-out);
+}
+
+.link-box-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link-box-toggle svg {
+    transition: none;
+  }
+}
+
+/* Folded, the head hangs off the group's guide with an elbow like a row's. */
+.link-box-elbow {
+  display: none;
+}
+
+.link-box.closed .link-box-elbow {
   position: absolute;
-  top: 0;
-  bottom: -2px;
+  top: 50%;
+  left: calc(var(--tree-dot) - var(--tree-step));
+  display: block;
+  width: calc(var(--tree-step) - var(--tree-dot));
+  height: var(--tree-dot);
+  pointer-events: none;
+  background: var(--tree-dots-x);
+}
+
+/* Without anchor positioning the guide is drawn per row; it runs on past the head, from above the
+   box down to the first row, or through a folded box (to its elbow at the group's end). A row
+   last in a box carries its piece across the box's foot to the next item. */
+.link-box-head::before {
+  position: absolute;
+  top: calc(-1 * (var(--hairline) + 4px));
+  bottom: 0;
   left: calc(-1 * var(--tree-step));
   width: var(--tree-dot);
   content: "";
@@ -17031,10 +17106,44 @@ button.sub-agent-card:focus-visible {
   background: var(--tree-dots-y);
 }
 
+.link-box.closed .link-box-head::before {
+  bottom: calc(-1 * (var(--hairline) + 6px));
+}
+
+.link-box.closed.tree-last .link-box-head::before {
+  bottom: calc(50% - var(--tree-dot));
+}
+
+.agent-rows > .link-box:not(:last-child) > .link-box-rows > .session:last-child > .tree-guide {
+  bottom: calc(-1 * (var(--row-border-drawn) + 3px + var(--hairline) + 6px));
+}
+
 @supports (anchor-name: --tree-end) {
-  .agent-rows > .link-bracket-head::after {
+  .link-box-head::before {
     display: none;
   }
+
+  /* Folded at the group's end: the guide ends at the head's elbow, the corner included. */
+  .link-box.closed.tree-last .link-box-elbow {
+    anchor-name: --tree-end;
+  }
+
+  .agent-rows:has(> .link-box.closed.tree-last)::before {
+    bottom: calc(anchor(--tree-end top) - var(--tree-dot));
+  }
+}
+
+[data-one-line] .agent-rows > li.link-box {
+  margin-top: 2px;
+  margin-bottom: 4px;
+}
+
+[data-one-line] .link-box-head {
+  min-height: 22px;
+}
+
+[data-one-line] .link-box-toggle {
+  height: 20px;
 }
 
 /* The lead's crown before its title, in the group's color. */
@@ -17052,7 +17161,7 @@ button.sub-agent-card:focus-visible {
   top: 0;
   right: 3px;
   bottom: 0;
-  width: var(--link-bracket-width, 2px);
+  width: 2px;
   pointer-events: none;
   background: var(--link-color);
 }

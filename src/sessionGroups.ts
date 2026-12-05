@@ -117,6 +117,35 @@ export function groupedOrder<T extends Groupable>(
   return grouped.every((item, index) => item === items[index]) ? items : grouped;
 }
 
+/**
+ * The list with the sessions `ids` (one link group's members) pulled together in each sidebar
+ * group: they move to the place of the group's first member, every other session keeps its
+ * order, and the groups keep theirs. Returns the same array when the members already stand
+ * together, so the reducer keeps its state untouched.
+ */
+export function gatherMembers<T extends { id: number } & Groupable>(
+  items: T[],
+  ids: readonly number[],
+  by: SessionGrouping = "program",
+): T[] {
+  const members = new Set(ids);
+  const placed = new Set<string>();
+  const gathered: T[] = [];
+  for (const item of items) {
+    if (!members.has(item.id)) {
+      gathered.push(item);
+      continue;
+    }
+    const key = sessionGroupKey(item, by);
+    if (placed.has(key)) continue;
+    placed.add(key);
+    gathered.push(
+      ...items.filter((other) => members.has(other.id) && sessionGroupKey(other, by) === key),
+    );
+  }
+  return gathered.every((item, index) => item === items[index]) ? items : gathered;
+}
+
 /** Ids of the group a session belongs to, in list order; empty for an unknown id. */
 export function groupIds(
   items: readonly ({ id: number } & Groupable)[],
@@ -131,17 +160,27 @@ export function groupIds(
 
 /**
  * Alt+Up / Alt+Down: the index (as `moveItem` expects it) that swaps the session with its
- * neighbour in the same group; `null` at the group's edge or for an unknown id.
+ * neighbour in the same group; `null` at the group's edge or for an unknown id. Sessions in
+ * `hidden` (the rows of a folded link group box) are passed over as a whole: the session lands
+ * beyond the last of them in its way, so it moves past the folded box in one step.
  */
 export function groupStepIndex(
   items: readonly ({ id: number } & Groupable)[],
   id: number,
   step: 1 | -1,
   by: SessionGrouping = "program",
+  hidden: ReadonlySet<number> = new Set(),
 ): number | null {
   const ids = groupIds(items, id, by);
-  const neighbour = ids[ids.indexOf(id) + step];
+  let at = ids.indexOf(id) + step;
+  let neighbour = ids[at];
   if (ids.length === 0 || neighbour === undefined) return null;
+  while (hidden.has(neighbour)) {
+    const next = ids[at + step];
+    if (next === undefined || !hidden.has(next)) break;
+    at += step;
+    neighbour = next;
+  }
   const index = items.findIndex((item) => item.id === neighbour);
   return index < 0 ? null : index;
 }

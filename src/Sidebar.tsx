@@ -11,15 +11,16 @@ import { folderName, type FolderPrefs } from "./folders";
 import { SessionLook } from "./SessionLook";
 import { exitDetail } from "./format";
 import { gateHint } from "./gate";
-import { linkBrackets, type BracketPiece } from "./linkBracket";
-import type { PendingDelivery } from "./linkCards";
 import {
-  LeadCrown,
-  LinkBracketHead,
-  LinkBracketLine,
-  LinkRailEdge,
-  linkMarkText,
-} from "./LinkMark";
+  foldedMembers,
+  linkBoxSummary,
+  linkRailEdges,
+  linkRuns,
+  runRowsShown,
+  treeEndRow,
+} from "./linkBoxes";
+import type { PendingDelivery } from "./linkCards";
+import { LeadCrown, LinkBox, LinkRailEdge, linkMarkText } from "./LinkMark";
 import { toggleSelection, type LinkMark } from "./links";
 import { LinkSelectionBar, type SelectionState } from "./LinkSelectionBar";
 import { RelinkOfferBar, type RelinkOfferView } from "./RelinkOfferBar";
@@ -202,7 +203,10 @@ interface Props {
   badgeFor: (profileId: string) => BadgeLook;
   closedGroups: readonly SidebarGroup[];
   onToggleGroup: (group: SidebarGroup) => void;
-  /** Folded program groups of the session list (sessionGroups.ts agentGroupKey). */
+  /**
+   * Folded program groups of the session list (sessionGroups.ts agentGroupKey) and folded link
+   * group boxes (linkBoxes.ts `linkBoxKey`).
+   */
   closedAgentGroups: readonly string[];
   onToggleAgentGroup: (key: string) => void;
   /** After a mouse click on a header button: focus goes back to the terminal. */
@@ -376,9 +380,9 @@ interface Props {
   onInboxPaste: (sessionId: number, messageId: number, submit: boolean) => void;
   onInboxCancel: (messageId: number) => void;
   onInboxDiscard: (messageId: number) => void;
-  /** Members of link groups: the bracket beside their rows (links.ts `linkMarks`, linkBracket.ts). */
+  /** Members of link groups: a box around their rows (links.ts `linkMarks`, linkBoxes.ts). */
   links: ReadonlyMap<number, LinkMark>;
-  /** The bracket's label: opens the menu of link group `group` below `anchor`. */
+  /** The box's name: opens the menu of link group `group` below `anchor`. */
   onLinkGroupMenu: (group: number, anchor: HTMLElement) => void;
   /** The link group whose menu is open, `null` when none is. */
   linkGroupMenuOpen: number | null;
@@ -567,7 +571,9 @@ export function Sidebar(props: Props) {
     const step = rowMoveStep(event);
     if (step === null) return;
     event.preventDefault();
-    const target = groupStepIndex(sessions, id, step, props.grouping);
+    // A folded link group box is passed in one step, as it shows as one item.
+    const folded = foldedMembers(props.links, (key) => !props.closedAgentGroups.includes(key));
+    const target = groupStepIndex(sessions, id, step, props.grouping, folded);
     if (target === null) return;
     props.onMove(id, target);
     // React moves the row's element; moving a focused node in the DOM can drop its focus.
@@ -672,18 +678,14 @@ export function Sidebar(props: Props) {
     list.filter((s) => attention.get(s.id) === "attention").map((s) => s.id);
   const agentOpen = (key: string) => !props.closedAgentGroups.includes(key);
   const groups = agentGroups(sessions, props.grouping);
-  /** Rows on screen: folded groups show none. */
-  const shown = groups.flatMap((group) => shownSessions(group.sessions, agentOpen(group.key)));
-  /** Link groups' brackets over the rows on screen: a run stops at a sidebar group's end. */
-  const brackets = linkBrackets(
-    groups.flatMap((group) =>
-      shownSessions(group.sessions, agentOpen(group.key)).map((s) => ({
-        id: s.id,
-        section: group.key,
-      })),
-    ),
-    props.links,
-  );
+  /**
+   * Each group's rows cut into runs: a link group's members that follow each other share a box
+   * (linkBoxes.ts). A folded group shows none.
+   */
+  const runsOf = (group: (typeof groups)[number]) =>
+    linkRuns(shownSessions(group.sessions, agentOpen(group.key)), props.links);
+  /** Rows on screen: folded groups show none, folded link group boxes only their head. */
+  const shown = groups.flatMap((group) => runRowsShown(runsOf(group), agentOpen));
   /** Group header menu (right click or context menu key): how to group, at this point. */
   const [groupingMenu, setGroupingMenu] = useState<{
     x: number;
@@ -973,7 +975,7 @@ export function Sidebar(props: Props) {
     }
     const newKeys = formatShortcut(SHORTCUT_LABELS.newSession, t);
     /** The rail lists every session; a run of a link group stops at a group's divider. */
-    const railBrackets = linkBrackets(
+    const railEdges = linkRailEdges(
       sessions.map((s) => ({ id: s.id, section: sessionGroupKey(s, props.grouping) })),
       props.links,
     );
@@ -1019,7 +1021,7 @@ export function Sidebar(props: Props) {
               (props.linkInbox.get(session.id)?.length ?? 0) +
               (props.noteSends.get(session.id)?.length ?? 0);
             const link = props.links.get(session.id);
-            const railPiece = railBrackets.get(session.id);
+            const railPiece = railEdges.get(session.id);
             const className = [
               "rail-session",
               session.id === activeId ? "active" : "",
@@ -1248,9 +1250,138 @@ export function Sidebar(props: Props) {
       </>
     );
   };
+  /** A session's items in its group: its row, the messages waiting below it, its sub-agent tree. */
+  const sessionItems = (
+    session: SessionView,
+    groupKey: string,
+    project: string | null,
+    last: boolean,
+    flow: { live: readonly number[]; end: number | null },
+  ) => {
+    const tree = subAgentTree?.sessionId === session.id ? subAgentTree : null;
+    // With a tree below the row, "drop after" draws its line below the tree.
+    const drag = dragClass(session.id);
+    const rowDrag = tree !== null && drag === "drop-after" ? "" : drag;
+    const treeDrag = tree !== null && drag !== "drop-before" ? drag : "";
+    return (
+      <Fragment key={session.id}>
+        <SessionItem
+          lines={lines(session)}
+          label={folderLabels.get(session.id) ?? null}
+          session={session}
+          groupKey={groupKey}
+          last={last}
+          badge={project === null ? null : badgeFor(session.profileId)}
+          active={session.id === activeId}
+          state={attention.get(session.id) ?? "idle"}
+          chip={chipOf(session)}
+          editing={props.renamingId === session.id}
+          dragClass={rowDrag}
+          flow={{ live: flow.live.includes(session.id), end: flow.end === session.id }}
+          placement={props.placements.get(session.id) ?? null}
+          peekEvents={peekHandlers(session.id)}
+          selected={chosenIds.has(session.id)}
+          onSelectClick={onSelectClick}
+          {...props}
+          onClose={onClose}
+          onKill={onKill}
+          onRestart={onRestart}
+          onRenameStart={onRename}
+          onRowKey={onRowKey}
+          plan={plan}
+        />
+        {/* Messages from partner projects wait below the row, as an item of their own so the
+            row's layout and its hover actions stay as they are. */}
+        {props.inbox.has(session.id) && props.renamingId !== session.id && (
+          <li className="waiting-messages-row">
+            <WaitingMessages
+              messages={props.inbox.get(session.id) ?? []}
+              sends={props.inboxSends}
+              generation={props.cardsKey}
+              language={props.language}
+              session={session.id}
+              onSend={(messageId, submit) => {
+                props.onInboxPaste(session.id, messageId, submit);
+              }}
+              onCancel={props.onInboxCancel}
+              onDiscard={props.onInboxDiscard}
+            />
+          </li>
+        )}
+        {/* Messages from members of its link group that wait for a click. */}
+        {props.linkInbox.has(session.id) && props.renamingId !== session.id && (
+          <li className="waiting-messages-row">
+            <WaitingMessages
+              messages={props.linkInbox.get(session.id) ?? []}
+              sends={props.linkSends}
+              generation={props.cardsKey}
+              language={props.language}
+              session={session.id}
+              pasteOnly={false}
+              stack={{
+                onSendAll: (messageIds) => {
+                  props.onLinkSendAll(session.id, messageIds);
+                },
+                onDiscardAll: props.onLinkDiscardAll,
+              }}
+              onSend={(messageId, submit) => {
+                props.onLinkPaste(session.id, messageId, submit);
+              }}
+              onCancel={props.onLinkCancel}
+              onDiscard={props.onLinkDiscard}
+            />
+          </li>
+        )}
+        {/* Texts Hangar Note sent into this session: "Paste" only, never Enter. */}
+        {props.noteSends.has(session.id) && props.renamingId !== session.id && (
+          <li className="waiting-messages-row">
+            <WaitingMessages
+              messages={props.noteSends.get(session.id) ?? []}
+              sends={props.noteSendRuns}
+              generation={props.cardsKey}
+              language={props.language}
+              session={session.id}
+              enter={false}
+              onSend={(sendId) => {
+                props.onNoteSendPaste(session.id, sendId);
+              }}
+              onCancel={props.onNoteSendCancel}
+              onDiscard={props.onNoteSendDiscard}
+            />
+          </li>
+        )}
+        {/* The tree belongs to the row above it; as its own item, the row's layout stays. Below a
+            middle row, the program group's guide line runs on past it. */}
+        {tree !== null && (
+          <li
+            className={["subagent-tree-row", last ? "" : "tree-continues", treeDrag]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <SubAgentTree
+              sessionId={session.id}
+              sessionTitle={session.title}
+              cwd={session.cwd}
+              watchKey={tree.watchKey}
+              picked={props.subAgentsOpen === session.id ? props.subAgentPick : null}
+              hidden={tree.hidden}
+              onShow={props.onShowSubAgent}
+              onDismiss={props.onDismissSubAgents}
+            />
+          </li>
+        )}
+      </Fragment>
+    );
+  };
+  /** Messages below a session's row that wait for a click. */
+  const messagesBelow = (id: number) =>
+    (props.inbox.get(id)?.length ?? 0) +
+    (props.linkInbox.get(id)?.length ?? 0) +
+    (props.noteSends.get(id)?.length ?? 0);
   /**
    * The sessions, one group per program or project folder whose rows hang off its header like a
-   * tree; the sub-agent tree hangs below the active row.
+   * tree; the sub-agent tree hangs below the active row. A link group's members that follow each
+   * other sit in a box in the group's color (LinkMark.tsx `LinkBox`); the tree runs on through it.
    */
   const programGroups = () =>
     groups.map((agents) => {
@@ -1260,13 +1391,20 @@ export function Sidebar(props: Props) {
       const hiddenWaiting = waitingIn(agents.sessions.filter((s) => !shownIds.has(s.id))).length;
       const groupProfile = profileById.get(agents.profileId);
       const project = agents.path;
+      const runs = runsOf(agents);
+      const rowsShown = runRowsShown(runs, agentOpen);
+      // The tree ends at the last row on screen, or at the head of a folded box after it.
+      const lastRun = runs[runs.length - 1];
+      const lastId = treeEndRow(runs, agentOpen);
       // Tree flow: the way from the header to every working session lights up (TreeFlowView.tsx).
       const flow = litRows(
         `group:${agents.key}`,
-        groupRows,
+        rowsShown,
         (s) => s.id,
         (s) => chipOf(s) === "working",
       );
+      const items = (session: SessionView) =>
+        sessionItems(session, agents.key, project, session.id === lastId, flow);
       return (
         <AgentGroupSection
           key={agents.key}
@@ -1288,139 +1426,39 @@ export function Sidebar(props: Props) {
           drive={project === null ? null : groupDrive(agents.sessions)}
         >
           {flow.end !== null && <TreeFlowTrunk live={flow.live} />}
-          {groupRows.map((session, index) => {
-            const last = index === groupRows.length - 1;
-            const tree = subAgentTree?.sessionId === session.id ? subAgentTree : null;
-            // With a tree below the row, "drop after" draws its line below the tree.
-            const drag = dragClass(session.id);
-            const rowDrag = tree !== null && drag === "drop-after" ? "" : drag;
-            const treeDrag = tree !== null && drag !== "drop-before" ? drag : "";
-            // The link group's bracket: its label above the group's first run, and the line on
-            // past the items below a row inside a run.
-            const piece = brackets.get(session.id);
-            const through =
-              piece !== undefined && !piece.last ? <LinkBracketLine piece={piece} between /> : null;
+          {runs.map((run) => {
+            if (run.kind === "row") return items(run.row);
+            const boxRows = run.rows;
             return (
-              <Fragment key={session.id}>
-                {piece?.label === true && (
-                  <LinkBracketHead
-                    piece={piece}
-                    pending={props.linkPending.get(piece.group) ?? NO_PENDING}
-                    menuOpen={props.linkGroupMenuOpen === piece.group}
-                    onMenu={props.onLinkGroupMenu}
-                  />
+              <LinkBox
+                key={`link-${String(run.group)}-${String(boxRows[0]?.id ?? 0)}`}
+                group={run.group}
+                color={run.color}
+                members={run.members}
+                braked={run.braked}
+                pending={props.linkPending.get(run.group) ?? NO_PENDING}
+                menuOpen={props.linkGroupMenuOpen === run.group}
+                onMenu={props.onLinkGroupMenu}
+                open={agentOpen(run.key)}
+                onToggle={() => {
+                  props.onToggleAgentGroup(run.key);
+                }}
+                summary={linkBoxSummary(
+                  boxRows.map((s) => s.id),
+                  (id) => {
+                    const session = boxRows.find((s) => s.id === id);
+                    return {
+                      waiting: attention.get(id) === "attention",
+                      working: session !== undefined && chipOf(session) === "working",
+                      messages: messagesBelow(id),
+                    };
+                  },
+                  activeId,
                 )}
-                <SessionItem
-                  bracket={piece ?? null}
-                  lines={lines(session)}
-                  label={folderLabels.get(session.id) ?? null}
-                  session={session}
-                  groupKey={agents.key}
-                  last={last}
-                  badge={project === null ? null : badgeFor(session.profileId)}
-                  active={session.id === activeId}
-                  state={attention.get(session.id) ?? "idle"}
-                  chip={chipOf(session)}
-                  editing={props.renamingId === session.id}
-                  dragClass={rowDrag}
-                  flow={{ live: flow.live.includes(session.id), end: flow.end === session.id }}
-                  placement={props.placements.get(session.id) ?? null}
-                  peekEvents={peekHandlers(session.id)}
-                  selected={chosenIds.has(session.id)}
-                  onSelectClick={onSelectClick}
-                  {...props}
-                  onClose={onClose}
-                  onKill={onKill}
-                  onRestart={onRestart}
-                  onRenameStart={onRename}
-                  onRowKey={onRowKey}
-                  plan={plan}
-                />
-                {/* Messages from partner projects wait below the row, as an item of their own so
-                    the row's layout and its hover actions stay as they are. */}
-                {props.inbox.has(session.id) && props.renamingId !== session.id && (
-                  <li className="waiting-messages-row">
-                    {through}
-                    <WaitingMessages
-                      messages={props.inbox.get(session.id) ?? []}
-                      sends={props.inboxSends}
-                      generation={props.cardsKey}
-                      language={props.language}
-                      session={session.id}
-                      onSend={(messageId, submit) => {
-                        props.onInboxPaste(session.id, messageId, submit);
-                      }}
-                      onCancel={props.onInboxCancel}
-                      onDiscard={props.onInboxDiscard}
-                    />
-                  </li>
-                )}
-                {/* Messages from members of its link group that wait for a click. */}
-                {props.linkInbox.has(session.id) && props.renamingId !== session.id && (
-                  <li className="waiting-messages-row">
-                    {through}
-                    <WaitingMessages
-                      messages={props.linkInbox.get(session.id) ?? []}
-                      sends={props.linkSends}
-                      generation={props.cardsKey}
-                      language={props.language}
-                      session={session.id}
-                      pasteOnly={false}
-                      stack={{
-                        onSendAll: (messageIds) => {
-                          props.onLinkSendAll(session.id, messageIds);
-                        },
-                        onDiscardAll: props.onLinkDiscardAll,
-                      }}
-                      onSend={(messageId, submit) => {
-                        props.onLinkPaste(session.id, messageId, submit);
-                      }}
-                      onCancel={props.onLinkCancel}
-                      onDiscard={props.onLinkDiscard}
-                    />
-                  </li>
-                )}
-                {/* Texts Hangar Note sent into this session: "Paste" only, never Enter. */}
-                {props.noteSends.has(session.id) && props.renamingId !== session.id && (
-                  <li className="waiting-messages-row">
-                    {through}
-                    <WaitingMessages
-                      messages={props.noteSends.get(session.id) ?? []}
-                      sends={props.noteSendRuns}
-                      generation={props.cardsKey}
-                      language={props.language}
-                      session={session.id}
-                      enter={false}
-                      onSend={(sendId) => {
-                        props.onNoteSendPaste(session.id, sendId);
-                      }}
-                      onCancel={props.onNoteSendCancel}
-                      onDiscard={props.onNoteSendDiscard}
-                    />
-                  </li>
-                )}
-                {/* The tree belongs to the row above it; as its own item, the row's layout stays.
-                    Below a middle row, the program group's guide line runs on past it. */}
-                {tree !== null && (
-                  <li
-                    className={["subagent-tree-row", last ? "" : "tree-continues", treeDrag]
-                      .filter(Boolean)
-                      .join(" ")}
-                  >
-                    {through}
-                    <SubAgentTree
-                      sessionId={session.id}
-                      sessionTitle={session.title}
-                      cwd={session.cwd}
-                      watchKey={tree.watchKey}
-                      picked={props.subAgentsOpen === session.id ? props.subAgentPick : null}
-                      hidden={tree.hidden}
-                      onShow={props.onShowSubAgent}
-                      onDismiss={props.onDismissSubAgents}
-                    />
-                  </li>
-                )}
-              </Fragment>
+                treeLast={run === lastRun}
+              >
+                {boxRows.map(items)}
+              </LinkBox>
             );
           })}
         </AgentGroupSection>
@@ -2142,8 +2180,6 @@ interface ItemProps extends Props {
   plan: RowPlan;
   /** Selected with Ctrl or Cmd click, for linking. */
   selected: boolean;
-  /** The row's piece of its link group's bracket (linkBracket.ts); `null`: no member. */
-  bracket: BracketPiece | null;
   /** A click on the row: `true` when it changed the selection instead of opening the session. */
   onSelectClick: (event: React.MouseEvent, id: number) => boolean;
 }
@@ -2186,7 +2222,6 @@ function SessionItem({
   badgeFor,
   links,
   selected,
-  bracket,
   onSelectClick,
   driveMarks,
   drivePlace,
@@ -2324,8 +2359,6 @@ function SessionItem({
       <span className="tree-guide" aria-hidden="true">
         <TreeFlowElbow sessionId={session.id} live={flow.live} end={flow.end} />
       </span>
-      {/* A member of a link group: the group's bracket, left of the tree's guide. */}
-      {bracket !== null && <LinkBracketLine piece={bracket} />}
       {logosAt("leftGutter", "left-gutter")}
       {editing ? (
         <div className="session-main">

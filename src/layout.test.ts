@@ -21,6 +21,7 @@ import {
   toggleAgentGroup,
   toggleGroup,
 } from "./layout";
+import { linkBoxKey } from "./linkBoxes";
 
 describe("limits", () => {
   it("sidebar width stays within the allowed range", () => {
@@ -258,6 +259,17 @@ describe("sidebar groups", () => {
       "project:/home/ada/x",
     ]);
     expect(read(["project:"])).toEqual([]);
+  });
+
+  it("keep folded link group boxes across a restart", () => {
+    const read = (closedAgentGroups: unknown) =>
+      parseLayout(JSON.stringify({ closedAgentGroups })).closedAgentGroups;
+    const box = linkBoxKey(["app", "web"]);
+    const folded = toggleAgentGroup(DEFAULT_LAYOUT, box);
+    expect(folded.closedAgentGroups).toEqual([box]);
+    expect(read(folded.closedAgentGroups)).toEqual([box]);
+    expect(read(["program:claude", box])).toEqual(["program:claude", box]);
+    expect(read(["link:"])).toEqual([]);
   });
 
   it("read folded program groups robustly and keep at most the newest ones", () => {

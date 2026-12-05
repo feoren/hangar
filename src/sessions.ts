@@ -3,7 +3,12 @@
 
 import type { SessionInfo, Worktree } from "./api";
 import { hasMarker, type Marker } from "./marker";
-import { agentGroupOrder, groupedOrder, type SessionGrouping } from "./sessionGroups";
+import {
+  agentGroupOrder,
+  gatherMembers,
+  groupedOrder,
+  type SessionGrouping,
+} from "./sessionGroups";
 
 /** A session as the UI shows it: backend data plus flags of our own. */
 export interface SessionView extends SessionInfo {
@@ -49,6 +54,11 @@ export type SessionsAction =
   | { type: "cycled"; step: 1 | -1 }
   /** Dragged or moved by keyboard in the sidebar: the session now sits at `index`. */
   | { type: "moved"; id: number; index: number }
+  /**
+   * A link group formed or grew: its members move together in each sidebar group, at the place of
+   * the topmost one (sessionGroups.ts `gatherMembers`), so they share one box.
+   */
+  | { type: "gathered"; ids: readonly number[] }
   /** The sidebar groups by program or by project now; the list follows that grouping. */
   | { type: "regrouped"; by: SessionGrouping };
 
@@ -186,6 +196,10 @@ export function sessionsReducer(state: SessionsState, action: SessionsAction): S
       return grouped.every((s, index) => s === state.sessions[index])
         ? state
         : { ...state, sessions: grouped };
+    }
+    case "gathered": {
+      const sessions = gatherMembers(state.sessions, action.ids, state.grouping);
+      return sessions === state.sessions ? state : { ...state, sessions };
     }
     case "regrouped": {
       // A stable partition: within each new group the sessions keep the order they had.

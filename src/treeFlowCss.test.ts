@@ -52,6 +52,10 @@ describe("tree flow styles", () => {
     expect(CSS).toMatch(
       /\.agent-rows:has\(> \.session\.active\):has\(> \.tree-flow-line\.live\)::after \{\s*background: var\(--tree-lit-quiet\);/,
     );
+    // Also while the active row sits in a link group's box.
+    expect(CSS).toMatch(
+      /\.agent-rows:has\(\.link-box-rows > \.session\.active\):has\(> \.tree-flow-line\.live\)::after,\s*\.agent-rows:has\(> \.session\.active\):has/,
+    );
     expect(CSS).toMatch(
       /\.session\.active > \.tree-guide:has\(> \.tree-flow-elbow\.live\)::after \{\s*background: var\(--tree-lit-quiet\);/,
     );

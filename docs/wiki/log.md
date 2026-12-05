@@ -2374,3 +2374,13 @@ Read from the code what the window showed when git or Node.js is missing (raw gi
 
 ## [2026-12-05] update | npm shims and the PATH of a running process
 Read real npm shims: `opencode.cmd` starts a native program, `codex.cmd` needs Node.js (raw/2026-12-05-npm-shim-node-measurement.md). The Node.js check now reads the shim. Filed the Microsoft Learn statement that a process keeps its environment block and children inherit it, so the texts ask for a restart of Hangar. Open: macOS placeholder git. Pages added: [[npm-shim-node-measurement]]. Pages changed: [[missing-git-and-node]].
+
+## [2026-12-05] update | A box instead of the link group's bracket
+In the expanded sidebar a link group's members that follow each other now sit in a box in the
+group's color with a head (chain, "Link group · N", messages on their way, chevron), instead of
+the thin bracket beside the tree guide, which got lost there; the owner chose the box on
+2026-12-05. The tree guide runs on through the box, the box folds to its head (waiting and working
+counts, waiting messages), the fold survives a restart under a key from the member names, and the
+frame is dashed while the brake holds. A group that forms or grows pulls its members together
+once at the topmost member's place; after that the person's order stands, with one box per run.
+Pages changed: [[0014-session-links]].

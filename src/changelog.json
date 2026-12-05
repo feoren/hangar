@@ -86,6 +86,20 @@
         "ru": "Без git или Node.js Hangar скрывает зависящие от них части и подсказывает, что делать, вместо сырых ошибок.",
         "tr": "git veya Node.js yoksa Hangar, onlara ihtiyaç duyan bölümleri gizler ve ham hata yerine ne yapacağını söyler.",
         "zh": "缺少 git 或 Node.js 时，Hangar 会隐藏依赖它们的部分并告诉你该怎么做，而不是显示原始错误。"
+      },
+      {
+        "de": "Ein Verbund steht in der Seitenleiste jetzt in einem Kasten in seiner Farbe. Mit dem Pfeil klappst du ihn ein, Wartendes bleibt sichtbar.",
+        "en": "A link group now sits in a box of its own color in the sidebar. Fold it with the arrow; whatever waits stays in sight.",
+        "el": "Ένα δίκτυο βρίσκεται πλέον σε πλαίσιο με το χρώμα του στην πλευρική στήλη. Σύμπτυξέ το με το βέλος· ό,τι περιμένει μένει ορατό.",
+        "es": "Una red aparece ahora en la barra lateral en un recuadro de su color. Pliégalo con la flecha; lo que espera sigue a la vista.",
+        "fr": "Un réseau tient désormais dans un cadre de sa couleur dans la barre latérale. Replie-le avec la flèche ; ce qui attend reste visible.",
+        "it": "Una rete ora sta in un riquadro del suo colore nella barra laterale. Comprimilo con la freccia: ciò che attende resta visibile.",
+        "ja": "連携はサイドバーで自分の色の枠に表示されます。矢印で折りたためますが、待っているものは見えたままです。",
+        "pl": "Sieć ma teraz na pasku bocznym własną ramkę w swoim kolorze. Zwiń ją strzałką; to, co czeka, pozostaje widoczne.",
+        "pt": "Uma rede agora fica em uma caixa da sua cor na barra lateral. Recolha-a com a seta; o que está esperando continua visível.",
+        "ru": "Связка теперь стоит в боковой панели в рамке своего цвета. Сверни её стрелкой: то, что ждёт, остаётся на виду.",
+        "tr": "Bir ağ artık kenar çubuğunda kendi renginde bir kutuda duruyor. Okla daralt; bekleyen her şey görünür kalır.",
+        "zh": "关联现在在侧边栏中显示在自己颜色的框里。用箭头即可收起，等待中的内容依然可见。"
       }
     ]
   },

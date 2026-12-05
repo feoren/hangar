@@ -182,7 +182,7 @@ const SCENES = [
     // writes 84 tok/s, its last test run lit the green test light, and the pill on its badge
     // counts its three running sub-agents in the red dot right after its title, which stands
     // whole like every other (TITLES_WHOLE). Hangar Note's logo sits after each session's
-    // folder, the link group's bracket and light flow to the working sessions, and the asking
+    // folder, the link group's boxes and light flow to the working sessions, and the asking
     // session has waited for 12 minutes with its question open. Codex CLI runs on OpenRouter's
     // GLM 5.3 Flash, so its pill names a cloud model. The top bar shows Ollama and LM Studio
     // running, and the globe beside "Buy me a coffee" wears a green dot: Hangar's website answers.

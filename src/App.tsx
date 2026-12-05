@@ -276,6 +276,7 @@ import {
 import { SaveSnippetDialog } from "./SaveSnippetDialog";
 import { dropLine } from "./sessionDrag";
 import { groupedOrder, groupPosition, sessionGroupKey } from "./sessionGroups";
+import { linkBoxKey, membersToGather, type LinkGroupSnapshot } from "./linkBoxes";
 import { SnapBar } from "./SnapBar";
 import { LAYOUT_IDS, LAYOUT_NAMES, type Ratios, type SnapTarget } from "./snapLayouts";
 import { pickProgram } from "./launch";
@@ -1802,6 +1803,17 @@ export function App() {
     if (first !== undefined) setStartHint(t("inbox.arrived", { from: first.from, to: first.to }));
   }, [waitingMessages, partnerBook, state.sessions, profiles, t]);
 
+  // A link group that forms or grows pulls its members together once, at the topmost member's
+  // place in each sidebar group, so they share one box (linkBoxes.ts `membersToGather`). The first
+  // state read is only remembered; after that the person's order stands until a group grows.
+  const seenLinkGroups = useRef<LinkGroupSnapshot | null>(null);
+  useEffect(() => {
+    if (linkState === EMPTY_LINKS) return;
+    const { gather, seen } = membersToGather(seenLinkGroups.current, linkState.groups);
+    seenLinkGroups.current = seen;
+    for (const ids of gather) dispatch({ type: "gathered", ids });
+  }, [linkState]);
+
   // A group whose loop brake turns on says so once; its messages then wait below the rows.
   const previousGroups = useRef(linkState.groups);
   useEffect(() => {
@@ -2616,11 +2628,18 @@ export function App() {
     subAgentsOf === null ? undefined : state.sessions.find((s) => s.id === subAgentsOf);
   const subAgentsAvailable =
     subAgentSession?.subAgents === true && !isPlaceholder(subAgentsOf ?? 0);
-  // The tree hangs below the active row; a folded group hides that row, and the tree too.
+  // The tree hangs below the active row; a folded group or link group box hides that row, and the
+  // tree too.
+  const activeLinkGroup =
+    activeSession === undefined ? undefined : groupOf(linkState, activeSession.id);
   const subAgentTreeShown =
     !layout.collapsed &&
     activeSession !== undefined &&
-    !layout.closedAgentGroups.includes(sessionGroupKey(activeSession, grouping));
+    !layout.closedAgentGroups.includes(sessionGroupKey(activeSession, grouping)) &&
+    (activeLinkGroup === undefined ||
+      !layout.closedAgentGroups.includes(
+        linkBoxKey(activeLinkGroup.members.map((member) => member.name)),
+      ));
   // The crew column beside the active terminal needs the same watch, also without the tree.
   const crewWatching = crewWatchWanted(
     activeSession?.subAgents === true && !isPlaceholder(activeSession.id),
@@ -9315,7 +9334,7 @@ export function App() {
         {groupMenu !== null && groupMenuGroup !== undefined && (
           <PopupMenu
             items={groupMenuItems}
-            label={t("links.bracketMenu", { count: groupMenuGroup.members.length })}
+            label={t("links.boxMenu", { count: groupMenuGroup.members.length })}
             position={groupMenu}
             anchor={{ current: groupMenu.from }}
             onClose={(reason) => {

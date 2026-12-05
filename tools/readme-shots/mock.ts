@@ -350,7 +350,7 @@ const workspace = {
 const AGE_MINUTES = [52, 47, 38, 31, 64];
 
 // "Recently opened" (recentlyOpened.ts): programs started in a folder before, none of them open
-// now, newest first. The overview shows two (its sidebar holds the link group's bracket and the
+// now, newest first. The overview shows two (its sidebar holds the link group's boxes and the
 // lead's crew above them), the others the first three (folded away in most scenes). Times count
 // back from the clock's start, so the ages read the same however long the scene takes to settle.
 const recent = (

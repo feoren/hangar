@@ -203,3 +203,87 @@ describe("tree guides", () => {
     expect(declaration(".subagent-tree", "padding", BASE)).toBe("0 0 0 var(--subagent-indent)");
   });
 });
+
+// A link group's members sit in a box (linkBoxes.ts, LinkMark.tsx); the group's guide runs on
+// through it, so its rows keep their place, their elbows and the way to the row on screen.
+describe("link boxes on the tree", () => {
+  it("lines the rows and the head in a box up with the rows outside of it", () => {
+    expect(declaration(".agent-rows", "--link-box-x")).toBe("calc(var(--agent-tree-x) - 12px)");
+    expect(declaration(".agent-rows", "--link-box-inset")).toBe(
+      "calc( var(--agent-tree-x) + var(--tree-step) - var(--link-box-x) - var(--hairline) )",
+    );
+    expect(declaration(".agent-rows > li.link-box", "margin")).toBe(
+      "4px -4px 6px var(--link-box-x)",
+    );
+    expect(declaration(".link-box", "border")).toBe(
+      "var(--hairline) solid color-mix(in srgb, var(--link-color) 55%, transparent)",
+    );
+    // The frame and the padding inside it fill the 4 px the box takes from the list's padding.
+    expect(declaration(".link-box", "padding")).toBe("0 3px 3px 0");
+    for (const selector of [".link-box-rows > li", ".link-box-head"]) {
+      expect(declaration(selector, "margin-left")).toBe("var(--link-box-inset)");
+    }
+  });
+
+  it("ends the guide and lights the way at a row in a box where anchors work", () => {
+    expect(declaration(".link-box-rows > .session.tree-last", "anchor-name", SINGLE)).toBe(
+      "--tree-end",
+    );
+    expect(declaration(".link-box-rows > .session.active", "anchor-name", SINGLE)).toBe(
+      "--tree-lit",
+    );
+    expect(declaration(".link-box-rows > .session.active.tree-last", "anchor-name", SINGLE)).toBe(
+      "--tree-end, --tree-lit",
+    );
+    const dotted = ".agent-rows:has(.link-box-rows > .session.active)::before";
+    expect(declaration(dotted, "background", SINGLE)).toBe("var(--tree-dots-y)");
+    const lit = ".agent-rows:has(.link-box-rows > .session.active)::after";
+    expect(declaration(lit, "background", SINGLE)).toBe("var(--accent)");
+    expect(declaration(lit, "bottom", SINGLE)).toBe(
+      "calc(anchor(--tree-lit top) - var(--agent-elbow-y) - var(--tree-dot))",
+    );
+    expect(
+      declaration(".link-box-rows > .subagent-tree-row.tree-continues::before", "display", SINGLE),
+    ).toBe("none");
+  });
+
+  it("hangs a folded box's head off the guide and ends the guide there at the group's end", () => {
+    expect(declaration(".link-box.closed .link-box-elbow", "background")).toBe(
+      "var(--tree-dots-x)",
+    );
+    expect(declaration(".link-box.closed .link-box-elbow", "height")).toBe("var(--tree-dot)");
+    expect(declaration(".link-box.closed .link-box-elbow", "left")).toBe(
+      "calc(var(--tree-dot) - var(--tree-step))",
+    );
+    expect(declaration(".link-box.closed.tree-last .link-box-elbow", "anchor-name", SINGLE)).toBe(
+      "--tree-end",
+    );
+    expect(
+      declaration(".agent-rows:has(> .link-box.closed.tree-last)::before", "bottom", SINGLE),
+    ).toBe("calc(anchor(--tree-end top) - var(--tree-dot))");
+  });
+
+  it("carries the guide past a box's head without anchors, in the accent on the way", () => {
+    expect(declaration(".link-box-head::before", "background")).toBe("var(--tree-dots-y)");
+    expect(declaration(".link-box-head::before", "width")).toBe("var(--tree-dot)");
+    expect(declaration(".link-box-head::before", "display", SINGLE)).toBe("none");
+    for (const selector of [
+      ".agent-rows:has(.link-box-rows > .session.active)::before",
+      ".link-box-rows > .session:has(~ .session.active) > .tree-guide::before",
+      ".agent-rows > .session:has(~ .link-box .session.active) > .tree-guide::before",
+      ".agent-rows > .link-box:has(.session.active) > .link-box-head::before",
+    ]) {
+      expect(declaration(selector, "background")).toBe("var(--accent)");
+    }
+    expect(
+      declaration(".link-box-rows > .subagent-tree-row.tree-continues::before", "background"),
+    ).toBe("var(--tree-dots-y)");
+  });
+
+  it("dashes the frame while the brake holds, and keeps the chevron still with reduced motion", () => {
+    expect(declaration(".link-box.braked", "border-style")).toBe("dashed");
+    expect(CSS).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.link-box-toggle svg \{\s*transition: none;/,
+    );
+  });
+});
