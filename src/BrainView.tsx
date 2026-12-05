@@ -36,7 +36,7 @@ import {
 } from "./brainActivity";
 import { BrainController, MAX_CORES, readPalette, type Hit } from "./brainController";
 import type { BrainPlace } from "./brainDock";
-import { layoutBrain, type BrainLayout } from "./brainLayout";
+import type { BrainLayout } from "./brainLayout";
 import {
   endRead,
   failure,
@@ -48,6 +48,8 @@ import {
   type Outcome,
 } from "./brainLoad";
 import { brainMayMove, brainStillReason, MINI_FRAME_MS, type BrainMotion } from "./brainPulse";
+import { BRAIN_SHAPES, SHAPE_NAMES, type BrainShape } from "./brainShape";
+import { layoutShape } from "./brainShapes";
 import { Pacer } from "./pacer";
 import type { ClaimsSnapshot } from "./claims";
 import { folderKeyOf } from "./fileTree";
@@ -74,18 +76,38 @@ interface Shared {
   /** How often each session finished a stretch of work; the brain reads its folder again then. */
   finished: ReadonlyMap<number, number>;
   theme: Theme;
+  /** The shape the neurons take (brainShape.ts). */
+  shape: BrainShape;
 }
 
 type Loaded =
   | { kind: "loading" }
-  | { kind: "ready"; graph: BrainGraph; layout: BrainLayout }
+  | { kind: "ready"; graph: BrainGraph }
   /** `message` is the backend's words; `null` for an answer that is no graph. */
   | { kind: "failed"; message: string | null };
 
 // ---------------------------------------------------------------------------------------------
 // The graph, read once per folder and finished work, shared by the big view and the minimap
 
-type Ready = { graph: BrainGraph; layout: BrainLayout };
+type Ready = { graph: BrainGraph };
+
+/** Layouts per graph and shape: a shape is laid out once, however often the person switches. */
+const layouts = new WeakMap<BrainGraph, Map<BrainShape, BrainLayout>>();
+
+function layoutFor(graph: BrainGraph, shape: BrainShape): BrainLayout {
+  let own = layouts.get(graph);
+  if (own === undefined) {
+    own = new Map();
+    layouts.set(graph, own);
+  }
+  let layout = own.get(shape);
+  if (layout === undefined) {
+    // The same project always gets the same shape: the layout is seeded by its folder.
+    layout = layoutShape(shape, graph.neurons, graph.synapses, graph.root);
+    own.set(shape, layout);
+  }
+  return layout;
+}
 
 const loads = new Map<string, { token: number; promise: Promise<Outcome<Ready>> }>();
 
@@ -94,9 +116,7 @@ function readGraph(folder: string): Promise<Outcome<Ready>> {
     (value): Outcome<Ready> => {
       const graph = parseBrainGraph(value);
       if (graph === null) return { kind: "failed", message: null };
-      // The same project always gets the same brain: the layout is seeded by its folder.
-      const layout = layoutBrain(graph.neurons, graph.synapses, graph.root);
-      return { kind: "ready", value: { graph, layout } };
+      return { kind: "ready", value: { graph } };
     },
     (error: unknown): Outcome<Ready> => failure(errorText(error)),
   );
@@ -180,7 +200,7 @@ interface SceneEvents {
 
 interface Scene {
   loaded: Loaded;
-  ready: { graph: BrainGraph; layout: BrainLayout } | null;
+  ready: { graph: BrainGraph } | null;
   unavailable: boolean;
   still: ReturnType<typeof brainStillReason>;
   cores: readonly BrainSession[];
@@ -200,7 +220,7 @@ function useBrainScene(
   refs: { host: RefObject<HTMLElement | null>; canvas: RefObject<HTMLCanvasElement | null> },
   options: { mini: boolean; events: SceneEvents },
 ): Scene {
-  const { place, sessions, claims, finished, theme } = shared;
+  const { place, sessions, claims, finished, theme, shape } = shared;
   const controllerRef = useRef<BrainController | null>(null);
   const eventsRef = useRef(options.events);
   const [unavailable, setUnavailable] = useState(false);
@@ -286,17 +306,29 @@ function useBrainScene(
     };
   }, [refs.canvas, refs.host, mini, restored]);
 
-  // The graph and the theme's colors; the colors are read again when the theme switches.
+  // The graph and the theme's colors; the colors are read again when the theme switches. A new
+  // graph or theme takes the shape at once; only a change of shape glides (the next effect). They
+  // follow the graph itself, not the object around it, which is new on every render.
+  const readyGraph = ready === null ? null : ready.graph;
+  const shapeRef = useRef(shape);
+  useEffect(() => {
+    shapeRef.current = shape;
+  });
   useEffect(() => {
     const controller = controllerRef.current;
     const host = refs.host.current;
-    if (controller === null || host === null || ready === null) return;
+    if (controller === null || host === null || readyGraph === null) return;
     controller.setGraph(
-      ready.graph,
-      ready.layout,
+      readyGraph,
+      layoutFor(readyGraph, shapeRef.current),
       readPalette(host, theme === "dark", parseCssColor),
+      shapeRef.current,
     );
-  }, [refs.host, ready, theme, restored]);
+  }, [refs.host, readyGraph, theme, restored]);
+  useEffect(() => {
+    if (readyGraph === null) return;
+    controllerRef.current?.setShape(shape, layoutFor(readyGraph, shape));
+  }, [readyGraph, shape, restored]);
 
   // The sessions as cores, with the files their agents changed; a new change fires its neuron.
   const keys = useMemo(() => (ready === null ? null : neuronKeys(ready.graph)), [ready]);
@@ -347,6 +379,8 @@ export interface BrainPageProps extends Shared {
   /** Projects to choose from (brainDock.ts `brainPlaces`), the shown one among them. */
   places: readonly BrainPlace[];
   onPlace: (cwd: string) => void;
+  /** The quick switch of the shape; the choice lives in the settings. */
+  onShape: (shape: BrainShape) => void;
   docked: boolean;
   /** Docks the minimap in the sidebar, or takes it out again. */
   onDock: () => void;
@@ -441,6 +475,22 @@ export function BrainPage(props: BrainPageProps) {
           {props.places.map((entry) => (
             <option key={entry.cwd} value={entry.cwd} title={entry.cwd}>
               {entry.name}
+            </option>
+          ))}
+        </select>
+        <select
+          className="select brain-shape"
+          aria-label={t("brain.shape")}
+          title={t("brain.shape")}
+          value={props.shape}
+          onChange={(event) => {
+            const picked = BRAIN_SHAPES.find((entry) => entry === event.currentTarget.value);
+            if (picked !== undefined) props.onShape(picked);
+          }}
+        >
+          {BRAIN_SHAPES.map((entry) => (
+            <option key={entry} value={entry}>
+              {t(SHAPE_NAMES[entry])}
             </option>
           ))}
         </select>

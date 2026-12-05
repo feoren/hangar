@@ -7,6 +7,7 @@
 import { lazy, Suspense, useId } from "react";
 
 import type { BrainPlace } from "./brainDock";
+import type { BrainShape } from "./brainShape";
 import type { BrainViewSession } from "./BrainView";
 import type { ClaimsSnapshot } from "./claims";
 import { useT } from "./i18n";
@@ -31,6 +32,7 @@ export interface BrainDockSectionProps {
   claims: ClaimsSnapshot;
   finished: ReadonlyMap<number, number>;
   theme: Theme;
+  shape: BrainShape;
 }
 
 export function BrainDockSection(props: BrainDockSectionProps) {
@@ -79,6 +81,7 @@ export function BrainDockSection(props: BrainDockSectionProps) {
                 claims={props.claims}
                 finished={props.finished}
                 theme={props.theme}
+                shape={props.shape}
                 onOpen={props.onOpen}
               />
             </Suspense>

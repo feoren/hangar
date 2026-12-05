@@ -24,6 +24,7 @@ import {
   parseNotesPanelHidden,
   type NotesOpenIn,
 } from "./notesMode";
+import { DEFAULT_SHAPE, parseBrainShape, type BrainShape } from "./brainShape";
 import { DEFAULT_TREE_FLOW, parseTreeFlow, type TreeFlowPrefs } from "./treeFlow";
 import { defaultSnippets, parseSnippets, type Snippet } from "./snippets";
 import {
@@ -173,6 +174,8 @@ export interface Settings {
    * and the docked minimap (BrainView.tsx). Off: none of them shows, its code never loads.
    */
   secondBrain: boolean;
+  /** The shape the second brain takes (brainShape.ts); an unknown value is the brain. */
+  brainShape: BrainShape;
   /**
    * On battery, Hangar polls less often and stills the row pulses (power.ts). Only offered where
    * the backend can tell battery from AC; on AC it changes nothing.
@@ -359,6 +362,7 @@ export function defaultSettings(language: Language): Settings {
     quietHours: DEFAULT_QUIET_HOURS,
     showResources: true,
     secondBrain: true,
+    brainShape: DEFAULT_SHAPE,
     powerSaving: true,
     keepInTray: false,
     showVersions: true,
@@ -486,6 +490,7 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     quietHours: defaults.quietHours,
     showResources: flag("showResources"),
     secondBrain: flag("secondBrain"),
+    brainShape: parseBrainShape(get("brainShape")),
     powerSaving: flag("powerSaving"),
     keepInTray: flag("keepInTray"),
     showVersions: flag("showVersions"),

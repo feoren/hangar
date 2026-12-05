@@ -29,6 +29,30 @@ const answer = {
 };
 
 describe("parseBrainGraph", () => {
+  it("keeps the time a file last changed and ignores anything else", () => {
+    const graph = parseBrainGraph({
+      ...answer,
+      nodes: [
+        { path: "", kind: "dir", time: 5 },
+        { path: "docs", kind: "dir", time: 1_700_000_000 },
+        { path: "README.md", kind: "note", time: 1_700_000_100 },
+        { path: "src", kind: "dir" },
+        { path: "docs/plan.md", kind: "note", time: -3 },
+        { path: "src/cart.ts", kind: "file", time: "yesterday" },
+      ],
+    });
+    expect(graph?.neurons.map((neuron) => neuron.time)).toEqual([
+      null,
+      null,
+      1_700_000_100,
+      null,
+      null,
+      null,
+    ]);
+    // A backend that sends no times at all still gives a graph.
+    expect(parseBrainGraph(answer)?.neurons.every((neuron) => neuron.time === null)).toBe(true);
+  });
+
   it("adds the folder synapses and names each neuron", () => {
     const graph = parseBrainGraph(answer);
     expect(graph).not.toBeNull();

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { AccountSettings } from "./AccountSettings";
+import { BrainShapePicker } from "./BrainShapePicker";
 import { ProviderSettings } from "./ProviderSettings";
 import type { Profile } from "./api";
 import { Dialog } from "./Dialog";
@@ -406,6 +407,14 @@ function AppearanceSection(props: Props) {
             onChange({ secondBrain });
           }}
         />
+        {settings.secondBrain && (
+          <BrainShapePicker
+            value={settings.brainShape}
+            onChange={(brainShape) => {
+              onChange({ brainShape });
+            }}
+          />
+        )}
       </SettingsGroup>
       <TerminalLookGroup {...props} />
       <SettingsGroup title={t("settings.groupSidebar")}>

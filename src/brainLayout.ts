@@ -371,15 +371,17 @@ function constrain(
  * grid, so the cost grows with the neurons, not their square), linked neurons pull a little
  * together, and every neuron returns into its part of the shape.
  */
-function relax(
+export function relax(
   neurons: readonly Neuron[],
   synapses: readonly Synapse[],
   positions: Float32Array,
   regions: readonly Region[],
+  /** The widest spacing the neurons are pushed to; the other shapes keep it small. */
+  limit = 0.09,
 ): void {
   const count = neurons.length;
   if (count < 3) return;
-  const spacing = Math.min(0.09, Math.max(0.026, Math.sqrt(3.2 / count)));
+  const spacing = Math.min(limit, Math.max(0.026, Math.sqrt(3.2 / count)));
   const cell = spacing;
   const pull = synapses.filter((synapse) => synapse.kind !== "tree");
   const grid = new Map<number, number[]>();

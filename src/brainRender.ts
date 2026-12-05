@@ -7,15 +7,9 @@
 // it into buffers and draw calls.
 
 import type { BrainGraph } from "./brain";
-import {
-  bendOf,
-  CURVE_SEGMENTS,
-  curvePoint,
-  dustPoints,
-  positionOf,
-  type Vec3,
-} from "./brainLayout";
+import { bendOf, CURVE_SEGMENTS, curvePoint, positionOf, type Vec3 } from "./brainLayout";
 import type { PulseState, Wiring } from "./brainPulse";
+import type { BendRule } from "./brainShapes";
 
 /** Colors as 0..1 RGB. */
 export type Rgb = readonly [number, number, number];
@@ -40,6 +34,12 @@ export interface Sprite {
   size: number;
   color: Rgb;
   glow: number;
+}
+
+/** What a shape adds to the picture: its dust (x, y, z, size per speck) and how synapses arc. */
+export interface ShapeLook {
+  dust: Float32Array;
+  bend: BendRule;
 }
 
 export interface Camera {
@@ -282,6 +282,7 @@ export class BrainScene {
   private palette: BrainPalette | null = null;
   private graph: BrainGraph | null = null;
   private positions: Float32Array = new Float32Array(0);
+  private bend: BendRule = bendOf;
   private width = 1;
   private height = 1;
   private pixelRatio = 1;
@@ -397,12 +398,21 @@ export class BrainScene {
     canvas.height = Math.round(this.height * this.pixelRatio);
   }
 
-  /** The graph, its layout and the colors; builds the buffers that stay until the next call. */
-  setGraph(graph: BrainGraph, positions: Float32Array, palette: BrainPalette): void {
+  /**
+   * The graph, its layout, the colors and the shape's look; builds the buffers that stay until
+   * the next call. While the neurons glide into another shape the controller calls it each frame.
+   */
+  setGraph(
+    graph: BrainGraph,
+    positions: Float32Array,
+    palette: BrainPalette,
+    look: ShapeLook,
+  ): void {
     const gl = this.gl;
     this.graph = graph;
     this.positions = positions;
     this.palette = palette;
+    this.bend = look.bend;
     const count = graph.neurons.length;
     this.neuronCount = count;
     const statics = new Float32Array(count * 7);
@@ -417,16 +427,18 @@ export class BrainScene {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers.neuronDynamic);
     gl.bufferData(gl.ARRAY_BUFFER, this.dynamic, gl.DYNAMIC_DRAW);
 
-    // The dust: points on the cortex of both halves and the cerebellum, the same for every
-    // project, so even a small project reads as a brain.
-    const points = dustPoints(DUST);
-    this.dustCount = points.length;
-    const dust = new Float32Array(points.length * POINT_FLOATS);
-    for (const [index, { point, scale }] of points.entries()) {
+    // The dust: points in the shape's silhouette (on the cortex of both halves and the cerebellum
+    // for the brain), the same for every project, so even a small project reads as its shape.
+    const specks = Math.min(DUST, Math.floor(look.dust.length / 4));
+    this.dustCount = specks;
+    const dust = new Float32Array(specks * POINT_FLOATS);
+    for (let index = 0; index < specks; index += 1) {
       dust.set(
         [
-          ...point,
-          SIZES.dust * scale * (palette.dark ? 1 : DUST_SCALE_INK),
+          look.dust[index * 4] ?? 0,
+          look.dust[index * 4 + 1] ?? 0,
+          look.dust[index * 4 + 2] ?? 0,
+          SIZES.dust * (look.dust[index * 4 + 3] ?? 1) * (palette.dark ? 1 : DUST_SCALE_INK),
           ...palette.dust,
           0,
           0,
@@ -455,7 +467,7 @@ export class BrainScene {
           : synapse.kind === "link"
             ? Math.min(0.4, 0.22 + synapse.weight * 0.04)
             : Math.min(0.32, 0.14 + synapse.weight * 0.03);
-      at = writeCurve(lines, at, a, b, bendOf(synapse.kind, distance(a, b)), color, alpha);
+      at = writeCurve(lines, at, a, b, this.bend(synapse.kind, distance(a, b)), color, alpha);
     }
     this.lineVertices = at / LINE_FLOATS;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers.lines);
@@ -475,7 +487,7 @@ export class BrainScene {
       const a = positionOf(this.positions, synapse.from);
       const b = positionOf(this.positions, synapse.to);
       const color = synapse.kind === "tree" ? palette.file : palette[synapse.kind];
-      at = writeCurve(data, at, a, b, bendOf(synapse.kind, distance(a, b)), color, 0.9);
+      at = writeCurve(data, at, a, b, this.bend(synapse.kind, distance(a, b)), color, 0.9);
     }
     this.focusVertices = at / LINE_FLOATS;
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.buffers.focus);
@@ -492,7 +504,7 @@ export class BrainScene {
         at,
         thought.from,
         thought.to,
-        bendOf("thought", 0),
+        this.bend("thought", 0),
         thought.color,
         0.55,
       );

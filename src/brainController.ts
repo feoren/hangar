@@ -4,11 +4,9 @@
 // 30 while it only breathes, none at all while it must stand still (then one calm frame on each
 // change). The rules live in the pure modules; this class wires them to the DOM.
 
-import { otherEnd, synapsesByNeuron, type BrainGraph } from "./brain";
+import { otherEnd, synapsesByNeuron, type BrainGraph, type Synapse } from "./brain";
 import { MAX_HELD, type Core } from "./brainActivity";
 import {
-  bendOf,
-  corePositions,
   fitDistance,
   hashText,
   positionOf,
@@ -39,6 +37,19 @@ import {
   type Rgb,
   type Sprite,
 } from "./brainRender";
+import {
+  advanceMorph,
+  bendFor,
+  blendBend,
+  blendDust,
+  blendPositions,
+  DEFAULT_SHAPE,
+  MINI_SCALE,
+  shapeCores,
+  shapeDust,
+  type BendRule,
+  type BrainShape,
+} from "./brainShapes";
 import type { LookState } from "./stateLook";
 
 /** Session cores shown at most; more sessions in one folder share the brain's middle poorly. */
@@ -87,6 +98,22 @@ export class BrainController {
     byNeuron: [],
   };
   private bends = new Float32Array(0);
+  /** The shape the neurons have, or glide into (brainShapes.ts). */
+  private shape: BrainShape = DEFAULT_SHAPE;
+  /** The layout of `shape`; `layout` is a blend of two while the neurons glide. */
+  private target: BrainLayout | null = null;
+  private morph: {
+    t: number;
+    from: Float32Array;
+    fromDust: Float32Array;
+    fromCores: readonly Vec3[];
+    fromBend: BendRule;
+  } | null = null;
+  private bendRule: BendRule = bendFor(DEFAULT_SHAPE);
+  /** What the agents' thoughts connect, kept for when the cores move. */
+  private thoughts: { from: number; to: number }[] = [];
+  /** The kind of each wired synapse (the graph's, then the thoughts'), for its arc. */
+  private kinds: (Synapse["kind"] | "thought")[] = [];
   /** Synapses of the graph; the agents' thoughts follow from this index on. */
   private graphSynapses = 0;
   private pulses: PulseState;
@@ -195,20 +222,40 @@ export class BrainController {
     // The minimap is small and soft anyway: plain pixels spare the GPU.
     this.scene.resize(width, height, this.mini ? 1 : pixelRatio);
     // Until the person zooms, a narrow view steps back so the whole brain stays in it.
-    if (!this.zoomed && height > 0) {
-      const base = this.mini ? MINI_DISTANCE : ZOOM.start;
-      this.camera = { ...this.camera, distance: fitDistance(base, width / height, ZOOM.max) };
-    }
+    this.refit(width, height);
     this.requestDraw();
   }
 
+  /** The camera's distance for a view of this size and the shape: it keeps the whole shape in. */
+  private refit(width: number, height: number): void {
+    if (this.zoomed || height <= 0) return;
+    const base = this.mini ? MINI_DISTANCE * MINI_SCALE[this.shape] : ZOOM.start;
+    this.camera = { ...this.camera, distance: fitDistance(base, width / height, ZOOM.max) };
+  }
+
+  /** What the scene draws besides the neurons: the shape's dust and the arcs of its synapses. */
+  private look(dust?: Float32Array, bend?: BendRule): { dust: Float32Array; bend: BendRule } {
+    return { dust: dust ?? shapeDust(this.shape), bend: bend ?? bendFor(this.shape) };
+  }
+
   /** A new graph with its layout (or the same graph in new colors). */
-  setGraph(graph: BrainGraph, layout: BrainLayout, palette: BrainPalette): void {
+  setGraph(
+    graph: BrainGraph,
+    layout: BrainLayout,
+    palette: BrainPalette,
+    shape: BrainShape = DEFAULT_SHAPE,
+  ): void {
     const same = this.graph === graph;
     this.graph = graph;
     this.layout = layout;
+    this.target = layout;
+    this.morph = null;
+    this.shape = shape;
+    this.bendRule = bendFor(shape);
     this.palette = palette;
-    this.scene.setGraph(graph, layout.positions, palette);
+    const { width, height } = this.scene.size();
+    this.refit(width, height);
+    this.scene.setGraph(graph, layout.positions, palette, this.look());
     if (!same) {
       this.pulses = createPulseState(graph.neurons.length + MAX_CORES, this.random);
       this.dim = null;
@@ -217,6 +264,78 @@ export class BrainController {
     }
     this.rewire();
     this.requestDraw();
+  }
+
+  /**
+   * Another shape for the same graph: the neurons glide there, or jump when the brain stands
+   * still (reduced motion, power saving, hidden), so a still brain never moves on its own.
+   */
+  setShape(shape: BrainShape, layout: BrainLayout): void {
+    const palette = this.palette;
+    const graph = this.graph;
+    const from = this.layout;
+    if (graph === null || palette === null || from === null) return;
+    if (shape === this.shape && layout === this.target) return;
+    // The neurons start where they are drawn now, also when a glide is still under way.
+    const fromPositions = Float32Array.from(from.positions);
+    const fromDust = this.morph === null ? shapeDust(this.shape) : this.currentDust();
+    const fromCores = this.corePoints.slice();
+    const fromBend = this.bendRule;
+    this.shape = shape;
+    this.target = layout;
+    this.refit(this.scene.size().width, this.scene.size().height);
+    this.setHovered(null);
+    if (!this.moving || from.positions.length !== layout.positions.length) {
+      this.morph = null;
+      this.layout = layout;
+      this.bendRule = bendFor(shape);
+      this.scene.setGraph(graph, layout.positions, palette, this.look());
+      this.rewire();
+      this.requestDraw();
+      return;
+    }
+    this.layout = { positions: new Float32Array(fromPositions), regions: layout.regions };
+    this.morph = { t: 0, from: fromPositions, fromDust, fromCores, fromBend };
+    this.requestDraw();
+  }
+
+  /** The dust as drawn now, mid glide. */
+  private currentDust(): Float32Array {
+    const morph = this.morph;
+    const to = shapeDust(this.shape);
+    if (morph === null) return to;
+    const out = new Float32Array(to.length);
+    blendDust(morph.fromDust, to, morph.t, out);
+    return out;
+  }
+
+  /** One step of the glide: the neurons, the dust, the cores and the arcs at time `t`. */
+  private glide(): void {
+    const morph = this.morph;
+    const target = this.target;
+    const graph = this.graph;
+    const palette = this.palette;
+    const layout = this.layout;
+    if (morph === null || target === null || graph === null || palette === null) return;
+    if (layout === null) return;
+    const done = morph.t >= 1;
+    if (done) {
+      this.morph = null;
+      this.layout = target;
+      this.bendRule = bendFor(this.shape);
+      this.scene.setGraph(graph, target.positions, palette, this.look());
+    } else {
+      blendPositions(morph.from, target.positions, morph.t, layout.positions);
+      this.bendRule = blendBend(morph.fromBend, bendFor(this.shape), morph.t);
+      this.scene.setGraph(
+        graph,
+        layout.positions,
+        palette,
+        this.look(this.currentDust(), this.bendRule),
+      );
+    }
+    this.refreshGeometry();
+    if (done && this.pointer !== null) this.setHovered(this.pick(this.pointer.x, this.pointer.y));
   }
 
   /** The sessions in this folder; thoughts and wiring follow. */
@@ -265,6 +384,11 @@ export class BrainController {
     } else {
       this.stop();
       this.spin = 0;
+      // A glide never stays half way on a brain that stands still.
+      if (this.morph !== null) {
+        this.morph.t = 1;
+        this.glide();
+      }
       this.requestDraw();
     }
   }
@@ -337,11 +461,16 @@ export class BrainController {
       this.camera = { ...this.camera, yaw: this.camera.yaw + this.spin * dt };
     }
     this.think(dt);
+    const gliding = this.morph !== null;
+    if (this.morph !== null) {
+      this.morph.t = advanceMorph(this.morph.t, dt);
+      this.glide();
+    }
     const neurons = this.graph?.neurons.length ?? 0;
     const alive = step(this.pulses, this.wiring, dt, this.random, () =>
       neurons > 1 ? 1 + Math.floor(this.random() * (neurons - 1)) : null,
     );
-    return alive || this.drag !== null || Math.abs(this.spin - IDLE_SPIN) > 0.01;
+    return alive || gliding || this.drag !== null || Math.abs(this.spin - IDLE_SPIN) > 0.01;
   }
 
   /** A working agent sends a thought to one of its files now and then. */
@@ -372,7 +501,6 @@ export class BrainController {
     const palette = this.palette;
     if (graph === null || layout === null || palette === null) return;
     const first = graph.neurons.length;
-    this.corePoints = corePositions(this.cores.length);
     const thoughts: { from: number; to: number }[] = [];
     for (const [order, core] of this.cores.entries()) {
       for (const neuron of core.held.slice(0, MAX_HELD))
@@ -386,22 +514,11 @@ export class BrainController {
       })),
       ...thoughts.map((thought) => ({ ...thought, kind: "thought" as const })),
     ];
-    const at = (neuron: number): Vec3 =>
-      neuron >= first
-        ? (this.corePoints[neuron - first] ?? [0, 0, 0])
-        : positionOf(layout.positions, neuron);
     const from = new Int32Array(all.length);
     const to = new Int32Array(all.length);
-    const length = new Float32Array(all.length);
-    const bends = new Float32Array(all.length);
     for (const [index, synapse] of all.entries()) {
       from[index] = synapse.from;
       to[index] = synapse.to;
-      const a = at(synapse.from);
-      const b = at(synapse.to);
-      const distance = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-      length[index] = distance;
-      bends[index] = bendOf(synapse.kind, distance);
     }
     // The thoughts were rebuilt: impulses on the old ones would run along the wrong arcs.
     dropPulsesFrom(this.pulses, graph.synapses.length);
@@ -409,12 +526,57 @@ export class BrainController {
     this.wiring = {
       from,
       to,
-      length,
+      length: new Float32Array(all.length),
       byNeuron: synapsesByNeuron(first + MAX_CORES, all),
     };
-    this.bends = bends;
+    this.bends = new Float32Array(all.length);
+    this.kinds = all.map((synapse) => synapse.kind);
+    this.thoughts = thoughts;
+    this.refreshGeometry();
+  }
+
+  /** Where the cores float now: in the shape's place for them, or on their way there. */
+  private currentCores(): Vec3[] {
+    const cores = shapeCores(this.shape, this.cores.length);
+    const morph = this.morph;
+    if (morph === null) return cores;
+    const own = Math.min(1, Math.max(0, morph.t));
+    const eased = own * own * (3 - 2 * own);
+    return cores.map((core, index): Vec3 => {
+      const before = morph.fromCores[index] ?? core;
+      return [
+        before[0] + (core[0] - before[0]) * eased,
+        before[1] + (core[1] - before[1]) * eased,
+        before[2] + (core[2] - before[2]) * eased,
+      ];
+    });
+  }
+
+  /**
+   * The parts of the wiring that follow the neurons' places: the cores, the length and the arc of
+   * each synapse (the impulses run along them) and the thoughts. Runs on every step of a glide.
+   */
+  private refreshGeometry(): void {
+    const graph = this.graph;
+    const layout = this.layout;
+    const palette = this.palette;
+    if (graph === null || layout === null || palette === null) return;
+    const first = graph.neurons.length;
+    this.corePoints = this.currentCores();
+    const at = (neuron: number): Vec3 =>
+      neuron >= first
+        ? (this.corePoints[neuron - first] ?? [0, 0, 0])
+        : positionOf(layout.positions, neuron);
+    const { from, to, length } = this.wiring;
+    for (let index = 0; index < from.length; index += 1) {
+      const a = at(from[index] ?? 0);
+      const b = at(to[index] ?? 0);
+      const distance = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      length[index] = distance;
+      this.bends[index] = this.bendRule(this.kinds[index] ?? "tree", distance);
+    }
     this.scene.setThoughts(
-      thoughts.map((thought) => ({
+      this.thoughts.map((thought) => ({
         from: at(thought.from),
         to: at(thought.to),
         color:

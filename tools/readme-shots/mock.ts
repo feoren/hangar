@@ -1851,7 +1851,30 @@ function brainGraph(cwd: string): Record<string, unknown> {
     ["package.json", "vite.config.ts", 2],
   ];
   for (const [a, b, weight] of together) link(a, b, "together", weight);
-  return { root: cwd, repoRoot: repoOf(cwd), nodes, synapses, truncated: false };
+  // When each file last changed (seconds since the epoch): the payments and checkout code is the
+  // freshest, the decisions and the setup the oldest, so the double helix has a story to tell. A
+  // few files have none, like those older than the history the app reads.
+  const NOW = 1_764_000_000;
+  const DAY = 86_400;
+  const recent: [string, number][] = [
+    ["src/payments", 2],
+    ["src/ui", 6],
+    ["src/cart", 12],
+    ["src/api", 20],
+    ["src/catalog", 35],
+    ["src/email", 50],
+    ["notes", 28],
+    ["tests", 15],
+    ["src/db", 70],
+    ["scripts", 90],
+    ["docs", 120],
+  ];
+  const timed = nodes.map((node, at) => {
+    if (node.kind === "dir" || at % 11 === 0) return node;
+    const base = recent.find(([folder]) => node.path.startsWith(folder))?.[1] ?? 150;
+    return { ...node, time: NOW - (base + ((at * 37) % 23)) * DAY };
+  });
+  return { root: cwd, repoRoot: repoOf(cwd), nodes: timed, synapses, truncated: false };
 }
 
 const handlers: Record<string, (args: Args) => unknown> = {

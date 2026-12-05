@@ -2430,3 +2430,9 @@ A brain button in each session row's hover actions opens the brain on that sessi
 synapses are drawn at about half their alpha and impulses run at 2.4 instead of 0.75 units per
 second, at the owner's request; the docked minimap's section takes its height from a splitter
 like Recently opened and New session. Pages changed: [[0040-second-brain]].
+
+## [2026-12-05] query | Second brain: shapes
+Six shapes for the second brain (brain, galaxy, tree, sphere, double helix, nebula), chosen in the
+settings and switched in the big view, neurons gliding into the new shape; `project_brain` sends
+the time a file last changed for the helix. Layout times measured (nebula 105 ms for 1490
+neurons). Pages changed: [[0040-second-brain]].

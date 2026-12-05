@@ -96,6 +96,7 @@ describe("parseSettings", () => {
       quietHours: { enabled: true, from: 1380, to: 360 },
       showResources: false,
       secondBrain: false,
+      brainShape: "nebula",
       powerSaving: false,
       keepInTray: true,
       showVersions: false,
@@ -462,6 +463,17 @@ describe("parseSettings", () => {
     expect(parseSettings(JSON.stringify({ language: "en" }), "de").secondBrain).toBe(true);
     expect(parseSettings(JSON.stringify({ secondBrain: false }), "de").secondBrain).toBe(false);
     expect(parseSettings(JSON.stringify({ secondBrain: "off" }), "de").secondBrain).toBe(true);
+  });
+
+  it("shapes the second brain as a brain by default and keeps a known shape", () => {
+    expect(defaultSettings("de").brainShape).toBe("brain");
+    expect(parseSettings(JSON.stringify({ language: "en" }), "de").brainShape).toBe("brain");
+    for (const shape of ["galaxy", "tree", "sphere", "helix", "nebula"]) {
+      expect(parseSettings(JSON.stringify({ brainShape: shape }), "de").brainShape).toBe(shape);
+    }
+    for (const value of ["cube", "", 4, null, ["galaxy"]]) {
+      expect(parseSettings(JSON.stringify({ brainShape: value }), "de").brainShape).toBe("brain");
+    }
   });
 
   it("saves energy on battery by default, also for older settings", () => {

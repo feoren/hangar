@@ -148,6 +148,42 @@ lights the synapses, a click opens a file or note in the read-only viewer or bri
 terminal back, the search dims everything but the matches and Enter opens the first file. No new
 shortcut: the two buttons are enough, and a shortcut must not be a plain Ctrl+letter.
 
+## Shapes
+The owner asked for more forms than the brain. A shape decides only where the neurons, the cores
+and the dust sit and how synapses arc; synapses, impulses, the minimap and the live activity are
+the same in every shape. The brain stays the default; the choice is `brainShape` in the settings
+(unknown values fall back to the brain), picked in Settings > Second Brain with a still picture
+per shape (SVG drawn from the shape's own dust, so no second WebGL context) and switched quickly
+in the big view's head beside the project chooser. A change glides: every neuron, the dust, the
+cores and the arcs blend over 0.9 s, each neuron on its own slight delay; with reduced motion,
+power saving, a hidden window or an off screen canvas it jumps (`setShape` in
+`src/brainController.ts`). Layouts are pure and seeded by the folder (`src/brainShapes.ts`,
+`src/brainForms.ts`, names in `src/brainShape.ts`) and cached per graph and shape.
+
+| Shape | Neurons | Cores (sessions) | Arcs of links |
+| --- | --- | --- | --- |
+| Brain | as above | the middle between the hemispheres | toward the middle |
+| Galaxy | top level folders are four spiral arms, balanced by file count, a folder's files along its stretch of the arm; the project's own files in the bulge; the disc leans toward the camera | a small ring in the bright core | through the bulge, like lanes |
+| Tree | folders are branches that fork from their parent, files a sunflower head at the branch end, the project's own files a dish of roots below the foot | up the trunk | straight along branches, moderate for links |
+| Sphere | every file on one shell (a kd-halving of a golden spiral hands compact patches to depth first runs of files), a folder inside, below the mean of its files; a ring of dust | a cluster in the middle | over the surface, computed from the chord length |
+| Double helix | time line: files by last change, strands alternate, folders on the axis at the median of their files' times, the root at the bottom | the top of the axis, the present | across the axis, like rungs |
+| Nebula | force layout: files changed together pull hardest, links less, the folder tree a little, grid repulsion, then twisted and leaning | a loose ring in the densest part | gentle |
+
+Every shape stays in one frame (radius 0.95 around the vertical axis, height 0.75), so the camera
+distance (`fitDistance`) and the picking need no shape knowledge; a test projects neurons, cores
+and dust from 24 sides at several aspect ratios and holds them in the view. The minimap looks a
+little closer than the big view on purpose; wide shapes stand back by `MINI_SCALE`.
+
+**Time of a file.** `project_brain` now sends `time` per file (seconds since the epoch, left out
+when unknown). In a repository it is the newest commit among the last 400 that touched the file
+(`git log --format=%x01%ct`, the same call as the shared-commit synapses, so no new process); a
+file the history does not reach has none. Outside a repository it is the modification time of the
+entry itself (`symlink_metadata`, no content read, no link followed). Files without a time sit at
+the bottom of the helix. Folders have none.
+
+> [!question] Unverified
+> Behavior on a shallow clone (few commits, so most files have no time) was not checked.
+
 ## Consequences
 - No dependency, no notices change. The renderer is ours to keep working: context loss and
   shader compile failures fall back to the quiet hint.
@@ -171,5 +207,9 @@ shortcut: the two buttons are enough, and a shortcut must not be a plain Ctrl+le
   frames in 5 s (about 18 per second) while impulses still counted as movement; since they no
   longer do, it drew 8.8 frames per second (6 s, two agents working, dark and light), measured
   in the review with software WebGL.
+- Shapes, measured 2026-12-05 in Node (vitest), layout of 1490 neurons, best of five: brain
+  38 ms, galaxy 39, tree 39, sphere 2, helix 31, nebula 105 (worst run 133). Looked at in Chrome
+  on the README mock, every shape light and dark, big and as minimap, and a glide from brain to
+  sphere (with reduced motion the first frame is already the sphere).
 - Production build: the brain's lazy chunk 42.8 kB (15.4 kB gzip); the main chunk holds only
   the buttons, the dock section, the dock rules and the WebGL2 probe.

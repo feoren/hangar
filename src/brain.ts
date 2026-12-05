@@ -19,6 +19,8 @@ export interface Neuron {
   depth: number;
   /** The folder that holds it; `-1` for the root. */
   parent: number;
+  /** When the file last changed, in seconds since the epoch; `null` for folders and unknown. */
+  time: number | null;
 }
 
 export interface Synapse {
@@ -87,7 +89,15 @@ export function parseBrainGraph(value: unknown): BrainGraph | null {
     const depth = isRoot ? 0 : path.split("/").length;
     remap.set(index, neurons.length);
     byPath.set(path, neurons.length);
-    neurons.push({ path, kind: isRoot ? "dir" : kind, name: nameOf(path, root), depth, parent });
+    const time = field(node, "time");
+    neurons.push({
+      path,
+      kind: isRoot ? "dir" : kind,
+      name: nameOf(path, root),
+      depth,
+      parent,
+      time: kind !== "dir" && !isRoot && isCount(time) ? time : null,
+    });
   }
   if (neurons.length === 0) return null;
   const synapses: Synapse[] = [];

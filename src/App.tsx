@@ -8386,6 +8386,7 @@ export function App() {
                     claims={claims}
                     finished={finishedRuns}
                     theme={theme}
+                    shape={settings.brainShape}
                   />
                 )
               : null
@@ -8894,6 +8895,10 @@ export function App() {
                     claims={claims}
                     finished={finishedRuns}
                     theme={theme}
+                    shape={settings.brainShape}
+                    onShape={(brainShape) => {
+                      updateSettings({ brainShape });
+                    }}
                     docked={layout.brain.docked}
                     onDock={() => {
                       setLayout((current) => ({
