@@ -85,9 +85,14 @@ pub enum GitError {
     UnknownCommit,
 }
 
+/// A missing git carries a stable code (`backendError.ts`), so the window shows it in its own
+/// words; the English text after it is only the fallback.
 impl Serialize for GitError {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_string())
+        match self {
+            Self::NotFound => serializer.serialize_str(&format!("[git_missing] {self}")),
+            _ => serializer.serialize_str(&self.to_string()),
+        }
     }
 }
 
@@ -408,7 +413,12 @@ impl Git {
     pub fn locate() -> Result<Self, GitError> {
         let path = std::env::var_os("PATH");
         let pathext = std::env::var_os("PATHEXT");
-        crate::resolve::resolve_program("git", path.as_deref(), pathext.as_deref())
+        Self::locate_in(path.as_deref(), pathext.as_deref())
+    }
+
+    /// [`Self::locate`] on a given PATH, so a test can search where git is not installed.
+    fn locate_in(path: Option<&OsStr>, pathext: Option<&OsStr>) -> Result<Self, GitError> {
+        crate::resolve::resolve_program("git", path, pathext)
             .map(|program| Self {
                 program,
                 network: false,
@@ -1284,6 +1294,19 @@ pub fn parse_numstat(output: &[u8]) -> Vec<(String, u64, u64)> {
 pub(crate) mod tests {
     use super::*;
     use crate::test_support::TempDir;
+
+    #[test]
+    fn a_path_without_git_gives_the_coded_not_found_error() {
+        let empty = TempDir::new("git-not-installed");
+        let path = std::env::join_paths([empty.path()]).unwrap();
+        let error = Git::locate_in(Some(&path), None).unwrap_err();
+        assert!(matches!(error, GitError::NotFound));
+        let sent = serde_json::to_value(&error).unwrap();
+        assert_eq!(sent, "[git_missing] git was not found on PATH");
+        // Every other error keeps its plain text.
+        let other = serde_json::to_value(GitError::Timeout).unwrap();
+        assert_eq!(other, "git did not finish in time");
+    }
 
     /// Folders a window names on a share are refused by their text: no lookup, no git call.
     #[cfg(windows)]

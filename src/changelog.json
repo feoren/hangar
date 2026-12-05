@@ -72,6 +72,20 @@
         "ru": "Строку сеанса можно оформить отдельно для 4, 3, 2 и 1 строки. Какую показывать, выбери правым щелчком по группе или в меню Вид.",
         "tr": "Oturum satırını 4, 3, 2 ve 1 satır için ayrı ayrı tasarla. Hangisinin görüneceğini gruba sağ tıklayarak ya da Görünüm'den seç.",
         "zh": "可分别为 4、3、2 和 1 行设计会话行。在分组上右键单击或在“视图”菜单中选择侧边栏显示哪一种。"
+      },
+      {
+        "de": "Fehlt git oder Node.js, blendet Hangar die betroffenen Bereiche aus und sagt dir, was hilft, statt rohe Fehler zu zeigen.",
+        "en": "Without git or Node.js, Hangar hides what needs them and tells you what helps, instead of showing raw errors.",
+        "el": "Χωρίς git ή Node.js, το Hangar κρύβει ό,τι τα χρειάζεται και σου λέει τι βοηθά, αντί να δείχνει ωμά σφάλματα.",
+        "es": "Sin git o Node.js, Hangar oculta lo que los necesita y te dice qué ayuda, en lugar de mostrar errores en bruto.",
+        "fr": "Sans git ni Node.js, Hangar masque ce qui en dépend et t’explique quoi faire, au lieu d’afficher des erreurs brutes.",
+        "it": "Senza git o Node.js, Hangar nasconde ciò che ne dipende e ti dice cosa fare, invece di mostrare errori grezzi.",
+        "ja": "git や Node.js がないとき、Hangar は必要な機能を隠し、生のエラーではなく対処法を伝えます。",
+        "pl": "Bez git lub Node.js Hangar ukrywa to, co ich wymaga, i mówi, co pomoże, zamiast pokazywać surowe błędy.",
+        "pt": "Sem git ou Node.js, o Hangar oculta o que depende deles e diz o que ajuda, em vez de mostrar erros brutos.",
+        "ru": "Без git или Node.js Hangar скрывает зависящие от них части и подсказывает, что делать, вместо сырых ошибок.",
+        "tr": "git veya Node.js yoksa Hangar, onlara ihtiyaç duyan bölümleri gizler ve ham hata yerine ne yapacağını söyler.",
+        "zh": "缺少 git 或 Node.js 时，Hangar 会隐藏依赖它们的部分并告诉你该怎么做，而不是显示原始错误。"
       }
     ]
   },

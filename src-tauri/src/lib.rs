@@ -138,6 +138,7 @@ pub mod telemetry_service;
 mod test_support;
 pub mod text;
 pub mod token_usage;
+pub mod tools;
 pub mod tray;
 pub mod turn_failures;
 pub mod unattended;
@@ -945,6 +946,7 @@ pub fn run() -> tauri::Result<()> {
             commands::push_save,
             commands::push_test,
             commands::push_session,
+            commands::tool_availability,
             commands::git_branches,
             commands::git_repo_places,
             commands::git_diff,

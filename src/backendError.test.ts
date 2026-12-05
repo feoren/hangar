@@ -14,6 +14,14 @@ describe("backendErrorText", () => {
     ).toBe(t("terminal.remoteFolder"));
   });
 
+  it("shows a missing git and a missing Node.js in the window's own words", () => {
+    // `GitError::NotFound` (git.rs) and `ManagerError::NodeMissing` (manager.rs).
+    expect(backendErrorText("[git_missing] git was not found on PATH")).toBe(t("error.gitMissing"));
+    expect(backendErrorText("[node_missing] Agent needs Node.js, which was not found.")).toBe(
+      t("error.nodeMissing"),
+    );
+  });
+
   it("shows the file viewer limit in the window's own words", () => {
     // `FileViewerError::TooManyWindows` (file_viewer.rs).
     expect(

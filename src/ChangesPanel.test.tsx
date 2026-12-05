@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { CommitCheckNote, CommitSecretAsk, DiscardDialog } from "./ChangesPanel";
+import { CommitCheckNote, CommitSecretAsk, DiscardDialog, GitMissingHint } from "./ChangesPanel";
 import { createTranslator, I18nContext } from "./i18n";
 
 describe("DiscardDialog", () => {
@@ -27,6 +27,19 @@ describe("DiscardDialog", () => {
     );
     expect(html).toContain(t("changes.inFolder", { folder: "shop" }));
     expect(html).toContain('title="C:\\Work\\shop"');
+  });
+});
+
+describe("GitMissingHint", () => {
+  it("says why the tab is empty and what helps, in the window's language", () => {
+    const t = createTranslator("de");
+    const html = renderToStaticMarkup(
+      <I18nContext.Provider value={t}>
+        <GitMissingHint />
+      </I18nContext.Provider>,
+    );
+    expect(html).toContain("git wurde nicht gefunden");
+    expect(html).toContain("Installiere git und starte Hangar neu");
   });
 });
 

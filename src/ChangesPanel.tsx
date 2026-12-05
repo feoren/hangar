@@ -29,7 +29,9 @@ import { askFor, stillAsked, type SessionQuestion } from "./sessionQuestion";
 import type { TeammateOverlap } from "./team";
 import { changesViews, shownChangesView, type TimelineAvailability } from "./timeline";
 import { TimelineView } from "./TimelineView";
+import { gitMissing } from "./tools";
 import { countFeature } from "./usageStats";
+import { useToolAvailability } from "./useTools";
 
 interface Props {
   /** Working folder of the active session; `null` without a session. */
@@ -111,7 +113,27 @@ interface SecretAsk {
   tree: string | null;
 }
 
+/**
+ * Changes, history, timeline and claims all read git. Without it the whole tab gives one calm
+ * hint instead of the raw error of each failed read; it returns as soon as git is found.
+ */
 export function ChangesPanel(props: Props) {
+  const tools = useToolAvailability();
+  return gitMissing(tools) ? <GitMissingHint /> : <ChangesPanelBody {...props} />;
+}
+
+export function GitMissingHint() {
+  const t = useT();
+  return (
+    <div tabIndex={-1} className="changes">
+      <p className="changes-hint" role="status">
+        {t("tools.gitMissing")}
+      </p>
+    </div>
+  );
+}
+
+function ChangesPanelBody(props: Props) {
   const { cwd, trigger } = props;
   const view = shownChangesView(props.view, props.timeline);
   const t = useT();

@@ -110,6 +110,12 @@ describe("worktreeChance", () => {
     expect(worktreeChance(branches, "C:\\other")).toBe("unknown");
     expect(worktreeChance(branches, null)).toBe("no");
   });
+
+  it("offers no worktree anywhere while git is missing", () => {
+    const branches = new Map<string, string | null>([["C:\\src\\hangar", "main"]]);
+    expect(worktreeChance(branches, "C:\\src\\hangar", true)).toBe("no");
+    expect(worktreeChance(branches, "C:\\src\\hangar", false)).toBe("yes");
+  });
 });
 
 describe("targetTooltip", () => {

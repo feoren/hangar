@@ -52,6 +52,7 @@ Catalog of all wiki pages. Updated on every ingest.
 
 ## Platforms
 - [[power-detection]]: battery or AC per platform for the power saving mode: Windows `GetSystemPowerStatus` mapping (no battery, AC, battery, battery saver), Linux `/sys/class/power_supply`, macOS `pmset -g batt` with Low Power Mode as saver; 30 s poll, `power-changed` on change, what saving slows and stills (sources: 2, updated: 2026-11-20)
+- [[missing-git-and-node]]: what the window showed without git or Node.js (raw `git was not found on PATH` in the Changes tab and arena, the shell's own error for an npm shim) and what it does now: one cached availability state, git areas hidden with one hint (a new PATH entry needs a restart of Hangar), `node_missing` before an npm agent whose shim runs Node.js starts (sources: 1, updated: 2026-12-05)
 - [[gpu-readings]]: GPU load and memory per platform: Windows PDH, Linux DRM fdinfo per session process plus amdgpu sysfs and `nvidia-smi` per machine, macOS `ioreg` IOAccelerator statistics per machine only; rows keep a GPU column only with per-session figures (sources: 2, updated: 2026-11-20)
 
 ## Agent CLIs
@@ -65,6 +66,7 @@ Catalog of all wiki pages. Updated on every ingest.
 - [[team-protocol]]: team protocol (step C): envelope and message table, keyed hashes of tasks and paths, overlap levels without content, reservation timing, rotation grace, event log and resync, threat model, limits, why a new server field breaks released apps, protocol version 2 and its negotiation, protocol version 3 (proof of possession, `blob.delete`) with its decisions and compatibility matrix (sources: 0, updated: 2026-11-25)
 
 ## Sources
+- [[npm-shim-node-measurement]]: measurement: Windows npm shims, `opencode.cmd` of `@opencode/cli` starts a native `opencode.exe` without Node.js, `codex.cmd` runs `node.exe` next to the shim or `node` from PATH; Microsoft Learn: a running process keeps its environment block and its children inherit it (sources: 0, updated: 2026-12-05)
 - [[third-party-notices-measurement]]: measurement: cargo-about 0.9.3 needs `--features cli`, its config keys, 496 crates for the four targets, ring 0.17.14 needs a clarification, 52 crates without an accepted license file, pnpm lists 72 production packages (five without a license file), the generated notices are byte for byte the same under Linux (sources: 0, updated: 2026-12-02)
 - [[gh-pr-create-outside-repo-measurement]]: measurement: gh 2.106.0 `pr create --repo --head` outside a git repository goes on to its first API request (refused by a dead proxy, no credentials), a `--title=-...` value stays a value, the body file is read first (sources: 0, updated: 2026-11-29)
 - [[gh-cli-help-measurement]]: measurement: gh 2.106.0 help texts: `pr create --head` skips pushing and forking and prints the URL, `auth status --hostname --active` exits 1 on a problem, `issue list` flags and JSON fields, the variables that redirect or quiet gh (sources: 0, updated: 2026-11-29)

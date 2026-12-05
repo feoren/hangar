@@ -2802,6 +2802,17 @@ pub async fn push_session(
 
 // Git and worktrees (git.rs, worktree.rs), on a blocking thread because git may take seconds.
 
+/// Whether git and Node.js are installed (tools.rs). The window hides what needs a missing tool;
+/// `refresh` looks a missing one up again (the window regained focus, git may be installed now).
+#[tauri::command]
+pub async fn tool_availability(
+    refresh: bool,
+) -> Result<crate::tools::Availability, crate::git::GitError> {
+    tauri::async_runtime::spawn_blocking(move || crate::tools::availability(refresh))
+        .await
+        .map_err(|error| GitError::Task(error.to_string()))
+}
+
 /// Branch per folder, read from the files under `.git`; no process.
 #[tauri::command]
 pub async fn git_branches(paths: Vec<String>) -> Result<HashMap<String, Option<String>>, GitError> {
@@ -2832,7 +2843,10 @@ pub enum SessionGitError {
 
 impl Serialize for SessionGitError {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_string())
+        match self {
+            Self::Git(error) => error.serialize(serializer),
+            Self::UnknownSession(_) => serializer.serialize_str(&self.to_string()),
+        }
     }
 }
 

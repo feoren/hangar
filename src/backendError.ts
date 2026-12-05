@@ -1,5 +1,5 @@
 // Backend errors with a stable code: `[code] English text` (ManagerError in manager.rs,
-// ArenaError in arena.rs, FileViewerError in file_viewer.rs, NotesError in notes.rs, HangarNoteError
+// GitError in git.rs, ArenaError in arena.rs, FileViewerError in file_viewer.rs, NotesError in notes.rs, HangarNoteError
 // in hangar_note.rs, ChannelError in hangar_note_channel.rs, DriveError in hangar_drive.rs, GithubError in github.rs), and for errors that name a path or a reason
 // `[code] English text\n<detail>` (SnapshotError in git_snapshots.rs, ArenaError for the path of a
 // file that changed its kind). Known codes are shown in
@@ -13,6 +13,8 @@ const CODE = /^\[([a-z_]+)\] /;
 
 const MESSAGES: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ["bad_cwd", "terminal.missingFolder"],
+  ["git_missing", "error.gitMissing"],
+  ["node_missing", "error.nodeMissing"],
   ["remote_cwd", "terminal.remoteFolder"],
   ["viewer_limit", "files.tooManyViewers"],
   ["partner_name", "partnerError.name"],

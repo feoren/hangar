@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tool-availability"
+description = "Enables the tool_availability command without any pre-configured scope."
+commands.allow = ["tool_availability"]
+
+[[permission]]
+identifier = "deny-tool-availability"
+description = "Denies the tool_availability command without any pre-configured scope."
+commands.deny = ["tool_availability"]

@@ -103,6 +103,7 @@
     "allow-push-save",
     "allow-push-test",
     "allow-push-session",
+    "allow-tool-availability",
     "allow-git-branches",
     "allow-git-repo-places",
     "allow-git-diff",

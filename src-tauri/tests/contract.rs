@@ -330,6 +330,8 @@ fn panel_window_capability_is_narrow() {
         "allow-shared-notes-link",
         "allow-shared-notes-copy-code",
         "allow-shared-notes-cancel",
+        // Whether git is installed: the Changes tab shows one hint instead of failed reads.
+        "allow-tool-availability",
         "allow-git-diff",
         "allow-git-log",
         "allow-git-commit-diff",

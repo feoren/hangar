@@ -2368,3 +2368,9 @@ and `oneLineRows.ts` are gone. The page records the standard row of each count a
 editor offers only presets that fit instead of folding longer ones, and the one-time migration of
 `rowLayout` and `rowLayoutBefore` to the count of the lines each uses, so the sidebar looks as
 before. Pages changed: [[session-row-layout]].
+
+## [2026-12-05] ingest | Hangar without git or Node.js
+Read from the code what the window showed when git or Node.js is missing (raw git error in the Changes tab and arena, the shell's error for an npm shim; a real npm shim read on the owner's machine) and filed the new behavior: one cached availability state with a refresh on focus, hidden git areas, `node_missing` before an npm agent starts. Pages added: [[missing-git-and-node]].
+
+## [2026-12-05] update | npm shims and the PATH of a running process
+Read real npm shims: `opencode.cmd` starts a native program, `codex.cmd` needs Node.js (raw/2026-12-05-npm-shim-node-measurement.md). The Node.js check now reads the shim. Filed the Microsoft Learn statement that a process keeps its environment block and children inherit it, so the texts ask for a restart of Hangar. Open: macOS placeholder git. Pages added: [[npm-shim-node-measurement]]. Pages changed: [[missing-git-and-node]].

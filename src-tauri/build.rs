@@ -91,6 +91,7 @@ const COMMANDS: &[&str] = &[
     "push_save",
     "push_test",
     "push_session",
+    "tool_availability",
     "git_branches",
     "git_repo_places",
     "git_diff",

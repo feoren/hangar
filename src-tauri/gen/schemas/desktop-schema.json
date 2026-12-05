@@ -1725,6 +1725,12 @@
           "markdownDescription": "Enables the third_party_notices command without any pre-configured scope."
         },
         {
+          "description": "Enables the tool_availability command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tool-availability",
+          "markdownDescription": "Enables the tool_availability command without any pre-configured scope."
+        },
+        {
           "description": "Enables the turn_failures command without any pre-configured scope.",
           "type": "string",
           "const": "allow-turn-failures",
@@ -3331,6 +3337,12 @@
           "type": "string",
           "const": "deny-third-party-notices",
           "markdownDescription": "Denies the third_party_notices command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tool_availability command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tool-availability",
+          "markdownDescription": "Denies the tool_availability command without any pre-configured scope."
         },
         {
           "description": "Denies the turn_failures command without any pre-configured scope.",

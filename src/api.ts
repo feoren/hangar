@@ -887,6 +887,11 @@ export const api = {
   /** Opens a plain http(s) address clicked in the terminal in the default browser. */
   openWebUrl: (url: string) => invoke<null>("open_web_url", { url }),
   /**
+   * Whether git and Node.js are installed (tools.ts `parseToolAvailability`). The backend
+   * remembers a found tool; `refresh` looks a missing one up again (the window regained focus).
+   */
+  toolAvailability: (refresh: boolean) => invoke<unknown>("tool_availability", { refresh }),
+  /**
    * Branch per folder (at most 64, read from `.git`, no process): branch name, the short hash of
    * a detached HEAD, or `null` outside a repository. Check with `parseBranches`.
    */

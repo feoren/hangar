@@ -110,8 +110,10 @@ export type WorktreeChance = "yes" | "no" | "unknown";
 export function worktreeChance(
   branches: ReadonlyMap<string, string | null>,
   path: string | null,
+  gitMissing = false,
 ): WorktreeChance {
-  if (path === null || path === "") return "no";
+  // Without git no folder can get a worktree, whatever `.git` says.
+  if (gitMissing || path === null || path === "") return "no";
   if (!branches.has(path)) return "unknown";
   const branch = branches.get(path);
   return typeof branch === "string" && branch !== "" ? "yes" : "no";

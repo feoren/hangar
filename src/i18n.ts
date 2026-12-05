@@ -1957,6 +1957,11 @@ const de = {
   "worktree.branchKept":
     "Worktree entfernt. Sein Branch bleibt, weil er Commits enthält, die noch nicht zusammengeführt sind.",
   "worktree.removeFailed": "Der Worktree ließ sich nicht entfernen: {error}",
+  "tools.gitMissing":
+    "git wurde nicht gefunden. Ohne git bleiben Änderungen, Verlauf, Arena und eigene Worktrees ausgeblendet. Installiere git und starte Hangar neu, dann erscheinen sie wieder.",
+  "error.gitMissing": "git wurde nicht gefunden. Installiere git und starte Hangar neu.",
+  "error.nodeMissing":
+    "Dieses Programm braucht Node.js, das nicht gefunden wurde. Installiere Node.js und starte Hangar neu.",
   "worktree.noGit": "git wurde nicht gefunden. Installiere git, um eigene Worktrees zu nutzen.",
   "worktree.notRepo":
     "Dieser Ordner liegt in keinem Git-Repository, ein eigener Worktree ist hier nicht möglich.",
@@ -4797,6 +4802,11 @@ const en: Record<MessageKey, string> = {
   "worktree.branchKept":
     "Worktree removed. Its branch stays because it has commits that are not merged yet.",
   "worktree.removeFailed": "The worktree could not be removed: {error}",
+  "tools.gitMissing":
+    "git was not found. Without it, changes, history, the arena and own worktrees stay hidden. Install git and restart Hangar, and they return.",
+  "error.gitMissing": "git was not found. Install git and restart Hangar.",
+  "error.nodeMissing":
+    "This program needs Node.js, which was not found. Install Node.js and restart Hangar.",
   "worktree.noGit": "git was not found. Install git to use your own worktrees.",
   "worktree.notRepo": "This folder is not in a git repository, so it cannot have its own worktree.",
   "worktree.share": "The repository lies on a network share. Hangar does not run git there.",
@@ -7658,6 +7668,11 @@ const el: Record<MessageKey, string> = {
   "worktree.branchKept":
     "Το worktree αφαιρέθηκε. Το branch του μένει, γιατί έχει commits που δεν έχουν συγχωνευτεί ακόμα.",
   "worktree.removeFailed": "Το worktree δεν αφαιρέθηκε: {error}",
+  "tools.gitMissing":
+    "Το git δεν βρέθηκε. Χωρίς αυτό, οι αλλαγές, το ιστορικό, η αρένα και τα δικά σου worktrees μένουν κρυμμένα. Εγκατάστησε το git και επανεκκίνησε το Hangar, και θα επανέλθουν.",
+  "error.gitMissing": "Το git δεν βρέθηκε. Εγκατάστησε το git και επανεκκίνησε το Hangar.",
+  "error.nodeMissing":
+    "Αυτό το πρόγραμμα χρειάζεται Node.js, που δεν βρέθηκε. Εγκατάστησε το Node.js και επανεκκίνησε το Hangar.",
   "worktree.noGit":
     "Το git δεν βρέθηκε. Εγκατάστησε το git για να χρησιμοποιείς δικά σου worktrees.",
   "worktree.notRepo":
@@ -10538,6 +10553,11 @@ const es: Record<MessageKey, string> = {
   "worktree.branchKept":
     "Worktree eliminado. Su rama se queda porque tiene commits que aún no se han fusionado.",
   "worktree.removeFailed": "No se pudo quitar el worktree: {error}",
+  "tools.gitMissing":
+    "No se encontró git. Sin él, los cambios, el historial, la arena y los worktrees propios quedan ocultos. Instala git y reinicia Hangar, y volverán.",
+  "error.gitMissing": "No se encontró git. Instala git y reinicia Hangar.",
+  "error.nodeMissing":
+    "Este programa necesita Node.js, que no se encontró. Instala Node.js y reinicia Hangar.",
   "worktree.noGit": "No se encontró git. Instala git para usar worktrees propios.",
   "worktree.notRepo":
     "Esta carpeta no está en un repositorio git, así que no puede tener worktree propio.",
@@ -13415,6 +13435,11 @@ const fr: Record<MessageKey, string> = {
   "worktree.branchKept":
     "Worktree supprimé. Sa branche reste, car elle contient des commits pas encore fusionnés.",
   "worktree.removeFailed": "Impossible de supprimer le worktree : {error}",
+  "tools.gitMissing":
+    "git est introuvable. Sans lui, les modifications, l'historique, l'arène et les worktrees dédiés restent masqués. Installe git et redémarre Hangar, ils reviendront.",
+  "error.gitMissing": "git est introuvable. Installe git et redémarre Hangar.",
+  "error.nodeMissing":
+    "Ce programme a besoin de Node.js, introuvable. Installe Node.js et redémarre Hangar.",
   "worktree.noGit": "git est introuvable. Installe git pour utiliser des worktrees dédiés.",
   "worktree.notRepo":
     "Ce dossier n'est pas dans un dépôt git, il ne peut donc pas avoir de worktree dédié.",
@@ -16296,6 +16321,11 @@ const it: Record<MessageKey, string> = {
   "worktree.branchKept":
     "Worktree rimosso. Il suo branch resta perché contiene commit non ancora uniti.",
   "worktree.removeFailed": "Impossibile rimuovere il worktree: {error}",
+  "tools.gitMissing":
+    "git non trovato. Senza git, modifiche, cronologia, arena e worktree dedicati restano nascosti. Installa git e riavvia Hangar, e torneranno.",
+  "error.gitMissing": "git non trovato. Installa git e riavvia Hangar.",
+  "error.nodeMissing":
+    "Questo programma richiede Node.js, che non è stato trovato. Installa Node.js e riavvia Hangar.",
   "worktree.noGit": "git non trovato. Installa git per usare worktree dedicati.",
   "worktree.notRepo":
     "Questa cartella non è in un repository git, quindi non può avere un worktree dedicato.",
@@ -19164,6 +19194,11 @@ const ja: Record<MessageKey, string> = {
   "worktree.branchKept":
     "worktree を削除しました。まだマージされていないコミットがあるため、ブランチは残しています。",
   "worktree.removeFailed": "worktree を削除できませんでした: {error}",
+  "tools.gitMissing":
+    "git が見つかりません。git がないと、変更、履歴、アリーナ、専用の worktree は非表示になります。git をインストールして Hangar を再起動すると、再び表示されます。",
+  "error.gitMissing": "git が見つかりません。git をインストールして Hangar を再起動してください。",
+  "error.nodeMissing":
+    "このプログラムには Node.js が必要ですが、見つかりません。Node.js をインストールして Hangar を再起動してください。",
   "worktree.noGit":
     "git が見つかりません。専用の worktree を使うには git をインストールしてください。",
   "worktree.notRepo": "このフォルダーは git リポジトリ内にないため、専用の worktree は作れません。",
@@ -22008,6 +22043,11 @@ const pl: Record<MessageKey, string> = {
   "worktree.branchKept":
     "Worktree usunięty. Jego gałąź zostaje, bo zawiera jeszcze niescalone commity.",
   "worktree.removeFailed": "Nie udało się usunąć worktree: {error}",
+  "tools.gitMissing":
+    "Nie znaleziono git. Bez niego zmiany, historia, arena i własne worktree pozostają ukryte. Zainstaluj git i uruchom Hangar ponownie, a wrócą.",
+  "error.gitMissing": "Nie znaleziono git. Zainstaluj git i uruchom Hangar ponownie.",
+  "error.nodeMissing":
+    "Ten program wymaga Node.js, którego nie znaleziono. Zainstaluj Node.js i uruchom Hangar ponownie.",
   "worktree.noGit": "Nie znaleziono git. Zainstaluj git, aby używać własnych worktree.",
   "worktree.notRepo":
     "Ten folder nie leży w repozytorium git, więc nie może mieć własnego worktree.",
@@ -24848,6 +24888,11 @@ const pt: Record<MessageKey, string> = {
   "worktree.branchKept":
     "Worktree removido. O branch continua porque tem commits ainda não mesclados.",
   "worktree.removeFailed": "Não foi possível remover o worktree: {error}",
+  "tools.gitMissing":
+    "O git não foi encontrado. Sem ele, alterações, histórico, arena e worktrees próprios ficam ocultos. Instale o git e reinicie o Hangar, e eles voltam.",
+  "error.gitMissing": "O git não foi encontrado. Instale o git e reinicie o Hangar.",
+  "error.nodeMissing":
+    "Este programa precisa do Node.js, que não foi encontrado. Instale o Node.js e reinicie o Hangar.",
   "worktree.noGit": "O git não foi encontrado. Instale o git para usar worktrees próprios.",
   "worktree.notRepo":
     "Esta pasta não está em um repositório git, então não pode ter worktree próprio.",
@@ -27690,6 +27735,11 @@ const ru: Record<MessageKey, string> = {
     "Worktree остаётся: в нём есть игнорируемые файлы, например результаты сборки.",
   "worktree.branchKept": "Worktree удалён. Его ветка остаётся: в ней есть ещё не слитые коммиты.",
   "worktree.removeFailed": "Не удалось удалить worktree: {error}",
+  "tools.gitMissing":
+    "git не найден. Без него изменения, история, арена и свои worktree скрыты. Установи git и перезапусти Hangar, и они вернутся.",
+  "error.gitMissing": "git не найден. Установи git и перезапусти Hangar.",
+  "error.nodeMissing":
+    "Этой программе нужен Node.js, но он не найден. Установи Node.js и перезапусти Hangar.",
   "worktree.noGit": "git не найден. Установи git, чтобы пользоваться своими worktree.",
   "worktree.notRepo": "Эта папка не в репозитории git, поэтому свой worktree здесь невозможен.",
   "worktree.share": "Репозиторий лежит на сетевом ресурсе. Там Hangar не запускает git.",
@@ -30507,6 +30557,11 @@ const tr: Record<MessageKey, string> = {
   "worktree.branchKept":
     "Worktree kaldırıldı. Dalı duruyor, çünkü henüz birleştirilmemiş commit'ler içeriyor.",
   "worktree.removeFailed": "Worktree kaldırılamadı: {error}",
+  "tools.gitMissing":
+    "git bulunamadı. Onsuz değişiklikler, geçmiş, arena ve ayrı worktree'ler gizli kalır. git'i kur ve Hangar'ı yeniden başlat, geri gelirler.",
+  "error.gitMissing": "git bulunamadı. git'i kur ve Hangar'ı yeniden başlat.",
+  "error.nodeMissing":
+    "Bu program, bulunamayan Node.js'e ihtiyaç duyuyor. Node.js'i kur ve Hangar'ı yeniden başlat.",
   "worktree.noGit": "git bulunamadı. Ayrı worktree kullanmak için git'i kur.",
   "worktree.notRepo": "Bu klasör bir git deposunda değil, bu yüzden ayrı worktree olamaz.",
   "worktree.share": "Depo bir ağ paylaşımında. Hangar orada git çalıştırmaz.",
@@ -33231,6 +33286,10 @@ const zh: Record<MessageKey, string> = {
   "worktree.keptIgnored": "worktree 仍保留，因为其中有被忽略的文件，例如构建输出。",
   "worktree.branchKept": "worktree 已删除。其分支仍保留，因为它包含尚未合并的提交。",
   "worktree.removeFailed": "无法删除 worktree：{error}",
+  "tools.gitMissing":
+    "未找到 git。没有它，更改、历史、竞技场和独立 worktree 会保持隐藏。安装 git 并重启 Hangar 后即可恢复。",
+  "error.gitMissing": "未找到 git。请安装 git 并重启 Hangar。",
+  "error.nodeMissing": "此程序需要 Node.js，但未找到。请安装 Node.js 并重启 Hangar。",
   "worktree.noGit": "未找到 git。请安装 git 以使用独立 worktree。",
   "worktree.notRepo": "此文件夹不在 git 仓库中，无法创建独立 worktree。",
   "worktree.share": "该仓库位于网络共享上，Hangar 不会在那里运行 git。",

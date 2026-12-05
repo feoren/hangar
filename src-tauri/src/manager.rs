@@ -310,6 +310,9 @@ pub enum ManagerError {
     StillRunning(SessionId),
     #[error("Command '{0}' was not found. Is it installed and on the PATH?")]
     CommandNotFound(String),
+    /// The program is a script a global npm install put there; it needs Node.js to run.
+    #[error("{0} needs Node.js, which was not found. Install Node.js and restart Hangar")]
+    NodeMissing(String),
     #[error("Working folder '{0}' does not exist")]
     BadCwd(PathBuf),
     #[error(
@@ -372,6 +375,7 @@ impl ManagerError {
     /// English text after it is only the fallback, so its wording may change freely.
     fn code(&self) -> Option<&'static str> {
         match self {
+            Self::NodeMissing(_) => Some("node_missing"),
             Self::BadCwd(_) => Some("bad_cwd"),
             Self::RemoteCwd(_) => Some("remote_cwd"),
             _ => None,
@@ -2093,6 +2097,24 @@ fn gate_version(shared: &Shared, agent: &Agent, program: &Path) -> Option<String
         .flatten()
 }
 
+/// Whether `program` is the shim of a global npm install of one of the agent's npm packages and
+/// starts Node.js: without it the shell prints a raw error inside the terminal. The folder layout
+/// is the cheap first filter; the shim's own first bytes decide (a package that ships a native
+/// program, such as OpenCode's `opencode.exe`, is started by its shim without Node.js).
+fn runs_on_node(agent: &Agent, program: &Path) -> bool {
+    let probe = crate::install_source::SystemProbe;
+    let packages = agent
+        .profile
+        .packages
+        .iter()
+        .filter_map(|p| p.npm.as_deref());
+    let variants = agent.npm_variants.iter().map(|v| v.npm.as_str());
+    packages
+        .chain(variants)
+        .any(|name| crate::install_source::in_npm_package(program, name, &probe))
+        && crate::tools::shim_needs_node(program)
+}
+
 #[allow(clippy::too_many_arguments)] // All values belong to exactly this one start.
 fn spawn(
     shared: &Arc<Shared>,
@@ -2110,6 +2132,11 @@ fn spawn(
         .resolve(path.as_deref(), pathext.as_deref())
         .ok_or_else(|| ManagerError::CommandNotFound(agent.command_label()))?
         .program;
+    if runs_on_node(agent, &program)
+        && !crate::tools::node_for(&program, path.as_deref(), pathext.as_deref())
+    {
+        return Err(ManagerError::NodeMissing(agent.profile.name.clone()));
+    }
     let profile = &agent.profile;
     let args = launch.args.to_vec();
     // Only team sessions get the gate; update sessions never: they run an installer, not the
@@ -2631,6 +2658,58 @@ mod tests {
         fn delete(&self, _: &str) -> Result<(), secrets::SecretError> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_script_of_a_global_npm_install_runs_on_node_and_a_native_program_does_not() {
+        let root = crate::test_support::TempDir::new("manager-node-script");
+        let package = root
+            .path()
+            .join("node_modules")
+            .join("@vendor")
+            .join("agent");
+        std::fs::create_dir_all(&package).unwrap();
+        let shim = root
+            .path()
+            .join(if cfg!(windows) { "agent.cmd" } else { "agent" });
+        let script: &[u8] = if cfg!(windows) {
+            b"SET \"_prog=node\"\r\n"
+        } else {
+            b"#!/usr/bin/env node\n"
+        };
+        std::fs::write(&shim, script).unwrap();
+        let mut profile = crate::profile::parse(
+            "[[profile]]
+id = \"a\"
+name = \"A\"
+command = \"agent\"
+",
+        )
+        .unwrap()
+        .remove(0);
+        profile.packages = Some(crate::install_source::Packages {
+            npm: Some("@vendor/agent".into()),
+            ..Default::default()
+        });
+        let agent = Agent::from_user(profile);
+        assert!(runs_on_node(&agent, &shim));
+        // The same layout, but the shim starts a native program: no Node.js needed.
+        std::fs::write(&shim, b"\"%dp0%\\node_modules\\agent.exe\" %*\r\n").unwrap();
+        assert!(!runs_on_node(&agent, &shim));
+        std::fs::write(&shim, script).unwrap();
+        let native = root.path().join("elsewhere").join("agent");
+        assert!(!runs_on_node(&agent, &native));
+        let mut plain = agent.clone();
+        plain.profile.packages = None;
+        assert!(!runs_on_node(&plain, &shim));
+    }
+
+    #[test]
+    fn a_missing_node_reaches_the_window_as_a_code_with_a_readable_fallback() {
+        let text = serde_json::to_value(ManagerError::NodeMissing("Agent".into())).unwrap();
+        let text = text.as_str().unwrap();
+        assert!(text.starts_with("[node_missing] "), "{text}");
+        assert!(text.contains("Node.js"), "{text}");
     }
 
     fn openrouter_profile() -> crate::profile::Profile {

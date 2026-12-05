@@ -93,6 +93,7 @@ import { IssueDialog } from "./IssueDialog";
 import { PullRequestDialog } from "./PullRequestDialog";
 import { issueSessionTitle, issueWorktreeLabel, type GithubIssue } from "./github";
 import { useGithubRepo, usePrOffers } from "./useGithub";
+import { useToolAvailability } from "./useTools";
 import { writeClipboard } from "./clipboard";
 import { Dialog } from "./Dialog";
 import {
@@ -496,6 +497,7 @@ import { DictationIndicator, type IndicatorMode } from "./DictationIndicator";
 import { useDictationKey, useDictationStatus, type DictationProblem } from "./useDictation";
 import { openLink } from "./terminalLinkOpen";
 import { takesSnapshots, timelineAvailability } from "./timeline";
+import { gitMissing } from "./tools";
 import { fontStack, schemeColors, type TerminalLook } from "./terminalLook";
 import { osc8DecisionOf } from "./termSafety";
 import { type DropKind, EmptyPane, paneStyle, TerminalPane } from "./TerminalPane";
@@ -5317,7 +5319,9 @@ export function App() {
   const branches = useGitBranches(
     branchPaths([...state.sessions, ...places.map((path) => ({ cwd: path }))]),
   );
-  const worktree = worktreeChance(branches, targetPath);
+  /** git is known to be missing: worktrees, the arena and the changes tab are not offered. */
+  const noGit = gitMissing(useToolAvailability());
+  const worktree = worktreeChance(branches, targetPath, noGit);
   /** The mode of the next start in the target: team only where a worktree is possible. */
   const nextMode = teamOffered ? effectiveMode(startMode, worktree) : "private";
   /**
@@ -5431,8 +5435,9 @@ export function App() {
   /** Installed agents that can take part: programs that are not a known shell. */
   const arenaAgents = startable.filter((profile) => shellKind(profile.command) === "agent");
   /** Folders an arena can start in: the start places that lie in a git repository. */
-  const arenaFolders = places.filter((path) => worktreeChance(branches, path) === "yes");
-  const arenaOpenable = arena !== null || arenaAgents.length >= 2;
+  const arenaFolders = places.filter((path) => worktreeChance(branches, path, noGit) === "yes");
+  // Hidden, not greyed out, without git: every contestant works in a worktree of its own.
+  const arenaOpenable = arena !== null || (arenaAgents.length >= 2 && !noGit);
   const openArena = () => {
     setDialog("arena");
   };
@@ -6275,13 +6280,19 @@ export function App() {
             openSaveTemplate?.();
           },
         },
-        {
-          type: "action",
-          label: t("menu.worktreeCleanup"),
-          run: () => {
-            setDialog("worktreeCleanup");
-          },
-        },
+        // Hidden without git: listing and removing worktrees runs git, so the dialog could only
+        // show a failed list.
+        ...(noGit
+          ? []
+          : [
+              {
+                type: "action" as const,
+                label: t("menu.worktreeCleanup"),
+                run: () => {
+                  setDialog("worktreeCleanup");
+                },
+              },
+            ]),
         { type: "separator" },
         {
           type: "action",
@@ -7992,7 +8003,10 @@ export function App() {
       sessions: state.sessions,
       programName: (profileId) => profileById.get(profileId)?.name,
       startable,
-      places: places.map((path) => ({ path, worktree: worktreeChance(branches, path) === "yes" })),
+      places: places.map((path) => ({
+        path,
+        worktree: worktreeChance(branches, path, noGit) === "yes",
+      })),
       noteFolders,
       snippets,
       canInsert,
