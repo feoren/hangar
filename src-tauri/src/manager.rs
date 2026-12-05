@@ -341,6 +341,8 @@ pub enum ManagerError {
     #[error("{0} cannot start as a sub-agent")]
     NoSubAgentStart(String),
     #[error(transparent)]
+    SkillTask(#[from] crate::skills::TaskError),
+    #[error(transparent)]
     Model(#[from] start_model::ModelError),
     #[error("The update of {0} is already running")]
     UpdateRunning(String),
@@ -858,6 +860,8 @@ pub struct StartRequest {
     /// Start as this sub-agent definition (`agent_args`); only programs that take one, and only
     /// a name [`crate::agent_defs::valid_name`] accepts.
     pub sub_agent: Option<String>,
+    /// The skill a skill prompt ([`StartPrompt::is_skill`]) is about (ADR 0039).
+    pub skill: Option<crate::skills::SkillRef>,
     /// Start with this model (ADR 0022): one of the program's vendor models or a model of a
     /// local server it can run against. Checked before anything starts ([`start_model::launch`]).
     pub model: Option<StartModel>,
@@ -1523,11 +1527,15 @@ impl SessionManager {
                 .instructions_file
                 .clone()
                 .filter(|_| request.instructions),
-            prompt: request.prompt.and_then(|prompt| {
-                self.start_prompts
-                    .as_ref()
-                    .map(|texts| texts.text(prompt).to_owned())
-            }),
+            // The skill prompts need the program's folders and are filled in below.
+            prompt: request
+                .prompt
+                .filter(|prompt| !prompt.is_skill())
+                .and_then(|prompt| {
+                    self.start_prompts
+                        .as_ref()
+                        .map(|texts| texts.text(prompt).to_owned())
+                }),
             sub_agent: request.sub_agent,
             hint: None,
             model: None,
@@ -1554,6 +1562,20 @@ impl SessionManager {
             model_for_start(&profile_now, request.model, resume, &has_key, &addresses)
                 .map_err(ManagerError::from)?;
         extras.model = launch;
+        if let Some(prompt) = request.prompt.filter(|prompt| prompt.is_skill()) {
+            let known: Vec<&crate::agent_catalog::SkillDirs> = self
+                .catalog
+                .iter()
+                .filter_map(|entry| entry.skill_dirs.as_ref())
+                .collect();
+            extras.prompt = Some(crate::skills::prompt_text(
+                self.start_prompts.as_ref(),
+                prompt,
+                request.skill.as_ref(),
+                agent.prompting.skill_dirs.as_ref(),
+                &known,
+            )?);
+        }
         if let Some(name) = &extras.sub_agent {
             if !crate::agent_defs::valid_name(name) {
                 return Err(ManagerError::InvalidSubAgent(name.clone()));
@@ -1651,6 +1673,20 @@ impl SessionManager {
         // An installer, not the agent: no instructions, no prompt.
         let extras = StartExtras::default();
         self.start(updater, None, size, plan, kind, (extras, None), title, sink)
+    }
+
+    /// The catalog's programs that read skills, with their folders and switch (ADR 0039).
+    pub fn skill_sources(&self) -> Vec<crate::skills::Source> {
+        self.catalog
+            .iter()
+            .filter_map(|agent| {
+                Some(crate::skills::Source {
+                    program: agent.id.clone(),
+                    dirs: agent.skill_dirs.clone()?,
+                    switch: agent.skill_switch,
+                })
+            })
+            .collect()
     }
 
     fn agent(&self, profile_id: &str) -> Result<Agent, ManagerError> {

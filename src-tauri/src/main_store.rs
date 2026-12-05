@@ -767,6 +767,11 @@ impl MainStore {
         Self { dir }
     }
 
+    /// The config folder the files of this store lie in.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// Where Hangar notes the bundled sub-agents it placed ([`crate::bundled_agents`]).
     pub fn bundled_manifest(&self) -> PathBuf {
         self.dir.join(crate::bundled_agents::MANIFEST_FILE)

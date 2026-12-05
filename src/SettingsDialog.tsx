@@ -38,6 +38,8 @@ import type { Settings } from "./settings";
 import { SecuritySettings } from "./SecuritySettings";
 import { DictationSettings } from "./DictationSettings";
 import { SnippetsSettings } from "./SnippetsSettings";
+import { SkillSettings } from "./SkillSettings";
+import type { SkillTask } from "./skills";
 import { SubAgentSettings } from "./SubAgentSettings";
 import {
   nextTabIndex,
@@ -122,6 +124,8 @@ interface Props {
   onOpenUsageInfo: () => void;
   /** Keeping the text of closed sessions for the search (ADR 0034). */
   closedHistory: ClosedHistory;
+  /** Starts an agent session for a skill task (Settings > Skills, ADR 0039). */
+  onSkillTask: (task: SkillTask) => void;
   onClose: () => void;
 }
 
@@ -347,6 +351,14 @@ function SectionContent(props: Props & { section: SettingsSection }) {
       return <ProgramsSection {...props} />;
     case "providers":
       return <ProviderSettings profiles={props.profiles} />;
+    case "skills":
+      return (
+        <SkillSettings
+          profiles={props.profiles}
+          language={props.settings.language}
+          onTask={props.onSkillTask}
+        />
+      );
     case "subAgents":
       return <SubAgentSettings settings={props.settings} onChange={props.onChange} />;
     case "snippets":

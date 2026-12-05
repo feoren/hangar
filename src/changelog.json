@@ -4,6 +4,20 @@
     "date": null,
     "items": [
       {
+        "de": "Neuer Bereich „Skills“ in den Einstellungen: finden, gruppieren, ein- und ausschalten und von einem Agenten pflegen lassen.",
+        "en": "New Skills area in Settings: find, group and switch skills on or off, and let an agent create or update them.",
+        "el": "Νέα ενότητα Skills στις Ρυθμίσεις: βρες, ομαδοποίησε, ενεργοποίησε ή απενεργοποίησε skills και ανάθεσέ τα σε agent.",
+        "es": "Nueva sección Skills en Ajustes: encuentra, agrupa y activa o desactiva skills, y deja que un agente los cree o actualice.",
+        "fr": "Nouvelle section Skills dans les réglages : trouve, regroupe, active ou désactive tes skills, et laisse un agent les entretenir.",
+        "it": "Nuova sezione Skills nelle impostazioni: trova, raggruppa, attiva o disattiva gli skill e lasciali creare o aggiornare a un agente.",
+        "ja": "設定に「スキル」エリアを追加。スキルの検索、グループ分け、オン/オフ、エージェントによる作成・更新ができます。",
+        "pl": "Nowa sekcja Skills w ustawieniach: znajduj, grupuj, włączaj i wyłączaj skille oraz zlecaj agentowi ich tworzenie i aktualizację.",
+        "pt": "Nova área Skills nas configurações: encontre, agrupe, ative ou desative skills e deixe um agente criá-los ou atualizá-los.",
+        "ru": "Новый раздел «Скиллы» в настройках: находи, группируй, включай и выключай скиллы и поручай агенту создавать и обновлять их.",
+        "tr": "Ayarlarda yeni Skills alanı: skill'leri bul, grupla, aç veya kapat ve bir ajanın oluşturmasını veya güncellemesini sağla.",
+        "zh": "设置中新增“技能”区域：查找、分组、开关技能，并交给智能体创建或更新。"
+      },
+      {
         "de": "GitHub Copilot, Hermes, Pi, Kimi und Oh My Pi starten jetzt auch mit OpenRouter-Modellen, sobald dein Schlüssel gespeichert ist.",
         "en": "GitHub Copilot, Hermes, Pi, Kimi and Oh My Pi can now start with OpenRouter models once your key is saved.",
         "el": "Τα GitHub Copilot, Hermes, Pi, Kimi και Oh My Pi ξεκινούν πλέον και με μοντέλα OpenRouter, μόλις αποθηκευτεί το κλειδί σου.",

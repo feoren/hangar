@@ -28,6 +28,9 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Schließen (fertiger Sub-Agent)                  | dismiss                           | hides a finished sub-agent in the view only; transcripts stay                                    |
 | Sub-Agent-Definition                            | sub-agent definition              | Markdown file with a frontmatter in `.claude/agents`; `agent_defs.rs`                            |
 | Sub-Agent-Bibliothek                            | sub-agent library                 | the listed definitions, Settings > Sub-agents; `subAgentLibrary.ts`                              |
+| Skill                                           | skill                             | folder with a `SKILL.md` (Agent Skills standard); Settings > Skills; `skills.rs`                 |
+| Skill-Gruppe                                    | skill group                       | the person's own grouping in `skill-groups.json`; `skill_groups.rs`                              |
+| Skill-Schalter                                  | skill switch                      | per program on/off for one skill; `skill_switch` in the catalog, `skill_switch.rs`               |
 | Programm der Definition                         | definition program                | whose definitions: `agent_program`, `DefProgram` (`claude`, `codex`)                             |
 | Standardmodell (Sub-Agenten)                    | default model                     | per program for every session Hangar starts; `agent_models.rs`                                   |
 | Denkaufwand                                     | reasoning effort                  | Codex CLI's `model_reasoning_effort`                                                             |

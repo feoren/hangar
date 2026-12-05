@@ -665,6 +665,36 @@ fn project_setup_commands_check_the_main_window() {
     }
 }
 
+/// The skills area (ADR 0039): its commands check the calling window and only the main window
+/// is granted them.
+#[test]
+fn skills_commands_check_the_main_window() {
+    let commands = read("src/commands.rs");
+    for name in ["skills_library", "set_skills_enabled", "save_skill_groups"] {
+        assert!(
+            command_body(&commands, name).contains("check_skills_window(window.label())"),
+            "{name} does not check the caller"
+        );
+    }
+    for capability in ["capabilities/panel.json", "capabilities/file-viewer.json"] {
+        let text = read(capability);
+        for prefix in ["skills-library", "set-skills-enabled", "skill-groups"] {
+            assert!(!text.contains(prefix), "{capability} grants {prefix}");
+        }
+    }
+    let main = read("capabilities/default.json");
+    for permission in [
+        "allow-skills-library",
+        "allow-set-skills-enabled",
+        "allow-save-skill-groups",
+    ] {
+        assert!(
+            main.contains(&format!("\"{permission}\"")),
+            "{permission} missing"
+        );
+    }
+}
+
 /// The text of closed sessions (ADR 0034): every command goes through the helper that checks
 /// the main window, and that helper checks it.
 #[test]

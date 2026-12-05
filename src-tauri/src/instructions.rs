@@ -67,20 +67,59 @@ const MAX_FILE_BYTES: u64 = 256 * 1024;
 pub enum StartPrompt {
     /// The session starts in a worktree Hangar has just created: check the base branch upstream.
     Worktree,
+    /// The skills area asks the agent to write a new skill ([`crate::skills`]).
+    SkillCreate,
+    /// ... to revise the skill named in the request.
+    SkillRevise,
+    /// ... to bring the named skill up to date with its source.
+    SkillUpdate,
 }
+
+impl StartPrompt {
+    /// The prompts that name a skill folder: `{dir}` and, for all but the first, `{skill}`.
+    pub fn is_skill(self) -> bool {
+        !matches!(self, Self::Worktree)
+    }
+}
+
+/// Placeholders in the skill prompts: the skill's name and the program's skill folder.
+pub const SKILL: &str = "{skill}";
+pub const SKILL_DIR: &str = "{dir}";
 
 /// The texts of [`StartPrompt`], from the `[start_prompts]` table of the agent catalog.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StartPrompts {
     pub worktree: String,
+    pub skill_create: String,
+    pub skill_revise: String,
+    pub skill_update: String,
 }
 
 impl StartPrompts {
     pub fn text(&self, prompt: StartPrompt) -> &str {
         match prompt {
             StartPrompt::Worktree => &self.worktree,
+            StartPrompt::SkillCreate => &self.skill_create,
+            StartPrompt::SkillRevise => &self.skill_revise,
+            StartPrompt::SkillUpdate => &self.skill_update,
         }
+    }
+
+    /// Every text, for the checks of the catalog.
+    pub fn all(&self) -> [&str; 4] {
+        [
+            &self.worktree,
+            &self.skill_create,
+            &self.skill_revise,
+            &self.skill_update,
+        ]
+    }
+
+    /// `prompt`'s text with the skill placeholders filled: `skill` (a checked skill name) and
+    /// `dir` (the program's skill folder as written for the agent, such as `~/.claude/skills`).
+    pub fn filled(&self, prompt: StartPrompt, skill: &str, dir: &str) -> String {
+        fill(self.text(prompt), &[(SKILL, skill), (SKILL_DIR, dir)])
     }
 }
 
@@ -791,8 +830,21 @@ mod tests {
     fn start_prompts_by_name() {
         let prompts = StartPrompts {
             worktree: "Check.".into(),
+            skill_create: "New in {dir}.".into(),
+            skill_revise: "Revise {skill} in {dir}.".into(),
+            skill_update: "Update {skill}.".into(),
         };
         assert_eq!(prompts.text(StartPrompt::Worktree), "Check.");
+        assert_eq!(
+            prompts.filled(StartPrompt::SkillRevise, "pdf-tools", "~/.claude/skills"),
+            "Revise pdf-tools in ~/.claude/skills."
+        );
+        // A name is never scanned again for placeholders.
+        assert_eq!(
+            prompts.filled(StartPrompt::SkillUpdate, "{dir}", "x"),
+            "Update {dir}."
+        );
+        assert!(StartPrompt::SkillCreate.is_skill() && !StartPrompt::Worktree.is_skill());
         let parsed: StartPrompt = serde_json::from_str("\"worktree\"").unwrap();
         assert_eq!(parsed, StartPrompt::Worktree);
     }

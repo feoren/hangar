@@ -106,6 +106,7 @@ use crate::version::{self, VersionCache};
 use crate::work_log::{self, WorkLog, WorkLogError};
 use crate::worktree::{self, Removal, Worktree, WorktreeError};
 use crate::worktree_cleanup;
+use crate::{skill_groups, skill_switch, skills};
 
 /// Result of loading the profiles at startup. A broken profile file must not keep the app from
 /// starting; it shows up as an error in the window instead. A successful reload
@@ -746,6 +747,7 @@ pub fn list_sessions(manager: Manager<'_>) -> Vec<SessionInfo> {
 /// gets the agent gate and never reaches the team. `instructions`: hand the agent `HANGAR.md`
 /// (Settings); `start_prompt`: a first prompt by name, whose text comes from the catalog, never
 /// from the window. Both apply only where the program takes them ([`crate::instructions`]).
+/// `skill`: the skill a skill prompt is about (ADR 0039), checked against the catalog.
 /// `model`: `{ source: "provider" | "ollama" | "lmstudio", id }`, one of the program's vendor
 /// models or a model of a local server it can run against (ADR 0022); checked before anything
 /// starts, an error rather than the program's default when it does not fit.
@@ -767,6 +769,7 @@ pub async fn create_session(
     instructions: Option<bool>,
     start_prompt: Option<StartPrompt>,
     sub_agent: Option<String>,
+    skill: Option<skills::SkillRef>,
     model: Option<crate::start_model::StartModel>,
 ) -> Result<SessionInfo, ManagerError> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -790,6 +793,7 @@ pub async fn create_session(
                 instructions: instructions.unwrap_or(false),
                 prompt: start_prompt,
                 sub_agent,
+                skill,
                 model,
             },
             sink,
@@ -1284,6 +1288,101 @@ pub async fn sub_agent_library(
         })
     })
     .await
+}
+
+/// What the skills area shows: every skill found and the person's own groups.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillsView {
+    #[serde(flatten)]
+    library: skills::Library,
+    groups: skill_groups::Groups,
+    /// The groups file was damaged: the next save sets it aside (`skill-groups.json.broken`).
+    groups_damaged: bool,
+}
+
+fn check_skills_window(label: &str) -> Result<(), skill_groups::GroupError> {
+    if label == crate::panel_window::MAIN_LABEL {
+        Ok(())
+    } else {
+        Err(skill_groups::GroupError::WrongWindow)
+    }
+}
+
+/// The agent skills on this computer (ADR 0039): the global folders of the catalog's programs,
+/// those of the named project folders (at most 32, absolute) and the Claude Code plugins', each
+/// name once with its places, readers, switches and usage. Reads only; broken entries come back as
+/// problems.
+#[tauri::command]
+pub async fn skills_library(
+    window: tauri::Window,
+    manager: Manager<'_>,
+    store: State<'_, MainStore>,
+    folders: Vec<PathBuf>,
+) -> Result<SkillsView, skill_groups::GroupError> {
+    check_skills_window(window.label())?;
+    let sources = manager.skill_sources();
+    let home = manager.home().to_path_buf();
+    let dir = store.dir().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || {
+        let loaded = skill_groups::load(&dir);
+        SkillsView {
+            library: skills::library(
+                &home,
+                &skill_switch::Dirs::from_env(&home),
+                &folders,
+                &sources,
+            ),
+            groups: loaded.groups,
+            groups_damaged: loaded.damaged,
+        }
+    })
+    .await
+    .map_err(|error| skill_groups::GroupError::Task(error.to_string()))
+}
+
+/// Switches skills on or off in one program's own settings (the catalog's `skill_switch`): only
+/// the entries of the named skills change, in one write. A program without a switch is an error.
+#[tauri::command]
+pub async fn set_skills_enabled(
+    window: tauri::Window,
+    manager: Manager<'_>,
+    program: String,
+    names: Vec<String>,
+    enabled: bool,
+) -> Result<(), skill_switch::SwitchError> {
+    check_skills_window(window.label()).map_err(|_| skill_switch::SwitchError::WrongWindow)?;
+    let switch = manager
+        .skill_sources()
+        .into_iter()
+        .find(|source| source.program == program)
+        .and_then(|source| source.switch)
+        .ok_or(skill_switch::SwitchError::NoSwitch(program))?;
+    let home = manager.home().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || {
+        skill_switch::set(
+            &skill_switch::Dirs::from_env(&home),
+            switch,
+            &names,
+            enabled,
+        )
+    })
+    .await
+    .map_err(|error| skill_switch::SwitchError::Task(error.to_string()))?
+}
+
+/// Stores the person's skill groups (the whole list); the skill files are never touched.
+#[tauri::command]
+pub async fn save_skill_groups(
+    window: tauri::Window,
+    store: State<'_, MainStore>,
+    groups: skill_groups::Groups,
+) -> Result<skill_groups::Saved, skill_groups::GroupError> {
+    check_skills_window(window.label())?;
+    let dir = store.dir().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || skill_groups::save(&dir, groups))
+        .await
+        .map_err(|error| skill_groups::GroupError::Task(error.to_string()))?
 }
 
 /// The project folders the backend knows itself: the sessions' working folders, the main

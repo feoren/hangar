@@ -83,6 +83,8 @@ export interface Profile {
    * subAgentLibrary.ts). Older backends send none.
    */
   takesAgent?: boolean;
+  /** The program can run a skill task (a first prompt and a skills folder, ADR 0039). */
+  skillAgent?: boolean;
   /**
    * The vendor's models the start menu offers, in the catalog's order (ADR 0022); empty or
    * missing: none. Read them with `profileModels` (localLlm.ts).
@@ -328,7 +330,16 @@ export interface TermSize {
 }
 
 /** Rust `StartPrompt`: a first prompt by name; its text lives in the backend's agent catalog. */
-export type StartPrompt = "worktree";
+export type StartPrompt = "worktree" | "skillCreate" | "skillRevise" | "skillUpdate";
+
+/** Rust `SkillRef`: the skill a skill prompt is about; the backend checks every value. */
+export interface SkillRef {
+  name: string | null;
+  /** The skills folder the skill lies in, as listed (`.claude/skills`). */
+  dir: string | null;
+  /** The folder lies below the project folder the session starts in. */
+  project: boolean;
+}
 
 /**
  * Rust `StartRequest`: what a new agent session gets besides its program's arguments, where the
@@ -340,6 +351,8 @@ export interface StartOptions {
   startPrompt: StartPrompt | null;
   /** Start as this sub-agent definition; only for profiles with `takesAgent`. */
   subAgent?: string | null;
+  /** The skill a skill prompt (`startPrompt`) is about (ADR 0039). */
+  skill?: SkillRef | null;
   /** Start with this model instead of the program's default (ADR 0022). */
   model?: SessionModel | null;
 }
@@ -376,6 +389,7 @@ export const api = {
       instructions: options.instructions,
       startPrompt: options.startPrompt,
       subAgent: options.subAgent ?? null,
+      skill: options.skill ?? null,
       model: options.model ?? null,
     }),
   /** Opens HANGAR.md in the default editor; the backend creates it from a template if missing. */
@@ -472,6 +486,15 @@ export const api = {
   reloadProfiles: () => invoke<Profile[]>("reload_profiles"),
   /** Opens profiles.toml in the default editor, creating it from a template if needed. No path. */
   openProfileFile: () => invoke<null>("open_profile_file"),
+
+  // The skills area (ADR 0039, contract: docs/wiki/pages/syntheses/skills-area.md).
+  /** The skills found and the person's groups; check with `parseSkills` (skills.ts). */
+  skillsLibrary: (folders: readonly string[]) => invoke<unknown>("skills_library", { folders }),
+  /** Switches skills on or off in one program's own settings; rejects with the reason. */
+  setSkillsEnabled: (program: string, names: readonly string[], enabled: boolean) =>
+    invoke<null>("set_skills_enabled", { program, names, enabled }),
+  /** Stores the whole group list; answers with what was stored. */
+  saveSkillGroups: (groups: unknown) => invoke<unknown>("save_skill_groups", { groups }),
 
   // Sub-agent definitions and figures (contract: docs/wiki/pages/syntheses/sub-agent-library.md).
   /** Global definitions and those of `folders`; check with `parseLibrary` (subAgentLibrary.ts). */

@@ -87,6 +87,12 @@ pub struct CatalogAgent {
     /// (see [`Prompting::agent_program`]).
     #[serde(default)]
     pub agent_program: Option<crate::agent_models::DefProgram>,
+    /// The folders the program reads agent skills from (see [`SkillDirs`]).
+    #[serde(default)]
+    pub skill_dirs: Option<SkillDirs>,
+    /// How a single skill is switched off for the program (see [`SkillSwitch`]).
+    #[serde(default)]
+    pub skill_switch: Option<SkillSwitch>,
     /// The program starts a background process outside its session's Job Object on purpose
     /// (`CREATE_BREAKAWAY_FROM_JOB`, Hermes Agent's gateway). Only then does the job allow it
     /// (`proctree.rs`); for every other program each child ends with the session.
@@ -135,6 +141,63 @@ pub struct Prompting {
     /// default model for them ([`crate::agent_models`]); it gets copies of the user's Claude
     /// Code definitions when that is not Claude Code itself ([`crate::agent_provision`]).
     pub agent_program: Option<crate::agent_models::DefProgram>,
+    /// The folders the program reads skills from; `None`: Hangar lists none for it.
+    pub skill_dirs: Option<SkillDirs>,
+    /// How a single skill is switched off for the program; `None`: it has no such switch.
+    pub skill_switch: Option<SkillSwitch>,
+}
+
+/// The folders an agent CLI reads skills (`SKILL.md` folders, agentskills.io) from, relative to
+/// the home folder (`global`) or to a project folder (`project`), with `/` as separator.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkillDirs {
+    #[serde(default)]
+    pub global: Vec<String>,
+    #[serde(default)]
+    pub project: Vec<String>,
+}
+
+/// Most folders one program lists per scope, and the longest one.
+const MAX_SKILL_DIRS: usize = 8;
+const MAX_SKILL_DIR_CHARS: usize = 80;
+
+impl SkillDirs {
+    /// Relative, forward slashes, no `..`, no empty or dot-only segment: the folders are joined
+    /// to the home or a project folder and must stay below it.
+    fn validate(&self) -> Result<(), &'static str> {
+        let ok = |dir: &String| {
+            !dir.is_empty()
+                && dir.chars().count() <= MAX_SKILL_DIR_CHARS
+                && !dir.contains(['\\', ':'])
+                && !dir.starts_with('/')
+                && dir.split('/').all(|part| {
+                    !part.is_empty()
+                        && part != "."
+                        && part != ".."
+                        && !part.contains(char::is_control)
+                })
+        };
+        if self.global.len() > MAX_SKILL_DIRS || self.project.len() > MAX_SKILL_DIRS {
+            return Err("skill_dirs lists too many folders");
+        }
+        if self.global.iter().chain(&self.project).all(ok) {
+            Ok(())
+        } else {
+            Err("skill_dirs must hold relative folders with / and no ..")
+        }
+    }
+}
+
+/// How a program lets one skill be switched off without deleting it. Only mechanisms its docs
+/// name (docs/wiki/pages/syntheses/skills-area.md); a program without one has no switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillSwitch {
+    /// Claude Code: `skillOverrides` in `~/.claude/settings.json`.
+    ClaudeOverrides,
+    /// Codex CLI: `[[skills.config]]` with `enabled = false` in `~/.codex/config.toml`.
+    CodexConfig,
 }
 
 /// What Hangar's agent gate (team service step B, `gate.rs`) can do with a program. All false
@@ -507,6 +570,9 @@ pub fn parse(source: &str) -> Result<Vec<CatalogAgent>, CatalogError> {
         if let Err(problem) = crate::instructions::check_agent_args(agent.agent_args.as_deref()) {
             return Err(invalid(problem));
         }
+        if let Some(Err(problem)) = agent.skill_dirs.as_ref().map(SkillDirs::validate) {
+            return Err(invalid(problem));
+        }
         if let Err(problem) = crate::start_model::check(
             crate::start_model::ModelFields {
                 models: agent.models.as_deref(),
@@ -551,9 +617,10 @@ pub enum StartPromptsError {
 pub fn parse_start_prompts(source: &str) -> Result<StartPrompts, StartPromptsError> {
     let file: CatalogFile = toml::from_str(source)?;
     let prompts = file.start_prompts.ok_or(StartPromptsError::Missing)?;
-    let text = &prompts.worktree;
-    if text.trim().is_empty() || !crate::batch::argument_ok(text) {
-        return Err(StartPromptsError::Invalid);
+    for text in prompts.all() {
+        if text.trim().is_empty() || !crate::batch::argument_ok(text) {
+            return Err(StartPromptsError::Invalid);
+        }
     }
     Ok(prompts)
 }
@@ -668,6 +735,8 @@ impl Agent {
                 prompt_args: agent.prompt_args,
                 agent_args: agent.agent_args,
                 agent_program: agent.agent_program,
+                skill_dirs: agent.skill_dirs,
+                skill_switch: agent.skill_switch,
             },
             npm_variants: agent.npm_variants,
             source_nots: Some(agent.model_sources_not),
@@ -730,6 +799,8 @@ impl Agent {
             ),
             agent_commands: self.profile.agent_commands.clone(),
             takes_agent: self.prompting.agent_args.is_some(),
+            skill_agent: self.prompting.prompt_args.is_some()
+                && self.prompting.skill_dirs.is_some(),
             agent_program: self.prompting.agent_program,
             models: self.profile.model_spec().menu(),
             local_sources: self
@@ -805,6 +876,9 @@ pub struct ProfileView {
     pub agent_commands: Vec<crate::agent_commands::AgentCommand>,
     /// The program can start as a sub-agent definition ([`Prompting::agent_args`]).
     pub takes_agent: bool,
+    /// The program can be started with a skill task (a first prompt and a skills folder, ADR
+    /// 0039): the skills area offers it for "with agent".
+    pub skill_agent: bool,
     /// Whose sub-agent definitions the program reads ([`Prompting::agent_program`]).
     pub agent_program: Option<crate::agent_models::DefProgram>,
     /// The vendor's models a start can pick (ADR 0022), in menu order; empty when none.
@@ -1034,6 +1108,8 @@ mod tests {
             prompt_args: None,
             agent_args: None,
             agent_program: None,
+            skill_dirs: None,
+            skill_switch: None,
             job_breakaway: false,
             agent_commands: Vec::new(),
             models: None,
@@ -1636,7 +1712,18 @@ packages={ winget='x y' }
             Err(StartPromptsError::Missing)
         ));
         for bad in ["''", "'say \"hi\"'", "'50% done'", "\"two\\nlines\""] {
-            let source = format!("{base}[start_prompts]\nworktree = {bad}\n");
+            let source = format!("{base}[start_prompts]\nworktree = {bad}\n{SKILL_PROMPTS}");
+            assert!(
+                matches!(
+                    parse_start_prompts(&source),
+                    Err(StartPromptsError::Invalid)
+                ),
+                "{bad}"
+            );
+            // Every skill prompt is held to the same rule.
+            let source = format!(
+                "{base}[start_prompts]\nworktree = 'Go.'\nskill_create = 'Go.'\nskill_revise = {bad}\nskill_update = 'Go.'\n"
+            );
             assert!(
                 matches!(
                     parse_start_prompts(&source),
@@ -1647,11 +1734,64 @@ packages={ winget='x y' }
         }
         // The agent list itself does not care about the prompts.
         assert_eq!(
-            parse(&format!("{base}[start_prompts]\nworktree = 'Go.'\n"))
-                .unwrap()
-                .len(),
+            parse(&format!(
+                "{base}[start_prompts]\nworktree = 'Go.'\n{SKILL_PROMPTS}"
+            ))
+            .unwrap()
+            .len(),
             1
         );
+        let skills = &prompts;
+        for text in [&skills.skill_revise, &skills.skill_update] {
+            assert!(text.contains("{skill}") && text.contains("{dir}"));
+        }
+        assert!(skills.skill_create.contains("{dir}"));
+    }
+
+    const SKILL_PROMPTS: &str =
+        "skill_create = 'Go.'\nskill_revise = 'Go.'\nskill_update = 'Go.'\n";
+
+    #[test]
+    fn skill_folders_and_switches_in_the_builtin_catalog() {
+        let catalog = builtin().unwrap();
+        let by_id = |id: &str| catalog.iter().find(|agent| agent.id == id).unwrap();
+        let claude = by_id("claude").skill_dirs.as_ref().unwrap();
+        assert_eq!(claude.global, strings(&[".claude/skills"]));
+        assert_eq!(
+            by_id("claude").skill_switch,
+            Some(SkillSwitch::ClaudeOverrides)
+        );
+        assert_eq!(by_id("codex").skill_switch, Some(SkillSwitch::CodexConfig));
+        // Codex CLI's deprecated user folder, which its own skill-installer still writes to.
+        assert_eq!(
+            by_id("codex").skill_dirs.as_ref().unwrap().global,
+            strings(&[".agents/skills", ".codex/skills"])
+        );
+        // A switch only where the docs name a file mechanism.
+        let switches: Vec<&str> = catalog
+            .iter()
+            .filter(|agent| agent.skill_switch.is_some())
+            .map(|agent| agent.id.as_str())
+            .collect();
+        assert_eq!(switches, ["claude", "codex"]);
+        assert!(catalog
+            .iter()
+            .filter(|agent| agent.skill_dirs.is_some())
+            .all(|agent| agent.skill_dirs.as_ref().unwrap().validate().is_ok()));
+        assert!(by_id("aider").skill_dirs.is_none());
+    }
+
+    #[test]
+    fn skill_folders_must_stay_below_their_base() {
+        let base = "[[agent]]\nid = 'a'\nname = 'A'\ncommands = ['a']\n";
+        for bad in [
+            "'../x'", "'/abs'", "'a\\\\b'", "'C:/x'", "''", "'a//b'", "'./x'",
+        ] {
+            let source = format!("{base}skill_dirs = {{ global = [{bad}] }}\n");
+            assert!(parse(&source).is_err(), "{bad}");
+        }
+        let ok = format!("{base}skill_dirs = {{ global = ['.x/skills'] }}\n");
+        assert!(parse(&ok).is_ok());
     }
 
     #[test]

@@ -2402,3 +2402,9 @@ substitution, shared `OPENCODE_CONFIG_CONTENT`, 1.x and 2.x). The catalog gained
 with seven fixed reasons and Settings > Providers a table of agents against sources. Pages changed:
 [[provider-probe-measurement]], [[cloud-models-per-agent]], [[local-models-per-agent]],
 [[0022-models-and-local-llm-servers]], [[0038-cloud-model-providers]].
+
+## [2026-12-05] ingest | Agent skills research and the skills area
+Research on the Agent Skills format, the folders and switches of 13 CLIs, installers and security was filed (raw record, source page). ADR 0039 decides a Settings > Skills area for version 1: read-only inventory from the catalog's new `skill_dirs`, switches only for Claude Code and Codex CLI, own groups, agents as workers; installer and manifest later. Pages changed: [[skills-research]], [[0039-skills-area]], [[skills-area]].
+
+## [2026-12-05] ingest | Claude Code managed settings and CLAUDE_CONFIG_DIR
+Read the docs for where managed settings lie and how they rank (raw record, source page). The skills area now reads managed `skillOverrides` (no switch for such a skill), follows `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, follows links into known skills folders and sets a damaged groups file aside. Pages changed: [[claude-managed-settings-reading]], [[skills-area]], [[0039-skills-area]].

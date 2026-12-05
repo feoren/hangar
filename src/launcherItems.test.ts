@@ -149,6 +149,7 @@ describe("quick access beyond sessions", () => {
       "settings:programs",
       "settings:providers",
       "settings:subAgents",
+      "settings:skills",
       "settings:snippets",
       "settings:dictation",
       "settings:account",

@@ -1314,6 +1314,8 @@ mod tests {
             prompt_args: None,
             agent_args: None,
             agent_program: None,
+            skill_dirs: None,
+            skill_switch: None,
             job_breakaway: false,
             agent_commands: Vec::new(),
             models: None,

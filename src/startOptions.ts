@@ -2,7 +2,7 @@
 // extra instruction and, in a worktree Hangar has just created, a first prompt that checks the
 // base branch upstream. The backend applies each only where the program takes it.
 
-import type { Profile, SessionModel, StartOptions } from "./api";
+import type { Profile, SessionModel, SkillRef, StartOptions, StartPrompt } from "./api";
 import type { Settings } from "./settings";
 
 /**
@@ -15,12 +15,16 @@ export function startOptions(
   freshWorktree: boolean,
   subAgent: string | null = null,
   model: SessionModel | null = null,
+  /** A skills-area task (ADR 0039): its prompt replaces the worktree check. */
+  skillTask: { prompt: StartPrompt; skill: SkillRef } | null = null,
 ): StartOptions {
   return {
     instructions: settings.hangarMd,
-    startPrompt: freshWorktree && settings.worktreeUpstreamCheck ? "worktree" : null,
+    startPrompt:
+      skillTask?.prompt ?? (freshWorktree && settings.worktreeUpstreamCheck ? "worktree" : null),
     ...(subAgent === null ? {} : { subAgent }),
     ...(model === null ? {} : { model }),
+    ...(skillTask === null ? {} : { skill: skillTask.skill }),
   };
 }
 

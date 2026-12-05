@@ -116,3 +116,8 @@ export function resetLibraryStore(): void {
   folders = [];
   state = { library: EMPTY_LIBRARY, figures: new Map(), error: null, read: null };
 }
+
+/** The project folders the window named for the listing, for views that read the same folders. */
+export function libraryFolders(): readonly string[] {
+  return folders;
+}

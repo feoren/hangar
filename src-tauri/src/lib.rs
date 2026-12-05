@@ -119,6 +119,9 @@ pub mod server_check;
 pub mod session;
 pub mod session_recap;
 pub mod single_instance;
+pub mod skill_groups;
+pub mod skill_switch;
+pub mod skills;
 pub mod start_model;
 pub mod status_line;
 pub mod subagent_counts;
@@ -1100,6 +1103,9 @@ pub fn run() -> tauri::Result<()> {
             commands::dictation_install_model,
             commands::dictation_remove_model,
             commands::sub_agent_library,
+            commands::skills_library,
+            commands::set_skills_enabled,
+            commands::save_skill_groups,
             commands::create_sub_agent,
             commands::sync_sub_agents,
             commands::set_sub_agent_model,

@@ -49,6 +49,16 @@ describe("startOptions", () => {
     });
   });
 
+  it("lets a skill task replace the worktree check and carries its skill", () => {
+    const skill = { name: "pdf-tools", dir: ".claude/skills", project: false };
+    expect(startOptions(on, true, null, null, { prompt: "skillRevise", skill })).toEqual({
+      instructions: true,
+      startPrompt: "skillRevise",
+      skill,
+    });
+    expect(startOptions(on, false)).not.toHaveProperty("skill");
+  });
+
   it("names the sub-agent only when one is asked for", () => {
     expect(startOptions(on, false, "backend")).toEqual({
       instructions: true,

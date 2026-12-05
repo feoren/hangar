@@ -186,6 +186,7 @@ const profiles = [
     remoteEfforts: CLOUD_EFFORTS,
     modelSupport: ALL_YES,
     teamCapable: true,
+    skillAgent: true,
     teamBlock: null,
     // As the agent catalog lists them for Claude Code.
     agentCommands: [
@@ -1323,6 +1324,80 @@ const subAgentLibrary = {
 /** No figure picked by hand: each agent wears the one its role points to. */
 const subAgentFigures = {};
 
+// Settings > Skills (skills.rs): made-up skills, two groups, one with a differing copy.
+const skillPlace = (dir: string, readers: string[]) => ({
+  scope: "global",
+  folder: null,
+  dir,
+  fingerprint: "0",
+  readers,
+});
+const claudeAndCodexReaders = ["claude", "opencode"];
+const mockSkill = (name: string, description: string, extra: Record<string, unknown> = {}) => ({
+  name,
+  description,
+  places: [skillPlace(".claude/skills", claudeAndCodexReaders)],
+  readers: claudeAndCodexReaders,
+  notes: [],
+  differs: false,
+  managed: true,
+  origin: null,
+  switches: [{ program: "claude", state: "on" }],
+  usage: null,
+  ...extra,
+});
+let skillGroups = [
+  { id: "g1", name: "Büro", skills: ["pdf-forms", "meeting-notes"] },
+  { id: "g2", name: "Entwicklung", skills: ["code-review", "release-notes"] },
+];
+const skillsLibrary = () => ({
+  skills: [
+    mockSkill(
+      "code-review",
+      "Review a change for bugs, style and missing tests before it is merged.",
+      {
+        usage: { count: 42, lastUsedAt: Date.now() - 3 * 3_600_000 },
+        notes: ["allowedTools"],
+      },
+    ),
+    mockSkill("meeting-notes", "Turn raw meeting notes into decisions, owners and next steps.", {
+      places: [
+        skillPlace(".claude/skills", claudeAndCodexReaders),
+        skillPlace(".agents/skills", ["codex", "opencode"]),
+      ],
+      readers: ["claude", "codex", "opencode"],
+      switches: [
+        { program: "claude", state: "on" },
+        { program: "codex", state: "on" },
+      ],
+      differs: true,
+    }),
+    mockSkill("pdf-forms", "Fill in and read PDF forms, tables and scanned pages.", {
+      notes: ["scripts"],
+      switches: [{ program: "claude", state: "off" }],
+      usage: { count: 7, lastUsedAt: Date.now() - 9 * 86_400_000 },
+    }),
+    mockSkill(
+      "release-notes",
+      "Write release notes from the commit history in the project's tone.",
+      {
+        origin: { kind: "frontmatter", detail: "https://example.com/skills/release-notes" },
+      },
+    ),
+    mockSkill(
+      "translate-ui",
+      "Translate interface texts into the project's languages and keep placeholders.",
+      {
+        places: [skillPlace(".agents/skills", ["codex", "opencode"])],
+        readers: ["codex", "opencode"],
+        switches: [{ program: "codex", state: "on" }],
+      },
+    ),
+  ],
+  problems: [],
+  groups: { groups: skillGroups },
+});
+
 // The day so far in tokens and estimated dollars (cost_service.rs): Claude Code's two sessions
 // and Codex CLI.
 const COST_DAY = "2026-11-10";
@@ -1802,6 +1877,13 @@ const handlers: Record<string, (args: Args) => unknown> = {
   dismiss_turn_failure: () => null,
   // Sub-agent definitions and their figures.
   sub_agent_library: () => subAgentLibrary,
+  skills_library: skillsLibrary,
+  set_skills_enabled: () => null,
+  save_skill_groups: (args: Args) => {
+    const stored = args.groups as { groups: typeof skillGroups };
+    skillGroups = stored.groups;
+    return stored;
+  },
   sub_agent_figures: () => subAgentFigures,
   sub_agent_settings: () => ({ models: {}, provideOff: [] }),
   sync_sub_agents: () => null,

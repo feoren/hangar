@@ -34,6 +34,8 @@ import {
   type Profile,
   type SessionInfo,
   type SessionModel,
+  type SkillRef,
+  type StartPrompt,
   type Worktree,
 } from "./api";
 import type { MenuGroup, MenuItem } from "./AppMenu";
@@ -473,6 +475,7 @@ import {
 } from "./settings";
 import { SettingsDialog } from "./SettingsDialog";
 import type { SettingsSection } from "./settingsSections";
+import type { SkillTask } from "./skills";
 import {
   focusCycleStep,
   formatShortcut,
@@ -3182,6 +3185,7 @@ export function App() {
       subAgent: string | null = null,
       resume: { cliSessionId: string | null } | null = null,
       model: SessionModel | null = null,
+      skillTask: { prompt: StartPrompt; skill: SkillRef } | null = null,
     ): Promise<number | null> => {
       const fail = onError ?? setError;
       const base = folder ?? targetRef.current;
@@ -3224,6 +3228,7 @@ export function App() {
             worktree !== undefined && prepared === undefined,
             subAgent,
             model,
+            skillTask,
           ),
         );
         terminal.setId(info.id);
@@ -4956,6 +4961,25 @@ export function App() {
   /** A profile was saved or deleted in Settings: the backend's new list applies at once. */
   const applyProfiles = (next: Profile[]) => {
     setProfiles((current) => (sameProfiles(current, next) ? current : next));
+  };
+
+  /** A skill task from Settings > Skills: a new agent session with the checked prompt (ADR 0039). */
+  const startSkillTask = (task: SkillTask) => {
+    const profile = profiles.find((candidate) => candidate.id === task.profileId);
+    if (profile === undefined) return;
+    setDialog(null);
+    void start(
+      profile,
+      task.folder ?? undefined,
+      "private",
+      undefined,
+      undefined,
+      undefined,
+      null,
+      null,
+      null,
+      { prompt: task.prompt, skill: task.skill },
+    );
   };
 
   const updateSettings = (patch: Partial<Settings>) => {
@@ -9890,6 +9914,7 @@ export function App() {
               onEnabled: switchClosed,
               onClear: clearClosed,
             }}
+            onSkillTask={startSkillTask}
             onOpenUsageInfo={openUsageInfo}
             onOpenProfileFile={openProfileFile}
             onOpenHangarMd={openHangarMd}
