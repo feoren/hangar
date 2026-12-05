@@ -2319,10 +2319,11 @@ h2 .beta-badge {
   display: none;
 }
 
-/* 5 px below the line above each group, the same for every group and the top rule. */
+/* The same air above and below the header's button, so its hover face sits in the middle of the
+   band between the line above and the next line or the group's content. */
 .section-title.group-title {
   margin: 0;
-  padding: 5px 8px 2px;
+  padding: 4px 8px;
 }
 
 .group-toggle {
