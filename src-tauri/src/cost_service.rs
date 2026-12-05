@@ -8,8 +8,14 @@
 //! signal only when a number changed and then reads the [`CostReport`]. Only numbers, titles and
 //! program names leave this module, never text of a transcript.
 //!
+//! Models in a provider's own form (`vendor/model`, as Claude Code writes them when it runs
+//! against OpenRouter) have no entry in the table; their price comes from the provider's model
+//! list ([`ProviderPrices`]) when a key for it is stored, and the tokens read before the list came
+//! are priced afterwards.
+//!
 //! Other agents: Codex CLI keeps token counts in rollout files Hangar cannot tie to a session,
-//! and the others document no usage log; their sessions show nothing (see the wiki).
+//! and the others document no usage log; their sessions show nothing, and the report names their
+//! programs ([`CostReport::uncounted`]) so the window says so (see the wiki).
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -23,7 +29,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::lock;
-use crate::model_prices::PriceTable;
+use crate::model_prices::{PriceTable, RemotePrices};
 use crate::session::SessionId;
 use crate::subagents::claude::{is_agent_id, is_real_dir, ClaudeSource, MAX_AGENTS};
 use crate::subagents::{SubAgentKind, Target};
@@ -39,6 +45,8 @@ pub const LEDGER_FILE: &str = "cost-ledger.json";
 /// Days the ledger keeps; the report shows [`REPORT_DAYS`] of them.
 pub const KEEP_DAYS: i64 = 31;
 pub const REPORT_DAYS: i64 = 7;
+/// The provider's list is asked for at most this often (the list itself is cached for an hour).
+pub const PROVIDER_RETRY: Duration = Duration::from_secs(5 * 60);
 /// The ledger is written at most this often while sessions work, and on exit.
 const SAVE_INTERVAL: Duration = Duration::from_secs(30);
 /// Bounds the ledger: the conversations with the newest days win.
@@ -128,6 +136,13 @@ pub struct CostReport {
     /// Where the prices come from and when they were taken.
     pub price_source: String,
     pub price_date: String,
+    /// Where the prices of models in a provider's form come from and when they were read; empty
+    /// while no running session's cost uses them.
+    pub provider_price_source: String,
+    pub provider_price_date: String,
+    /// Programs of running agent sessions whose usage Hangar cannot read, each once, sorted:
+    /// they have no numbers (not zero), and the window says so.
+    pub uncounted: Vec<String>,
 }
 
 impl CostReport {
@@ -234,6 +249,7 @@ fn build_report(
     live: &[(SessionId, String)],
     totals: &BTreeMap<SessionId, Bucket>,
     prices: &PriceTable,
+    extras: &ReportExtras,
     today: Day,
 ) -> CostReport {
     let sessions = totals
@@ -286,8 +302,36 @@ fn build_report(
         days,
         price_source: prices.source.clone(),
         price_date: prices.retrieved.clone(),
+        provider_price_source: if extras.provider_prices_used {
+            prices.remote.source.clone()
+        } else {
+            String::new()
+        },
+        provider_price_date: if extras.provider_prices_used {
+            prices.remote.retrieved.clone()
+        } else {
+            String::new()
+        },
+        uncounted: extras.uncounted.clone(),
     }
 }
+
+/// What the report carries besides the ledger and the totals.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReportExtras {
+    /// Some running session's cost uses the provider's list.
+    pub provider_prices_used: bool,
+    /// See [`CostReport::uncounted`].
+    pub uncounted: Vec<String>,
+}
+
+/// The provider's prices for models in its own form, or `None` while there is no list (no key
+/// stored, or the list was not reachable). Called at most every [`PROVIDER_RETRY`] and only while
+/// a running session's response names such a model that has no price; it may block on the network.
+pub type ProviderPrices = Box<dyn Fn() -> Option<RemotePrices> + Send>;
+
+/// Programs without readable usage among the running agent sessions ([`CostReport::uncounted`]).
+pub type UncountedPrograms = Box<dyn Fn() -> Vec<String> + Send>;
 
 /// The main transcript and the transcripts of the conversation's sub-agents, newest
 /// [`MAX_AGENTS`]. Only real files in real folders count, never links.
@@ -339,6 +383,11 @@ struct Poller {
     trackers: HashMap<SessionId, Tracker>,
     prices: PriceTable,
     local_day: LocalDay,
+    provider: ProviderPrices,
+    /// The provider's list is not asked for before this time.
+    provider_after: Option<Instant>,
+    /// Sessions whose numbers changed through new provider prices, for the next [`Self::poll`].
+    repriced: Vec<SessionId>,
 }
 
 impl Poller {
@@ -347,7 +396,52 @@ impl Poller {
             trackers: HashMap::new(),
             prices,
             local_day,
+            provider: Box::new(|| None),
+            provider_after: None,
+            repriced: Vec::new(),
         }
+    }
+
+    fn with_provider(mut self, provider: ProviderPrices) -> Self {
+        self.provider = provider;
+        self
+    }
+
+    /// Asks the provider for prices when a running session has a response that names one of its
+    /// models without a price, and at most every [`PROVIDER_RETRY`] (a failed or empty answer
+    /// counts too). New prices replace the old ones and price what was read before. Called without
+    /// the ledger's lock, because the answer may need the network.
+    fn refresh_provider_prices(&mut self, now: Instant) {
+        if self.provider_after.is_some_and(|after| now < after) {
+            return;
+        }
+        if !self
+            .trackers
+            .values()
+            .any(|tracker| tracker.tally.awaits_provider_prices())
+        {
+            return;
+        }
+        self.provider_after = Some(now + PROVIDER_RETRY);
+        let Some(remote) = (self.provider)() else {
+            return;
+        };
+        if remote == self.prices.remote {
+            return;
+        }
+        self.prices.set_remote(remote);
+        for (id, tracker) in &mut self.trackers {
+            if tracker.tally.reprice(&self.prices) {
+                self.repriced.push(*id);
+            }
+        }
+    }
+
+    /// Some running session's cost uses the provider's prices.
+    fn provider_prices_used(&self) -> bool {
+        self.trackers
+            .values()
+            .any(|tracker| tracker.tally.uses_provider_prices())
     }
 
     /// Reads the targets' transcripts and writes what changed into `ledger`. Returns the running
@@ -359,6 +453,7 @@ impl Poller {
     ) -> (BTreeMap<SessionId, Bucket>, bool) {
         self.trackers
             .retain(|id, _| targets.iter().any(|target| target.id == *id));
+        let repriced = std::mem::take(&mut self.repriced);
         let mut totals = BTreeMap::new();
         let mut changed = false;
         for target in targets {
@@ -384,7 +479,7 @@ impl Poller {
                 tracker.title.clone_from(&target.title);
                 tracker.program.clone_from(&target.program);
             }
-            if read || renamed {
+            if read || renamed || repriced.contains(&target.id) {
                 let days: BTreeMap<String, Bucket> = tracker
                     .tally
                     .days()
@@ -445,6 +540,8 @@ impl CostService {
         &self,
         ledger: PathBuf,
         prices: PriceTable,
+        provider: ProviderPrices,
+        uncounted: UncountedPrograms,
         targets: impl Fn() -> Vec<CostTarget> + Send + 'static,
         emit: impl Fn(&CostReport) + Send + 'static,
     ) -> io::Result<()> {
@@ -455,11 +552,13 @@ impl CostService {
             .name("cost-usage".into())
             .spawn(move || {
                 *lock(&shared) = Some((ledger.clone(), Ledger::load(&ledger), false));
-                let mut poller = Poller::new(prices, system_local_day);
+                let mut poller = Poller::new(prices, system_local_day).with_provider(provider);
                 let mut saved = Instant::now();
                 while !stop.load(Ordering::Relaxed) {
                     let targets = targets();
                     let today = system_local_day(now_secs()).unwrap_or(Day::from_index(0));
+                    poller.refresh_provider_prices(Instant::now());
+                    let unreadable = uncounted();
                     let report = {
                         let mut guard = lock(&shared);
                         let Some((path, ledger, dirty)) = guard.as_mut() else {
@@ -479,7 +578,11 @@ impl CostService {
                             .iter()
                             .map(|t| (t.id, t.target.session.clone()))
                             .collect();
-                        build_report(ledger, &live, &totals, &poller.prices, today)
+                        let extras = ReportExtras {
+                            provider_prices_used: poller.provider_prices_used(),
+                            uncounted: unreadable,
+                        };
+                        build_report(ledger, &live, &totals, &poller.prices, &extras, today)
                     };
                     let changed = {
                         let mut current = lock(&latest);
@@ -589,6 +692,7 @@ mod tests {
             &[(3, SESSION.into())],
             &totals,
             &poller.prices,
+            &ReportExtras::default(),
             day("2026-03-30"),
         );
         assert_eq!(report.today, "2026-03-30");
@@ -626,10 +730,117 @@ mod tests {
         // A closed session stays in the days, without a session id.
         let (totals, _) = poller.poll(&[], &mut ledger);
         assert!(totals.is_empty());
-        let report = build_report(&ledger, &[], &totals, &poller.prices, day("2026-03-30"));
+        let report = build_report(
+            &ledger,
+            &[],
+            &totals,
+            &poller.prices,
+            &ReportExtras::default(),
+            day("2026-03-30"),
+        );
         assert!(report.sessions.is_empty());
         assert_eq!(report.days[0].sessions[0].session_id, None);
         assert_eq!(report.days[0].sessions[0].title, "Review");
+    }
+
+    fn provider_list() -> RemotePrices {
+        let mut remote = RemotePrices::new("OpenRouter model list", "2026-12-05");
+        remote.insert(crate::model_prices::ModelPrice {
+            id: "vendor/model-1".into(),
+            input: 1.0,
+            output: 2.0,
+            cache_write_5m: None,
+            cache_write_1h: None,
+            cache_read: None,
+            fast_factor: None,
+            long_above: None,
+            long_input: None,
+            long_output: None,
+        });
+        remote
+    }
+
+    #[test]
+    fn the_providers_list_prices_its_models_and_is_asked_rarely() {
+        use std::sync::atomic::AtomicUsize;
+
+        let dir = TempDir::new("cost-provider");
+        let project = dir.path().join("config").join("projects").join("p");
+        fs::create_dir_all(&project).unwrap();
+        let main = project.join(format!("{SESSION}.jsonl"));
+        let line = |id: &str, model: &str| {
+            format!(
+                "{{\"type\":\"assistant\",\"timestamp\":\"2026-03-30T08:00:00Z\",\"message\":{{\"id\":\"{id}\",\"model\":\"{model}\",\"usage\":{{\"input_tokens\":1000000,\"output_tokens\":1000000}}}}}}
+"
+            )
+        };
+        append(&main, &line("a", "vendor/model-1"));
+        append(&main, &line("b", "vendor/unlisted"));
+        let asked = std::sync::Arc::new(AtomicUsize::new(0));
+        let counter = std::sync::Arc::clone(&asked);
+        let answer = std::sync::Arc::new(std::sync::Mutex::new(None::<RemotePrices>));
+        let source = std::sync::Arc::clone(&answer);
+        let mut poller =
+            Poller::new(PriceTable::built_in(), berlin).with_provider(Box::new(move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+                lock(&source).clone()
+            }));
+        let mut ledger = Ledger::default();
+        let targets = [target(&dir, 3, "Claude Code")];
+        let start = Instant::now();
+        // Before the first read nothing waits for a list, so nothing is asked.
+        poller.refresh_provider_prices(start);
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+        let (totals, _) = poller.poll(&targets, &mut ledger);
+        assert_eq!(totals[&3].unpriced, 4_000_000);
+        // No list yet (no key, or no answer): asked once, then not again for the retry time.
+        poller.refresh_provider_prices(start);
+        poller.refresh_provider_prices(start + Duration::from_secs(60));
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        assert!(!poller.provider_prices_used());
+        // The list arrives at the next try: what was read before is priced, the ledger follows.
+        *lock(&answer) = Some(provider_list());
+        poller.refresh_provider_prices(start + PROVIDER_RETRY);
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+        assert!(poller.provider_prices_used());
+        let (totals, changed) = poller.poll(&targets, &mut ledger);
+        assert!(changed);
+        assert_eq!(totals[&3].unpriced, 2_000_000);
+        assert!((totals[&3].cost - 3.0).abs() < 1e-9);
+        assert!((ledger.sessions[SESSION].days["2026-03-30"].cost - 3.0).abs() < 1e-9);
+        let report = build_report(
+            &ledger,
+            &[(3, SESSION.into())],
+            &totals,
+            &poller.prices,
+            &ReportExtras {
+                provider_prices_used: poller.provider_prices_used(),
+                uncounted: vec!["Codex CLI".into()],
+            },
+            day("2026-03-30"),
+        );
+        assert_eq!(report.provider_price_source, "OpenRouter model list");
+        assert_eq!(report.provider_price_date, "2026-12-05");
+        assert_eq!(report.uncounted, ["Codex CLI"]);
+        assert!(report.sessions[0].amount.partial);
+        // An unlisted model still waits, so the list is asked again after the retry time, and the
+        // same list changes nothing.
+        poller.refresh_provider_prices(start + PROVIDER_RETRY + Duration::from_secs(1));
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+        poller.refresh_provider_prices(start + 2 * PROVIDER_RETRY);
+        assert_eq!(asked.load(Ordering::SeqCst), 3);
+        assert!(poller.repriced.is_empty());
+        // Without the used flag the report names no provider source.
+        let report = build_report(
+            &ledger,
+            &[],
+            &BTreeMap::new(),
+            &poller.prices,
+            &ReportExtras::default(),
+            day("2026-03-30"),
+        );
+        assert_eq!(report.provider_price_source, "");
+        assert!(report.uncounted.is_empty());
     }
 
     #[test]
@@ -657,6 +868,7 @@ mod tests {
             &[(1, SESSION.into())],
             &totals,
             &PriceTable::built_in(),
+            &ReportExtras::default(),
             day("2026-11-13"),
         );
         assert_eq!(report.sessions[0].amount.cost_usd, None);

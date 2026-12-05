@@ -4,10 +4,17 @@
 // the report anew, and only the answer to the newest read counts.
 
 import { listen } from "@tauri-apps/api/event";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { api, COST_USAGE_CHANGED } from "./api";
-import { costText, parseCostReport, type CostReport, type SessionCost } from "./costs";
+import {
+  costText,
+  parseCostReport,
+  parseKeyUsage,
+  type CostReport,
+  type KeyUsage,
+  type SessionCost,
+} from "./costs";
 
 let report: CostReport | null = null;
 const listeners = new Set<() => void>();
@@ -74,4 +81,37 @@ export function useSessionCostText(sessionId: number, language: string): string 
     return cost === undefined ? null : costText(cost, language);
   };
   return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+/** How often the open cost dialog asks; the backend reuses an answer for five minutes anyway. */
+export const PROVIDER_USAGE_POLL_MS = 60_000;
+
+/**
+ * What the stored OpenRouter key has spent: asked when the component mounts (the dialog opens),
+ * then every minute while it stays. `null` without a key, without an answer, or outside Tauri.
+ */
+export function useProviderUsage(): KeyUsage | null {
+  const [usage, setUsage] = useState<KeyUsage | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const ask = () => {
+      try {
+        api
+          .providerUsage("openrouter")
+          .then((value) => {
+            if (alive) setUsage(parseKeyUsage(value));
+          })
+          .catch(() => undefined);
+      } catch {
+        // Outside Tauri (browser preview) there is no backend.
+      }
+    };
+    ask();
+    const timer = window.setInterval(ask, PROVIDER_USAGE_POLL_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  return usage;
 }

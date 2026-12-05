@@ -15469,9 +15469,16 @@ body.session-dragging .session-actions {
   margin: 8px 0;
 }
 
-.cost-note {
+.cost-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin: 14px 0 0;
   font-size: 12px;
+}
+
+.cost-notes > p {
+  margin: 0;
 }
 
 .budget-input,

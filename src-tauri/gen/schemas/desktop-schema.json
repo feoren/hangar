@@ -1197,6 +1197,12 @@
           "markdownDescription": "Enables the provider_top_models command without any pre-configured scope."
         },
         {
+          "description": "Enables the provider_usage command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-provider-usage",
+          "markdownDescription": "Enables the provider_usage command without any pre-configured scope."
+        },
+        {
           "description": "Enables the prune_hangar_worktree command without any pre-configured scope.",
           "type": "string",
           "const": "allow-prune-hangar-worktree",
@@ -2833,6 +2839,12 @@
           "type": "string",
           "const": "deny-provider-top-models",
           "markdownDescription": "Denies the provider_top_models command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the provider_usage command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-provider-usage",
+          "markdownDescription": "Denies the provider_usage command without any pre-configured scope."
         },
         {
           "description": "Denies the prune_hangar_worktree command without any pre-configured scope.",

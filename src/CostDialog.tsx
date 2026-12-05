@@ -1,9 +1,9 @@
 import { compactTokens } from "./contextUsage";
-import { costText, dayLabel, formatUsd, todayCost, type CostAmount } from "./costs";
+import { costText, dayLabel, formatCredits, formatUsd, todayCost, type CostAmount } from "./costs";
 import { Dialog } from "./Dialog";
 import { useT } from "./i18n";
 import { CloseIcon } from "./icons";
-import { useCostReport } from "./useCosts";
+import { useCostReport, useProviderUsage } from "./useCosts";
 
 interface Props {
   language: string;
@@ -21,11 +21,13 @@ function amountText(amount: CostAmount, language: string, tokens: (count: string
 
 /**
  * Tokens and estimated cost: today per session, then the last seven days as bars. Only sessions
- * whose program keeps readable usage (Claude Code) appear; nothing else is guessed.
+ * whose program keeps readable usage (Claude Code, also against OpenRouter) appear; programs
+ * Hangar cannot read are named, not counted as zero, and nothing else is guessed.
  */
 export function CostDialog({ language, budget, onClose }: Props) {
   const t = useT();
   const report = useCostReport();
+  const account = useProviderUsage();
   const today = report === null ? undefined : todayCost(report);
   const days = report?.days ?? [];
   const empty = days.every((day) => day.total === 0) && (report?.sessions.size ?? 0) === 0;
@@ -121,11 +123,32 @@ export function CostDialog({ language, budget, onClose }: Props) {
         </>
       )}
 
-      <p className="muted cost-note">
-        {report !== null && report.priceSource !== ""
-          ? t("costs.note", { source: report.priceSource, date: report.priceDate })
-          : t("costs.noteNoPrices")}
-      </p>
+      <div className="cost-notes muted">
+        {report !== null && report.providerPriceSource !== "" && (
+          <p>
+            {t("costs.providerPrices", {
+              source: report.providerPriceSource,
+              date: report.providerPriceDate,
+            })}
+          </p>
+        )}
+        {report !== null && report.uncounted.length > 0 && (
+          <p>{t("costs.uncounted", { programs: report.uncounted.join(", ") })}</p>
+        )}
+        {account !== null && (
+          <p>
+            {t("costs.account", {
+              today: formatCredits(account.today, language),
+              total: formatCredits(account.total, language),
+            })}
+          </p>
+        )}
+        <p>
+          {report !== null && report.priceSource !== ""
+            ? t("costs.note", { source: report.priceSource, date: report.priceDate })
+            : t("costs.noteNoPrices")}
+        </p>
+      </div>
     </Dialog>
   );
 }

@@ -915,6 +915,12 @@ export const api = {
   providerTopModels: (provider: CloudProviderId) =>
     invoke<unknown>("provider_top_models", { provider }),
   /**
+   * What the stored key has spent with the provider (today in the provider's UTC day, and all
+   * time), `null` without a key or an answer. The backend reuses an answer for five minutes. Check
+   * with `parseKeyUsage` (costs.ts).
+   */
+  providerUsage: (provider: CloudProviderId) => invoke<unknown>("provider_usage", { provider }),
+  /**
    * One request to Hangar's website (the address is fixed in the backend): "up" for any 2xx or
    * 3xx answer, "down" otherwise. Check with `parseWebsiteStatus` (useWebsiteStatus.ts).
    */

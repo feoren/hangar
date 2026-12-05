@@ -582,6 +582,29 @@ pub async fn provider_top_models(
     .unwrap_or(None)
 }
 
+/// What the stored provider key has spent (provider_usage.rs): today (the provider's UTC day) and
+/// all time, for the cost overview's own line. `None` without a key and before the first answer.
+/// The key is read from the keychain on the backend and goes only to the provider's fixed address;
+/// the answer is cached for five minutes, so asking often costs nothing.
+#[tauri::command]
+pub async fn provider_usage(
+    app: tauri::AppHandle,
+    provider: crate::start_model::CloudProvider,
+) -> Option<crate::provider_usage::KeyUsage> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = app.state::<SessionManager>().secret_store();
+        let cloud = app.state::<crate::cloud_models::CloudModels>();
+        app.state::<crate::provider_usage::UsageCache>().get(
+            provider,
+            store.as_ref(),
+            &cloud.fetch,
+            crate::work_log::now_ms(),
+        )
+    })
+    .await
+    .unwrap_or(None)
+}
+
 /// Per `secret_env` name of the profile whether a value is stored; never the value.
 #[tauri::command]
 pub async fn profile_secrets(

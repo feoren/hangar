@@ -294,12 +294,17 @@ const de = {
   "costs.tokens": "{count} Token",
   "costs.peek": "Token {tokens} · {cost}",
   "costs.peekTokens": "Token {tokens}",
-  "costs.noneToday": "Heute noch nichts verbraucht.",
+  "costs.noneToday": "Heute noch nichts gezählt.",
   "costs.closed": "geschlossen",
   "costs.empty": "Noch keine Daten. Hangar zählt Token und Kosten für Sessions von Claude Code.",
   "costs.note":
     "Schätzung aus den Transkripten von Claude Code. Preise: {source}, Stand {date}. Eigene Preise in model-prices.toml neben profiles.toml.",
   "costs.noteNoPrices": "Schätzung aus den Transkripten von Claude Code.",
+  "costs.providerPrices": "Preise der OpenRouter-Modelle: {source}, gelesen am {date}.",
+  "costs.uncounted":
+    "Nicht gezählt: {programs}. Ihre Nutzung lässt sich nicht verlässlich einer Session zuordnen.",
+  "costs.account":
+    "OpenRouter, alles mit deinem Schlüssel Ausgegebene (alle Programme): heute {today} Credits (UTC-Tag), insgesamt {total} Credits.",
   "costs.budget": "Tagesbudget in US-Dollar",
   "costs.budgetNone": "Kein Budget",
   "costs.budgetHelp":
@@ -3315,12 +3320,16 @@ const en: Record<MessageKey, string> = {
   "costs.tokens": "{count} tokens",
   "costs.peek": "Tokens {tokens} · {cost}",
   "costs.peekTokens": "Tokens {tokens}",
-  "costs.noneToday": "Nothing used today yet.",
+  "costs.noneToday": "Nothing counted today yet.",
   "costs.closed": "closed",
   "costs.empty": "No data yet. Hangar counts tokens and costs for Claude Code sessions.",
   "costs.note":
     "Estimate from Claude Code's transcripts. Prices: {source}, as of {date}. Your own prices go in model-prices.toml next to profiles.toml.",
   "costs.noteNoPrices": "Estimate from Claude Code's transcripts.",
+  "costs.providerPrices": "Prices of OpenRouter models: {source}, read {date}.",
+  "costs.uncounted": "Not counted: {programs}. Their usage cannot be tied to a session reliably.",
+  "costs.account":
+    "OpenRouter, everything spent with your key (all programs): {today} credits today (UTC day), {total} credits in total.",
   "costs.budget": "Daily budget in US dollars",
   "costs.budgetNone": "No budget",
   "costs.budgetHelp":
@@ -6286,13 +6295,18 @@ const el: Record<MessageKey, string> = {
   "costs.tokens": "{count} tokens",
   "costs.peek": "Tokens {tokens} · {cost}",
   "costs.peekTokens": "Tokens {tokens}",
-  "costs.noneToday": "Καμία χρήση σήμερα ακόμη.",
+  "costs.noneToday": "Τίποτα δεν έχει μετρηθεί σήμερα ακόμη.",
   "costs.closed": "κλειστή",
   "costs.empty":
     "Δεν υπάρχουν δεδομένα ακόμη. Το Hangar μετρά tokens και κόστος για συνεδρίες του Claude Code.",
   "costs.note":
     "Εκτίμηση από τα αρχεία καταγραφής του Claude Code. Τιμές: {source}, στις {date}. Δικές σου τιμές στο model-prices.toml δίπλα στο profiles.toml.",
   "costs.noteNoPrices": "Εκτίμηση από τα αρχεία καταγραφής του Claude Code.",
+  "costs.providerPrices": "Τιμές των μοντέλων OpenRouter: {source}, διαβάστηκαν στις {date}.",
+  "costs.uncounted":
+    "Δεν μετρήθηκαν: {programs}. Η χρήση τους δεν μπορεί να αντιστοιχιστεί αξιόπιστα σε μια συνεδρία.",
+  "costs.account":
+    "OpenRouter, ό,τι ξοδεύτηκε με το κλειδί σου (όλα τα προγράμματα): σήμερα {today} credits (ημέρα UTC), συνολικά {total} credits.",
   "costs.budget": "Ημερήσιος προϋπολογισμός σε δολάρια ΗΠΑ",
   "costs.budgetNone": "Χωρίς προϋπολογισμό",
   "costs.budgetHelp":
@@ -9340,12 +9354,17 @@ const es: Record<MessageKey, string> = {
   "costs.tokens": "{count} tokens",
   "costs.peek": "Tokens {tokens} · {cost}",
   "costs.peekTokens": "Tokens {tokens}",
-  "costs.noneToday": "Hoy todavía no se ha usado nada.",
+  "costs.noneToday": "Hoy todavía no se ha contado nada.",
   "costs.closed": "cerrada",
   "costs.empty": "Aún no hay datos. Hangar cuenta tokens y costes de las sesiones de Claude Code.",
   "costs.note":
     "Estimación a partir de las transcripciones de Claude Code. Precios: {source}, a fecha de {date}. Tus propios precios van en model-prices.toml junto a profiles.toml.",
   "costs.noteNoPrices": "Estimación a partir de las transcripciones de Claude Code.",
+  "costs.providerPrices": "Precios de los modelos de OpenRouter: {source}, leídos el {date}.",
+  "costs.uncounted":
+    "No contado: {programs}. Su uso no se puede asignar de forma fiable a una sesión.",
+  "costs.account":
+    "OpenRouter, todo lo gastado con tu clave (todos los programas): {today} créditos hoy (día UTC), {total} créditos en total.",
   "costs.budget": "Presupuesto diario en dólares estadounidenses",
   "costs.budgetNone": "Sin presupuesto",
   "costs.budgetHelp":
@@ -12365,13 +12384,18 @@ const fr: Record<MessageKey, string> = {
   "costs.tokens": "{count} jetons",
   "costs.peek": "Jetons {tokens} · {cost}",
   "costs.peekTokens": "Jetons {tokens}",
-  "costs.noneToday": "Rien d'utilisé aujourd'hui pour l'instant.",
+  "costs.noneToday": "Rien de compté aujourd'hui pour l'instant.",
   "costs.closed": "fermée",
   "costs.empty":
     "Pas encore de données. Hangar compte les jetons et les coûts des sessions Claude Code.",
   "costs.note":
     "Estimation à partir des transcriptions de Claude Code. Prix : {source}, au {date}. Tes propres prix vont dans model-prices.toml à côté de profiles.toml.",
   "costs.noteNoPrices": "Estimation à partir des transcriptions de Claude Code.",
+  "costs.providerPrices": "Prix des modèles OpenRouter : {source}, relevés le {date}.",
+  "costs.uncounted":
+    "Non compté : {programs}. Leur utilisation ne peut pas être rattachée de façon fiable à une session.",
+  "costs.account":
+    "OpenRouter, tout ce qui a été dépensé avec ta clé (tous les programmes) : {today} crédits aujourd'hui (jour UTC), {total} crédits au total.",
   "costs.budget": "Budget journalier en dollars US",
   "costs.budgetNone": "Pas de budget",
   "costs.budgetHelp":
@@ -15414,12 +15438,17 @@ const it: Record<MessageKey, string> = {
   "costs.tokens": "{count} token",
   "costs.peek": "Token {tokens} · {cost}",
   "costs.peekTokens": "Token {tokens}",
-  "costs.noneToday": "Oggi ancora nessun consumo.",
+  "costs.noneToday": "Oggi ancora nulla di conteggiato.",
   "costs.closed": "chiusa",
   "costs.empty": "Ancora nessun dato. Hangar conta token e costi delle sessioni di Claude Code.",
   "costs.note":
     "Stima dalle trascrizioni di Claude Code. Prezzi: {source}, aggiornati al {date}. I tuoi prezzi vanno in model-prices.toml accanto a profiles.toml.",
   "costs.noteNoPrices": "Stima dalle trascrizioni di Claude Code.",
+  "costs.providerPrices": "Prezzi dei modelli OpenRouter: {source}, letti il {date}.",
+  "costs.uncounted":
+    "Non conteggiato: {programs}. Il loro utilizzo non può essere associato in modo affidabile a una sessione.",
+  "costs.account":
+    "OpenRouter, tutto ciò che è stato speso con la tua chiave (tutti i programmi): {today} crediti oggi (giorno UTC), {total} crediti in totale.",
   "costs.budget": "Budget giornaliero in dollari USA",
   "costs.budgetNone": "Nessun budget",
   "costs.budgetHelp":
@@ -18442,13 +18471,18 @@ const ja: Record<MessageKey, string> = {
   "costs.tokens": "{count} トークン",
   "costs.peek": "トークン {tokens} · {cost}",
   "costs.peekTokens": "トークン {tokens}",
-  "costs.noneToday": "今日はまだ使用がありません。",
+  "costs.noneToday": "今日はまだ集計がありません。",
   "costs.closed": "終了済み",
   "costs.empty":
     "まだデータがありません。Hangar は Claude Code のセッションのトークンとコストを集計します。",
   "costs.note":
     "Claude Code のトランスクリプトからの推定です。料金: {source}（{date} 時点）。独自の料金は profiles.toml と同じ場所の model-prices.toml に記述できます。",
   "costs.noteNoPrices": "Claude Code のトランスクリプトからの推定です。",
+  "costs.providerPrices": "OpenRouter モデルの価格: {source}、{date} に取得。",
+  "costs.uncounted":
+    "集計対象外: {programs}。使用量をセッションに確実に対応付けることはできません。",
+  "costs.account":
+    "OpenRouter、あなたのキーで使われた全額 (すべてのプログラム): 本日 {today} クレジット (UTC の日付)、累計 {total} クレジット。",
   "costs.budget": "1 日の予算 (米ドル)",
   "costs.budgetNone": "予算なし",
   "costs.budgetHelp":
@@ -21457,12 +21491,17 @@ const pl: Record<MessageKey, string> = {
   "costs.tokens": "Tokeny: {count}",
   "costs.peek": "Tokeny {tokens} · {cost}",
   "costs.peekTokens": "Tokeny {tokens}",
-  "costs.noneToday": "Dzisiaj jeszcze nic nie zużyto.",
+  "costs.noneToday": "Dzisiaj jeszcze nic nie uwzględniono.",
   "costs.closed": "zamknięta",
   "costs.empty": "Brak danych. Hangar liczy tokeny i koszty sesji Claude Code.",
   "costs.note":
     "Szacunek na podstawie transkryptów Claude Code. Ceny: {source}, stan na {date}. Własne ceny wpisz w model-prices.toml obok profiles.toml.",
   "costs.noteNoPrices": "Szacunek na podstawie transkryptów Claude Code.",
+  "costs.providerPrices": "Ceny modeli OpenRouter: {source}, odczytane {date}.",
+  "costs.uncounted":
+    "Nieuwzględnione: {programs}. Ich zużycia nie da się wiarygodnie przypisać do sesji.",
+  "costs.account":
+    "OpenRouter, wszystko wydane z twoim kluczem (wszystkie programy): dziś {today} kredytów (dzień UTC), łącznie {total} kredytów.",
   "costs.budget": "Dzienny budżet w dolarach USA",
   "costs.budgetNone": "Bez budżetu",
   "costs.budgetHelp":
@@ -24455,12 +24494,17 @@ const pt: Record<MessageKey, string> = {
   "costs.tokens": "{count} tokens",
   "costs.peek": "Tokens {tokens} · {cost}",
   "costs.peekTokens": "Tokens {tokens}",
-  "costs.noneToday": "Nada usado hoje ainda.",
+  "costs.noneToday": "Nada contado hoje ainda.",
   "costs.closed": "fechada",
   "costs.empty": "Ainda não há dados. O Hangar conta tokens e custos das sessões do Claude Code.",
   "costs.note":
     "Estimativa a partir das transcrições do Claude Code. Preços: {source}, em {date}. Seus próprios preços vão em model-prices.toml ao lado de profiles.toml.",
   "costs.noteNoPrices": "Estimativa a partir das transcrições do Claude Code.",
+  "costs.providerPrices": "Preços dos modelos do OpenRouter: {source}, lidos em {date}.",
+  "costs.uncounted":
+    "Não contado: {programs}. O uso deles não pode ser associado de forma confiável a uma sessão.",
+  "costs.account":
+    "OpenRouter, tudo o que foi gasto com a sua chave (todos os programas): {today} créditos hoje (dia UTC), {total} créditos no total.",
   "costs.budget": "Orçamento diário em dólares americanos",
   "costs.budgetNone": "Sem orçamento",
   "costs.budgetHelp":
@@ -27461,12 +27505,16 @@ const ru: Record<MessageKey, string> = {
   "costs.tokens": "Токены: {count}",
   "costs.peek": "Токены {tokens} · {cost}",
   "costs.peekTokens": "Токены {tokens}",
-  "costs.noneToday": "Сегодня пока ничего не израсходовано.",
+  "costs.noneToday": "Сегодня пока ничего не учтено.",
   "costs.closed": "закрыта",
   "costs.empty": "Данных пока нет. Hangar считает токены и расходы сессий Claude Code.",
   "costs.note":
     "Оценка по транскриптам Claude Code. Цены: {source}, на {date}. Свои цены можно указать в model-prices.toml рядом с profiles.toml.",
   "costs.noteNoPrices": "Оценка по транскриптам Claude Code.",
+  "costs.providerPrices": "Цены моделей OpenRouter: {source}, получены {date}.",
+  "costs.uncounted": "Не учтено: {programs}. Их расход нельзя надёжно привязать к сессии.",
+  "costs.account":
+    "OpenRouter, всё, что потрачено с твоим ключом (все программы): сегодня {today} кредитов (день по UTC), всего {total} кредитов.",
   "costs.budget": "Дневной бюджет в долларах США",
   "costs.budgetNone": "Без бюджета",
   "costs.budgetHelp":
@@ -30440,12 +30488,17 @@ const tr: Record<MessageKey, string> = {
   "costs.tokens": "{count} token",
   "costs.peek": "Token {tokens} · {cost}",
   "costs.peekTokens": "Token {tokens}",
-  "costs.noneToday": "Bugün henüz kullanım yok.",
+  "costs.noneToday": "Bugün henüz sayılan bir şey yok.",
   "costs.closed": "kapalı",
   "costs.empty": "Henüz veri yok. Hangar, Claude Code oturumlarının token ve maliyetlerini sayar.",
   "costs.note":
     "Claude Code dökümlerinden tahmin. Fiyatlar: {source}, {date} itibarıyla. Kendi fiyatlarını profiles.toml yanındaki model-prices.toml dosyasına yaz.",
   "costs.noteNoPrices": "Claude Code dökümlerinden tahmin.",
+  "costs.providerPrices": "OpenRouter modellerinin fiyatları: {source}, {date} tarihinde okundu.",
+  "costs.uncounted":
+    "Sayılmadı: {programs}. Kullanımları bir oturuma güvenilir şekilde bağlanamıyor.",
+  "costs.account":
+    "OpenRouter, anahtarınla harcanan her şey (tüm programlar): bugün {today} kredi (UTC günü), toplam {total} kredi.",
   "costs.budget": "ABD doları cinsinden günlük bütçe",
   "costs.budgetNone": "Bütçe yok",
   "costs.budgetHelp":
@@ -33403,12 +33456,16 @@ const zh: Record<MessageKey, string> = {
   "costs.tokens": "{count} 个 token",
   "costs.peek": "Token {tokens} · {cost}",
   "costs.peekTokens": "Token {tokens}",
-  "costs.noneToday": "今天还没有用量。",
+  "costs.noneToday": "今天还没有统计到用量。",
   "costs.closed": "已关闭",
   "costs.empty": "暂无数据。Hangar 统计 Claude Code 会话的 token 和费用。",
   "costs.note":
     "根据 Claude Code 的记录估算。价格：{source}，截至 {date}。自定义价格可写在 profiles.toml 旁的 model-prices.toml 中。",
   "costs.noteNoPrices": "根据 Claude Code 的记录估算。",
+  "costs.providerPrices": "OpenRouter 模型价格：{source}，读取于 {date}。",
+  "costs.uncounted": "未统计：{programs}。无法将它们的用量可靠地对应到某个会话。",
+  "costs.account":
+    "OpenRouter，使用你的密钥产生的全部费用（所有程序）：今天 {today} 积分（UTC 日），累计 {total} 积分。",
   "costs.budget": "每日预算（美元）",
   "costs.budgetNone": "无预算",
   "costs.budgetHelp":

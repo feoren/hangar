@@ -42,6 +42,7 @@ fn listed(id: &str, canonical: Option<&str>) -> ListedModel {
             reasoning: id.contains("think"),
         },
         canonical: canonical.map(str::to_owned),
+        price: None,
     }
 }
 

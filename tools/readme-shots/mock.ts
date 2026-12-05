@@ -1398,8 +1398,8 @@ const skillsLibrary = () => ({
   groups: { groups: skillGroups },
 });
 
-// The day so far in tokens and estimated dollars (cost_service.rs): Claude Code's two sessions
-// and Codex CLI.
+// The day so far in tokens and estimated dollars (cost_service.rs): Claude Code's two sessions.
+// Codex CLI and Gemini CLI keep no usage Hangar can read, so the report names them as not counted.
 const COST_DAY = "2026-11-10";
 const tokens = (input: number, output: number, cacheRead: number) => ({
   input,
@@ -1420,12 +1420,10 @@ const costAmount = (input: number, output: number, cacheRead: number, costUsd: n
 const sessionCosts = [
   // Only the sessions the scene has.
   { sessionId: 1, ...costAmount(48_200, 21_400, 1_240_000, 9.06) },
-  { sessionId: 2, ...costAmount(61_300, 18_900, 820_000, 6.12) },
   { sessionId: 3, ...costAmount(12_800, 3_100, 210_000, 1.37) },
 ].filter((entry) => entry.sessionId <= mainSessions.length);
 const costTitles: Record<number, [string, string]> = {
   1: ["Webhooks", "Claude Code"],
-  2: ["Cart rounding", "Codex CLI"],
   3: ["hangar-security", "Claude Code"],
 };
 const sum = (pick: (entry: (typeof sessionCosts)[number]) => number) =>
@@ -1455,6 +1453,9 @@ const costReport = {
   ],
   priceSource: "Published list prices",
   priceDate: "2026-11-01",
+  providerPriceSource: "OpenRouter model list (openrouter.ai/api/v1/models)",
+  providerPriceDate: "2026-11-10",
+  uncounted: ["Codex CLI", "Gemini CLI"],
 };
 
 // The preferences the backend keeps. Yesterday's summary was offered already, so it stays out of
@@ -2092,6 +2093,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
   // The licenses dialog reads the notices the backend builds in (notices.rs): the same file.
   third_party_notices: () => THIRD_PARTY_NOTICES,
   provider_top_models: () => topModels,
+  // What the stored key has spent (provider_usage.rs), in credits.
+  provider_usage: () => ({ today: 3.42, total: 87.9, asOf: 1_788_000_000_000 }),
   provider_models: () => openRouterModels,
   session_limits: () => sessionLimits,
   // Every project counts as set up already, so no scene shows the setup offer.

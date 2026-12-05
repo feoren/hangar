@@ -141,10 +141,73 @@ pub const MAX_SLUG_CHARS: usize = 256;
 /// A listed model with OpenRouter's `canonical_slug`, the name its rankings use for the model
 /// ([`crate::cloud_top`]); variants of one model (`:free`, `:batch`) share it. Never sent to the
 /// window.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ListedModel {
     pub model: CloudModel,
     pub canonical: Option<String>,
+    /// What the list says a token costs, for the cost overview ([`crate::cost_service`]).
+    pub price: Option<ListedPrice>,
+}
+
+/// A model's prices from the list's `pricing` object, in US dollars per million tokens. OpenRouter
+/// lists them per token as strings; `-1` (routers, whose price depends on the model they pick) and
+/// anything that is not a finite number of 0 or more give no price at all.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ListedPrice {
+    pub input: f64,
+    pub output: f64,
+    pub cache_read: Option<f64>,
+    pub cache_write: Option<f64>,
+    pub cache_write_1h: Option<f64>,
+}
+
+const PER_MILLION: f64 = 1_000_000.0;
+
+/// Where the cost overview names these prices from.
+pub const PRICE_SOURCE: &str = "OpenRouter model list (openrouter.ai/api/v1/models)";
+
+/// The listed prices as the cost overview's second layer. A cache price the list does not name is
+/// the plain input price (no discount is invented), the 1 hour write price falls back to the
+/// 5 minute one.
+pub fn remote_prices(listed: &[ListedModel], retrieved: &str) -> crate::model_prices::RemotePrices {
+    let mut remote = crate::model_prices::RemotePrices::new(PRICE_SOURCE, retrieved);
+    for entry in listed {
+        let Some(price) = entry.price else {
+            continue;
+        };
+        let write = price.cache_write.unwrap_or(price.input);
+        remote.insert(crate::model_prices::ModelPrice {
+            id: entry.model.id.clone(),
+            input: price.input,
+            output: price.output,
+            cache_write_5m: Some(write),
+            cache_write_1h: Some(price.cache_write_1h.unwrap_or(write)),
+            cache_read: Some(price.cache_read.unwrap_or(price.input)),
+            fast_factor: None,
+            long_above: None,
+            long_input: None,
+            long_output: None,
+        });
+    }
+    remote
+}
+
+/// One entry of `pricing` as dollars per million tokens.
+fn per_million(pricing: &Value, name: &str) -> Option<f64> {
+    let per_token: f64 = pricing.get(name)?.as_str()?.trim().parse().ok()?;
+    let price = per_token * PER_MILLION;
+    (price.is_finite() && price >= 0.0).then_some(price)
+}
+
+fn listed_price(entry: &Value) -> Option<ListedPrice> {
+    let pricing = entry.get("pricing")?;
+    Some(ListedPrice {
+        input: per_million(pricing, "prompt")?,
+        output: per_million(pricing, "completion")?,
+        cache_read: per_million(pricing, "input_cache_read"),
+        cache_write: per_million(pricing, "input_cache_write"),
+        cache_write_1h: per_million(pricing, "input_cache_write_1h"),
+    })
 }
 
 /// OpenRouter `GET /api/v1/models`: `{ "data": [{ "id": ..., "name": ..., "supported_parameters":
@@ -204,6 +267,7 @@ pub fn parse_listed(body: &[u8]) -> Option<Vec<ListedModel>> {
                         reasoning: takes("reasoning"),
                     },
                     canonical,
+                    price: listed_price(entry),
                 })
             })
             .filter(|entry| seen.insert(entry.model.id.clone()))
@@ -515,6 +579,57 @@ mod tests {
         // The window's list stays as it was.
         let json = serde_json::to_string(&parse_openrouter(body.as_bytes()).unwrap()).unwrap();
         assert!(!json.contains("canonical"), "{json}");
+    }
+
+    #[test]
+    fn prices_are_read_per_million_and_sentinels_give_none() {
+        let body = r#"{"data":[
+            {"id":"a/full","supported_parameters":["tools"],"pricing":{"prompt":"0.000003","completion":"0.000015","input_cache_read":"0.0000003","input_cache_write":"0.00000375","input_cache_write_1h":"0.000006","web_search":"0.01"}},
+            {"id":"a/plain","supported_parameters":["tools"],"pricing":{"prompt":"0.00000025","completion":"0.000002"}},
+            {"id":"a/free","supported_parameters":["tools"],"pricing":{"prompt":"0","completion":"0"}},
+            {"id":"a/router","supported_parameters":["tools"],"pricing":{"prompt":"-1","completion":"-1"}},
+            {"id":"a/half","supported_parameters":["tools"],"pricing":{"prompt":"0.000001"}},
+            {"id":"a/text","supported_parameters":["tools"],"pricing":{"prompt":"cheap","completion":"1e999"}},
+            {"id":"a/number","supported_parameters":["tools"],"pricing":{"prompt":1,"completion":2}},
+            {"id":"a/none","supported_parameters":["tools"]}
+        ]}"#;
+        let listed = parse_listed(body.as_bytes()).unwrap();
+        let price = |id: &str| {
+            listed
+                .iter()
+                .find(|entry| entry.model.id == id)
+                .unwrap()
+                .price
+        };
+        let full = price("a/full").unwrap();
+        assert!((full.input - 3.0).abs() < 1e-9 && (full.output - 15.0).abs() < 1e-9);
+        assert!((full.cache_read.unwrap() - 0.3).abs() < 1e-9);
+        assert!((full.cache_write.unwrap() - 3.75).abs() < 1e-9);
+        assert!((full.cache_write_1h.unwrap() - 6.0).abs() < 1e-9);
+        let plain = price("a/plain").unwrap();
+        assert!((plain.input - 0.25).abs() < 1e-9 && (plain.output - 2.0).abs() < 1e-9);
+        assert_eq!(plain.cache_read, None);
+        let free = price("a/free").unwrap();
+        assert_eq!((free.input, free.output), (0.0, 0.0));
+        for id in ["a/router", "a/half", "a/text", "a/number", "a/none"] {
+            assert_eq!(price(id), None, "{id}");
+        }
+        // The cost overview's layer: no discount is invented where the list names none.
+        let mut table = crate::model_prices::PriceTable::default();
+        table.set_remote(remote_prices(&listed, "2026-12-05"));
+        assert_eq!(table.remote.source, PRICE_SOURCE);
+        let used = crate::token_usage::Tokens {
+            input: 1_000_000,
+            output: 1_000_000,
+            cache_write_5m: 0,
+            cache_write_1h: 0,
+            cache_read: 1_000_000,
+        };
+        let plain = table.cost("a/plain", &used, false).unwrap();
+        assert!((plain - (0.25 + 2.0 + 0.25)).abs() < 1e-9, "{plain}");
+        let full = table.cost("a/full", &used, false).unwrap();
+        assert!((full - (3.0 + 15.0 + 0.3)).abs() < 1e-9, "{full}");
+        assert_eq!(table.cost("a/router", &used, false), None);
     }
 
     #[test]

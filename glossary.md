@@ -57,6 +57,9 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Ausgaberate (Token pro Sekunde)                 | output rate                       | output tokens per second of a working Claude Code session; `OutputRate`, `RowSpeed`                   |
 | Kostenübersicht                                 | cost overview                     | tokens and estimated cost per session and day, `cost_service.rs`, `CostDialog.tsx`                    |
 | Preistabelle                                    | price table                       | dollars per million tokens per model, `model_prices.toml`, user `model-prices.toml`                   |
+| Anbieterpreise                                  | provider prices                   | a model's prices from OpenRouter's model list; `cloud_models::remote_prices`                          |
+| Nicht gezählt                                   | not counted                       | running programs with unreadable usage, named in the costs dialog; `uncounted`                        |
+| Kontoverbrauch                                  | key usage                         | what the OpenRouter key spent, in credits; `provider_usage.rs`, not in a session's cost               |
 | Kostenbuch                                      | cost ledger                       | per conversation id and local day, `cost-ledger.json`                                                 |
 | Tagesbudget                                     | daily budget                      | dollars per day, one notice per level and day                                                         |
 | Vorwarnung (Tagesbudget)                        | early warning                     | notice at a share of the daily budget, level `early`; `budgetEarlyPercent`                            |

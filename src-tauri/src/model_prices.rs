@@ -3,6 +3,7 @@
 //! `model-prices.toml` next to profiles.toml. A model without an entry has no price; the window
 //! then shows its tokens only.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -52,9 +53,62 @@ pub struct ModelPrice {
     pub long_output: Option<f64>,
 }
 
+/// Prices a provider lists for its own models (OpenRouter's model list), as a second layer behind
+/// the table: only models the table does not know, and only by their exact id. The table's source
+/// and date stay those of the file; this layer carries its own.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RemotePrices {
+    /// Where the prices come from ("OpenRouter model list").
+    pub source: String,
+    /// The day they were read (YYYY-MM-DD).
+    pub retrieved: String,
+    models: HashMap<String, ModelPrice>,
+}
+
+impl RemotePrices {
+    pub fn new(source: &str, retrieved: &str) -> Self {
+        Self {
+            source: source.to_owned(),
+            retrieved: retrieved.to_owned(),
+            models: HashMap::new(),
+        }
+    }
+
+    /// Adds one model; a price with a negative or non-finite number is dropped.
+    pub fn insert(&mut self, price: ModelPrice) {
+        if price.check().is_ok() {
+            self.models
+                .insert(price.id.trim().to_ascii_lowercase(), price);
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.models.is_empty()
+    }
+
+    /// The entry with exactly this id (case ignored); an option in brackets (`[1m]`) is not part
+    /// of the id.
+    fn get(&self, model: &str) -> Option<&ModelPrice> {
+        let model = model.trim().to_ascii_lowercase();
+        let id = model.split('[').next().unwrap_or(&model);
+        self.models.get(id)
+    }
+}
+
+/// What one response cost and which layer priced it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Priced {
+    pub dollars: f64,
+    /// The price came from [`RemotePrices`], not from the table.
+    pub remote: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PriceTable {
+    /// Never read from a file: the app fills it from a provider's list.
+    #[serde(skip)]
+    pub remote: RemotePrices,
     /// Where the prices come from, shown under the cost overview.
     #[serde(default)]
     pub source: String,
@@ -227,7 +281,31 @@ impl PriceTable {
 
     /// Dollars for one response of `model`; `None` when the model has no price.
     pub fn cost(&self, model: &str, tokens: &Tokens, fast: bool) -> Option<f64> {
-        self.lookup(model)?.cost(tokens, fast)
+        self.priced(model, tokens, fast)
+            .map(|priced| priced.dollars)
+    }
+
+    /// [`Self::cost`] with the layer that priced it. The table wins; a model it does not list is
+    /// looked up in [`RemotePrices`]. A model the table lists but cannot price (fast mode without
+    /// a factor) is not priced by the second layer.
+    pub fn priced(&self, model: &str, tokens: &Tokens, fast: bool) -> Option<Priced> {
+        if let Some(price) = self.lookup(model) {
+            let dollars = price.cost(tokens, fast)?;
+            return Some(Priced {
+                dollars,
+                remote: false,
+            });
+        }
+        let dollars = self.remote.get(model)?.cost(tokens, fast)?;
+        Some(Priced {
+            dollars,
+            remote: true,
+        })
+    }
+
+    /// Replaces the second layer.
+    pub fn set_remote(&mut self, remote: RemotePrices) {
+        self.remote = remote;
     }
 }
 
@@ -379,5 +457,71 @@ mod tests {
         let (table, error) = PriceTable::load(dir.path());
         assert!(matches!(error, Some(PriceError::Invalid(_))), "{error:?}");
         assert_eq!(table, PriceTable::built_in());
+    }
+
+    fn remote_with(id: &str, input: f64, output: f64) -> RemotePrices {
+        let mut remote = RemotePrices::new("OpenRouter model list", "2026-12-05");
+        remote.insert(ModelPrice {
+            id: id.into(),
+            input,
+            output,
+            cache_write_5m: Some(input),
+            cache_write_1h: Some(input),
+            cache_read: Some(input / 10.0),
+            fast_factor: None,
+            long_above: None,
+            long_input: None,
+            long_output: None,
+        });
+        remote
+    }
+
+    #[test]
+    fn the_second_layer_prices_only_what_the_table_does_not_list() {
+        let mut table = PriceTable::built_in();
+        let used = tokens(1_000_000, 1_000_000, 0, 0, 1_000_000);
+        let id = "deepseek/deepseek-v4.1-flash-1017";
+        assert_eq!(table.priced(id, &used, false), None);
+        table.set_remote(remote_with("DeepSeek/DeepSeek-V4.1-Flash-1017", 0.02, 0.2));
+        let priced = table.priced(id, &used, false).unwrap();
+        assert!(priced.remote);
+        assert!(
+            close(priced.dollars, 0.02 + 0.2 + 0.002),
+            "{}",
+            priced.dollars
+        );
+        // An option suffix is no part of the id; a variant or another model is not this one.
+        assert!(table.cost(&format!("{id}[1m]"), &used, false).is_some());
+        assert_eq!(table.cost(&format!("{id}:free"), &used, false), None);
+        assert_eq!(
+            table.cost("deepseek/deepseek-v4.1-flash", &used, false),
+            None
+        );
+        // The table wins for its own models, and says so.
+        table.set_remote(remote_with("claude-opus-5-5", 99.0, 99.0));
+        let own = table.priced("claude-opus-5-5", &used, false).unwrap();
+        assert!(!own.remote);
+        assert!(own.dollars < 50.0, "{}", own.dollars);
+        // Fast mode needs a factor; the second layer has none.
+        table.set_remote(remote_with("a/b", 1.0, 1.0));
+        assert_eq!(table.cost("a/b", &used, true), None);
+    }
+
+    #[test]
+    fn a_broken_remote_price_is_dropped() {
+        let mut remote = RemotePrices::new("x", "2026-12-05");
+        remote.insert(ModelPrice {
+            id: "a/b".into(),
+            input: f64::NAN,
+            output: 1.0,
+            cache_write_5m: None,
+            cache_write_1h: None,
+            cache_read: None,
+            fast_factor: None,
+            long_above: None,
+            long_input: None,
+            long_output: None,
+        });
+        assert!(remote.is_empty());
     }
 }

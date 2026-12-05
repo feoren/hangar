@@ -13,6 +13,8 @@ import {
   parseBudgetWarned,
   parseCostReport,
   parseEarlyPercent,
+  formatCredits,
+  parseKeyUsage,
   parseWarnedDay,
   todayCost,
   type BudgetCheck,
@@ -90,6 +92,48 @@ describe("parseCostReport", () => {
     expect(parseCostReport(null)).toBeNull();
     expect(parseCostReport([])).toBeNull();
     expect(parseCostReport({ today: 1, sessions: [], days: [] })).toBeNull();
+  });
+
+  it("reads the provider's price source and the programs without numbers", () => {
+    const plain = report(5);
+    expect(plain.providerPriceSource).toBe("");
+    expect(plain.uncounted).toEqual([]);
+    const parsed = parseCostReport({
+      ...payload(5),
+      providerPriceSource: "OpenRouter model list",
+      providerPriceDate: "2026-12-05",
+      uncounted: ["Codex CLI", 7, "", "Gemini CLI"],
+    });
+    expect(parsed?.providerPriceSource).toBe("OpenRouter model list");
+    expect(parsed?.providerPriceDate).toBe("2026-12-05");
+    expect(parsed?.uncounted).toEqual(["Codex CLI", "Gemini CLI"]);
+    const many = parseCostReport({
+      ...payload(5),
+      uncounted: Array.from({ length: 50 }, (_, index) => `Program ${String(index)}`),
+    });
+    expect(many?.uncounted).toHaveLength(20);
+    expect(parseCostReport({ ...payload(5), uncounted: "Codex" })?.uncounted).toEqual([]);
+  });
+});
+
+describe("parseKeyUsage", () => {
+  it("keeps two amounts and a time, nothing else", () => {
+    expect(parseKeyUsage({ today: 0.75, total: 12.5, asOf: 1_000, label: "x" })).toEqual({
+      today: 0.75,
+      total: 12.5,
+      asOf: 1_000,
+    });
+    for (const bad of [
+      null,
+      [],
+      {},
+      { today: -1, total: 1, asOf: 1 },
+      { today: "1", total: 1, asOf: 1 },
+      { today: 1, total: Infinity, asOf: 1 },
+      { today: 1, total: 1 },
+    ]) {
+      expect(parseKeyUsage(bad)).toBeNull();
+    }
   });
 });
 
@@ -330,5 +374,14 @@ describe("groupCost", () => {
     expect(groupCost(null, [1])).toBeNull();
     expect(groupCost(shares([{ id: 1, total: 0, cost: null }]), [1])).toBeNull();
     expect(groupCost(shares([{ id: 3, total: 10, cost: 1 }]), [1, 2])).toBeNull();
+  });
+});
+
+describe("formatCredits", () => {
+  it("writes credits in the language's format and tiny amounts as a bound", () => {
+    expect(formatCredits(1234.5, "en")).toBe("1,234.5");
+    expect(formatCredits(0.254, "de")).toBe("0,25");
+    expect(formatCredits(0, "en")).toBe("0");
+    expect(formatCredits(0.001, "en")).toBe("<0.01");
   });
 });

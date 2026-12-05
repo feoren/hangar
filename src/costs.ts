@@ -53,7 +53,24 @@ export interface CostReport {
   days: DayCost[];
   priceSource: string;
   priceDate: string;
+  /** Source and day of the prices of OpenRouter models; empty while no session's cost uses them. */
+  providerPriceSource: string;
+  providerPriceDate: string;
+  /** Programs of running sessions whose usage Hangar cannot read: no numbers, not zero. */
+  uncounted: string[];
 }
+
+/** What the stored OpenRouter key has spent, in credits (Rust `KeyUsage`); not necessarily dollars. */
+export interface KeyUsage {
+  /** The provider's current UTC day. */
+  today: number;
+  total: number;
+  /** Unix ms of the request. */
+  asOf: number;
+}
+
+/** Most programs listed as not counted. */
+const MAX_UNCOUNTED = 20;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Longest budget accepted, in dollars. */
@@ -133,13 +150,53 @@ export function parseCostReport(value: unknown): CostReport | null {
     }
     days.push({ ...whole, day, sessions: shares });
   }
+  const programs: unknown = Reflect.get(raw, "uncounted");
+  const uncounted = Array.isArray(programs)
+    ? programs
+        .filter((name): name is string => typeof name === "string")
+        .map((name) => text(name, 80))
+        .filter((name) => name !== "")
+        .slice(0, MAX_UNCOUNTED)
+    : [];
   return {
     today,
     sessions,
     days,
     priceSource: text(Reflect.get(raw, "priceSource"), 400),
     priceDate: text(Reflect.get(raw, "priceDate"), 40),
+    providerPriceSource: text(Reflect.get(raw, "providerPriceSource"), 400),
+    providerPriceDate: text(Reflect.get(raw, "providerPriceDate"), 40),
+    uncounted,
   };
+}
+
+function money(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** Checks the answer of `provider_usage`; `null` when there is none or it is malformed. */
+export function parseKeyUsage(value: unknown): KeyUsage | null {
+  const raw = record(value);
+  if (raw === null) return null;
+  const today = money(Reflect.get(raw, "today"));
+  const total = money(Reflect.get(raw, "total"));
+  const asOf: unknown = Reflect.get(raw, "asOf");
+  if (today === null || total === null || typeof asOf !== "number" || !Number.isFinite(asOf)) {
+    return null;
+  }
+  return { today, total, asOf };
+}
+
+/** Credits of a provider account in the language's number format; tiny amounts as "<0.01". */
+export function formatCredits(value: number, language: string): string {
+  const format = (amount: number) => {
+    try {
+      return new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(amount);
+    } catch {
+      return amount.toFixed(2);
+    }
+  };
+  return value > 0 && value < 0.01 ? `<${format(0.01)}` : format(value);
 }
 
 /** "$0.42", "0,42 $": dollars in the language's format; tiny amounts as "<$0.01". */

@@ -170,6 +170,20 @@
         "ru": "Новое: твой проект как живой 3D-мозг, по кнопке рядом с домашней или над сеансом, при желании как миникарта на боковой панели.",
         "tr": "Yeni: projen canlı bir 3D beyin, başlangıcın yanındaki veya oturumun üstündeki düğmeyle, istersen kenar çubuğunda mini harita.",
         "zh": "新功能：把你的项目显示为活的 3D 大脑，可从主页旁或会话上方的按钮打开，也可作为小地图停靠在侧边栏。"
+      },
+      {
+        "de": "Kosten: Claude Code mit OpenRouter-Modellen wird bepreist, dein Kontoverbrauch steht in Credits, nicht lesbare Programme werden genannt statt als null gezählt.",
+        "en": "Costs: Claude Code on OpenRouter models is priced, your key's spending shows in credits, and unreadable programs are named instead of counted as zero.",
+        "el": "Κόστος: το Claude Code με μοντέλα OpenRouter τιμολογείται, τα έξοδα του κλειδιού σου φαίνονται σε credits και τα μη αναγνώσιμα προγράμματα ονομάζονται.",
+        "es": "Costes: Claude Code con modelos de OpenRouter se valora, el gasto de tu clave sale en créditos y los programas ilegibles se nombran en vez de contar cero.",
+        "fr": "Coûts : Claude Code avec des modèles OpenRouter est chiffré, la dépense de ta clé s'affiche en crédits et les programmes illisibles sont nommés.",
+        "it": "Costi: Claude Code con modelli OpenRouter viene calcolato, la spesa della tua chiave appare in crediti e i programmi non leggibili sono nominati.",
+        "ja": "コスト表示が、OpenRouter のモデルで動かす Claude Code にも対応。キーの使用額をクレジットで表示し、読み取れないプログラムはゼロと数えず名前を表示します。",
+        "pl": "Koszty: Claude Code z modelami OpenRouter jest wyceniany, wydatki klucza widać w kredytach, a nieczytelne programy są wymienione zamiast liczone jako zero.",
+        "pt": "Custos: o Claude Code com modelos do OpenRouter é precificado, o gasto da sua chave aparece em créditos e programas ilegíveis são nomeados.",
+        "ru": "Расходы: Claude Code с моделями OpenRouter теперь оценивается, траты ключа видны в кредитах, а нечитаемые программы названы, а не посчитаны как ноль.",
+        "tr": "Maliyet: OpenRouter modelli Claude Code fiyatlandırılır, anahtarının harcaması kredi olarak görünür, okunamayan programlar sıfır sayılmaz, adıyla anılır.",
+        "zh": "费用：使用 OpenRouter 模型的 Claude Code 现可计价，密钥花费以积分显示，无法读取的程序会被列出而不是按零计算。"
       }
     ]
   },

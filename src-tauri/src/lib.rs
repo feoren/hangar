@@ -106,6 +106,7 @@ pub mod profile_edit;
 pub mod project_notes;
 pub mod project_setup;
 pub mod project_trust;
+pub mod provider_usage;
 pub mod push;
 #[cfg(unix)]
 pub mod quit_signal;
@@ -393,6 +394,7 @@ pub fn run() -> tauri::Result<()> {
             // models are kept in the config folder, so the menu shows them at once.
             let cloud_dir = app.path().app_config_dir().ok();
             app.manage(cloud_models::CloudModels::new(cloud_dir.as_deref()));
+            app.manage(provider_usage::UsageCache::default());
             // One GPU reading for the system bar and the session rows alike.
             app.manage(gpu::GpuMonitor::default());
             app.manage(subagents::Watchers::default());
@@ -441,9 +443,38 @@ pub fn run() -> tauri::Result<()> {
                 .join(cost_service::LEDGER_FILE);
             let sessions = app.handle().clone();
             let events = app.handle().clone();
+            let listing = app.handle().clone();
+            let unreadable = app.handle().clone();
             let started = costs.start(
                 ledger,
                 prices,
+                // Prices of models in OpenRouter's form (Claude Code run against OpenRouter): its
+                // public model list, only while a key is stored (the list is cached for an hour).
+                Box::new(move || {
+                    let store = listing.state::<SessionManager>().secret_store();
+                    let has_key = cloud_models::key_stored(
+                        store.as_ref(),
+                        start_model::CloudProvider::Openrouter,
+                    );
+                    let cloud = listing.state::<cloud_models::CloudModels>();
+                    let listed = cloud
+                        .cache
+                        .listed(
+                            start_model::CloudProvider::Openrouter,
+                            has_key,
+                            &cloud.fetch,
+                            std::time::Instant::now(),
+                        )
+                        .ok()?;
+                    let day = token_usage::system_local_day(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .ok()
+                            .and_then(|elapsed| i64::try_from(elapsed.as_secs()).ok())?,
+                    )?;
+                    Some(cloud_models::remote_prices(&listed, &day.to_string()))
+                }),
+                Box::new(move || unreadable.state::<SessionManager>().uncounted_programs()),
                 move || sessions.state::<SessionManager>().cost_targets(),
                 // A signal without payload: any window may listen, and the report carries session
                 // titles; the main window reads it with `cost_report`.
@@ -1031,6 +1062,7 @@ pub fn run() -> tauri::Result<()> {
             commands::session_limits,
             commands::sub_agent_counts,
             commands::cost_report,
+            commands::provider_usage,
             commands::account_status,
             commands::account_sign_in,
             commands::account_cancel_sign_in,

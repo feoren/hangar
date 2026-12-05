@@ -394,10 +394,48 @@ impl Bucket {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+/// One response as the tally keeps it: what it was and what it cost, so a later price (from a
+/// provider's list that arrived after the response was read) can replace a missing one.
+#[derive(Debug, Clone)]
 struct Entry {
     day: Option<Day>,
     bucket: Bucket,
+    model: String,
+    fast: bool,
+    /// The price came from the provider's list, not from the table.
+    remote: bool,
+}
+
+impl Entry {
+    fn priced(found: &Response, day: Option<Day>, prices: &PriceTable) -> Self {
+        let priced = prices.priced(&found.model, &found.tokens, found.fast);
+        Self {
+            day,
+            bucket: Bucket::of(found.tokens, priced.map(|priced| priced.dollars)),
+            model: found.model.clone(),
+            fast: found.fast,
+            remote: priced.is_some_and(|priced| priced.remote),
+        }
+    }
+
+    /// Prices an unpriced response again; `true` when it has a price now. A priced one keeps
+    /// the price it was read with.
+    fn reprice(&mut self, prices: &PriceTable) -> bool {
+        if self.bucket.unpriced == 0 {
+            return false;
+        }
+        let Some(priced) = prices.priced(&self.model, &self.bucket.tokens, self.fast) else {
+            return false;
+        };
+        self.bucket = Bucket::of(self.bucket.tokens, Some(priced.dollars));
+        self.remote = priced.remote;
+        true
+    }
+
+    /// A model id in the form of a provider's own (`vendor/model`) that nothing priced.
+    fn awaits_provider_price(&self) -> bool {
+        self.bucket.unpriced > 0 && self.model.contains('/') && !self.model.starts_with('<')
+    }
 }
 
 /// One transcript file: its read position and the responses seen in it.
@@ -447,11 +485,7 @@ impl FileTally {
             let Some(found) = response(&line) else {
                 continue;
             };
-            let cost = prices.cost(&found.model, &found.tokens, found.fast);
-            let entry = Entry {
-                day: found.at.and_then(local_day),
-                bucket: Bucket::of(found.tokens, cost),
-            };
+            let entry = Entry::priced(&found, found.at.and_then(local_day), prices);
             let key = found.id.unwrap_or_else(|| {
                 self.unnamed += 1;
                 format!("#{}", self.unnamed)
@@ -484,6 +518,29 @@ impl SessionTally {
             changed |= file.poll(path, prices, local_day);
         }
         changed
+    }
+
+    /// Prices responses that had no price when they were read, after the price table gained a
+    /// layer. `true` when a number changed.
+    pub fn reprice(&mut self, prices: &PriceTable) -> bool {
+        let mut changed = false;
+        for file in self.files.values_mut() {
+            for entry in file.entries.values_mut() {
+                changed |= entry.reprice(prices);
+            }
+        }
+        changed
+    }
+
+    /// Some response names a model in a provider's form (`vendor/model`) that has no price yet:
+    /// the provider's list could supply it.
+    pub fn awaits_provider_prices(&self) -> bool {
+        self.entries().any(Entry::awaits_provider_price)
+    }
+
+    /// Some response was priced from the provider's list.
+    pub fn uses_provider_prices(&self) -> bool {
+        self.entries().any(|entry| entry.remote)
     }
 
     /// Every response once: a response id seen in two files counts once.
@@ -700,5 +757,63 @@ pub(crate) mod tests {
         // A file that is gone is forgotten; msg_s stays through the main transcript.
         assert!(tally.poll(&[main], &prices, berlin));
         assert_eq!(tally.days()[&day("2026-03-30")].tokens.input, 1_000_000);
+    }
+
+    #[test]
+    fn a_provider_list_prices_responses_read_before_it_arrived() {
+        use crate::model_prices::{ModelPrice, RemotePrices};
+
+        let dir = TempDir::new("token-usage-remote");
+        let main = dir.path().join("main.jsonl");
+        let line = |id: &str, model: &str| {
+            format!(
+                "{{\"type\":\"assistant\",\"timestamp\":\"2026-03-28T10:00:00Z\",\"message\":{{\"id\":\"{id}\",\"model\":\"{model}\",\"usage\":{{\"input_tokens\":1000000,\"output_tokens\":1000000}}}}}}\n"
+            )
+        };
+        write(&main, &line("m1", "claude-opus-5-5"));
+        write(&main, &line("m2", "vendor/model-1"));
+        write(&main, &line("m3", "plainmodel"));
+        let mut prices = PriceTable::built_in();
+        let mut tally = SessionTally::default();
+        assert!(tally.poll(std::slice::from_ref(&main), &prices, berlin));
+        // Only the id in the provider's form waits for a list; a plain unknown id does not.
+        assert!(tally.awaits_provider_prices());
+        assert!(!tally.uses_provider_prices());
+        let before = tally.total();
+        assert_eq!(before.unpriced, 4_000_000);
+        // Nothing to add yet: nothing changes.
+        assert!(!tally.reprice(&prices));
+        let mut remote = RemotePrices::new("OpenRouter model list", "2026-12-05");
+        remote.insert(ModelPrice {
+            id: "vendor/model-1".into(),
+            input: 1.0,
+            output: 2.0,
+            cache_write_5m: None,
+            cache_write_1h: None,
+            cache_read: None,
+            fast_factor: None,
+            long_above: None,
+            long_input: None,
+            long_output: None,
+        });
+        prices.set_remote(remote);
+        let opus_cost = before.cost;
+        assert!(tally.reprice(&prices));
+        let after = tally.total();
+        assert_eq!(after.unpriced, 2_000_000);
+        assert!(
+            (after.cost - opus_cost - 3.0).abs() < 1e-9,
+            "{}",
+            after.cost
+        );
+        assert!(tally.uses_provider_prices());
+        assert!(!tally.awaits_provider_prices());
+        // The day buckets follow, and a second pass finds nothing more.
+        assert!((tally.days()[&day("2026-03-28")].cost - after.cost).abs() < 1e-9);
+        assert!(!tally.reprice(&prices));
+        // Responses read later are priced at once.
+        write(&main, &line("m4", "vendor/model-1"));
+        assert!(tally.poll(&[main], &prices, berlin));
+        assert!((tally.total().cost - after.cost - 3.0).abs() < 1e-9);
     }
 }

@@ -2016,6 +2016,45 @@ impl SessionManager {
             .collect()
     }
 
+    /// The names of the programs of running sessions that are no shell and no Claude Code (whose
+    /// sessions without a conversation id are a rarity of their own) and that
+    /// [`Self::cost_targets`] leaves out:
+    /// their usage logs cannot be tied to a session, so the cost overview names them instead of
+    /// showing zero. Each name once, sorted.
+    pub fn uncounted_programs(&self) -> Vec<String> {
+        let counted: HashSet<SessionId> = self
+            .context_targets()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let running: Vec<String> = lock(&self.shared.sessions)
+            .iter()
+            .filter(|(id, e)| {
+                e.info.kind == SessionKind::Agent
+                    && e.info.status != Status::Exited
+                    && !counted.contains(id)
+            })
+            .map(|(_, e)| e.info.profile_id.clone())
+            .collect();
+        let names = self.profile_names();
+        let mut programs: Vec<String> = running
+            .iter()
+            .filter(|profile_id| {
+                let key = self.usage_program(profile_id);
+                key != "claude" && !key.starts_with("shell:")
+            })
+            .map(|profile_id| {
+                names
+                    .get(profile_id)
+                    .cloned()
+                    .unwrap_or_else(|| profile_id.clone())
+            })
+            .collect();
+        programs.sort();
+        programs.dedup();
+        programs
+    }
+
     /// What the process tree of each running session uses right now (`resources.rs`). The trees
     /// are cloned under the session lock and asked after it is released: a few system calls per
     /// session on Windows, one pass over `/proc` on Linux.
@@ -3039,6 +3078,70 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         assert_eq!(manager.usage_program("claude"), "claude");
         assert_eq!(manager.usage_program("goose"), "other");
         assert_eq!(manager.usage_program("unknown"), "other");
+    }
+
+    #[test]
+    fn uncounted_programs_name_running_agents_without_readable_usage() {
+        let profiles = crate::profile::parse(
+            "[[profile]]\nid = 'pwsh'\nname = 'PowerShell'\ncommand = 'pwsh'\n\
+             [[profile]]\nid = 'script'\nname = 'Script'\ncommand = '/opt/project/run'\n",
+        )
+        .unwrap();
+        let catalog = crate::agent_catalog::parse(
+            "[[agent]]\nid = 'claude'\nname = 'Claude'\ncommands = ['claude']\n\
+             sub_agents = 'claude'\n\
+             [[agent]]\nid = 'goose'\nname = 'Goose'\ncommands = ['goose']\n",
+        )
+        .unwrap();
+        let manager = SessionManager::new(profiles, catalog, PathBuf::from("/home/me"));
+        let agent_of = |profile_id: &str| {
+            manager
+                .agents()
+                .iter()
+                .find(|agent| agent.id() == profile_id)
+                .unwrap()
+                .clone()
+        };
+        let add = |id: SessionId, profile_id: &str, conversation: Option<&str>, exited: bool| {
+            let mut info =
+                SessionInfo::new(id, profile_id.into(), "T".into(), PathBuf::from("/w"), 0);
+            info.cli_session_id = conversation.map(str::to_owned);
+            if exited {
+                info.mark_exited(Some(0)).unwrap();
+            }
+            lock(&manager.shared.sessions).insert(
+                id,
+                Entry {
+                    info,
+                    agent: agent_of(profile_id),
+                    generation: 0,
+                    runtime: None,
+                    size: TermSize { cols: 80, rows: 24 },
+                    instructions: None,
+                    sub_agent: None,
+                    model: None,
+                    kill_requested: false,
+                    unattended: None,
+                },
+            );
+        };
+        // Counted: Claude Code with its conversation; left out: Claude Code before it has one, a
+        // shell, and an exited program.
+        add(
+            1,
+            "claude",
+            Some("0f8fad5b-d9cb-469f-a165-70867728950e"),
+            false,
+        );
+        add(2, "claude", None, false);
+        add(3, "pwsh", None, false);
+        add(4, "script", None, true);
+        assert!(manager.uncounted_programs().is_empty());
+        // Named once each, by the program's name, sorted.
+        add(5, "goose", None, false);
+        add(6, "goose", None, false);
+        add(7, "script", None, false);
+        assert_eq!(manager.uncounted_programs(), ["Goose", "Script"]);
     }
 
     #[test]
