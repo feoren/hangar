@@ -13,6 +13,10 @@ interface Props {
   label: string;
   onChange: (value: number) => void;
   onReset: () => void;
+  /** A pointer drag begins; its changes are counted from the value it started at. */
+  onDragStart?: () => void;
+  /** The pointer drag ended (or was cancelled). */
+  onDragEnd?: () => void;
   className?: string;
 }
 
@@ -31,6 +35,8 @@ export function Splitter({
   label,
   onChange,
   onReset,
+  onDragStart,
+  onDragEnd,
   className,
 }: Props) {
   const t = useT();
@@ -44,6 +50,10 @@ export function Splitter({
   useLayoutEffect(() => {
     change.current = onChange;
   }, [onChange]);
+  const ended = useRef(onDragEnd);
+  useLayoutEffect(() => {
+    ended.current = onDragEnd;
+  }, [onDragEnd]);
 
   const hold = () => {
     holding.current = true;
@@ -80,6 +90,7 @@ export function Splitter({
     drag.current = null;
     window.cancelAnimationFrame(current.frame);
     if (current.next !== null) change.current(current.next);
+    ended.current?.();
     document.body.classList.remove(`resizing-${orientation}`);
     // One frame later the final sizes are laid out, so each terminal fits once, to them.
     window.requestAnimationFrame(release);
@@ -98,6 +109,7 @@ export function Splitter({
         if (event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         drag.current = { start: position(event), value, frame: 0, next: null };
+        onDragStart?.();
         hold();
         document.body.classList.add(`resizing-${orientation}`);
         event.preventDefault();

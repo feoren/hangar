@@ -2424,3 +2424,9 @@ The minimap draws 10 frames a second whatever moves; a folder read again keeps i
 and asks once more after "still being read"; the minimap comes back after a lost GPU context;
 the light theme draws far points and the dust as fine ink; narrow views step back so the brain
 fits. Pages changed: [[0040-second-brain]].
+
+## [2026-12-05] query | Second brain: row button, quieter synapses, group heights
+A brain button in each session row's hover actions opens the brain on that session's folder;
+synapses are drawn at about half their alpha and impulses run at 2.4 instead of 0.75 units per
+second, at the owner's request; the docked minimap's section takes its height from a splitter
+like Recently opened and New session. Pages changed: [[0040-second-brain]].

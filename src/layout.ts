@@ -1,5 +1,5 @@
-// Adjustable layout: sidebar width, height of the profile area, collapsed state, collapsed groups,
-// font size, right panel (notes and changes), split view and the sizes of its panes.
+// Adjustable layout: sidebar width, heights of the sidebar's groups, collapsed state, collapsed
+// groups, font size, right panel (notes and changes), split view and the sizes of its panes.
 // Remembered per machine in localStorage; without storage, the defaults apply.
 
 import type { MessageKey } from "./i18n";
@@ -7,8 +7,16 @@ import type { MessageKey } from "./i18n";
 export const SIDEBAR_WIDTH = { min: 305, max: 505, default: 320 } as const;
 /** Same value as --sidebar-rail in styles.css. */
 export const SIDEBAR_RAIL_WIDTH = 52;
-export const FOOTER_HEIGHT = { min: 110, default: 330 } as const;
-/** At least this much room stays for the session list above the profile area. */
+/** Height of the open New session group, splitter to the bottom edge. */
+export const FOOTER_HEIGHT = { min: 110, max: 960, default: 330 } as const;
+/** Height of the open Second Brain group with its minimap. */
+export const BRAIN_HEIGHT = { min: 104, max: 640, default: 172 } as const;
+/**
+ * Height of the open Recently opened group; its rows scroll within it. The minimum is its head and
+ * one whole row, so no row shows cut in half.
+ */
+export const RECENT_HEIGHT = { min: 72, max: 480, default: 168 } as const;
+/** At least this much room stays for the session list above the sidebar's groups. */
 export const SESSION_LIST_MIN = 140;
 export const FONT_SIZE = { min: 9, max: 28, default: 14 } as const;
 /** Width of the right panel (notes, changes) next to the terminal. */
@@ -37,7 +45,12 @@ export function isSidebarGroup(value: unknown): value is SidebarGroup {
 
 export interface Layout {
   sidebarWidth: number;
+  /** Height of the open New session group. */
   footerHeight: number;
+  /** Height of the open Second Brain group. */
+  brainHeight: number;
+  /** Height of the open Recently opened group. */
+  recentHeight: number;
   collapsed: boolean;
   /** Collapsed groups; only their title row remains. */
   closedGroups: SidebarGroup[];
@@ -65,6 +78,8 @@ export interface Layout {
 export const DEFAULT_LAYOUT: Layout = {
   sidebarWidth: SIDEBAR_WIDTH.default,
   footerHeight: FOOTER_HEIGHT.default,
+  brainHeight: BRAIN_HEIGHT.default,
+  recentHeight: RECENT_HEIGHT.default,
   collapsed: false,
   closedGroups: [],
   closedAgentGroups: [],
@@ -164,9 +179,159 @@ export function clampSidebarWidth(width: number): number {
   return clamp(width, SIDEBAR_WIDTH.min, SIDEBAR_WIDTH.max);
 }
 
-/** The profile area must never push the session list out entirely. */
-export function clampFooterHeight(height: number, sidebarHeight: number): number {
-  return clamp(height, FOOTER_HEIGHT.min, sidebarHeight - SESSION_LIST_MIN);
+/** Limits of each sidebar group's height while it is open. */
+export const GROUP_HEIGHT = {
+  secondBrain: BRAIN_HEIGHT,
+  recentlyOpened: RECENT_HEIGHT,
+  newSession: FOOTER_HEIGHT,
+} as const satisfies Record<SidebarGroup, { min: number; max: number; default: number }>;
+
+const HEIGHT_FIELD = {
+  secondBrain: "brainHeight",
+  recentlyOpened: "recentHeight",
+  newSession: "footerHeight",
+} as const satisfies Record<SidebarGroup, keyof Layout>;
+
+/** Heights of open groups, by group; a group that is closed or not shown has none. */
+export type GroupHeights = Partial<Record<SidebarGroup, number>>;
+
+/** The remembered height of every group, whether open or not. */
+export function groupHeights(layout: Layout): Record<SidebarGroup, number> {
+  return {
+    secondBrain: layout[HEIGHT_FIELD.secondBrain],
+    recentlyOpened: layout[HEIGHT_FIELD.recentlyOpened],
+    newSession: layout[HEIGHT_FIELD.newSession],
+  };
+}
+
+/** Remembers the groups' heights; unchanged when they are the same. */
+export function withGroupHeights(layout: Layout, heights: GroupHeights): Layout {
+  let next = layout;
+  for (const group of SIDEBAR_GROUPS) {
+    const height = heights[group];
+    const field = HEIGHT_FIELD[group];
+    if (height !== undefined && next[field] !== height) next = { ...next, [field]: height };
+  }
+  return next;
+}
+
+/**
+ * On a short window the groups give way in this order: Recently opened first, as it only repeats
+ * what is at hand elsewhere, New session last, as it starts the work.
+ */
+export const SHRINK_ORDER = [
+  "recentlyOpened",
+  "secondBrain",
+  "newSession",
+] as const satisfies readonly SidebarGroup[];
+
+/** Below its minimum, an open group still keeps its title row and a sliver of its body. */
+export const GROUP_FLOOR = 40;
+
+/**
+ * A group's limits. `caps` holds the height of a group's whole content where it is measured
+ * (Recently opened): the group never grows taller than its content, and a short content is its
+ * minimum as well.
+ */
+export function groupLimits(
+  group: SidebarGroup,
+  caps: GroupHeights = {},
+): { min: number; max: number } {
+  const { min, max } = GROUP_HEIGHT[group];
+  const cap = caps[group];
+  if (cap === undefined || !Number.isFinite(cap)) return { min, max };
+  const content = Math.max(0, Math.ceil(cap));
+  return { min: Math.min(min, content), max: Math.min(max, content) };
+}
+
+function total(heights: GroupHeights): number {
+  let sum = 0;
+  for (const group of SIDEBAR_GROUPS) sum += heights[group] ?? 0;
+  return sum;
+}
+
+function roomOf(room: number): number {
+  return Number.isNaN(room) ? 0 : Math.max(0, Math.floor(room));
+}
+
+/**
+ * The heights the open groups get when the window changes. `wanted` holds the remembered height
+ * of each open group, `room` the height they may share without taking the session list below its
+ * minimum (Infinity while the sidebar is not measured yet). Each group keeps its own limits; when
+ * they do not fit together, the groups give way in SHRINK_ORDER, first down to their minimum,
+ * then, in a very small window, down to GROUP_FLOOR. Only when even the floors do not fit do they
+ * overflow.
+ */
+export function fitGroupHeights(
+  wanted: GroupHeights,
+  room: number,
+  caps: GroupHeights = {},
+): GroupHeights {
+  const fitted: GroupHeights = {};
+  for (const group of SIDEBAR_GROUPS) {
+    const height = wanted[group];
+    if (height === undefined) continue;
+    const { min, max } = groupLimits(group, caps);
+    fitted[group] = clamp(height, min, max);
+  }
+  let over = total(fitted) - roomOf(room);
+  const floors = [
+    (group: SidebarGroup) => groupLimits(group, caps).min,
+    (group: SidebarGroup) => Math.min(GROUP_FLOOR, groupLimits(group, caps).min),
+  ];
+  for (const floor of floors) {
+    for (const group of SHRINK_ORDER) {
+      const height = fitted[group];
+      if (over <= 0 || height === undefined) continue;
+      const cut = Math.min(over, Math.max(0, height - floor(group)));
+      fitted[group] = height - cut;
+      over -= cut;
+    }
+  }
+  return fitted;
+}
+
+/**
+ * The heights after dragging the splitter on `group`'s top edge by `delta` (positive: up, the
+ * group grows), computed from `start`, the heights shown when the drag began, so the line stays
+ * under the pointer. Growing takes the session list's free room first (`room` minus the groups),
+ * then the open group right above, down to its minimum; with neither left the line stops.
+ * Shrinking gives the room to the session list. Groups below the line never change.
+ */
+export function dragGroupHeights(
+  group: SidebarGroup,
+  start: GroupHeights,
+  delta: number,
+  room: number,
+  caps: GroupHeights = {},
+): GroupHeights {
+  const height = start[group];
+  if (height === undefined || !Number.isFinite(delta)) return start;
+  const { min, max } = groupLimits(group, caps);
+  const step = Math.round(delta);
+  if (step <= 0) {
+    const next = Math.max(Math.min(min, height), height + step);
+    return next === height ? start : { ...start, [group]: next };
+  }
+  const want = Math.min(Math.max(max, height), height + step) - height;
+  if (want <= 0) return start;
+  const fromList = Math.min(want, Math.max(0, roomOf(room) - total(start)));
+  const index = SIDEBAR_GROUPS.indexOf(group);
+  const above = SIDEBAR_GROUPS.slice(0, index)
+    .reverse()
+    .find((other) => start[other] !== undefined);
+  const aboveHeight = above === undefined ? undefined : start[above];
+  let fromAbove = 0;
+  if (above !== undefined && aboveHeight !== undefined) {
+    const floor = groupLimits(above, caps).min;
+    fromAbove = Math.min(want - fromList, Math.max(0, aboveHeight - floor));
+  }
+  if (fromList + fromAbove === 0) return start;
+  const next: GroupHeights = { ...start, [group]: height + fromList + fromAbove };
+  if (above !== undefined && aboveHeight !== undefined && fromAbove > 0) {
+    next[above] = aboveHeight - fromAbove;
+  }
+  return next;
 }
 
 export function clampFontSize(size: number): number {
@@ -213,6 +378,10 @@ export function placeNotes(
   return { mode: "overlay", width };
 }
 
+function clampHeight(group: SidebarGroup, height: number): number {
+  return clamp(height, GROUP_HEIGHT[group].min, GROUP_HEIGHT[group].max);
+}
+
 /** Reads the stored layout and replaces missing or invalid values with defaults. */
 export function parseLayout(text: string | null): Layout {
   if (!text) return DEFAULT_LAYOUT;
@@ -239,7 +408,13 @@ export function parseLayout(text: string | null): Layout {
     migrateLayoutId("splitMode" in raw ? raw.splitMode : undefined);
   return {
     sidebarWidth: clampSidebarWidth(number("sidebarWidth", DEFAULT_LAYOUT.sidebarWidth)),
-    footerHeight: Math.max(FOOTER_HEIGHT.min, number("footerHeight", DEFAULT_LAYOUT.footerHeight)),
+    // Layouts saved before the groups had their own heights read with the defaults.
+    footerHeight: clampHeight("newSession", number("footerHeight", DEFAULT_LAYOUT.footerHeight)),
+    brainHeight: clampHeight("secondBrain", number("brainHeight", DEFAULT_LAYOUT.brainHeight)),
+    recentHeight: clampHeight(
+      "recentlyOpened",
+      number("recentHeight", DEFAULT_LAYOUT.recentHeight),
+    ),
     collapsed: typeof collapsed === "boolean" ? collapsed : DEFAULT_LAYOUT.collapsed,
     closedGroups: Array.isArray(closed)
       ? SIDEBAR_GROUPS.filter((group) => closed.includes(group))

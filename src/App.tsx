@@ -290,6 +290,7 @@ import {
   clampSidebarWidth,
   DEFAULT_LAYOUT,
   FONT_SIZE,
+  groupHeights,
   isGroupOpen,
   loadLayout,
   NOTES_WIDTH,
@@ -302,6 +303,7 @@ import {
   type Layout,
   type SideTab,
   type SidebarGroup,
+  withGroupHeights,
 } from "./layout";
 import {
   GENERAL_FOLDER,
@@ -8319,7 +8321,7 @@ export function App() {
           onStartMode={setStartMode}
           collapsed={layout.collapsed}
           width={layout.sidebarWidth}
-          footerHeight={layout.footerHeight}
+          groupHeights={groupHeights(layout)}
           menu={menu}
           update={updater.state}
           attention={attention}
@@ -8338,8 +8340,8 @@ export function App() {
           onWidth={(width) => {
             setLayout((current) => ({ ...current, sidebarWidth: clampSidebarWidth(width) }));
           }}
-          onFooterHeight={(footerHeight) => {
-            setLayout((current) => ({ ...current, footerHeight }));
+          onGroupHeights={(heights) => {
+            setLayout((current) => withGroupHeights(current, heights));
           }}
           onToggleCollapsed={toggleSidebar}
           homeShown={body === "home" && state.sessions.length > 0}
@@ -8364,26 +8366,29 @@ export function App() {
               : null
           }
           brainDock={
-            dockState !== "none" && brainPlace !== null ? (
-              <BrainDockSection
-                place={brainPlace}
-                state={dockState}
-                open={isGroupOpen(layout, "secondBrain")}
-                onToggle={() => {
-                  setLayout((current) => toggleGroup(current, "secondBrain"));
-                }}
-                onOpen={() => {
-                  openBrain(null);
-                }}
-                onUndock={() => {
-                  setLayout((current) => ({ ...current, brain: undockBrain(current.brain) }));
-                }}
-                sessions={brainSessions()}
-                claims={claims}
-                finished={finishedRuns}
-                theme={theme}
-              />
-            ) : null
+            dockState !== "none" && brainPlace !== null
+              ? (height) => (
+                  <BrainDockSection
+                    place={brainPlace}
+                    state={dockState}
+                    open={isGroupOpen(layout, "secondBrain")}
+                    height={height}
+                    onToggle={() => {
+                      setLayout((current) => toggleGroup(current, "secondBrain"));
+                    }}
+                    onOpen={() => {
+                      openBrain(null);
+                    }}
+                    onUndock={() => {
+                      setLayout((current) => ({ ...current, brain: undockBrain(current.brain) }));
+                    }}
+                    sessions={brainSessions()}
+                    claims={claims}
+                    finished={finishedRuns}
+                    theme={theme}
+                  />
+                )
+              : null
           }
           onMenuClose={focusActive}
           onActivate={(id) => {

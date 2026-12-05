@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BRAIN_HEIGHT,
   clampFontSize,
   CLOSED_AGENT_GROUPS_MAX,
-  clampFooterHeight,
+  dragGroupHeights,
   clampNotesWidth,
   clampSidebarWidth,
   DEFAULT_LAYOUT,
+  fitGroupHeights,
   FOOTER_HEIGHT,
+  GROUP_FLOOR,
+  groupHeights,
+  groupLimits,
   isGroupOpen,
   openGroup,
   NOTES_WIDTH,
@@ -15,11 +20,12 @@ import {
   OVERLAY_GAP,
   parseLayout,
   placeNotes,
-  SESSION_LIST_MIN,
+  RECENT_HEIGHT,
   SIDEBAR_WIDTH,
   TERMINAL_MIN_WIDTH,
   toggleAgentGroup,
   toggleGroup,
+  withGroupHeights,
 } from "./layout";
 import { linkBoxKey } from "./linkBoxes";
 
@@ -32,13 +38,6 @@ describe("limits", () => {
     expect(clampSidebarWidth(5000)).toBe(505);
     expect(clampSidebarWidth(320.6)).toBe(321);
     expect(clampSidebarWidth(Number.NaN)).toBe(SIDEBAR_WIDTH.min);
-  });
-
-  it("profile area leaves room for the session list", () => {
-    expect(clampFooterHeight(900, 800)).toBe(800 - SESSION_LIST_MIN);
-    expect(clampFooterHeight(10, 800)).toBe(FOOTER_HEIGHT.min);
-    // Very small window: the minimum wins over the maximum.
-    expect(clampFooterHeight(300, 100)).toBe(FOOTER_HEIGHT.min);
   });
 
   it("font size stays within the allowed range", () => {
@@ -55,6 +54,193 @@ describe("limits", () => {
     expect(clampNotesWidth(600, 800)).toBe(480);
     // Very narrow window: the minimum wins.
     expect(clampNotesWidth(600, 300)).toBe(NOTES_WIDTH.min);
+  });
+});
+
+describe("fitGroupHeights", () => {
+  const wanted = { secondBrain: 172, recentlyOpened: 200, newSession: 330 };
+
+  it("keeps the remembered heights while they fit", () => {
+    expect(fitGroupHeights(wanted, 1000)).toEqual(wanted);
+    expect(fitGroupHeights(wanted, 702)).toEqual(wanted);
+    // Not measured yet: only each group's own limits apply.
+    expect(fitGroupHeights({ newSession: 5000, recentlyOpened: 1 }, Infinity)).toEqual({
+      newSession: FOOTER_HEIGHT.max,
+      recentlyOpened: RECENT_HEIGHT.min,
+    });
+  });
+
+  it("leaves out groups that are closed or not shown", () => {
+    expect(fitGroupHeights({}, 500)).toEqual({});
+    expect(fitGroupHeights({ newSession: 330 }, 500)).toEqual({ newSession: 330 });
+  });
+
+  it("lets Recently opened give way first, then Second Brain, then New session", () => {
+    expect(fitGroupHeights(wanted, 650)).toEqual({ ...wanted, recentlyOpened: 148 });
+    expect(fitGroupHeights(wanted, 550)).toEqual({
+      secondBrain: 550 - RECENT_HEIGHT.min - 330,
+      recentlyOpened: RECENT_HEIGHT.min,
+      newSession: 330,
+    });
+    expect(fitGroupHeights(wanted, 400)).toEqual({
+      secondBrain: BRAIN_HEIGHT.min,
+      recentlyOpened: RECENT_HEIGHT.min,
+      newSession: 400 - BRAIN_HEIGHT.min - RECENT_HEIGHT.min,
+    });
+  });
+
+  it("never lets the sum overflow while the groups' floors fit", () => {
+    for (const room of [700, 520, 380, 300, 240, 160, 120]) {
+      const fitted = fitGroupHeights(wanted, room);
+      const sum = Object.values(fitted).reduce((a, b) => a + b, 0);
+      expect(sum).toBeLessThanOrEqual(room);
+      for (const height of Object.values(fitted))
+        expect(height).toBeGreaterThanOrEqual(GROUP_FLOOR);
+    }
+  });
+
+  it("goes below the minimums down to the floor in a very small window", () => {
+    const tiny = fitGroupHeights(wanted, 200);
+    // New session keeps its minimum until the others reach their floor.
+    expect(tiny).toEqual({
+      secondBrain: 200 - GROUP_FLOOR - FOOTER_HEIGHT.min,
+      recentlyOpened: GROUP_FLOOR,
+      newSession: FOOTER_HEIGHT.min,
+    });
+    expect(fitGroupHeights(wanted, 150)).toEqual({
+      secondBrain: GROUP_FLOOR,
+      recentlyOpened: GROUP_FLOOR,
+      newSession: 150 - 2 * GROUP_FLOOR,
+    });
+    // Not even the floors fit: they stay, the rest overflows.
+    expect(fitGroupHeights(wanted, 50)).toEqual({
+      secondBrain: GROUP_FLOOR,
+      recentlyOpened: GROUP_FLOOR,
+      newSession: GROUP_FLOOR,
+    });
+    expect(fitGroupHeights(wanted, -10)).toEqual(fitGroupHeights(wanted, 0));
+    expect(fitGroupHeights(wanted, Number.NaN)).toEqual(fitGroupHeights(wanted, 0));
+  });
+
+  it("keeps Recently opened within its content", () => {
+    const caps = { recentlyOpened: 120 };
+    expect(fitGroupHeights(wanted, 1000, caps).recentlyOpened).toBe(120);
+    // A content shorter than the minimum is the minimum as well: no space below the last row.
+    expect(fitGroupHeights(wanted, 1000, { recentlyOpened: 60 }).recentlyOpened).toBe(60);
+    expect(groupLimits("recentlyOpened", { recentlyOpened: 60 })).toEqual({ min: 60, max: 60 });
+    expect(groupLimits("recentlyOpened", { recentlyOpened: 9999 })).toEqual({
+      min: RECENT_HEIGHT.min,
+      max: RECENT_HEIGHT.max,
+    });
+    expect(groupLimits("newSession")).toEqual({ min: FOOTER_HEIGHT.min, max: FOOTER_HEIGHT.max });
+  });
+});
+
+describe("dragGroupHeights", () => {
+  // At 912 px with every group open, the session list stands at its minimum.
+  const full = { secondBrain: 172, recentlyOpened: 131, newSession: 330 };
+  const room = 633;
+
+  it("takes the session list's free room first", () => {
+    const start = { secondBrain: 172, recentlyOpened: 120, newSession: 330 };
+    expect(dragGroupHeights("secondBrain", start, 40, 700)).toEqual({ ...start, secondBrain: 212 });
+    expect(dragGroupHeights("newSession", start, 40, 700)).toEqual({ ...start, newSession: 370 });
+    // The free room runs out after 78 px; then the group right above gives way.
+    expect(dragGroupHeights("newSession", start, 100, 700)).toEqual({
+      ...start,
+      recentlyOpened: 98,
+      newSession: 430,
+    });
+  });
+
+  it("lets the open group right above give way while the list is at its minimum", () => {
+    expect(dragGroupHeights("recentlyOpened", full, 50, room)).toEqual({
+      ...full,
+      secondBrain: 122,
+      recentlyOpened: 181,
+    });
+    expect(dragGroupHeights("newSession", full, 30, room)).toEqual({
+      ...full,
+      recentlyOpened: 101,
+      newSession: 360,
+    });
+    // Down to the minimum only, then the line stops.
+    expect(dragGroupHeights("newSession", full, 500, room)).toEqual({
+      ...full,
+      recentlyOpened: RECENT_HEIGHT.min,
+      newSession: 330 + 131 - RECENT_HEIGHT.min,
+    });
+    // A closed group in between does not count: the next open one above gives way.
+    const noRecent = { secondBrain: 172, newSession: 330 };
+    expect(dragGroupHeights("newSession", noRecent, 20, 502)).toEqual({
+      secondBrain: 152,
+      newSession: 350,
+    });
+  });
+
+  it("stops the top group when the list has no room left", () => {
+    expect(dragGroupHeights("secondBrain", full, 80, room)).toBe(full);
+    expect(
+      dragGroupHeights("recentlyOpened", { recentlyOpened: 131, newSession: 330 }, 80, 461),
+    ).toEqual({
+      recentlyOpened: 131,
+      newSession: 330,
+    });
+  });
+
+  it("never changes the groups below the line", () => {
+    for (const delta of [-200, -30, 0, 30, 200]) {
+      const brain = dragGroupHeights("secondBrain", full, delta, room);
+      expect(brain.recentlyOpened).toBe(full.recentlyOpened);
+      expect(brain.newSession).toBe(full.newSession);
+      const recent = dragGroupHeights("recentlyOpened", full, delta, room);
+      expect(recent.newSession).toBe(full.newSession);
+    }
+  });
+
+  it("shrinks down to the minimum and gives the room to the list", () => {
+    expect(dragGroupHeights("newSession", full, -50, room)).toEqual({ ...full, newSession: 280 });
+    expect(dragGroupHeights("newSession", full, -900, room)).toEqual({
+      ...full,
+      newSession: FOOTER_HEIGHT.min,
+    });
+    expect(dragGroupHeights("secondBrain", full, 0, room)).toBe(full);
+    expect(dragGroupHeights("secondBrain", full, Number.NaN, room)).toBe(full);
+  });
+
+  it("keeps each group within its limits and the sum within the room", () => {
+    expect(dragGroupHeights("newSession", { newSession: 330 }, 5000, Infinity)).toEqual({
+      newSession: FOOTER_HEIGHT.max,
+    });
+    const caps = { recentlyOpened: 140 };
+    expect(dragGroupHeights("recentlyOpened", full, 60, 700, caps).recentlyOpened).toBe(140);
+    for (const group of ["secondBrain", "recentlyOpened", "newSession"] as const) {
+      for (const delta of [-300, -40, 15, 90, 400]) {
+        const next = dragGroupHeights(group, full, delta, room);
+        expect(Object.values(next).reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(room);
+        // What a drag shows, a window change keeps.
+        expect(fitGroupHeights(next, room)).toEqual(next);
+      }
+    }
+  });
+});
+
+describe("group heights in the layout", () => {
+  it("reads and writes each group's own field", () => {
+    expect(groupHeights(DEFAULT_LAYOUT)).toEqual({
+      secondBrain: BRAIN_HEIGHT.default,
+      recentlyOpened: RECENT_HEIGHT.default,
+      newSession: FOOTER_HEIGHT.default,
+    });
+    const taller = withGroupHeights(DEFAULT_LAYOUT, { recentlyOpened: 260 });
+    expect(taller.recentHeight).toBe(260);
+    expect(groupHeights(taller).recentlyOpened).toBe(260);
+    expect(withGroupHeights(taller, { recentlyOpened: 260 })).toBe(taller);
+    expect(withGroupHeights(DEFAULT_LAYOUT, {})).toBe(DEFAULT_LAYOUT);
+    const both = withGroupHeights(DEFAULT_LAYOUT, { secondBrain: 220, newSession: 280 });
+    expect(both.brainHeight).toBe(220);
+    expect(both.footerHeight).toBe(280);
+    expect(both.recentHeight).toBe(RECENT_HEIGHT.default);
   });
 });
 
@@ -98,6 +284,8 @@ describe("parseLayout", () => {
     expect(layout).toEqual({
       sidebarWidth: SIDEBAR_WIDTH.max,
       footerHeight: 250,
+      brainHeight: BRAIN_HEIGHT.default,
+      recentHeight: RECENT_HEIGHT.default,
       collapsed: true,
       closedGroups: [],
       closedAgentGroups: [],
@@ -129,6 +317,22 @@ describe("parseLayout", () => {
     expect(layout.collapsed).toBe(false);
     expect(layout.sideOpen).toBe(false);
     expect(layout.notesWidth).toBe(NOTES_WIDTH.default);
+  });
+
+  it("reads the groups' heights within their limits, and older layouts without them", () => {
+    const old = parseLayout(JSON.stringify({ footerHeight: 250 }));
+    expect(old.footerHeight).toBe(250);
+    expect(old.brainHeight).toBe(BRAIN_HEIGHT.default);
+    expect(old.recentHeight).toBe(RECENT_HEIGHT.default);
+    const stored = parseLayout(JSON.stringify({ brainHeight: 240, recentHeight: 120.4 }));
+    expect(stored.brainHeight).toBe(240);
+    expect(stored.recentHeight).toBe(120);
+    const wild = parseLayout(
+      JSON.stringify({ footerHeight: 99999, brainHeight: 3, recentHeight: "tall" }),
+    );
+    expect(wild.footerHeight).toBe(FOOTER_HEIGHT.max);
+    expect(wild.brainHeight).toBe(BRAIN_HEIGHT.min);
+    expect(wild.recentHeight).toBe(RECENT_HEIGHT.default);
   });
 
   it("remembers the right panel and reads the older notes flag", () => {

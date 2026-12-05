@@ -62,6 +62,13 @@ Own WebGL2 renderer, no new dependency, loaded with `React.lazy` only when a bra
   button that opens the big view; no cards, no dragging. While the big view is open, the minimap
   rests and the section says so, so **only one WebGL context** runs at any time. With the sidebar
   folded there is no minimap.
+- Open, the section is as tall as the splitter on its top edge sets it, like Recently opened and
+  New session; each group's height is kept in the layout and fitted to the sidebar so the session
+  list keeps its minimum (`src/layout.ts` `fitGroupHeights`). A drag keeps the line under the
+  pointer: the group grows from the list's free room, then from the open group right above, and
+  no group below the line changes (`dragGroupHeights`). Recently opened is never taller than its
+  rows. While its group is dragged, the minimap resizes at its own 10 frames per second
+  (`src/pacer.ts`), since each resize draws anew.
 - The chosen project and the dock live in the layout (`layout.brain`) and survive a restart.
 - The setting is now "Offer the Second Brain" (Settings > Appearance, on by default). It stays
   because the buttons take room in the sidebar header, above every session and in each row's

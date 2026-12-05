@@ -58,7 +58,16 @@ import { ProgramList, ProgramRow } from "./ProgramRow";
 import { ProgramUpdateOffer } from "./ProgramUpdateOffer";
 import { targetTooltip, type StartTarget, type WorktreeChance } from "./startTarget";
 import { isTeamSession, listedFor, teamPossible, type StartMode } from "./startMode";
-import { clampFooterHeight, FOOTER_HEIGHT, SIDEBAR_WIDTH, type SidebarGroup } from "./layout";
+import {
+  dragGroupHeights,
+  fitGroupHeights,
+  GROUP_HEIGHT,
+  groupLimits,
+  SIDEBAR_GROUPS,
+  SIDEBAR_WIDTH,
+  type GroupHeights,
+  type SidebarGroup,
+} from "./layout";
 import type { BadgeLook } from "./programPrefs";
 import type { SessionView } from "./sessions";
 import { labelWithVersion, type ProgramVersions } from "./programs";
@@ -86,6 +95,7 @@ import {
 import { LayoutGlyph } from "./LayoutGlyph";
 import { placementText, type PanePlacement } from "./paneGlyph";
 import { Splitter } from "./Splitter";
+import { useContentHeight, useGroupRoom } from "./useGroupRoom";
 import {
   detailPlace,
   projectRowName,
@@ -229,7 +239,8 @@ interface Props {
   onStartMode: (mode: StartMode) => void;
   collapsed: boolean;
   width: number;
-  footerHeight: number;
+  /** The remembered height of each group of the sidebar while it is open (layout.ts). */
+  groupHeights: Readonly<Record<SidebarGroup, number>>;
   menu: MenuGroup[];
   update: UpdateState;
   attention: ReadonlyMap<number, AttentionState>;
@@ -252,7 +263,8 @@ interface Props {
   onRenameStart: (id: number) => void;
   onRenameEnd: () => void;
   onWidth: (width: number) => void;
-  onFooterHeight: (height: number) => void;
+  /** Remembers the heights of the groups a splitter changed (layout.ts). */
+  onGroupHeights: (heights: GroupHeights) => void;
   onToggleCollapsed: () => void;
   /** The home view (calendar) is on screen while sessions keep running in the background. */
   homeShown: boolean;
@@ -268,8 +280,11 @@ interface Props {
    * `null` where the second brain is not offered.
    */
   onOpenBrain?: ((id: number) => void) | null;
-  /** The docked minimap's section, above "Recently opened"; `null` while not docked. */
-  brainDock?: React.ReactNode;
+  /**
+   * The docked minimap's section, above "Recently opened", at the height given while it is open;
+   * `null` while not docked.
+   */
+  brainDock?: ((height: number | undefined) => React.ReactNode) | null;
   onMenuClose: () => void;
   onActivate: (id: number) => void;
   /**
@@ -490,6 +505,21 @@ export function Sidebar(props: Props) {
   };
   const now = useClock(STATUS_TICK_MS);
   const root = useRef<HTMLElement>(null);
+  /** The session list's box, which takes the height the open groups below leave. */
+  const sessionGroups = useRef<HTMLDivElement>(null);
+  const groupRoom = useGroupRoom(root, sessionGroups, !collapsed);
+  /** Recently opened is never taller than its rows. */
+  const [recentSection, recentContent] = useContentHeight();
+  /**
+   * A splitter drag in progress: the heights and room shown when it began, which its moves count
+   * from, and the groups it has written so far.
+   */
+  const groupDrag = useRef<{
+    group: SidebarGroup;
+    start: GroupHeights;
+    room: number;
+    written: Set<SidebarGroup>;
+  } | null>(null);
   const toggleButton = useRef<HTMLButtonElement>(null);
   /** Collapsed or expanded via keyboard: focus moves to the matching button of the new view. */
   const refocusToggle = useRef(false);
@@ -1210,6 +1240,80 @@ export function Sidebar(props: Props) {
   }
 
   const newSessionOpen = open("newSession");
+  // The open groups below the sessions keep their own heights, fitted to the sidebar's room.
+  const wantedHeights: GroupHeights = {};
+  if (props.brainDock != null && open("secondBrain")) {
+    wantedHeights.secondBrain = props.groupHeights.secondBrain;
+  }
+  if (props.recentSessions.length > 0 && open("recentlyOpened")) {
+    wantedHeights.recentlyOpened = props.groupHeights.recentlyOpened;
+  }
+  if (newSessionOpen) wantedHeights.newSession = props.groupHeights.newSession;
+  const groupCaps: GroupHeights =
+    recentContent === undefined ? {} : { recentlyOpened: recentContent };
+  const shownHeights = fitGroupHeights(wantedHeights, groupRoom, groupCaps);
+  /**
+   * Moves the line on `group`'s top edge by `delta` from where the drag began (layout.ts
+   * dragGroupHeights) and remembers what changed: the groups whose height moved, and any group a
+   * short window holds below its remembered height, so the next fit shows the same. A move that
+   * changes nothing writes nothing.
+   */
+  const moveGroupLine = (
+    drag: { group: SidebarGroup; start: GroupHeights; room: number; written: Set<SidebarGroup> },
+    delta: number,
+  ) => {
+    const next = dragGroupHeights(drag.group, drag.start, delta, drag.room, groupCaps);
+    const moved = SIDEBAR_GROUPS.filter((group) => next[group] !== drag.start[group]);
+    if (moved.length === 0 && drag.written.size === 0) return;
+    const store: GroupHeights = {};
+    for (const group of SIDEBAR_GROUPS) {
+      const height = next[group];
+      if (height === undefined) continue;
+      const { min, max } = groupLimits(group, groupCaps);
+      const held = Math.min(Math.max(props.groupHeights[group], min), max) !== drag.start[group];
+      if (moved.includes(group) || drag.written.has(group) || held) {
+        store[group] = height;
+        drag.written.add(group);
+      }
+    }
+    props.onGroupHeights(store);
+  };
+  /** A keyboard step or the reset: a drag of its own from the heights shown now. */
+  const stepGroupLine = (group: SidebarGroup, delta: number) => {
+    moveGroupLine({ group, start: shownHeights, room: groupRoom, written: new Set() }, delta);
+  };
+  /** The splitter on an open group's top edge; dragging it up makes the group taller. */
+  const groupSplitter = (group: SidebarGroup, label: string) => {
+    const height = shownHeights[group];
+    if (height === undefined) return null;
+    return (
+      <Splitter
+        orientation="horizontal"
+        value={height}
+        direction={-1}
+        label={label}
+        onDragStart={() => {
+          groupDrag.current = { group, start: shownHeights, room: groupRoom, written: new Set() };
+        }}
+        onDragEnd={() => {
+          groupDrag.current = null;
+        }}
+        onChange={(next) => {
+          // The splitter counts a drag from the height it began at, as the snapshot does.
+          const drag = groupDrag.current;
+          if (drag?.group === group) moveGroupLine(drag, next - (drag.start[group] ?? next));
+          else stepGroupLine(group, next - height);
+        }}
+        onReset={() => {
+          const reset = GROUP_HEIGHT[group].default;
+          stepGroupLine(group, reset - height);
+          // Recently opened shows no more than its rows, yet remembers the default, so it grows
+          // back to it as rows come. It gives way first, so the fit never takes this from others.
+          if (groupLimits(group, groupCaps).max < reset) props.onGroupHeights({ [group]: reset });
+        }}
+      />
+    );
+  };
   const subAgentTree = props.subAgentTree;
   // Project groups are named by their folder, with parent folders where two would read the same.
   const projectPaths = groups.flatMap((group) => (group.path === null ? [] : [group.path]));
@@ -1506,6 +1610,7 @@ export function Sidebar(props: Props) {
       {/* One group per program or project folder, top to bottom; together they take the free
           height and scroll. */}
       <div
+        ref={sessionGroups}
         className="session-groups"
         {...rowAttributes(plan)}
         // Rows on one line (whatever the count): group headers set close as well (styles.css).
@@ -1586,57 +1691,52 @@ export function Sidebar(props: Props) {
       {/* The machine's load, one row above New session; gone while the setting is off. */}
       <SystemBar language={props.language} />
 
-      {/* The sessions and an open New session group share the height. */}
-      {newSessionOpen && (
-        <Splitter
-          orientation="horizontal"
-          value={props.footerHeight}
-          direction={-1}
-          label={t("sidebar.footerHeight")}
-          onChange={(height) => {
-            props.onFooterHeight(clampFooterHeight(height, root.current?.clientHeight ?? 0));
-          }}
-          onReset={() => {
-            props.onFooterHeight(
-              clampFooterHeight(FOOTER_HEIGHT.default, root.current?.clientHeight ?? 0),
-            );
-          }}
-        />
+      {/* Each open group below has a splitter on its top edge and a height of its own; the
+          sessions take what they leave. */}
+      {props.brainDock != null && (
+        <>
+          {groupSplitter("secondBrain", t("sidebar.brainHeight"))}
+          {props.brainDock(shownHeights.secondBrain)}
+        </>
       )}
-
-      {props.brainDock}
 
       {props.recentSessions.length > 0 && (
-        <GroupSection
-          group="recentlyOpened"
-          title={t("recentlyOpened.title")}
-          open={open("recentlyOpened")}
-          className="recent-group"
-          onToggle={props.onToggleGroup}
-        >
-          <RecentSessionList
-            entries={props.recentSessions}
-            badgeFor={badgeFor}
-            programName={(id) => profileById.get(id)?.name ?? id}
-            profileFor={(id) => profileById.get(id)}
-            language={props.language}
-            now={now}
-            onReopen={props.onReopenRecent}
-            onRemove={(entry) => {
-              // The last one takes the group with it: the focus goes back to the terminal.
-              if (props.recentSessions.length === 1) props.onMenuClose();
-              props.onRemoveRecent(entry);
-            }}
-          />
-        </GroupSection>
+        <>
+          {groupSplitter("recentlyOpened", t("sidebar.recentHeight"))}
+          <GroupSection
+            group="recentlyOpened"
+            title={t("recentlyOpened.title")}
+            open={open("recentlyOpened")}
+            className="recent-group"
+            sectionRef={recentSection}
+            height={shownHeights.recentlyOpened}
+            onToggle={props.onToggleGroup}
+          >
+            <RecentSessionList
+              entries={props.recentSessions}
+              badgeFor={badgeFor}
+              programName={(id) => profileById.get(id)?.name ?? id}
+              profileFor={(id) => profileById.get(id)}
+              language={props.language}
+              now={now}
+              onReopen={props.onReopenRecent}
+              onRemove={(entry) => {
+                // The last one takes the group with it: the focus goes back to the terminal.
+                if (props.recentSessions.length === 1) props.onMenuClose();
+                props.onRemoveRecent(entry);
+              }}
+            />
+          </GroupSection>
+        </>
       )}
 
+      {groupSplitter("newSession", t("sidebar.footerHeight"))}
       <GroupSection
         group="newSession"
         title={t("sidebar.newSession")}
         open={newSessionOpen}
         className={newSessionOpen ? "new-session" : "new-session closed"}
-        style={newSessionOpen ? { height: props.footerHeight } : undefined}
+        height={shownHeights.newSession}
         onToggle={props.onToggleGroup}
       >
         <div className={chosen ? "cwd-row chosen" : "cwd-row"}>
@@ -1864,7 +1964,8 @@ function GroupSection({
   title,
   open,
   className,
-  style,
+  sectionRef,
+  height,
   marker,
   onToggle,
   children,
@@ -1873,7 +1974,10 @@ function GroupSection({
   title: string;
   open: boolean;
   className: string;
-  style?: React.CSSProperties | undefined;
+  /** Gets the section element, e.g. to measure its content. */
+  sectionRef?: ((element: HTMLElement | null) => void) | undefined;
+  /** Height while open (layout.ts fitGroupHeights); without one the group takes what it needs. */
+  height?: number | undefined;
   /** Extra text after the title, e.g. the hint about waiting sessions. */
   marker?: React.ReactNode;
   onToggle: (group: SidebarGroup) => void;
@@ -1881,7 +1985,13 @@ function GroupSection({
 }) {
   const bodyId = useId();
   return (
-    <section className={`sidebar-group ${className}`} style={style}>
+    <section
+      ref={sectionRef}
+      className={`sidebar-group ${className}`}
+      style={height === undefined ? undefined : { height }}
+      // Its height is set here: the room measure (useGroupRoom.ts) leaves it out of the fixed parts.
+      data-sized={height === undefined ? undefined : ""}
+    >
       <h2 className="section-title group-title">
         <button
           type="button"

@@ -47,7 +47,8 @@ import {
   type LoadState,
   type Outcome,
 } from "./brainLoad";
-import { brainMayMove, brainStillReason, type BrainMotion } from "./brainPulse";
+import { brainMayMove, brainStillReason, MINI_FRAME_MS, type BrainMotion } from "./brainPulse";
+import { Pacer } from "./pacer";
 import type { ClaimsSnapshot } from "./claims";
 import { folderKeyOf } from "./fileTree";
 import { useT } from "./i18n";
@@ -258,7 +259,13 @@ function useBrainScene(
       controller.resize(host.clientWidth, host.clientHeight, window.devicePixelRatio || 1);
     };
     size();
-    const resize = new ResizeObserver(size);
+    // The minimap follows its group's splitter at its own 10 frames a second: each resize clears
+    // the canvas and draws at once, and in between the browser stretches the last frame.
+    const paced = mini ? new Pacer(size, MINI_FRAME_MS) : null;
+    const resize = new ResizeObserver(() => {
+      if (paced === null) size();
+      else paced.call();
+    });
     resize.observe(host);
     const seen = new IntersectionObserver((entries) => {
       setOnScreen(entries.some((entry) => entry.isIntersecting));
@@ -272,6 +279,7 @@ function useBrainScene(
     return () => {
       canvas.removeEventListener("webglcontextrestored", restoredContext);
       resize.disconnect();
+      paced?.cancel();
       seen.disconnect();
       controller.dispose();
       controllerRef.current = null;

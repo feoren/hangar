@@ -2073,18 +2073,8 @@ h2 .beta-badge {
   }
 }
 
-/* Expanded: height from the splitter it shares with the sessions above. */
-.new-session {
-  min-height: 110px;
-  max-height: calc(100% - 200px);
-}
-
+/* Expanded: height from the splitter on its top edge (Sidebar.tsx, layout.ts fitGroupHeights). */
 .new-session.closed {
-  max-height: none;
-}
-
-.new-session.closed {
-  min-height: 0;
   padding-bottom: 4px;
 }
 
@@ -2295,6 +2285,13 @@ h2 .beta-badge {
   flex: none;
   flex-direction: column;
   min-height: 0;
+}
+
+/* An open group with a height of its own (Second Brain, Recently opened, New session). The
+   height is fitted to the sidebar in layout.ts; should it still be too tall for a moment, the
+   group gives way instead of pushing the sidebar's foot out of the window. */
+.sidebar-group[data-sized] {
+  flex: 0 1 auto;
 }
 
 .sidebar-group.fill {
@@ -3161,15 +3158,17 @@ h2 .beta-badge {
 }
 
 /* Recently opened: a group of its own right above New session, with the same header. It parts
-   from what is above by one line, as New session does, and gives way first when the sidebar is
-   short. Rows like the programs', on two lines: the folder, then the title (or program) and how
-   long ago in the muted color. The × at the end shows on hover and keyboard focus. */
+   from what is above by one line, as New session does; open, the splitter on that line sets its
+   height, its rows scroll within it, and it gives way first when the sidebar is short. Rows like
+   the programs', on two lines: the folder, then the title (or program) and how long ago in the
+   muted color. The × at the end shows on hover and keyboard focus. */
 .sidebar-group.recent-group {
   flex: 0 1 auto;
   border-top: var(--hairline) solid var(--border);
 }
 
-.splitter.horizontal + .recent-group {
+.splitter.horizontal + .recent-group,
+.splitter.horizontal + .brain-dock-group {
   border-top: none;
 }
 
@@ -14143,8 +14142,8 @@ body.session-dragging .session-actions {
 
 /* The minimap docked in the sidebar above "Recently opened" (BrainDockSection.tsx): a section
    with the groups' head plus the project's name and a quiet button to take it out; the brain is
-   one button that opens the big view. Its height suits the sidebar and gives way when it is
-   short. */
+   one button that opens the big view. Open, it is as tall as the splitter on its top edge sets
+   it, and gives way after Recently opened when the sidebar is short. */
 .sidebar-group.brain-dock-group {
   flex: 0 1 auto;
   min-height: 0;
@@ -14180,11 +14179,13 @@ body.session-dragging .session-actions {
   padding: 0 8px 8px;
 }
 
+/* It fills the body, so it follows the height of its group; BrainView.tsx sizes the canvas. */
 .brain-minimap {
   position: relative;
   display: block;
+  flex: 1 1 0;
   width: 100%;
-  height: clamp(80px, 13vh, 132px);
+  min-height: 0;
   padding: 0;
   border-radius: 6px;
 }
@@ -14214,10 +14215,18 @@ body.session-dragging .session-actions {
   color: var(--muted);
 }
 
+/* In the middle of the group's height while the big view is open. */
 .brain-dock-aside {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
   margin: 0;
   padding: 6px 8px;
+  overflow: hidden;
   font-size: 12px;
+  text-align: center;
   color: var(--muted);
 }
 

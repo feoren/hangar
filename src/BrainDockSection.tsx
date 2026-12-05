@@ -1,7 +1,8 @@
 // The second brain docked in the sidebar above "Recently opened" (ADR 0040): a section with a head
 // like the other groups (fold, title, the project's name) and a button to take it out again; its
-// body is the minimap, loaded on demand. While the big view is open the minimap rests and the
-// section says so, so only one WebGL context runs at a time.
+// body is the minimap, loaded on demand, as tall as the splitter above the section sets it. While
+// the big view is open the minimap rests and the section says so, so only one WebGL context runs
+// at a time.
 
 import { lazy, Suspense, useId } from "react";
 
@@ -21,6 +22,8 @@ export interface BrainDockSectionProps {
   /** `aside`: the big view is open, the minimap rests. */
   state: "aside" | "live";
   open: boolean;
+  /** Height while open, from the splitter on its top edge (layout.ts fitGroupHeights). */
+  height?: number | undefined;
   onToggle: () => void;
   onOpen: () => void;
   onUndock: () => void;
@@ -34,7 +37,12 @@ export function BrainDockSection(props: BrainDockSectionProps) {
   const t = useT();
   const bodyId = useId();
   return (
-    <section className="sidebar-group brain-dock-group">
+    <section
+      className="sidebar-group brain-dock-group"
+      style={props.height === undefined ? undefined : { height: props.height }}
+      // Its height is set by the sidebar: the room measure (useGroupRoom.ts) leaves it out.
+      data-sized={props.height === undefined ? undefined : ""}
+    >
       <h2 className="section-title group-title brain-dock-head">
         <button
           type="button"
