@@ -41,10 +41,10 @@ describe("hidden terminal panes", () => {
     expect(hasDeclaration(".pane.visible", "translate", /^none$/)).toBe(true);
   });
 
-  it("moves the panes out of the viewport while the home view shows", () => {
+  it("moves the panes out of the viewport while the home view or the second brain shows", () => {
     expect(
       hasDeclaration(
-        ".panes.put-aside > :not(.empty):not(.glyph-background)",
+        ".panes.put-aside > :not(.empty):not(.glyph-background):not(.brain-page)",
         "visibility",
         /^hidden$/,
       ),

@@ -37,6 +37,7 @@ import {
   AlertIcon,
   ArenaIcon,
   BranchIcon,
+  BrainIcon,
   ChevronIcon,
   ClockIcon,
   CloseIcon,
@@ -257,6 +258,13 @@ interface Props {
   homeShown: boolean;
   /** Shows the home view, or the sessions again (Ctrl+Shift+H). */
   onHome: () => void;
+  /**
+   * The second brain (ADR 0040): whether its view is open and how to open or close it; `null`
+   * where it is not offered (setting off, no WebGL2).
+   */
+  brain?: { shown: boolean; onToggle: () => void } | null;
+  /** The docked minimap's section, above "Recently opened"; `null` while not docked. */
+  brainDock?: React.ReactNode;
   onMenuClose: () => void;
   onActivate: (id: number) => void;
   /**
@@ -992,6 +1000,7 @@ export function Sidebar(props: Props) {
             <HangarLogo size={20} />
           </span>
           {sessions.length > 0 && <HomeButton shown={props.homeShown} onHome={props.onHome} />}
+          {props.brain != null && <BrainButton {...props.brain} />}
           {/* Number of waiting sessions, also when the list scrolls; a ring, not color alone. */}
           {waitingCount > 0 && (
             <span className="rail-waiting" title={waitingText}>
@@ -1477,6 +1486,7 @@ export function Sidebar(props: Props) {
           )}
         </span>
         {sessions.length > 0 && <HomeButton shown={props.homeShown} onHome={props.onHome} />}
+        {props.brain != null && <BrainButton {...props.brain} />}
         <UpdatePillButton
           state={update}
           running={sessions.filter((s) => s.status !== "exited").length}
@@ -1588,6 +1598,8 @@ export function Sidebar(props: Props) {
           }}
         />
       )}
+
+      {props.brainDock}
 
       {props.recentSessions.length > 0 && (
         <GroupSection
@@ -2091,6 +2103,24 @@ function HomeButton({ shown, onHome }: { shown: boolean; onHome: () => void }) {
       onClick={onHome}
     >
       <HomeIcon size={15} />
+    </button>
+  );
+}
+
+/** The second brain's view and back, beside the home button; pressed while it shows. */
+function BrainButton({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+  const t = useT();
+  const label = shown ? t("brain.close") : t("brain.openView");
+  return (
+    <button
+      type="button"
+      className="icon-button sidebar-home sidebar-brain"
+      aria-pressed={shown}
+      aria-label={label}
+      title={label}
+      onClick={onToggle}
+    >
+      <BrainIcon size={15} />
     </button>
   );
 }

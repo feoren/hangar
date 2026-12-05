@@ -48,3 +48,8 @@ function subscribe(listener: () => void): () => void {
 export function useSubAgentCount(sessionId: number): number {
   return useSyncExternalStore(subscribe, () => sessions.get(sessionId) ?? 0);
 }
+
+/** Running sub-agents of every session, for views that show many at once (the second brain). */
+export function useSubAgentCounts(): ReadonlyMap<number, number> {
+  return useSyncExternalStore(subscribe, () => sessions);
+}

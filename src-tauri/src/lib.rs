@@ -15,6 +15,7 @@ pub mod arena;
 pub mod avatar;
 pub mod batch;
 pub mod bounded_output;
+pub mod brain;
 pub mod bundled_agents;
 pub mod channel_http;
 pub mod channel_slots;
@@ -972,6 +973,7 @@ pub fn run() -> tauri::Result<()> {
             commands::snapshot_forget,
             commands::list_session_folder,
             commands::list_session_paths,
+            commands::project_brain,
             commands::reveal_session_folder,
             commands::open_local_url,
             commands::stat_paths,

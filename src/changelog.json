@@ -156,6 +156,20 @@
         "ru": "В меню команд сессии стало больше команд Claude Code и Codex: режим плана, изменения, откат и продолжение разговора.",
         "tr": "Oturumun komut menüsünde Claude Code ve Codex için daha çok komut var: plan modu, değişiklikler, geri sarma, sürdürme.",
         "zh": "会话的命令菜单现在提供更多 Claude Code 和 Codex 命令，如计划模式、更改、回退和恢复对话。"
+      },
+      {
+        "de": "Neu: dein Projekt als lebendiges 3D-Gehirn, per Brain-Knopf neben der Startansicht oder über der Session, auf Wunsch als Minimap in der Seitenleiste.",
+        "en": "New: your project as a living 3D brain, via the brain button beside home or above the session, docked as a sidebar minimap if you like.",
+        "el": "Νέο: το έργο σου ως ζωντανός 3D εγκέφαλος, με το κουμπί δίπλα στην αρχική ή πάνω από τη συνεδρία, και ως μικρογραφία στο πλάι.",
+        "es": "Nuevo: tu proyecto como un cerebro 3D vivo, con el botón junto a inicio o sobre la sesión, y si quieres como minimapa lateral.",
+        "fr": "Nouveau : ton projet en cerveau 3D vivant, via le bouton près de l'accueil ou au-dessus de la session, en minicarte si tu veux.",
+        "it": "Novità: il tuo progetto come cervello 3D vivo, dal pulsante accanto a Home o sopra la sessione, e se vuoi come minimappa laterale.",
+        "ja": "新機能：プロジェクトを生きた 3D の脳として表示。ホームの横やセッションの上のボタンから開け、サイドバーにミニマップとして置くこともできます。",
+        "pl": "Nowość: twój projekt jako żywy mózg 3D, przyciskiem obok startu lub nad sesją, a jeśli chcesz, jako minimapa na pasku bocznym.",
+        "pt": "Novo: seu projeto como um cérebro 3D vivo, pelo botão ao lado do início ou acima da sessão, e se quiser como minimapa lateral.",
+        "ru": "Новое: твой проект как живой 3D-мозг, по кнопке рядом с домашней или над сеансом, при желании как миникарта на боковой панели.",
+        "tr": "Yeni: projen canlı bir 3D beyin, başlangıcın yanındaki veya oturumun üstündeki düğmeyle, istersen kenar çubuğunda mini harita.",
+        "zh": "新功能：把你的项目显示为活的 3D 大脑，可从主页旁或会话上方的按钮打开，也可作为小地图停靠在侧边栏。"
       }
     ]
   },

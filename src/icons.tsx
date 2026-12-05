@@ -600,6 +600,27 @@ export function HomeIcon(props: IconProps) {
   );
 }
 
+/** A brain from the side, with a few folds: the second brain (ADR 0040). */
+export function BrainIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4.6 11.4C3 11.4 1.8 10.2 1.9 8.7 1.2 7.8 1.4 6.4 2.4 5.8 2.5 4.3 3.9 3.2 5.4 3.5 6.2 2.5 7.7 2.2 8.8 2.9 10 2.2 11.6 2.5 12.3 3.7 13.7 3.9 14.6 5.2 14.3 6.6 15 7.5 14.8 8.9 13.9 9.6 13.7 10.9 12.4 11.7 11.2 11.3 10.3 12.1 8.9 12.2 7.9 11.5 6.9 12 5.5 12 4.6 11.4Z" />
+      <path d="M5.2 6.4c.9 0 1.7.6 1.9 1.4M9.2 4.6c-.1 1 .6 1.9 1.6 2.1M8.8 9.3c.4-.8 1.4-1.2 2.3-.9M4.8 9.4c.5-.3 1.1-.4 1.7-.2" />
+      <path d="M10.6 12l.4 2" />
+    </Svg>
+  );
+}
+
+/** A panel docked on the left: puts the second brain's minimap into the sidebar. */
+export function DockLeftIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2" y="3" width="12" height="10" rx="1.5" />
+      <path d="M6 3v10M3.8 6h.4M3.8 8h.4" />
+    </Svg>
+  );
+}
+
 /** Processor chip: the CPU share in a session row. */
 export function CpuIcon(props: IconProps) {
   return (

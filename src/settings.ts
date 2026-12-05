@@ -169,6 +169,11 @@ export interface Settings {
    */
   showResources: boolean;
   /**
+   * Offer the second brain (ADR 0040): its buttons beside home and above the session, its view
+   * and the docked minimap (BrainView.tsx). Off: none of them shows, its code never loads.
+   */
+  secondBrain: boolean;
+  /**
    * On battery, Hangar polls less often and stills the row pulses (power.ts). Only offered where
    * the backend can tell battery from AC; on AC it changes nothing.
    */
@@ -314,6 +319,7 @@ type Flag =
   | "notifyDesktop"
   | "chime"
   | "showResources"
+  | "secondBrain"
   | "powerSaving"
   | "keepInTray"
   | "showVersions"
@@ -352,6 +358,7 @@ export function defaultSettings(language: Language): Settings {
     chimeVolume: CHIME_VOLUME.default,
     quietHours: DEFAULT_QUIET_HOURS,
     showResources: true,
+    secondBrain: true,
     powerSaving: true,
     keepInTray: false,
     showVersions: true,
@@ -478,6 +485,7 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
         : defaults.chimeVolume,
     quietHours: defaults.quietHours,
     showResources: flag("showResources"),
+    secondBrain: flag("secondBrain"),
     powerSaving: flag("powerSaving"),
     keepInTray: flag("keepInTray"),
     showVersions: flag("showVersions"),

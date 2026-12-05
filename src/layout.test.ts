@@ -108,6 +108,7 @@ describe("parseLayout", () => {
       snapLayout: "single",
       paneRatios: {},
       subAgentRatios: null,
+      brain: { docked: false, folder: null },
     });
   });
 

@@ -1,7 +1,7 @@
 //! Thin Tauri commands. They only forward to the [`SessionManager`].
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Serialize;
@@ -16,6 +16,7 @@ use crate::agent_figures::{FigureError, FigureInput, FigureStore, FigureView};
 use crate::agent_models::{DefProgram, ModelChoice};
 use crate::agent_provision;
 use crate::arena::{self, ArenaError};
+use crate::brain::{self, BrainError, BrainGraph};
 use crate::bundled_agents;
 use crate::claims::ClaimsSnapshot;
 use crate::claims_service::ClaimsService;
@@ -3530,6 +3531,56 @@ pub async fn list_session_paths(
     }
 }
 
+/// The second brain of a folder (brain.rs, ADR 0040): its folders, files and notes with the
+/// notes' links and the files git saw changed together, bounded in number, depth, bytes read and
+/// time. The main window names a folder, but only one the backend knows itself is read (a
+/// session's, a favorite or a recent one, [`brain_folder`]); `check_folder` then refuses shares,
+/// devices, drive roots and the home folder. No file content reaches the window, only paths and
+/// links between them.
+#[tauri::command]
+pub async fn project_brain(
+    manager: Manager<'_>,
+    store: State<'_, MainStore>,
+    data: State<'_, Store>,
+    tree: State<'_, FileTree>,
+    folder: String,
+) -> Result<BrainGraph, BrainError> {
+    let sessions = session_folders(&manager);
+    let worktrees = worktrees_dir(&data);
+    let store = store.inner().clone();
+    let tree = tree.inner().clone();
+    let task = tauri::async_runtime::spawn_blocking(move || {
+        let known = brain_folder(Path::new(&folder), sessions, &worktrees, &store)
+            .ok_or(BrainError::UnknownFolder)?;
+        let root = brain::check_folder(&known)?;
+        let _flight = brain::Flight::claim(&root)?;
+        let git = Git::locate().ok();
+        let index = tree.index(&root, git.as_ref())?;
+        Ok(brain::build(&root, index, git.as_ref()))
+    });
+    match tokio::time::timeout(file_tree::COMMAND_TIMEOUT, task).await {
+        Ok(joined) => joined.map_err(|error| BrainError::Task(error.to_string()))?,
+        Err(_) => Err(BrainError::TimedOut),
+    }
+}
+
+/// The folder the second brain may read for `requested`: one the backend knows itself (a
+/// session's, its worktree's repository, a favorite or a recent one), in the backend's spelling;
+/// `None` for any other, so a window can never list an arbitrary folder.
+fn brain_folder(
+    requested: &Path,
+    sessions: Vec<PathBuf>,
+    worktrees: &Path,
+    store: &MainStore,
+) -> Option<PathBuf> {
+    agent_provision::permitted(
+        &[requested.to_path_buf()],
+        &known_folders(sessions, worktrees, store),
+    )
+    .into_iter()
+    .next()
+}
+
 /// Opens the session's folder (the root of its file tree) in Explorer, Finder or the Linux file
 /// manager. Takes only the session's ID: the backend looks up the folder itself, so the frontend
 /// can never name a path to open.
@@ -6079,6 +6130,30 @@ mod tests {
         let empty = MainStore::new(dir.path().join("empty"));
         let allowed = activity_folders(&requested, session(), &worktrees, &empty);
         assert_eq!(allowed, [PathBuf::from("C:/Work/Session")]);
+    }
+
+    /// The second brain names one folder, and lists it only when the backend knows it: a
+    /// session's, a favorite or a recent one, in the backend's spelling. Any other folder,
+    /// a share included, is refused before anything is listed.
+    #[test]
+    fn the_brain_reads_only_folders_the_backend_knows() {
+        let dir = crate::test_support::TempDir::new("commands-brain-folders");
+        let store = MainStore::new(dir.path().to_path_buf());
+        let prefs = MainPrefs {
+            favorites: vec!["C:/Work/Favorite".to_owned()],
+            recent: vec!["C:/Work/Recent".to_owned()],
+            ..MainPrefs::default()
+        };
+        store.save_prefs(prefs).unwrap();
+        let worktrees = dir.path().join("worktrees");
+        let session = || vec![PathBuf::from("C:/Work/Session")];
+        let pick = |folder: &str| brain_folder(Path::new(folder), session(), &worktrees, &store);
+        for known in ["C:/Work/Favorite", "C:/Work/Recent", "C:/Work/Session"] {
+            assert_eq!(pick(known), Some(PathBuf::from(known)));
+        }
+        assert_eq!(pick("C:/Elsewhere"), None);
+        assert_eq!(pick(r"\\hangar-test.invalid\share"), None);
+        assert_eq!(pick(""), None);
     }
 
     /// Opening or changing a project's definition takes only a folder the backend knows: a

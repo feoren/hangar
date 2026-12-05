@@ -1054,6 +1054,12 @@ export const api = {
    * time) and without ignored files in a repository. Check with `parsePathIndex`.
    */
   listSessionPaths: (id: number) => invoke<unknown>("list_session_paths", { id }),
+  /**
+   * The second brain of a project folder (ADR 0040): folders, files and notes with the notes'
+   * links and the files git saw changed together. The backend refuses shares, drive roots and
+   * the home folder. Check with `parseBrainGraph` (brain.ts).
+   */
+  projectBrain: (folder: string) => invoke<unknown>("project_brain", { folder }),
   /** Opens the session's folder in Explorer, Finder or the file manager; the backend finds it. */
   revealSessionFolder: (id: number) => invoke<null>("reveal_session_folder", { id }),
   /**

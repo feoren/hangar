@@ -8,6 +8,8 @@ import { getCurrentWindow, UserAttentionType, Window } from "@tauri-apps/api/win
 import { open } from "@tauri-apps/plugin-dialog";
 import { exit } from "@tauri-apps/plugin-process";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -607,11 +609,23 @@ import { OverviewDialog, type OverviewTile } from "./OverviewDialog";
 import { WorktreeCleanupDialog } from "./WorktreeCleanupDialog";
 import { cleanupFolders } from "./worktreeCleanup";
 import { ProjectOverview } from "./ProjectOverview";
+import { BrainDockSection } from "./BrainDockSection";
+import {
+  bodyView,
+  brainPlaces,
+  chooseBrainFolder,
+  chosenPlace,
+  dockBrain,
+  minimapState,
+  undockBrain,
+} from "./brainDock";
+import { webgl2Available } from "./brainSupport";
+import type { BrainViewSession } from "./BrainView";
 import { DailyReviewDialog } from "./DailyReviewDialog";
 import { PhaseRecorder, type WorkPhase } from "./dailyReview";
 import { tailLines } from "./overview";
 import { PEEK_LINES } from "./peek";
-import { edgeClass, rowEdge, runsAgent, sessionChip } from "./sessionChip";
+import { edgeClass, rowEdge, rowLook, runsAgent, sessionChip } from "./sessionChip";
 import { SessionSearchDialog } from "./SessionSearchDialog";
 import {
   closedInput,
@@ -863,6 +877,14 @@ let nextPlaceholderId = -1;
 function loadClosedEntry(key: string) {
   return api.closedScrollbackLoad(key).then(parseClosedEntry);
 }
+
+/**
+ * The second brain's big view (ADR 0040): its code (WebGL, layout, impulses) loads only once it
+ * opens, so a window that never shows the brain never fetches it.
+ */
+const BrainPage = lazy(() =>
+  import("./BrainView").then((module) => ({ default: module.BrainPage })),
+);
 
 function isPlaceholder(id: number): boolean {
   return id < 0;
@@ -1309,7 +1331,14 @@ export function App() {
    * keeps running. Picking a session in the sidebar brings them back.
    */
   const [putAside, setPutAside] = useState(false);
+  /** The second brain fills the body (ADR 0040); the sessions and the home view wait behind it. */
+  const [brainOpen, setBrainOpen] = useState(false);
   const homeShown = state.sessions.length === 0 || putAside;
+  /** Back to the sessions from the home view or the second brain. */
+  const showSessionsBody = () => {
+    setPutAside(false);
+    setBrainOpen(false);
+  };
   /**
    * How often each session finished a stretch of work the user asked for: the project overview
    * asks git again for a card when one of its sessions finished, and only then.
@@ -2527,6 +2556,12 @@ export function App() {
   /** The home view and back: the sessions step aside and keep running (sidebar's home button). */
   const toggleHome = () => {
     if (state.sessions.length === 0) return;
+    // From the second brain, the home button leads home, not back to the sessions.
+    if (brainOpen) {
+      setBrainOpen(false);
+      setPutAside(true);
+      return;
+    }
     setPutAside((current) => !current);
     focusTerminal();
   };
@@ -2537,6 +2572,8 @@ export function App() {
    */
   const showProjects = () => {
     if (state.sessions.length > 0) setPutAside(true);
+    // The home view, not the second brain in front of it.
+    setBrainOpen(false);
     requestAnimationFrame(() => {
       document.querySelector<HTMLElement>(".projects h2")?.focus();
     });
@@ -2545,6 +2582,7 @@ export function App() {
   /** A project from quick access: the home view shows and its card scrolls into view. */
   const showProject = (key: string) => {
     if (state.sessions.length > 0) setPutAside(true);
+    setBrainOpen(false);
     setProjectFocus((current) => ({ key, token: (current?.token ?? 0) + 1 }));
   };
 
@@ -2570,7 +2608,7 @@ export function App() {
   /** Jump from a claims warning or notice to the other session. */
   const showSession = (id: number) => {
     if (!state.sessions.some((s) => s.id === id)) return;
-    setPutAside(false);
+    showSessionsBody();
     dispatch({ type: "activated", id });
     focusTerminal();
   };
@@ -8179,6 +8217,60 @@ export function App() {
       };
     });
 
+  /**
+   * The second brain (ADR 0040): offered where the setting is on and WebGL2 is there; its
+   * projects are the open sessions' folders and the recent places, the shown one is the last
+   * chosen (layout), else the active session's.
+   */
+  const brainOffered = settings.secondBrain && webgl2Available();
+  const brainShown = brainOffered && brainOpen;
+  /** What the work area shows: the sessions, the home view or the second brain. */
+  const body = bodyView(brainShown, homeShown);
+  const brainPlaceList = brainPlaces(
+    state.sessions,
+    state.activeId,
+    folders.recent,
+    folders.favorites,
+  );
+  const brainPlace = chosenPlace(brainPlaceList, layout.brain.folder);
+  /** Opens the big view on `folder`, or on the last chosen project. */
+  const openBrain = (folder: string | null) => {
+    if (folder !== null) {
+      setLayout((current) => ({ ...current, brain: chooseBrainFolder(current.brain, folder) }));
+    }
+    setBrainOpen(true);
+  };
+  const closeBrain = () => {
+    setBrainOpen(false);
+    focusTerminal();
+  };
+  const dockState = minimapState({
+    dock: layout.brain,
+    offered: brainOffered,
+    collapsed: layout.collapsed,
+    brainOpen: brainShown,
+    hasPlace: brainPlace !== null,
+  });
+
+  /** The sessions as the second brain shows them: folder, title and state look. */
+  const brainSessions = (): (BrainViewSession & { kind?: string | undefined })[] =>
+    state.sessions.map((session) => {
+      const sessionState = attention.get(session.id) ?? "idle";
+      const chip = sessionChip(
+        session,
+        sessionState,
+        reasons.get(session.id) ?? null,
+        runsAgent(profileById.get(session.profileId)?.command, session.kind),
+      );
+      return {
+        id: session.id,
+        title: session.title,
+        cwd: session.cwd,
+        kind: session.kind,
+        look: rowLook(session, sessionState, chip),
+      };
+    });
+
   /** Pane header contents in split view: badge, attention state and status text. */
   const paneLook = (session: SessionView) => () => {
     const paneState = attention.get(session.id) ?? "idle";
@@ -8250,11 +8342,44 @@ export function App() {
             setLayout((current) => ({ ...current, footerHeight }));
           }}
           onToggleCollapsed={toggleSidebar}
-          homeShown={homeShown && state.sessions.length > 0}
+          homeShown={body === "home" && state.sessions.length > 0}
           onHome={toggleHome}
+          brain={
+            brainOffered && brainPlace !== null
+              ? {
+                  shown: brainShown,
+                  onToggle: () => {
+                    if (brainShown) closeBrain();
+                    else openBrain(null);
+                  },
+                }
+              : null
+          }
+          brainDock={
+            dockState !== "none" && brainPlace !== null ? (
+              <BrainDockSection
+                place={brainPlace}
+                state={dockState}
+                open={isGroupOpen(layout, "secondBrain")}
+                onToggle={() => {
+                  setLayout((current) => toggleGroup(current, "secondBrain"));
+                }}
+                onOpen={() => {
+                  openBrain(null);
+                }}
+                onUndock={() => {
+                  setLayout((current) => ({ ...current, brain: undockBrain(current.brain) }));
+                }}
+                sessions={brainSessions()}
+                claims={claims}
+                finished={finishedRuns}
+                theme={theme}
+              />
+            ) : null
+          }
           onMenuClose={focusActive}
           onActivate={(id) => {
-            setPutAside(false);
+            showSessionsBody();
             dispatch({ type: "activated", id });
           }}
           onStart={startHere}
@@ -8462,7 +8587,18 @@ export function App() {
         <main className="body">
           <MainBar
             localLlm={localLlm}
-            title={barTitle(homeShown ? undefined : activeSession)}
+            title={barTitle(homeShown || brainShown ? undefined : activeSession)}
+            brain={
+              brainOffered && activeSession !== undefined && activeSession.kind !== "update"
+                ? {
+                    shown: brainShown,
+                    onToggle: () => {
+                      if (brainShown) closeBrain();
+                      else openBrain(activeSession.cwd);
+                    },
+                  }
+                : null
+            }
             sideOpen={sideShown}
             support={showsSupportLink(accountStore.view)}
             onToggleSide={() => {
@@ -8524,7 +8660,7 @@ export function App() {
               className={[
                 "panes",
                 state.sessions.length > 0 ? "filled" : "",
-                homeShown && state.sessions.length > 0 ? "put-aside" : "",
+                body !== "sessions" && state.sessions.length > 0 ? "put-aside" : "",
               ]
                 .filter(Boolean)
                 .join(" ")}
@@ -8730,8 +8866,42 @@ export function App() {
                   />
                 </>
               )}
-              {homeShown && <GlyphBackground />}
-              {homeShown && (
+              {brainShown && brainPlace !== null && (
+                <Suspense fallback={null}>
+                  <BrainPage
+                    place={brainPlace}
+                    places={brainPlaceList}
+                    onPlace={(folder) => {
+                      setLayout((current) => ({
+                        ...current,
+                        brain: chooseBrainFolder(current.brain, folder),
+                      }));
+                    }}
+                    sessions={brainSessions()}
+                    claims={claims}
+                    finished={finishedRuns}
+                    theme={theme}
+                    docked={layout.brain.docked}
+                    onDock={() => {
+                      setLayout((current) => ({
+                        ...current,
+                        brain: current.brain.docked
+                          ? undockBrain(current.brain)
+                          : dockBrain(current.brain, brainPlace.cwd),
+                      }));
+                    }}
+                    onClose={closeBrain}
+                    onActivate={(id) => {
+                      showSessionsBody();
+                      dispatch({ type: "activated", id });
+                      focusTerminal();
+                    }}
+                    onOpenFile={openFile}
+                  />
+                </Suspense>
+              )}
+              {body === "home" && <GlyphBackground />}
+              {body === "home" && (
                 <div className={state.sessions.length > 0 ? "empty home" : "empty"}>
                   {state.sessions.length > 0 ? (
                     <p className="home-back">
@@ -8740,7 +8910,7 @@ export function App() {
                         type="button"
                         className="link-button"
                         onClick={() => {
-                          setPutAside(false);
+                          showSessionsBody();
                           focusTerminal();
                         }}
                       >
@@ -8766,13 +8936,13 @@ export function App() {
                     finished={finishedRuns}
                     language={settings.language}
                     onActivate={(id) => {
-                      setPutAside(false);
+                      showSessionsBody();
                       dispatch({ type: "activated", id });
                       focusTerminal();
                     }}
                     onOpenDevServer={openDevServer}
                     onShowChanges={(id) => {
-                      setPutAside(false);
+                      showSessionsBody();
                       showDoneChanges(id);
                     }}
                     onBackUp={(folder) => {

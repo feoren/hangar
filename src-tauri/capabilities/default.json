@@ -125,6 +125,7 @@
     "allow-snapshot-forget",
     "allow-list-session-folder",
     "allow-list-session-paths",
+    "allow-project-brain",
     "allow-reveal-session-folder",
     "allow-open-local-url",
     "allow-stat-paths",

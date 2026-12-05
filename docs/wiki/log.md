@@ -2408,3 +2408,19 @@ Research on the Agent Skills format, the folders and switches of 13 CLIs, instal
 
 ## [2026-12-05] ingest | Claude Code managed settings and CLAUDE_CONFIG_DIR
 Read the docs for where managed settings lie and how they rank (raw record, source page). The skills area now reads managed `skillOverrides` (no switch for such a skill), follows `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, follows links into known skills folders and sets a damaged groups file aside. Pages changed: [[claude-managed-settings-reading]], [[skills-area]], [[0039-skills-area]].
+
+## [2026-12-05] query | Second brain
+Decided and built the project's second brain: a 3D brain of folders, files and notes with note
+links and files changed together, live agents as cores and impulses, own WebGL2 renderer. After
+the owner's review it moved out of the home view into its own view in the body, opened from a
+button beside home and above the session, with a project chooser and an optional minimap docked
+in the sidebar; the backend command now takes a folder, read only when the backend knows it
+(sessions, favorites, recent places). Measured layout (57 ms for 1500
+neurons), impulse step (0.09 ms) and the frame rates in Chrome on the README mock. Pages changed:
+[[0040-second-brain]].
+
+## [2026-12-05] query | Second brain: review fixes
+The minimap draws 10 frames a second whatever moves; a folder read again keeps its last graph
+and asks once more after "still being read"; the minimap comes back after a lost GPU context;
+the light theme draws far points and the dust as fine ink; narrow views step back so the brain
+fits. Pages changed: [[0040-second-brain]].

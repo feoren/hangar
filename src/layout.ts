@@ -14,6 +14,7 @@ export const FONT_SIZE = { min: 9, max: 28, default: 14 } as const;
 /** Width of the right panel (notes, changes) next to the terminal. */
 export const NOTES_WIDTH = { min: 305, max: 505, default: 380 } as const;
 
+import { DEFAULT_BRAIN_DOCK, parseBrainDock, type BrainDock } from "./brainDock";
 import { LINK_BOX_PREFIX } from "./linkBoxes";
 import { parsePaneRatios, parseSubAgentRatios, type PaneRatios } from "./paneRatios";
 import { AGENT_GROUP_PREFIX, PROJECT_GROUP_PREFIX } from "./sessionGroups";
@@ -27,7 +28,7 @@ const STORAGE_KEY = "hangar.layout";
  * (`closedAgentGroups`); each grouping keeps its own folds. Layouts saved before
  * that also hold "sessions" and "worktrees"; reading drops them, so those programs start open.
  */
-export const SIDEBAR_GROUPS = ["recentlyOpened", "newSession"] as const;
+export const SIDEBAR_GROUPS = ["secondBrain", "recentlyOpened", "newSession"] as const;
 export type SidebarGroup = (typeof SIDEBAR_GROUPS)[number];
 
 export function isSidebarGroup(value: unknown): value is SidebarGroup {
@@ -57,6 +58,8 @@ export interface Layout {
   paneRatios: PaneRatios;
   /** Splitter between the terminal and the sub-agent view; `null`: the preset (paneRatios.ts). */
   subAgentRatios: Ratios | null;
+  /** The second brain's project and whether its minimap is docked (brainDock.ts). */
+  brain: BrainDock;
 }
 
 export const DEFAULT_LAYOUT: Layout = {
@@ -72,6 +75,7 @@ export const DEFAULT_LAYOUT: Layout = {
   snapLayout: "single",
   paneRatios: {},
   subAgentRatios: null,
+  brain: DEFAULT_BRAIN_DOCK,
 };
 
 export type SideTab = "notes" | "changes" | "files";
@@ -250,6 +254,7 @@ export function parseLayout(text: string | null): Layout {
     snapLayout: snapLayout ?? DEFAULT_LAYOUT.snapLayout,
     paneRatios: parsePaneRatios("paneRatios" in raw ? raw.paneRatios : undefined),
     subAgentRatios: parseSubAgentRatios("subAgentRatios" in raw ? raw.subAgentRatios : undefined),
+    brain: parseBrainDock("brain" in raw ? raw.brain : undefined),
   };
 }
 

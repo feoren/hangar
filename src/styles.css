@@ -13953,7 +13953,7 @@ body.session-dragging .session-actions {
 
 /* The open sessions put aside: the panes stay laid out (their size and scrollback survive) but
    out of sight; the home view takes the body. */
-.panes.put-aside > :not(.empty):not(.glyph-background) {
+.panes.put-aside > :not(.empty):not(.glyph-background):not(.brain-page) {
   visibility: hidden;
 }
 
@@ -13979,6 +13979,246 @@ body.session-dragging .session-actions {
   gap: 8px;
   align-items: center;
   justify-content: center;
+}
+
+/* The second brain's own view in the body (BrainView.tsx, ADR 0040): it takes the whole work
+   area like the home view, a quiet line of controls above, the brain without a frame in the
+   middle, a caption below. The stage keeps its size while the graph loads, so nothing jumps. */
+.brain-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px 10px;
+  background: var(--bg);
+}
+
+.brain-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  min-height: 32px;
+}
+
+.brain-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.brain-project-name {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brain-project {
+  max-width: 260px;
+  font-size: 12px;
+}
+
+.brain-dock[aria-pressed="true"],
+.main-bar-brain[aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* The search sits at the head's right end; on a narrow window it wraps below the title. */
+.brain-tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.brain-search {
+  width: min(240px, 40vw);
+  min-height: 30px;
+  font-size: 12px;
+}
+
+.brain-count {
+  order: -1;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.brain-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-top: 6px;
+}
+
+.brain-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* `display: block` above would win over the browser's own rule for `hidden`. */
+.brain-canvas[hidden] {
+  display: none;
+}
+
+.brain-canvas.pointing {
+  cursor: pointer;
+}
+
+.brain-canvas.dragging {
+  cursor: grabbing;
+}
+
+/* What the pointer rests on: a small card above the neuron, moved by the loop (transform only). */
+.brain-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 320px;
+  padding: 6px 9px 7px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text);
+  pointer-events: none;
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px var(--shadow);
+}
+
+.brain-card-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brain-card-detail {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brain-card-action {
+  color: var(--accent);
+}
+
+.brain-notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 24px;
+  color: var(--muted);
+  text-align: center;
+  pointer-events: none;
+}
+
+.brain-notice-quiet {
+  font-size: 12px;
+}
+
+.brain-caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: space-between;
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* The minimap docked in the sidebar above "Recently opened" (BrainDockSection.tsx): a section
+   with the groups' head plus the project's name and a quiet button to take it out; the brain is
+   one button that opens the big view. Its height suits the sidebar and gives way when it is
+   short. */
+.sidebar-group.brain-dock-group {
+  flex: 0 1 auto;
+  min-height: 0;
+  border-top: var(--hairline) solid var(--border);
+}
+
+.brain-dock-head {
+  display: flex;
+  align-items: center;
+}
+
+.brain-dock-head .group-toggle {
+  flex: 1;
+  min-width: 0;
+}
+
+.brain-dock-project {
+  overflow: hidden;
+  font-weight: 400;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+.brain-dock-close {
+  flex: none;
+  margin-right: 6px;
+}
+
+.brain-dock-body {
+  padding: 0 8px 8px;
+}
+
+.brain-minimap {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: clamp(80px, 13vh, 132px);
+  padding: 0;
+  border-radius: 6px;
+}
+
+.brain-minimap:hover {
+  background: var(--hover);
+}
+
+.brain-minimap-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.brain-minimap-canvas[hidden] {
+  display: none;
+}
+
+.brain-minimap-note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.brain-dock-aside {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 /* Project overview in the home view: one quiet card per project folder, below the calendar. */

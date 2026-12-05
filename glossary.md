@@ -213,6 +213,13 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Übersicht (alle Sessions als Kacheln)           | overview, tile                    | `overview.ts`; live tiles with the last lines of each session                                    |
 | Startansicht                                    | home view                         | house button in the sidebar; sessions put aside (`putAside`), they keep running                  |
 | Projekt-Übersicht (Startansicht)                | project overview                  | `ProjectOverview.tsx`; one card per project of the sessions, above the calendar                  |
+| Second Brain                                    | second brain                      | `BrainView.tsx`, ADR 0040; the project as a 3D brain in its own view of the body                 |
+| Minimap (Second Brain)                          | minimap                           | the second brain's small copy docked in the sidebar above Recently opened                        |
+| andocken, lösen (Minimap)                       | dock, undock                      | put the minimap into the sidebar or take it out (`brainDock.ts`)                                 |
+| Neuron                                          | neuron                            | a folder, file or note of the second brain                                                       |
+| Synapse                                         | synapse                           | a link between two neurons: folder, note link or files changed together                          |
+| Impuls                                          | impulse                           | light that runs along a synapse when a neuron fires (`brainPulse.ts`)                            |
+| Kern (einer Session)                            | core                              | a session's glowing point in the second brain's middle                                           |
 | Projektkarte                                    | project card                      | `projectCards.ts`; a repository with its worktrees, or a plain folder                            |
 | Checkout (einer Projektkarte)                   | checkout                          | a work tree of the project with sessions; `RepoPlace.workTree`                                   |
 | Hover-Vorschau (Session)                        | session peek                      | `peek.ts`, `SessionPeek.tsx`; last lines beside a sidebar row while the mouse rests              |

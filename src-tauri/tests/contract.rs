@@ -152,6 +152,8 @@ fn commands_are_registered_allowed_and_wired() {
         "team_reject",
         // The activity calendar runs git in folders the window names: main window only.
         "git_activity",
+        // The second brain lists a whole project and reads its notes: main window only.
+        "project_brain",
         // Session resources and push to the phone: the push settings hold keychain secrets
         // and send to the network, so only the main window reaches them.
         "session_resources",

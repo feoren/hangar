@@ -398,6 +398,14 @@ function AppearanceSection(props: Props) {
             onChange({ theme });
           }}
         />
+        <SwitchRow
+          label={t("settings.secondBrain")}
+          help={t("settings.secondBrainHelp")}
+          checked={settings.secondBrain}
+          onChange={(secondBrain) => {
+            onChange({ secondBrain });
+          }}
+        />
       </SettingsGroup>
       <TerminalLookGroup {...props} />
       <SettingsGroup title={t("settings.groupSidebar")}>

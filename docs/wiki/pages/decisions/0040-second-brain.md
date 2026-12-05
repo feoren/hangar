@@ -1,0 +1,157 @@
+---
+title: "ADR 0040: The second brain"
+type: decision
+status: accepted
+superseded_by:
+tags: [second-brain, webgl, notes, git, claims, sidebar, minimap, performance, power-saving]
+sources: []
+created: 2026-12-05
+updated: 2026-12-05
+---
+
+# ADR 0040: The second brain
+
+## Context
+The owner asked for a 3D view "like a brain with synapses and moving neurons, a second brain" of
+the project, unique and beautiful. A first version sat at the top of the home view; the owner
+then asked to keep the home view as it was and give the brain a place of its own: a brain button
+beside the home button and above the session, its own view in the body with a choice of project,
+and a button to dock it as a minimap in the left sidebar above "Recently opened". Hangar runs all
+day next to agents, so the brain has to stay calm and cost nothing while it is not shown, in the
+dark and the light theme.
+
+## Options
+| Option | For | Against |
+| --- | --- | --- |
+| `three` (MIT) | scene graph, cameras, materials, picking helpers | a large module of which Hangar would use points, lines and one camera (size see below) |
+| Own WebGL2, no dependency | exactly the two programs needed (soft points, lines), a 41 kB lazy chunk (15 kB gzip) measured, full control over blending per theme and over when frames are drawn | the camera matrix, picking and context loss are our own code |
+| 2D canvas with a projected 3D layout | no GPU code | additive glow, depth fade and 2000 soft points per frame cost far more CPU than a GPU draw |
+
+> [!question] Unverified
+> The size of `three` (several hundred kB minified, little of it tree-shakable) is an estimate
+> from memory; it was not installed and measured here. The decision does not rest on the exact
+> number: the own renderer needs no dependency at all.
+
+| Place | For | Against |
+| --- | --- | --- |
+| Top of the home view (first version) | seen without a click | pushes the calendar and the cards down, and the owner wants the home view unchanged |
+| Own view in the body (chosen) | the whole work area for the brain, reached from the sidebar and from above the session, like the home view | one more view to leave again |
+| Minimap docked in the sidebar (chosen, optional) | the brain stays in sight beside the work | a second WebGL context and a little sidebar height |
+
+## Decision
+Own WebGL2 renderer, no new dependency, loaded with `React.lazy` only when a brain shows.
+
+**Where it shows.**
+- A brain button beside the home button in the sidebar (also in the folded rail) opens the last
+  chosen project, else the active session's; a brain button in the bar above the session (left of
+  the panel switch) opens the active session's project. Both are pressed while the view shows and
+  close it again.
+- The view takes the body like the home view (the sessions step aside and keep running): a head
+  with the title, the project chooser, the search, "Dock in the sidebar" and the way back, the
+  brain, a caption. The home button leads from the brain to the home view; choosing a session
+  leads back to the sessions.
+- The chooser lists the open sessions' folders (the active one first), then the recently used and
+  the favorite folders, each once, at most 16 (`src/brainDock.ts`). Files of a folder without a
+  running session show but do not open (the read-only viewer belongs to a session).
+- Docked, a section "Second Brain" with the project's name sits in the sidebar above "Recently
+  opened", with a fold like the other groups and a button to take it out. Its minimap is one
+  button that opens the big view; no cards, no dragging. While the big view is open, the minimap
+  rests and the section says so, so **only one WebGL context** runs at any time. With the sidebar
+  folded there is no minimap.
+- The chosen project and the dock live in the layout (`layout.brain`) and survive a restart.
+- The setting is now "Offer the Second Brain" (Settings > Appearance, on by default). It stays
+  because the two buttons take room in the sidebar header and above every session; turned off,
+  neither the buttons nor the minimap show and the code is never loaded. Without WebGL2
+  (`src/brainSupport.ts` asks once with a throwaway context) nothing is offered either.
+
+**Data (backend).** The command `project_brain(folder)` (`src-tauri/src/brain.rs`, main window
+only) takes a folder, since the chooser offers recent places without a session, but reads it only
+when the backend knows it itself: a session's folder (and a worktree session's repository), a
+favorite or a recent folder from the stored preferences, the same rule as the activity calendar
+(`brain_folder` in `commands.rs`). A stored choice that left those places falls back to the first
+place. `check_folder` then refuses relative paths, shares, devices and links off the local drives
+(`no_links::folder_place`), a drive's root and the home folder; one read per folder at a time.
+It reuses the file tree's index (`git ls-files` in a repository, ignored files left out; otherwise
+a bounded walk that never enters a link) and adds fixed limits:
+- at most 1500 neurons (folders included), 12 folder levels, build and dependency folders left
+  out (`node_modules`, `target`, `.venv`, ...); notes first, then files by depth;
+- notes (`.md`, `.markdown`) read for links: at most 600 notes, 256 KiB each, 24 MiB in all,
+  4 s; never through a link or a reparse point (a cloud placeholder would be downloaded), opened
+  with `open_regular`;
+- links: wiki links (by name, the note in the same folder first, else the shortest path; or by
+  path), Markdown and reference links (relative to the note, never above the root, web and mail
+  addresses left out), code blocks and inline code skipped; at most 64 per note and 3000 in all;
+  only links that name a neuron become synapses;
+- files changed together: `git log --no-merges --relative --name-only -z -n 400`, commits with
+  more than 24 files left out, pairs from 2 shared commits on, the strongest 400;
+- nothing of a file's content reaches the window, only paths and the synapses between them.
+
+The big view and the minimap share one read per folder (cached until a session of that folder
+finished its work). While a folder is read again, the last graph stays on screen; the backend's
+"still being read" (a second session of the folder finished during a read) is asked again once
+after 800 ms, and a failure shows only while there is no graph yet (`src/brainLoad.ts`). Folder
+to file synapses follow from the paths in the window (`src/brain.ts`).
+
+**Live activity (frontend).** From what the window already has: the sessions in the brain's
+folder become glowing cores in the middle (state color from the state looks, their running
+sub-agents as small satellites), the files their agents changed (local claims) the neurons they
+think toward. A claim that is new or names new lines fires its neuron; a working agent sends a
+thought impulse to one of its files about once a second. Impulses pass on to up to two neighbors,
+weaker each time, at most 160 at once (`src/brainPulse.ts`).
+
+**Shape.** Two hemispheres with a flat inner wall, a temporal lobe, a lateral fissure and gyri,
+a cerebellum, the root as a thalamus (`src/brainLayout.ts`). Each top level folder takes a lobe,
+the hemispheres balanced by file count; subfolders take parts of the lobe further in, files lie on
+the cortex, root files in the cerebellum. A short grid-based relaxation keeps neighbors apart and
+pulls linked files together. The layout is seeded by the folder, so a project always looks the
+same. A fixed dust of 2200 points on the ridges of the gyri gives even a small project the form of
+a brain.
+
+**Look.** Dark: additive blending, the brain glows. Light: premultiplied alpha, the brain is drawn
+like ink, a glow deepens a color. Colors only from the theme's tokens (accent for files, `--link-0`
+for notes and their links, `--link-1` for files changed together, the state looks for agents).
+Depth fades and blurs a little away from the brain's middle; in ink far less (a third of the
+blur, a quarter of the growth, a fainter halo) and the dust lighter and smaller, so the light
+theme reads as a clear drawing instead of grey blots. Until the person zooms, a narrow view steps
+back so the whole brain fits (`fitDistance`).
+
+**Rest.** No frame at all while reduced motion is asked for, while power saving is on, while the
+window is hidden or the canvas is out of view; then one still frame, redrawn on input, with the
+agents' files as a steady light. Otherwise the big view draws 60 frames per second while an
+impulse, a drag or the spin after it moves and 30 while it only breathes, the minimap always 10,
+at one device pixel per pixel; its impulses never ask for more frames. Between slow frames the
+window sleeps (a timer, not a frame callback per screen refresh). Without WebGL2, or after a lost
+context, a quiet line instead; the canvas stays, so both views draw again once the GPU gives the
+context back.
+
+**Input (big view).** Drag turns (the spin coasts back to the idle turn), the wheel zooms (at the
+limit the page scrolls on), hover shows the name, kind, folder and number of connections and
+lights the synapses, a click opens a file or note in the read-only viewer or brings a session's
+terminal back, the search dims everything but the matches and Enter opens the first file. No new
+shortcut: the two buttons are enough, and a shortcut must not be a plain Ctrl+letter.
+
+## Consequences
+- No dependency, no notices change. The renderer is ours to keep working: context loss and
+  shader compile failures fall back to the quiet hint.
+- The main window names a folder for a brain, but the backend reads only folders it knows
+  (sessions, favorites, recent places) and checks them as above; the panel and viewer windows do
+  not hold the command.
+- The canvas is `role="img"` with a summary; keyboard users reach the files through the search.
+- Folders are not clickable; only files, notes and cores act on a click.
+
+## Evidence
+- `cargo test brain` (16 tests): limits, skipping, link parsing and resolving, history parsing,
+  pairs of files changed together in a real git repository, no read through folders, the folder
+  check (files, missing, relative, drive root, home folder) and one read per folder.
+- `src/brain*.test.ts` (44 tests): graph checks, search, colors, layout bounds and determinism,
+  the camera distance for narrow views, impulse rules, rest rules and frame rates, claims to
+  neurons, projects to choose, docking, undocking and the stored dock, the minimap's state, the
+  WebGL2 probe, "still being read" then a graph, and the graph kept while a folder is read again.
+- Measured 2026-12-05 in Node 24 (vitest): layout of 1500 neurons and 4496 synapses 57 ms once,
+  one impulse step with 160 impulses 0.09 ms. In Chrome on the README mock (54 files, 17 notes):
+  the big view ran at 60 frames per second without a frame over 17 ms. The docked minimap drew 88
+  frames in 5 s (about 18 per second) while impulses still counted as movement; since they no
+  longer do, it drew 8.8 frames per second (6 s, two agents working, dark and light), measured
+  in the review with software WebGL.
+- Production build: the brain's lazy chunk 42.8 kB (15.4 kB gzip); the main chunk holds only
+  the buttons, the dock section, the dock rules and the WebGL2 probe.

@@ -113,6 +113,7 @@ const COMMANDS: &[&str] = &[
     "snapshot_forget",
     "list_session_folder",
     "list_session_paths",
+    "project_brain",
     "reveal_session_folder",
     "open_local_url",
     "stat_paths",

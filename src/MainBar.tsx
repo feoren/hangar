@@ -1,6 +1,6 @@
 import { api } from "./api";
 import { useT } from "./i18n";
-import { CoffeeIcon, GlobeIcon, SidePanelIcon } from "./icons";
+import { BrainIcon, CoffeeIcon, GlobeIcon, SidePanelIcon } from "./icons";
 import { LocalLlmBadges } from "./LocalLlmBadges";
 import type { LocalLlmState } from "./localLlm";
 import { useWebsiteStatus } from "./useWebsiteStatus";
@@ -22,6 +22,11 @@ export function MainBar(props: {
   support?: boolean;
   /** Ollama's and LM Studio's state (useLocalLlm.ts); `null` or missing: no badges. */
   localLlm?: LocalLlmState | null;
+  /**
+   * The second brain of the active session's project (ADR 0040), left of the panel switch;
+   * `null` or missing without a session or where it is not offered.
+   */
+  brain?: { shown: boolean; onToggle: () => void } | null;
 }) {
   const t = useT();
   const label = t("side.label");
@@ -69,6 +74,18 @@ export function MainBar(props: {
         >
           <CoffeeIcon size={14} />
           <span className="main-bar-coffee-text">{coffeeLabel}</span>
+        </button>
+      )}
+      {props.brain != null && (
+        <button
+          type="button"
+          className="icon-button main-bar-brain"
+          aria-label={props.brain.shown ? t("brain.close") : t("brain.openProject")}
+          aria-pressed={props.brain.shown}
+          title={props.brain.shown ? t("brain.close") : t("brain.openProject")}
+          onClick={props.brain.onToggle}
+        >
+          <BrainIcon size={15} />
         </button>
       )}
       <button

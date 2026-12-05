@@ -1137,6 +1137,12 @@
           "markdownDescription": "Enables the program_icons command without any pre-configured scope."
         },
         {
+          "description": "Enables the project_brain command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-brain",
+          "markdownDescription": "Enables the project_brain command without any pre-configured scope."
+        },
+        {
           "description": "Enables the project_instructions_allow command without any pre-configured scope.",
           "type": "string",
           "const": "allow-project-instructions-allow",
@@ -2767,6 +2773,12 @@
           "type": "string",
           "const": "deny-program-icons",
           "markdownDescription": "Denies the program_icons command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_brain command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-brain",
+          "markdownDescription": "Denies the project_brain command without any pre-configured scope."
         },
         {
           "description": "Denies the project_instructions_allow command without any pre-configured scope.",

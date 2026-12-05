@@ -95,6 +95,7 @@ describe("parseSettings", () => {
       chimeVolume: 70,
       quietHours: { enabled: true, from: 1380, to: 360 },
       showResources: false,
+      secondBrain: false,
       powerSaving: false,
       keepInTray: true,
       showVersions: false,
@@ -454,6 +455,13 @@ describe("parseSettings", () => {
     expect(defaultSettings("de").showResources).toBe(true);
     expect(parseSettings(JSON.stringify({ language: "en" }), "de").showResources).toBe(true);
     expect(parseSettings(JSON.stringify({ showResources: false }), "de").showResources).toBe(false);
+  });
+
+  it("offers the second brain by default, also for older settings", () => {
+    expect(defaultSettings("de").secondBrain).toBe(true);
+    expect(parseSettings(JSON.stringify({ language: "en" }), "de").secondBrain).toBe(true);
+    expect(parseSettings(JSON.stringify({ secondBrain: false }), "de").secondBrain).toBe(false);
+    expect(parseSettings(JSON.stringify({ secondBrain: "off" }), "de").secondBrain).toBe(true);
   });
 
   it("saves energy on battery by default, also for older settings", () => {

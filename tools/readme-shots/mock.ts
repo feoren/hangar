@@ -1719,6 +1719,141 @@ function listen(args: Args): number {
   return id;
 }
 
+// The second brain (project_brain, ADR 0040): a made-up shop with its code,
+// tests, docs and notes that link each other, and files that git saw change together. Built the
+// same way every time, so the brain looks the same in every run.
+function brainGraph(cwd: string): Record<string, unknown> {
+  const folders: Record<string, string[]> = {
+    "src/cart": [
+      "total.ts",
+      "total.test.ts",
+      "rounding.ts",
+      "coupon.ts",
+      "coupon.test.ts",
+      "line.ts",
+    ],
+    "src/payments": [
+      "webhook.ts",
+      "webhook.test.ts",
+      "retry.ts",
+      "stripe.ts",
+      "refund.ts",
+      "ledger.ts",
+    ],
+    "src/catalog": [
+      "product.ts",
+      "search.ts",
+      "search.test.ts",
+      "price.ts",
+      "stock.ts",
+      "import.ts",
+    ],
+    "src/ui": ["App.tsx", "Cart.tsx", "Checkout.tsx", "ProductCard.tsx", "theme.css", "icons.tsx"],
+    "src/ui/forms": ["Address.tsx", "Card.tsx", "validate.ts", "validate.test.ts"],
+    "src/api": ["server.ts", "routes.ts", "auth.ts", "session.ts", "errors.ts", "rate-limit.ts"],
+    "src/db": ["schema.sql", "migrate.ts", "orders.ts", "customers.ts", "seed.ts"],
+    "src/email": ["receipt.ts", "templates.ts", "queue.ts"],
+    tests: ["checkout.e2e.ts", "fixtures.ts", "setup.ts", "load.ts"],
+    scripts: ["deploy.sh", "backup.sh", "release.ts"],
+    ".github/workflows": ["ci.yml", "release.yml"],
+    "docs/adr": ["0001-payments.md", "0002-rounding.md", "0003-search.md", "0004-email-queue.md"],
+    "docs/guides": ["setup.md", "deploy.md", "testing.md", "support.md"],
+    notes: [
+      "Roadmap.md",
+      "Checkout ideas.md",
+      "Pricing.md",
+      "Customer feedback.md",
+      "Retro November.md",
+      "Glossary.md",
+      "Incidents.md",
+    ],
+  };
+  const nodes: { path: string; kind: string }[] = [{ path: "", kind: "dir" }];
+  const seen = new Set<string>([""]);
+  const add = (path: string, kind: string) => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    nodes.push({ path, kind });
+  };
+  for (const file of [
+    "README.md",
+    "package.json",
+    "tsconfig.json",
+    "vite.config.ts",
+    "CHANGELOG.md",
+  ]) {
+    add(file, file.endsWith(".md") ? "note" : "file");
+  }
+  for (const [folder, files] of Object.entries(folders)) {
+    const parts = folder.split("/");
+    for (let depth = 1; depth <= parts.length; depth += 1)
+      add(parts.slice(0, depth).join("/"), "dir");
+    for (const file of files) add(`${folder}/${file}`, file.endsWith(".md") ? "note" : "file");
+  }
+  const index = (path: string) => nodes.findIndex((node) => node.path === path);
+  const synapses: { from: number; to: number; kind: string; weight: number }[] = [];
+  const link = (a: string, b: string, kind: string, weight: number) => {
+    const from = index(a);
+    const to = index(b);
+    if (from > 0 && to > 0)
+      synapses.push({ from: Math.min(from, to), to: Math.max(from, to), kind, weight });
+  };
+  const notes: [string, string[]][] = [
+    [
+      "README.md",
+      ["docs/guides/setup.md", "docs/guides/deploy.md", "notes/Roadmap.md", "CHANGELOG.md"],
+    ],
+    [
+      "notes/Roadmap.md",
+      [
+        "notes/Checkout ideas.md",
+        "notes/Pricing.md",
+        "docs/adr/0003-search.md",
+        "notes/Customer feedback.md",
+      ],
+    ],
+    [
+      "notes/Checkout ideas.md",
+      ["src/ui/Checkout.tsx", "notes/Customer feedback.md", "docs/adr/0002-rounding.md"],
+    ],
+    [
+      "notes/Pricing.md",
+      ["src/catalog/price.ts", "src/cart/rounding.ts", "docs/adr/0002-rounding.md"],
+    ],
+    ["notes/Customer feedback.md", ["notes/Incidents.md", "src/email/receipt.ts"]],
+    [
+      "notes/Retro November.md",
+      ["notes/Incidents.md", "notes/Roadmap.md", "docs/guides/testing.md"],
+    ],
+    [
+      "notes/Incidents.md",
+      ["src/payments/webhook.ts", "src/payments/retry.ts", "docs/adr/0001-payments.md"],
+    ],
+    ["notes/Glossary.md", ["notes/Pricing.md", "docs/adr/0001-payments.md"]],
+    ["docs/adr/0001-payments.md", ["src/payments/stripe.ts", "src/payments/ledger.ts"]],
+    ["docs/adr/0004-email-queue.md", ["src/email/queue.ts", "docs/adr/0001-payments.md"]],
+    ["docs/guides/testing.md", ["tests/setup.ts", "tests/checkout.e2e.ts"]],
+    ["docs/guides/deploy.md", ["scripts/deploy.sh", ".github/workflows/release.yml"]],
+  ];
+  for (const [from, targets] of notes) for (const target of targets) link(from, target, "link", 1);
+  const together: [string, string, number][] = [
+    ["src/cart/total.ts", "src/cart/total.test.ts", 9],
+    ["src/cart/total.ts", "src/cart/rounding.ts", 5],
+    ["src/payments/webhook.ts", "src/payments/webhook.test.ts", 8],
+    ["src/payments/webhook.ts", "src/payments/retry.ts", 4],
+    ["src/payments/refund.ts", "src/payments/ledger.ts", 3],
+    ["src/ui/Checkout.tsx", "src/ui/forms/Card.tsx", 4],
+    ["src/ui/Checkout.tsx", "src/api/routes.ts", 3],
+    ["src/catalog/search.ts", "src/catalog/search.test.ts", 6],
+    ["src/api/auth.ts", "src/api/session.ts", 5],
+    ["src/db/orders.ts", "src/payments/ledger.ts", 2],
+    ["src/email/receipt.ts", "src/email/templates.ts", 3],
+    ["package.json", "vite.config.ts", 2],
+  ];
+  for (const [a, b, weight] of together) link(a, b, "together", weight);
+  return { root: cwd, repoRoot: repoOf(cwd), nodes, synapses, truncated: false };
+}
+
 const handlers: Record<string, (args: Args) => unknown> = {
   list_profiles: () => profiles,
   default_cwd: () => ROOT,
@@ -1743,6 +1878,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   git_diff: () => ({ isRepo: true, files: [], diff: "", truncated: false }),
   // Quick access asks for the active folder's files and commits; no scene shows them.
   list_session_paths: () => null,
+  project_brain: (args) => brainGraph(typeof args.folder === "string" ? args.folder : ROOT),
   git_log: () => null,
   // No scene opens the file tree.
   list_session_folder: (args) => ({
