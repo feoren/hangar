@@ -16,6 +16,20 @@
         "ru": "Если запрос завершается ошибкой провайдера, Hangar сообщает об этом в сессии. Если шаблон чата в LM Studio его отклоняет, ты узнаешь, что поможет.",
         "tr": "Bir istek sağlayıcı hatasıyla biterse Hangar bunu oturumda söyler. LM Studio'nun sohbet şablonu isteği reddederse neyin işe yaradığını öğrenirsin.",
         "zh": "请求因提供商错误而结束时，Hangar 会在会话中说明原因。如果 LM Studio 的聊天模板拒绝了请求，你会看到解决办法。"
+      },
+      {
+        "de": "Hangars Sub-Agenten haben kürzere Beschreibungen und passen zu jedem Projekt und jedem Agentenprogramm.",
+        "en": "Hangar's sub-agents have shorter descriptions and fit any project and any agent program.",
+        "el": "Οι υπο-πράκτορες του Hangar έχουν πιο σύντομες περιγραφές και ταιριάζουν σε κάθε έργο και κάθε πρόγραμμα πράκτορα.",
+        "es": "Los subagentes de Hangar tienen descripciones más cortas y sirven para cualquier proyecto y programa de agentes.",
+        "fr": "Les sous-agents de Hangar ont des descriptions plus courtes et conviennent à tout projet et tout programme d’agent.",
+        "it": "I sotto-agenti di Hangar hanno descrizioni più brevi e si adattano a ogni progetto e programma di agenti.",
+        "ja": "Hangar のサブエージェントは説明が短くなり、どのプロジェクトやエージェントプログラムにも合います。",
+        "pl": "Podagenci Hangara mają krótsze opisy i pasują do każdego projektu i każdego programu agentów.",
+        "pt": "Os subagentes do Hangar têm descrições mais curtas e servem para qualquer projeto e programa de agentes.",
+        "ru": "У субагентов Hangar стали короче описания, и они подходят к любому проекту и любой программе-агенту.",
+        "tr": "Hangar'ın alt ajanlarının açıklamaları daha kısa ve her projeye ve her ajan programına uyuyor.",
+        "zh": "Hangar 的子代理描述更简短，适用于任何项目和任何代理程序。"
       }
     ]
   },
