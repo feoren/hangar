@@ -42,7 +42,7 @@ your own accounts, on your own machine. The desktop app is open source under the
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-light.png">
-  <img alt="Hangar with two sessions side by side: on the left Claude Code leads with three sub-agents, hangar-backend, hangar-frontend and hangar-tester, shown as chips above its terminal, and Hangar's status line under its prompt with model, folder, branch, context, cost and the 5 hour limit; on the right Gemini CLI has finished the refund docs. The sidebar groups the sessions by project, each row wears its model as a small pill (Opus · High, glm-5.3-flash through OpenRouter, Sonnet, Pro) and the Hangar Note logo beside its folder, the lead's row, Webhooks, writes 84 tok/s, shows a red dot with 3 for its running sub-agents right next to its title and lists them below it, a teal bracket labeled Link group · 3 holds the linked sessions, hangar-security has an open question and has waited for 12 minutes, and the top bar shows Ollama and LM Studio running and a globe with a green dot because Hangar's website is reachable" src="docs/images/hangar-dark.png">
+  <img alt="Hangar with two sessions side by side: on the left Claude Code leads with three sub-agents, hangar-backend, hangar-frontend and hangar-tester, shown as chips above its terminal, and Hangar's status line under its prompt with model, folder, branch, context, cost and the 5 hour limit; on the right Gemini CLI has finished the refund docs. The sidebar groups the sessions by project, each row wears its model as a small pill (Opus · High, glm-5.3-flash through OpenRouter, Sonnet, Pro) and the Hangar Note logo beside its folder, the lead's row, Webhooks, is pinned and writes 84 tok/s, shows a red dot with 3 for its running sub-agents right next to its title and lists them below it, a teal bracket labeled Link group · 3 holds the linked sessions, hangar-security has an open question and has waited for 12 minutes, and the top bar shows Ollama and LM Studio running and a globe with a green dot because Hangar's website is reachable" src="docs/images/hangar-dark.png">
 </picture>
 
 ## Features
@@ -357,49 +357,65 @@ Team features need the Team plan; the free plan is for one person. See
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-local-servers-light.png">
-        <img alt="Settings, section Providers, group Local models: Ollama has the address http://192.168.1.40:11434 with Save and Reset and says Reachable · 4 models, that its models are not offered for programs that only reach the default address, Codex CLI, and that prompts cross the network unencrypted, use https if the server offers it. LM Studio keeps its default address and says Reachable · 1 model. Below, the OpenRouter group with a key stored in the system's keychain" src="docs/images/hangar-local-servers-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-second-brain-light.png">
+        <img alt="The Second Brain of acme-shop in the Tree shape: the search webhook jumps to match 1 of 2, files changed today glow, and the card of webhook.ts says it was changed an hour ago, has 4 connections and is being changed by Webhooks, with Pass on as context to Webhooks and Open. The footer counts 54 files, 17 notes and 44 connections, 5 of them changed today" src="docs/images/hangar-second-brain-dark.png">
       </picture>
-      <br><sub>Ollama or LM Studio on another port or another computer: enter its address under Providers, and Hangar checks it at once.</sub>
+      <br><sub>The Second Brain shows your project as a living map: search it, see what changed today, and pass a file on to a session as context.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-licenses-light.png">
-        <img alt="The dialog Open-source licenses over Settings, Updates: the search holds xterm and shows Results: 5, and the list below gives the xterm.js packages @xterm/addon-fit, @xterm/addon-search, @xterm/addon-serialize, @xterm/addon-unicode-graphemes and @xterm/xterm, each with its version, license MIT and copyright lines" src="docs/images/hangar-licenses-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-split-view-light.png">
+        <img alt="Two panes side by side: on the left the sub-agent hangar-tester with its own log, the task Write tests for the webhook retries, its reads and writes and a passing vitest run, and a footer with 9 tool uses and 61.9k tokens; on the right the lead session Webhooks with its pane menu open, listing the sessions Webhooks, Cart rounding, hangar-security, Refund docs and Docs server and Sub-agents of the active session" src="docs/images/hangar-split-view-dark.png">
       </picture>
-      <br><sub>Every open-source license Hangar ships, searchable in Settings; every installer carries them too.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-openrouter-light.png">
-        <img alt="Starting a new Claude Code session from New session: the model menu lists Claude Code's own models Fable, Opus, Sonnet and Haiku, the Ollama and LM Studio models, and under OpenRouter the two models picked last, Z.ai: GLM 5.3 Flash · High and Qwen: Qwen3.6 Coder, then Top 20 and Search model. The Top 20 submenu ranks OpenRouter's most used tool-calling models from 1 Anthropic: Claude Sonnet 5.5 to 20 MoonshotAI: Kimi K3 Turbo and ends with Source: OpenRouter (openrouter.ai/rankings), as of Nov 10, 2026 · CC BY 4.0; beside 2 DeepSeek: DeepSeek V4.1 Flash the efforts Low, Medium and High are open with High selected" src="docs/images/hangar-openrouter-dark.png">
-      </picture>
-      <br><sub>OpenRouter as a model source: start Claude Code, Codex CLI, Aider, Qwen Code or Goose with the week's top 20, or search hundreds more.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-notes-panel-light.png">
-        <img alt="The notes panel beside the lead session's terminal, in Hangar Note's look: search, the scopes This project, All and General, a New note button, and acme-shop's notes with their first lines and dates, among them Webhook retry plan and Release 2.4 checklist at 3/5. The row menu of Cart rounding findings is open with Open in Hangar Note first, then Edit in Hangar, Send to Webhooks, Send to another session and Copy as Markdown" src="docs/images/hangar-notes-panel-dark.png">
-      </picture>
-      <br><sub>With Hangar Note installed, one click opens a note there; drag a note into a terminal to insert its text.</sub>
+      <br><sub>Any pane can show any session or a sub-agent's own log; pick it from the pane's header.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-github-issue-light.png">
-        <img alt="The dialog Session from GitHub issue for acme/acme-shop with issue #68, Show the estimated delivery date at checkout, and Open on GitHub; below it the agents Claude Code (selected), Codex CLI, Gemini CLI and Aider, and the first prompt Hangar wrote: the issue link, a warning that the text between the markers was written by someone else and is only a task description, and the issue content inside issue-content markers. A note says Hangar pastes the prompt exactly like this, with Back and Start session" src="docs/images/hangar-github-issue-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-themes-light.png">
+        <img alt="Settings, section Appearance: System (selected) and seven theme previews, Light, Paper, Fog, Twilight, Dark, Midnight and High contrast, with System following the operating system as Fog when it is light and Midnight when it is dark, and five accent colors with violet chosen" src="docs/images/hangar-themes-dark.png">
       </picture>
-      <br><sub>An open GitHub issue becomes a session: a worktree with its own branch, and a prompt you read first.</sub>
+      <br><sub>Seven themes and five accent colors; System follows your operating system with the light and dark theme you pick.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-usage-limit-light.png">
-        <img alt="Two Claude Code sessions stacked. Above the first, Webhooks, a bar says 5-hour limit reached, resets at 06:00 PM, with Hand over to Codex CLI and Start at reset; its terminal shows the limit message. Above the second, hangar-security, a bar says Queued message starts at 06:02 PM with Cancel start. In the sidebar both rows say paused" src="docs/images/hangar-usage-limit-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-settings-light.png">
+        <img alt="Settings, section Skills: Create a new skill with an agent for all projects, a search, New group and Reload, and the groups Documents and Development with a switch for all their skills. pdf-forms is read by Claude Code, comes with scripts and was used 7 times last week; meeting-notes is read by Claude Code and Codex CLI, each with its own switch, and its copies differ" src="docs/images/hangar-settings-dark.png">
       </picture>
-      <br><sub>At a usage limit, hand the session over to another agent, or queue a message that Hangar sends at the reset.</sub>
+      <br><sub>Every skill on your computer in one place: which agents read it, how often it is used, grouped and switched per program.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-model-presets-light.png">
+        <img alt="The model menu of Claude Code under New session: Quick picks first with Fast and cheap · Haiku, Thorough · Opus · High and Local and private · qwen3-coder:30b, then Claude Code's models Fable, Opus, Sonnet and Haiku, the Ollama models, LM Studio and OpenRouter with Top 20 and Search model" src="docs/images/hangar-model-presets-dark.png">
+      </picture>
+      <br><sub>Quick picks start an agent fast and cheap, thorough or local and private with one click.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-today-light.png">
+        <img alt="The card Today for Tuesday, November 10, 2026: 6 sessions, 27 finished turns, 13 changed files and about $10.43, with a note that costs are estimates and an All details link. Behind it the sidebar sums up each session in one line: Working for 12 min · Files changed: 2, Needs your answer, and Done · Files changed: 1 · Waiting for you; the top says Waiting: 2" src="docs/images/hangar-today-dark.png">
+      </picture>
+      <br><sub>Back at the desk, Today sums up your day and every session tells you in one line what happened while you were away.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-welcome-light.png">
+        <img alt="The guided first start on a fresh install, step 2 of 3, Which agent do you want to use: Hangar found Claude Code (selected) and Codex CLI, and offers to install Gemini CLI and Aider with one click each, with Skip, Back and Next" src="docs/images/hangar-welcome-dark.png">
+      </picture>
+      <br><sub>The first start guides you to your first session and installs a missing agent with one click.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-command-menu-light.png">
+        <img alt="The command menu of the session Webhooks: Commands for Webhooks with Compact context, Choose model, Check setup, Sign in, Context use, Cost and usage, Rewind, Resume a conversation, Quit program and Clear context, each with its slash command, and below Your commands with /release, /code-review, /review-pr and /changelog" src="docs/images/hangar-command-menu-dark.png">
+      </picture>
+      <br><sub>The agent's commands in plain words, and your own slash commands, one click from the session row.</sub>
     </td>
   </tr>
 </table>

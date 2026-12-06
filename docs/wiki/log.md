@@ -2555,3 +2555,9 @@ why), the timeline slider over the steps, and the push events split into questio
 (on) against finished turns and programs (off), with the migration of an older `push.json`. A
 decision at the agent gate counts as a question for the push. Pages changed: [[0011-work-log-and-daily-review]],
 [[costs-and-handover]], [[work-tree-timeline]], [[session-resources-and-phone-push]].
+
+## [2026-12-06] query | README scenes for 0.21.0
+The README screenshots now show the features of 0.21.0: the Second Brain, the split view with a
+sub-agent's log, the themes, the skills settings, the model quick picks, the today card, the guided
+first start and the command menu. The six scenes of 0.20.0 are gone. Pages changed:
+[[release-rollout]].

@@ -1,6 +1,6 @@
 // Renders the README screenshots into docs/images from the real frontend with a mocked backend
 // (mock.ts) in a headless Chromium based browser: one image per scene and color scheme, e.g.
-// hangar-dark.png (the overview) and hangar-licenses-light.png.
+// hangar-dark.png (the overview) and hangar-themes-light.png.
 //
 // Usage: pnpm readme:shots [--scene <name>]...   (default: every scene)
 //
@@ -42,6 +42,14 @@ const click = (selector, text = null) => `(() => {
   return true;
 })()`;
 
+/** Clicks the element matching `selector` at `index` (from 0). */
+const clickNth = (selector, index) => `(() => {
+  const target = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
+  if (!target) throw new Error("Nothing to click: " + ${JSON.stringify(`${selector} #${index}`)});
+  target.click();
+  return true;
+})()`;
+
 /** True once an element matching `selector` exists whose text contains `text` (if given). */
 const shows = (selector, text = null) => `(() => {
   const all = [...document.querySelectorAll(${JSON.stringify(selector)})];
@@ -66,19 +74,21 @@ const TITLES_WHOLE = `[...document.querySelectorAll(".session .session-title")].
   (el) => el.scrollWidth <= el.clientWidth,
 )`;
 
+/** True while the last session row ends inside the sidebar's scrolling list, nothing hidden. */
+const LAST_ROW_IN_VIEW = `(() => {
+  const rows = document.querySelectorAll(".session");
+  const list = document.querySelector(".session-list");
+  const last = rows[rows.length - 1];
+  if (!last || !list) return false;
+  return last.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom;
+})()`;
+
 /** The tree flow in its default style, without the rates at the rows' ends. */
 const FLOW = { treeFlow: { enabled: true, style: "stream", showRate: false } };
 
 /** Takes the focus away from where a click left it, so no focus ring shows. */
 const BLUR = `(() => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  return true;
-})()`;
-
-/** Presses `key` where the focus is, as the keyboard would: menus move and open submenus. */
-const press = (key) => `(() => {
-  const target = document.activeElement ?? document.body;
-  target.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }));
   return true;
 })()`;
 
@@ -95,6 +105,15 @@ const typeInto = (selector, text) => `(() => {
   return true;
 })()`;
 
+/** Chooses `value` in the select matching `selector`, the way React hears it. */
+const chooseOption = (selector, value) => `(() => {
+  const field = document.querySelector(${JSON.stringify(selector)});
+  if (!(field instanceof HTMLSelectElement)) throw new Error("No select " + ${JSON.stringify(selector)});
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, ${JSON.stringify(value)});
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+})()`;
+
 /** The steps that open Settings on `section` through the menu, File > Settings. */
 const openSettings = (section) => [
   { run: click(".menu-button"), ready: shows('[role="menuitem"]', "File") },
@@ -105,10 +124,6 @@ const openSettings = (section) => [
     ready: `document.querySelector("#settings-tab-${section}")?.getAttribute("aria-selected") === "true"`,
   },
 ];
-
-/** True once the focused element's text contains `text`. */
-const focused = (text) =>
-  `(document.activeElement?.textContent ?? "").includes(${JSON.stringify(text)})`;
 
 /**
  * Opens the models of the "New session" row of `program` beside it with Right arrow, as the
@@ -122,20 +137,21 @@ const modelFlyout = (program) => `(() => {
   return true;
 })()`;
 
-/** Opens the row menu of the note titled `title` in the notes panel, as a right click. */
-const noteMenu = (title) => `(() => {
-  const row = [...document.querySelectorAll(".note-row")].find((el) =>
-    el.querySelector(".note-row-title")?.textContent === ${JSON.stringify(title)},
+/** Opens the menu of the sidebar row of the session titled `title`, as a right click. */
+const rowMenu = (title) => `(() => {
+  const row = [...document.querySelectorAll(".session")].find((el) =>
+    el.querySelector(".session-title")?.textContent?.includes(${JSON.stringify(title)}),
   );
-  if (!row) throw new Error("No note " + ${JSON.stringify(title)});
-  const box = row.getBoundingClientRect();
-  row.dispatchEvent(
+  const target = row?.querySelector(".session-main");
+  if (!target) throw new Error("No session row " + ${JSON.stringify(title)});
+  const box = target.getBoundingClientRect();
+  target.dispatchEvent(
     new MouseEvent("contextmenu", {
       bubbles: true,
       cancelable: true,
       button: 2,
-      clientX: Math.round(box.left + 150),
-      clientY: Math.round(box.top + box.height / 2),
+      clientX: Math.round(box.left + 220),
+      clientY: Math.round(box.top + 16),
     }),
   );
   return true;
@@ -162,6 +178,8 @@ const BOOT = (version, count = 5) => `(() => {
  * every session row stands whole.
  */
 const FOLDED = ["recentlyOpened", "newSession"];
+/** The lead's session key in the mock's workspace (mock.ts `uuid(1)`). */
+const LEAD_KEY = "aaaaaaaa-0000-4000-8000-000000000001";
 const SINGLE = { snapLayout: "single", closedGroups: FOLDED };
 
 /**
@@ -171,8 +189,9 @@ const SINGLE = { snapLayout: "single", closedGroups: FOLDED };
  * app to count as started, given the version shown (default: BOOT); `steps`: what to run once the
  * app is up, each followed by what must show before the next; `hover`: the element the pointer
  * rests on for the screenshot (default: none, the pointer leaves the window); `storage`: more
- * localStorage entries the window starts with (the models picked last). The mock reads the
- * scene's name too (mock.ts `SCENE`).
+ * localStorage entries the window starts with; `freshInstall`: no stored settings, as on a new
+ * installation (the guided first start shows). The mock reads the scene's name too (mock.ts
+ * `SCENE`).
  */
 const SCENES = [
   {
@@ -192,7 +211,9 @@ const SCENES = [
     layout: {
       snapLayout: "pair",
       paneRatios: { pair: [0.56] },
-      closedGroups: ["newSession"],
+      // "Recently opened" folded too: the link group's box, the pin, the markers and the lead's
+      // crew take their height, and every session row must stand whole above the fold.
+      closedGroups: ["newSession", "recentlyOpened"],
     },
     settings: FLOW,
     boot: (version) => BOOT(version, 4),
@@ -200,7 +221,7 @@ const SCENES = [
     steps: [
       {
         ready: `(document.querySelectorAll(".crew-item").length === 3 &&
-          document.querySelectorAll(".recent-row").length === 2 &&
+          ${LAST_ROW_IN_VIEW} &&
           document.querySelectorAll(".local-llm-badge.running").length === 2 &&
           document.querySelector(".session .subagent-count") !== null &&
           ${TITLES_WHOLE} &&
@@ -214,154 +235,178 @@ const SCENES = [
     ],
   },
   {
-    // Settings > Providers, "Local models": Ollama runs on a workstation in the network at
-    // http://192.168.1.40:11434 and answers with its four models; below the field, each on a line
-    // of its own, that Codex CLI reaches Ollama only at its default address and that plain http
-    // crosses the network unencrypted. LM Studio keeps its default address on this computer, the
-    // address as the field's placeholder. Under them the stored OpenRouter key.
-    name: "local-servers",
-    file: "hangar-local-servers",
+    // Settings > Skills: the skills on this computer in two groups of the person's own, each with
+    // its programs, a switch per program, how often it ran and when, and the notes that matter
+    // (scripts, allowed tools, a copy that differs). Agents create or update skills from here.
+    name: "settings",
+    file: "hangar-settings",
     maxBytes: 300 * KB,
     layout: SINGLE,
     steps: [
-      ...openSettings("providers"),
-      {
-        ready: `(${shows(".setting-help-line", "Reachable · 4 models")} &&
-          ${shows(".setting-help-line", "Reachable · 1 model")} &&
-          ${shows(".setting-help-line", "Codex CLI")} &&
-          ${shows(".setting-help-line", "unencrypted")} &&
-          [...document.querySelectorAll(".push-input")].some((el) => el.value === "http://192.168.1.40:11434"))`,
-      },
+      ...openSettings("skills"),
+      { ready: shows(".settings-panel", "code-review") },
       { run: BLUR, ready: "true" },
     ],
   },
   {
-    // Settings > Updates > Open-source licenses: the notices of everything Hangar contains, searched
-    // for "xterm": the five xterm.js packages the terminal is built on, each with its version,
-    // license and copyright lines.
-    name: "licenses",
-    file: "hangar-licenses",
-    maxBytes: 300 * KB,
-    layout: SINGLE,
-    steps: [
-      ...openSettings("updates"),
-      {
-        run: click(".settings-panel .secondary-button", "Show"),
-        ready: `document.querySelector(".licenses-text") !== null`,
-      },
-      {
-        run: typeInto(".licenses-search input", "xterm"),
-        ready: shows(".licenses-count", "Results: 5"),
-      },
-    ],
-  },
-  {
-    // "New session", Claude Code's models: below its own, Ollama's and LM Studio's, OpenRouter
-    // with the two models picked last (GLM 5.3 Flash at high effort, Qwen3.6 Coder), then "Top 20"
-    // open beside it: the week's most used models for tool calls with their rank, ending on the
-    // source and its licence. DeepSeek V4.1 Flash, second, takes reasoning, so its levels open
-    // beside it with "High" chosen. The keyboard walks there, as the menus allow it. Only the lead
+    // "New session", Claude Code's models "›": the three presets on top pick a model and effort
+    // with one click, "Fast and cheap" (Haiku), "Thorough" (Opus at high effort) and "Local and
+    // private" (Ollama's loaded model); below them every model of every source. Only the lead
     // and Codex CLI run (mock.ts `mainSessions`), so both rows stand whole above "New session".
-    name: "openrouter",
-    file: "hangar-openrouter",
-    maxBytes: 300 * KB,
-    layout: { snapLayout: "single", closedGroups: ["recentlyOpened"] },
-    boot: (version) => BOOT(version, 2),
-    settled: working(2),
-    storage: {
-      "hangar.cloudModels.recent": {
-        openrouter: [
-          {
-            id: "z-ai/glm-5.3-flash",
-            label: "Z.ai: GLM 5.3 Flash",
-            reasoning: true,
-            effort: "high",
-          },
-          { id: "qwen/qwen3.6-coder", label: "Qwen: Qwen3.6 Coder", reasoning: false },
-        ],
-      },
-    },
-    steps: [
-      { ready: shows('.profile-row[data-program="claude"]') },
-      { run: modelFlyout("claude"), ready: shows(".model-menu .menu-item", "Top 20") },
-      { run: click(".model-menu .menu-item", "Top 20"), ready: focused("Claude Sonnet 5.5") },
-      { run: press("ArrowDown"), ready: focused("DeepSeek V4.1 Flash") },
-      { run: press("ArrowRight"), ready: focused("Low") },
-      { run: press("ArrowDown"), ready: focused("Medium") },
-      { run: press("ArrowDown"), ready: focused("High") },
-    ],
-  },
-  {
-    // "Session from GitHub issue" for acme-shop: the issue about the delivery date picked from the
-    // repository's open issues, the agents to start with Claude Code chosen, and the first prompt
-    // Hangar built from the issue, with its warning that the issue's text is someone else's,
-    // ready to read and change before "Start session".
-    name: "github-issue",
-    file: "hangar-github-issue",
-    maxBytes: 300 * KB,
-    layout: SINGLE,
-    steps: [
-      { run: click(".menu-button"), ready: shows('[role="menuitem"]', "File") },
-      {
-        run: click('[role="menuitem"]', "File"),
-        ready: shows('[role="menuitem"]', "Session from GitHub issue"),
-      },
-      {
-        run: click('[role="menuitem"]', "Session from GitHub issue"),
-        ready: `document.querySelectorAll(".issue-entry").length === 5`,
-      },
-      {
-        run: click(".issue-entry", "estimated delivery date"),
-        ready: `(document.querySelector(".issue-prompt")?.value ?? "").includes("cut-off at 2 pm")`,
-      },
-      { run: BLUR, ready: "true" },
-    ],
-  },
-  {
-    // The account's 5-hour limit used up in the afternoon: above the lead the notice says it
-    // resets at 06:00 PM and offers to hand the work over to Codex CLI or to start at the reset;
-    // below it the security agent, stopped by the same limit, has a message queued that starts
-    // at 06:02 PM, with "Cancel start". Claude Code's own screens say the limit stopped them. The
-    // panes are stacked, so each notice has the window's width and stands whole.
-    name: "usage-limit",
-    file: "hangar-usage-limit",
-    maxBytes: 300 * KB,
-    layout: { snapLayout: "rows", paneRatios: { rows: [0.55] }, closedGroups: FOLDED },
-    boot: (version) => BOOT(version, 4),
-    settled: `(${working(1)} && ${shows(".session", "done")})`,
-    steps: [
-      {
-        ready: `(${shows(".limit-notice", "Hand over to Codex CLI")} &&
-          ${shows(".limit-notice", "Queued message starts at")})`,
-      },
-    ],
-  },
-  {
-    // The notes panel beside the lead, as Hangar Note's companion: acme-shop's notes in Hangar
-    // Note's look, each with its first lines, the release checklist with its progress. The row
-    // menu of the cart rounding findings is open, its first entry "Open in Hangar Note" under the
-    // pointer, then editing in Hangar and sending the note to a session.
-    name: "notes-panel",
-    file: "hangar-notes-panel",
+    name: "model-presets",
+    file: "hangar-model-presets",
     maxBytes: 300 * KB,
     layout: {
       snapLayout: "single",
-      closedGroups: FOLDED,
-      sideOpen: true,
-      sideTab: "notes",
-      notesWidth: 340,
+      closedGroups: ["recentlyOpened"],
+      // The lead's crew folded (its key, mock.ts `uuid(1)`), so both rows stand whole.
+      closedSubAgentTrees: [LEAD_KEY],
     },
-    hover: { selector: ".notes .popup-menu .menu-item", index: 0 },
+    boot: (version) => BOOT(version, 2),
+    settled: working(2),
+    steps: [
+      { ready: shows('.profile-row[data-program="claude"]') },
+      {
+        run: modelFlyout("claude"),
+        ready: `(${shows(".model-menu .menu-item", "Fast and cheap")} &&
+          ${shows(".model-menu .menu-item", "Thorough")} &&
+          ${shows(".model-menu .menu-item", "Local and private")})`,
+      },
+    ],
+  },
+  {
+    // Settings > Appearance: the seven appearances as small previews of the window, "System"
+    // showing Fog by day and Midnight by night, and the five accent colors with violet chosen.
+    name: "themes",
+    file: "hangar-themes",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
+    settings: { lightAppearance: "fog", darkAppearance: "midnight", accent: "violet" },
+    steps: [
+      ...openSettings("appearance"),
+      { ready: `document.querySelectorAll(".appearance-option").length >= 7` },
+      { run: BLUR, ready: "true" },
+    ],
+  },
+  {
+    // The lead's commands menu from its row: Claude Code's own commands in their new order, with
+    // Check setup, Sign in and Quit program, and below them "Your commands", the person's own
+    // commands and skills, the most used first.
+    name: "command-menu",
+    file: "hangar-command-menu",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
     steps: [
       {
-        ready: `(document.querySelectorAll(".note-look .note-row").length === 6 &&
-          ${shows(".note-row-excerpt", "dead letter")} &&
-          ${shows(".note-progress", "3/5")})`,
+        run: rowMenu("Webhooks"),
+        ready: shows('[role="menuitem"]', "Commands"),
       },
       {
-        run: noteMenu("Cart rounding findings"),
-        ready: shows(".notes .popup-menu .menu-item", "Open in Hangar Note"),
+        run: click('[role="menuitem"]', "Commands"),
+        ready: `(${shows('[role="menuitem"]', "Check setup")} && ${shows(".popup-menu", "Your commands")})`,
       },
+    ],
+  },
+  {
+    // Split view: on the left the sub-agents of the active session in a pane of their own, the
+    // tester's log open; on the right the lead with its chooser open: what this pane shows, one
+    // of the sessions or the sub-agents. The lead's own crew column stays off, as its crew has the
+    // pane.
+    name: "split-view",
+    file: "hangar-split-view",
+    maxBytes: 300 * KB,
+    layout: {
+      snapLayout: "pair",
+      paneRatios: { pair: [0.5] },
+      paneViews: { pair: { subAgents: 0 } },
+      closedGroups: FOLDED,
+    },
+    settings: { crewColumn: false },
+    steps: [
+      { ready: `document.querySelectorAll(".pane-content-button").length === 2` },
+      {
+        run: click(".subagent-row", "Write retry tests"),
+        ready: shows(".subagent-log", "dead letter"),
+      },
+      {
+        // The session panes' chooser comes first in the page, the views' after it.
+        run: clickNth(".pane-content-button", 0),
+        ready: shows(".popup-menu .menu-item", "Sub-agents of the active session"),
+      },
+    ],
+  },
+  {
+    // Back after a break: the rows that changed meanwhile say so in one sentence (done, files
+    // changed, a question waiting), the button above the list jumps to the waiting sessions, and
+    // the day's card is open: sessions, finished turns, changed files and the cost so far.
+    name: "today",
+    file: "hangar-today",
+    maxBytes: 300 * KB,
+    // The lead's crew folded, so every row with its sentence stands whole, and the sidebar a
+    // little narrower, so the centered card leaves the rows' ends in view.
+    layout: { ...SINGLE, closedSubAgentTrees: [LEAD_KEY], sidebarWidth: 430 },
+    boot: (version) => BOOT(version, 4),
+    settled: working(2),
+    steps: [
+      { run: "(window.__readmeShots.leaveWindow(), true)", ready: shows(".session", "done") },
+      {
+        run: "(window.__readmeShots.returnWindow(), true)",
+        ready: shows(".session", "Waiting for you"),
+      },
+      { run: click(".menu-button"), ready: shows('[role="menuitem"]', "View") },
+      {
+        run: click('[role="menuitem"]', "View"),
+        ready: shows('[role="menuitem"]', "Daily review"),
+      },
+      {
+        run: click('[role="menuitem"]', "Daily review"),
+        ready: `document.querySelectorAll(".today-tile").length === 4`,
+      },
+      { run: BLUR, ready: "true" },
+    ],
+  },
+  {
+    // The guided first start on a new installation, step 2 of 3: the agents that are installed
+    // to choose from, and two missing ones Hangar installs with one click.
+    name: "welcome",
+    file: "hangar-welcome",
+    maxBytes: 300 * KB,
+    // As a new installation starts: every group of the sidebar open.
+    layout: { snapLayout: "single" },
+    freshInstall: true,
+    boot: (version) => `(document.querySelector(".welcome") !== null &&
+      (document.querySelector(".brand-version")?.textContent ?? "").includes(${JSON.stringify(version)}))`,
+    settled: "true",
+    steps: [
+      {
+        run: click(".welcome .primary-button"),
+        ready: `document.querySelectorAll(".welcome-installs li").length === 2`,
+      },
+      { run: BLUR, ready: "true" },
+    ],
+  },
+  {
+    // The Second Brain of acme-shop, shaped as a tree: the project's files, notes and folders,
+    // the files changed today glowing. The search for "webhook" flew to its first match, and the
+    // match's card is open at the neuron, ready to pass the file to the lead as context.
+    name: "second-brain",
+    file: "hangar-second-brain",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
+    steps: [
+      {
+        run: click(".sidebar-brain"),
+        ready: `document.querySelector(".brain-canvas") !== null && document.querySelector(".brain-search:not(:disabled)") !== null`,
+      },
+      // The tree: the clearest shape at this size, and its dust leaves the image within the
+      // limit (the brain shape's dust fills the whole view).
+      { run: chooseOption(".brain-shape", "tree"), ready: "true" },
+      { run: typeInto(".brain-search", "webhook"), ready: shows(".brain-count", " of ") },
+      {
+        run: click(".brain-current"),
+        ready: `document.querySelector(".brain-neuron-card") !== null`,
+      },
+      { run: BLUR, ready: "true" },
     ],
   },
 ];
@@ -471,6 +516,17 @@ async function render(page, url, scene, scheme, version) {
   if ((await page.evaluate("document.title")) !== TITLE) {
     throw new Error(`${url} does not serve the screenshot harness.`);
   }
+  const settings = {
+    language: "en",
+    theme: "system",
+    cursorBlink: false,
+    subAgentExcerpts: true,
+    // The program badge as an avatar, so a session started as a sub-agent wears its figure.
+    rowStyle: "avatar",
+    // Two project groups instead of four program groups: the sidebar's rows fit the window.
+    sessionGrouping: "project",
+    ...scene.settings,
+  };
   const storage = {
     "hangar.layout": {
       snapLayout: "pair",
@@ -479,17 +535,7 @@ async function render(page, url, scene, scheme, version) {
       ...scene.layout,
     },
     "readmeShots.scene": scene.name,
-    "hangar.settings": {
-      language: "en",
-      theme: "system",
-      cursorBlink: false,
-      subAgentExcerpts: true,
-      // The program badge as an avatar, so a session started as a sub-agent wears its figure.
-      rowStyle: "avatar",
-      // Two project groups instead of four program groups: the sidebar's rows fit the window.
-      sessionGrouping: "project",
-      ...scene.settings,
-    },
+    ...(scene.freshInstall ? {} : { "hangar.settings": settings }),
     ...scene.storage,
   };
   await page.evaluate(`(() => {
@@ -590,16 +636,25 @@ async function main() {
     page = await launchBrowser(browserPath, path.join(WORK, "profile"));
     for (const scene of scenes) {
       for (const scheme of SCHEMES) {
-        const raw = await render(page, vite.url, scene, scheme, version).catch(async (error) => {
-          // What the page showed when the scene got stuck, kept next to the work folder.
-          const failed = path.join(REPO, `tests/.tmp/readme-shots-failed-${scene.name}.png`);
-          await page
-            .screenshot()
-            .then((shot) => writeFileSync(failed, shot))
-            .then(() => console.error(`The page as it stood: ${path.relative(REPO, failed)}`))
-            .catch(() => undefined);
-          throw error;
-        });
+        // A second try after a failure: the dev server may still be optimizing a dependency the
+        // first load of a lazy view (the Second Brain) pulled in, which fails that import once.
+        const raw = await render(page, vite.url, scene, scheme, version)
+          .catch((error) => {
+            console.warn(
+              `${scene.name} (${scheme}) failed once, trying again: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            return render(page, vite.url, scene, scheme, version);
+          })
+          .catch(async (error) => {
+            // What the page showed when the scene got stuck, kept next to the work folder.
+            const failed = path.join(REPO, `tests/.tmp/readme-shots-failed-${scene.name}.png`);
+            await page
+              .screenshot()
+              .then((shot) => writeFileSync(failed, shot))
+              .then(() => console.error(`The page as it stood: ${path.relative(REPO, failed)}`))
+              .catch(() => undefined);
+            throw error;
+          });
         const optimized = optimizePng(raw);
         const { width, height } = pngSize(optimized);
         const name = `${scene.file}-${scheme}.png`;
