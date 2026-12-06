@@ -6,7 +6,7 @@ superseded_by:
 tags: [daily-review, persistence, privacy, git]
 sources: []
 created: 2026-11-14
-updated: 2026-11-20
+updated: 2026-12-06
 ---
 
 # ADR 0011: Work log for the daily review
@@ -107,6 +107,23 @@ created for the user only (0700 and 0600 on Unix, like the notes; on Windows the
 - The budget notice's early level (`budgetWarned: { day, level }`, [[costs-and-handover]]) uses
   the same once-a-day rule per level; an older file's `budgetWarnedDay` becomes the level
   `reached` of that day.
+
+## Today card (0.21.0)
+- "Daily review ..." in the View menu opens a calm card first (`TodayCard.tsx`): four numbers for
+  today, sessions, finished turns, changed files and the estimated cost, and a link "All details"
+  to the whole review. Sessions, turns and files come from `daily_review`, the cost from today's
+  entry of the cost report ([[costs-and-handover]]); nothing new is recorded.
+- A **turn** is one working phase that ended within the day (`DailyReview::turn_count`, and
+  `SessionReview::turns` per session): the window reports a phase when the agent's output stopped,
+  which is the end of a turn. Two sessions working side by side count both. Without the
+  attention setting no phases exist and the card shows zero turns.
+- **Files** are the day's commits' files plus what is uncommitted right now, once each: joined by
+  path within a project (a work tree's files are its own), so a file committed and changed again
+  counts once. Only when a list was cut at `MAX_PROJECT_FILES` are the counts summed, since the
+  names past the cut are unknown (`todayNumbers`).
+- The cost is "not counted" for a day without a priced response, never zero.
+- Not built, on purpose: offering the card in the evening by itself. It would compete with the
+  attention notices (see Consequences); the card is one menu entry away.
 
 ## Consequences
 - Active time exists only where the attention state exists: with the attention setting off, no

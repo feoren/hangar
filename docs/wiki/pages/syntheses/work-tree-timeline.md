@@ -4,7 +4,7 @@ type: synthesis
 tags: [git, changes-panel, contract, security]
 sources: ["[[timeline-restore-measurement]]"]
 created: 2026-11-13
-updated: 2026-11-15
+updated: 2026-12-06
 ---
 
 # Work tree timeline (contract)
@@ -58,6 +58,18 @@ stored value stays, so the view is back on the next agent session. With "Highlig
 sessions" (`attentionEnabled`) off, the working state is never detected and no step is saved:
 the view then shows `timeline.detectionOff` instead of the list. Main and panel window decide
 alike (`timelineAvailability`).
+
+## The slider (0.21.0)
+
+With two or more steps the view opens with a slider instead of the list: left is the oldest
+step, right the newest (`sliderSteps` walks the list oldest first, `sliderPosition`,
+`stepAtPosition` in `timeline.ts`). It rests on the newest step; below it one line names the
+picked step (prompt, files, age), then "Go back to this state" (the same confirmation dialog as
+the list's button) and "Show all steps", then the picked step's changes (read once, a snapshot
+never changes). The picked step is kept by its number, so a new snapshot does not move it, and it
+falls back to the newest when the oldest of 50 drops out. The list of all steps is the old
+detail view, folded away while a slider is there and shown for fewer than two steps. Tests:
+`src/TimelineView.test.tsx`, the helpers in `src/timeline.test.ts`.
 
 ## Side repository (nothing goes into the user's .git)
 

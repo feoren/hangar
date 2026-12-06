@@ -4,7 +4,7 @@ type: synthesis
 tags: [sessions, resources, system-bar, process-tree, notifications, push, keychain, contract]
 sources: ["[[system-usage-measurement]]", "[[launcher-entry-and-macos-usage-reading]]"]
 created: 2026-11-12
-updated: 2026-11-20
+updated: 2026-12-06
 ---
 
 # Session resources and push to the phone
@@ -198,14 +198,32 @@ percent a moment later.
 ## Push to the phone
 
 **What it does.** Opt-in. Settings > Attention > To your phone: the service (Off, ntfy, Pushover),
-its address or keys, the events (waiting, done, failed) and "Send test". Default off; nothing leaves
-the machine before a service is saved.
+its address or keys, three switches and "Send test". Default off; nothing leaves the machine before
+a service is saved. Out of the box only what needs the person goes out: **a question or an
+approval** (`asks`) and **a program that failed** (`failed`). A finished turn (`waiting`) or a
+program that ended well (`done`) stays quiet until "Session is done" is switched on; that one
+switch sets both (`withChoice`, `choiceChecked` in `phonePush.ts`); `waiting` and `done` are
+always equal, in the backend and in the form. The form offers three switches, not four, because
+a person does not tell a finished turn from a finished program.
 
 **When a push goes out** (`phonePush.ts` `PushScheduler`, `App.tsx` attention listener):
 
-- `pushEventFor`: attention while running is `waiting`, attention after an exit with code 0 is
-  `done`, any other exit is `failed`; working and resting send nothing. Attention itself is only
-  reported while the user does not look at the session (`attention.ts`).
+- One place decides the pushes: an effect in `App.tsx` over the **derived** attention and reasons
+  (after `withGate` and `withPermission`) and the sessions, which calls `pushEventsFor` and then
+  `pushes.change` per session. The output tracker alone only knows `quiet`, `bell` and `exit`;
+  `gate` and `permission` exist only in the derived state, so deciding in the tracker's listener
+  would never see a decision or a dialog. Placeholders, update sessions and a session that goes on
+  with a queued message (`pushContinuing`, set by the listener) are silent.
+  `pushFactsFor` builds the facts and calls `withGate` and `withPermission` itself (tested, so
+  dropping a wait source turns the tests red). The derived view also marks the session the person
+  looks at, which the tracker never does; so the sender holds a due push back when the window is
+  watched and the session is shown (`pushHeldBack`).
+- `pushEventFor`: attention while running is `asks` when its reason is a bell, a permission
+  dialog or a decision at the gate (`asksSomething`, the same reasons that give a row the "asks"
+  chip, `sessionChip.ts`), else `waiting` (the turn ended, the prompt waits); attention after an
+  exit with code 0 is `done`, any other exit is `failed`; working and resting send nothing.
+  Attention itself is only reported while the user does not look at the session (`attention.ts`).
+  A state that turns from `waiting` into `asks` replaces the pending push like any other change.
 - The state must last `PUSH_DELAY_MS` (60 s); another state before that replaces it, the same
   state again changes nothing. One stretch of a state is one push at most. A closed session forgets
   its pending push. Placeholders and update sessions never push.
@@ -214,7 +232,8 @@ the machine before a service is saved.
 - The backend adds its own limits, counted on the attempt so failures do not retry: at most one
   push per session every `MIN_GAP` (30 s), at most `MAX_PER_MINUTE` (10) pushes in any minute in
   all (tests included), and at most one test every `TEST_GAP` (5 s).
-- Waiting for a decision at the agent gate does not push (it is not a state of the tracker).
+- A decision at the agent gate raises attention with the reason `gate` (the row shows the "asks"
+  chip), so it is an `asks` push too.
 
 **Contract.** All commands main window only (`tests/contract.rs`).
 
@@ -223,10 +242,10 @@ the machine before a service is saved.
 | `push_settings` | none | `PushView` |
 | `push_save` | `input: PushInput` | `PushView` |
 | `push_test` | `text: string` | nothing |
-| `push_session` | `id`, `event: "waiting" \| "done" \| "failed"`, `template: string` | `boolean` (false: none due) |
+| `push_session` | `id`, `event: "asks" \| "waiting" \| "done" \| "failed"`, `template: string` | `boolean` (false: none due) |
 
 - `PushView`: `{ provider: "off" \| "ntfy" \| "pushover", ntfyUrl, includeTitle, events: {
-  waiting, done, failed }, ntfyToken: boolean, pushoverUser: boolean, pushoverToken: boolean }`;
+  asks, waiting, done, failed }, ntfyToken: boolean, pushoverUser: boolean, pushoverToken: boolean }`;
   the last three say whether a secret is stored, never its value.
 - `PushInput`: the same settings plus `ntfyToken`, `pushoverUser`, `pushoverToken` each `null`
   (keep), `""` (remove) or the new value. A chosen provider must be complete (ntfy address, or both
@@ -244,12 +263,22 @@ the machine before a service is saved.
   `rejected`, `task`, `tokenOrigin`, `weakTopic`, `invalidTemplate`, `unknownSession`,
   `rateLimited`. Network error texts are dropped, they may name the topic.
 - The message is built in the backend. The window sends the translated sentence with one `{name}`
-  (`push.waiting`, `push.done`, `push.failed` in `i18n.ts`, at most 160 characters, no control
+  (`push.asks`, `push.waiting`, `push.done`, `push.failed` in `i18n.ts`, at most 160 characters, no control
   characters); the backend fills in the program and its running number among the sessions of that
   program, "Claude Code (3)" (`push::session_names`), and refuses an unknown session id. The
   session's name, which may come from the first prompt, goes out only with the opt-in
   `includeTitle` ("Send session names"). Never terminal content; control characters are stripped
   and the text is cut at 200 characters.
+
+**Events in `push.json`.** `Events` reads through `StoredEvents` (`push.rs`): a file from before
+`asks` existed has `waiting` for a question and a finished turn alike, so it reads as `asks` = the
+old `waiting`, "finished" (`waiting` and `done`) off for existing users too, and `failed` as
+stored. A file that has `asks` keeps `asks` and `failed` as the person made them and reads
+`waiting` and `done` as one value (on if either is). Missing fields fall back to the defaults
+above. Tests: `only_what_needs_the_person_is_sent_out_of_the_box`,
+`a_file_from_before_questions_were_told_apart_keeps_questions_and_stops_finished`,
+`a_file_that_knows_questions_keeps_the_choices_and_finished_is_one_switch`; in the window
+`pushEventsFor` (gate, dialog, back to the tracker's event, one message per repeated question).
 
 **Storage.** `push.json` in the config folder holds provider and events. The ntfy address (its
 topic is a secret on a server without access control), the ntfy access token and both Pushover

@@ -4,7 +4,7 @@ type: synthesis
 tags: [costs, tokens, handover, claude-code]
 sources: ["[[token-usage-measurement]]", "[[context-window-measurement]]", "[[openrouter-usage-reading]]", "[[codex-usage-reading]]"]
 created: 2026-11-13
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # Costs per session and day, session handover
@@ -100,6 +100,17 @@ updated: 2026-12-05
   (off, 50, 70, 80 or 90 %, default 80). Each level (`early`, `reached`) shows once per local day;
   during quiet hours they wait until they end, and when the cost passed both meanwhile only
   "reached" shows (`budgetWarning`).
+- Settings, General: "Cost hint per session in US dollars" (`sessionCostLimit`, default off, an
+  ordinary setting in `hangar.settings` rounded to cents like the budget). Why off: the cost is
+  only known for Claude Code (and OpenRouter priced models), so any number would be arbitrary and
+  silent for the other agents. Once a session's whole conversation so far (`report.sessions`, the
+  same number as the row's "cost" element) reaches the limit, its row gets a quiet coin mark
+  (`session-cost-limit`, the warning color, a screen reader text) and the peek a line "Cost passed
+  your limit of $5.00: now $5.43", right after the exit code. Nothing interrupts the agent or
+  blocks input; a session without a price never marks. The limit lives in `useCosts.ts`
+  (`setSessionCostLimit`, `useSessionOverCostLimit`, `useSessionCostLimit`) like the resources
+  switch, so the sidebar's props stay as they were and a row re-renders only when it crosses the
+  limit or its amount changes. A resumed session starts with what its conversation already cost.
 - The budget (`dailyBudget`), the early share (`budgetEarlyPercent`, 1 to 99 or null) and the day
   and level the notice last showed (`budgetWarned: { day, level }`) live in the
   protected `main-prefs.json` (`MainPrefs` in `main_store.rs`, main window only), not in

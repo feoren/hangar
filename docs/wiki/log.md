@@ -2538,3 +2538,11 @@ links, files and foreign folders stay as they are. Pages changed: [[0004-notes-p
 The flyout of a program row gets "Fast and cheap", "Thorough" and "Local and private" as one-click
 picks, resolved from the program's own model list and the running local servers, with preferences
 in `src/modelPresets.json`. Pages changed: [[0022-models-and-local-llm-servers]].
+
+## [2026-12-06] ingest | Simplicity wave: overview and trust
+Filed what the "Einfachheit: Übersicht und Vertrauen" work added to existing knowledge: the
+calm today card and the turn count of the daily review, a cost hint per session (off by default,
+why), the timeline slider over the steps, and the push events split into questions and approvals
+(on) against finished turns and programs (off), with the migration of an older `push.json`. A
+decision at the agent gate counts as a question for the push. Pages changed: [[0011-work-log-and-daily-review]],
+[[costs-and-handover]], [[work-tree-timeline]], [[session-resources-and-phone-push]].
