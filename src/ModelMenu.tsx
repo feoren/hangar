@@ -18,6 +18,7 @@ import { isCloudProvider, RANKING_PAGES, topSourceText } from "./cloudModels";
 import { useT, type Translate } from "./i18n";
 import { effortLabel, type ModelEntry, type ModelSection } from "./localLlm";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
+import type { ModelPreset } from "./modelPresets";
 
 /**
  * A model's efforts as submenu rows; the program's own one says "Default" quietly. Without
@@ -181,9 +182,43 @@ function cloudItems(
 }
 
 /**
- * The menu's rows: a heading per section, then its models; loaded local models say so quietly,
- * a cloud model picked lately names the effort it starts with. Without `cloud` a cloud section
- * shows only its models picked last.
+ * The presets at the top ("Fast and cheap", ...): one click starts with the model and effort
+ * the preset names, which the quiet detail shows.
+ */
+function presetItems(
+  program: string,
+  presets: readonly ModelPreset[],
+  onPick: (model: SessionModel) => void,
+  t: Translate,
+): PopupItem[] {
+  if (presets.length === 0) return [];
+  return [
+    { type: "heading", key: "heading:presets", label: t("preset.heading") },
+    ...presets.map((preset): PopupItem => {
+      const effort = preset.model.effort;
+      const model =
+        effort === undefined
+          ? preset.modelLabel
+          : `${preset.modelLabel} · ${effortLabel(effort, t)}`;
+      const name = t(preset.nameKey);
+      return {
+        type: "action",
+        key: `preset:${preset.id}`,
+        label: name,
+        detail: model,
+        title: t("preset.startWith", { program, preset: name, model }),
+        run: () => {
+          onPick(preset.model);
+        },
+      };
+    }),
+  ];
+}
+
+/**
+ * The menu's rows: the presets first, then a heading per section and its models; loaded local
+ * models say so quietly, a cloud model picked lately names the effort it starts with. Without
+ * `cloud` a cloud section shows only its models picked last.
  */
 export function modelMenuItems(
   program: string,
@@ -191,8 +226,9 @@ export function modelMenuItems(
   onPick: (model: SessionModel) => void,
   t: Translate,
   cloud?: CloudActions,
+  presets: readonly ModelPreset[] = [],
 ): PopupItem[] {
-  return sections.flatMap((section): PopupItem[] => {
+  const rows = sections.flatMap((section): PopupItem[] => {
     const extra = cloud === undefined ? [] : cloudItems(program, section, onPick, cloud, t);
     if (section.entries.length === 0 && extra.length === 0) return [];
     return [
@@ -203,6 +239,7 @@ export function modelMenuItems(
       ...extra,
     ];
   });
+  return [...presetItems(program, presets, onPick, t), ...rows];
 }
 
 /** Gap between a row and its flyout. */
@@ -234,6 +271,8 @@ export function ModelFlyout(props: {
   onPick: (model: SessionModel) => void;
   /** The cloud rows: search and the way to Settings. */
   cloud?: CloudActions;
+  /** The presets at the top of the menu; none: no preset rows. */
+  presets?: readonly ModelPreset[];
   /** Left arrow or Escape: back to the row. */
   onBack: () => void;
   /** A model was picked (`action`) or the flyout was dismissed (Tab, click outside, ...). */
@@ -248,7 +287,14 @@ export function ModelFlyout(props: {
   }, []);
   return (
     <PopupMenu
-      items={modelMenuItems(props.program, props.sections, props.onPick, t, props.cloud)}
+      items={modelMenuItems(
+        props.program,
+        props.sections,
+        props.onPick,
+        t,
+        props.cloud,
+        props.presets,
+      )}
       label={t("model.menuNamed", { name: props.program })}
       position={props.place}
       flipAbove={props.place.flipAbove}

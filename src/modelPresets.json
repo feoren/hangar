@@ -1,0 +1,23 @@
+{
+  "presets": [
+    {
+      "id": "fast",
+      "programs": {
+        "claude": { "models": ["haiku", "sonnet"], "efforts": ["low"] },
+        "codex": { "models": ["gpt-6-luna"], "efforts": ["low"] },
+        "gemini": { "models": ["flash-lite", "flash"] }
+      }
+    },
+    {
+      "id": "thorough",
+      "programs": {
+        "claude": { "models": ["opus"], "efforts": ["high"] },
+        "codex": { "models": ["gpt-6.2-sol"], "efforts": ["high"] },
+        "gemini": { "models": ["pro"] }
+      }
+    },
+    {
+      "id": "local"
+    }
+  ]
+}

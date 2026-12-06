@@ -259,6 +259,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Textbaustein                                    | snippet                           | `snippets.ts`                                                                                         |
 | Variable (Textbaustein)                         | snippet variable                  | `snippetVariables.ts`; `{{file}}` and others, filled per session when sending                         |
 | Workspace-Vorlage                               | workspace template                | `templates.ts`; named set of sessions started together, stored per machine                            |
+| Modell-Vorlage (Schnellwahl)                    | model preset                      | `modelPresets.ts`, `modelPresets.json`; one-click model and effort in a program row's flyout          |
 | An mehrere senden                               | broadcast                         | `broadcast.ts`                                                                                        |
 | Markierung (Session)                            | session marker                    | `marker.ts`; color and emoji                                                                          |
 | Linien-Icon (Markierung)                        | marker icon                       | `markerIcons.tsx`; stored as `icon` in `session-marks.json`, besides color and emoji                  |

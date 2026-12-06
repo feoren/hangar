@@ -62,6 +62,38 @@ describe("modelMenuItems", () => {
   });
 });
 
+describe("presets", () => {
+  it("lists the presets under their own heading before the sections and starts with their model", () => {
+    const onPick = vi.fn<(model: SessionModel) => void>();
+    const presets = [
+      {
+        id: "thorough",
+        nameKey: "preset.thorough" as const,
+        model: { source: "provider" as const, id: "opus", effort: "high" },
+        modelLabel: "Opus",
+      },
+    ];
+    const items = modelMenuItems("Claude Code", SECTIONS, onPick, t, undefined, presets);
+    expect(items[0]).toMatchObject({ type: "heading", label: "Quick picks" });
+    const row = items[1];
+    if (row?.type !== "action") throw new Error("no preset row");
+    expect([row.label, row.detail, row.title]).toEqual([
+      "Thorough",
+      "Opus · High",
+      "Start Claude Code with “Thorough”: Opus · High",
+    ]);
+    row.run();
+    expect(onPick).toHaveBeenCalledWith({ source: "provider", id: "opus", effort: "high" });
+    expect(items[2]).toMatchObject({ type: "heading", label: "Claude Code" });
+  });
+
+  it("adds nothing without presets", () => {
+    expect(modelMenuItems("Claude Code", SECTIONS, vi.fn(), t)[0]).toMatchObject({
+      label: "Claude Code",
+    });
+  });
+});
+
 describe("efforts", () => {
   const sections = modelSections(
     {

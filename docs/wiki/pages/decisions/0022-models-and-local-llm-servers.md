@@ -6,7 +6,7 @@ superseded_by:
 tags: [agents, catalog, models, ollama, lm-studio, local-llm, sidebar, top-bar, settings]
 sources: []
 created: 2026-11-27
-updated: 2026-12-03
+updated: 2026-12-06
 ---
 
 # ADR 0022: Model choice per start, local LLM servers (Ollama, LM Studio), Hermes and OpenClaw
@@ -319,3 +319,26 @@ exists), "no" with the reason, or "unchecked" (neither), so Settings > Providers
 agents against sources without knowing any agent; programs the catalog does not know carry none.
 Texts are UI strings in all 12 languages. Reasons and agents: [[local-models-per-agent]]. OpenCode
 was measured and stays "config_file_only" ([[provider-probe-measurement]]).
+
+## Amendment 2026-12-06: model presets ("Quick picks")
+The flyout of a program row starts with up to three one-click presets: "Fast and cheap",
+"Thorough" and "Local and private" (`src/modelPresets.ts`, data in `src/modelPresets.json`). A
+preset is no new profile and no new launch path: it resolves to one entry the flyout lists anyway
+(`SessionModel`), so the backend checks it like any other pick and the session is changed
+afterwards with `/model` in the program.
+- Data, per preset and program id: models to prefer in order and efforts to prefer in order. The
+  first model the program's own list holds wins; the first preferred effort that model offers is
+  added, otherwise the program's own default stays. "Local and private" names no program: it takes
+  the first model of a running local server (a loaded one first) and never a cloud provider.
+- Only what works is offered: a preset whose model the program does not list right now (Codex
+  CLI's list comes from its own cache), or whose server is off, is left out; a menu with fewer
+  than two models shows none. Programs without an entry in the data get only the local preset.
+- Shipped preferences: Claude Code haiku (else sonnet with `low`) and opus with `high`; Codex CLI
+  gpt-6-luna with `low` and gpt-6.2-sol with `high`; Gemini CLI flash-lite (else flash) and pro.
+  The model ids are the catalog's. "Thorough" is not "the most expensive tier": for Claude Code it
+  is Opus, not Fable. Fable is stronger but costs twice as much (8/40 against 4/20 USD per MTok,
+  Anthropic's model table, as of 2026-11-03), and a preset must not silently pick the dearest
+  model. For Codex CLI and Gemini CLI the choice of gpt-6.2-sol and pro, and of gpt-6-luna and
+  flash-lite as the cheap ones, is a judgement from the names, not a vendor statement
+  [UNVERIFIED]. Changing a preference is a data edit.
+- "Local and private" skips models whose id contains "embed": they cannot chat.

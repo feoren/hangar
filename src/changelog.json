@@ -352,6 +352,20 @@
         "ru": "Надёжнее: слишком длинные команды можно только заблокировать, а Hangar прямо говорит, если проект приносит свои плагины OpenCode или Pi.",
         "tr": "Daha güvenli denetim: Çok uzun komutlar yalnızca engellenebilir; proje kendi OpenCode veya Pi eklentilerini getirirse Hangar bunu açıkça söyler.",
         "zh": "更安全的把关：过长的命令只能阻止；若项目自带 OpenCode 或 Pi 插件，Hangar 会明确提示。"
+      },
+      {
+        "de": "Einfacher: Im Modellmenü „›“ jedes Programms wählst du mit einem Klick „Schnell und günstig“, „Gründlich“ oder „Lokal und privat“, wo es geht.",
+        "en": "Simpler: in each program's model menu “›”, one click picks “Fast and cheap”, “Thorough” or “Local and private”, wherever it works.",
+        "el": "Πιο απλό: στο μενού μοντέλων «›» κάθε προγράμματος επιλέγεις με ένα κλικ «Γρήγορο και φθηνό», «Εξονυχιστικό» ή «Τοπικό και ιδιωτικό», όπου γίνεται.",
+        "es": "Más sencillo: en el menú de modelos «›» de cada programa eliges con un clic «Rápido y barato», «A fondo» o «Local y privado», donde se pueda.",
+        "fr": "Plus simple : dans le menu des modèles « › » de chaque programme, un clic choisit « Rapide et économique », « Approfondi » ou « Local et privé ».",
+        "it": "Più semplice: nel menu dei modelli «›» di ogni programma scegli con un clic «Veloce ed economico», «Accurato» o «Locale e privato», dove si può.",
+        "ja": "よりシンプルに：各プログラムのモデルメニュー「›」で「速くて安い」「じっくり丁寧」「ローカルで非公開」をワンクリックで選べます。",
+        "pl": "Prościej: w menu modeli „›” każdego programu jednym kliknięciem wybierzesz „Szybko i tanio”, „Dokładnie” lub „Lokalnie i prywatnie”, gdzie się da.",
+        "pt": "Mais simples: no menu de modelos «›» de cada programa, um clique escolhe «Rápido e barato», «Minucioso» ou «Local e privado», onde for possível.",
+        "ru": "Проще: в меню моделей «›» каждой программы одним щелчком выбирай «Быстро и дёшево», «Тщательно» или «Локально и приватно», где это возможно.",
+        "tr": "Daha basit: her programın model menüsünde “›” tek tıkla “Hızlı ve ucuz”, “Kapsamlı” veya “Yerel ve özel” seçilir; mümkün olan yerde.",
+        "zh": "更简单：在每个程序的模型菜单“›”里，一键选择“快速省钱”“深入细致”或“本地且私密”（支持时）。"
       }
     ]
   },

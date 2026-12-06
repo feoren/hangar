@@ -2533,3 +2533,8 @@ On Linux Tauri creates the app data folder with the umask's mode when it builds 
 Hangar Drive refused the notes below it under `umask 002`. A plugin now creates the app data
 folder and `notes/` with 0700 before any window and pulls existing own, real folders to 0700;
 links, files and foreign folders stay as they are. Pages changed: [[0004-notes-per-working-folder]].
+
+## [2026-12-06] query | Model presets in the start flyout
+The flyout of a program row gets "Fast and cheap", "Thorough" and "Local and private" as one-click
+picks, resolved from the program's own model list and the running local servers, with preferences
+in `src/modelPresets.json`. Pages changed: [[0022-models-and-local-llm-servers]].

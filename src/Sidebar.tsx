@@ -73,6 +73,7 @@ import type { SessionView } from "./sessions";
 import { labelWithVersion, type ProgramVersions } from "./programs";
 import { offerShowsInstalled, runnableUpdate, type ProgramUpdates } from "./programUpdates";
 import { modelBadge, modelNote, modelSections, type LocalLlmState } from "./localLlm";
+import { modelPresets } from "./modelPresets";
 import { CloudModelPicker } from "./CloudModelPicker";
 import { isCloudProvider, profileRemoteEfforts } from "./cloudModels";
 import { openRanking, useProviderKeys, useRecentModels, useTopModels } from "./useCloudModels";
@@ -1939,6 +1940,11 @@ export function Sidebar(props: Props) {
             .map((profile) => {
               const version = versions.get(profile.id);
               const programUpdate = props.updates.get(profile.id);
+              const models = modelSections(profile, props.localLlm, {
+                keys: providerKeys,
+                recent: recentModels,
+                top: topModels,
+              });
               return (
                 <ProgramRow
                   key={profile.id}
@@ -1948,11 +1954,8 @@ export function Sidebar(props: Props) {
                   badge={badgeFor(profile.id)}
                   version={version && !offerShowsInstalled(programUpdate) ? version : null}
                   updateAvailable={programUpdate?.updateAvailable === true}
-                  models={modelSections(profile, props.localLlm, {
-                    keys: providerKeys,
-                    recent: recentModels,
-                    top: topModels,
-                  })}
+                  models={models}
+                  presets={modelPresets(profile.id, models)}
                   cloud={{
                     onSearch: (provider) => {
                       setCloudPicker({ profile, provider });

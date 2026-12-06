@@ -27,6 +27,7 @@ import { headingFor, type PointerPoint } from "./menuNav";
 import { rowMoveStep } from "./shortcuts";
 import { flyoutPlace, ModelFlyout, type CloudActions, type FlyoutPlace } from "./ModelMenu";
 import type { BadgeLook } from "./programPrefs";
+import type { ModelPreset } from "./modelPresets";
 
 /** How long the pointer rests on a row before its flyout opens: passing over it does nothing. */
 export const FLYOUT_OPEN_DELAY_MS = 150;
@@ -379,6 +380,8 @@ export function ProgramRow(props: {
   models: readonly ModelSection[];
   /** The cloud rows of the flyout: the search and the way to Settings (ADR 0038). */
   cloud?: CloudActions;
+  /** The start presets at the top of the flyout. */
+  presets?: readonly ModelPreset[];
   onStart: (model?: SessionModel) => void;
   /** A model was picked from the flyout: the caller decides where the focus goes. */
   onMenuClose: () => void;
@@ -500,6 +503,7 @@ export function ProgramRow(props: {
             props.onStart(model);
           }}
           {...(props.cloud === undefined ? {} : { cloud: props.cloud })}
+          {...(props.presets === undefined ? {} : { presets: props.presets })}
           onBack={() => {
             // Opened from the row with the keyboard: back to the row. Opened by the pointer: the
             // focus goes back to where it was (the terminal), not to a row nobody focused.
