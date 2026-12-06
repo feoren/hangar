@@ -17,7 +17,9 @@ User profiles in `profiles.toml` with the same `id` replace the catalog entry's 
 position; the homepage and install command still come from the catalog, so that
 existing users with the old default profiles also see how to install a missing agent.
 Entries that are not installed appear dimmed in the sidebar under "Not installed (n)"; a click
-copies the install command, which Hangar itself never runs.
+copies the install command. Where Hangar may run it (a plain command, or the vendor's one-line
+`curl ... | bash` or `irm ... | iex`), an "Install" button starts it in a visible session on a
+click ([[0045-easy-start]]).
 
 ## Inclusion rules
 - Only agents that exist as an interactive terminal application and are documented in an official source

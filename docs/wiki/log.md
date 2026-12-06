@@ -2528,6 +2528,15 @@ not shown, shell commands that are no text blocked, `HANGAR_GATE` read once at l
 never following junctions. Pages changed: [[opencode-pi-project-plugins-measurement]] (new),
 [[agent-gate-adapters]], [[0010-command-guard]].
 
+## [2026-12-06] ingest | Easy start
+Filed [[0045-easy-start]]: the guided first start, empty views with their next step and the
+one-click install. Checked the vendors' own pages for the two commands that matter most: Claude
+Code's setup page lists `curl -fsSL https://claude.ai/install.sh | bash` and
+`irm https://claude.ai/install.ps1 | iex` and says to open a new terminal afterwards (PATH);
+Codex's README lists `curl -fsSL https://chatgpt.com/codex/install.sh | sh` and
+`powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"`.
+Pages changed: [[0045-easy-start]] (new), [[catalog]].
+
 ## [2026-12-06] query | Owner-only data folders on Unix
 On Linux Tauri creates the app data folder with the umask's mode when it builds the window, so
 Hangar Drive refused the notes below it under `umask 002`. A plugin now creates the app data
