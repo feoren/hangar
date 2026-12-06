@@ -6,7 +6,7 @@ superseded_by:
 tags: [notes, persistence, markdown]
 sources: []
 created: 2026-11-07
-updated: 2026-11-26
+updated: 2026-12-06
 ---
 
 # ADR 0004: Notes per working folder
@@ -69,7 +69,25 @@ Hangar Note writes these folders at the same time as Hangar. The scope lock, not
 tolerant parsing and the folder watcher are recorded in [[0025-notes-shared-with-hangar-note]];
 adopted files now get an ID derived from scope and file name instead of a random one.
 
+## Addendum (2026-12-06): owner-only folders for Hangar Drive on Unix
+Hangar Drive backs up `<data_local_dir>/com.feoren.hangar/notes` on Linux and macOS only when
+every level belongs to the user and neither group nor others may write it (`mode & 0o022 == 0`).
+Hangar's own writes create folders with 0700 (`persist::create_private_dir`), but on Linux Tauri
+2.12.5 creates `app_local_data_dir` with `create_dir_all` as the webview's data folder when the
+configured window is built (`manager/webview.rs`, Linux and Windows only), so under `umask 002` it
+became 0775. A plugin registered right after the single instance plugin (`src-tauri/src/private_dir.rs`)
+now runs before any window: it creates the app data folder and `notes/` with 0700 and pulls
+existing ones to 0700, but only a real folder owned by the current uid, judged with
+`symlink_metadata` and again on an `O_NOFOLLOW | O_DIRECTORY` handle before `fchmod`. A link, a
+file or a folder of another user is left as it is, logged, and nothing below it is touched; the
+system's data folder (`~/.local/share`) is never changed. No failure stops the start. Windows is
+unchanged. Tests: `src-tauri/src/private_dir.rs` (new folders under `umask 002` in a child process,
+0775 pulled to 0700, a link and a file left alone, the owner rule with a given uid).
+
 ## Evidence
 - Our own tests in `src-tauri/src/notes.rs` (normalization, file names, reconciliation, trash).
 - Tauri `app_local_data_dir` = `dirs::data_local_dir()/<identifier>`, checked in tauri 2.12.5
   `src/path/desktop.rs`.
+- Tauri 2.12.5 creates the webview data folder (`app_local_data_dir` on Linux and Windows) with
+  `create_dir_all` in `src/manager/webview.rs`; plugins initialize in `Builder::build`
+  (`src/app.rs`), before `setup` builds the configured windows.

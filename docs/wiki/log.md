@@ -2527,3 +2527,9 @@ Filed the gate fixes of the same wave: block only for `hangar-too-long` with the
 not shown, shell commands that are no text blocked, `HANGAR_GATE` read once at load, cleanup
 never following junctions. Pages changed: [[opencode-pi-project-plugins-measurement]] (new),
 [[agent-gate-adapters]], [[0010-command-guard]].
+
+## [2026-12-06] query | Owner-only data folders on Unix
+On Linux Tauri creates the app data folder with the umask's mode when it builds the window, so
+Hangar Drive refused the notes below it under `umask 002`. A plugin now creates the app data
+folder and `notes/` with 0700 before any window and pulls existing own, real folders to 0700;
+links, files and foreign folders stay as they are. Pages changed: [[0004-notes-per-working-folder]].
