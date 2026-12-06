@@ -4,7 +4,7 @@ type: synthesis
 tags: [release, updater, nsis, windows, linux, appimage, deb, macos, dmg]
 sources: ["[[tauri-updater-and-nsis]]", "[[code-signing-research]]", "[[linux-bundling-reading]]", "[[macos-release-reading]]"]
 created: 2026-11-07
-updated: 2026-12-01
+updated: 2026-12-06
 ---
 
 # Rolling out a release
@@ -38,7 +38,7 @@ Rule ([[0002-version-scheme]]): **The code always carries the upcoming version.*
 collects its items under that same version without a date. `src/versionSync.test.ts` checks this in every check suite run.
 
 1. Check suite green, everything committed. The version's changelog entry has German items.
-2. `py -3 tools/release.py --version 0.2.0` (notes come from the changelog; `--notes "..."` only replaces the text;
+2. `py -3 -I tools/release.py --version 0.2.0` (notes come from the changelog; `--notes "..."` only replaces the text;
    `--base-url https://...` builds for a self-hosted folder instead of a GitHub release)
    - give the version as X.Y.Z only; the build number comes from Git ([[0002-version-scheme]]), e.g. `0.2.0+31`, shown as `0.2.0-31`
    - must equal the highest version in `src/changelog.json` and must not be lower than the version in the files
@@ -74,13 +74,13 @@ collects its items under that same version without a date. `src/versionSync.test
    - then signs the finished installer in a separate
      `node.exe node_modules/@tauri-apps/cli/tauri.js signer sign --app-version <X.Y.Z+Build>` with
      `%USERPROFILE%\.tauri\hangar.key`. Only this process gets the key and the password typed at
-     the prompt (`getpass`, never `os.environ`), and with a reduced
+     the credential manager or the prompt (never `os.environ`), and with a reduced
      environment: `PATH`, the system, profile and temporary folders and the locale, nothing else
      (no `NODE_OPTIONS` or `NODE_PATH`, through which node would load other code). The `.sig` is
      the same as from `tauri build` (trusted comment
      `timestamp:...<TAB>file:<installer>.exe<TAB>version:<X.Y.Z+Build>`, measured with Tauri CLI 2.12.4
-     and a throwaway key). An empty password is refused; a key without one is used only with
-     `--allow-unencrypted-key`, and the script then warns
+     and a throwaway key). The password comes from the Windows credential manager (see "Script
+     checks") or is typed at the console; an empty one, or no terminal and no stored password, aborts
    - notes the installer's SHA-256 around the Authenticode check (the same before and after it;
      unsigned: right before the updater signer) and requires it before and after the signer, so the updater signs exactly
      the bytes Windows' signature check accepted
@@ -137,6 +137,11 @@ collects its items under that same version without a date. `src/versionSync.test
    2. `gh release create v0.2.0 <the four files> --repo feoren/hangar --target main --title "Hangar 0.2.0-31" --notes-file release/0.2.0-31/release-notes.md --draft`
    3. `gh release edit v0.2.0 --repo feoren/hangar --draft=false --latest`
 
+   Right before step 2 run `py -3 -I tools/release.py --verify 0.2.0` (the printed commands start
+   with it): it compares every file in `release/0.2.0-31/` with the hashes recorded after the
+   checks and runs the pinned signature verifier again. Any difference aborts and names the record
+   file; do not upload then.
+
    Draft first, publish last: `/releases/latest` skips drafts, so installed apps see the update only
    once every file is attached. The script ends with "Without Linux" and "Without macOS"; to ship
    them too, push first, then follow "Adding Linux" and "Adding macOS" below and use the commands
@@ -147,7 +152,7 @@ collects its items under that same version without a date. `src/versionSync.test
    `https://hangar.feoren.com/download/`. Its URL points to GitHub, so one build serves both. Once
    no 0.1.x installation is left, this step can go.
 7. Create the upcoming version (the script prints the command at the end), after `--linux` and
-   `--macos` if those ship: `py -3 tools/release.py --next 0.3.0`
+   `--macos` if those ship: `py -3 -I tools/release.py --next 0.3.0`
    - sets the three files and `Cargo.lock` to `0.3.0` (without build number)
    - adds `{"version": "0.3.0", "date": null, "items": []}` at the top of `src/changelog.json`
    - aborts if the highest changelog version has no date yet or `0.3.0` is not higher than everything before
@@ -170,7 +175,7 @@ run, so the CI run of that commit builds the Linux bundles of exactly this relea
 
 1. Windows release as above up to step 4, then `git push origin main`. Wait for the CI job
    `linux-bundle` of that commit.
-2. `py -3 tools/release.py --linux X.Y.Z` (before `--next`). It
+2. `py -3 -I tools/release.py --linux X.Y.Z` (before `--next`). It
    - requires the release state in the files (`X.Y.Z+Build` in `tauri.conf.json`), a clean working
      tree and `release/X.Y.Z-Build/latest.json` of the Windows run
    - finds the newest finished push run of `ci.yml` on `main` for `HEAD`
@@ -231,7 +236,7 @@ commit carries `X.Y.Z+Build`.
 
 1. Windows release up to step 4, then `git push origin main`. Wait for the jobs `macos-bundle`
    (both architectures) and `macos-bundles` of that commit.
-2. `py -3 tools/release.py --macos X.Y.Z` (before `--next`; before or after `--linux`). It
+2. `py -3 -I tools/release.py --macos X.Y.Z` (before `--next`; before or after `--linux`). It
    - requires the release state in the files, a clean working tree and
      `release/X.Y.Z-Build/latest.json` of the Windows run, as `--linux` does
    - downloads the artifact `macos-bundles` of the newest finished push run of `ci.yml` on `main`
@@ -295,7 +300,7 @@ git clone --no-local <path of the working repository> <new empty folder>
 cd <new empty folder>
 pnpm install --frozen-lockfile
 cargo fetch --locked --manifest-path src-tauri/Cargo.toml
-py -3 tools/release.py --version X.Y.Z
+py -3 -I tools/release.py --version X.Y.Z
 ```
 
 `--no-local` copies the objects instead of hard-linking them, so the clone shares no files with
@@ -315,10 +320,9 @@ in the script is not implemented: it would have to run `pnpm install` itself, th
   > that every installation trusts. So keep an offline copy (e.g. a
   > password manager or USB stick), never in a cloud sync folder or Git.
 - Different key file: set the environment variable `HANGAR_SIGNING_KEY`.
-- **The key needs a password.** `release.py` asks for it when it signs and refuses an empty one;
-  `--allow-unencrypted-key` exists only for the transition. Without a password, every program that
-  can read `%USERPROFILE%\.tauri\hangar.key` can sign updates. Never set
-  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in the shell: the script refuses to run then.
+- **The key has a password**, and the script has no way to sign without one (the
+  `--allow-unencrypted-key` flag is gone). Never set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in the
+  shell: the script refuses to run then. Where the password lives: see "Script checks".
 
 - > [!warning] Residual risk: `node_modules` is not integrity-checked
   > The signer is the Tauri CLI from `node_modules`, and it holds the key. The script only compares
@@ -326,7 +330,10 @@ in the script is not implemented: it would have to run `pnpm install` itself, th
   > (any build script or agent running in the repository) can change the CLI's code and both files.
   > So run the release from a fresh clone (see "Release from a fresh clone"), with no agent or
   > untrusted build running in it, and use a key password, which a planted CLI would still see
-  > but which keeps a merely copied key file useless.
+  > but which keeps a merely copied key file useless. Since 2026-12-06 the script also hashes the
+  > CLI and its native binding before the build and compares them right before the signer starts,
+  > which catches a change during the run; a package that was already poisoned before the first
+  > hash is still not caught (only a trusted install is).
 
 ### Giving the existing key a password
 A new key would change the public key, and installed copies would refuse every update signed with
@@ -433,6 +440,42 @@ if __name__ == "__main__":
     main()
 ```
 
+## Script checks (hardening, 2026-12-06)
+What `tools/release.py` does beyond building and signing, and what you do differently:
+
+- **Isolated mode.** Always `py -3 -I tools/release.py ...`. Without `-I` the script exits with
+  code 2: Python would put `tools/` first on the module path, and an ignored `.pyc` or `.pyd` file
+  there would replace a standard library module in the process that holds the key.
+- **Key file permissions.** Before the build (and before `--linux`/`--macos`) the script reads
+  the key file's security descriptor as SDDL (`GetNamedSecurityInfoW` through `ctypes`, so the
+  Windows language does not matter) and aborts when anyone besides the current user, SYSTEM and
+  the Administrators can read or change it (a group like `CodexSandboxUsers`, Everyone,
+  Authenticated Users, Users, unknown SIDs), also through an inherited or a conditional (`XA`)
+  entry. It fails closed: a file owned by anyone else, a file without an access list
+  (`NO_ACCESS_CONTROL`, which grants everyone full access) and any entry it cannot read abort as
+  well. The message names the SIDs and prints the repair command:
+  `icacls "<key file>" /inheritance:r /grant:r "*<your SID>:F"` (for a foreign owner first
+  `icacls "<key file>" /setowner "*<your SID>"`). On Unix the key must be mode 0600 and owned by
+  the user.
+- **Password.** First the Windows credential manager: a generic credential with the target name
+  `hangar-updater-key` whose blob is the password as UTF-16LE (`CredReadW` through `ctypes`, no
+  dependency; store it with the Credential Manager dialog, "Windows Credentials", "Add a generic
+  credential"). Then the console prompt, if a terminal is attached. Otherwise the script aborts.
+  The password reaches only the signer's environment, never argv, logs or output.
+- **Signer fingerprint.** SHA-256 of every file of `@tauri-apps/cli` and its native binding (real
+  paths under `node_modules/.pnpm`) before the verifier and the build, compared as the last step
+  before the signer starts (after the password is at hand, so typing it opens no gap). Covers a
+  change during the run, not an earlier poisoning.
+- **`--verify X.Y.Z`.** After `collect`, `--linux` and `--macos` the script records the hashes
+  of all files in the release folder and the pinned verifier in
+  `%LOCALAPPDATA%/hangar-release/<X.Y.Z-Build>.json` (Unix: `~/.local/state/hangar-release/`, mode
+  0600). `--verify` compares the folder with it (changed, added or missing files abort and the
+  record file is named) and runs the verifier again over every signature in `latest.json`.
+- **Build inputs.** Besides `.cargo/config*` and toolchain files, a `pnpm-workspace.yaml` or
+  `.npmrc` in any folder above the repository aborts the release.
+- **CI runs.** `--linux` and `--macos` take only a successful (`conclusion: success`) push run.
+- **Printed commands** use single-quoted PowerShell strings (a `'` inside is doubled).
+
 ## Code signing (Authenticode)
 Without a code signing certificate, Windows shows "Windows protected your PC" (SmartScreen) the first
 time the installer runs. Users get past it with "More info → Run anyway".
@@ -473,7 +516,7 @@ Example (PowerShell, for this session only):
 
 ```powershell
 $env:HANGAR_CERT_THUMBPRINT = "<thumbprint from certmgr.msc>"
-py -3 tools/release.py --version 0.2.0
+py -3 -I tools/release.py --version 0.2.0
 ```
 
 ### Verification

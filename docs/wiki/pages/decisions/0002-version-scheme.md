@@ -56,7 +56,7 @@ Not recorded separately; the constraints above leave the split into an internal 
   jump further), Y for new features, Z for bug fixes.
 
 ## Consequences
-- `py -3 tools/release.py --version 0.12.224` sets `0.12.224+<Build>` in all three files, builds and creates
+- `py -3 -I tools/release.py --version 0.12.224` sets `0.12.224+<Build>` in all three files, builds and creates
   `release/0.12.224-<Build>/` containing `Hangar_0.12.224-<Build>_x64-setup.exe`.
 - The app displays the version as `0.12.224-1548`: in the About Hangar dialog, in the sidebar footer and in the
   update notice. Development builds show the upcoming version; the build number is set by `vite.config.ts`
@@ -70,7 +70,7 @@ Not recorded separately; the constraints above leave the split into an internal 
   (highest dated changelog entry or folder under `release/`). The earlier check "greater than the files if
   they carry a build number" is gone; under the new rule it no longer applied and, after a `--no-build` run,
   would have blocked the real release of the same version.
-- After the release, `py -3 tools/release.py --next X.Y.Z` creates the upcoming version: files without a build number,
+- After the release, `py -3 -I tools/release.py --next X.Y.Z` creates the upcoming version: files without a build number,
   an empty changelog entry without a date. The schema in `src/changelog.ts` allows empty items only for this
   newest, undated entry; the dialog hides it while it is empty.
 - The release script only builds from a clean working tree (`--allow-dirty` as the exception), so that the

@@ -1,15 +1,19 @@
 """Builds a Hangar release: a signed Windows installer plus latest.json for the auto-updater.
 
 Usage:
-  py -3 tools/release.py --version 0.2.0                  # notes from src/changelog.json
-  py -3 tools/release.py --version 0.2.0 --notes "What's new"
-  py -3 tools/release.py --version 0.2.0 --no-build      # only set the version, do not build
-  py -3 tools/release.py --next 0.3.0                    # after the release: create the upcoming version
-  py -3 tools/release.py --version 0.2.0 --base-url https://example.org/download   # self-hosted
-  py -3 tools/release.py --linux 0.2.0                   # add the Linux bundles of the CI run (see below)
-  py -3 tools/release.py --linux 0.2.0 --linux-bundles <folder>   # ... from a folder instead
-  py -3 tools/release.py --macos 0.2.0                   # add the macOS bundles of the CI run (see below)
-  py -3 tools/release.py --macos 0.2.0 --macos-bundles <folder>   # ... from a folder instead
+  py -3 -I tools/release.py --version 0.2.0                  # notes from src/changelog.json
+  py -3 -I tools/release.py --version 0.2.0 --notes "What's new"
+  py -3 -I tools/release.py --version 0.2.0 --no-build      # only set the version, do not build
+  py -3 -I tools/release.py --next 0.3.0                    # after the release: create the upcoming version
+  py -3 -I tools/release.py --version 0.2.0 --base-url https://example.org/download   # self-hosted
+  py -3 -I tools/release.py --linux 0.2.0                   # add the Linux bundles of the CI run (see below)
+  py -3 -I tools/release.py --linux 0.2.0 --linux-bundles <folder>   # ... from a folder instead
+  py -3 -I tools/release.py --macos 0.2.0                   # add the macOS bundles of the CI run (see below)
+  py -3 -I tools/release.py --macos 0.2.0 --macos-bundles <folder>   # ... from a folder instead
+  py -3 -I tools/release.py --verify 0.2.0               # right before the upload (see below)
+
+Always run with -I (isolated mode): the script refuses to start without it (exit 2), because an
+ignored .pyc or .pyd file next to it would otherwise replace a module of the standard library.
 
 Rule "the code always carries the upcoming version" (ADR 0002): tauri.conf.json, package.json and
 Cargo.toml name the version that ships next, and it is the highest one in src/changelog.json (still
@@ -44,9 +48,12 @@ Version scheme (docs/wiki/pages/decisions/0002-version-scheme.md, following de.w
    `tauri signer sign --app-version <version>` signs the finished installer, the only process
    that gets the private key (default: %USERPROFILE%\\.tauri\\hangar.key, override with
    HANGAR_SIGNING_KEY) and its password, with a reduced environment (no NODE_OPTIONS or other
-   Node settings). The script asks for the password at that point; it never takes it from the
-   environment and refuses to run while TAURI_SIGNING_PRIVATE_KEY_PASSWORD is set there. A key
-   without a password is used only with --allow-unencrypted-key. The signature is the same `.sig`
+   Node settings). The key always has a password: the script reads it from the Windows credential
+   manager (generic credential "hangar-updater-key", UTF-16LE) and otherwise asks at the console;
+   without both it aborts. It never takes it from the environment, never prints it, and refuses
+   to run while TAURI_SIGNING_PRIVATE_KEY_PASSWORD is set there. It also refuses a key file that
+   anyone besides the owner, SYSTEM and the Administrators can read or change (Windows: security
+   descriptor via SDDL; Unix: mode 0600). The signature is the same `.sig`
    next to the installer that `tauri build` writes, with the version in its trusted comment. Its
    key id must match the public key in tauri.conf.json; otherwise the script aborts. The
    installer's SHA-256 is taken right after the Authenticode check (or, unsigned, right before the
@@ -118,12 +125,35 @@ the push, `--macos X.Y.Z` (before --next, before or after --linux):
 On macOS the bundle type is always "app", so the updater tries "darwin-<arch>-app" and then the
 plain "darwin-<arch>"; the plain key reaches every macOS installation, the .dmg holds the same app.
 
+Before the build the script also fingerprints the Tauri CLI and its native binding in node_modules
+(SHA-256 of every file) and compares them right before the signer starts; a change during the run
+aborts without starting the signer (a package poisoned earlier is not caught, see
+release-rollout.md). It aborts before the build when anyone besides the owner, SYSTEM and the
+Administrators can read or change the key file.
+
+After collect, --linux and --macos the script writes the SHA-256 of every file in the release
+folder to %LOCALAPPDATA%\\hangar-release\\<X.Y.Z-Build>.json (Unix: ~/.local/state/hangar-release/,
+mode 0600). --verify X.Y.Z compares the folder with it and runs the pinned signature verifier
+again; run it right before the upload (the printed publish steps start with it). Any difference
+aborts and names the record file.
+
 No dependencies beyond Python 3 and the project toolchain. Never prints keys, thumbprints or
 signing commands.
 """
+import sys
+
+# Before anything else is imported: without isolated mode Python puts this folder first on the
+# module path, and an ignored .pyc or .pyd file next to the script would replace a module of the
+# standard library (which then runs with the updater key at hand). Only for the script itself;
+# the tests import this file as a module.
+if __name__ == "__main__" and not sys.flags.isolated:
+    print("ERROR: release.py must run in isolated mode; run with: py -3 -I tools/release.py ...", file=sys.stderr)
+    sys.exit(2)
+
 import argparse
 import base64
 import collections
+import ctypes
 import datetime
 import getpass
 import hashlib
@@ -132,7 +162,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tarfile
 import tempfile
 import time
@@ -575,11 +604,17 @@ CARGO_INPUTS = (
 )
 
 
+# Read by pnpm and npm in the folders above the repository: a workspace file there changes which
+# project pnpm treats as the root, an .npmrc sets registries, scripts and node options.
+ANCESTOR_INPUTS = (Path("pnpm-workspace.yaml"), Path(".npmrc"))
+
+
 def build_input_problems(root, ancestors=None):
     """Files that change the build although `git status` may not show them (ignored, excluded or
     outside the repository): Tauri config overrides next to tauri.conf.json, Cargo configs and
     toolchain files in src-tauri, the repository and every folder above it (`ancestors`, default
-    all of them up to the drive root) and an .npmrc in the repository."""
+    all of them up to the drive root), an .npmrc in the repository and a pnpm-workspace.yaml or
+    .npmrc in any folder above it."""
     root = Path(root)
     tauri_dir = root / "src-tauri"
     found = []
@@ -598,6 +633,10 @@ def build_input_problems(root, ancestors=None):
                 found.append(folder / name)
     if os.path.lexists(root / ".npmrc"):
         found.append(root / ".npmrc")
+    for folder in ancestors:
+        for name in ANCESTOR_INPUTS:
+            if os.path.lexists(folder / name):
+                found.append(folder / name)
     return found
 
 
@@ -859,9 +898,23 @@ def github_release_commands(base_version, version, target, setup_name, notes_fil
     ]
 
 
+# Characters PowerShell takes literally in a bare word.
+BARE_ARGUMENT = re.compile(r"^[A-Za-z0-9_./\\:=+-][A-Za-z0-9_./\\:=+@-]*$")
+# PowerShell closes a single-quoted string at any of these (it treats the typographic ones as quotes).
+SINGLE_QUOTES = "'‘’‚‛"
+
+
 def quoted(argv):
-    """Readable PowerShell form of an argv list for copying; only for printing."""
-    return " ".join('"%s"' % arg if (" " in arg or not arg) else arg for arg in argv)
+    """PowerShell form of an argv list for copying; only for printing. Anything beyond plain
+    path and option characters goes into single quotes, where nothing is expanded (no `$`, no
+    backtick, no `;`); a quote inside is doubled."""
+
+    def one(arg):
+        if BARE_ARGUMENT.match(arg):
+            return arg
+        return "'%s'" % "".join(char * 2 if char in SINGLE_QUOTES else char for char in arg)
+
+    return " ".join(one(arg) for arg in argv)
 
 
 # Prefix of the variables through which Tauri takes the updater key, its path and its password.
@@ -971,6 +1024,66 @@ def signer_environment(environ):
     return env
 
 
+def tool_directories(root=None):
+    """(label, real folder) of the Tauri CLI and its native binding(s).
+
+    pnpm links node_modules/@tauri-apps/cli into node_modules/.pnpm/, and puts the platform's
+    binding (@tauri-apps/cli-win32-x64-msvc and the like) beside the real CLI folder, so both
+    scopes are searched and every link is resolved to the folder the files really live in.
+    """
+    root = ROOT if root is None else Path(root)
+    cli = root / "node_modules" / "@tauri-apps" / "cli"
+    if not cli.is_dir():
+        fail("Tauri CLI missing: %s (run pnpm install)" % cli)
+    real = cli.resolve()
+    found = {"cli": real}
+    for scope in {cli.parent, real.parent}:
+        for entry in sorted(scope.iterdir()):
+            if entry.name.startswith("cli-") and entry.is_dir():
+                found.setdefault(entry.name, entry.resolve())
+    return sorted(found.items())
+
+
+def tool_fingerprint(root=None):
+    """SHA-256 of every file of the Tauri CLI and its native binding, by `<package>/<path>`.
+
+    The updater signer is this code, started with the key and its password in its environment.
+    Taken before the verifier and the build and compared with tool_change_problem() right before
+    the signer starts, it covers a change while this run was busy (a build script, a dependency
+    or another program writing into node_modules). It does not cover a package that was already
+    poisoned when the first fingerprint was taken; that needs a trusted install (pnpm install
+    --frozen-lockfile from a fresh clone, release-rollout.md). Links inside the packages are
+    recorded by their target, never followed.
+    """
+    found = {}
+    for label, folder in tool_directories(root):
+        for current, directories, files in os.walk(folder):
+            current = Path(current)
+            for name in list(directories):
+                if (current / name).is_symlink():
+                    directories.remove(name)
+                    found[_tool_label(label, folder, current / name)] = "link:" + os.readlink(current / name)
+            for name in files:
+                path = current / name
+                found[_tool_label(label, folder, path)] = (
+                    "link:" + os.readlink(path) if path.is_symlink() else sha256_hex(path)
+                )
+    return found
+
+
+def _tool_label(package, folder, path):
+    return "%s/%s" % (package, path.relative_to(folder).as_posix())
+
+
+def tool_change_problem(before, after):
+    """None when both fingerprints are equal, otherwise a message naming up to 10 files."""
+    changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+    if not changed:
+        return None
+    shown = ", ".join(changed[:10]) + (" ..." if len(changed) > 10 else "")
+    return "the Tauri CLI changed since the build started (%s); nothing was signed" % shown
+
+
 def build(signing):
     env = without_updater_key(os.environ)
     command = tauri_command("build")
@@ -1051,27 +1164,313 @@ def unlock_variable_problem(environ):
     return None
 
 
-def key_password(allow_unencrypted_key):
-    """The updater key's password, typed at the console; never taken from the environment.
+# The Windows Credential Manager entry (a generic credential) that holds the key's password.
+CREDENTIAL_TARGET = "hangar-updater-key"
+CRED_TYPE_GENERIC = 1
+ERROR_NOT_FOUND = 1168
 
-    An empty password is refused unless --allow-unencrypted-key says the key has none.
+
+def decode_credential_blob(blob):
+    """The password in a credential blob (UTF-16LE, as Windows stores what cmdkey and the
+    credential dialog take), or None when it is empty or not text."""
+    try:
+        text = bytes(blob).decode("utf-16-le")
+    except UnicodeDecodeError:
+        return None
+    return text or None
+
+
+def read_credential(target):
+    """The password of the generic Windows credential `target` (CredReadW through ctypes, no
+    dependency), or None when there is none or the system is not Windows. Never prompts."""
+    if os.name != "nt":
+        return None
+    from ctypes import wintypes
+
+    class Credential(ctypes.Structure):
+        _fields_ = [
+            ("Flags", wintypes.DWORD),
+            ("Type", wintypes.DWORD),
+            ("TargetName", wintypes.LPWSTR),
+            ("Comment", wintypes.LPWSTR),
+            ("LastWritten", wintypes.FILETIME),
+            ("CredentialBlobSize", wintypes.DWORD),
+            ("CredentialBlob", ctypes.POINTER(ctypes.c_ubyte)),
+            ("Persist", wintypes.DWORD),
+            ("AttributeCount", wintypes.DWORD),
+            ("Attributes", ctypes.c_void_p),
+            ("TargetAlias", wintypes.LPWSTR),
+            ("UserName", wintypes.LPWSTR),
+        ]
+
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    advapi.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+    advapi.CredReadW.restype = wintypes.BOOL
+    advapi.CredFree.argtypes = [ctypes.c_void_p]
+    pointer = ctypes.c_void_p()
+    if not advapi.CredReadW(target, CRED_TYPE_GENERIC, 0, ctypes.byref(pointer)):
+        if ctypes.get_last_error() != ERROR_NOT_FOUND:
+            print("Note: the Windows credential manager could not be read; asking at the console.")
+        return None
+    try:
+        credential = ctypes.cast(pointer, ctypes.POINTER(Credential)).contents
+        blob = ctypes.string_at(credential.CredentialBlob, credential.CredentialBlobSize)
+    finally:
+        advapi.CredFree(pointer)
+    return decode_credential_blob(blob)
+
+
+def key_password(credential=None, interactive=None):
+    """The updater key's password: from the Windows credential manager (target
+    hangar-updater-key) when it holds one, otherwise typed at the console when there is one.
+    Never taken from the environment, never printed. `credential` is the reader of the first
+    source (default read_credential), `interactive` whether a terminal is attached (default:
+    stdin is a terminal). The key always has a password; an empty one aborts.
     """
-    if allow_unencrypted_key:
-        print(
-            "Warning: the updater key is used with no password (--allow-unencrypted-key). Anyone who "
-            "can read the key file can sign updates; give it a password (release-rollout.md)."
+    stored = (read_credential if credential is None else credential)(CREDENTIAL_TARGET)
+    if stored:
+        print("Password of the updater key taken from the Windows credential manager.")
+        return stored
+    if not (sys.stdin.isatty() if interactive is None else interactive):
+        fail(
+            "no password for the updater key: the Windows credential manager has no entry %s and "
+            "there is no terminal to ask at (release-rollout.md)" % CREDENTIAL_TARGET
         )
-        return ""
     try:
         password = getpass.getpass("Password of the updater key: ")
     except EOFError:
         password = ""
     if not password:
-        fail(
-            "no password for the updater key. Give the key one (release-rollout.md), or pass "
-            "--allow-unencrypted-key if it really has none."
-        )
+        fail("no password for the updater key (release-rollout.md)")
     return password
+
+
+# Rights a stranger must not have on the key file: read data, write data, append (the access mask
+# bits 0x1, 0x2, 0x4), delete, change the permissions or the owner (0x10000, 0x40000, 0x80000)
+# and the generic rights. Attributes, extended attributes, execute and read-permissions alone do
+# not show the content.
+KEY_RISKY_RIGHTS = 0x1 | 0x2 | 0x4 | 0x10000 | 0x40000 | 0x80000 | 0xF0000000
+# The rights tokens of SDDL for files (two letters each) as access masks.
+SDDL_RIGHTS = {
+    "GA": 0x10000000, "GR": 0x80000000, "GW": 0x40000000, "GX": 0x20000000,
+    "RC": 0x20000, "SD": 0x10000, "WD": 0x40000, "WO": 0x80000,
+    "FA": 0x1F01FF, "FR": 0x120089, "FW": 0x120116, "FX": 0x1200A0,
+    "CC": 0x1, "DC": 0x2, "LC": 0x4, "SW": 0x8, "RP": 0x10, "WP": 0x20, "DT": 0x40, "LO": 0x80, "CR": 0x100,
+}
+# Aliases and well-known SIDs that may name the key's holders: SYSTEM, Administrators and the
+# "Owner Rights" principal of the file.
+KEY_ALLOWED_PRINCIPALS = frozenset({"SY", "S-1-5-18", "BA", "S-1-5-32-544", "OW", "S-1-3-4"})
+# Names for the usual wide principals, for the message only.
+PRINCIPAL_NAMES = {
+    "WD": "Everyone", "S-1-1-0": "Everyone",
+    "AU": "Authenticated Users", "S-1-5-11": "Authenticated Users",
+    "BU": "Users", "S-1-5-32-545": "Users",
+    "IU": "Interactive", "S-1-5-4": "Interactive",
+    "NU": "Network", "S-1-5-2": "Network",
+    "AN": "Anonymous", "S-1-5-7": "Anonymous",
+    "BG": "Guests", "S-1-5-32-546": "Guests",
+    "PU": "Power Users", "S-1-5-32-547": "Power Users",
+    "CO": "Creator Owner", "S-1-3-0": "Creator Owner",
+}
+# Who may own the key file: the user who signs (added per call), SYSTEM or the Administrators. An
+# owner can always read and rewrite the permissions, whatever the entries say.
+KEY_OWNERS = frozenset({"SY", "S-1-5-18", "BA", "S-1-5-32-544"})
+# DACL entry types: allow entries (plain, object, callback, callback object) give rights, deny
+# entries take them away. Any other type does not belong in a file's DACL; the check refuses it.
+ALLOW_ACE_TYPES = frozenset({"A", "OA", "XA", "ZA"})
+DENY_ACE_TYPES = frozenset({"D", "OD", "XD"})
+
+
+def sddl_aces(acl):
+    """The entries of an SDDL ACL text (the part after `D:`) and its flags, or None when the
+    parentheses do not balance. Conditional entries (XA) carry a condition in parentheses and
+    possibly quoted strings, so a plain regex would split them wrongly and skip the entry."""
+    aces = []
+    flags = []
+    depth = 0
+    quoted = False
+    start = 0
+    for index, char in enumerate(acl):
+        if quoted:
+            quoted = char != '"'
+        elif char == '"' and depth > 0:
+            quoted = True
+        elif char == "(":
+            if depth == 0:
+                start = index + 1
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth < 0:
+                return None
+            if depth == 0:
+                aces.append(acl[start:index])
+        elif depth == 0:
+            flags.append(char)
+    if depth or quoted:
+        return None
+    return "".join(flags), aces
+
+
+def sddl_mask(text):
+    """The access mask of an SDDL rights field (hex, decimal or a run of two-letter tokens), or
+    None when it cannot be read."""
+    text = text.strip()
+    if text.lower().startswith("0x"):
+        try:
+            return int(text, 16)
+        except ValueError:
+            return None
+    if text.isdigit():
+        return int(text)
+    if len(text) % 2 or not text:
+        return None
+    mask = 0
+    for index in range(0, len(text), 2):
+        part = SDDL_RIGHTS.get(text[index : index + 2])
+        if part is None:
+            return None
+        mask |= part
+    return mask
+
+
+def key_repair_command(path, owner_sid):
+    return 'icacls "%s" /inheritance:r /grant:r "*%s:F"' % (path, owner_sid)
+
+
+def key_file_problem(sddl, owner_sid, path="<key file>"):
+    """Why `sddl` (the security descriptor of the key file as SDDL text) lets someone besides the
+    owner, SYSTEM and the Administrators read or change the key, or None.
+
+    SDDL names principals by SID or by short aliases (SY, BA, WD, AU), whatever the language of
+    Windows, which localized `icacls` output does not. Only allow entries count (conditional
+    ones too, whatever their condition); a deny entry takes nothing away from the allowed set that
+    is checked, so it is ignored. Fails closed: a file owned by someone else, a missing DACL
+    (`NO_ACCESS_CONTROL`, everyone has full access) and any entry it cannot read are problems.
+    Pure function: `owner_sid` is the user who signs, `path` only goes into the message.
+    """
+    unreadable = "the permissions of the updater key file cannot be read"
+    sddl = sddl.strip() if isinstance(sddl, str) else ""
+    owner = re.match(r"O:(S-1-[0-9-]+|[A-Z]{2})D:", sddl)
+    if owner is None:
+        return unreadable
+    if owner.group(1) not in KEY_OWNERS | {owner_sid}:
+        return (
+            "the updater key file belongs to %s, not to you, SYSTEM or the Administrators; its owner "
+            "can always read it and change its permissions. Fix it, then run the release again:\n"
+            '  icacls "%s" /setowner "*%s"\n  %s'
+            % (PRINCIPAL_NAMES.get(owner.group(1), owner.group(1)), path, owner_sid, key_repair_command(path, owner_sid))
+        )
+    parsed = sddl_aces(sddl[owner.end() :])
+    if parsed is None:
+        return unreadable
+    flags, aces = parsed
+    if "NO_ACCESS_CONTROL" in flags:
+        return (
+            "the updater key file has no access list at all (NO_ACCESS_CONTROL), so everyone can read "
+            "and change it. Fix it, then run the release again:\n  %s" % key_repair_command(path, owner_sid)
+        )
+    allowed = KEY_ALLOWED_PRINCIPALS | {owner_sid}
+    strangers = []
+    for ace in aces:
+        fields = ace.split(";")
+        if len(fields) < 6 or fields[0] not in ALLOW_ACE_TYPES | DENY_ACE_TYPES:
+            return unreadable
+        if fields[0] in DENY_ACE_TYPES:
+            continue
+        mask = sddl_mask(fields[2])
+        principal = fields[5].strip()
+        if mask is None:
+            return unreadable
+        if mask & KEY_RISKY_RIGHTS and principal not in allowed:
+            label = PRINCIPAL_NAMES.get(principal, principal)
+            if label not in strangers:
+                strangers.append(label)
+    if not strangers:
+        return None
+    return (
+        "the updater key file can be read or changed by more than its owner, SYSTEM and the "
+        "Administrators: %s. Whoever runs as one of them can sign updates. Fix it, then run the "
+        "release again:\n  %s" % (", ".join(strangers), key_repair_command(path, owner_sid))
+    )
+
+
+def key_mode_problem(mode, file_uid, uid, path="<key file>"):
+    """Unix: why the key file's mode and owner are not private, or None. Only the owner may have
+    any right, and the owner must be the user who signs."""
+    if mode & 0o077:
+        return "the updater key file is accessible to its group or others (mode %o). Fix it:\n  chmod 600 '%s'" % (
+            mode & 0o777,
+            path,
+        )
+    if file_uid != uid:
+        return "the updater key file belongs to another user (uid %d); only its owner may sign with it" % file_uid
+    return None
+
+
+def file_sddl(path):
+    """The owner and DACL of `path` as SDDL text (GetNamedSecurityInfoW through ctypes, Windows)."""
+    from ctypes import wintypes
+
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi.GetNamedSecurityInfoW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [
+        ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(wintypes.LPWSTR), ctypes.c_void_p,
+    ]
+    advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW.restype = wintypes.BOOL
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    descriptor = ctypes.c_void_p()
+    # SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION.
+    status = advapi.GetNamedSecurityInfoW(str(path), 1, 0x1 | 0x4, None, None, None, None, ctypes.byref(descriptor))
+    if status != 0:
+        fail("the permissions of %s cannot be read (Windows error %d)" % (path, status))
+    text = wintypes.LPWSTR()
+    try:
+        if not advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            descriptor, 1, 0x1 | 0x4, ctypes.byref(text), None
+        ):
+            fail("the permissions of %s cannot be read" % path)
+        return text.value
+    finally:
+        if text:
+            kernel.LocalFree(text)
+        kernel.LocalFree(descriptor)
+
+
+def current_user_sid():
+    """The SID of the user running this script (Windows' own whoami.exe from the system folder:
+    a whoami found on PATH may be another program, such as Git's)."""
+    system = os.environ.get("SystemRoot") or "C:" + os.sep + "Windows"
+    result = subprocess.run(
+        [str(Path(system) / "System32" / "whoami.exe"), "/user", "/fo", "csv", "/nh"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    match = re.search(r'"(S-1-[0-9-]+)"\s*$', result.stdout.strip())
+    if result.returncode != 0 or not match:
+        fail("the user running this script cannot be determined (whoami)")
+    return match.group(1)
+
+
+def check_key_file(path):
+    """Aborts when someone besides the owner can read or change the updater key file. Runs before
+    the build and before anything is signed; says what to run to fix it."""
+    if os.name == "nt":
+        problem = key_file_problem(file_sddl(path), current_user_sid(), path)
+    else:
+        info = path.stat()
+        problem = key_mode_problem(info.st_mode, info.st_uid, os.getuid(), path)
+    if problem:
+        fail(problem)
 
 
 # What sign_update() hands to collect(): the `.sig`, its text as read once and the installer's
@@ -1081,7 +1480,7 @@ Signed = collections.namedtuple("Signed", "signature text sha256")
 Verifier = collections.namedtuple("Verifier", "path sha256")
 
 
-def sign_update(key_path, setup, version, expected_sha256, allow_unencrypted_key=False, password=None):
+def sign_update(key_path, setup, version, expected_sha256, password=None, *, tools):
     """Signs the finished installer for the updater and returns what collect() needs (Signed).
 
     Runs after Authenticode signing, which changes the file. `expected_sha256` is the installer's
@@ -1091,6 +1490,12 @@ def sign_update(key_path, setup, version, expected_sha256, allow_unencrypted_key
     version latest.json announces. The password goes only into the signer's environment, never
     into os.environ, so no other child process sees it. `password` is one key_password() already
     returned (several files, one prompt); without it the password is asked for here.
+
+    `tools` is the tool_fingerprint() taken before the verifier and the build. It is compared
+    right before the signer starts, which is the only process that gets the key: the signer
+    (the Tauri CLI and its native binding in node_modules) must be the files that were there when
+    this run began. That covers a change during the run; it does not cover a package that was
+    poisoned before the fingerprint was taken (see tool_fingerprint()).
     """
     problem = unlock_variable_problem(os.environ)
     if problem:
@@ -1101,11 +1506,17 @@ def sign_update(key_path, setup, version, expected_sha256, allow_unencrypted_key
     # Tauri accepts a path or the content; the content avoids trouble with spaces in the path.
     env["TAURI_SIGNING_PRIVATE_KEY"] = key_path.read_text(encoding="utf-8").strip()
     # Always set: without the variable the signer assumes an empty password (Tauri CLI 2.12.4).
-    env[KEY_UNLOCK_VARIABLE] = key_password(allow_unencrypted_key) if password is None else password
+    env[KEY_UNLOCK_VARIABLE] = key_password() if password is None else password
     signature = setup.with_name(setup.name + ".sig")
     # Only a signature written by this run counts.
     signature.unlink(missing_ok=True)
     command = tauri_command("signer", "sign", "--app-version", version, str(setup))
+    # Last step before the start, after the password prompt: the time someone takes to type it
+    # must not lie between the comparison and the signer.
+    problem = tool_change_problem(tools, tool_fingerprint())
+    if problem:
+        del env
+        fail(problem)
     result = subprocess.run(command, cwd=ROOT, env=env, check=False, stdin=subprocess.DEVNULL)
     del env
     if result.returncode != 0:
@@ -1263,12 +1674,157 @@ def collect(setup, signed, version, base_url, notes, verifier):
     return target, setup_name
 
 
+def release_state_dir(system=None, environ=None, home=None):
+    """Where the hashes of finished releases are kept, outside the repository and the release
+    folder: %LOCALAPPDATA%\\hangar-release, on Unix ~/.local/state/hangar-release."""
+    system = os.name if system is None else system
+    environ = os.environ if environ is None else environ
+    home = Path.home() if home is None else Path(home)
+    if system == "nt":
+        return Path(environ.get("LOCALAPPDATA") or home / "AppData" / "Local") / "hangar-release"
+    return home / ".local" / "state" / "hangar-release"
+
+
+def release_file_hashes(target):
+    """SHA-256 of every regular file directly in the release folder `target`, by name."""
+    return {
+        path.name: sha256_hex(path)
+        for path in sorted(Path(target).iterdir())
+        if path.is_file() and not path.is_symlink()
+    }
+
+
+def record_release(target, version, verifier, state=None):
+    """Writes the hashes of everything in the release folder `target` (and the pinned signature
+    verifier) to <state>/<X.Y.Z-Build>.json and returns that file's path.
+
+    Called after collect() and after every --linux and --macos run, so --verify can prove right
+    before the upload that nothing in the folder changed since the checks of this run. Only the
+    user may change the file (mode 0600 on Unix; on Windows it inherits the permissions of
+    %LOCALAPPDATA%, which by default only the user, SYSTEM and the Administrators may change;
+    another account may be granted read access there). The hashes are no secret; what counts is
+    that nobody else can rewrite them.
+    """
+    state = release_state_dir() if state is None else Path(state)
+    state.mkdir(parents=True, exist_ok=True)
+    data = {
+        "version": version,
+        "files": release_file_hashes(target),
+        "verifier": {"path": str(verifier.path), "sha256": verifier.sha256} if verifier is not None else None,
+    }
+    path = state / (display(version) + ".json")
+    temporary = path.with_name(path.name + ".tmp")
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(data, handle, indent=2)
+        handle.write("\n")
+    os.replace(temporary, path)
+    return path
+
+
+def read_record(path):
+    """The record file `path` as a dict with a version and a files mapping; aborts if it is not."""
+    try:
+        data = read_json(path)
+    except (OSError, ValueError):
+        fail("the release record %s is not readable" % path)
+    if not isinstance(data, dict) or not isinstance(data.get("files"), dict) or not isinstance(data.get("version"), str):
+        fail("the release record %s has an unexpected shape" % path)
+    return data
+
+
+def find_record(base_version, state):
+    """The newest record of `base_version` (the highest build number), or None."""
+    best = None
+    pattern = re.compile(r"^%s-(\d+)\.json$" % re.escape(base_version))
+    if state.is_dir():
+        for path in state.iterdir():
+            match = pattern.match(path.name)
+            if match and (best is None or int(match.group(1)) > best[0]):
+                best = (int(match.group(1)), path)
+    return best[1] if best else None
+
+
+def release_state_problems(target, record):
+    """How the files in `target` differ from `record`: one message per changed, added or missing
+    file. Empty when the folder is exactly what was recorded."""
+    expected = record["files"]
+    actual = release_file_hashes(target) if Path(target).is_dir() else {}
+    problems = []
+    for name in sorted(expected.keys() | actual.keys()):
+        if name not in actual:
+            problems.append("%s is missing" % name)
+        elif name not in expected:
+            problems.append("%s was added after the checks" % name)
+        elif actual[name] != expected[name]:
+            problems.append("%s differs from the hash of the checks (changed after them)" % name)
+    return problems
+
+
+def check_verifier(target, record, version):
+    """Runs the pinned signature verifier again over every file latest.json announces. Skipped
+    (and said so) when the record names none or the program is gone; aborts when it changed."""
+    pinned = record.get("verifier")
+    if not isinstance(pinned, dict) or not isinstance(pinned.get("path"), str):
+        print("No signature verifier is pinned in the record; the signature check is skipped.")
+        return
+    path = Path(pinned["path"])
+    if not path.is_file():
+        print("The signature verifier is gone (%s); the signature check is skipped." % path.name)
+        return
+    verifier = Verifier(path, pinned.get("sha256"))
+    if sha256_hex(path) != verifier.sha256:
+        fail("the signature verifier changed since it was built; nothing was verified")
+    try:
+        platforms = read_json(Path(target) / "latest.json")["platforms"]
+        announced = [(entry["url"].rsplit("/", 1)[1], entry["signature"]) for entry in platforms.values()]
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+        fail("latest.json in %s is not readable" % target)
+    text_file = Path(target) / VERIFY_SIGNATURE_NAME
+    for name, signature in announced:
+        try:
+            text_file.write_text(signature, encoding="utf-8")
+            problem = update_signature_problem(verifier, Path(target) / name, text_file, version)
+        finally:
+            text_file.unlink(missing_ok=True)
+        if problem:
+            fail("%s: %s" % (name, problem))
+        print("Signature verified again: %s" % name)
+
+
+def verify_release(base_version, state=None):
+    """--verify X.Y.Z: compares the release folder with the record written after the last
+    collect, then runs the pinned verifier again. Run right before the upload; aborts naming the
+    record file and the files that differ."""
+    if not BASE_VERSION.match(base_version):
+        fail("--verify expects X.Y.Z, e.g. 0.12.224")
+    state = release_state_dir() if state is None else Path(state)
+    record_path = find_record(base_version, state)
+    if record_path is None:
+        fail("no record of %s in %s; it is written by --version, --linux and --macos" % (base_version, state))
+    record = read_record(record_path)
+    target = RELEASE_DIR / display(record["version"])
+    problems = release_state_problems(target, record)
+    if problems:
+        fail(
+            "the release folder %s no longer matches the record %s; do not upload it:\n  %s"
+            % (target, record_path, "\n  ".join(problems))
+        )
+    check_verifier(target, record, record["version"])
+    print("Release %s matches the record %s (%d files)." % (display(record["version"]), record_path, len(record["files"])))
+
+
+def verify_line(base_version):
+    """The command the printed publish steps start with."""
+    return "py -3 -I tools/release.py --verify %s" % base_version
+
+
 def without_linux_lines(base_version):
     """What the Windows run says about Linux: it never has the bundles, they come from CI later."""
     return [
         "Without Linux: this run builds Windows only. To add the Linux bundles, push the release "
         "commit, wait for the CI job linux-bundle of that commit, then run (before --next)",
-        "  py -3 tools/release.py --linux %s" % base_version,
+        "  py -3 -I tools/release.py --linux %s" % base_version,
         "It signs the AppImage and prints the publish commands with every file; use those instead.",
     ]
 
@@ -1312,7 +1868,7 @@ def find_linux_bundles(folder, version):
 def pick_ci_run(runs_text, commit, job="linux-bundle"):
     """(run id, None) for the newest finished push run of ci.yml on main in `gh run list --json`
     output, or (None, reason). Only push runs on main: a pull request run builds code that is
-    not on main, and only a finished run has its artifact."""
+    not on main, and only a finished, successful run has a trustworthy artifact."""
     try:
         runs = json.loads(runs_text)
     except ValueError:
@@ -1332,6 +1888,15 @@ def pick_ci_run(runs_text, commit, job="linux-bundle"):
         return None, "the output of gh run list is not readable"
     if run.get("status") != "completed":
         return None, "CI run %d of %s has not finished yet; wait for the job %s" % (run_id, commit[:12], job)
+    # A failed or cancelled run may still have uploaded an artifact; only a green run built what
+    # the release commit says.
+    conclusion = run.get("conclusion")
+    if conclusion != "success":
+        return None, "CI run %d of %s did not succeed (conclusion: %s); fix it and push again" % (
+            run_id,
+            commit[:12],
+            conclusion if isinstance(conclusion, str) and conclusion else "none",
+        )
     return run_id, None
 
 
@@ -1437,7 +2002,7 @@ def collect_linux(bundles, signed, version, target, verifier):
     return setup_name, [appimage_name, deb_name]
 
 
-def add_linux(base_version, bundles_dir, key_path, allow_unencrypted_key, allow_dirty):
+def add_linux(base_version, bundles_dir, key_path, allow_dirty):
     """--linux: adds the signed AppImage and the .deb to the Windows release of `base_version`."""
     problem = unlock_variable_problem(os.environ)
     if problem:
@@ -1464,9 +2029,11 @@ def add_linux(base_version, bundles_dir, key_path, allow_unencrypted_key, allow_
             "no Linux bundles in %s; the release stays without Linux (publish it with the commands "
             "the --version run printed)" % bundles_dir
         )
+    tools = tool_fingerprint()
     verifier = build_verifier()
-    signed = sign_update(key_path, bundles.appimage, version, sha256_hex(bundles.appimage), allow_unencrypted_key)
+    signed = sign_update(key_path, bundles.appimage, version, sha256_hex(bundles.appimage), tools=tools)
     setup_name, linux_names = collect_linux(bundles, signed, version, target, verifier)
+    record_release(target, version, verifier)
     if downloaded:
         shutil.rmtree(bundles_dir, ignore_errors=True)
     print()
@@ -1480,7 +2047,7 @@ def without_macos_lines(base_version):
     return [
         "Without macOS: to add the macOS bundles, push the release commit, wait for the CI job "
         "%s of that commit, then run (before --next)" % MACOS_JOB,
-        "  py -3 tools/release.py --macos %s" % base_version,
+        "  py -3 -I tools/release.py --macos %s" % base_version,
     ]
 
 
@@ -1605,7 +2172,7 @@ def collect_macos(bundles, signed, version, target, verifier):
     return setup_name, names
 
 
-def add_macos(base_version, bundles_dir, key_path, allow_unencrypted_key, allow_dirty):
+def add_macos(base_version, bundles_dir, key_path, allow_dirty):
     """--macos: adds the signed archives and the .dmg files to the release of `base_version`."""
     problem = unlock_variable_problem(os.environ)
     if problem:
@@ -1632,16 +2199,23 @@ def add_macos(base_version, bundles_dir, key_path, allow_unencrypted_key, allow_
             "no macOS bundles in %s; the release stays without macOS (publish it with the commands "
             "the previous run printed)" % bundles_dir
         )
+    tools = tool_fingerprint()
     verifier = build_verifier()
-    password = key_password(allow_unencrypted_key)
+    password = key_password()
     signed = {
         arch: sign_update(
-            key_path, item.archive, version, sha256_hex(item.archive), allow_unencrypted_key, password=password
+            key_path,
+            item.archive,
+            version,
+            sha256_hex(item.archive),
+            password=password,
+            tools=tools,
         )
         for arch, item in bundles.items()
     }
     del password
     setup_name, macos_names = collect_macos(bundles, signed, version, target, verifier)
+    record_release(target, version, verifier)
     if downloaded:
         shutil.rmtree(bundles_dir, ignore_errors=True)
     print()
@@ -1663,10 +2237,12 @@ def publish_lines(base_version, version, target, setup_name, extra_names):
     _, _, base_url = read_release_manifest(target, version)
     files = release_files(target, setup_name, extra_names)
     if base_url != github_base_url(base_version):
-        lines = ["Upload to %s/ in this order (latest.json last: it announces the update):" % base_url]
+        lines = ["First check that nothing changed since the checks of this run:", "  " + verify_line(base_version)]
+        lines.append("Upload to %s/ in this order (latest.json last: it announces the update):" % base_url)
         return lines + ["  %d. %s" % (number, path.name) for number, path in enumerate(files, 1)]
     notes_file = target / "release-notes.md"
-    lines = ["Publish on GitHub (the push is a no-op when it is done already):"]
+    lines = ["First check that nothing changed since the checks of this run:", "  " + verify_line(base_version)]
+    lines.append("Then publish on GitHub (the push is a no-op when it is done already):")
     lines += [
         "  %s" % quoted(argv)
         for argv in github_release_commands(base_version, version, target, setup_name, notes_file, extra_names)
@@ -1697,6 +2273,12 @@ def main():
         metavar="X.Y.Z",
         help="after --version and the push: sign and add the macOS bundles of the CI run of HEAD",
     )
+    mode.add_argument(
+        "--verify",
+        metavar="X.Y.Z",
+        help="right before the upload: compare the release folder with the hashes recorded after "
+        "the checks and run the signature verifier again",
+    )
     parser.add_argument(
         "--macos-bundles",
         metavar="FOLDER",
@@ -1713,11 +2295,6 @@ def main():
     )
     parser.add_argument("--no-build", action="store_true", help="only set the version, do not build")
     parser.add_argument("--allow-dirty", action="store_true", help="build even with uncommitted changes")
-    parser.add_argument(
-        "--allow-unencrypted-key",
-        action="store_true",
-        help="sign with an updater key that has no password (otherwise the script asks for it)",
-    )
     parser.add_argument(
         "--notes",
         default=None,
@@ -1737,6 +2314,10 @@ def main():
         # Needs neither the key nor a build; it only changes files in the repo.
         prepare_next(args.next)
         return
+    if args.verify is not None:
+        # Needs neither the key nor a build; it only reads the release folder and the record.
+        verify_release(args.verify)
+        return
     if args.linux_bundles is not None and args.linux is None:
         fail("--linux-bundles works only with --linux")
     if args.macos_bundles is not None and args.macos is None:
@@ -1745,15 +2326,18 @@ def main():
     key_path = Path(os.environ.get("HANGAR_SIGNING_KEY", DEFAULT_KEY))
     if not key_path.is_file():
         fail("updater signing key missing: %s (without it there are no updates)" % key_path)
+    if not (args.no_build and args.linux is None and args.macos is None):
+        # Before the build, which takes minutes, and before the first prompt for the password.
+        check_key_file(key_path)
     if args.linux is not None:
         if args.notes is not None or args.base_url is not None or args.no_build:
             fail("--linux takes the notes and the download folder from latest.json; --notes, --base-url and --no-build do not apply")
-        add_linux(args.linux, args.linux_bundles, key_path, args.allow_unencrypted_key, args.allow_dirty)
+        add_linux(args.linux, args.linux_bundles, key_path, args.allow_dirty)
         return
     if args.macos is not None:
         if args.notes is not None or args.base_url is not None or args.no_build:
             fail("--macos takes the notes and the download folder from latest.json; --notes, --base-url and --no-build do not apply")
-        add_macos(args.macos, args.macos_bundles, key_path, args.allow_unencrypted_key, args.allow_dirty)
+        add_macos(args.macos, args.macos_bundles, key_path, args.allow_dirty)
         return
     if args.base_url is not None and not args.base_url.startswith("https://"):
         fail("the base URL must start with https://; the updater requires TLS.")
@@ -1805,6 +2389,7 @@ def main():
     else:
         print("Authenticode code signing active (setting from the environment, values are not printed).")
 
+    tools = tool_fingerprint()
     verifier = build_verifier()
     started = time.time()
     build(signing)
@@ -1822,19 +2407,26 @@ def main():
     else:
         verified_sha256 = sha256_hex(setup)
     # After Authenticode, which rewrites the installer: the signature covers the final bytes.
-    signed = sign_update(key_path, setup, version, verified_sha256, args.allow_unencrypted_key)
+    signed = sign_update(key_path, setup, version, verified_sha256, tools=tools)
     base_url = args.base_url or github_base_url(args.version)
     target, setup_name = collect(setup, signed, version, base_url, notes or "", verifier)
+    notes_file = target / "release-notes.md"
+    if args.base_url is None:
+        notes_file.write_text((notes or "") + "\n", encoding="utf-8")
+    # After everything is in the folder: --verify compares it with these hashes before the upload.
+    record = record_release(target, version, verifier)
     print()
     print("Done: %s" % target)
+    print("Hashes of every file recorded in %s" % record)
     if args.base_url is None:
-        notes_file = target / "release-notes.md"
-        notes_file.write_text((notes or "") + "\n", encoding="utf-8")
-        print('Commit the release state first ("chore: Version %s"), then publish on GitHub:' % display(version))
+        print('Commit the release state first ("chore: Version %s"), then check and publish on GitHub:' % display(version))
+        print("  %s" % verify_line(args.version))
         for argv in github_release_commands(args.version, version, target, setup_name, notes_file):
             print("  %s" % quoted(argv))
         print("Older installations only poll %s; copy latest.json there as well." % LEGACY_UPDATE_URL)
     else:
+        print("First check that nothing changed since the checks of this run:")
+        print("  %s" % verify_line(args.version))
         print("Upload to %s/ in this order:" % args.base_url.rstrip("/"))
         print("  1. %s" % setup_name)
         print("  2. Hangar-Setup.exe   (download link of the website)")
@@ -1847,7 +2439,7 @@ def main():
     # Rule "the code always carries the upcoming version" (ADR 0002): otherwise the next dev build
     # shows the old number again while "What's New" is already collecting new items.
     print("Then: commit the release state and create the upcoming version with an empty changelog entry:")
-    print("  py -3 tools/release.py --next %s" % suggest_next(args.version))
+    print("  py -3 -I tools/release.py --next %s" % suggest_next(args.version))
 
 
 if __name__ == "__main__":

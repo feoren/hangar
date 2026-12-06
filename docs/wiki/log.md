@@ -2504,3 +2504,17 @@ ADR 0044 now records that the brain steps back to fit a narrow pane up to its ow
 from the zoom limit, and that the sub-agents pane tells a program without sub-agents from one that
 lacks them for now through a new `subAgents` flag in `ProfileView`. Pages changed:
 [[0044-pane-content]], index.
+
+## [2026-12-06] query | Hardening of the release and tool scripts
+`tools/release.py` now refuses to run without `-I`, fingerprints the Tauri CLI before the build and
+compares it before the signer starts, aborts when the key file is readable by anyone besides the
+owner, SYSTEM and the Administrators (failing closed on a foreign owner, a missing access list and
+unreadable entries), reads the key password from the Windows credential manager
+(then the console; the unencrypted-key flag is gone), records the release hashes after each collect
+for the new `--verify X.Y.Z`, also checks `pnpm-workspace.yaml` and `.npmrc` above the repository,
+takes only successful CI runs and single-quotes the printed PowerShell commands. `ci-linux.sh`
+refuses to empty `/`, the home folder or a folder without its marker file `.hangar-ci-copy`
+(an existing copy folder needs that file once: `touch ~/hangar-ci/.hangar-ci-copy`) and skips
+`.env.*`. The README screenshot tool talks to the browser over a pipe instead of a TCP port, and
+the notices tool no longer finds programs in the working folder. Pages changed:
+[[release-rollout]] (new section "Script checks").

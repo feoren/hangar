@@ -458,9 +458,9 @@ class UpdaterSigningTest(unittest.TestCase):
         returncode=0,
         signature=None,
         password="pw-marker",
-        allow_unencrypted_key=False,
         expected_sha256=None,
         changes_installer=False,
+        tools_after=None,
     ):
         calls = []
         self.calls = calls
@@ -486,15 +486,29 @@ class UpdaterSigningTest(unittest.TestCase):
             self.prompts.append(prompt)
             return password
 
+        self.prompts_before_fingerprint = []
+
+        def fake_fingerprint():
+            self.prompts_before_fingerprint.append(len(self.prompts))
+            return tools_after or {"cli/tauri.js": "aa"}
+
         with mock.patch.object(release, "resolve_tool", side_effect=fake_tool), mock.patch.object(
             release, "cli_problem", return_value=None
         ), mock.patch.object(release.subprocess, "run", side_effect=fake_run), mock.patch.dict(
             release.os.environ, clean, clear=True
         ), mock.patch.object(release, "updater_pubkey", return_value=self.public), mock.patch.object(
             release.getpass, "getpass", side_effect=fake_prompt
+        ), mock.patch.object(
+            release, "tool_fingerprint", side_effect=fake_fingerprint
+        ), mock.patch.object(release, "read_credential", return_value=None), mock.patch.object(
+            release.sys.stdin, "isatty", return_value=True
         ):
             signed = release.sign_update(
-                self.key, self.setup, "0.2.0+31", expected, allow_unencrypted_key=allow_unencrypted_key
+                self.key,
+                self.setup,
+                "0.2.0+31",
+                expected,
+                tools={"cli/tauri.js": "aa"},
             )
             self.environ_after = dict(release.os.environ)
         return calls[0], signed
@@ -517,6 +531,19 @@ class UpdaterSigningTest(unittest.TestCase):
         self.assertNotIn("key-content-marker", " ".join(command))
         self.assertNotIn("pw-marker", " ".join(command))
 
+    def test_a_changed_signer_tool_aborts_before_the_signer_starts(self):
+        with mock.patch("sys.stderr") as err, self.assertRaises(SystemExit):
+            self.run_sign(tools_after={"cli/tauri.js": "bb"})
+        self.assertEqual(self.calls, [])
+        self.assertIn("cli/tauri.js", self.printed(err))
+        self.assertFalse(self.setup.with_name(self.setup.name + ".sig").exists())
+
+    def test_the_signer_tool_is_compared_after_the_password_prompt(self):
+        # The time someone takes to type the password must not lie between the comparison and
+        # the signer's start.
+        self.run_sign()
+        self.assertEqual(self.prompts_before_fingerprint, [1])
+
     def test_the_password_is_asked_for_once(self):
         self.run_sign()
         self.assertEqual(len(self.prompts), 1)
@@ -533,19 +560,12 @@ class UpdaterSigningTest(unittest.TestCase):
         with mock.patch("sys.stderr") as err, self.assertRaises(SystemExit):
             self.run_sign(password="")
         self.assertEqual(self.calls, [])
-        self.assertIn("--allow-unencrypted-key", self.printed(err))
-
-    def test_an_unencrypted_key_signs_only_with_the_flag(self):
-        with mock.patch("sys.stdout") as out:
-            (_, env), _ = self.run_sign(password="", allow_unencrypted_key=True)
-        self.assertEqual(self.prompts, [])
-        self.assertEqual(env["TAURI_SIGNING_PRIVATE_KEY_PASSWORD"], "")
-        self.assertIn("no password", self.printed(out))
+        self.assertIn("no password", self.printed(err))
 
     def test_a_password_in_the_environment_is_refused(self):
-        # Even with the flag: whatever ran in that shell before could read it.
+        # Whatever ran in that shell before could read it.
         with mock.patch("sys.stderr") as err, self.assertRaises(SystemExit):
-            self.run_sign({"tauri_signing_private_key_password": "env-pw-marker"}, allow_unencrypted_key=True)
+            self.run_sign({"tauri_signing_private_key_password": "env-pw-marker"})
         self.assertEqual(self.calls, [])
         self.assertIn("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", self.printed(err))
         self.assertNotIn("env-pw-marker", self.printed(err))
@@ -785,6 +805,14 @@ class BuildInputTest(unittest.TestCase):
         printed = "".join(str(call.args[0]) for call in err.write.call_args_list if call.args)
         self.assertIn("tauri.windows.conf.json", printed)
 
+    def test_a_workspace_or_npm_config_above_the_repository_aborts(self):
+        for name in ("pnpm-workspace.yaml", ".npmrc"):
+            with self.subTest(name=name):
+                planted = self.parent / name
+                planted.write_text("marker", encoding="utf-8")
+                self.assertEqual(self.problems(), [planted])
+                planted.unlink()
+
     def test_every_config_override_name_counts(self):
         names = [
             "Tauri.toml",
@@ -810,10 +838,6 @@ class BuildInputTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("", encoding="utf-8")
         self.assertEqual(sorted(self.problems()), sorted(planted))
-
-    def test_an_npmrc_above_the_repository_is_not_a_build_input(self):
-        (self.parent / ".npmrc").write_text("", encoding="utf-8")
-        self.assertEqual(self.problems(), [])
 
     def test_a_tracked_cargo_config_passes(self):
         planted = self.root / ".cargo" / "config.toml"
@@ -1214,7 +1238,7 @@ class GithubReleaseTest(unittest.TestCase):
         self.assertIn("--draft=false", publish)
 
     def test_quoted_keeps_paths_with_spaces_together(self):
-        self.assertEqual(release.quoted(["gh", "a b", "c"]), 'gh "a b" c')
+        self.assertEqual(release.quoted(["gh", "a b", "c"]), "gh 'a b' c")
 
 
 class ChecksumsTest(unittest.TestCase):
@@ -1422,16 +1446,19 @@ class LinuxReleaseTest(unittest.TestCase):
         self.assertLess(create.index(DEB_NAME), create.index("latest.json"))
         self.assertIn(APPIMAGE_NAME, create)
         self.assertTrue(any("gh release edit v0.2.0" in line for line in lines))
+        verify = next(number for number, line in enumerate(lines) if "--verify 0.2.0" in line)
+        self.assertLess(verify, lines.index(next(line for line in lines if "git push" in line)))
         self.write_windows_release("https://example.org/dl")
         lines = release.publish_lines("0.2.0", "0.2.0+31", self.target, SETUP_NAME, [APPIMAGE_NAME, DEB_NAME])
-        self.assertIn("https://example.org/dl/", lines[0])
+        self.assertIn("--verify 0.2.0", lines[1])
+        self.assertIn("https://example.org/dl/", lines[2])
         self.assertEqual(lines[-1], "  6. latest.json")
-        self.assertEqual(lines[3:5], ["  3. " + APPIMAGE_NAME, "  4. " + DEB_NAME])
+        self.assertEqual(lines[5:7], ["  3. " + APPIMAGE_NAME, "  4. " + DEB_NAME])
 
     def test_the_windows_run_says_it_is_without_linux(self):
         lines = release.without_linux_lines("0.2.0")
         self.assertTrue(lines[0].startswith("Without Linux"))
-        self.assertIn("  py -3 tools/release.py --linux 0.2.0", lines)
+        self.assertIn("  py -3 -I tools/release.py --linux 0.2.0", lines)
 
     def run_add_linux(self, bundles_dir, version="0.2.0+31", runs=None, download=None):
         """add_linux() with the build, signer, verifier, git and gh replaced; returns the gh calls
@@ -1446,7 +1473,8 @@ class LinuxReleaseTest(unittest.TestCase):
                 download(Path(args[args.index("--dir") + 1]))
             return ""
 
-        def fake_sign(key_path, setup, signed_version, expected_sha256, allow_unencrypted_key=False):
+        def fake_sign(key_path, setup, signed_version, expected_sha256, tools=None):
+            self.assertEqual(tools, {"tool-marker": "1"})
             self.assertEqual(signed_version, version)
             self.assertEqual(expected_sha256, release.sha256_hex(setup))
             signature = setup.with_name(setup.name + ".sig")
@@ -1460,14 +1488,18 @@ class LinuxReleaseTest(unittest.TestCase):
             release, "working_tree_dirty", return_value=False
         ), mock.patch.object(release, "build_verifier", return_value=self.verifier), mock.patch.object(
             release, "sign_update", side_effect=fake_sign
-        ), mock.patch.object(release, "update_signature_problem", return_value=None), contextlib.redirect_stdout(out):
-            release.add_linux("0.2.0", bundles_dir, self.folder / "test key.key", False, False)
+        ), mock.patch.object(release, "update_signature_problem", return_value=None), mock.patch.object(
+            release, "tool_fingerprint", return_value={"tool-marker": "1"}
+        ), mock.patch.object(release, "record_release") as record, contextlib.redirect_stdout(out):
+            release.add_linux("0.2.0", bundles_dir, self.folder / "test key.key", False)
+        self.recorded = record.call_count
         return gh_calls, out.getvalue()
 
     def test_add_linux_from_a_folder(self):
         gh_calls, printed = self.run_add_linux(self.bundles)
         self.assertEqual(gh_calls, [])
         self.assertIn("linux-x86_64-appimage", self.manifest_now()["platforms"])
+        self.assertEqual(self.recorded, 1)
         self.assertIn(APPIMAGE_NAME, printed)
         self.assertIn("gh release create v0.2.0", printed)
         # A folder the user named is never removed.
@@ -1476,7 +1508,7 @@ class LinuxReleaseTest(unittest.TestCase):
     def test_add_linux_downloads_the_push_run_of_the_commit(self):
         runs = [
             {"databaseId": 9, "status": "completed", "conclusion": "success", "event": "pull_request", "headBranch": "main"},
-            {"databaseId": 7, "status": "completed", "conclusion": "failure", "event": "push", "headBranch": "main"},
+            {"databaseId": 7, "status": "completed", "conclusion": "success", "event": "push", "headBranch": "main"},
         ]
         gh_calls, _ = self.run_add_linux(None, runs=runs, download=self.write_bundles)
         listed, downloaded = gh_calls
@@ -1748,7 +1780,7 @@ class MacosReleaseTest(unittest.TestCase):
     def test_the_windows_run_says_it_is_without_macos(self):
         lines = release.without_macos_lines("0.2.0")
         self.assertTrue(lines[0].startswith("Without macOS"))
-        self.assertIn("  py -3 tools/release.py --macos 0.2.0", lines)
+        self.assertIn("  py -3 -I tools/release.py --macos 0.2.0", lines)
 
     def run_add_macos(self, bundles_dir, version="0.2.0+31", runs=None, download=None):
         """add_macos() with the signer, verifier, git and gh replaced; returns the gh calls, the
@@ -1764,7 +1796,10 @@ class MacosReleaseTest(unittest.TestCase):
                 download(Path(args[args.index("--dir") + 1]))
             return ""
 
-        def fake_sign(key_path, setup, signed_version, expected_sha256, allow_unencrypted_key=False, password=None):
+        def fake_sign(
+            key_path, setup, signed_version, expected_sha256, password=None, tools=None
+        ):
+            self.assertEqual(tools, {"tool-marker": "1"})
             self.assertEqual(signed_version, version)
             self.assertEqual(expected_sha256, release.sha256_hex(setup))
             passwords.append(password)
@@ -1781,9 +1816,12 @@ class MacosReleaseTest(unittest.TestCase):
             release, "sign_update", side_effect=fake_sign
         ), mock.patch.object(release, "key_password", return_value="pw-marker") as prompt, mock.patch.object(
             release, "update_signature_problem", return_value=None
-        ), contextlib.redirect_stdout(out):
-            release.add_macos("0.2.0", bundles_dir, self.folder / "test key.key", False, False)
+        ), mock.patch.object(release, "tool_fingerprint", return_value={"tool-marker": "1"}), mock.patch.object(
+            release, "record_release"
+        ) as record, contextlib.redirect_stdout(out):
+            release.add_macos("0.2.0", bundles_dir, self.folder / "test key.key", False)
         self.prompts = prompt.call_count
+        self.recorded = record.call_count
         return gh_calls, passwords, out.getvalue()
 
     def test_add_macos_from_a_folder_asks_for_the_password_once(self):
@@ -1791,6 +1829,8 @@ class MacosReleaseTest(unittest.TestCase):
         self.assertEqual(gh_calls, [])
         self.assertEqual(self.prompts, 1)
         self.assertEqual(passwords, ["pw-marker", "pw-marker"])
+        # The hashes for --verify are written once, after both archives are in the folder.
+        self.assertEqual(self.recorded, 1)
         platforms = self.manifest_now()["platforms"]
         self.assertIn("darwin-aarch64", platforms)
         self.assertIn("darwin-x86_64", platforms)
@@ -1803,8 +1843,8 @@ class MacosReleaseTest(unittest.TestCase):
 
     def test_add_macos_downloads_the_merged_artifact_of_the_push_run(self):
         runs = [
-            {"databaseId": 9, "status": "completed", "event": "pull_request", "headBranch": "main"},
-            {"databaseId": 7, "status": "completed", "event": "push", "headBranch": "main"},
+            {"databaseId": 9, "status": "completed", "conclusion": "success", "event": "pull_request", "headBranch": "main"},
+            {"databaseId": 7, "status": "completed", "conclusion": "success", "event": "push", "headBranch": "main"},
         ]
         gh_calls, _, _ = self.run_add_macos(None, runs=runs, download=self.write_bundles)
         listed, downloaded = gh_calls
@@ -1844,9 +1884,9 @@ class CiRunTest(unittest.TestCase):
 
     def test_the_newest_push_run_on_main_counts(self):
         runs = [
-            {"databaseId": 3, "status": "completed", "event": "pull_request", "headBranch": "main"},
-            {"databaseId": 2, "status": "completed", "event": "push", "headBranch": "main"},
-            {"databaseId": 1, "status": "completed", "event": "push", "headBranch": "main"},
+            {"databaseId": 3, "status": "completed", "conclusion": "success", "event": "pull_request", "headBranch": "main"},
+            {"databaseId": 2, "status": "completed", "conclusion": "success", "event": "push", "headBranch": "main"},
+            {"databaseId": 1, "status": "completed", "conclusion": "success", "event": "push", "headBranch": "main"},
         ]
         self.assertEqual(self.pick(runs), (2, None))
 
@@ -1857,12 +1897,464 @@ class CiRunTest(unittest.TestCase):
         self.assertEqual(self.pick(running)[0], None)
         self.assertIn("not finished", self.pick(running)[1])
 
+    def test_a_run_that_did_not_succeed_is_refused(self):
+        for conclusion in ("failure", "cancelled", "skipped", None, ""):
+            with self.subTest(conclusion=conclusion):
+                runs = [
+                    {"databaseId": 4, "status": "completed", "conclusion": conclusion, "event": "push", "headBranch": "main"}
+                ]
+                run_id, problem = self.pick(runs)
+                self.assertIsNone(run_id)
+                self.assertIn("did not succeed", problem)
+                self.assertIn("4", problem)
+
     def test_unreadable_output_is_refused(self):
-        for text in ("", "{}", "[1]", json.dumps([{"databaseId": "7", "status": "completed", "event": "push", "headBranch": "main"}])):
+        for text in ("", "{}", "[1]", json.dumps([{"databaseId": "7", "status": "completed", "conclusion": "success", "event": "push", "headBranch": "main"}])):
             with self.subTest(text=text):
                 run_id, problem = release.pick_ci_run(text, self.COMMIT)
                 self.assertIsNone(run_id)
                 self.assertIsNotNone(problem)
+
+
+class MainKeyCheckTest(unittest.TestCase):
+    """main() checks the key file's permissions before anything that builds or signs, and only
+    then; --next, --verify and --no-build need no key check."""
+
+    class Stop(Exception):
+        pass
+
+    def run_main(self, *argv):
+        key = test_folder(self, "release main ") / "test key.key"
+        key.write_text("key-content-marker\n", encoding="utf-8")
+        order = []
+
+        def step(name, raises=False):
+            def call(*args, **kwargs):
+                order.append(name)
+                if raises:
+                    raise self.Stop()
+
+            return call
+
+        with mock.patch.object(sys, "argv", ["release.py", *argv]), mock.patch.dict(
+            os.environ, {"HANGAR_SIGNING_KEY": str(key)}
+        ), mock.patch.object(release, "check_key_file", side_effect=step("check")), mock.patch.object(
+            release, "add_linux", side_effect=step("linux")
+        ), mock.patch.object(release, "add_macos", side_effect=step("macos")), mock.patch.object(
+            release, "prepare_next", side_effect=step("next")
+        ), mock.patch.object(release, "verify_release", side_effect=step("verify")), mock.patch.object(
+            release, "windows_signing_config", side_effect=step("version", raises=True)
+        ):
+            try:
+                release.main()
+            except self.Stop:
+                pass
+        return order
+
+    def test_the_key_is_checked_first_for_every_signing_run(self):
+        for argv, then in ((("--linux", "0.2.0"), "linux"), (("--macos", "0.2.0"), "macos"), (("--version", "0.2.0"), "version")):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.run_main(*argv), ["check", then])
+
+    def test_runs_without_signing_skip_the_check(self):
+        self.assertEqual(self.run_main("--next", "0.3.0"), ["next"])
+        self.assertEqual(self.run_main("--verify", "0.2.0"), ["verify"])
+        self.assertNotIn("check", self.run_main("--version", "0.2.0", "--no-build"))
+
+
+class ImportGuardTest(unittest.TestCase):
+    """Ignored .pyc and .pyd files next to the script would replace standard library modules, so
+    the script runs only in isolated mode."""
+
+    SCRIPT = Path(release.__file__).resolve()
+
+    def run_script(self, *flags):
+        env = {name: value for name, value in os.environ.items() if name.upper() != "PYTHONSAFEPATH"}
+        return subprocess.run(
+            [sys.executable, *flags, str(self.SCRIPT), "--help"],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+
+    def test_without_isolated_mode_the_script_refuses(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("py -3 -I tools/release.py", result.stderr)
+
+    def test_in_isolated_mode_the_script_runs(self):
+        result = self.run_script("-I")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("usage", result.stdout)
+
+
+class ToolFingerprintTest(unittest.TestCase):
+    """The Tauri CLI and its native binding are hashed before the build and compared before the
+    signer starts."""
+
+    def setUp(self):
+        self.root = test_folder(self, "release tools ")
+        scope = self.root / "node_modules" / "@tauri-apps"
+        self.cli = scope / "cli"
+        self.native = scope / "cli-win32-x64-msvc"
+        for folder in (self.cli / "sub", self.native):
+            folder.mkdir(parents=True)
+        (self.cli / "tauri.js").write_text("cli", encoding="utf-8")
+        (self.cli / "sub" / "run.js").write_text("run", encoding="utf-8")
+        (self.native / "cli.win32-x64-msvc.node").write_bytes(b"native")
+        other = scope / "api"
+        other.mkdir()
+        (other / "index.js").write_text("not the cli", encoding="utf-8")
+
+    def test_hashes_the_cli_and_the_native_binding_only(self):
+        found = release.tool_fingerprint(self.root)
+        self.assertEqual(
+            sorted(found),
+            [
+                "cli-win32-x64-msvc/cli.win32-x64-msvc.node",
+                "cli/sub/run.js",
+                "cli/tauri.js",
+            ],
+        )
+        self.assertEqual(found["cli/tauri.js"], release.sha256_hex(self.cli / "tauri.js"))
+
+    def test_the_binding_beside_the_real_cli_folder_is_found(self):
+        # pnpm's layout: node_modules/@tauri-apps/cli is a link (a junction on Windows) into
+        # node_modules/.pnpm, and the binding lies only beside the real CLI folder there.
+        real_scope = self.root / "node_modules" / ".pnpm" / "@tauri-apps+cli@2" / "node_modules" / "@tauri-apps"
+        real_scope.mkdir(parents=True)
+        shutil.move(str(self.cli), str(real_scope / "cli"))
+        shutil.move(str(self.native), str(real_scope / "cli-win32-x64-msvc"))
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(str(real_scope / "cli"), str(self.cli))
+        else:
+            os.symlink(real_scope / "cli", self.cli, target_is_directory=True)
+        found = release.tool_fingerprint(self.root)
+        self.assertEqual(
+            sorted(found),
+            ["cli-win32-x64-msvc/cli.win32-x64-msvc.node", "cli/sub/run.js", "cli/tauri.js"],
+        )
+
+    def test_the_same_files_give_no_problem(self):
+        before = release.tool_fingerprint(self.root)
+        self.assertIsNone(release.tool_change_problem(before, release.tool_fingerprint(self.root)))
+
+    def test_a_changed_added_or_removed_file_is_named(self):
+        before = release.tool_fingerprint(self.root)
+        (self.native / "cli.win32-x64-msvc.node").write_bytes(b"native!")
+        (self.cli / "added.js").write_text("x", encoding="utf-8")
+        (self.cli / "sub" / "run.js").unlink()
+        problem = release.tool_change_problem(before, release.tool_fingerprint(self.root))
+        for name in ("cli-win32-x64-msvc/cli.win32-x64-msvc.node", "cli/added.js", "cli/sub/run.js"):
+            self.assertIn(name, problem)
+
+    def test_a_missing_cli_aborts(self):
+        shutil.rmtree(self.cli)
+        with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+            release.tool_fingerprint(self.root)
+
+
+class KeyFilePermissionTest(unittest.TestCase):
+    """key_file_problem() reads the SDDL of the key file, which names principals by SID or by
+    language-independent aliases (SY, BA), so the Windows language does not matter."""
+
+    OWNER = "S-1-5-21-111-222-333-1001"
+    STRANGER = "S-1-5-21-111-222-333-1005"
+    BASE = "O:%s" % OWNER + "D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;%s)" % OWNER
+
+    def problem(self, extra="", sddl=None):
+        # `extra` is one or more whole entries, put first into the DACL.
+        text = sddl if sddl is not None else self.BASE.replace("D:PAI", "D:PAI" + extra, 1)
+        return release.key_file_problem(text, self.OWNER)
+
+    def test_owner_system_and_administrators_pass(self):
+        self.assertIsNone(self.problem())
+
+    def test_a_foreign_group_is_named_by_its_sid(self):
+        problem = self.problem("(A;;0x1200a9;;;%s)" % self.STRANGER)
+        self.assertIn(self.STRANGER, problem)
+        self.assertIn("icacls", problem)
+
+    def test_broad_groups_are_refused_in_every_notation(self):
+        for principal in ("WD", "AU", "BU", "S-1-5-11", "S-1-1-0", "S-1-5-32-545"):
+            with self.subTest(principal=principal):
+                self.assertIsNotNone(self.problem("(A;;FR;;;%s)" % principal))
+
+    def test_write_access_counts_as_well(self):
+        self.assertIsNotNone(self.problem("(A;;FW;;;%s)" % self.STRANGER))
+        self.assertIsNotNone(self.problem("(A;;0x40000;;;%s)" % self.STRANGER))
+
+    def test_denies_and_attribute_only_rights_do_not_count(self):
+        self.assertIsNone(self.problem("(D;;FA;;;WD)"))
+        # READ_ATTRIBUTES and SYNCHRONIZE: no file content.
+        self.assertIsNone(self.problem("(A;;0x100080;;;WD)"))
+
+    def test_a_missing_access_list_lets_everyone_in(self):
+        # A NULL DACL: Windows grants everyone full access, and the text has no entry at all.
+        for flags in ("NO_ACCESS_CONTROL", "PAINO_ACCESS_CONTROL"):
+            with self.subTest(flags=flags):
+                problem = self.problem(sddl="O:%sD:%s" % (self.OWNER, flags))
+                self.assertIn("NO_ACCESS_CONTROL", problem)
+
+    def test_an_empty_access_list_passes(self):
+        self.assertIsNone(self.problem(sddl="O:%sD:P" % self.OWNER))
+
+    def test_a_file_owned_by_someone_else_is_refused(self):
+        # The owner may always read the permissions and rewrite them; an entry for it is not needed.
+        for sddl in (
+            "O:%sD:PAI(A;;FA;;;SY)(A;;FA;;;%s)" % (self.STRANGER, self.STRANGER),
+            "O:%sD:PAI(A;;FA;;;SY)(A;;FA;;;OW)" % self.STRANGER,
+            "O:%sD:PAI(A;;FA;;;%s)" % (self.STRANGER, self.OWNER),
+        ):
+            with self.subTest(sddl=sddl):
+                problem = self.problem(sddl=sddl)
+                self.assertIn("belongs to %s" % self.STRANGER, problem)
+                self.assertIn("/setowner", problem)
+        for owner in ("BA", "SY", self.OWNER):
+            with self.subTest(owner=owner):
+                self.assertIsNone(self.problem(sddl="O:%sD:PAI(A;;FA;;;%s)" % (owner, self.OWNER)))
+
+    def test_conditional_and_inherited_entries_count(self):
+        # A callback entry carries its condition in parentheses (and maybe quotes); its rights
+        # count whatever the condition says.
+        for extra in (
+            "(XA;;FR;;;WD;(Member_of {SID(BA)}))",
+            '(XA;;FR;;;WD;(@User.title == "a)b"))',
+            "(A;ID;FR;;;WD)",
+        ):
+            with self.subTest(extra=extra):
+                self.assertIn("Everyone", self.problem(extra))
+        self.assertIsNone(self.problem("(XD;;FA;;;WD;(Member_of {SID(BA)}))"))
+
+    def test_unknown_entry_types_and_broken_text_are_a_problem(self):
+        for extra in ("(AU;SA;FA;;;WD)", "(ZZ;;FA;;;WD)", "(A;;FA;;)"):
+            with self.subTest(extra=extra):
+                self.assertIn("cannot be read", self.problem(extra))
+        for sddl in ("O:%sD:P(A;;FA;;;SY" % self.OWNER, "O:%sD:P(A;;FA;;;SY))" % self.OWNER):
+            with self.subTest(sddl=sddl):
+                self.assertIn("cannot be read", self.problem(sddl=sddl))
+
+    def test_unreadable_text_is_a_problem(self):
+        for text in ("", "nonsense", "O:%s" % self.OWNER):
+            with self.subTest(text=text):
+                self.assertIn("cannot be read", release.key_file_problem(text, self.OWNER))
+
+    def test_unix_mode_must_be_private_and_owned(self):
+        self.assertIsNone(release.key_mode_problem(0o100600, 1000, 1000))
+        self.assertIsNone(release.key_mode_problem(0o100400, 1000, 1000))
+        for mode in (0o100640, 0o100604, 0o100660, 0o100644):
+            with self.subTest(mode=oct(mode)):
+                self.assertIn("chmod 600", release.key_mode_problem(mode, 1000, 1000))
+        self.assertIsNotNone(release.key_mode_problem(0o100600, 0, 1000))
+
+    @unittest.skipUnless(os.name == "nt", "reads a Windows security descriptor")
+    def test_a_real_file_has_a_readable_descriptor(self):
+        folder = test_folder(self, "release acl ")
+        probe = folder / "probe.txt"
+        probe.write_text("x", encoding="utf-8")
+        text = release.file_sddl(probe)
+        self.assertTrue(text.startswith("O:"), text)
+        self.assertIn("D:", text)
+        self.assertRegex(release.current_user_sid(), r"^S-1-5-21-")
+
+    @unittest.skipUnless(os.name == "nt", "sets a Windows security descriptor")
+    def test_a_real_file_without_an_access_list_is_refused(self):
+        # Proves the SDDL text Windows really writes for a NULL DACL, not only a hand-written one.
+        from ctypes import wintypes
+
+        folder = test_folder(self, "release acl ")
+        probe = folder / "null dacl.txt"
+        probe.write_text("x", encoding="utf-8")
+        advapi = release.ctypes.WinDLL("advapi32", use_last_error=True)
+        advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, release.ctypes.POINTER(release.ctypes.c_void_p), release.ctypes.c_void_p,
+        ]
+        advapi.SetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, release.ctypes.c_void_p]
+        kernel = release.ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.LocalFree.argtypes = [release.ctypes.c_void_p]
+        descriptor = release.ctypes.c_void_p()
+        self.assertTrue(
+            advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                "D:NO_ACCESS_CONTROL", 1, release.ctypes.byref(descriptor), None
+            )
+        )
+        try:
+            # DACL_SECURITY_INFORMATION
+            self.assertTrue(advapi.SetFileSecurityW(str(probe), 0x4, descriptor))
+        finally:
+            kernel.LocalFree(descriptor)
+        problem = release.key_file_problem(release.file_sddl(probe), release.current_user_sid(), probe)
+        self.assertIn("NO_ACCESS_CONTROL", problem)
+
+
+class CredentialPasswordTest(unittest.TestCase):
+    def test_a_stored_credential_is_used_without_a_prompt(self):
+        asked = []
+        with mock.patch.object(release.getpass, "getpass", side_effect=asked.append), contextlib.redirect_stdout(
+            io.StringIO()
+        ) as out:
+            password = release.key_password(credential=lambda target: "cred-marker", interactive=True)
+        self.assertEqual(password, "cred-marker")
+        self.assertEqual(asked, [])
+        self.assertNotIn("cred-marker", out.getvalue())
+
+    def test_the_credential_target_is_the_documented_one(self):
+        targets = []
+        with mock.patch.object(release.getpass, "getpass", return_value="typed"):
+            release.key_password(credential=lambda target: targets.append(target), interactive=True)
+        self.assertEqual(targets, ["hangar-updater-key"])
+
+    def test_without_a_credential_the_console_asks(self):
+        with mock.patch.object(release.getpass, "getpass", return_value="typed-marker"):
+            self.assertEqual(release.key_password(credential=lambda target: None, interactive=True), "typed-marker")
+
+    def test_without_credential_and_terminal_it_aborts_clearly(self):
+        with mock.patch.object(release.getpass, "getpass", side_effect=AssertionError("asked")), mock.patch(
+            "sys.stderr"
+        ) as err, self.assertRaises(SystemExit):
+            release.key_password(credential=lambda target: None, interactive=False)
+        printed = "".join(str(call.args[0]) for call in err.write.call_args_list if call.args)
+        self.assertIn("hangar-updater-key", printed)
+
+    def test_an_empty_typed_password_aborts(self):
+        with mock.patch.object(release.getpass, "getpass", return_value=""), mock.patch(
+            "sys.stderr"
+        ), self.assertRaises(SystemExit):
+            release.key_password(credential=lambda target: None, interactive=True)
+
+    def test_there_is_no_way_to_sign_without_a_password(self):
+        self.assertNotIn("unencrypted", Path(release.__file__).read_text(encoding="utf-8"))
+
+    def test_the_blob_is_utf16(self):
+        self.assertEqual(release.decode_credential_blob("café".encode("utf-16-le")), "café")
+        self.assertIsNone(release.decode_credential_blob(b""))
+
+    @unittest.skipIf(os.name == "nt", "the credential manager exists on Windows")
+    def test_other_systems_have_none(self):
+        self.assertIsNone(release.read_credential("hangar-updater-key"))
+
+    @unittest.skipUnless(os.name == "nt", "reads the Windows credential manager")
+    def test_a_missing_credential_is_none(self):
+        self.assertIsNone(release.read_credential("hangar-test-credential-that-does-not-exist"))
+
+
+class VerifyReleaseTest(unittest.TestCase):
+    """The hashes taken after collect() and compared right before the upload."""
+
+    def setUp(self):
+        self.folder = test_folder(self, "release verify ")
+        self.target = self.folder / "release" / "0.2.0-31"
+        self.target.mkdir(parents=True)
+        self.state = self.folder / "state"
+        for name, content in (
+            ("Hangar_0.2.0-31_x64-setup.exe", b"installer"),
+            ("Hangar-Setup.exe", b"installer"),
+            ("SHA256SUMS.txt", b"sums"),
+            ("latest.json", b"{}"),
+        ):
+            (self.target / name).write_bytes(content)
+        self.verifier_file = self.folder / "verify_update_sig.exe"
+        self.verifier_file.write_bytes(b"verifier")
+        self.verifier = release.Verifier(self.verifier_file, release.sha256_hex(self.verifier_file))
+        self.record = release.record_release(self.target, "0.2.0+31", self.verifier, self.state)
+
+    def check(self):
+        return release.release_state_problems(self.target, release.read_record(self.record))
+
+    def test_the_record_lists_every_file_and_the_pinned_verifier(self):
+        data = json.loads(self.record.read_text(encoding="utf-8"))
+        self.assertEqual(data["files"]["latest.json"], release.sha256_hex(self.target / "latest.json"))
+        self.assertEqual(sorted(data["files"]), sorted(path.name for path in self.target.iterdir()))
+        self.assertEqual(data["verifier"]["sha256"], self.verifier.sha256)
+        self.assertEqual(self.record.name, "0.2.0-31.json")
+
+    @unittest.skipIf(os.name == "nt", "file modes are a Unix matter")
+    def test_the_record_is_private(self):
+        self.assertEqual(self.record.stat().st_mode & 0o777, 0o600)
+
+    def test_an_untouched_release_passes(self):
+        self.assertEqual(self.check(), [])
+
+    def test_one_changed_byte_in_the_installer_fails(self):
+        setup = self.target / "Hangar-Setup.exe"
+        setup.write_bytes(b"installes")
+        problems = self.check()
+        self.assertEqual(len(problems), 1)
+        self.assertIn("Hangar-Setup.exe", problems[0])
+
+    def test_an_added_or_removed_file_fails(self):
+        (self.target / "extra.exe").write_bytes(b"x")
+        (self.target / "latest.json").unlink()
+        text = "\n".join(self.check())
+        self.assertIn("extra.exe", text)
+        self.assertIn("latest.json", text)
+
+    def test_the_command_fails_naming_the_record_file(self):
+        (self.target / "Hangar-Setup.exe").write_bytes(b"changed")
+        with mock.patch.object(release, "RELEASE_DIR", self.folder / "release"), mock.patch(
+            "sys.stderr"
+        ) as err, self.assertRaises(SystemExit) as raised:
+            release.verify_release("0.2.0", self.state)
+        self.assertNotEqual(raised.exception.code, 0)
+        printed = "".join(str(call.args[0]) for call in err.write.call_args_list if call.args)
+        self.assertIn(str(self.record), printed)
+        self.assertIn("Hangar-Setup.exe", printed)
+
+    def test_the_command_passes_for_an_untouched_release(self):
+        manifest = {"platforms": {"windows-x86_64": {"signature": "sig-marker", "url": "https://x/y/Hangar_0.2.0-31_x64-setup.exe"}}}
+        (self.target / "latest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        record = release.record_release(self.target, "0.2.0+31", self.verifier, self.state)
+        self.assertEqual(record, self.record)
+        calls = []
+
+        def fake_check(verifier, setup, signature, version):
+            calls.append((setup.name, signature.read_text(encoding="utf-8"), version))
+            return None
+
+        with mock.patch.object(release, "RELEASE_DIR", self.folder / "release"), mock.patch.object(
+            release, "update_signature_problem", side_effect=fake_check
+        ), contextlib.redirect_stdout(io.StringIO()):
+            release.verify_release("0.2.0", self.state)
+        self.assertEqual(calls, [("Hangar_0.2.0-31_x64-setup.exe", "sig-marker", "0.2.0+31")])
+
+    def test_a_changed_verifier_fails_and_a_missing_one_is_skipped(self):
+        self.verifier_file.write_bytes(b"swapped")
+        record = release.read_record(self.record)
+        with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+            release.check_verifier(self.target, record, "0.2.0+31")
+        self.verifier_file.unlink()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            release.check_verifier(self.target, record, "0.2.0+31")
+        self.assertIn("skipped", out.getvalue())
+
+    def test_without_a_record_it_fails(self):
+        with mock.patch.object(release, "RELEASE_DIR", self.folder / "release"), mock.patch(
+            "sys.stderr"
+        ), self.assertRaises(SystemExit):
+            release.verify_release("0.9.0", self.state)
+
+    def test_the_state_folder_is_per_user(self):
+        windows = release.release_state_dir("nt", {"LOCALAPPDATA": "C:\\Users\\x\\AppData\\Local"}, Path("/home/x"))
+        self.assertEqual(windows, Path("C:\\Users\\x\\AppData\\Local") / "hangar-release")
+        unix = release.release_state_dir("posix", {}, Path("/home/x"))
+        self.assertEqual(unix, Path("/home/x") / ".local" / "state" / "hangar-release")
+
+
+class QuotedTest(unittest.TestCase):
+    def test_plain_arguments_stay_bare(self):
+        self.assertEqual(release.quoted(["gh", "release", "--draft=false", r"C:\a\b.txt"]), r"gh release --draft=false C:\a\b.txt")
+
+    def test_a_single_quote_is_doubled(self):
+        self.assertEqual(release.quoted(["gh", "it's here"]), "gh 'it''s here'")
+
+    def test_shell_metacharacters_are_kept_literal(self):
+        self.assertEqual(release.quoted(["x", "a;b", "$env:X", "`a", ""]), "x 'a;b' '$env:X' '`a' ''")
+
+    def test_typographic_quotes_are_doubled_too(self):
+        self.assertEqual(release.quoted(["\u2018x\u2019"]), "'\u2018\u2018x\u2019\u2019'")
 
 
 class BuildNumberTest(unittest.TestCase):
