@@ -436,6 +436,28 @@ export function subAgentTree(
   return { agents: shown, more: agents.length - shown.length };
 }
 
+/** Which notice the sub-agent view or pane shows instead of its agents (ADR 0044). */
+export type SubAgentNotice =
+  "error" | "noneForSession" | "unavailable" | "loading" | "notLocated" | "none";
+
+/**
+ * The notice for a session whose sub-agents cannot show yet: the watch's error first; without
+ * sub-agents for the session, whether its program never has any (`programHasThem` false, from the
+ * profile) or lacks them only for now (`undefined` for an older backend or an unknown profile
+ * counts as "for now", the softer claim); then the search for the transcript.
+ */
+export function subAgentNotice(state: {
+  error: string | null;
+  available: boolean;
+  programHasThem: boolean | undefined;
+  located: boolean | null;
+}): SubAgentNotice {
+  if (state.error !== null) return "error";
+  if (!state.available) return state.programHasThem === false ? "noneForSession" : "unavailable";
+  if (state.located === null) return "loading";
+  return state.located ? "none" : "notLocated";
+}
+
 /**
  * Session whose sub-agents are watched: the open view's, else the active session's while the
  * sidebar shows its tree. One at most, since the backend keeps one watch per session and every

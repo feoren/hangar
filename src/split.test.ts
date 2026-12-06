@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { sessionsReducer, type SessionsState } from "./sessions";
 import {
   fillSlots,
+  focusElsewhere,
   placeSession,
   reconcileSlots,
   showSessions,
@@ -215,5 +216,72 @@ describe("helpers", () => {
   it("finds the pane of a session", () => {
     expect(slotOf({ slots: [1, null, 3], focus: 0 }, 3)).toBe(2);
     expect(slotOf({ slots: [1], focus: 0 }, 3)).toBeNull();
+  });
+});
+
+describe("panes that show a view (ADR 0044)", () => {
+  const brainRight = new Set([1]);
+
+  it("fills only the panes open to sessions", () => {
+    expect(fillSlots("quad", [1, 2, 3, 4], 2, new Set([1, 3]))).toEqual({
+      slots: [2, null, 1, null],
+      focus: 0,
+    });
+    // The view takes the first pane: the focus goes to the first open one.
+    expect(fillSlots("pair", [5, 6], 6, new Set([0]))).toEqual({ slots: [null, 6], focus: 1 });
+  });
+
+  it("takes the session out of a pane that now shows a view and keeps the active one in sight", () => {
+    const pair: SplitSlots = { slots: [1, 2], focus: 0 };
+    expect(reconcileSlots(pair, "pair", [1, 2], 1, brainRight)).toEqual({
+      slots: [1, null],
+      focus: 0,
+    });
+    // The active session sat in the pane the view took: it moves to the open pane.
+    const right: SplitSlots = { slots: [1, 2], focus: 1 };
+    expect(reconcileSlots(right, "pair", [1, 2], 2, brainRight)).toEqual({
+      slots: [2, null],
+      focus: 0,
+    });
+  });
+
+  it("never fills or focuses a pane with a view", () => {
+    const quad: SplitSlots = { slots: [1, null, 3, null], focus: 0 };
+    const next = reconcileSlots(quad, "quad", [1, 3, 4, 5], 1, new Set([1, 3]));
+    expect(next).toEqual({ slots: [1, null, 3, null], focus: 0 });
+    // A hidden active session replaces the focused session, not a view.
+    expect(reconcileSlots(next, "quad", [1, 3, 4, 5], 5, new Set([1, 3]))).toEqual({
+      slots: [5, null, 3, null],
+      focus: 0,
+    });
+  });
+
+  it("returns the same object once the panes match", () => {
+    const pair: SplitSlots = { slots: [1, null], focus: 0 };
+    expect(reconcileSlots(pair, "pair", [1, 2], 1, brainRight)).toBe(pair);
+  });
+
+  it("treats every pane as open when views would block them all", () => {
+    expect(fillSlots("pair", [1, 2], 1, new Set([0, 1]))).toEqual({ slots: [1, 2], focus: 0 });
+  });
+
+  it("places a session without filling a pane with a view", () => {
+    const quad: SplitSlots = { slots: [1, null, 3, null], focus: 0 };
+    expect(placeSession(quad, "quad", 2, 4, [1, 3, 4], new Set([1, 3]))).toEqual({
+      slots: [1, null, 4, null],
+      focus: 2,
+    });
+    // Another layout: the visible sessions fill the open panes only.
+    expect(placeSession(quad, "triple", 0, 4, [1, 3, 4], new Set([1]))).toEqual({
+      slots: [4, null, 1],
+      focus: 0,
+    });
+  });
+
+  it("names the session to focus before the focused pane turns into a view", () => {
+    const quad: SplitSlots = { slots: [1, 2, 3, 4], focus: 1 };
+    expect(focusElsewhere(quad, 1)).toBe(1);
+    expect(focusElsewhere(quad, 0, new Set([1]))).toBe(3);
+    expect(focusElsewhere({ slots: [7, null], focus: 0 }, 0)).toBeNull();
   });
 });

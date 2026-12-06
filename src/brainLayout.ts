@@ -507,6 +507,13 @@ export function positionOf(positions: Float32Array, index: number): Vec3 {
 export const FIT_ASPECT = 1.45;
 
 /**
+ * How far the camera may stand back to fit the whole brain, apart from how far the person may zoom
+ * out: a narrow pane of the split view (ADR 0044, about 0.42 wide to high in three columns) needs
+ * about 8.5, and down to the narrowest aspect `fitDistance` counts with (0.3) at most 11.9.
+ */
+export const FIT_MAX = 12;
+
+/**
  * How far the camera stands so the whole brain fits a view of `aspect`: `base` for a wide view,
  * further back for a narrow one (the brain is longer than high), never beyond `max`.
  */

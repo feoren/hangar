@@ -32,7 +32,7 @@ import {
   type SubAgent,
 } from "./subAgents";
 import { SUB_AGENT_LAYOUT } from "./paneRatios";
-import type { Ratios } from "./snapLayouts";
+import type { LayoutId, Ratios } from "./snapLayouts";
 import { paneStyle } from "./TerminalPane";
 import { useClock } from "./useClock";
 import { useSubAgentLog, useSubAgentView } from "./useSubAgents";
@@ -59,8 +59,15 @@ interface Props {
   hidden: ReadonlySet<string>;
   onPick: (agentId: string | null) => void;
   onClose: () => void;
-  /** Splitter position between the session's terminal and this pane (paneRatios.ts). */
+  /** Splitter positions of the layout the pane sits in (paneRatios.ts). */
   ratios: Ratios;
+  /**
+   * A pane of the split view (ADR 0044) instead of the column beside the session's terminal:
+   * its layout and zone, and the chooser of what the pane shows for the header.
+   */
+  inSplit?: { layout: LayoutId; slot: number; menu: ReactNode } | undefined;
+  /** Escape in the pane; default: `onClose`. A split pane gives the keyboard back instead. */
+  onEscape?: (() => void) | undefined;
 }
 
 export function SubAgentPane({
@@ -74,33 +81,42 @@ export function SubAgentPane({
   onPick,
   onClose,
   ratios,
+  inSplit,
+  onEscape,
 }: Props) {
   const t = useT();
   const { view } = useSubAgentView(watchKey);
-  const style = paneStyle(SUB_AGENT_LAYOUT, 1, ratios);
+  const style =
+    inSplit === undefined
+      ? paneStyle(SUB_AGENT_LAYOUT, 1, ratios)
+      : paneStyle(inSplit.layout, inSplit.slot, ratios);
   /** A switch inside the pane by keyboard: the new body takes the focus once it is shown. */
   const [focusOnShow, setFocusOnShow] = useState(false);
   const focused = useCallback(() => {
     setFocusOnShow(false);
   }, []);
 
-  // Escape anywhere in the pane closes it; the terminal then gets the keyboard back.
+  // Escape anywhere in the pane closes it (in a split pane: leaves it); the terminal then gets
+  // the keyboard back.
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
-    onClose();
+    (onEscape ?? onClose)();
   };
   const closeButton = (
-    <button
-      type="button"
-      className="icon-button subagent-close"
-      aria-label={t("session.hideSubAgents")}
-      title={t("session.hideSubAgents")}
-      onClick={onClose}
-    >
-      <CloseIcon size={14} />
-    </button>
+    <>
+      {inSplit?.menu}
+      <button
+        type="button"
+        className="icon-button subagent-close"
+        aria-label={t("session.hideSubAgents")}
+        title={t("session.hideSubAgents")}
+        onClick={onClose}
+      >
+        <CloseIcon size={14} />
+      </button>
+    </>
   );
 
   if (showNotice) {

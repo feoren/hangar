@@ -7,8 +7,9 @@
 
 import { otherEnd, synapsesByNeuron, type BrainGraph, type Synapse } from "./brain";
 import { MAX_HELD, type Core } from "./brainActivity";
-import { aimAt, FLY_SECONDS, flyCamera } from "./brainCamera";
+import { aimAt, FLY_SECONDS, flyCamera, wheelDistance } from "./brainCamera";
 import {
+  FIT_MAX,
   fitDistance,
   hashText,
   positionOf,
@@ -134,6 +135,11 @@ export class BrainController {
   private spin = IDLE_SPIN;
   /** The person zoomed: a resize keeps their distance. */
   private zoomed = false;
+  /**
+   * The distance that fits the whole shape into the view as it is now. Zooming out may go this
+   * far even past `ZOOM.max`, so the first wheel step in a narrow pane never jumps closer.
+   */
+  private fitted: number = ZOOM.start;
   private moving = false;
   private frame = 0;
   /** A wait before the next frame while the brain only breathes (no frame callback meanwhile). */
@@ -251,9 +257,11 @@ export class BrainController {
 
   /** The camera's distance for a view of this size and the shape: it keeps the whole shape in. */
   private refit(width: number, height: number): void {
-    if (this.zoomed || height <= 0) return;
+    if (height <= 0) return;
     const base = this.mini ? MINI_DISTANCE * MINI_SCALE[this.shape] : ZOOM.start;
-    this.camera = { ...this.camera, distance: fitDistance(base, width / height, ZOOM.max) };
+    // Its own limit, not the zoom's: a narrow pane steps back as far as the shape needs.
+    this.fitted = fitDistance(base, width / height, FIT_MAX);
+    if (!this.zoomed) this.camera = { ...this.camera, distance: this.fitted };
   }
 
   /** What the scene draws besides the neurons: the shape's dust and the arcs of its synapses. */
@@ -984,10 +992,12 @@ export class BrainController {
   }
 
   private wheel(event: WheelEvent): void {
-    const next = Math.min(
-      ZOOM.max,
-      Math.max(ZOOM.min, this.camera.distance * Math.exp(event.deltaY * 0.0012)),
-    );
+    // Out to the fitted distance at least, so a narrow pane zooms on from where it stands.
+    const next = wheelDistance(this.camera.distance, event.deltaY, {
+      min: ZOOM.min,
+      max: ZOOM.max,
+      fitted: this.fitted,
+    });
     // At the limit the page scrolls on, so the brain never traps the wheel.
     if (Math.abs(next - this.camera.distance) < 1e-4) return;
     event.preventDefault();

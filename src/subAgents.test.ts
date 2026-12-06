@@ -22,6 +22,7 @@ import {
   parseSubAgentEvent,
   parseSubAgentLog,
   statusCounts,
+  subAgentNotice,
   subAgentTree,
   TREE_ROWS,
   viewOfSnapshot,
@@ -533,5 +534,35 @@ describe("times and names", () => {
     expect(countsText([agent("a"), agent("b", "finished")], t)).toBe("running: 1 · finished: 1");
     const all = [agent("a"), agent("b", "finished"), agent("c", "stale"), agent("d", "stale")];
     expect(countsText(all, t)).toBe("running: 1 · finished: 1 · no activity: 2");
+  });
+});
+
+describe("subAgentNotice", () => {
+  const base = { error: null, available: true, programHasThem: true, located: true } as const;
+
+  it("says a session of a program without sub-agents has none", () => {
+    expect(subAgentNotice({ ...base, available: false, programHasThem: false })).toBe(
+      "noneForSession",
+    );
+  });
+
+  it("says they are missing only for now when the program has them (fallback)", () => {
+    expect(subAgentNotice({ ...base, available: false })).toBe("unavailable");
+    // An older backend or an unknown profile: the softer claim.
+    expect(subAgentNotice({ ...base, available: false, programHasThem: undefined })).toBe(
+      "unavailable",
+    );
+  });
+
+  it("says the transcript is not found yet, and searches until it is known", () => {
+    expect(subAgentNotice({ ...base, located: false })).toBe("notLocated");
+    expect(subAgentNotice({ ...base, located: null })).toBe("loading");
+    expect(subAgentNotice(base)).toBe("none");
+  });
+
+  it("puts the watch's error first", () => {
+    expect(
+      subAgentNotice({ ...base, error: "gone", available: false, programHasThem: false }),
+    ).toBe("error");
   });
 });

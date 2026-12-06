@@ -142,6 +142,8 @@ function catalogProfile(id: string, name: string, resumeArgs: string[] | null) {
     homepage: null,
     installHint: null,
     resumeArgs,
+    // As the agent catalog lists `sub_agents`: only Claude Code keeps transcripts Hangar shows.
+    subAgents: id === "claude",
   };
 }
 

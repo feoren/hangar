@@ -1,8 +1,8 @@
 // The second brain docked in the sidebar above "Recently opened" (ADR 0040): a section with a head
 // like the other groups (fold, title, the project's name) and a button to take it out again; its
 // body is the minimap, loaded on demand, as tall as the splitter above the section sets it. While
-// the big view is open the minimap rests and the section says so, so only one WebGL context runs
-// at a time.
+// the big view or a pane of the split view (ADR 0044) shows the brain, the minimap rests and the
+// section says so, so only one WebGL context runs at a time.
 
 import { lazy, Suspense, useId } from "react";
 
@@ -20,8 +20,10 @@ const BrainMinimap = lazy(() =>
 
 export interface BrainDockSectionProps {
   place: BrainPlace;
-  /** `aside`: the big view is open, the minimap rests. */
+  /** `aside`: the big view or a pane shows the brain, the minimap rests. */
   state: "aside" | "live";
+  /** The brain rests because a pane of the split view shows it, not the big view (ADR 0044). */
+  asideInPane?: boolean;
   open: boolean;
   /** Height while open, from the splitter on its top edge (layout.ts fitGroupHeights). */
   height?: number | undefined;
@@ -72,7 +74,9 @@ export function BrainDockSection(props: BrainDockSectionProps) {
       <div id={bodyId} className="group-body brain-dock-body" hidden={!props.open}>
         {props.open &&
           (props.state === "aside" ? (
-            <p className="brain-dock-aside">{t("brain.openedLarge")}</p>
+            <p className="brain-dock-aside">
+              {t(props.asideInPane === true ? "brain.openedInPane" : "brain.openedLarge")}
+            </p>
           ) : (
             <Suspense fallback={<div className="brain-minimap" aria-hidden="true" />}>
               <BrainMinimap

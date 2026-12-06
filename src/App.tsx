@@ -285,7 +285,17 @@ import { dropLine } from "./sessionDrag";
 import { groupedOrder, groupPosition, sessionGroupKey } from "./sessionGroups";
 import { linkBoxKey, membersToGather, type LinkGroupSnapshot } from "./linkBoxes";
 import { SnapBar } from "./SnapBar";
-import { LAYOUT_IDS, LAYOUT_NAMES, type Ratios, type SnapTarget } from "./snapLayouts";
+import { LAYOUT_IDS, LAYOUT_NAMES, zoneLabel, type Ratios, type SnapTarget } from "./snapLayouts";
+import {
+  freeZone,
+  PANE_VIEWS,
+  viewAt,
+  viewsOfferedIn,
+  viewsOnScreen,
+  type OfferedViews,
+  type PaneView,
+} from "./paneContent";
+import { PaneContentButton } from "./PaneContentButton";
 import { pickProgram } from "./launch";
 import {
   clampFontSize,
@@ -557,6 +567,7 @@ import {
   dismissedIn,
   dismissFinished,
   visibleAgents,
+  subAgentNotice,
   watchedSession,
   type Dismissed,
 } from "./subAgents";
@@ -1353,6 +1364,11 @@ export function App() {
   const [subAgentsOf, setSubAgentsOf] = useState<number | null>(null);
   /** Sub-agent whose activity the view shows; `null`: the list of all of them. */
   const [subAgentPick, setSubAgentPick] = useState<string | null>(null);
+  /**
+   * Sub-agent whose activity the split view's sub-agents pane shows (ADR 0044), for the session
+   * it was picked in; another session shows its list again.
+   */
+  const [panePick, setPanePick] = useState<{ sessionId: number; agentId: string } | null>(null);
   /**
    * Finished sub-agents removed from the tree and the list, per session and conversation. Only
    * in memory: a view preference for this run of Hangar, while the transcripts stay untouched.
@@ -2699,9 +2715,36 @@ export function App() {
     [confirmPaste, focusTerminal],
   );
 
+  /**
+   * The second brain (ADR 0040): offered where the setting is on and WebGL2 is there; its
+   * projects are the open sessions' folders and the recent places, the shown one is the last
+   * chosen (layout), else the active session's.
+   */
+  const brainOffered = settings.secondBrain && webgl2Available();
+  const brainShown = brainOffered && brainOpen;
+  /** What the work area shows: the sessions, the home view or the second brain. */
+  const body = bodyView(brainShown, homeShown);
+  const brainPlaceList = brainPlaces(
+    state.sessions,
+    state.activeId,
+    folders.recent,
+    folders.favorites,
+  );
+  const brainPlace = chosenPlace(brainPlaceList, layout.brain.folder);
+  /**
+   * What a pane of the split view may show besides a session (ADR 0044): the brain where it can
+   * show a project, the sub-agents while a session can have any.
+   */
+  const paneOffered: OfferedViews = {
+    brain: brainOffered && brainPlace !== null,
+    subAgents: state.sessions.some((session) => session.subAgents === true),
+  };
+
   const splitView = useSplitView({
     layout: layout.snapLayout,
     ratios: layout.paneRatios,
+    views: layout.paneViews,
+    offered: paneOffered,
     sessions: state.sessions,
     activeId: state.activeId,
     setLayout,
@@ -2714,14 +2757,41 @@ export function App() {
     },
   });
 
+  /**
+   * Panes of the split view that show a view now (ADR 0044): only while the sessions are on
+   * screen and the sub-agent view does not lay them out its own way. The sub-agents pane shows
+   * the active session's sub-agents; the brain pane shows the chosen project.
+   */
+  const { subAgents: subAgentsZone, brain: brainZone } = viewsOnScreen(splitView.views, {
+    sessions: body === "sessions",
+    subAgentView: subAgentsOf !== null,
+    active: activeSession !== undefined,
+    brainPlace: brainPlace !== null,
+  });
+  /** The sub-agent the sub-agents pane shows for the active session; `null`: the list. */
+  const panePickNow =
+    panePick !== null && panePick.sessionId === state.activeId ? panePick.agentId : null;
+  /** Shows a view in a pane; the brain opens on the active session's project, as the bar does. */
+  const showViewIn = (zone: number, view: PaneView) => {
+    if (view === "brain" && activeSession !== undefined && activeSession.kind !== "update") {
+      const folder = activeSession.cwd;
+      setLayout((current) => ({ ...current, brain: chooseBrainFolder(current.brain, folder) }));
+    }
+    splitView.setView(zone, view);
+  };
+
   // Sub-agents: one watch, for the open view's session or else the active session while the
-  // sidebar shows its tree; a restart or resume fallback with a new conversation id starts a new
-  // watch. Texts only flow while the view is open; the tree needs none. The log follows the
-  // sub-agent the view shows (focus), without restarting the watch.
+  // sidebar shows its tree, the crew column or the split view's sub-agents pane needs it; a
+  // restart or resume fallback with a new conversation id starts a new watch. Texts only flow
+  // while the view or the pane is open; the tree needs none. The log follows the sub-agent the
+  // view or the pane shows (focus), without restarting the watch.
   const subAgentSession =
     subAgentsOf === null ? undefined : state.sessions.find((s) => s.id === subAgentsOf);
+  /** The session whose sub-agents the view or the split view's pane shows. */
+  const subAgentViewSession =
+    subAgentSession ?? (subAgentsZone !== null ? activeSession : undefined);
   const subAgentsAvailable =
-    subAgentSession?.subAgents === true && !isPlaceholder(subAgentsOf ?? 0);
+    subAgentViewSession?.subAgents === true && !isPlaceholder(subAgentViewSession.id);
   // The tree hangs below the active row; a folded group or link group box hides that row, and the
   // tree too.
   const activeLinkGroup =
@@ -2739,15 +2809,21 @@ export function App() {
     activeSession?.subAgents === true && !isPlaceholder(activeSession.id),
     settings.crewColumn && !settings.calmMode,
   );
-  const watchedId = watchedSession(subAgentsOf, state.activeId, subAgentTreeShown || crewWatching);
+  const watchedId = watchedSession(
+    subAgentsOf,
+    state.activeId,
+    subAgentTreeShown || crewWatching || subAgentsZone !== null,
+  );
   const watched = watchedId === null ? undefined : state.sessions.find((s) => s.id === watchedId);
   const subAgentKey = useSubAgentWatch(
     watched !== undefined && watched.subAgents === true && !isPlaceholder(watched.id)
       ? {
           sessionId: watched.id,
           cliSessionId: watched.cliSessionId ?? null,
-          excerpts: settings.subAgentExcerpts && (subAgentsOf !== null || crewWatching),
-          focus: subAgentsOf === null ? null : subAgentPick,
+          excerpts:
+            settings.subAgentExcerpts &&
+            (subAgentsOf !== null || crewWatching || subAgentsZone !== null),
+          focus: subAgentsOf !== null ? subAgentPick : subAgentsZone !== null ? panePickNow : null,
         }
       : null,
   );
@@ -2756,18 +2832,23 @@ export function App() {
   // the pane (they read the store themselves), never the app.
   const subAgentWatch = useSubAgentSummary(subAgentKey, subAgentHidden);
   if (subAgentsOf === null && subAgentPick !== null) setSubAgentPick(null);
-  const subAgentNotice =
-    subAgentWatch.error !== null
-      ? t("subAgents.error", { error: subAgentWatch.error })
-      : !subAgentsAvailable
-        ? t("subAgents.unavailable")
-        : subAgentWatch.located === null
-          ? t("subAgents.loading")
-          : !subAgentWatch.located
-            ? t("subAgents.notLocated")
-            : t("subAgents.none");
-  const subAgentShowsNotice =
-    subAgentWatch.error !== null || !subAgentsAvailable || subAgentWatch.located !== true;
+  /** Which notice shows: a program without sub-agents is told apart from "not right now". */
+  const subAgentNoticeKind = subAgentNotice({
+    error: subAgentWatch.error,
+    available: subAgentsAvailable,
+    programHasThem:
+      subAgentViewSession === undefined
+        ? undefined
+        : profiles.find((profile) => profile.id === subAgentViewSession.profileId)?.subAgents,
+    located: subAgentWatch.located,
+  });
+  const subAgentNoticeText =
+    subAgentNoticeKind === "error"
+      ? t("subAgents.error", { error: subAgentWatch.error ?? "" })
+      : subAgentNoticeKind === "noneForSession"
+        ? t("subAgents.noneForSession", { title: subAgentViewSession?.title ?? "" })
+        : t(`subAgents.${subAgentNoticeKind}`);
+  const subAgentShowsNotice = subAgentNoticeKind !== "none";
   /**
    * Layout of the open view, `null` while closed: always the session's terminal with one pane
    * beside it, so the main agent stays in sight (and can be answered) while a sub-agent's
@@ -2929,6 +3010,11 @@ export function App() {
 
   /** Opens or closes the sub-agent view of a session; opening makes the session active. */
   const toggleSubAgents = (id: number) => {
+    // Shown in a pane of the split view: switching them off gives the pane back to a session.
+    if (subAgentsZone !== null && id === state.activeId) {
+      splitView.setView(subAgentsZone, null);
+      return;
+    }
     if (subAgentsOf === id) {
       setSubAgentsOf(null);
     } else {
@@ -2937,6 +3023,69 @@ export function App() {
     }
     focusTerminal();
   };
+  /**
+   * The View menu's switches for the views in a pane (ADR 0044): only in the split view and only
+   * for a view that can show; switching one on takes the last pane beside the focused one.
+   */
+  const paneViewMenuItems = (): MenuItem[] => {
+    if (splitView.layout === "single" || state.sessions.length === 0) return [];
+    const items: MenuItem[] = [];
+    for (const view of PANE_VIEWS) {
+      if (!paneOffered[view]) continue;
+      const shownAt = splitView.views[view];
+      if (shownAt !== undefined) {
+        items.push({
+          type: "action",
+          label: t(view === "brain" ? "pane.hideBrain" : "pane.hideSubAgents"),
+          run: () => {
+            splitView.setView(shownAt, null);
+          },
+        });
+        continue;
+      }
+      const zone = freeZone(splitView.views, splitView.layout, splitView.split.focus);
+      if (zone === null) continue;
+      items.push({
+        type: "action",
+        label: t(view === "brain" ? "pane.showBrain" : "pane.showSubAgents"),
+        run: () => {
+          showViewIn(zone, view);
+        },
+      });
+    }
+    return items;
+  };
+  /** The chooser at the end of a split pane's header: a session, the sub-agents or the brain. */
+  const paneContentMenu = (zone: number, sessionId: number | null) => {
+    const splitLayout = splitView.layout;
+    if (splitLayout === "single") return null;
+    return (
+      <PaneContentButton
+        zoneLabel={zoneLabel(t, splitLayout, zone)}
+        sessions={state.sessions
+          .filter((session) => !isPlaceholder(session.id))
+          .map((session) => ({
+            id: session.id,
+            title: session.title,
+            icon: <SessionLook look={badgeFor(session.profileId)} session={session} crop="full" />,
+          }))}
+        currentSession={sessionId}
+        currentView={viewAt(splitView.views, zone)}
+        views={viewsOfferedIn(splitView.views, splitLayout, zone, paneOffered)}
+        brainProject={brainPlace?.name ?? null}
+        onSession={(id) => {
+          splitView.place(id, splitLayout, zone);
+        }}
+        onView={(view) => {
+          showViewIn(zone, view);
+        }}
+        onDone={focusTerminal}
+      />
+    );
+  };
+  /** The session's sub-agents show, in the sub-agent view or in a pane of the split view. */
+  const subAgentsShownFor = (id: number) =>
+    subAgentsOf === id || (subAgentsZone !== null && id === state.activeId);
   const closeSubAgents = () => {
     setSubAgentsOf(null);
     focusTerminal();
@@ -2947,6 +3096,15 @@ export function App() {
    * A mouse click returns to the terminal, the keyboard stays in the tree.
    */
   const showSubAgent = (id: number, agentId: string | null, byKeyboard: boolean) => {
+    // With the sub-agents in a pane of the split view, the tree picks there instead of laying
+    // the panes out anew; the row already shown goes back to the list.
+    if (subAgentsZone !== null) {
+      if (id !== state.activeId) dispatch({ type: "activated", id });
+      const same = id === state.activeId && agentId !== null && panePickNow === agentId;
+      setPanePick(agentId === null || same ? null : { sessionId: id, agentId });
+      if (!byKeyboard) focusTerminal();
+      return;
+    }
     if (subAgentsOf === id && agentId !== null && subAgentPick === agentId) {
       setSubAgentsOf(null);
     } else {
@@ -2970,6 +3128,7 @@ export function App() {
     setDismissedSubAgents(next);
     const hidden = dismissedIn(next, subAgentKey);
     if (subAgentPick !== null && hidden.has(subAgentPick)) setSubAgentsOf(null);
+    if (panePickNow !== null && hidden.has(panePickNow)) setPanePick(null);
     // With the last row gone the tree disappears; the keyboard goes back to the terminal.
     if (!byKeyboard || visibleAgents(agents, hidden).length === 0) focusTerminal();
   };
@@ -6465,14 +6624,7 @@ export function App() {
       })
       .catch(showError);
   };
-  /**
-   * The second brain (ADR 0040): offered where the setting is on and WebGL2 is there; its
-   * projects are the open sessions' folders and the recent places, the shown one is the last
-   * chosen (layout), else the active session's. Before the menu, which offers it too.
-   */
-  const brainOffered = settings.secondBrain && webgl2Available();
-  const brainShown = brainOffered && brainOpen;
-  /** Opens the big view on `folder`, or on the last chosen project. */
+  /** Opens the big view (ADR 0040) on `folder`, or on the last chosen project. */
   const openBrain = (folder: string | null) => {
     if (folder !== null) {
       setLayout((current) => ({ ...current, brain: chooseBrainFolder(current.brain, folder) }));
@@ -6818,6 +6970,7 @@ export function App() {
             openSnapPicker?.();
           },
         },
+        ...paneViewMenuItems(),
         { type: "separator" },
         {
           type: "action",
@@ -7291,7 +7444,7 @@ export function App() {
   const sessionItems: PopupItem[] =
     menuSession === undefined
       ? []
-      : sessionMenuEntries(menuSession, t, subAgentsOf === menuSession.id, {
+      : sessionMenuEntries(menuSession, t, subAgentsShownFor(menuSession.id), {
           queue: queueOfferFor(menuSession),
           stall: stallOffer(
             stalls.has(menuSession.id) && attention.get(menuSession.id) === "working",
@@ -8396,9 +8549,9 @@ export function App() {
       },
       subAgents:
         activeSession !== undefined &&
-        (activeSession.subAgents === true || subAgentsOf === activeSession.id)
+        (activeSession.subAgents === true || subAgentsShownFor(activeSession.id))
           ? {
-              shown: subAgentsOf === activeSession.id,
+              shown: subAgentsShownFor(activeSession.id),
               toggle: () => {
                 toggleSubAgents(activeSession.id);
               },
@@ -8489,21 +8642,12 @@ export function App() {
       };
     });
 
-  /** What the work area shows: the sessions, the home view or the second brain. */
-  const body = bodyView(brainShown, homeShown);
-  const brainPlaceList = brainPlaces(
-    state.sessions,
-    state.activeId,
-    folders.recent,
-    folders.favorites,
-  );
-  const brainPlace = chosenPlace(brainPlaceList, layout.brain.folder);
   const dockState = minimapState({
     dock: layout.brain,
     // The docked minimap rests in calm mode (calm.ts); the big view stays on offer.
     offered: brainOffered && !settings.calmMode,
     collapsed: layout.collapsed,
-    brainOpen: brainShown,
+    brainOpen: brainShown || brainZone !== null,
     hasPlace: brainPlace !== null,
   });
 
@@ -8560,6 +8704,61 @@ export function App() {
     pasteIntoSession(id, text);
     countFeature("pathMentioned");
   };
+
+  /**
+   * The second brain's view (ADR 0040): the big view in the body (`null`), or one pane of the
+   * split view (ADR 0044) with its place, its chooser and the way back to a session.
+   */
+  const brainPageFor = (
+    pane: { style: React.CSSProperties; menu: React.ReactNode; close: () => void } | null,
+  ) =>
+    brainPlace === null ? null : (
+      <BrainPage
+        pane={pane === null ? undefined : { style: pane.style, menu: pane.menu }}
+        place={brainPlace}
+        places={brainPlaceList}
+        onPlace={(folder) => {
+          setLayout((current) => ({
+            ...current,
+            brain: chooseBrainFolder(current.brain, folder),
+          }));
+        }}
+        sessions={brainSessions()}
+        claims={claims}
+        finished={finishedRuns}
+        theme={theme}
+        shape={settings.brainShape}
+        onShape={(brainShape) => {
+          updateSettings({ brainShape });
+        }}
+        docked={layout.brain.docked}
+        onDock={() => {
+          setLayout((current) => ({
+            ...current,
+            brain: current.brain.docked
+              ? undockBrain(current.brain)
+              : dockBrain(current.brain, brainPlace.cwd),
+          }));
+        }}
+        onClose={pane === null ? closeBrain : pane.close}
+        onActivate={(id) => {
+          showSessionsBody();
+          dispatch({ type: "activated", id });
+          focusTerminal();
+        }}
+        onOpenFile={openFile}
+        language={settings.language}
+        activeId={state.activeId}
+        starter={brainStarter?.name ?? null}
+        onContext={(sessionId, item) => {
+          showSessionsBody();
+          insertPath(item, sessionId);
+        }}
+        onNewSession={(item) => {
+          void startWithPath(item);
+        }}
+      />
+    );
 
   /** Pane header contents in split view: badge, attention state and status text. */
   const paneLook = (session: SessionView) => () => {
@@ -8676,6 +8875,7 @@ export function App() {
                   <BrainDockSection
                     place={brainPlace}
                     state={dockState}
+                    asideInPane={!brainShown && brainZone !== null}
                     open={isGroupOpen(layout, "secondBrain")}
                     height={height}
                     onToggle={() => {
@@ -8811,8 +9011,8 @@ export function App() {
             const key = terminals.get(sessionId)?.key;
             if (key !== undefined) setLayout((current) => toggleSubAgentTree(current, key));
           }}
-          subAgentsOpen={subAgentsOf}
-          subAgentPick={subAgentPick}
+          subAgentsOpen={subAgentsOf ?? (subAgentsZone !== null ? state.activeId : null)}
+          subAgentPick={subAgentsOf !== null ? subAgentPick : panePickNow}
           onShowSubAgent={showSubAgent}
           onDismissSubAgents={dismissSubAgents}
           queued={queuedById}
@@ -9044,7 +9244,12 @@ export function App() {
                               reasons.get(session.id),
                             ),
                             waiting: waitingSubAgents(pendingGate, session.id),
-                            picked: subAgentsOf === session.id ? subAgentPick : null,
+                            picked:
+                              subAgentsOf === session.id
+                                ? subAgentPick
+                                : subAgentsZone !== null
+                                  ? panePickNow
+                                  : null,
                             onShow: showSubAgent,
                             onHide: () => {
                               updateSettings({ crewColumn: false });
@@ -9060,6 +9265,11 @@ export function App() {
                     onHeaderMenu={(id, x, y) => {
                       setSessionMenu({ id, x, y });
                     }}
+                    contentMenu={
+                      subAgentPlan === null && paneInfo !== null
+                        ? paneContentMenu(paneInfo.slot, session.id)
+                        : null
+                    }
                   >
                     {shownDecision?.sessionId === session.id &&
                       shown.has(session.id) &&
@@ -9084,7 +9294,7 @@ export function App() {
                   title={subAgentSession.title}
                   watchKey={subAgentKey}
                   showNotice={subAgentShowsNotice}
-                  notice={subAgentNotice}
+                  notice={subAgentNoticeText}
                   excerpts={settings.subAgentExcerpts}
                   picked={subAgentPick}
                   hidden={subAgentHidden}
@@ -9108,15 +9318,60 @@ export function App() {
               {state.sessions.length > 0 &&
                 subAgentPlan === null &&
                 splitView.split.slots.map((id, slot) =>
-                  id === null && splitView.layout !== "single" ? (
+                  id === null &&
+                  splitView.layout !== "single" &&
+                  viewAt(splitView.views, slot) === null ? (
                     <EmptyPane
                       key={`empty-${String(slot)}`}
                       layout={splitView.layout}
                       slot={slot}
                       ratios={splitView.ratios}
+                      views={viewsOfferedIn(splitView.views, splitView.layout, slot, paneOffered)}
+                      onView={(view) => {
+                        showViewIn(slot, view);
+                      }}
                     />
                   ) : null,
                 )}
+              {subAgentsZone !== null &&
+                activeSession !== undefined &&
+                splitView.layout !== "single" && (
+                  <SubAgentPane
+                    title={activeSession.title}
+                    watchKey={subAgentKey}
+                    showNotice={subAgentShowsNotice}
+                    notice={subAgentNoticeText}
+                    excerpts={settings.subAgentExcerpts}
+                    picked={panePickNow}
+                    hidden={subAgentHidden}
+                    onPick={(agentId) => {
+                      setPanePick(
+                        agentId === null ? null : { sessionId: activeSession.id, agentId },
+                      );
+                    }}
+                    onClose={() => {
+                      splitView.setView(subAgentsZone, null);
+                    }}
+                    onEscape={focusTerminal}
+                    ratios={splitView.ratios}
+                    inSplit={{
+                      layout: splitView.layout,
+                      slot: subAgentsZone,
+                      menu: paneContentMenu(subAgentsZone, null),
+                    }}
+                  />
+                )}
+              {brainZone !== null && splitView.layout !== "single" && (
+                <Suspense fallback={null}>
+                  {brainPageFor({
+                    style: paneStyle(splitView.layout, brainZone, splitView.ratios),
+                    menu: paneContentMenu(brainZone, null),
+                    close: () => {
+                      splitView.setView(brainZone, null);
+                    },
+                  })}
+                </Suspense>
+              )}
               {state.sessions.length > 0 &&
                 subAgentPlan === null &&
                 splitView.layout !== "single" && (
@@ -9196,52 +9451,7 @@ export function App() {
                 </>
               )}
               {brainShown && brainPlace !== null && (
-                <Suspense fallback={null}>
-                  <BrainPage
-                    place={brainPlace}
-                    places={brainPlaceList}
-                    onPlace={(folder) => {
-                      setLayout((current) => ({
-                        ...current,
-                        brain: chooseBrainFolder(current.brain, folder),
-                      }));
-                    }}
-                    sessions={brainSessions()}
-                    claims={claims}
-                    finished={finishedRuns}
-                    theme={theme}
-                    shape={settings.brainShape}
-                    onShape={(brainShape) => {
-                      updateSettings({ brainShape });
-                    }}
-                    docked={layout.brain.docked}
-                    onDock={() => {
-                      setLayout((current) => ({
-                        ...current,
-                        brain: current.brain.docked
-                          ? undockBrain(current.brain)
-                          : dockBrain(current.brain, brainPlace.cwd),
-                      }));
-                    }}
-                    onClose={closeBrain}
-                    onActivate={(id) => {
-                      showSessionsBody();
-                      dispatch({ type: "activated", id });
-                      focusTerminal();
-                    }}
-                    onOpenFile={openFile}
-                    language={settings.language}
-                    activeId={state.activeId}
-                    starter={brainStarter?.name ?? null}
-                    onContext={(sessionId, item) => {
-                      showSessionsBody();
-                      insertPath(item, sessionId);
-                    }}
-                    onNewSession={(item) => {
-                      void startWithPath(item);
-                    }}
-                  />
-                </Suspense>
+                <Suspense fallback={null}>{brainPageFor(null)}</Suspense>
               )}
               {body === "home" && <GlyphBackground />}
               {body === "home" && (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseBrainGraph, type BrainGraph } from "./brain";
-import { fitDistance, positionOf, type Vec3 } from "./brainLayout";
+import { FIT_MAX, fitDistance, positionOf, type Vec3 } from "./brainLayout";
 import { viewMatrix } from "./brainRender";
 import {
   advanceMorph,
@@ -132,8 +132,9 @@ describe.each(BRAIN_SHAPES)("the %s shape", (shape) => {
     // brain itself reaches 1.04 there), so only the neurons are held to a loose limit.
     const worst = (points: Vec3[], base: number) => {
       let most = 0;
-      for (const aspect of [0.7, 1, 1.45, 2]) {
-        const distance = fitDistance(base, aspect, 4.6);
+      // 0.35 and 0.5: narrow panes of the split view, such as one of three columns (ADR 0044).
+      for (const aspect of [0.35, 0.5, 0.7, 1, 1.45, 2]) {
+        const distance = fitDistance(base, aspect, FIT_MAX);
         for (let step = 0; step < 24; step += 1) {
           const yaw = (step / 24) * Math.PI * 2;
           for (const point of points) most = Math.max(most, reach(point, yaw, distance, aspect));

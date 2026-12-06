@@ -83,6 +83,11 @@ export interface Profile {
    * subAgentLibrary.ts). Older backends send none.
    */
   takesAgent?: boolean;
+  /**
+   * The program keeps sub-agent transcripts Hangar can show (`sub_agents` in the catalog), so a
+   * session of it lacks them only for now. Older backends send none.
+   */
+  subAgents?: boolean;
   /** The program can run a skill task (a first prompt and a skills folder, ADR 0039). */
   skillAgent?: boolean;
   /**

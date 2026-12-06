@@ -2,7 +2,8 @@
 // this module lazily), so its code costs nothing while no brain shows:
 // - `BrainPage`: the big view in the body, where the terminal or the home view stand otherwise,
 //   with the project chooser, the search that flies to its matches, the card at a clicked neuron
-//   (BrainNeuronCard.tsx), docking and the way back;
+//   (BrainNeuronCard.tsx), docking and the way back; the same view also fills one pane of the
+//   split view (ADR 0044), framed like the pane it replaces;
 // - `BrainMinimap`: the small copy docked in the sidebar, calm, without input of its own.
 // Both read the graph from the backend (`project_brain`) and the live part from what the window
 // already has: the sessions, their states, their running sub-agents and the files their agents
@@ -17,6 +18,8 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
   type RefObject,
 } from "react";
 
@@ -452,6 +455,11 @@ export interface BrainPageProps extends Shared {
   onContext: (sessionId: number, item: TreePath) => void;
   /** Starts a session in the project's folder with the file's path as its first text. */
   onNewSession: (item: TreePath) => void;
+  /**
+   * Shown in a pane of the split view instead of the whole body: the pane's place and the chooser
+   * of what the pane shows (PaneContentButton); `onClose` then gives the pane back to a session.
+   */
+  pane?: { style: CSSProperties; menu: ReactNode } | undefined;
 }
 
 /** What the card at a neuron is about: kept by path and session, so a graph read again keeps it. */
@@ -651,7 +659,11 @@ export function BrainPage(props: BrainPageProps) {
   const dockLabel = props.docked ? t("brain.undock") : t("brain.dock");
 
   return (
-    <section className="brain-page" aria-labelledby={`${id}-title`}>
+    <section
+      className={props.pane === undefined ? "brain-page" : "brain-page in-pane"}
+      style={props.pane?.style}
+      aria-labelledby={`${id}-title`}
+    >
       <div className="brain-head">
         <h2 id={`${id}-title`} className="brain-title">
           {t("brain.title")}
@@ -749,6 +761,7 @@ export function BrainPage(props: BrainPageProps) {
               }
             }}
           />
+          {props.pane?.menu}
           <button
             type="button"
             className="icon-button brain-dock"

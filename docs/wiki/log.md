@@ -2493,3 +2493,14 @@ that computes every token pair's contrast for every appearance with every accent
 state colors' defaults and their breath follow the appearance's own `--ok` and `--error`; the
 appearances are in quick access and in the settings catalog; `data-accent` is gone (no rule read
 it). Pages changed: [[0043-appearances-and-accent]].
+
+## [2026-12-06] decision | What a pane of the split view shows
+Recorded ADR 0044: a split pane can show a session, the active session's sub-agents or the
+second brain, each view in at most one pane and one pane always left for the sessions, stored per
+snap layout in the layout. Pages changed: [[0044-pane-content]], index.
+
+## [2026-12-06] update | Pane content: narrow panes and the sub-agents notice
+ADR 0044 now records that the brain steps back to fit a narrow pane up to its own `FIT_MAX`, apart
+from the zoom limit, and that the sub-agents pane tells a program without sub-agents from one that
+lacks them for now through a new `subAgents` flag in `ProfileView`. Pages changed:
+[[0044-pane-content]], index.

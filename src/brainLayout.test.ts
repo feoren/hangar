@@ -8,6 +8,7 @@ import {
   CORTEX_OUTER,
   corePositions,
   curvePoint,
+  FIT_MAX,
   fitDistance,
   hashText,
   layoutBrain,
@@ -152,6 +153,9 @@ describe("fitDistance", () => {
     expect(fitDistance(2.45, 1.45, 4.6)).toBe(2.45);
     expect(fitDistance(2.45, 1.0, 4.6)).toBeCloseTo(2.45 * 1.45);
     expect(fitDistance(2.45, 0.2, 4.6)).toBe(4.6);
+    // A pane of three columns (285 by 680 px) needs far more than the zoom allows.
+    expect(fitDistance(2.45, 285 / 680, FIT_MAX)).toBeCloseTo((2.45 * 1.45) / (285 / 680));
+    expect(fitDistance(2.45, 0.2, FIT_MAX)).toBeLessThanOrEqual(FIT_MAX);
   });
 });
 

@@ -42,6 +42,22 @@ function atan2Near(y: number, x: number, near: number): number {
   return angle + TURN * Math.round((near - angle) / TURN);
 }
 
+/**
+ * The distance after one wheel step of `deltaY` (out for a positive one): never nearer than
+ * `limits.min`, and out to the farthest of `limits.max`, the distance that fits the whole brain
+ * into the view (`limits.fitted`, beyond `max` in a narrow pane of the split view, ADR 0044) and
+ * the current one. So a step out never comes closer, not even after the view got wider while the
+ * camera stood far back; it simply stays, and the page scrolls on.
+ */
+export function wheelDistance(
+  distance: number,
+  deltaY: number,
+  limits: { min: number; max: number; fitted: number },
+): number {
+  const far = Math.max(limits.max, limits.fitted, distance);
+  return Math.min(far, Math.max(limits.min, distance * Math.exp(deltaY * 0.0012)));
+}
+
 /** Ease in and out: a calm start, a calm landing. */
 export function ease(t: number): number {
   const clamped = Math.min(1, Math.max(0, t));

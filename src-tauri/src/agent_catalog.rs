@@ -802,6 +802,7 @@ impl Agent {
             skill_agent: self.prompting.prompt_args.is_some()
                 && self.prompting.skill_dirs.is_some(),
             agent_program: self.prompting.agent_program,
+            sub_agents: self.profile.sub_agents.is_some(),
             models: self.profile.model_spec().menu(),
             local_sources: self
                 .profile
@@ -881,6 +882,10 @@ pub struct ProfileView {
     pub skill_agent: bool,
     /// Whose sub-agent definitions the program reads ([`Prompting::agent_program`]).
     pub agent_program: Option<crate::agent_models::DefProgram>,
+    /// The program keeps sub-agent transcripts Hangar can show ([`Profile::sub_agents`]), so a
+    /// session of it without sub-agents lacks them only for now (a missing conversation id),
+    /// while a session of any other program never has any (ADR 0044).
+    pub sub_agents: bool,
     /// The vendor's models a start can pick (ADR 0022), in menu order; empty when none.
     pub models: Vec<ModelOption>,
     /// The local LLM servers the program can run against, in menu order.
@@ -1578,6 +1583,18 @@ packages={ winget='x y' }
         let merged = merge(vec![user("claude", "my-claude")], agents.clone());
         assert!(merged[0].profile.session_id_args().is_none());
         assert!(merged[0].profile.sub_agents.is_none());
+        // The window learns it from the view, to tell "no sub-agents" from "not now".
+        let claude_view = serde_json::to_value(
+            merge(vec![], agents.clone())
+                .iter()
+                .find(|entry| entry.profile.id == "claude")
+                .unwrap()
+                .view(None, None),
+        )
+        .unwrap();
+        assert_eq!(claude_view["subAgents"], serde_json::json!(true));
+        let mine = serde_json::to_value(merged[0].view(None, None)).unwrap();
+        assert_eq!(mine["subAgents"], serde_json::json!(false));
         // Own arguments that already pick a conversation, and the explicit opt-out.
         for args in [
             &["--continue"][..],

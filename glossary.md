@@ -220,6 +220,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | WSL-Distribution                                | WSL distribution                  | `wsl.rs`                                                                                              |
 | Geteilte Ansicht                                | split view                        | `split.ts`; one, two side by side or four in a grid                                                   |
 | Fokussierter Bereich                            | focused pane                      | the pane with the active session                                                                      |
+| Bereichsinhalt                                  | pane content                      | what a split pane shows: a session, the sub-agents or the second brain; `paneContent.ts`              |
 | Schnellzugriff                                  | quick access, launcher            | `launcher.ts`; "launcher" in code                                                                     |
 | Zuletzt genutzt (Schnellzugriff)                | recently used                     | `launcherRecent.ts`; entries chosen lately, first without a query                                     |
 | Suche in allen Sessions                         | search across sessions            | `sessionSearch.ts`; every open terminal, and the closed scrollback                                    |

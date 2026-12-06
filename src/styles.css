@@ -3749,6 +3749,32 @@ button.last-prompt:focus-visible {
   text-overflow: ellipsis;
 }
 
+/* What the pane shows (PaneContentButton.tsx, ADR 0044): a quiet chevron at the header's end, in
+   every split pane alike, so the same place changes a session, the sub-agents or the brain. */
+.pane-content-button {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.pane-content-button svg {
+  transform: rotate(90deg);
+}
+
+.pane-content-button[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--border);
+}
+
+.pane-content-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.pane-header .pane-content-button {
+  margin-right: -6px;
+}
+
 .pane.split .drop-hint {
   inset: -4px -4px -4px -8px;
   border-radius: 0 0 6px 6px;
@@ -4432,6 +4458,15 @@ button.last-prompt:focus-visible {
   max-width: 260px;
   margin: 0;
   line-height: 1.5;
+}
+
+/* The views that can show in the empty pane instead (ADR 0044), as quiet links below the help. */
+.pane-empty .pane-empty-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: center;
+  margin-top: 10px;
 }
 
 /* With sessions, the gap around the terminal takes the scheme's background, so no frame shows. */
@@ -14887,6 +14922,47 @@ body.session-dragging .session-actions {
   margin: 2px 0 0;
   font-size: 12px;
   color: var(--muted);
+}
+
+/* The brain in one pane of the split view (ADR 0044): framed like the pane it replaces, at the
+   pane's place, with tighter margins; in a narrow pane the secondary controls give way first. */
+.brain-page.in-pane {
+  right: auto;
+  bottom: auto;
+  container-type: inline-size;
+  padding: 6px 8px 6px 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.brain-page.in-pane .brain-head {
+  min-height: 28px;
+}
+
+.brain-page.in-pane .brain-tools {
+  gap: 6px;
+}
+
+@container (max-width: 560px) {
+  .brain-page.in-pane .brain-shape,
+  .brain-page.in-pane .brain-hint {
+    display: none;
+  }
+
+  .brain-page.in-pane .brain-search {
+    width: 140px;
+  }
+}
+
+@container (max-width: 380px) {
+  .brain-page.in-pane .brain-project {
+    max-width: 120px;
+  }
+
+  .brain-page.in-pane .brain-caption {
+    display: none;
+  }
 }
 
 /* The minimap docked in the sidebar above "Recently opened" (BrainDockSection.tsx): a section

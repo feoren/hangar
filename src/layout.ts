@@ -1,6 +1,7 @@
 // Adjustable layout: sidebar width, heights of the sidebar's groups, collapsed state, collapsed
-// groups, folded sub-agent trees, font size, right panel (notes and changes), split view and the
-// sizes of its panes. Remembered per machine in localStorage; without storage, the defaults apply.
+// groups, folded sub-agent trees, font size, right panel (notes and changes), split view, the
+// sizes of its panes and what each pane shows. Remembered per machine in localStorage; without
+// storage, the defaults apply.
 
 import type { MessageKey } from "./i18n";
 
@@ -24,6 +25,7 @@ export const NOTES_WIDTH = { min: 305, max: 505, default: 380 } as const;
 
 import { DEFAULT_BRAIN_DOCK, parseBrainDock, type BrainDock } from "./brainDock";
 import { LINK_BOX_PREFIX } from "./linkBoxes";
+import { parsePaneViews, type PaneViewsByLayout } from "./paneContent";
 import { parsePaneRatios, parseSubAgentRatios, type PaneRatios } from "./paneRatios";
 import { AGENT_GROUP_PREFIX, PROJECT_GROUP_PREFIX } from "./sessionGroups";
 import { migrateLayoutId, type LayoutId, type Ratios } from "./snapLayouts";
@@ -74,6 +76,11 @@ export interface Layout {
   snapLayout: LayoutId;
   /** Splitter positions per snap layout, kept when switching layouts (paneRatios.ts). */
   paneRatios: PaneRatios;
+  /**
+   * Panes of a snap layout that show the sub-agents or the second brain instead of a session,
+   * per layout (paneContent.ts).
+   */
+  paneViews: PaneViewsByLayout;
   /** Splitter between the terminal and the sub-agent view; `null`: the preset (paneRatios.ts). */
   subAgentRatios: Ratios | null;
   /** The second brain's project and whether its minimap is docked (brainDock.ts). */
@@ -95,6 +102,7 @@ export const DEFAULT_LAYOUT: Layout = {
   notesWidth: NOTES_WIDTH.default,
   snapLayout: "single",
   paneRatios: {},
+  paneViews: {},
   subAgentRatios: null,
   brain: DEFAULT_BRAIN_DOCK,
 };
@@ -473,6 +481,8 @@ export function parseLayout(text: string | null): Layout {
     notesWidth: clampNotesWidth(number("notesWidth", DEFAULT_LAYOUT.notesWidth)),
     snapLayout: snapLayout ?? DEFAULT_LAYOUT.snapLayout,
     paneRatios: parsePaneRatios("paneRatios" in raw ? raw.paneRatios : undefined),
+    // Layouts saved before panes could show a view start with sessions in every pane.
+    paneViews: parsePaneViews("paneViews" in raw ? raw.paneViews : undefined),
     subAgentRatios: parseSubAgentRatios("subAgentRatios" in raw ? raw.subAgentRatios : undefined),
     brain: parseBrainDock("brain" in raw ? raw.brain : undefined),
   };

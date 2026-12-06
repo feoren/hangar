@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { aimAt, ease, flyCamera } from "./brainCamera";
+import { aimAt, ease, flyCamera, wheelDistance } from "./brainCamera";
 import type { Vec3 } from "./brainLayout";
 import { project, viewMatrix, type Camera } from "./brainRender";
 
@@ -91,5 +91,31 @@ describe("flyCamera", () => {
     expect(ease(0.5)).toBeCloseTo(0.5);
     expect(ease(0.05)).toBeLessThan(0.05);
     expect(ease(0.95)).toBeGreaterThan(0.95);
+  });
+});
+
+describe("wheelDistance", () => {
+  const ZOOM = { min: 1.5, max: 4.6, fitted: 2.45 };
+
+  it("zooms in and out within the zoom's limits in a wide view", () => {
+    expect(wheelDistance(2.45, 100, ZOOM)).toBeGreaterThan(2.45);
+    expect(wheelDistance(2.45, -100, ZOOM)).toBeLessThan(2.45);
+    expect(wheelDistance(4.5, 1000, ZOOM)).toBe(4.6);
+    expect(wheelDistance(1.6, -1000, ZOOM)).toBe(1.5);
+  });
+
+  it("goes out as far as a narrow pane needs to fit the whole brain", () => {
+    const narrow = { ...ZOOM, fitted: 8.5 };
+    expect(wheelDistance(8.5, 100, narrow)).toBe(8.5);
+    expect(wheelDistance(8.5, -100, narrow)).toBeLessThan(8.5);
+    expect(wheelDistance(7, 1000, narrow)).toBe(8.5);
+  });
+
+  it("never comes closer on a step out after the view got wider", () => {
+    // Zoomed in a narrow pane to 7.5, then the pane got wide: the fit is 2.45 again.
+    expect(wheelDistance(7.5, 100, ZOOM)).toBe(7.5);
+    const closer = wheelDistance(7.5, -100, ZOOM);
+    expect(closer).toBeLessThan(7.5);
+    expect(closer).toBeGreaterThan(4.6);
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 
 import type { AttentionState } from "./attention";
 import { CrewColumn } from "./CrewColumn";
+import type { PaneView } from "./paneContent";
 import { crewForm, type CrewForm } from "./crew";
 import { SessionLook } from "./SessionLook";
 import { useT } from "./i18n";
@@ -58,6 +59,8 @@ interface Props {
    * too narrow for the column the same crew is a strip above the terminal.
    */
   crew?: Omit<React.ComponentProps<typeof CrewColumn>, "form"> | null;
+  /** Split view: the chooser of what the pane shows, at the end of its header (PaneContentButton). */
+  contentMenu?: React.ReactNode;
   /** Overlays inside the terminal area, e.g. the search bar. */
   children?: React.ReactNode;
 }
@@ -208,6 +211,7 @@ export function TerminalPane(props: Props) {
             aria-hidden="true"
           />
           <span className="sr-only">{split.status}</span>
+          {props.contentMenu}
         </div>
       )}
       {visible && props.statusBar}
@@ -275,20 +279,45 @@ ${t("prompt.jump")}`}
   );
 }
 
-/** Placeholder for a pane without a session: says how to fill it. */
+/**
+ * Placeholder for a pane without a session: says how to fill it, and offers the views that can
+ * show here instead (ADR 0044).
+ */
 export function EmptyPane({
   layout,
   slot,
   ratios,
+  views = [],
+  onView,
 }: {
   layout: Exclude<LayoutId, "single">;
   slot: number;
   ratios: Ratios;
+  views?: readonly PaneView[];
+  onView?: (view: PaneView) => void;
 }) {
   const t = useT();
   return (
     <div className="pane-empty" style={paneStyle(layout, slot, ratios)}>
-      <p>{t("split.empty")}</p>
+      <div className="pane-empty-text">
+        <p>{t("split.empty")}</p>
+        {onView !== undefined && views.length > 0 && (
+          <p className="pane-empty-views">
+            {views.map((view) => (
+              <button
+                key={view}
+                type="button"
+                className="link-button"
+                onClick={() => {
+                  onView(view);
+                }}
+              >
+                {t(view === "brain" ? "pane.brainHere" : "pane.subAgentsHere")}
+              </button>
+            ))}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

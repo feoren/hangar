@@ -324,6 +324,20 @@
         "ru": "«Маркер…» теперь предлагает 36 цветов, много значков и сотни эмодзи с поиском; недавно использованные идут первыми.",
         "tr": "“İşaret…” artık 36 renk, çok sayıda simge ve yüzlerce emoji sunuyor, aramayla; son kullanılanlar başta.",
         "zh": "“标记…”现提供36种颜色、大量图标和数百个表情符号,并支持搜索;最近使用的排在最前。"
+      },
+      {
+        "de": "Geteilte Ansicht: Jeder Bereich zeigt wahlweise eine Session, die Sub-Agents oder das Second Brain. Gewählt wird über den Pfeil im Kopf des Bereichs.",
+        "en": "Split view: each pane shows a session, the sub-agents or the Second Brain, as you choose. Pick it with the arrow in the pane's header.",
+        "el": "Διαιρεμένη προβολή: κάθε περιοχή δείχνει μια συνεδρία, τους υπο-πράκτορες ή το Second Brain. Επίλεξε με το βέλος στην κεφαλίδα της.",
+        "es": "Vista dividida: cada panel muestra una sesión, los subagentes o el Second Brain, a tu elección. Elígelo con la flecha de su cabecera.",
+        "fr": "Vue partagée : chaque volet affiche une session, les sous-agents ou le Second Brain, au choix. Choisis avec la flèche de son en-tête.",
+        "it": "Vista divisa: ogni riquadro mostra una sessione, i sotto-agenti o il Second Brain, a scelta. Sceglilo con la freccia nella sua intestazione.",
+        "ja": "分割表示：各ペインにセッション、サブエージェント、Second Brain のいずれかを表示できます。ペインの見出しの矢印から選択します。",
+        "pl": "Widok dzielony: każdy obszar pokazuje sesję, podagentów albo Second Brain. Wybierz to strzałką w nagłówku obszaru.",
+        "pt": "Visão dividida: cada painel mostra uma sessão, os subagentes ou o Second Brain, à sua escolha. Escolha pela seta no cabeçalho.",
+        "ru": "Разделённый вид: каждая область показывает сеанс, субагентов или Second Brain на выбор. Выбери стрелкой в заголовке области.",
+        "tr": "Bölünmüş görünüm: her bölme bir oturumu, alt ajanları veya Second Brain'i gösterir. Bölme başlığındaki oktan seç.",
+        "zh": "分屏视图：每个窗格可显示会话、子代理或 Second Brain，由你选择。通过窗格标题中的箭头选择。"
       }
     ]
   },

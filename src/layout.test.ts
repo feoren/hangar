@@ -300,6 +300,7 @@ describe("parseLayout", () => {
       notesWidth: NOTES_WIDTH.default,
       snapLayout: "single",
       paneRatios: {},
+      paneViews: {},
       subAgentRatios: null,
       brain: { docked: false, folder: null },
     });
@@ -369,6 +370,16 @@ describe("parseLayout", () => {
     expect(layout.paneRatios).toEqual({ pair: [0.7], mainStack: [0.5, 0.3] });
     expect(parseLayout(JSON.stringify({ paneRatios: "wide" })).paneRatios).toEqual({});
     expect(parseLayout(JSON.stringify({})).paneRatios).toEqual({});
+  });
+
+  it("remembers what each pane shows per snap layout and drops invalid views", () => {
+    const layout = parseLayout(
+      JSON.stringify({ paneViews: { quad: { brain: 3, subAgents: 1 }, pair: { brain: 2 } } }),
+    );
+    expect(layout.paneViews).toEqual({ quad: { brain: 3, subAgents: 1 } });
+    expect(parseLayout(JSON.stringify({ paneViews: "brain" })).paneViews).toEqual({});
+    // Layouts saved before panes could show a view: sessions in every pane.
+    expect(parseLayout(JSON.stringify({})).paneViews).toEqual({});
   });
 
   it("remembers the sub-agent view's width apart from the split view", () => {
