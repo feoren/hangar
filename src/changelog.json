@@ -366,6 +366,20 @@
         "ru": "Проще: в меню моделей «›» каждой программы одним щелчком выбирай «Быстро и дёшево», «Тщательно» или «Локально и приватно», где это возможно.",
         "tr": "Daha basit: her programın model menüsünde “›” tek tıkla “Hızlı ve ucuz”, “Kapsamlı” veya “Yerel ve özel” seçilir; mümkün olan yerde.",
         "zh": "更简单：在每个程序的模型菜单“›”里，一键选择“快速省钱”“深入细致”或“本地且私密”（支持时）。"
+      },
+      {
+        "de": "Einfacher: Tagesrückblick auf einer Karte, Kostenhinweis je Session, Zeitleiste als Schieber. Aufs Handy gehen nur Rückfragen und Fehler; „fertig“ ist wählbar.",
+        "en": "Simpler: a one-card day review, cost hint per session, timeline slider. Only questions and failures reach your phone now; turn \"done\" back on in phone settings.",
+        "el": "Πιο απλό: ανασκόπηση ημέρας σε κάρτα, ειδοποίηση κόστους, χρονολόγιο με slider. Στο κινητό μόνο ερωτήσεις και σφάλματα· το «τελείωσε» ενεργοποιείται ξανά.",
+        "es": "Más sencillo: resumen del día en tarjeta, aviso de coste por sesión, línea de tiempo con deslizador. Al móvil solo preguntas y fallos; «terminado» se reactiva.",
+        "fr": "Plus simple : bilan du jour sur une carte, avis de coût, chronologie en curseur. Au téléphone, seulement questions et échecs ; « terminé » se réactive.",
+        "it": "Più semplice: riepilogo del giorno su una scheda, avviso di costo, cronologia a cursore. Sul telefono arrivano solo domande ed errori; «finito» si riattiva.",
+        "ja": "よりシンプルに。今日のふり返りを 1 枚のカードで、セッションごとのコスト通知、スライダーのタイムライン。スマホへは質問と失敗のみ届き、「完了」は設定で再びオンにできます。",
+        "pl": "Prościej: podsumowanie dnia na karcie, powiadomienie o koszcie, oś czasu jako suwak. Na telefon idą tylko pytania i błędy; „gotowe” włączysz w ustawieniach.",
+        "pt": "Mais simples: resumo do dia em um cartão, aviso de custo por sessão, linha do tempo em controle. No celular só perguntas e falhas; reative «terminou».",
+        "ru": "Проще: итоги дня на карточке, уведомление о расходах, лента времени-ползунок. На телефон приходят только вопросы и сбои; «готово» можно снова включить.",
+        "tr": "Daha basit: günün özeti tek kartta, maliyet uyarısı, kaydırıcılı zaman çizelgesi. Telefona yalnızca sorular ve hatalar gelir; “bitti” ayarlardan açılır.",
+        "zh": "更简单：一张卡片查看今天、每个会话的费用提醒、滑块时间线。手机现在只收到提问和失败；可在手机设置中重新开启“已完成”通知。"
       }
     ]
   },

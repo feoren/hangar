@@ -167,6 +167,11 @@ export function GeneralSettings({
           />
         )}
         <BudgetRow
+          setting="dailyBudget"
+          id="daily-budget"
+          label={t("costs.budget")}
+          help={t("costs.budgetHelp")}
+          placeholder={t("costs.budgetNone")}
           value={settings.dailyBudget}
           onChange={(dailyBudget) => {
             onChange({ dailyBudget });
@@ -180,6 +185,17 @@ export function GeneralSettings({
             }}
           />
         </BudgetRow>
+        <BudgetRow
+          setting="sessionCostLimit"
+          id="session-cost-limit"
+          label={t("costs.sessionLimit")}
+          help={t("costs.sessionLimitHelp")}
+          placeholder={t("costs.sessionLimitNone")}
+          value={settings.sessionCostLimit}
+          onChange={(sessionCostLimit) => {
+            onChange({ sessionCostLimit });
+          }}
+        />
         <SwitchRow
           setting="morningReview"
           label={t("morning.setting")}
@@ -367,20 +383,29 @@ function ClearScrollbacks({ onClear, texts }: { onClear: () => Promise<void>; te
 }
 
 /**
- * Daily budget in dollars: taken when the field loses focus or Enter is pressed; an empty field
- * means no budget, an invalid entry goes back to the saved value. `children` (the early warning)
- * show only while a budget is set.
+ * A dollar amount (the daily budget, a session's cost limit): taken when the field loses focus
+ * or Enter is pressed; an empty field means none, an invalid entry goes back to the saved value.
+ * `children` (the early warning) show only while an amount is set.
  */
 function BudgetRow({
+  setting,
+  id,
+  label,
+  help,
+  placeholder,
   value,
   onChange,
   children,
 }: {
+  setting: "dailyBudget" | "sessionCostLimit";
+  id: string;
+  label: string;
+  help: string;
+  placeholder: string;
   value: number | null;
   onChange: (value: number | null) => void;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
-  const t = useT();
   const [text, setText] = useState(value === null ? "" : String(value));
   const commit = () => {
     const parsed = budgetFromInput(text);
@@ -393,19 +418,19 @@ function BudgetRow({
   };
   return (
     <SettingRow
-      setting="dailyBudget"
-      label={t("costs.budget")}
-      help={t("costs.budgetHelp")}
+      setting={setting}
+      label={label}
+      help={help}
       expanded={value !== null}
       control={({ labelId, helpId }) => (
         <input
-          id="daily-budget"
+          id={id}
           type="text"
           inputMode="decimal"
           className="text-input budget-input"
           autoComplete="off"
           spellCheck={false}
-          placeholder={t("costs.budgetNone")}
+          placeholder={placeholder}
           value={text}
           aria-labelledby={labelId}
           aria-describedby={helpId}

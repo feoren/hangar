@@ -23,6 +23,7 @@ const REVIEW = {
   activeMs: HOUR,
   runMs: HOUR,
   sessionCount: 1,
+  turnCount: 0,
   commitCount: 0,
   truncated: false,
   projects: [

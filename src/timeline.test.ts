@@ -11,10 +11,13 @@ import {
   PROMPT_PREVIEW_MAX,
   restoreErrorText,
   shownChangesView,
+  sliderPosition,
+  sliderSteps,
   SNAPSHOT_PROMPT_MAX,
   snapshotPrompt,
   snapshotTitle,
   StepPrompt,
+  stepAtPosition,
   takesSnapshots,
   timelineAvailability,
   timelineErrorText,
@@ -386,5 +389,38 @@ describe("timelineErrorText", () => {
     expect(timelineErrorText("git failed", "timeline.diffFailed", t)).toBe(
       t("timeline.diffFailed", { error: "git failed" }),
     );
+  });
+});
+
+describe("the slider over the steps", () => {
+  // The backend lists the newest first.
+  const newestFirst = list({
+    snapshots: [3, 2, 1].map((number) => entry({ number, prompt: `step ${String(number)}` })),
+  });
+
+  it("needs two steps and walks them oldest first", () => {
+    expect(sliderSteps(list())).toEqual([]);
+    expect(sliderSteps(list({ snapshots: [entry()] }))).toEqual([]);
+    expect(sliderSteps(newestFirst).map((step) => step.number)).toEqual([1, 2, 3]);
+    // The list itself is not reordered.
+    expect(newestFirst.snapshots.map((step) => step.number)).toEqual([3, 2, 1]);
+  });
+
+  it("rests on the newest step until one is picked, or when the picked one is gone", () => {
+    const steps = sliderSteps(newestFirst);
+    expect(sliderPosition(steps, null)).toBe(3);
+    expect(sliderPosition(steps, 1)).toBe(1);
+    expect(sliderPosition(steps, 2)).toBe(2);
+    expect(sliderPosition(steps, 99)).toBe(3);
+  });
+
+  it("finds the step of a position and keeps positions in range", () => {
+    const steps = sliderSteps(newestFirst);
+    expect(stepAtPosition(steps, 1)?.number).toBe(1);
+    expect(stepAtPosition(steps, 3)?.number).toBe(3);
+    expect(stepAtPosition(steps, 0)?.number).toBe(1);
+    expect(stepAtPosition(steps, 9)?.number).toBe(3);
+    expect(stepAtPosition(steps, Number.NaN)).toBeUndefined();
+    expect(stepAtPosition([], 1)).toBeUndefined();
   });
 });

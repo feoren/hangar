@@ -1,16 +1,41 @@
 // Push to the phone (Rust: src-tauri/src/push.rs). The backend owns the settings, the secrets in
 // the keychain and the sending; this module reads its answers and decides when a session's state
-// is worth a push: when it has stayed waiting, done or failed for PUSH_DELAY_MS, once per state.
-// Quiet hours (quietHours.ts) hold every push back.
+// is worth a push: when it has stayed asking, waiting, done or failed for PUSH_DELAY_MS, once per
+// state. Out of the box only what needs the person goes out: a question or an approval, and a
+// program that failed; a finished turn stays quiet. Quiet hours (quietHours.ts) hold every push
+// back.
 
-import type { AttentionState } from "./attention";
+import type { AttentionReason, AttentionState } from "./attention";
+import { withGate } from "./gate";
+import { withPermission } from "./permissionWaits";
 import type { MessageKey } from "./i18n";
 
 export type PushProvider = "off" | "ntfy" | "pushover";
-export type PushEvent = "waiting" | "done" | "failed";
+/**
+ * `asks`: the agent needs an answer or an approval; `waiting`: it finished its turn and waits for
+ * the next task; `done` and `failed`: the program ended.
+ */
+export type PushEvent = "asks" | "waiting" | "done" | "failed";
 
 export const PUSH_PROVIDERS: readonly PushProvider[] = ["off", "ntfy", "pushover"];
-export const PUSH_EVENTS: readonly PushEvent[] = ["waiting", "done", "failed"];
+export const PUSH_EVENTS: readonly PushEvent[] = ["asks", "waiting", "done", "failed"];
+
+/**
+ * What the form offers: three switches, since "finished" covers a finished turn and a program
+ * that ended well, which a person does not tell apart.
+ */
+export type PushChoice = "asks" | "finished" | "failed";
+export const PUSH_CHOICES: readonly PushChoice[] = ["asks", "finished", "failed"];
+
+export function choiceChecked(events: PushEvents, choice: PushChoice): boolean {
+  return choice === "finished" ? events.waiting || events.done : events[choice];
+}
+
+export function withChoice(events: PushEvents, choice: PushChoice, checked: boolean): PushEvents {
+  return choice === "finished"
+    ? { ...events, waiting: checked, done: checked }
+    : { ...events, [choice]: checked };
+}
 
 /** A session must stay in its state this long before its push goes out. */
 export const PUSH_DELAY_MS = 60_000;
@@ -48,7 +73,7 @@ export const DEFAULT_PUSH_VIEW: PushView = {
   provider: "off",
   ntfyUrl: "",
   includeTitle: false,
-  events: { waiting: true, done: true, failed: true },
+  events: { asks: true, waiting: false, done: false, failed: true },
   ntfyToken: false,
   pushoverUser: false,
   pushoverToken: false,
@@ -71,13 +96,17 @@ export function parsePushView(raw: unknown): PushView {
   const events: unknown = Reflect.get(raw, "events");
   const defaults = DEFAULT_PUSH_VIEW.events;
   const eventsObject = typeof events === "object" && events !== null ? events : {};
+  const finished =
+    flag(eventsObject, "waiting", defaults.waiting) || flag(eventsObject, "done", defaults.done);
   return {
     provider: isProvider(provider) ? provider : "off",
     ntfyUrl: typeof ntfyUrl === "string" ? ntfyUrl : "",
     includeTitle: flag(raw, "includeTitle", false),
     events: {
-      waiting: flag(eventsObject, "waiting", defaults.waiting),
-      done: flag(eventsObject, "done", defaults.done),
+      asks: flag(eventsObject, "asks", defaults.asks),
+      // One switch for "finished": the backend reads both alike, so the form never disagrees.
+      waiting: finished,
+      done: finished,
       failed: flag(eventsObject, "failed", defaults.failed),
     },
     ntfyToken: flag(raw, "ntfyToken", false),
@@ -174,14 +203,96 @@ export function withTopic(address: string, topic: string): string {
   return `${url.origin}${segments.join("/")}`;
 }
 
-/** The push a session's new state stands for; `null` for working and resting. */
+/** Why a session waits that is a real question: a bell, a dialog or a decision at the gate. */
+export function asksSomething(reason: AttentionReason | null | undefined): boolean {
+  return reason === "bell" || reason === "gate" || reason === "permission";
+}
+
+/**
+ * The push a session's new state stands for; `null` for working and resting. `reason` tells a
+ * question or an approval (`asks`) from a turn that simply ended (`waiting`).
+ */
 export function pushEventFor(
   state: AttentionState,
   exitCode: number | null | undefined,
+  reason?: AttentionReason | null,
 ): PushEvent | null {
   if (state !== "attention") return null;
-  if (exitCode === undefined) return "waiting";
+  if (exitCode === undefined) return asksSomething(reason) ? "asks" : "waiting";
   return exitCode === 0 ? "done" : "failed";
+}
+
+/** What decides a session's push, from the derived state (after gate and dialog waits). */
+export interface PushFacts {
+  state: AttentionState;
+  reason: AttentionReason | null;
+  /** `undefined` while the program runs; the exit code once it ended (`null`: unknown). */
+  exitCode: number | null | undefined;
+  /** Placeholders, update sessions and a session that goes on with a queued message. */
+  silent: boolean;
+}
+
+/** The sessions and the waits the push is decided from. */
+export interface PushInputs {
+  sessions: readonly {
+    id: number;
+    kind?: string | undefined;
+    status: string;
+    exitCode: number | null;
+  }[];
+  /** The output tracker's view: it knows quiet, bell and exit only. */
+  trackedAttention: ReadonlyMap<number, AttentionState>;
+  trackedReasons: ReadonlyMap<number, AttentionReason>;
+  /** Sessions with a pending gate decision. */
+  gateWaiting: ReadonlySet<number>;
+  /** Sessions whose agent shows a dialog. */
+  permissionWaiting: ReadonlySet<number>;
+  /** Sessions that go on with a queued message right away. */
+  continuing: ReadonlySet<number>;
+}
+
+/**
+ * The facts of every session. Gate decisions and dialogs only exist in the derived view
+ * (`withGate`, `withPermission`), so it is built here, not read from the tracker.
+ */
+export function pushFactsFor(inputs: PushInputs): Map<number, PushFacts> {
+  const view = withPermission(
+    withGate(
+      { attention: inputs.trackedAttention, reasons: inputs.trackedReasons },
+      inputs.gateWaiting,
+    ),
+    inputs.permissionWaiting,
+  );
+  const facts = new Map<number, PushFacts>();
+  for (const session of inputs.sessions) {
+    facts.set(session.id, {
+      state: view.attention.get(session.id) ?? "idle",
+      reason: view.reasons.get(session.id) ?? null,
+      exitCode: session.status === "exited" ? session.exitCode : undefined,
+      silent: session.id < 0 || session.kind === "update" || inputs.continuing.has(session.id),
+    });
+  }
+  return facts;
+}
+
+/**
+ * Whether a due push is held back: the person looks at the session right now. The tracker never
+ * reports attention for such a session, but a gate decision or dialog does, so the push checks it
+ * when it would go out.
+ */
+export function pushHeldBack(windowWatched: boolean, sessionShown: boolean): boolean {
+  return windowWatched && sessionShown;
+}
+
+/** The push of every session; the one place that decides them. `null`: none. */
+export function pushEventsFor(
+  facts: ReadonlyMap<number, PushFacts>,
+): Map<number, PushEvent | null> {
+  const events = new Map<number, PushEvent | null>();
+  for (const [id, fact] of facts) {
+    events.set(id, fact.silent ? null : pushEventFor(fact.state, fact.exitCode, fact.reason));
+  }
+  return events;
 }
 
 /**
@@ -189,6 +300,7 @@ export function pushEventFor(
  * session's program and number (or its name, if allowed), never terminal content.
  */
 export const PUSH_TEXTS: Record<PushEvent, MessageKey> = {
+  asks: "push.asks",
   waiting: "push.waiting",
   done: "push.done",
   failed: "push.failed",

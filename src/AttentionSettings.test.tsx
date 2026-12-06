@@ -298,7 +298,7 @@ describe("AttentionSettings phone push", () => {
   it("offers only the service while the push is off and unchanged", async () => {
     await render();
     expect(host.querySelector("#push-ntfy-url")).toBeNull();
-    expect(switchFor(t("push.eventWaiting"))).toBeNull();
+    expect(switchFor(t("push.eventAsks"))).toBeNull();
     expect(button(t("push.test"))).toBeUndefined();
     expect(button(t("push.save"))).toBeUndefined();
   });
@@ -328,7 +328,7 @@ describe("AttentionSettings phone push", () => {
     });
     expect(host.textContent).toContain(t("push.saved"));
     act(() => {
-      switchFor(t("push.eventDone"))?.click();
+      switchFor(t("push.eventAsks"))?.click();
     });
     expect(host.textContent).not.toContain(t("push.saved"));
     expect(host.textContent).toContain(t("push.unsaved"));
@@ -342,9 +342,10 @@ describe("AttentionSettings phone push", () => {
     });
     expect(host.querySelector("#push-ntfy-url")).not.toBeNull();
     expect(host.querySelector("#push-ntfyToken")).not.toBeNull();
-    for (const key of ["push.eventWaiting", "push.eventDone", "push.eventFailed"] as const) {
-      expect(switchFor(t(key))?.checked, key).toBe(true);
-    }
+    // Out of the box only what needs the person: a question or approval, and a failure.
+    expect(switchFor(t("push.eventAsks"))?.checked).toBe(true);
+    expect(switchFor(t("push.eventFailed"))?.checked).toBe(true);
+    expect(switchFor(t("push.eventFinished"))?.checked).toBe(false);
     expect(switchFor(t("push.includeTitle"))?.checked).toBe(false);
     expect(button(t("push.test"))).not.toBeUndefined();
     expect(host.textContent).toContain(t("push.unsaved"));
@@ -357,7 +358,7 @@ describe("AttentionSettings phone push", () => {
       pushover?.click();
     });
     act(() => {
-      switchFor(t("push.eventDone"))?.click();
+      switchFor(t("push.eventAsks"))?.click();
     });
     expect(push.save).not.toHaveBeenCalled();
     await act(async () => {
@@ -367,7 +368,7 @@ describe("AttentionSettings phone push", () => {
     expect(push.save).toHaveBeenCalledWith(
       expect.objectContaining({
         provider: "pushover",
-        events: { waiting: true, done: false, failed: true },
+        events: { asks: false, waiting: false, done: false, failed: true },
       }),
     );
     expect(host.textContent).toContain(t("push.saved"));

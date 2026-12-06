@@ -417,6 +417,16 @@ export function GaugeIcon(props: IconProps) {
   );
 }
 
+/** A coin: a session's cost passed the person's limit. */
+export function CoinIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M8 5.2v5.6" />
+    </Svg>
+  );
+}
+
 /** Two arrows pressing on a line: compact the agent's context. */
 export function CompactIcon(props: IconProps) {
   return (

@@ -14,17 +14,20 @@ import { useT, type MessageKey } from "./i18n";
 import { SegmentedField, SettingRow, SettingsGroup, SwitchRow } from "./SettingsParts";
 import {
   DEFAULT_PUSH_VIEW,
+  choiceChecked,
   isNtfyUrl,
   isWeakTopic,
   keepsStoredUrl,
   needsTokenAgain,
   parsePushView,
+  PUSH_CHOICES,
   PUSH_EVENTS,
   PUSH_PROVIDERS,
   pushErrorKey,
   randomTopic,
+  withChoice,
   withTopic,
-  type PushEvent,
+  type PushChoice,
   type PushEvents,
   type PushInput,
   type PushProvider,
@@ -39,9 +42,9 @@ const PROVIDER_NAMES: Record<PushProvider, MessageKey> = {
   pushover: "push.pushover",
 };
 
-const EVENT_NAMES: Record<PushEvent, MessageKey> = {
-  waiting: "push.eventWaiting",
-  done: "push.eventDone",
+const CHOICE_NAMES: Record<PushChoice, MessageKey> = {
+  asks: "push.eventAsks",
+  finished: "push.eventFinished",
   failed: "push.eventFailed",
 };
 
@@ -297,13 +300,13 @@ export function PhonePushSettings() {
 
       {provider !== "off" && (
         <>
-          {PUSH_EVENTS.map((event) => (
+          {PUSH_CHOICES.map((choice) => (
             <SwitchRow
-              key={event}
-              label={t(EVENT_NAMES[event])}
-              checked={events[event]}
+              key={choice}
+              label={t(CHOICE_NAMES[choice])}
+              checked={choiceChecked(events, choice)}
               onChange={(checked) => {
-                setEvents((current) => ({ ...current, [event]: checked }));
+                setEvents((current) => withChoice(current, choice, checked));
               }}
             />
           ))}

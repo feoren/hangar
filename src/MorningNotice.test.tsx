@@ -22,6 +22,7 @@ const REVIEW: DailyReview = {
   activeMs: 5 * HOUR,
   runMs: 6 * HOUR,
   sessionCount: 1,
+  turnCount: 0,
   commitCount: 1,
   truncated: false,
   projects: [

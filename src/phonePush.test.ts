@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  choiceChecked,
   DEFAULT_PUSH_VIEW,
   isNtfyUrl,
   isWeakTopic,
@@ -10,11 +11,17 @@ import {
   parsePushView,
   pushErrorKey,
   pushEventFor,
+  pushEventsFor,
+  pushFactsFor,
+  pushHeldBack,
+  PUSH_CHOICES,
+  withChoice,
   PushScheduler,
   randomTopic,
   urlOrigin,
   withTopic,
   type PushEvent,
+  type PushFacts,
 } from "./phonePush";
 
 describe("token and topic rules", () => {
@@ -81,7 +88,7 @@ describe("parsePushView", () => {
       provider: "pushover",
       ntfyUrl: "https://ntfy.sh/topic",
       includeTitle: true,
-      events: { waiting: false, done: true, failed: false },
+      events: { asks: false, waiting: true, done: true, failed: false },
       ntfyToken: false,
       pushoverUser: true,
       pushoverToken: true,
@@ -94,12 +101,13 @@ describe("parsePushView", () => {
       parsePushView({
         provider: "email",
         ntfyUrl: 42,
-        events: { waiting: "yes", done: false },
+        events: { waiting: "yes", done: true },
         ntfyToken: "tk_secret",
       }),
     ).toEqual({
       ...DEFAULT_PUSH_VIEW,
-      events: { waiting: true, done: false, failed: true },
+      // "Finished" is one switch: either of the two turns both on.
+      events: { asks: true, waiting: true, done: true, failed: true },
     });
   });
 });
@@ -127,6 +135,13 @@ describe("isNtfyUrl", () => {
 describe("pushEventFor", () => {
   it("names the state a push tells about", () => {
     expect(pushEventFor("attention", undefined)).toBe("waiting");
+    expect(pushEventFor("attention", undefined, "quiet")).toBe("waiting");
+    expect(pushEventFor("attention", undefined, null)).toBe("waiting");
+    expect(pushEventFor("attention", undefined, "bell")).toBe("asks");
+    expect(pushEventFor("attention", undefined, "permission")).toBe("asks");
+    expect(pushEventFor("attention", undefined, "gate")).toBe("asks");
+    // A program that ended is not a question, whatever the last reason was.
+    expect(pushEventFor("attention", 0, "bell")).toBe("done");
     expect(pushEventFor("attention", 0)).toBe("done");
     expect(pushEventFor("attention", 2)).toBe("failed");
     expect(pushEventFor("attention", null)).toBe("failed");
@@ -225,5 +240,158 @@ describe("PushScheduler", () => {
     expect(sent).toEqual([]);
     timers.advance(400);
     expect(sent).toEqual([[1, "failed"]]);
+  });
+});
+
+describe("the default choices", () => {
+  it("send only what needs the person", () => {
+    expect(DEFAULT_PUSH_VIEW.events).toEqual({
+      asks: true,
+      waiting: false,
+      done: false,
+      failed: true,
+    });
+    expect(
+      PUSH_CHOICES.filter((choice) => choiceChecked(DEFAULT_PUSH_VIEW.events, choice)),
+    ).toEqual(["asks", "failed"]);
+  });
+
+  it("switch a finished turn and a finished program together", () => {
+    const on = withChoice(DEFAULT_PUSH_VIEW.events, "finished", true);
+    expect(on).toEqual({ asks: true, waiting: true, done: true, failed: true });
+    expect(choiceChecked(on, "finished")).toBe(true);
+    const off = withChoice(on, "finished", false);
+    expect(choiceChecked(off, "finished")).toBe(false);
+    expect(withChoice(off, "asks", false).asks).toBe(false);
+  });
+});
+
+describe("pushEventsFor", () => {
+  const waiting: PushFacts = {
+    state: "attention",
+    reason: "quiet",
+    exitCode: undefined,
+    silent: false,
+  };
+
+  it("makes a pending gate decision and an agent's dialog a question", () => {
+    const events = pushEventsFor(
+      new Map([
+        [1, { ...waiting, reason: "gate" }],
+        [2, { ...waiting, reason: "permission" }],
+        [3, waiting],
+      ]),
+    );
+    expect(events.get(1)).toBe("asks");
+    expect(events.get(2)).toBe("asks");
+    expect(events.get(3)).toBe("waiting");
+  });
+
+  it("goes back to what the tracker saw once the dialog is over", () => {
+    expect(pushEventsFor(new Map([[1, { ...waiting, reason: "permission" }]])).get(1)).toBe("asks");
+    expect(pushEventsFor(new Map([[1, waiting]])).get(1)).toBe("waiting");
+    expect(
+      pushEventsFor(new Map([[1, { ...waiting, state: "working", reason: null }]])).get(1),
+    ).toBeNull();
+  });
+
+  it("sends nothing for placeholders, updates and a session that goes on", () => {
+    expect(
+      pushEventsFor(new Map([[1, { ...waiting, reason: "gate", silent: true }]])).get(1),
+    ).toBeNull();
+  });
+
+  it("lets a repeated question send one message", () => {
+    const timers = manualTimers();
+    const sent: [number, PushEvent][] = [];
+    const scheduler = new PushScheduler(1000, timers);
+    scheduler.setSender((id, event) => {
+      sent.push([id, event]);
+    });
+    const facts = new Map([[1, { ...waiting, reason: "gate" as const }]]);
+    for (let round = 0; round < 3; round += 1) {
+      for (const [id, event] of pushEventsFor(facts)) scheduler.change(id, event);
+      timers.advance(400);
+    }
+    timers.advance(2000);
+    expect(sent).toEqual([[1, "asks"]]);
+  });
+});
+
+describe("pushFactsFor", () => {
+  const session = (id: number, extra: Partial<{ kind: string; status: string }> = {}) => ({
+    id,
+    status: "running",
+    exitCode: null,
+    ...extra,
+  });
+  const base = {
+    sessions: [
+      session(1),
+      session(2),
+      session(3),
+      session(4),
+      session(-1),
+      session(5, { kind: "update" }),
+    ],
+    trackedAttention: new Map<number, "attention">(),
+    trackedReasons: new Map<number, "quiet">(),
+    gateWaiting: new Set<number>(),
+    permissionWaiting: new Set<number>(),
+    continuing: new Set<number>(),
+  };
+
+  it("sees a gate decision and a dialog that the output tracker never reports", () => {
+    const facts = pushFactsFor({
+      ...base,
+      gateWaiting: new Set([1]),
+      permissionWaiting: new Set([2]),
+    });
+    expect(pushEventsFor(facts).get(1)).toBe("asks");
+    expect(pushEventsFor(facts).get(2)).toBe("asks");
+    expect(pushEventsFor(facts).get(3)).toBeNull();
+  });
+
+  it("keeps the tracker's waiting, and a gate decision wins over a dialog", () => {
+    const facts = pushFactsFor({
+      ...base,
+      trackedAttention: new Map([[3, "attention"]]),
+      trackedReasons: new Map([[3, "quiet"]]),
+      gateWaiting: new Set([4]),
+      permissionWaiting: new Set([4]),
+    });
+    expect(pushEventsFor(facts).get(3)).toBe("waiting");
+    expect(facts.get(4)?.reason).toBe("gate");
+  });
+
+  it("is silent for placeholders, update sessions and a session that goes on", () => {
+    const facts = pushFactsFor({
+      ...base,
+      gateWaiting: new Set([-1, 5, 1]),
+      continuing: new Set([1]),
+    });
+    const events = pushEventsFor(facts);
+    expect(events.get(-1)).toBeNull();
+    expect(events.get(5)).toBeNull();
+    expect(events.get(1)).toBeNull();
+  });
+
+  it("reads the exit code of an ended program", () => {
+    const facts = pushFactsFor({
+      ...base,
+      sessions: [{ id: 1, status: "exited", exitCode: 2 }],
+      trackedAttention: new Map([[1, "attention"]]),
+      trackedReasons: new Map([[1, "exit"]]),
+    });
+    expect(pushEventsFor(facts).get(1)).toBe("failed");
+  });
+});
+
+describe("pushHeldBack", () => {
+  it("holds a push back only for a session the person looks at right now", () => {
+    expect(pushHeldBack(true, true)).toBe(true);
+    expect(pushHeldBack(true, false)).toBe(false);
+    expect(pushHeldBack(false, true)).toBe(false);
+    expect(pushHeldBack(false, false)).toBe(false);
   });
 });

@@ -179,6 +179,32 @@ export function snapshotTitle(entry: Snapshot): SnapshotTitle {
   };
 }
 
+/**
+ * The slider over the steps: it needs at least two to be worth a control, and runs from the
+ * oldest (position 1) to the newest (position `count`), the way time reads left to right.
+ */
+export const SLIDER_MIN_STEPS = 2;
+
+/** The steps oldest first, as the slider walks them (the list the backend sends is newest first). */
+export function sliderSteps(list: SnapshotList): Snapshot[] {
+  return list.snapshots.length < SLIDER_MIN_STEPS ? [] : [...list.snapshots].reverse();
+}
+
+/**
+ * The slider position (1 to `steps.length`) of the step the person picked, by its number; the
+ * newest when none was picked or the picked one is gone (the oldest of 50 drops out).
+ */
+export function sliderPosition(steps: readonly Snapshot[], picked: number | null): number {
+  const index = picked === null ? -1 : steps.findIndex((entry) => entry.number === picked);
+  return index === -1 ? steps.length : index + 1;
+}
+
+/** The step at a slider position; positions outside the range are moved into it. */
+export function stepAtPosition(steps: readonly Snapshot[], position: number): Snapshot | undefined {
+  if (steps.length === 0 || !Number.isFinite(position)) return undefined;
+  return steps[Math.min(steps.length, Math.max(1, Math.round(position))) - 1];
+}
+
 /** Whether a `snapshots-changed` payload concerns the session `id`. */
 export function concernsSession(payload: unknown, id: number): boolean {
   return payload === id;

@@ -60,6 +60,8 @@ export interface DailyReview {
   activeMs: number;
   runMs: number;
   sessionCount: number;
+  /** Working phases that ended within the day: one per turn an agent finished. */
+  turnCount: number;
   commitCount: number;
   projects: ReviewProject[];
   truncated: boolean;
@@ -204,6 +206,8 @@ export function parseDailyReview(value: unknown): DailyReview | null {
   const runMs = num(v("runMs"));
   const sessionCount = num(v("sessionCount"));
   const commitCount = num(v("commitCount"));
+  // Absent in an answer of a backend from before the count: no turns, not a malformed review.
+  const turnCount = num(v("turnCount")) ?? 0;
   const projects = list(v("projects"), parseProject);
   const truncated = bool(v("truncated"));
   if (
@@ -218,7 +222,17 @@ export function parseDailyReview(value: unknown): DailyReview | null {
   ) {
     return null;
   }
-  return { start, end, activeMs, runMs, sessionCount, commitCount, projects, truncated };
+  return {
+    start,
+    end,
+    activeMs,
+    runMs,
+    sessionCount,
+    turnCount,
+    commitCount,
+    projects,
+    truncated,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

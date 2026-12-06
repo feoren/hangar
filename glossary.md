@@ -293,6 +293,10 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Änderungen (Bereich)                            | changes panel                     | `gitDiff.ts`, `ChangesPanel.tsx`; Ctrl+Shift+D                                                        |
 | Aktivitätskalender                              | activity calendar                 | the user's own commits of the last year in the empty window; `activity.ts`                            |
 | Tagesrückblick                                  | daily review                      | one local day's sessions, times and commits; `daily_review.rs`, ADR 0011                              |
+| Tageskarte                                      | today card                        | one calm card for the day: sessions, finished turns, changed files, cost; `TodayCard.tsx`             |
+| Zug (erledigter)                                | turn (finished)                   | one working phase of an agent that ended; `turnCount` of the daily review                             |
+| Kostenhinweis je Session                        | cost limit per session            | `sessionCostLimit`; a quiet mark on the row, never an interruption                                    |
+| Zeitleisten-Schieber                            | timeline slider                   | picks one step of the timeline before the list of all steps; `TimelineView.tsx`                       |
 | Morgenzusammenfassung                           | morning summary                   | yesterday's short review on the first start or focus of a day; `morningReview.ts`                     |
 | Arbeitsprotokoll                                | work log                          | JSON Lines per UTC day under `activity/`, `work_log.rs`; not the activity log                         |
 | Arbeitsphase                                    | working phase                     | one stretch of the state "working", logged when it ends                                               |

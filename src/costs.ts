@@ -234,6 +234,24 @@ export function costNote(
   return cost === null ? t("costs.peekTokens", { tokens }) : t("costs.peek", { tokens, cost });
 }
 
+/**
+ * A session's estimated cost once it reached the person's limit per session; `null` without a
+ * limit, without a price or below it. The conversation's whole cost so far counts (the same as
+ * the row's "cost" element), so a resumed session starts with what it already cost.
+ */
+export function overCostLimit(cost: CostAmount | undefined, limit: number | null): number | null {
+  if (cost === undefined || cost.costUsd === null || limit === null) return null;
+  return cost.costUsd >= limit ? cost.costUsd : null;
+}
+
+/** "Over your limit: ~$5.43 of $5.00" for the peek and the screen reader. */
+export function costLimitNote(cost: number, limit: number, language: string, t: Translate): string {
+  return t("costs.overLimit", {
+    cost: formatUsd(cost, language),
+    limit: formatUsd(limit, language),
+  });
+}
+
 /** The report's entry for today, if the backend listed it. */
 export function todayCost(report: CostReport): DayCost | undefined {
   return report.days.find((day) => day.day === report.today);

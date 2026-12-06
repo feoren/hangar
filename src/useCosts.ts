@@ -9,6 +9,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, COST_USAGE_CHANGED } from "./api";
 import {
   costText,
+  overCostLimit,
   parseCostReport,
   parseKeyUsage,
   type CostReport,
@@ -63,6 +64,33 @@ function subscribe(listener: () => void): () => void {
 export function useCostReport(): CostReport | null {
   // The same snapshot on the server: static renders (tests) see the report as it is.
   const snapshot = () => report;
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+let costLimit: number | null = null;
+
+/** The person's cost limit per session (`Settings.sessionCostLimit`); `null`: none. */
+export function setSessionCostLimit(limit: number | null): void {
+  if (limit === costLimit) return;
+  costLimit = limit;
+  for (const listener of listeners) listener();
+}
+
+/** The limit now in force; `null`: none. */
+export function useSessionCostLimit(): number | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => costLimit,
+    () => costLimit,
+  );
+}
+
+/**
+ * The session's estimated cost while it is at or over the limit, else `null`. A number, so a row
+ * re-renders only when it crosses the limit or the amount changes, not on every report.
+ */
+export function useSessionOverCostLimit(sessionId: number): number | null {
+  const snapshot = () => overCostLimit(report?.sessions.get(sessionId), costLimit);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 

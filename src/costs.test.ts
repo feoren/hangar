@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   budgetFromInput,
   budgetWarning,
+  costLimitNote,
   costNote,
   costText,
   dayLabel,
   formatUsd,
   groupCost,
   MAX_BUDGET_USD,
+  overCostLimit,
   parseBudget,
   parseBudgetWarned,
   parseCostReport,
@@ -134,6 +136,26 @@ describe("parseKeyUsage", () => {
     ]) {
       expect(parseKeyUsage(bad)).toBeNull();
     }
+  });
+});
+
+describe("cost limit per session", () => {
+  const amount = { tokens, total: 10, costUsd: 5, partial: false };
+
+  it("is due once the estimated cost reaches the limit, never without one", () => {
+    expect(overCostLimit(amount, 5)).toBe(5);
+    expect(overCostLimit({ ...amount, costUsd: 5.43 }, 5)).toBe(5.43);
+    expect(overCostLimit({ ...amount, costUsd: 4.99 }, 5)).toBeNull();
+    expect(overCostLimit(amount, null)).toBeNull();
+  });
+
+  it("says nothing for a session without a price or without usage", () => {
+    expect(overCostLimit({ ...amount, costUsd: null }, 0.01)).toBeNull();
+    expect(overCostLimit(undefined, 0.01)).toBeNull();
+  });
+
+  it("writes the note with both amounts", () => {
+    expect(costLimitNote(5.43, 5, "en", t)).toBe("Cost passed your limit of $5.00: now $5.43");
   });
 });
 

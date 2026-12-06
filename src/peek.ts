@@ -73,6 +73,8 @@ export interface PeekNoteSources {
   gateOff?: string | null | undefined;
   /** Exit code of a session that failed (format.ts exitDetail). */
   exit?: string | null | undefined;
+  /** The session's cost passed the person's limit (costs.ts costLimitNote). */
+  costLimit?: string | null | undefined;
   /** A question that was open when Hangar quit (sessionRecap.ts recapNotes). */
   recapQuestion?: string | null | undefined;
   /** The newest test run with its runner and time (sessionRecap.ts testSummary). */
@@ -114,6 +116,7 @@ export function peekNotes(sources: PeekNoteSources): string[] {
     sources.overlap,
     sources.gateOff,
     sources.exit,
+    sources.costLimit,
     sources.recapQuestion,
     sources.tests,
     sources.task,

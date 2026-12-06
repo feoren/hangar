@@ -63,6 +63,9 @@ pub struct DailyReview {
     /// Time in which at least one session ran.
     pub run_ms: i64,
     pub session_count: u32,
+    /// Working phases that ended within the day, across all sessions: one per finished turn of
+    /// an agent. Two sessions working side by side count both.
+    pub turn_count: u32,
     pub commit_count: u32,
     /// Most active first.
     pub projects: Vec<ProjectReview>,
@@ -103,6 +106,8 @@ pub struct SessionReview {
     pub last: i64,
     pub active_ms: i64,
     pub run_ms: i64,
+    /// Working phases within the day (each one a turn the agent finished).
+    pub turns: u32,
     /// Still running at the end of the covered time.
     pub running: bool,
 }
@@ -192,6 +197,7 @@ pub fn merge(
             last,
             active_ms: total(&union(phases.iter().copied())),
             run_ms: total(&covered),
+            turns: count(phases.len()),
             running: session.open && start <= now && now < end,
         };
         let project = projects
@@ -223,6 +229,11 @@ pub fn merge(
     review.active_ms = total(&union(all_phases));
     review.run_ms = total(&union(all_runs));
     review.session_count = count(review.projects.iter().map(|p| p.sessions.len()).sum());
+    review.turn_count = review
+        .projects
+        .iter()
+        .flat_map(|p| &p.sessions)
+        .fold(0, |sum, s| sum.saturating_add(s.turns));
     review
 }
 
@@ -676,6 +687,16 @@ mod tests {
             &HashSet::new(),
         );
         assert_eq!(review.session_count, 3);
+        // Two phases of r-1 and one of r-2, side by side or not; the shell worked in none.
+        assert_eq!(review.turn_count, 3);
+        assert_eq!(
+            review.projects[0]
+                .sessions
+                .iter()
+                .map(|s| s.turns)
+                .collect::<Vec<_>>(),
+            [2, 1]
+        );
         assert_eq!(review.projects.len(), 2);
         let alpha = &review.projects[0];
         assert_eq!(alpha.path, a);

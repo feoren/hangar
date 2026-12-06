@@ -80,7 +80,9 @@ pub enum Provider {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PushEvent {
-    /// The agent waits for the user.
+    /// The agent asks the user something or waits for an approval: it cannot go on without them.
+    Asks,
+    /// The agent finished its turn and waits for the next task.
     Waiting,
     /// The program ended with exit code 0.
     Done,
@@ -88,10 +90,12 @@ pub enum PushEvent {
     Failed,
 }
 
-/// Which events are sent; all of them once a provider is set up.
+/// Which events are sent. Out of the box only the ones that need the person: a question, an
+/// approval and a program that failed; a finished turn or program stays quiet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase", from = "StoredEvents")]
 pub struct Events {
+    pub asks: bool,
     pub waiting: bool,
     pub done: bool,
     pub failed: bool,
@@ -100,9 +104,42 @@ pub struct Events {
 impl Default for Events {
     fn default() -> Self {
         Self {
-            waiting: true,
-            done: true,
+            asks: true,
+            waiting: false,
+            done: false,
             failed: true,
+        }
+    }
+}
+
+/// The events as a file or the window gives them. A file from before `asks` existed has
+/// `waiting` for a question and a finished turn alike: it reads as `asks` = the old `waiting`,
+/// "finished" (`waiting` and `done`) off, and keeps `failed`. The window offers one switch for
+/// "finished", so `waiting` and `done` are always read as the same value.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredEvents {
+    asks: Option<bool>,
+    waiting: Option<bool>,
+    done: Option<bool>,
+    failed: Option<bool>,
+}
+
+impl From<StoredEvents> for Events {
+    fn from(stored: StoredEvents) -> Self {
+        let defaults = Events::default();
+        let (asks, finished) = match stored.asks {
+            Some(asks) => (
+                asks,
+                stored.waiting.unwrap_or(defaults.waiting) || stored.done.unwrap_or(defaults.done),
+            ),
+            None => (stored.waiting.unwrap_or(defaults.asks), false),
+        };
+        Self {
+            asks,
+            waiting: finished,
+            done: finished,
+            failed: stored.failed.unwrap_or(defaults.failed),
         }
     }
 }
@@ -110,6 +147,7 @@ impl Default for Events {
 impl Events {
     pub fn allows(self, event: PushEvent) -> bool {
         match event {
+            PushEvent::Asks => self.asks,
             PushEvent::Waiting => self.waiting,
             PushEvent::Done => self.done,
             PushEvent::Failed => self.failed,
@@ -1046,7 +1084,7 @@ mod tests {
         assert!(!view.include_title);
         assert!(!view.ntfy_token && !view.pushover_user && !view.pushover_token);
         let due = push
-            .for_session(1, PushEvent::Waiting, "{name}", &names(), Instant::now())
+            .for_session(1, PushEvent::Asks, "{name}", &names(), Instant::now())
             .unwrap();
         assert!(due.is_none());
         assert!(matches!(
@@ -1212,6 +1250,7 @@ mod tests {
         let (push, _) = service(&dir);
         let mut settings = pushover(Some("user1"), Some("app1"));
         settings.events = Events {
+            asks: true,
             waiting: true,
             done: false,
             failed: true,
@@ -1231,13 +1270,71 @@ mod tests {
     }
 
     #[test]
+    fn only_what_needs_the_person_is_sent_out_of_the_box() {
+        let events = Events::default();
+        assert!(events.allows(PushEvent::Asks));
+        assert!(events.allows(PushEvent::Failed));
+        assert!(
+            !events.allows(PushEvent::Waiting),
+            "a finished turn stays quiet"
+        );
+        assert!(
+            !events.allows(PushEvent::Done),
+            "a finished program stays quiet"
+        );
+    }
+
+    #[test]
+    fn a_file_from_before_questions_were_told_apart_keeps_questions_and_stops_finished() {
+        let read = |json: &str| serde_json::from_str::<Events>(json).unwrap();
+        let quiet_finished = |asks, failed| Events {
+            asks,
+            waiting: false,
+            done: false,
+            failed,
+        };
+        // The old default: everything on. Questions stay, finished goes quiet.
+        assert_eq!(
+            read(r#"{"waiting":true,"done":true,"failed":true}"#),
+            Events::default()
+        );
+        // The person had switched waiting off: no questions either, `failed` as stored.
+        assert_eq!(
+            read(r#"{"waiting":false,"done":true,"failed":false}"#),
+            quiet_finished(false, false)
+        );
+        assert_eq!(
+            read(r#"{"waiting":true,"done":false,"failed":false}"#),
+            quiet_finished(true, false)
+        );
+    }
+
+    #[test]
+    fn a_file_that_knows_questions_keeps_the_choices_and_finished_is_one_switch() {
+        let read = |json: &str| serde_json::from_str::<Events>(json).unwrap();
+        assert_eq!(
+            read(r#"{"asks":false,"waiting":false,"done":false,"failed":true}"#),
+            Events {
+                asks: false,
+                waiting: false,
+                done: false,
+                failed: true,
+            }
+        );
+        // Written by hand with only one of the two: both read the same, as the window shows it.
+        let finished = read(r#"{"asks":true,"waiting":true,"done":false,"failed":false}"#);
+        assert!(finished.waiting && finished.done && !finished.failed);
+        assert_eq!(read("{}"), Events::default());
+    }
+
+    #[test]
     fn the_message_names_the_program_unless_the_name_is_allowed() {
         let dir = TempDir::new("push-names");
         let (push, _) = service(&dir);
         push.save(ntfy(OPEN, None)).unwrap();
         let start = Instant::now();
         let request = push
-            .for_session(1, PushEvent::Waiting, "{name} waits", &names(), start)
+            .for_session(1, PushEvent::Asks, "{name} waits", &names(), start)
             .unwrap()
             .unwrap();
         assert_eq!(body(&request), "Claude Code (2) waits");
@@ -1245,7 +1342,7 @@ mod tests {
         settings.include_title = true;
         assert!(push.save(settings).unwrap().include_title);
         let request = push
-            .for_session(2, PushEvent::Waiting, "{name} waits", &names(), start)
+            .for_session(2, PushEvent::Asks, "{name} waits", &names(), start)
             .unwrap()
             .unwrap();
         assert_eq!(body(&request), "fix the login bug waits");
@@ -1266,12 +1363,12 @@ mod tests {
         // Ten in the minute, tests included: the session pushes after that wait.
         for id in 0..8 {
             assert!(push
-                .for_session(id, PushEvent::Waiting, "{name}", &names(), start + TEST_GAP)
+                .for_session(id, PushEvent::Asks, "{name}", &names(), start + TEST_GAP)
                 .unwrap()
                 .is_some());
         }
         assert!(push
-            .for_session(9, PushEvent::Waiting, "{name}", &names(), start + TEST_GAP)
+            .for_session(9, PushEvent::Asks, "{name}", &names(), start + TEST_GAP)
             .unwrap()
             .is_none());
     }

@@ -100,6 +100,7 @@ describe("parseSettings", () => {
       showResources: false,
       secondBrain: false,
       brainShape: "nebula",
+      sessionCostLimit: 12.5,
       powerSaving: false,
       keepInTray: true,
       showVersions: false,
@@ -516,6 +517,20 @@ describe("parseSettings", () => {
     }
     for (const value of ["cube", "", 4, null, ["galaxy"]]) {
       expect(parseSettings(JSON.stringify({ brainShape: value }), "de").brainShape).toBe("brain");
+    }
+  });
+
+  it("has no cost limit per session unless one is stored, rounded to cents", () => {
+    expect(defaultSettings("de").sessionCostLimit).toBeNull();
+    expect(parseSettings(JSON.stringify({ language: "en" }), "de").sessionCostLimit).toBeNull();
+    expect(parseSettings(JSON.stringify({ sessionCostLimit: 5 }), "de").sessionCostLimit).toBe(5);
+    expect(parseSettings(JSON.stringify({ sessionCostLimit: 2.456 }), "de").sessionCostLimit).toBe(
+      2.46,
+    );
+    for (const value of [0, -1, "5", null, 1e9, Number.NaN]) {
+      expect(
+        parseSettings(JSON.stringify({ sessionCostLimit: value }), "de").sessionCostLimit,
+      ).toBeNull();
     }
   });
 

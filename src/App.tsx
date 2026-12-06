@@ -362,7 +362,7 @@ import {
   type ShellKind,
   type TreePath,
 } from "./pathQuote";
-import { pushEventFor, PushScheduler, PUSH_TEXTS } from "./phonePush";
+import { pushEventsFor, pushFactsFor, pushHeldBack, PushScheduler, PUSH_TEXTS } from "./phonePush";
 import { isQuietTime, noticesAt } from "./quietHours";
 import {
   isPowerSaving,
@@ -658,6 +658,8 @@ import { newSessionProgram } from "./brainCard";
 import { webgl2Available } from "./brainSupport";
 import type { BrainViewSession } from "./BrainView";
 import { DailyReviewDialog } from "./DailyReviewDialog";
+import { TodayCard } from "./TodayCard";
+import { setSessionCostLimit } from "./useCosts";
 import { PhaseRecorder, type WorkPhase } from "./dailyReview";
 import { tailLines } from "./overview";
 import { PEEK_LINES } from "./peek";
@@ -767,6 +769,7 @@ type OpenDialog =
   | "githubIssue"
   | "worktreeCleanup"
   | "dailyReview"
+  | "today"
   | "shortcuts"
   | null;
 
@@ -1547,12 +1550,16 @@ export function App() {
   const [chimes] = useState(() => new ChimeScheduler(systemClock, playChime));
   /** A push to the phone once a session has stayed waiting, done or failed (phonePush.ts). */
   const [pushes] = useState(() => new PushScheduler());
+  /** Sessions that go on with a queued message right away: no push while they do. */
+  const pushContinuing = useRef(new Set<number>());
   useEffect(() => {
     pushes.setSender((id, event) => {
       const current = settingsRef.current;
       // Quiet hours hold pushes back like every other notice; nothing is sent later.
       if (!current.attentionEnabled || isQuietTime(current.quietHours, new Date())) return;
       if (!stateRef.current.sessions.some((s) => s.id === id)) return;
+      // A gate decision or dialog shows as waiting even in the session the person looks at.
+      if (pushHeldBack(windowWatched(), shownRef.current.has(id))) return;
       // Without parameters the "{name}" stays in the sentence: the backend names the session.
       const template = createTranslator(current.language)(PUSH_TEXTS[event]);
       api.pushSession(id, event, template).catch(() => undefined);
@@ -1563,6 +1570,9 @@ export function App() {
   }, [pushes]);
   // The sessions' CPU and memory and the machine's system bar: both stores ask the backend only
   // while this is on.
+  useEffect(() => {
+    setSessionCostLimit(settings.sessionCostLimit);
+  }, [settings.sessionCostLimit]);
   useEffect(() => {
     setResourcesEnabled(settings.showResources);
     setSystemUsageEnabled(settings.showResources);
@@ -2331,6 +2341,27 @@ export function App() {
       ),
     [trackedAttention, trackedReasons, gate.enabled, pendingGate, permissionWaits],
   );
+  // The one place that decides pushes: from the derived state, so a decision at the gate and an
+  // agent's dialog count as questions (`asks`), not only what the output tracker saw.
+  useEffect(() => {
+    const facts = pushFactsFor({
+      sessions: state.sessions,
+      trackedAttention,
+      trackedReasons,
+      gateWaiting: waitingSessions({ enabled: gate.enabled, pending: pendingGate }),
+      permissionWaiting: permissionWaits,
+      continuing: pushContinuing.current,
+    });
+    for (const [id, event] of pushEventsFor(facts)) pushes.change(id, event);
+  }, [
+    trackedAttention,
+    trackedReasons,
+    gate.enabled,
+    pendingGate,
+    permissionWaits,
+    state.sessions,
+    pushes,
+  ]);
   // Reading waiting sessions aloud, if turned on (ADR 0031).
   useSpokenQuestions({
     attention,
@@ -3368,14 +3399,10 @@ export function App() {
         previous = next;
         previousReason = reason;
         if (chime !== null) chimes.request(chime, settingsRef.current.chimeVolume);
-        // Every call, not only on entering: waiting turns into done or failed when the program
-        // exits while it waits. Update sessions are no agent's work.
-        pushes.change(
-          id,
-          continues || session === undefined || isPlaceholder(id) || session.kind === "update"
-            ? null
-            : pushEventFor(next, terminal.exitCode),
-        );
+        // Every call: a session that goes on with a queued message sends nothing. The push itself
+        // is decided below from the derived state, which knows gate and dialog waits too.
+        if (continues) pushContinuing.current.add(id);
+        else pushContinuing.current.delete(id);
         setReasons((current) => {
           if ((current.get(id) ?? null) === reason) return current;
           const map = new Map(current);
@@ -3420,17 +3447,7 @@ export function App() {
           .catch(() => undefined);
       }
     },
-    [
-      flasher,
-      chimes,
-      pushes,
-      offerDone,
-      takeSnapshot,
-      changeQueue,
-      stallMonitor,
-      confirmPaste,
-      keepClosed,
-    ],
+    [flasher, chimes, offerDone, takeSnapshot, changeQueue, stallMonitor, confirmPaste, keepClosed],
   );
 
   /**
@@ -6992,7 +7009,8 @@ export function App() {
           type: "action",
           label: t("review.menu"),
           run: () => {
-            setDialog("dailyReview");
+            // The calm card first; its "All details" opens the whole review.
+            setDialog("today");
           },
         },
         {
@@ -10371,6 +10389,16 @@ export function App() {
               sessions: state.sessions,
             })}
             language={settings.language}
+            onClose={closeDialog}
+          />
+        )}
+        {dialog === "today" && (
+          <TodayCard
+            language={settings.language}
+            load={api.dailyReview}
+            onDetails={() => {
+              setDialog("dailyReview");
+            }}
             onClose={closeDialog}
           />
         )}

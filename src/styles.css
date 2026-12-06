@@ -10955,7 +10955,30 @@ label.setting-line:hover {
   font-size: 12px;
 }
 
-/* Timeline (TimelineView.tsx): the commit rows, plus going back from an open step. */
+/* Timeline (TimelineView.tsx): the slider over the steps, the commit rows, plus going back from
+   an open step. */
+.timeline-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0 8px;
+}
+
+.timeline-slider .range-field {
+  margin-top: 0;
+}
+
+.timeline-slider-step {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.timeline-slider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
 .timeline-restore {
   margin: 2px 6px 4px;
   font-size: 12px;
@@ -12664,6 +12687,15 @@ body.session-dragging .session-actions {
 /* A session that has used a lot of CPU or memory for a while (resources.ts): the same warm
    color, the numbers are in the row's tooltip. */
 .session-outlier {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--warn);
+}
+
+/* A session whose estimated cost passed the person's limit (costs.ts): the same warm color; the
+   amount is in the peek. */
+.session-cost-limit {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -16388,6 +16420,48 @@ body.session-dragging .session-actions {
 
 .morning-open {
   color: var(--warn);
+}
+
+/* The calm "Today" card: four numbers, the value above its name. */
+.dialog.today-card {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.today-date {
+  margin: 4px 0 12px;
+  font-size: 12.5px;
+}
+
+.today-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+
+.today-tile {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.today-tile dd {
+  margin: 0;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.today-tile dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.today-note {
+  margin: 10px 0 0;
+  font-size: 12px;
 }
 
 /* --- End of cost on the row, group cost, morning summary --- */

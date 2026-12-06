@@ -60,6 +60,11 @@ const CATALOG = {
     help: "costs.earlyHelp",
     parent: "dailyBudget",
   },
+  sessionCostLimit: {
+    section: "general",
+    label: "costs.sessionLimit",
+    help: "costs.sessionLimitHelp",
+  },
   morningReview: { section: "general", label: "morning.setting", help: "morning.settingHelp" },
   notesOpenIn: {
     section: "general",

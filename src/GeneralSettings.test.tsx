@@ -211,6 +211,35 @@ describe("GeneralSettings", () => {
     expect(host.querySelector<HTMLSelectElement>("#budget-early")?.value).toBe("off");
   });
 
+  it("shows a stored cost hint per session in its own field, without anything below it", () => {
+    render({ sessionCostLimit: 5 });
+    const field = host.querySelector<HTMLInputElement>("#session-cost-limit");
+    expect(field?.value).toBe("5");
+    // The daily budget keeps its own field; the hint has no early warning below it.
+    expect(host.querySelector("#daily-budget")).not.toBeNull();
+    expect(host.querySelector("#budget-early")).toBeNull();
+  });
+
+  it("offers the cost hint per session off, and passes a typed amount on", () => {
+    const patches: Partial<Settings>[] = [];
+    render({}, (patch) => patches.push(patch));
+    const input = host.querySelector<HTMLInputElement>("#session-cost-limit");
+    expect(input?.value).toBe("");
+    expect(input?.placeholder).toBe(t("costs.sessionLimitNone"));
+    act(() => {
+      if (input === null) return;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        input,
+        "$7,5",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      input?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+    expect(patches).toEqual([{ sessionCostLimit: 7.5 }]);
+  });
+
   it("lists a stored share that is not one of the choices, so it never reads as off", () => {
     render({ dailyBudget: 10, budgetEarlyPercent: 65 });
     expect(host.querySelector<HTMLSelectElement>("#budget-early")?.value).toBe("65");

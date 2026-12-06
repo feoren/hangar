@@ -196,6 +196,12 @@ export interface Settings {
   /** The shape the second brain takes (brainShape.ts); an unknown value is the brain. */
   brainShape: BrainShape;
   /**
+   * A session whose estimated cost reaches this many dollars gets a quiet mark on its row and a
+   * line in its peek; the agent is never interrupted (costs.ts `overCostLimit`). `null`: off, as
+   * the cost is only known for some programs. Display only, so it lives in localStorage.
+   */
+  sessionCostLimit: number | null;
+  /**
    * On battery, Hangar polls less often and stills the row pulses (power.ts). Only offered where
    * the backend can tell battery from AC; on AC it changes nothing.
    */
@@ -397,6 +403,7 @@ export function defaultSettings(language: Language): Settings {
     showResources: true,
     secondBrain: true,
     brainShape: DEFAULT_SHAPE,
+    sessionCostLimit: null,
     powerSaving: true,
     keepInTray: false,
     showVersions: true,
@@ -531,6 +538,7 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     showResources: flag("showResources"),
     secondBrain: flag("secondBrain"),
     brainShape: parseBrainShape(get("brainShape")),
+    sessionCostLimit: parseBudget(get("sessionCostLimit")),
     powerSaving: flag("powerSaving"),
     keepInTray: flag("keepInTray"),
     showVersions: flag("showVersions"),

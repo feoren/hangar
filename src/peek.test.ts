@@ -62,6 +62,16 @@ describe("peekWidth", () => {
 });
 
 describe("peekNotes", () => {
+  it("puts the cost limit after what needs action and before the recap", () => {
+    expect(
+      peekNotes({
+        exit: "Exit code 1",
+        costLimit: "Cost passed your limit of $5.00: now $5.43",
+        task: "Fix the login",
+      }),
+    ).toEqual(["Exit code 1", "Cost passed your limit of $5.00: now $5.43", "Fix the login"]);
+  });
+
   it("lists overlap, gate note and folder in that order", () => {
     expect(
       peekNotes({ overlap: "Also changed by #2", gateOff: "Gate is off", cwd: "C:\\work\\app" }),

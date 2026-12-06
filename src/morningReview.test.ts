@@ -68,6 +68,7 @@ function review(projects: ReviewProject[]): DailyReview {
     activeMs: 5 * HOUR,
     runMs: 6 * HOUR,
     sessionCount: 3,
+    turnCount: 0,
     commitCount: 12,
     projects,
     truncated: false,

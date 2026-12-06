@@ -9,6 +9,7 @@ import { commitAge, commitDate } from "./gitHistory";
 import { useT, type Translate } from "./i18n";
 import { ChevronIcon } from "./icons";
 import { revealInvisible } from "./invisible";
+import { RangeField } from "./RangeField";
 import { Revealed } from "./Revealed";
 import {
   canRestore,
@@ -17,8 +18,11 @@ import {
   parseRestoreOutcome,
   parseSnapshotList,
   restoreErrorText,
+  sliderPosition,
+  sliderSteps,
   SNAPSHOTS_CHANGED,
   snapshotTitle,
+  stepAtPosition,
   timelineErrorText,
   type Skipped,
   type Snapshot,
@@ -72,6 +76,12 @@ export function TimelineView({ sessionId, reload, language, working, onBusy, onR
   const [asking, setAsking] = useState<Snapshot | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  /** What the slider's steps changed, read once: a snapshot never changes. */
+  const [sliderDetails] = useState(() => new Map<number, GitDiff>());
+  /** The step the slider rests on (its number); `null`: the newest. */
+  const [picked, setPicked] = useState<number | null>(null);
+  /** The list of every step below the slider; folded away while a slider is there. */
+  const [showAll, setShowAll] = useState(false);
   const latest = useRef("");
   const key = `${reload}\n${String(changed)}`;
 
@@ -117,6 +127,8 @@ export function TimelineView({ sessionId, reload, language, working, onBusy, onR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, key]);
 
+  const steps = answer?.load.kind === "done" ? sliderSteps(answer.load.list) : [];
+  const selected = stepAtPosition(steps, sliderPosition(steps, picked));
   const busy = answer?.key !== key || restoring;
   useEffect(() => {
     onBusy(busy);
@@ -212,31 +224,94 @@ export function TimelineView({ sessionId, reload, language, working, onBusy, onR
           {skippedText(list.skipped, t)}
         </p>
       )}
-      {list.snapshots.length === 0 ? (
-        <p className="changes-message">{t("timeline.none")}</p>
-      ) : (
-        <ul className="commit-list">
-          {list.snapshots.map((entry) => (
-            <StepItem
-              key={entry.number}
-              entry={entry}
-              open={expanded.has(entry.number)}
-              detail={details.get(entry.number)}
-              age={commitAge(entry.createdAt, now, language)}
-              date={commitDate(entry.createdAt, language)}
-              restoring={restoring}
-              restorable={restorable}
-              onToggle={() => {
-                toggle(entry.number);
-              }}
-              onRestore={() => {
-                setAsking(entry);
+      {selected !== undefined && (
+        <div className="timeline-slider">
+          <RangeField
+            id="timeline-step"
+            label={t("timeline.slider")}
+            value={sliderPosition(steps, picked)}
+            min={1}
+            max={steps.length}
+            display={t("timeline.sliderValue", {
+              number: sliderPosition(steps, picked),
+              count: steps.length,
+            })}
+            onChange={(position) => {
+              setPicked(stepAtPosition(steps, position)?.number ?? null);
+            }}
+          />
+          <p className="timeline-slider-step">
+            {snapshotTitle(selected).kind === "prompt" ? (
+              <Revealed text={stepLabel(selected, t)} />
+            ) : (
+              stepLabel(selected, t)
+            )}{" "}
+            ·{" "}
+            <span className="muted">
+              {t("changes.files", { count: selected.files })} ·{" "}
+              {commitAge(selected.createdAt, now, language)}
+            </span>
+          </p>
+          <div className="timeline-slider-actions">
+            <button
+              type="button"
+              className="link-button timeline-restore"
+              disabled={restoring || !restorable}
+              onClick={() => {
+                setAsking(selected);
                 // The other sessions in the folder may have changed since the list was read.
                 setChanged((value) => value + 1);
               }}
-            />
-          ))}
-        </ul>
+            >
+              {t("timeline.restore")}
+            </button>
+            <button
+              type="button"
+              className="link-button"
+              aria-expanded={showAll}
+              onClick={() => {
+                setShowAll((value) => !value);
+              }}
+            >
+              {showAll ? t("timeline.hideSteps") : t("timeline.showSteps")}
+            </button>
+          </div>
+          {!restorable && <p className="commit-note">{t("timeline.restoreBusy")}</p>}
+          <SliderStepDetail
+            key={selected.number}
+            sessionId={sessionId}
+            number={selected.number}
+            cache={sliderDetails}
+          />
+        </div>
+      )}
+      {list.snapshots.length === 0 ? (
+        <p className="changes-message">{t("timeline.none")}</p>
+      ) : (
+        (steps.length === 0 || showAll) && (
+          <ul className="commit-list">
+            {list.snapshots.map((entry) => (
+              <StepItem
+                key={entry.number}
+                entry={entry}
+                open={expanded.has(entry.number)}
+                detail={details.get(entry.number)}
+                age={commitAge(entry.createdAt, now, language)}
+                date={commitDate(entry.createdAt, language)}
+                restoring={restoring}
+                restorable={restorable}
+                onToggle={() => {
+                  toggle(entry.number);
+                }}
+                onRestore={() => {
+                  setAsking(entry);
+                  // The other sessions in the folder may have changed since the list was read.
+                  setChanged((value) => value + 1);
+                }}
+              />
+            ))}
+          </ul>
+        )
       )}
       {asking !== null && (
         <RestoreDialog
@@ -321,12 +396,7 @@ function StepItem({
 }) {
   const t = useT();
   const title = snapshotTitle(entry);
-  const text =
-    title.kind === "prompt"
-      ? title.text
-      : title.kind === "undo"
-        ? t("timeline.undo")
-        : t("timeline.step");
+  const text = stepLabel(entry, t);
   const tooltip = [
     title.kind === "prompt" ? revealInvisible(entry.prompt) : text,
     `${t("changes.files", { count: entry.files })} · ${date}`,
@@ -366,6 +436,69 @@ function StepItem({
         </div>
       )}
     </li>
+  );
+}
+
+/** What names a step: its prompt, "before going back" for an undo point, or "agent step". */
+function stepLabel(entry: Snapshot, t: Translate): string {
+  const title = snapshotTitle(entry);
+  if (title.kind === "prompt") return title.text;
+  return title.kind === "undo" ? t("timeline.undo") : t("timeline.step");
+}
+
+/** Waits for the slider to rest before it asks git, so a drag over many steps asks once. */
+const SLIDER_REST_MS = 150;
+
+/**
+ * The changes of the step under the slider. Read when the slider rests on it and kept, so
+ * moving back and forth costs no further call.
+ */
+function SliderStepDetail({
+  sessionId,
+  number,
+  cache,
+}: {
+  sessionId: number;
+  number: number;
+  cache: Map<number, GitDiff>;
+}) {
+  const t = useT();
+  const [answer, setAnswer] = useState<DetailLoad | null>(null);
+  const known = cache.get(number);
+  useEffect(() => {
+    if (cache.has(number)) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      api
+        .snapshotDiff(sessionId, number)
+        .then((value) => {
+          const result = parseGitDiff(value);
+          if (result !== null) cache.set(number, result);
+          if (live) {
+            setAnswer(
+              result === null
+                ? { kind: "error", text: t("timeline.diffFailed", { error: t("error.unknown") }) }
+                : { kind: "done", result },
+            );
+          }
+        })
+        .catch((e: unknown) => {
+          if (live) {
+            setAnswer({ kind: "error", text: timelineErrorText(e, "timeline.diffFailed", t) });
+          }
+        });
+    }, SLIDER_REST_MS);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+    // `t` only changes with the language; the step itself never changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, number, cache]);
+  return (
+    <StepDetail
+      detail={known === undefined ? (answer ?? undefined) : { kind: "done", result: known }}
+    />
   );
 }
 

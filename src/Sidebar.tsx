@@ -4,7 +4,7 @@ import type { AgentCommand, CloudProviderId, Profile, SessionModel } from "./api
 import { AppMenu, type MenuGroup } from "./AppMenu";
 import type { AttentionReason, AttentionState } from "./attention";
 import { Badge } from "./Badge";
-import { costNote } from "./costs";
+import { costLimitNote, costNote } from "./costs";
 import { FolderMenu } from "./FolderMenu";
 import { distinctNames, elideMiddle, parentFolder } from "./folderSections";
 import { folderName, type FolderPrefs } from "./folders";
@@ -41,6 +41,7 @@ import {
   ChevronIcon,
   ClockIcon,
   CloseIcon,
+  CoinIcon,
   DownloadIcon,
   FolderIcon,
   GlobeIcon,
@@ -177,7 +178,12 @@ import {
 } from "./hangarNote";
 import { NoteMarkView } from "./NoteMark";
 import { commandBusy, sessionCommands } from "./agentCommands";
-import { useSessionCost, useSessionCostText } from "./useCosts";
+import {
+  useSessionCost,
+  useSessionCostLimit,
+  useSessionCostText,
+  useSessionOverCostLimit,
+} from "./useCosts";
 import { useSessionResources } from "./useSessionResources";
 import { useGpuColumn } from "./useSystemUsage";
 import { SystemBar } from "./SystemBar";
@@ -680,6 +686,8 @@ export function Sidebar(props: Props) {
     [props.rowLayout, calm],
   );
   const peekCost = useSessionCost(peekSession?.id ?? -1);
+  const peekOverLimit = useSessionOverCostLimit(peekSession?.id ?? -1);
+  const costLimit = useSessionCostLimit();
   /** Mouse handlers of a session row for the peek. */
   const peekHandlers = (id: number): PeekEvents => ({
     onMouseEnter: (event: React.MouseEvent<HTMLElement>) => {
@@ -906,6 +914,10 @@ export function Sidebar(props: Props) {
           overlap: props.overlaps.get(peekSession.id),
           gateOff: gateHint(peekSession.gate, t),
           exit: exitDetail(peekSession, t),
+          costLimit:
+            peekOverLimit === null || costLimit === null
+              ? null
+              : costLimitNote(peekOverLimit, costLimit, props.language, t),
           recapQuestion: peekRecap.question,
           tests: peekRecap.tests,
           task: peekRecap.task,
@@ -2484,6 +2496,13 @@ function SessionItem({
   // title line a mark for an outlier, the peek says why.
   const resources = useSessionResources(session.id);
   const outlier = resources?.outlier === true ? t("session.outlier") : null;
+  // A quiet mark once the session's cost passed the person's limit; the agent is not interrupted.
+  const overLimit = useSessionOverCostLimit(session.id);
+  const rowCostLimit = useSessionCostLimit();
+  const costLimitText =
+    overLimit === null || rowCostLimit === null
+      ? null
+      : costLimitNote(overLimit, rowCostLimit, language, t);
   const usage = resources === undefined || exited ? null : resourceParts(resources, language);
   const gpuColumn = useGpuColumn();
   // The tree flow's rate on the row: a cell kept while the session runs, the numbers while it works.
@@ -2675,6 +2694,7 @@ function SessionItem({
               (gateOff !== null ||
                 overlap !== undefined ||
                 outlier !== null ||
+                costLimitText !== null ||
                 queued ||
                 placement !== null ||
                 devServer !== undefined ||
@@ -2699,6 +2719,12 @@ function SessionItem({
                     <span className="session-outlier">
                       <GaugeIcon size={12} />
                       <span className="sr-only">{outlier}</span>
+                    </span>
+                  )}
+                  {costLimitText !== null && (
+                    <span className="session-cost-limit">
+                      <CoinIcon size={12} />
+                      <span className="sr-only">{costLimitText}</span>
                     </span>
                   )}
                   {/* A queued message: a quiet clock, the text is in the peek. */}

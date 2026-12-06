@@ -48,6 +48,7 @@ function sample(): DailyReview {
     activeMs: 75 * MIN,
     runMs: 3 * HOUR,
     sessionCount: 2,
+    turnCount: 0,
     commitCount: 1,
     truncated: false,
     projects: [
