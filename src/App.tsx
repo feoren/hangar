@@ -266,8 +266,11 @@ import {
   commandBusy,
   commandMenuEntries,
   compactRepeated,
+  parseUserCommands,
   sendCommand,
   sessionCommands,
+  userCommandEntries,
+  type UserCommand,
 } from "./agentCommands";
 import { AgentCommandConfirm } from "./AgentCommandConfirm";
 import {
@@ -1276,7 +1279,13 @@ export function App() {
   /** Session menu (right click on a session), open at this position. */
   const [sessionMenu, setSessionMenu] = useState<{ id: number; x: number; y: number } | null>(null);
   /** The commands submenu of a session (session menu, "Commands …"), at the menu's place. */
-  const [commandMenu, setCommandMenu] = useState<{ id: number; x: number; y: number } | null>(null);
+  const [commandMenu, setCommandMenu] = useState<{
+    id: number;
+    x: number;
+    y: number;
+    /** The person's own commands of a Claude Code session (user_commands.rs), read on opening. */
+    own: UserCommand[];
+  } | null>(null);
   /** A command with `confirm` that waits for the answer of its dialog. */
   const [commandAsk, setCommandAsk] = useState<{ id: number; command: AgentCommand } | null>(null);
   /** When each session last got a compact from its row button (the click's `timeStamp`). */
@@ -5362,6 +5371,21 @@ export function App() {
     return true;
   };
 
+  /**
+   * Opens the commands menu of a session. A Claude Code session also lists the person's own
+   * commands; reading them is quick and only frontmatter, and a failure leaves the section out.
+   */
+  const openCommandMenu = (id: number, at: { x: number; y: number }) => {
+    api.sessionUserCommands(id).then(
+      (raw) => {
+        setCommandMenu({ ...at, id, own: parseUserCommands(raw) });
+      },
+      () => {
+        setCommandMenu({ ...at, id, own: [] });
+      },
+    );
+  };
+
   /** From the menu or quick access: commands that throw the conversation away ask first. */
   const runAgentCommand = (id: number, command: AgentCommand) => {
     if (withholdCommand(id, command)) return;
@@ -7087,7 +7111,7 @@ export function App() {
         break;
       }
       case "commands":
-        if (sessionMenu !== null) setCommandMenu({ ...sessionMenu, id });
+        if (sessionMenu !== null) openCommandMenu(id, sessionMenu);
         break;
       case "subAgents":
         toggleSubAgents(id);
@@ -8136,6 +8160,22 @@ export function App() {
             },
           };
         });
+  const ownItems: PopupItem[] =
+    commandMenuSession === undefined || commandMenu === null
+      ? []
+      : userCommandEntries(commandMenu.own, t, sessionCommands(commandMenuSession, profiles)).map(
+          (entry): PopupItem => {
+            if (entry.type !== "action") return entry;
+            const { command, ...item } = entry;
+            const id = commandMenuSession.id;
+            return {
+              ...item,
+              run: () => {
+                runAgentCommand(id, command);
+              },
+            };
+          },
+        );
   const commandAskSession =
     commandAsk === null ? undefined : state.sessions.find((s) => s.id === commandAsk.id);
 
@@ -9706,7 +9746,7 @@ export function App() {
         )}
         {commandMenu !== null && commandMenuSession !== undefined && (
           <PopupMenu
-            items={commandItems}
+            items={[...commandItems, ...ownItems]}
             className="command-menu"
             label={t("agentCommand.menuFor", { session: commandMenuSession.title })}
             position={commandMenu}

@@ -1675,6 +1675,18 @@ impl SessionManager {
         self.start(updater, None, size, plan, kind, (extras, None), title, sink)
     }
 
+    /// The working folder of a running Claude Code session (its program's sub-agent source is
+    /// Claude Code's), whose own `/` commands the session menu offers. `None` for any other
+    /// session, one that ended or an update session.
+    pub fn claude_session_folder(&self, id: SessionId) -> Option<PathBuf> {
+        let sessions = lock(&self.shared.sessions);
+        let entry = sessions.get(&id)?;
+        (entry.agent.profile.sub_agents == Some(subagents::SubAgentKind::Claude)
+            && entry.info.status == Status::Running
+            && entry.info.kind != SessionKind::Update)
+            .then(|| entry.info.cwd.clone())
+    }
+
     /// The catalog's programs that read skills, with their folders and switch (ADR 0039).
     pub fn skill_sources(&self) -> Vec<crate::skills::Source> {
         self.catalog
@@ -3142,6 +3154,70 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         add(6, "goose", None, false);
         add(7, "script", None, false);
         assert_eq!(manager.uncounted_programs(), ["Goose", "Script"]);
+    }
+
+    /// The own commands' folder comes from the session alone: only a running Claude Code session
+    /// that is no update session names its folder; a starting, ended or other one gets none.
+    #[test]
+    fn only_a_running_claude_code_session_names_its_folder_for_own_commands() {
+        let profiles = crate::profile::parse(
+            "[[profile]]\nid = 'pwsh'\nname = 'PowerShell'\ncommand = 'pwsh'\n",
+        )
+        .unwrap();
+        let catalog = crate::agent_catalog::parse(
+            "[[agent]]\nid = 'claude'\nname = 'Claude'\ncommands = ['claude']\n\
+             sub_agents = 'claude'\n",
+        )
+        .unwrap();
+        let manager = SessionManager::new(profiles, catalog, PathBuf::from("/home/me"));
+        let agent_of = |profile_id: &str| {
+            manager
+                .agents()
+                .iter()
+                .find(|agent| agent.id() == profile_id)
+                .unwrap()
+                .clone()
+        };
+        let add = |id: SessionId, profile_id: &str, kind: SessionKind, status: Status| {
+            let mut info = SessionInfo::new(
+                id,
+                profile_id.into(),
+                "T".into(),
+                PathBuf::from(format!("/w{id}")),
+                0,
+            );
+            info.kind = kind;
+            if status != Status::Starting {
+                info.mark_running().unwrap();
+            }
+            if status == Status::Exited {
+                info.mark_exited(Some(0)).unwrap();
+            }
+            lock(&manager.shared.sessions).insert(
+                id,
+                Entry {
+                    info,
+                    agent: agent_of(profile_id),
+                    generation: 0,
+                    runtime: None,
+                    size: TermSize { cols: 80, rows: 24 },
+                    instructions: None,
+                    sub_agent: None,
+                    model: None,
+                    kill_requested: false,
+                    unattended: None,
+                },
+            );
+        };
+        add(1, "claude", SessionKind::Agent, Status::Running);
+        add(2, "claude", SessionKind::Agent, Status::Exited);
+        add(3, "claude", SessionKind::Update, Status::Running);
+        add(4, "pwsh", SessionKind::Agent, Status::Running);
+        add(5, "claude", SessionKind::Agent, Status::Starting);
+        assert_eq!(manager.claude_session_folder(1), Some(PathBuf::from("/w1")));
+        for id in [2, 3, 4, 5, 99] {
+            assert_eq!(manager.claude_session_folder(id), None, "session {id}");
+        }
     }
 
     #[test]

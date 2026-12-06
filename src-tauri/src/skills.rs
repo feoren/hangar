@@ -197,16 +197,21 @@ pub struct Library {
     pub problems: Vec<Problem>,
 }
 
-struct Root {
-    scope: Scope,
-    folder: Option<PathBuf>,
-    dir: String,
-    abs: PathBuf,
-    readers: Vec<String>,
+pub(crate) struct Root {
+    pub(crate) scope: Scope,
+    pub(crate) folder: Option<PathBuf>,
+    pub(crate) dir: String,
+    pub(crate) abs: PathBuf,
+    pub(crate) readers: Vec<String>,
 }
 
 /// The folders to read: each global folder once, each project folder with each project dir.
-fn roots(home: &Path, dirs: &Dirs, folders: &[PathBuf], sources: &[Source]) -> Vec<Root> {
+pub(crate) fn roots(
+    home: &Path,
+    dirs: &Dirs,
+    folders: &[PathBuf],
+    sources: &[Source],
+) -> Vec<Root> {
     let mut out = Vec::new();
     let mut add = |scope: Scope, folder: Option<&Path>, pick: fn(&SkillDirs) -> &[String]| {
         let mut listed: Vec<&String> = Vec::new();
@@ -245,21 +250,25 @@ fn roots(home: &Path, dirs: &Dirs, folders: &[PathBuf], sources: &[Source]) -> V
 }
 
 /// A skill folder's name: plain characters only ([`skill_switch::valid_skill_name`]).
-fn plain(name: &str) -> bool {
+pub(crate) fn plain(name: &str) -> bool {
     skill_switch::valid_skill_name(name)
 }
 
 /// What one skill folder holds, as far as the listing needs it.
-struct Found {
-    name: String,
-    description: String,
+pub(crate) struct Found {
+    pub(crate) name: String,
+    pub(crate) description: String,
     notes: Vec<Note>,
     fingerprint: String,
     origin: Option<Origin>,
     link: Option<LinkTarget>,
+    /// The frontmatter does not say `user-invocable: false`: a person may call it as `/name`.
+    pub(crate) invocable: bool,
+    /// The frontmatter has an `argument-hint`: the call wants something typed after the name.
+    pub(crate) takes_argument: bool,
 }
 
-fn text_of(fields: &BTreeMap<String, Value>, key: &str) -> Option<String> {
+pub(crate) fn text_of(fields: &BTreeMap<String, Value>, key: &str) -> Option<String> {
     match fields.get(key)? {
         Value::Text(text) => Some(text.trim().to_owned()).filter(|text| !text.is_empty()),
         Value::List(_) => None,
@@ -283,11 +292,17 @@ pub fn fingerprint(text: &str) -> String {
         .collect()
 }
 
-fn cut(text: String, chars: usize) -> String {
+pub(crate) fn cut(text: String, chars: usize) -> String {
     match text.char_indices().nth(chars) {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text,
     }
+}
+
+/// `user-invocable: false` hides a skill from the `/` menu; anything else (or nothing) leaves it
+/// callable.
+pub(crate) fn invocable(fields: &BTreeMap<String, Value>) -> bool {
+    !text_of(fields, "user-invocable").is_some_and(|value| value.eq_ignore_ascii_case("false"))
 }
 
 /// A source named in the frontmatter: a short single line.
@@ -353,13 +368,32 @@ fn read_skill(skill_dir: &Path, folder_name: &str) -> Result<Option<Found>, Prob
         fingerprint: fingerprint(&text),
         origin,
         link: None,
+        invocable: invocable(&fields),
+        takes_argument: fields.contains_key("argument-hint"),
     }))
 }
 
 /// A skills folder of the catalog as it really lies, for the links that may be followed.
-struct Known {
+pub(crate) struct Known {
     canonical: PathBuf,
     target: LinkTarget,
+}
+
+/// The skills folders of `roots` as they really lie, for the links that may be followed.
+pub(crate) fn known_of(roots: &[Root]) -> Vec<Known> {
+    roots
+        .iter()
+        .filter(|root| !no_links::is_network_or_device(&root.abs))
+        .filter_map(|root| {
+            Some(Known {
+                canonical: fs::canonicalize(&root.abs).ok()?,
+                target: LinkTarget {
+                    folder: root.folder.clone(),
+                    dir: root.dir.clone(),
+                },
+            })
+        })
+        .collect()
 }
 
 /// A skill folder that is a link, read through it when it points at a skill folder directly
@@ -383,7 +417,7 @@ fn follow_known(path: &Path, name: &str, known: &[Known]) -> Option<Found> {
 }
 
 /// Reads one skills folder: its skill folders in name order, problems appended to `problems`.
-fn scan_dir(
+pub(crate) fn scan_dir(
     abs: &Path,
     known: &[Known],
     mut problem: impl FnMut(String, ProblemKind),
@@ -449,7 +483,7 @@ struct PluginInstall {
 /// The skills of the installed Claude Code plugins: for each plugin the newest install whose
 /// folder lies below Claude Code's `plugins` folder, its `skills/<name>/SKILL.md`. Read only.
 /// `installed_plugins.json` is Claude Code's own file, its layout read from a 2.1.x install.
-fn plugin_skills(dirs: &Dirs) -> Vec<(String, Found)> {
+pub(crate) fn plugin_skills(dirs: &Dirs) -> Vec<(String, Found)> {
     let plugins_dir = dirs.claude_dir().join("plugins");
     let file = plugins_dir.join("installed_plugins.json");
     let Ok(Some(bytes)) = crate::persist::read_limited(&file, MAX_PLUGINS_FILE_BYTES) else {
@@ -559,19 +593,7 @@ pub fn library(home: &Path, dirs: &Dirs, folders: &[PathBuf], sources: &[Source]
         skill.places.push(place);
     };
     let all_roots = roots(home, dirs, folders, sources);
-    let known: Vec<Known> = all_roots
-        .iter()
-        .filter(|root| !no_links::is_network_or_device(&root.abs))
-        .filter_map(|root| {
-            Some(Known {
-                canonical: fs::canonicalize(&root.abs).ok()?,
-                target: LinkTarget {
-                    folder: root.folder.clone(),
-                    dir: root.dir.clone(),
-                },
-            })
-        })
-        .collect();
+    let known = known_of(&all_roots);
     for root in &all_roots {
         let found = scan_dir(&root.abs, &known, |entry, problem| {
             out.problems.push(Problem {

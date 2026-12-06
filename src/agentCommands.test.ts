@@ -7,12 +7,17 @@ import {
   commandLabel,
   commandMenuEntries,
   compactCommand,
+  MAX_USER_COMMANDS,
+  parseUserCommands,
+  userCommandEntries,
+  userCommandToSend,
   compactRepeated,
   COMPACT_REPEAT_MS,
   sendCommand,
   sessionCommands,
   showCompact,
   startsOver,
+  endsProgram,
 } from "./agentCommands";
 import type { AgentCommand, AgentCommandLabel } from "./api";
 import type { BroadcastTarget } from "./broadcast";
@@ -76,16 +81,19 @@ describe("labels and the submenu", () => {
       "context",
       "status",
       "stats",
-      "effort",
       "plan",
       "rewind",
       "resume",
       "init",
-      "memory",
       "mcp",
       "review",
       "diff",
       "permissions",
+      "doctor",
+      "login",
+      "exit",
+      "effort",
+      "memory",
     ];
     for (const language of LANGUAGES) {
       const tr = createTranslator(language);
@@ -192,6 +200,9 @@ describe("startsOver", () => {
     expect(startsOver({ ...clear, labelKey: "new", text: "/new" })).toBe(true);
     expect(startsOver(compact)).toBe(false);
     expect(startsOver({ label: "Wipe", text: "/wipe", submit: true, confirm: true })).toBe(false);
+    expect(startsOver({ ...clear, labelKey: "exit", text: "/exit" })).toBe(false);
+    expect(endsProgram({ ...clear, labelKey: "exit", text: "/exit" })).toBe(true);
+    expect(endsProgram(clear)).toBe(false);
   });
 });
 
@@ -256,5 +267,74 @@ describe("sendCommand", () => {
     };
     await expect(sendCommand(stalled, compact, () => Promise.resolve())).rejects.toThrow("stalled");
     expect(calls).toEqual([]);
+  });
+});
+
+describe("the person's own commands", () => {
+  const raw = [
+    { name: "release", description: "Ship it", takesArgument: false },
+    { name: "fix", description: "Fix an issue", takesArgument: true },
+  ];
+
+  it("keeps well-formed entries and drops anything else", () => {
+    expect(parseUserCommands("nope")).toEqual([]);
+    expect(parseUserCommands(null)).toEqual([]);
+    expect(
+      parseUserCommands([
+        ...raw,
+        null,
+        "x",
+        { description: "no name" },
+        { name: "two words" },
+        { name: "evil\nname" },
+        { name: "-lead" },
+        { name: "kit:helper" },
+        { name: "plain" },
+      ]),
+    ).toEqual([
+      ...raw,
+      { name: "kit:helper", description: "", takesArgument: false },
+      { name: "plain", description: "", takesArgument: false },
+    ]);
+  });
+
+  it("shows no more than the backend's cut", () => {
+    const many = Array.from({ length: 10 }, (_, index) => ({ name: `c${String(index)}` }));
+    expect(parseUserCommands(many)).toHaveLength(MAX_USER_COMMANDS);
+  });
+
+  it("sends the slash name, and leaves a command that takes an argument in the prompt", () => {
+    const sent = parseUserCommands(raw).map(userCommandToSend);
+    expect(sent).toEqual([
+      { label: "release", text: "/release", submit: true, confirm: false },
+      { label: "fix", text: "/fix", submit: false, confirm: false },
+    ]);
+  });
+
+  it("adds a captioned section after a separator, and none without commands", () => {
+    expect(userCommandEntries([], t)).toEqual([]);
+    const entries = userCommandEntries(parseUserCommands(raw), t);
+    expect(entries.map((entry) => entry.type)).toEqual([
+      "separator",
+      "heading",
+      "action",
+      "action",
+    ]);
+    expect(entries[1]).toMatchObject({ label: "Your commands" });
+    expect(entries[2]).toMatchObject({ key: "own:release", label: "/release", title: "Ship it" });
+    expect(userCommandEntries(parseUserCommands(raw), createTranslator("de"))[1]).toMatchObject({
+      label: "Deine Befehle",
+    });
+  });
+
+  it("leaves out an own command that has the name of a built-in one", () => {
+    const builtIn = [compact];
+    const clash = parseUserCommands([{ name: "compact" }, ...raw]);
+    expect(
+      userCommandEntries(clash, t, builtIn)
+        .filter((entry) => entry.type === "action")
+        .map((entry) => entry.label),
+    ).toEqual(["/release", "/fix"]);
+    expect(userCommandEntries(parseUserCommands([{ name: "compact" }]), t, builtIn)).toEqual([]);
   });
 });

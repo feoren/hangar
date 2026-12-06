@@ -191,9 +191,14 @@ const profiles = [
     // As the agent catalog lists them for Claude Code.
     agentCommands: [
       command("compact", "/compact"),
+      command("model", "/model"),
+      command("doctor", "/doctor"),
+      command("login", "/login"),
       command("context", "/context"),
       command("usage", "/usage"),
-      command("model", "/model"),
+      command("rewind", "/rewind"),
+      command("resume", "/resume"),
+      command("exit", "/exit", true),
       command("clear", "/clear", true),
     ],
   },
@@ -2051,6 +2056,12 @@ const handlers: Record<string, (args: Args) => unknown> = {
   // Sub-agent definitions and their figures.
   sub_agent_library: () => subAgentLibrary,
   skills_library: skillsLibrary,
+  // The person's own commands in a Claude Code session's menu (user_commands.rs), best used first.
+  session_user_commands: () => [
+    { name: "release", description: "Ship the next release", takesArgument: false },
+    { name: "review-pr", description: "Review a pull request", takesArgument: true },
+    { name: "changelog", description: "Draft the changelog entry", takesArgument: false },
+  ],
   set_skills_enabled: () => null,
   save_skill_groups: (args: Args) => {
     const stored = args.groups as { groups: typeof skillGroups };

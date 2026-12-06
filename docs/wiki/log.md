@@ -2462,3 +2462,13 @@ One catalog of every setting feeds a search in the Settings header, a simple mod
 essential settings (on by default, "Show all settings" remembered) and single settings in quick
 access, which also lists recently used entries first. A shortcut overview opens with "?" outside
 terminals and fields. Pages changed: [[0041-findable-settings-and-shortcuts]] (new).
+
+## [2026-12-06] ingest | Claude Code menu by use, own commands
+The Claude Code command menu follows the owner's use counts: `/compact`, `/model`, `/doctor`,
+`/login`, `/context`, `/usage`, `/rewind`, `/resume`, then `/exit` and `/clear`, which ask first.
+`/doctor`, `/login` and `/exit` measured as commands in the 2.1.337 binary, the use counted in the
+local transcripts; filed as a raw record and source. The label keys `effort` and `memory` stay
+valid for own profiles. A new section "Deine Befehle" lists the person's own skills and command
+files, read from frontmatter only with the skills area's rules. Pages changed:
+[[claude-code-menu-commands-measurement]] (new), [[agent-commands]],
+[[agent-commands-extended-measurement]], [[skills-area]], [[0039-skills-area]].

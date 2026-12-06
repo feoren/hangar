@@ -1188,8 +1188,8 @@ mod tests {
         assert_eq!(
             texts("claude"),
             [
-                "/compact", "/context", "/usage", "/model", "/effort", "/plan", "/diff", "/memory",
-                "/mcp", "/rewind", "/resume", "/clear"
+                "/compact", "/model", "/doctor", "/login", "/context", "/usage", "/rewind",
+                "/resume", "/exit", "/clear"
             ]
         );
         assert_eq!(
@@ -1229,11 +1229,13 @@ mod tests {
                     agent.id
                 );
             }
-            // Commands that start over at once ask first; /resume and /rewind open the program's
-            // own chooser, which can be left without a change.
+            // Commands that start over or end the program at once ask first; /resume and /rewind
+            // open the program's own chooser, which can be left without a change.
             for command in &agent.agent_commands {
-                let starts_over =
-                    matches!(command.label_key, Some(LabelKey::Clear | LabelKey::New));
+                let starts_over = matches!(
+                    command.label_key,
+                    Some(LabelKey::Clear | LabelKey::New | LabelKey::Exit)
+                );
                 assert_eq!(
                     command.confirm, starts_over,
                     "{} {}",
@@ -1270,8 +1272,8 @@ mod tests {
         assert_eq!(
             texts(&merged[0]),
             [
-                "/compact", "/context", "/usage", "/model", "/effort", "/plan", "/diff", "/memory",
-                "/mcp", "/rewind", "/resume", "/clear", "/review"
+                "/compact", "/model", "/doctor", "/login", "/context", "/usage", "/rewind",
+                "/resume", "/exit", "/clear", "/review"
             ]
         );
         // Another program behind the catalog id keeps only its own commands.

@@ -226,6 +226,20 @@
         "ru": "Субагентов под сеансом теперь можно сворачивать и разворачивать. Hangar запоминает это для каждого сеанса, даже после перезапуска.",
         "tr": "Bir oturumun altındaki alt ajanları artık daraltıp genişletebilirsin. Hangar bunu her oturum için hatırlar, yeniden başlatmadan sonra bile.",
         "zh": "现在可以折叠和展开会话下方的子代理。Hangar 会按会话记住这一状态，重启后也不变。"
+        },
+        {
+        "de": "Befehlsmenü von Claude Code neu geordnet, mit „Setup prüfen“, „Anmelden“ und „Programm beenden“ sowie deinen meistgenutzten eigenen Befehlen und Skills.",
+        "en": "Claude Code's command menu is reordered, with Check setup, Sign in and Quit program, and lists your most used own commands and skills.",
+        "el": "Το μενού εντολών του Claude Code έχει νέα σειρά, με Έλεγχο εγκατάστασης, Σύνδεση και Έξοδο, και δείχνει τις εντολές και τα skills που χρησιμοποιείς πιο συχνά.",
+        "es": "El menú de comandos de Claude Code tiene un nuevo orden, con Comprobar configuración, Iniciar sesión y Salir, y muestra tus comandos y skills más usados.",
+        "fr": "Le menu des commandes de Claude Code est réordonné, avec Vérifier l'installation, Se connecter et Quitter, et affiche tes commandes et skills les plus utilisés.",
+        "it": "Il menu dei comandi di Claude Code è riordinato, con Controlla configurazione, Accedi ed Esci, e mostra i tuoi comandi e skill più usati.",
+        "ja": "Claude Code のコマンドメニューを並べ替え、セットアップ確認・サインイン・終了を追加。よく使う自作のコマンドとスキルも表示します。",
+        "pl": "Menu poleceń Claude Code ma nową kolejność, z opcjami Sprawdź konfigurację, Zaloguj się i Zakończ, oraz pokazuje twoje najczęstsze polecenia i skille.",
+        "pt": "O menu de comandos do Claude Code foi reordenado, com Verificar configuração, Iniciar sessão e Sair, e mostra os teus comandos e skills mais usados.",
+        "ru": "Меню команд Claude Code переупорядочено: добавлены «Проверить настройку», «Войти» и «Выйти», показаны твои самые частые команды и скиллы.",
+        "tr": "Claude Code komut menüsü yeniden sıralandı; Kurulumu denetle, Oturum aç ve Çık eklendi, en çok kullandığın komut ve skill'ler de listelenir.",
+        "zh": "Claude Code 的命令菜单已重新排序，新增检查设置、登录和退出，并列出你最常用的自有命令和技能。"
       }
     ]
   },

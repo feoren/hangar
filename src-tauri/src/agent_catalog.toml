@@ -143,11 +143,12 @@
 #                    session of the program, typed in as a bracketed paste:
 #                    { label_key = "compact", text = "/compact", submit = true, confirm = false }.
 #                    Exactly one of label_key (a label Hangar translates: compact, clear, new,
-#                    model, usage, context, status, stats, effort, plan, rewind, resume, init,
-#                    memory, mcp, review, diff, permissions) or label (own text, up to 40
-#                    characters). text: one line, up to 200 characters, no leading space,
+#                    model, usage, context, status, stats, plan, rewind, resume, init, mcp,
+#                    review, diff, permissions, doctor, login, exit, effort, memory) or label
+#                    (own text, up to 40 characters). text: one line, up to 200 characters,
+#                    no leading space,
 #                    each text once. Order matters: the most used first, commands that
-#                    replace the conversation (resume, clear, new) last. Only commands that
+#                    replace the conversation (resume, exit, clear, new) last. Only commands that
 #                    run without an argument; the menu stays at 12 or fewer entries per program
 #                    so it fits the smallest window.
 #                    submit (default true): Enter follows. confirm (default false): ask first,
@@ -235,22 +236,22 @@ agent_args = ["--agent", "{agent}"]
 # Sub-agents in .claude/agents/*.md; default model for them through CLAUDE_CODE_SUBAGENT_MODEL
 # (2.1.325 binary, docs/wiki/pages/sources/sub-agent-models-research.md).
 agent_program = "claude"
-# Command table of the 2.1.337 binary (/usage has the aliases cost and stats): the most used
-# first, then what replaces the conversation last. /rewind and /resume open the program's own
-# chooser, so only /clear asks first:
+# Command table of the 2.1.337 binary (/usage has the aliases cost and stats), in the order the
+# owner's own use counts gave (213 sessions: /compact, /model, /login, /doctor, /clear, /exit):
+# what is used often first, then what ends or replaces the conversation last. /doctor, /login
+# and /exit are registered commands of that table too. /rewind and /resume open the program's own
+# chooser, so only /exit and /clear ask first:
 # docs/wiki/pages/sources/agent-commands-extended-measurement.md.
 agent_commands = [
   { label_key = "compact", text = "/compact" },
+  { label_key = "model", text = "/model" },
+  { label_key = "doctor", text = "/doctor" },
+  { label_key = "login", text = "/login" },
   { label_key = "context", text = "/context" },
   { label_key = "usage", text = "/usage" },
-  { label_key = "model", text = "/model" },
-  { label_key = "effort", text = "/effort" },
-  { label_key = "plan", text = "/plan" },
-  { label_key = "diff", text = "/diff" },
-  { label_key = "memory", text = "/memory" },
-  { label_key = "mcp", text = "/mcp" },
   { label_key = "rewind", text = "/rewind" },
   { label_key = "resume", text = "/resume" },
+  { label_key = "exit", text = "/exit", confirm = true },
   { label_key = "clear", text = "/clear", confirm = true },
 ]
 # `--model <alias|id>` with the aliases fable, opus, sonnet, haiku. An alias always starts the

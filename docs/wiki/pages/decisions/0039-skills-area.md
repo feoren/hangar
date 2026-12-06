@@ -63,6 +63,10 @@ A "Skills" section in Settings beside Sub-agents, version 1:
   another folder the catalog lists, which is how `npx skills` lays its store out; every other
   link shows as a problem and is not followed.
 - A skill whose `name` differs from its folder gets no switch until they agree.
+- The same reading rules serve a second place (2026-12-06): a Claude Code session's command menu
+  lists the person's own skills and command files as "Deine Befehle" (`user_commands.rs`,
+  [[agent-commands]]): frontmatter only, known folders only, `user-invocable: false` and
+  `skillOverrides` off hidden, ordered by `skillUsage`, at most six.
 - A damaged `skill-groups.json` is set aside as `skill-groups.json.broken` before the next save.
 
 ## Evidence

@@ -1407,6 +1407,12 @@
           "markdownDescription": "Enables the session_resources command without any pre-configured scope."
         },
         {
+          "description": "Enables the session_user_commands command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-session-user-commands",
+          "markdownDescription": "Enables the session_user_commands command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_launcher_count command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-launcher-count",
@@ -3049,6 +3055,12 @@
           "type": "string",
           "const": "deny-session-resources",
           "markdownDescription": "Denies the session_resources command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the session_user_commands command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-session-user-commands",
+          "markdownDescription": "Denies the session_user_commands command without any pre-configured scope."
         },
         {
           "description": "Denies the set_launcher_count command without any pre-configured scope.",

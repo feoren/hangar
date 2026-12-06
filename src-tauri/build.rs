@@ -247,6 +247,7 @@ const COMMANDS: &[&str] = &[
     "dictation_remove_model",
     "sub_agent_library",
     "skills_library",
+    "session_user_commands",
     "set_skills_enabled",
     "save_skill_groups",
     "create_sub_agent",

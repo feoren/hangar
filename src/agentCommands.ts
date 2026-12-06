@@ -22,16 +22,19 @@ const LABELS: Record<AgentCommandLabel, MessageKey> = {
   context: "agentCommand.context",
   status: "agentCommand.status",
   stats: "agentCommand.stats",
-  effort: "agentCommand.effort",
   plan: "agentCommand.plan",
   rewind: "agentCommand.rewind",
   resume: "agentCommand.resume",
   init: "agentCommand.init",
-  memory: "agentCommand.memory",
   mcp: "agentCommand.mcp",
   review: "agentCommand.review",
   diff: "agentCommand.diff",
   permissions: "agentCommand.permissions",
+  doctor: "agentCommand.doctor",
+  login: "agentCommand.login",
+  exit: "agentCommand.exit",
+  effort: "agentCommand.effort",
+  memory: "agentCommand.memory",
 };
 
 /** What a command needs from its session. */
@@ -125,6 +128,11 @@ export function startsOver(command: AgentCommand): boolean {
   return command.labelKey === "clear" || command.labelKey === "new";
 }
 
+/** Whether the command ends the program (`/exit`), and the session with it; its question says so. */
+export function endsProgram(command: AgentCommand): boolean {
+  return command.labelKey === "exit";
+}
+
 /**
  * Types the command into one session the way "Send to several" does: a bracketed paste, then,
  * when the command submits, Enter as a separate write after `pause`. Resolves to `false` when
@@ -174,6 +182,84 @@ export function commandMenuEntries(
     })),
   ];
 }
+
+/** One of the person's own commands (Rust `UserCommand`, user_commands.rs). */
+export interface UserCommand {
+  /** What follows the slash. */
+  name: string;
+  description: string;
+  /** Left in the prompt to be completed instead of sent at once. */
+  takesArgument: boolean;
+}
+
+/** The most own commands the menu shows, as the backend cuts them (Rust `MAX_SHOWN`). */
+export const MAX_USER_COMMANDS = 6;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** The backend's answer, checked: entries of another shape are dropped, never trusted. */
+export function parseUserCommands(raw: unknown): UserCommand[] {
+  if (!Array.isArray(raw)) return [];
+  const out: UserCommand[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const { name, description, takesArgument } = item;
+    // A name goes into the session as typed text, so only plain names pass (Rust `plain`).
+    if (typeof name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(name)) continue;
+    out.push({
+      name,
+      description: typeof description === "string" ? description : "",
+      takesArgument: takesArgument === true,
+    });
+    if (out.length === MAX_USER_COMMANDS) break;
+  }
+  return out;
+}
+
+/** The command a click on one of the person's own commands sends. */
+export function userCommandToSend(own: UserCommand): AgentCommand {
+  return {
+    label: own.name,
+    text: `/${own.name}`,
+    submit: !own.takesArgument,
+    confirm: false,
+  };
+}
+
+/**
+ * The menu's section "Deine Befehle": a separator, a caption and one entry per own command (name
+ * as the label, description as the tooltip). An own command with the text of one of the menu's
+ * `builtIn` commands is left out: the program runs its own command under that name, and the menu
+ * would list it twice. Nothing for none, so the section is left out.
+ */
+export function userCommandEntries(
+  own: readonly UserCommand[],
+  t: Translate,
+  builtIn: readonly AgentCommand[] = [],
+): UserCommandEntry[] {
+  const taken = new Set(builtIn.map((command) => command.text.trim()));
+  const shown = own.filter((command) => !taken.has(`/${command.name}`));
+  if (shown.length === 0) return [];
+  return [
+    { type: "separator", key: "own-separator" },
+    { type: "heading", key: "own-heading", label: t("agentCommand.own") },
+    ...shown.map((command): UserCommandEntry => ({
+      type: "action",
+      key: `own:${command.name}`,
+      label: `/${command.name}`,
+      title: command.description,
+      command: userCommandToSend(command),
+    })),
+  ];
+}
+
+/** An entry of the own-commands section; the caller attaches what choosing it does. */
+export type UserCommandEntry =
+  | { type: "separator"; key: string }
+  | { type: "heading"; key: string; label: string }
+  | { type: "action"; key: string; label: string; title: string; command: AgentCommand };
 
 /** Quick access entries for the active session's commands, found by label, text or program. */
 export function commandLauncherItems(

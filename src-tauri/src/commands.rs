@@ -1365,6 +1365,34 @@ pub async fn skills_library(
     .map_err(|error| skill_groups::GroupError::Task(error.to_string()))
 }
 
+/// The person's own `/` commands for a running Claude Code session (user_commands.rs): its
+/// skills and command files from the global folders, the session's project folder and the
+/// plugins, best first and at most six. The backend finds the folder from the session's id;
+/// any other session gets none. Reads only frontmatter.
+#[tauri::command]
+pub async fn session_user_commands(
+    window: tauri::Window,
+    manager: Manager<'_>,
+    id: SessionId,
+) -> Result<Vec<crate::user_commands::UserCommand>, skill_groups::GroupError> {
+    check_skills_window(window.label())?;
+    let Some(folder) = manager.claude_session_folder(id) else {
+        return Ok(Vec::new());
+    };
+    let sources = manager.skill_sources();
+    let home = manager.home().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::user_commands::list(
+            &home,
+            &skill_switch::Dirs::from_env(&home),
+            Some(&folder),
+            &sources,
+        )
+    })
+    .await
+    .map_err(|error| skill_groups::GroupError::Task(error.to_string()))
+}
+
 /// Switches skills on or off in one program's own settings (the catalog's `skill_switch`): only
 /// the entries of the named skills change, in one write. A program without a switch is an error.
 #[tauri::command]

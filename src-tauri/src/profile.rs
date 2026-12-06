@@ -579,6 +579,25 @@ command='a'
         ));
     }
 
+    /// Label keys the built-in lists dropped stay valid: an own `profiles.toml` that names them
+    /// must load after an update as before, or every profile in it would be gone at the start.
+    #[test]
+    fn retired_label_keys_still_load() {
+        use crate::agent_commands::LabelKey;
+        let source = "[[profile]]
+id='a'
+name='A'
+command='a'
+agent_commands=[{ label_key='effort', text='/effort' }, { label_key='memory', text='/memory' }]
+";
+        let keys: Vec<_> = parse(source).unwrap()[0]
+            .agent_commands
+            .iter()
+            .map(|command| command.label_key)
+            .collect();
+        assert_eq!(keys, [Some(LabelKey::Effort), Some(LabelKey::Memory)]);
+    }
+
     #[test]
     fn models_and_local_servers_are_read_and_checked() {
         let profiles = parse(

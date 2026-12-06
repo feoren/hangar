@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-session-user-commands"
+description = "Enables the session_user_commands command without any pre-configured scope."
+commands.allow = ["session_user_commands"]
+
+[[permission]]
+identifier = "deny-session-user-commands"
+description = "Denies the session_user_commands command without any pre-configured scope."
+commands.deny = ["session_user_commands"]

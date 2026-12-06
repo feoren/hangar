@@ -4,7 +4,7 @@ type: synthesis
 tags: [skills, agents, settings, claude-code, codex]
 sources: [[skills-research]]
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # Skills area
@@ -72,3 +72,10 @@ usage, task prompts), `skill_switch.rs` (switches), `skill_groups.rs` (groups), 
 ## Tasks for agents
 `create_session` takes `skill` (`name`, `dir`, `project`). The name must be a plain skill name and
 `dir` a folder some catalog program lists; the window never sends prompt text.
+
+## Reused for the command menu
+
+`user_commands.rs` reuses the scan of this area (`roots`, `scan_dir`, `plugin_skills`, `usage`,
+the link rule and every limit) for a Claude Code session's own `/` commands, and adds
+`user-invocable` and `argument-hint` to what the frontmatter read keeps. Contract:
+[[agent-commands]].

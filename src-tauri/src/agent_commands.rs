@@ -42,18 +42,20 @@ pub enum LabelKey {
     Status,
     /// Session statistics (Gemini `/stats`).
     Stats,
-    /// Set how much the model reasons (Claude Code `/effort`).
-    Effort,
     /// Switch to plan mode (Claude Code and Codex `/plan`).
     Plan,
     /// Restore an earlier point of the conversation or the code (Claude Code `/rewind`).
     Rewind,
+    /// Check the installation and setup and fix what is wrong (Claude Code `/doctor`).
+    Doctor,
+    /// Sign in or switch the account (Claude Code `/login`).
+    Login,
+    /// Leave the program (Claude Code `/exit`); the session ends with it.
+    Exit,
     /// Pick up another saved conversation (`/resume`); it replaces the current one.
     Resume,
     /// Create the project's instruction file (Codex `/init`).
     Init,
-    /// Edit the memory and instruction files (Claude Code `/memory`).
-    Memory,
     /// Manage MCP servers (Claude Code and Codex `/mcp`).
     Mcp,
     /// Review the current changes (Codex `/review`).
@@ -62,6 +64,11 @@ pub enum LabelKey {
     Diff,
     /// Choose what the program may do without asking (Codex `/permissions`).
     Permissions,
+    /// Set how much the model reasons (Claude Code `/effort`). No built-in list uses it any more
+    /// (2026-12-06); it stays so an own `profiles.toml` that names it still loads.
+    Effort,
+    /// Edit the memory and instruction files (Claude Code `/memory`). Kept like [`Self::Effort`].
+    Memory,
 }
 
 /// One command of a program. In TOML exactly one of `label_key` (a label Hangar translates) and

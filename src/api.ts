@@ -176,16 +176,20 @@ export type AgentCommandLabel =
   | "context"
   | "status"
   | "stats"
-  | "effort"
   | "plan"
   | "rewind"
   | "resume"
   | "init"
-  | "memory"
   | "mcp"
   | "review"
   | "diff"
-  | "permissions";
+  | "permissions"
+  | "doctor"
+  | "login"
+  | "exit"
+  // Retired from the built-in lists, still valid in an own profiles.toml.
+  | "effort"
+  | "memory";
 
 /** Rust `AgentCommand`: exactly one of `labelKey` and `label` is set. */
 export interface AgentCommand {
@@ -493,6 +497,11 @@ export const api = {
   /** Switches skills on or off in one program's own settings; rejects with the reason. */
   setSkillsEnabled: (program: string, names: readonly string[], enabled: boolean) =>
     invoke<null>("set_skills_enabled", { program, names, enabled }),
+  /**
+   * The person's own `/` commands for a running Claude Code session (user_commands.rs); check
+   * with `parseUserCommands` (agentCommands.ts). Any other session gets none.
+   */
+  sessionUserCommands: (id: number) => invoke<unknown>("session_user_commands", { id }),
   /** Stores the whole group list; answers with what was stored. */
   saveSkillGroups: (groups: unknown) => invoke<unknown>("save_skill_groups", { groups }),
 

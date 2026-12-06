@@ -672,7 +672,12 @@ fn project_setup_commands_check_the_main_window() {
 #[test]
 fn skills_commands_check_the_main_window() {
     let commands = read("src/commands.rs");
-    for name in ["skills_library", "set_skills_enabled", "save_skill_groups"] {
+    for name in [
+        "skills_library",
+        "set_skills_enabled",
+        "save_skill_groups",
+        "session_user_commands",
+    ] {
         assert!(
             command_body(&commands, name).contains("check_skills_window(window.label())"),
             "{name} does not check the caller"
@@ -680,7 +685,12 @@ fn skills_commands_check_the_main_window() {
     }
     for capability in ["capabilities/panel.json", "capabilities/file-viewer.json"] {
         let text = read(capability);
-        for prefix in ["skills-library", "set-skills-enabled", "skill-groups"] {
+        for prefix in [
+            "skills-library",
+            "set-skills-enabled",
+            "skill-groups",
+            "session-user-commands",
+        ] {
             assert!(!text.contains(prefix), "{capability} grants {prefix}");
         }
     }
@@ -689,6 +699,7 @@ fn skills_commands_check_the_main_window() {
         "allow-skills-library",
         "allow-set-skills-enabled",
         "allow-save-skill-groups",
+        "allow-session-user-commands",
     ] {
         assert!(
             main.contains(&format!("\"{permission}\"")),

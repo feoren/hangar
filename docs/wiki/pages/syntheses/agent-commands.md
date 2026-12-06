@@ -2,9 +2,9 @@
 title: Agent commands and compacting from the context meter
 type: synthesis
 tags: [agents, slash-commands, session-menu, quick-access, context-meter, profiles]
-sources: ["[[agent-commands-measurement]]", "[[agent-commands-extended-measurement]]"]
+sources: ["[[agent-commands-measurement]]", "[[agent-commands-extended-measurement]]", "[[claude-code-menu-commands-measurement]]"]
 created: 2026-11-14
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # Agent commands and compacting from the context meter
@@ -25,11 +25,14 @@ row's actions. The commands are data, not code.
   ([[catalog]]).
 - One entry: `{ label_key = "compact", text = "/compact", submit = true, confirm = false }`.
   Exactly one of `label_key` (translated by Hangar: `compact`, `clear`, `new`, `model`, `usage`,
-  `context`, `status`, `stats`, `effort`, `plan`, `rewind`, `resume`, `init`, `memory`, `mcp`,
-  `review`, `diff`, `permissions`) or `label` (own text, 1 to 40 characters). `text`: one line, 1 to
+  `context`, `status`, `stats`, `plan`, `rewind`, `resume`, `init`, `mcp`, `review`, `diff`,
+  `permissions`, `doctor`, `login`, `exit`, and `effort` and `memory`, which no built-in list uses
+  since 2026-12-06 but an own `profiles.toml` may still name) or `label` (own text, 1 to 40
+  characters). `text`: one line, 1 to
   200 characters, no leading space (it would turn `/clear` into a plain prompt), each text once
   per program. `submit` (default true): Enter follows. `confirm` (default false): a dialog asks
-  first; only for the label keys `clear` and `new` it also says that the context starts empty.
+  first; only for the label keys `clear` and `new` it also says that the context starts empty,
+  and for `exit` that the session ends with the program.
 - Checked by `agent_commands::check` when loading (`src-tauri/src/agent_commands.rs`). A broken
   entry fails the file like any other field: the catalog test fails, `profiles.toml` shows the
   reload notice with the profile and the reason, and the previous profiles stay in use.
@@ -40,11 +43,12 @@ row's actions. The commands are data, not code.
 
 | Program | Commands (label key) | Evidence |
 | ------- | -------------------- | -------- |
-| Claude Code 2.1.337 | `/compact`, `/context`, `/usage`, `/model`, `/effort`, `/plan`, `/diff`, `/memory`, `/mcp`, `/rewind`, `/resume`, `/clear` (confirm) | command table in the binary ([[agent-commands-extended-measurement]]) |
+| Claude Code 2.1.337 | `/compact`, `/model`, `/doctor`, `/login`, `/context`, `/usage`, `/rewind`, `/resume`, `/exit` (confirm), `/clear` (confirm) | command table in the binary ([[agent-commands-extended-measurement]], [[claude-code-menu-commands-measurement]]); order from the owner's own use counts, see below |
 | Codex CLI 0.174.0 | `/compact`, `/status`, `/model`, `/plan`, `/diff`, `/review`, `/permissions`, `/mcp`, `/init`, `/resume`, `/new` (confirm) | popup descriptions and help text in the binary ([[agent-commands-extended-measurement]]) |
 | Gemini CLI | `/compress` (compact), `/stats` (stats), `/model` (model), `/clear` (clear, confirm) | vendor command reference only |
 
-`/clear` and `/new` start over with an empty context at once, so they ask first. `/resume` and
+`/clear` and `/new` start over with an empty context at once, and `/exit` ends the program, so
+they ask first. `/resume` and
 `/rewind` do not: each opens the program's own chooser, which Esc leaves without a change, so a
 second question in Hangar would only add a click. Claude Code keeps the
 previous session on disk and Codex in its history ([[agent-commands-measurement]]); the dialog
@@ -52,10 +56,16 @@ does not promise that, because Gemini's reference does not say so.
 
 ## Choosing the commands
 
-- Order: what a running session needs most comes first (compact, context, usage, model), then
-  settings and views, and last the commands that replace the conversation (`resume`, `clear`,
-  `new`), so a stray click on a top entry never discards anything. Quick access keeps the same
-  order.
+- Order: what a running session needs most comes first, then settings and views, and last the
+  commands that replace or end the conversation (`resume`, `exit`, `clear`, `new`), so a stray
+  click on a top entry never discards anything. Quick access keeps the same order. Claude Code's
+  list follows the owner's own use, counted in the local Claude Code transcripts since 2026-11-05
+  ([[claude-code-menu-commands-measurement]]): `/compact` 57, `/model` 35, `/login` 30, `/doctor`
+  11, `/clear` 7, `/exit` 2; never typed: `/context`, `/usage`, `/effort`, `/plan`, `/diff`, `/memory`, `/mcp`,
+  `/rewind`, `/resume`. So `/effort`, `/plan`, `/diff`, `/memory` and `/mcp` left the list
+  (their label keys stay, so an own `profiles.toml` that names `effort` or `memory` still loads:
+  an unknown label key fails the whole file; `plan`, `diff` and `mcp` are used by Codex), while `/context`, `/usage`, `/rewind` and `/resume` stay as cheap reads
+  and choosers after the used ones.
 - At most 12 per program (`agent_catalog.rs` test): with 12 entries and the caption the menu is
   381 px high (measured in Chromium with `src/styles.css`), and the smallest window is 420 px
   high. Commands a profile adds can make it longer; then the menu scrolls inside the window
@@ -63,13 +73,50 @@ does not promise that, because Gemini's reference does not say so.
   headings, and the order already groups it.
 - Only commands that run without an argument. `/effort`, `/resume` and `/rewind` open a chooser
   in the terminal; `/add-dir <path>` and Codex `/mention` need input and are left out.
-- Left out of Claude Code on purpose: `/exit`, `/logout`, `/login`, `/vim`, `/terminal-setup`,
-  `/theme`, `/config` (reconfigure without helping a running task), and `/permissions`, `/init`,
-  `/status`, `/export`, `/hooks`, `/doctor`, `/release-notes`, `/help` (rarely needed in the
-  middle of a task, and the program's own `/help` lists them). `/review` and `/security-review`
+- Left out of Claude Code on purpose: `/logout`, `/vim`, `/terminal-setup`, `/theme`, `/config`
+  (reconfigure without helping a running task), and `/permissions`, `/init`, `/status`,
+  `/export`, `/hooks`, `/release-notes`, `/help` (rarely needed in the middle of a task, and the
+  program's own `/help` lists them). `/effort`, `/plan`, `/diff`, `/memory` and `/mcp` exist but
+  the owner never used them from the menu. `/review` and `/security-review`
   do not exist as commands in 2.1.337, `/todos` neither, `/agents` is removed.
 - Left out of Codex: `/mention`, `/fork`, `/rename`, `/clear` (it clears the screen and starts a
   chat, like `/new`), `/logout`, `/quit`, `/exit` and the debug entries.
+
+## The person's own commands ("Deine Befehle")
+
+For a running Claude Code session the commands submenu ends with a section of the person's own
+skills and command files, after a separator and the caption "Deine Befehle" (other programs get
+none; with no own command the section is left out). The window asks the backend
+(`session_user_commands`, main window only, by session id; the backend takes the folder from the
+session and answers empty unless the session's program has the Claude Code sub-agent source) when
+the submenu opens.
+
+- **What is read** (`src-tauri/src/user_commands.rs`, built on `skills.rs`): the skills of
+  Claude Code's global folder and of the session's project folder (the catalog's `skill_dirs` of
+  the program that has the `claude_overrides` switch), the `.md` files directly in the `commands`
+  folder beside each of them, and the skills of the installed plugins (shown as `plugin:skill`).
+  Only the file name and the frontmatter's `description`, `user-invocable` and `argument-hint`
+  are kept; the body is never handed on. The limits are the skills area's (256 KB per file, 256
+  entries per folder, no hidden or `synced` folders, plain names only). Sub folders of `commands`
+  (Claude Code's namespaces) and plugin command files are not read.
+- **Links:** a skill folder that is a link is followed only into another known skills folder
+  (as in [[skills-area]]); a command file that is a link is skipped.
+- **Hidden:** `user-invocable: false` (value compared without case) and every skill whose
+  `skillOverrides` entry in Claude Code's settings is `off`. `name-only` and
+  `user-invocable-only` stay (a person can still call them). The organization's managed
+  overrides are not evaluated here, so a skill they switch off may still show.
+- **Order:** by Claude Code's use count (`skillUsage` in `~/.claude.json`, the skills area's
+  reader), newer use first on a tie, then alphabetically; at most 6. A name found twice (global
+  and project, skill and command) shows once, the first in that order.
+- **Sending:** a click types `/<name>` like the other menu commands (bracketed paste, Enter as a
+  separate write, no send into a question on screen). An entry whose frontmatter has an
+  `argument-hint` is only pasted without Enter, so the person completes it.
+- The menu is `.command-menu`, which scrolls inside the window. Measured in the README mock
+  (light and dark, Chromium, 2026-12-06): 10 built-in rows, the caption and a section of 3 are
+  440 px high (rows of 29 px), so the full section of 6 makes about 527 px; in the smallest window
+  (420 px high) the menu scrolls inside it, as intended.
+- An own command with the name of one of the menu's built-in commands is left out, because the
+  program runs its own command under that name.
 
 ## Sending
 

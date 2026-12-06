@@ -7,7 +7,7 @@ raw: raw/2026-12-05-agent-commands-extended-measurement.md
 url: none
 retrieved: 2026-12-05
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # Measurement: slash command tables of Claude Code 2.1.337 and Codex CLI 0.174.0
@@ -33,7 +33,10 @@ executables, to pick more commands for the session menu than the first five
 - Which commands ask for input without an argument comes from argument hints only: `/effort`,
   `/resume` and `/rewind` take an optional or no argument (a chooser opens).
 
+`/doctor`, `/login` and `/exit` as commands of the same binary and the owner's use of the
+commands are measured in [[claude-code-menu-commands-measurement]] (2026-12-06).
+
 ## Significance for Hangar
 
-The built-in lists of Claude Code (12 commands) and Codex (11) in [[agent-commands]] come from
-this table. Gemini CLI is unchanged.
+The built-in lists of Claude Code (10 commands since 2026-12-06) and Codex (11) in
+[[agent-commands]] come from this table. Gemini CLI is unchanged.

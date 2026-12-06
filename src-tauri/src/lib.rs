@@ -149,6 +149,7 @@ pub mod tray;
 pub mod turn_failures;
 pub mod unattended;
 pub mod updates;
+pub mod user_commands;
 pub mod version;
 pub mod website_status;
 #[cfg(windows)]
@@ -1138,6 +1139,7 @@ pub fn run() -> tauri::Result<()> {
             commands::dictation_remove_model,
             commands::sub_agent_library,
             commands::skills_library,
+            commands::session_user_commands,
             commands::set_skills_enabled,
             commands::save_skill_groups,
             commands::create_sub_agent,
