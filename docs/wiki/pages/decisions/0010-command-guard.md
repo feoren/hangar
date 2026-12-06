@@ -4,9 +4,9 @@ type: decision
 status: accepted
 superseded_by:
 tags: [gate, hooks, team, shell, security, claude-code, pi, opencode, codex]
-sources: ["[[shell-tool-input-shapes]]", "[[opencode-gate-live-measurement]]", "[[agent-hooks-per-session-research]]", "[[codex-gate-live-measurement]]", "[[claude-http-hook-measurement]]"]
+sources: ["[[shell-tool-input-shapes]]", "[[opencode-gate-live-measurement]]", "[[agent-hooks-per-session-research]]", "[[codex-gate-live-measurement]]", "[[claude-http-hook-measurement]]", "[[opencode-pi-project-plugins-measurement]]"]
 created: 2026-11-14
-updated: 2026-11-22
+updated: 2026-12-06
 ---
 
 # ADR 0010: Command guard in the agent gate
@@ -222,6 +222,26 @@ Option 2 with reach A.
   command of the project (git common folder) matching that guard rule, and a deny wins over an
   allow. File answers do not fit a command decision and command answers no edit
   (`Answer::fits`, checked before any rule is saved).
+- **Block only for what nobody can see (amended 2026-12-06, security wave).** A card for
+  `hangar-too-long` (a command over 64 KiB or with a NUL, an edit path over 4 KiB or with a NUL)
+  offers "Block" only, with a line that says why: Hangar can neither show nor check all of it,
+  so nobody could allow it knowingly ("only offer what works"). The backend refuses "allow once"
+  and "always allow" for it too (`command_guard::allowable`, `Gate::accepts`). The card counts
+  what it does not show from the whole length: the endpoint keeps the start and the length of a
+  cut command or path (`gate::CutText`), and the in-process extensions, which cut a command over
+  128 KiB themselves (on a whole character), send its whole length as `tool_input.command_chars`.
+  A command said to be longer than what arrived is taken as cut and never checked as whole.
+  Before, the card always said nothing was missing. Switching the guard off releases held
+  commands but not an edit held this way. A known shell tool (`Bash`, `PowerShell`, `Shell`)
+  whose `command` is there but no text is blocked at once with a reason (fail closed; with the
+  guard off it goes ahead like every command); no `command` at all runs nothing and goes ahead.
+  Tests: `gate_service.rs` `an_overlong_command_counts_what_is_not_shown_and_can_only_be_blocked`,
+  `a_command_cut_by_the_extension_counts_its_whole_length`,
+  `an_unreadable_edit_path_counts_what_is_not_shown_and_can_only_be_blocked`,
+  `a_shell_command_that_is_no_text_is_blocked`; `tests/gate_hook.rs`
+  `extension_shell_commands_that_are_no_text_are_blocked`,
+  `extensions_cut_a_huge_command_but_count_all_of_it`,
+  `extensions_block_commands_when_their_variable_changes_after_load`; `src/GateCard.test.tsx`.
 - **Fail safe.** No answer within the gate's 10 minutes denies the command with a reason that
   names the rules. A full queue denies it too ("too many decisions waiting, retry"): Claude
   Code's "ask" is not always a person [UNVERIFIED: in its bypass, auto-accept and `-p` modes the

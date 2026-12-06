@@ -2518,3 +2518,12 @@ refuses to empty `/`, the home folder or a folder without its marker file `.hang
 `.env.*`. The README screenshot tool talks to the browser over a pipe instead of a TCP port, and
 the notices tool no longer finds programs in the working folder. Pages changed:
 [[release-rollout]] (new section "Script checks").
+
+## [2026-12-06] ingest | Project plugins of OpenCode and Pi, gate security wave
+Measured without model requests whether OpenCode 2.4.4 and Pi 1.8.0 load plugins a project brings
+along into the process that runs Hangar's gate (OpenCode: yes, unasked, from every folder above,
+before Hangar's; Pi: after project trust, working folder only). Such a folder now gets no gate.
+Filed the gate fixes of the same wave: block only for `hangar-too-long` with the count of what is
+not shown, shell commands that are no text blocked, `HANGAR_GATE` read once at load, cleanup
+never following junctions. Pages changed: [[opencode-pi-project-plugins-measurement]] (new),
+[[agent-gate-adapters]], [[0010-command-guard]].

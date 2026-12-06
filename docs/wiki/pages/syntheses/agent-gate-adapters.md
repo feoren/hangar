@@ -2,9 +2,9 @@
 title: "Agent gate adapters: Codex, Gemini, Copilot, Qwen, Pi, Oh My Pi, OpenCode and Droid"
 type: synthesis
 tags: [gate, hooks, team, codex, gemini, copilot, qwen, pi, omp, opencode, droid, catalog, helper]
-sources: ["[[agent-hooks-per-session-research]]", "[[agent-hooks-remaining-agents-research]]", "[[gate-hook-helper-measurement]]", "[[codex-gate-live-measurement]]", "[[opencode-gate-live-measurement]]", "[[pi-gate-live-measurement]]", "[[copilot-gate-live-measurement]]", "[[opencode2-and-gemini-gate-findings]]", "[[opencode2-gate-live-measurement]]", "[[agent-hooks-cursor-cline-gemini-opencode2-research]]", "[[cursor-gate-live-measurement]]", "[[claude-http-hook-measurement]]", "[[mixed-team-live-measurement]]", "[[claude-repo-settings-hooks-measurement]]", "[[codex-shell-environment-measurement]]"]
+sources: ["[[agent-hooks-per-session-research]]", "[[agent-hooks-remaining-agents-research]]", "[[gate-hook-helper-measurement]]", "[[codex-gate-live-measurement]]", "[[opencode-gate-live-measurement]]", "[[pi-gate-live-measurement]]", "[[copilot-gate-live-measurement]]", "[[opencode2-and-gemini-gate-findings]]", "[[opencode2-gate-live-measurement]]", "[[agent-hooks-cursor-cline-gemini-opencode2-research]]", "[[cursor-gate-live-measurement]]", "[[claude-http-hook-measurement]]", "[[mixed-team-live-measurement]]", "[[claude-repo-settings-hooks-measurement]]", "[[codex-shell-environment-measurement]]", "[[opencode-pi-project-plugins-measurement]]"]
 created: 2026-11-12
-updated: 2026-11-26
+updated: 2026-12-06
 ---
 
 # Agent gate adapters: Codex, Gemini, Copilot, Qwen, Pi, Oh My Pi, OpenCode and Droid
@@ -78,6 +78,10 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
   `LaunchGate::ended` removes them on a thread of its own (it runs under the session lock); a
   later start of the endpoint removes folders whose port no longer listens, as for the Claude Code
   launcher settings files.
+  Neither cleanup follows a junction: one that is itself a session folder, or lies inside one, is
+  removed as a link and its target stays (measured on Windows 11 with `mklink /J`,
+  `gate_service.rs` `cleaning_up_session_folders_never_follows_a_junction`; Rust's
+  `remove_dir_all` does not descend into reparse points).
 - **Arguments before the user's.** `GateLaunch.prepend` puts global options before the profile's
   arguments, because Codex's may start with a subcommand (`resume --last`).
 - **Conflicts.** A profile that already sets `QWEN_CODE_SYSTEM_SETTINGS_PATH` or
@@ -92,10 +96,13 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
 
 > [!note] Shell commands
 > Since [[0010-command-guard]] Claude Code's matcher also names `Bash` and `PowerShell`; the Pi
-> extension sends `bash` as `Bash` and `powershell` as `PowerShell`, the OpenCode plugin `bash` as
-> `Bash` (on Windows as `Shell`) with its `workdir`, each with `tool_input.command`
-> ([[shell-tool-input-shapes]]). The other recipes, Codex's included, still match edit tools only;
-> the reasons are in the ADR.
+> extension sends `bash` as `Bash` and `powershell` as `PowerShell`, the OpenCode 1.x plugin
+> `bash` and the OpenCode 2.x plugin `shell` as `Bash` (on Windows as `Shell`) with its `workdir`,
+> each with `tool_input.command` ([[shell-tool-input-shapes]], [[opencode2-gate-live-measurement]]).
+> A command over 128 KiB is cut on a whole character and sent with `tool_input.command_chars`,
+> its whole length, so the card can count what it does not show; a known shell tool whose
+> `command` is there but no text is sent as `null` and blocked by the endpoint (fail closed).
+> The other recipes, Codex's included, still match edit tools only; the reasons are in the ADR.
 
 ## Recipe per CLI
 
@@ -210,7 +217,14 @@ could not be written). The window shows both like the other states; `profileSett
 Two more read the working folder's own settings before a start (`src-tauri/src/repo_hooks.rs`,
 from the working folder up to the git root, plus the root checkout of a linked worktree):
 `repoHooks` (Codex: the folder brings `.codex/hooks.json` or a `hooks` table in
-`.codex/config.toml`; the session starts without the trust bypass and so without the gate) and
+`.codex/config.toml`; the session starts without the trust bypass and so without the gate.
+OpenCode: `.opencode/plugin/` or `.opencode/plugins/` with an entry, or a `plugin` or `plugins`
+list in `opencode.json`, `opencode.jsonc` or `.opencode/opencode.json(c)`, in the working folder
+or any folder above it, past the git root. Pi: `.pi/extensions/` with an entry, or `extensions`
+or `packages` in `.pi/settings.json`, of the working folder only. Both CLIs load such plugins
+into the process that runs Hangar's gate, OpenCode without asking and before Hangar's, Pi after
+the folder is trusted ([[opencode-pi-project-plugins-measurement]]); the session starts without
+the gate) and
 `repoSettings` (Claude Code: `disableAllHooks`, `allowManagedHooksOnly`, an `allowedHttpHookUrls`
 without the endpoint's URLs or an `httpHookAllowedEnvVars` without the token variables; the hooks
 still go in, but the gate never shows as active, [[claude-repo-settings-hooks-measurement]]).
@@ -236,6 +250,16 @@ still go in, but the gate never shows as active, [[claude-repo-settings-hooks-me
   variable out where there are any. Child processes of
   that Gemini session inherit the variable, so a Gemini CLI started from its shell trusts its own
   folder too.
+- **Plugins of the project in the agent's process.** OpenCode and Pi load plugins the working
+  folder brings along into the same process as Hangar's gate ([[opencode-pi-project-plugins-measurement]]);
+  such a plugin could remove or change `HANGAR_GATE`, patch `node:http` or run commands itself.
+  Hangar therefore starts such a folder without the gate (`repoHooks`, above). As a second line
+  the gate plugin reads `HANGAR_GATE` once at load: when it is gone or different at a tool call,
+  shell commands are blocked and edits are still asked with the value read at load. That only
+  helps where Hangar's plugin loads first (Pi's `-e`), not against OpenCode's project plugins,
+  which load before it. A plugin added while the session runs, or one in the user's own plugin
+  folders, is not seen; Pi with a trusted folder is detected only by the folder's files, not by
+  the stored trust.
 - **`HANGAR_GATE` visible to the agent.** The agent's shell commands see `HANGAR_GATE` (port and
   token), as Claude Code's see `HANGAR_HOOK_TOKEN` today. The token only lets that session ask the
   local gate about its own edits; it dies with the process.
@@ -252,7 +276,9 @@ still go in, but the gate never shows as active, [[claude-repo-settings-hooks-me
   answers 503, which would turn a busy moment into denied edits, and a session whose endpoint is
   gone has no way to recover. So the extension catches every error and lets the edit
   through (Pi shows a warning in its UI), like the helper and Claude Code's HTTP hook; the
-  extension waits at most 630 s.
+  extension waits at most 630 s. Shell commands are the exception ([[0010-command-guard]]): a
+  failed question, a handler error, a `command` that is no text and a `HANGAR_GATE` changed
+  after load all block the command.
 - **`OPENCODE_CONFIG_CONTENT` for the session.** Child processes of the OpenCode session inherit
   it, together with `HANGAR_GATE`, so an OpenCode started from its shell also loads the gate plugin
   and asks with the parent session's token while that session lives. It replaces an inline
@@ -280,6 +306,7 @@ still go in, but the gate never shows as active, [[claude-repo-settings-hooks-me
 | Pi: `edit` live, Hangar's "ask" in the TUI, a real model's reaction to the reason | not measured (Node test of the extension in `tests/gate_hook.rs`) |
 | Oh My Pi: `-e` without trust prompt, `tool_call` block, edit modes and their path fields, `node:http` under Bun | not measured (not installed) |
 | Droid: `--settings` carries `hooks` in the REPL, `Edit` and `ApplyPatch` input, JSON deny with exit 0, hook shell on Windows | not measured (not installed); helper round trip through cmd.exe or `sh -c` in `tests/gate_hook.rs` |
+| OpenCode 2.4.4 and Pi 1.8.0: project plugins and extensions load into the gate's process (OpenCode without asking, from every folder above, before Hangar's; Pi after trust, working folder only, after Hangar's `-e`) | measured with `debug config` and `--help`, no session, [[opencode-pi-project-plugins-measurement]] |
 | Mixed team: a Claude Code and a Codex session of two people hold each other's claimed file, each through its own hook path, and the deny stops the edit; Claude Code's context names the Codex teammate's file and reservation | measured live with Claude Code 2.1.330 and Codex 0.171.0 against `hangar-server` 0.5.1, [[mixed-team-live-measurement]]; files and reservations in both directions in `tests/team.rs` |
 
 Minimum versions are enforced from the catalog's `min_version` (see Shape). Context injection
