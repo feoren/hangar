@@ -45,6 +45,11 @@ your own accounts, on your own machine. The desktop app is open source under the
   <img alt="Hangar with two sessions side by side: on the left Claude Code leads with three sub-agents, hangar-backend, hangar-frontend and hangar-tester, shown as chips above its terminal, and Hangar's status line under its prompt with model, folder, branch, context, cost and the 5 hour limit; on the right Gemini CLI has finished the refund docs. The sidebar groups the sessions by project, each row wears its model as a small pill (Opus · High, glm-5.3-flash through OpenRouter, Sonnet, Pro) and the Hangar Note logo beside its folder, the lead's row, Webhooks, is pinned and writes 84 tok/s, shows a red dot with 3 for its running sub-agents right next to its title and lists them below it, a teal bracket labeled Link group · 3 holds the linked sessions, hangar-security has an open question and has waited for 12 minutes, and the top bar shows Ollama and LM Studio running and a globe with a green dot because Hangar's website is reachable" src="docs/images/hangar-dark.png">
 </picture>
 
+<p align="center">
+  <a href="docs/media/hangar-0.21.mp4"><img alt="Poster of the video tour of Hangar 0.21: the Hangar logo and the title Hangar 0.21, Run AI coding agents as a team, above the main window" src="docs/images/hangar-video.jpg" width="640"></a>
+  <br><sub><a href="docs/media/hangar-0.21.mp4">Watch the 80 second tour of Hangar 0.21</a>: Second Brain, split view, themes, skills, model quick picks, the today card and the guided first start.</sub>
+</p>
+
 ## Features
 
 ### Sessions and agents
