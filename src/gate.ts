@@ -87,6 +87,11 @@ export interface CommandAsk {
   hidden: number;
   /** Whether "always allow" may be remembered (never for Hangar's own settings). */
   rememberable: boolean;
+  /**
+   * Whether "allow once" is offered: not for a command or path Hangar cannot show or check in
+   * full (`hangar-too-long`), which nobody can allow knowingly; the backend refuses it too.
+   */
+  allowable: boolean;
 }
 
 /** The translation key of each rule Hangar ships, built-in and default. */
@@ -284,11 +289,13 @@ function parseCommand(value: unknown): CommandAsk | null {
   const commandText = text(field(value, "text"));
   const hidden = field(value, "hidden");
   const rememberable = field(value, "rememberable");
+  const allowable = field(value, "allowable");
   if (rules === null || rules.length === 0 || commandText === null) return null;
   if (typeof call !== "string" || !isCount(hidden) || typeof rememberable !== "boolean") {
     return null;
   }
-  return { rules, call, text: commandText, hidden, rememberable };
+  if (typeof allowable !== "boolean") return null;
+  return { rules, call, text: commandText, hidden, rememberable, allowable };
 }
 
 /** Backend limits (gate.rs `sub_agent_ref`); the window checks them again. */

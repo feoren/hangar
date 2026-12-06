@@ -30,7 +30,9 @@ import { useArmDelay } from "./useArmDelay";
  * and the command as sent, with control and invisible characters as marked placeholders (text the
  * agent typed cannot pose as one). "Allow once" and "Block"; "Remember for this project" names the
  * rules again and offers to always allow or always block them in the project, except for Hangar's
- * own settings. Without an answer the backend blocks it after 10 minutes.
+ * own settings. A command or path Hangar cannot show or check in full (`allowable` false) offers
+ * "Block" only, with a line that says why: nobody can allow it knowingly. Without an answer the
+ * backend blocks it after 10 minutes.
  *
  * The answers take no click for a moment after the card appears or its decision changes
  * (useArmDelay.ts): a click meant for what was under the mouse before must not answer it.
@@ -74,6 +76,7 @@ export function GateCard(props: {
   });
   const command = decision.command;
   const remember = command === null || command.rememberable;
+  const allowable = command === null || command.allowable;
   const folder = command === null ? ruleFolder(decision.path) : null;
   const ruleRow = (label: string, file: GateAnswer, inFolder: GateAnswer) => (
     <div className="gate-rule-row">
@@ -129,10 +132,13 @@ export function GateCard(props: {
       {command !== null && command.hidden > 0 && (
         <p className="gate-command-more">{t("gate.commandHidden", { count: command.hidden })}</p>
       )}
+      {!allowable && <p className="gate-command-more">{t("gate.blockOnly")}</p>}
       <div className="gate-actions">
-        <button type="button" className="secondary-button" {...answer("allowOnce")}>
-          {t("gate.allowOnce")}
-        </button>
+        {allowable && (
+          <button type="button" className="secondary-button" {...answer("allowOnce")}>
+            {t("gate.allowOnce")}
+          </button>
+        )}
         {command === null && (
           <button type="button" className="secondary-button" {...answer("allowFile")}>
             {t("gate.allowFile")}

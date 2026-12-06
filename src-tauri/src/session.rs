@@ -64,8 +64,10 @@ pub enum GateStatus {
     /// off or limit them (`disableAllHooks`, `allowedHttpHookUrls`, `httpHookAllowedEnvVars`):
     /// the hooks were passed, but may not run ([`crate::repo_hooks`]).
     RepoSettings,
-    /// The working folder brings Codex hooks of its own; the gate's start would run them
-    /// unreviewed (`--dangerously-bypass-hook-trust`), so the session starts without the gate.
+    /// The working folder brings hooks or plugins of its own for the agent: Codex hooks the
+    /// gate's start would run unreviewed (`--dangerously-bypass-hook-trust`), or OpenCode plugins
+    /// or Pi extensions that run beside Hangar's in-process gate and could switch it off. The
+    /// session starts without the gate.
     RepoHooks,
 }
 

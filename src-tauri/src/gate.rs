@@ -358,11 +358,44 @@ struct ToolInput {
     /// that name never makes an edit request unreadable.
     #[serde(default)]
     command: TextField,
+    /// The whole command's length in characters, sent by Hangar's in-process extensions when
+    /// they cut a huge command before sending it (`gate_plugins/core.js`). Anything but a whole
+    /// number is skipped.
+    #[serde(default, deserialize_with = "lenient_count")]
+    command_chars: Option<u64>,
 }
 
-/// A string field, or nothing for a value of any other type (skipped while reading).
+/// A whole number, or nothing for a value of any other type.
+fn lenient_count<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<u64>, D::Error> {
+    Ok(serde_json::Value::deserialize(deserializer)?.as_u64())
+}
+
+/// A string field: absent, text, or a value of any other type (skipped while reading).
 #[derive(Default)]
-struct TextField(Option<String>);
+enum TextField {
+    #[default]
+    Absent,
+    Text(String),
+    NotText,
+}
+
+impl TextField {
+    fn text(self) -> Option<String> {
+        match self {
+            TextField::Text(text) => Some(text),
+            TextField::Absent | TextField::NotText => None,
+        }
+    }
+
+    fn as_text(&self) -> Option<&str> {
+        match self {
+            TextField::Text(text) => Some(text),
+            TextField::Absent | TextField::NotText => None,
+        }
+    }
+}
 
 impl<'de> Deserialize<'de> for TextField {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -373,32 +406,32 @@ impl<'de> Deserialize<'de> for TextField {
                 f.write_str("any value")
             }
             fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<TextField, E> {
-                Ok(TextField(Some(value.to_owned())))
+                Ok(TextField::Text(value.to_owned()))
             }
             fn visit_string<E: serde::de::Error>(self, value: String) -> Result<TextField, E> {
-                Ok(TextField(Some(value)))
+                Ok(TextField::Text(value))
             }
             fn visit_bool<E>(self, _: bool) -> Result<TextField, E> {
-                Ok(TextField(None))
+                Ok(TextField::NotText)
             }
             fn visit_i64<E>(self, _: i64) -> Result<TextField, E> {
-                Ok(TextField(None))
+                Ok(TextField::NotText)
             }
             fn visit_u64<E>(self, _: u64) -> Result<TextField, E> {
-                Ok(TextField(None))
+                Ok(TextField::NotText)
             }
             fn visit_f64<E>(self, _: f64) -> Result<TextField, E> {
-                Ok(TextField(None))
+                Ok(TextField::NotText)
             }
             fn visit_unit<E>(self) -> Result<TextField, E> {
-                Ok(TextField(None))
+                Ok(TextField::NotText)
             }
             fn visit_seq<A: serde::de::SeqAccess<'de>>(
                 self,
                 mut seq: A,
             ) -> Result<TextField, A::Error> {
                 while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {}
-                Ok(TextField(None))
+                Ok(TextField::NotText)
             }
             fn visit_map<A: serde::de::MapAccess<'de>>(
                 self,
@@ -408,10 +441,37 @@ impl<'de> Deserialize<'de> for TextField {
                     .next_entry::<serde::de::IgnoredAny, serde::de::IgnoredAny>()?
                     .is_some()
                 {}
-                Ok(TextField(None))
+                Ok(TextField::NotText)
             }
         }
         deserializer.deserialize_any(Visitor)
+    }
+}
+
+/// The start of a text the gate cannot check, cut for the card, and the whole text's length.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CutText {
+    /// At most [`MAX_SHOWN_COMMAND`] characters.
+    pub start: String,
+    /// Characters of the whole text, at least those of `start`.
+    pub total_chars: usize,
+}
+
+impl CutText {
+    /// `text` cut for the card; `claimed` is the whole length a sender that cut it itself
+    /// names, counted only where it is more than what arrived.
+    fn of(text: &str, claimed: Option<u64>) -> CutText {
+        let chars = text.chars().count();
+        let claimed = claimed.map_or(0, |count| usize::try_from(count).unwrap_or(usize::MAX));
+        CutText {
+            start: text.chars().take(MAX_SHOWN_COMMAND).collect(),
+            total_chars: chars.max(claimed),
+        }
+    }
+
+    /// Characters of the whole text not in `start`.
+    pub fn hidden(&self) -> usize {
+        self.total_chars.saturating_sub(self.start.chars().count())
     }
 }
 
@@ -419,9 +479,12 @@ impl<'de> Deserialize<'de> for TextField {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandText {
     Text(String),
-    /// Longer than [`crate::command_guard::MAX_COMMAND_BYTES`] or with a NUL: not checked but
-    /// asked about; the start of it, for the card.
-    TooLong(String),
+    /// Longer than [`crate::command_guard::MAX_COMMAND_BYTES`], with a NUL, or said to be
+    /// longer than what arrived (cut by the sender): not checked but asked about.
+    TooLong(CutText),
+    /// A known shell tool's `command` is there but no text: what the tool makes of it is not
+    /// known, so it is blocked.
+    NotText,
 }
 
 /// Longest sub-agent type accepted from a hook, in bytes (`plugin:name` included).
@@ -469,7 +532,7 @@ pub struct EditRequest {
     pub command: Option<CommandText>,
     /// An edit's path that is too long or holds a NUL, cut for the card: the gate cannot check
     /// it, so it asks instead of refusing the request (a refused request lets the edit through).
-    pub unreadable_path: Option<String>,
+    pub unreadable_path: Option<CutText>,
     /// The sub-agent the call comes from; `None` for the main agent or a CLI that does not say.
     pub agent: Option<SubAgentRef>,
 }
@@ -493,9 +556,10 @@ pub fn parse_pre_tool_use(reader: impl Read) -> Result<EditRequest, HookError> {
         serde_json::from_reader(std::io::BufReader::with_capacity(16 * 1024, reader))
             .map_err(|_| HookError::Shape)?;
     let tool = checked(body.tool_name)?;
-    let agent = sub_agent_ref(body.agent_id.0.as_deref(), body.agent_type.0.as_deref());
-    let command_text = body.tool_input.command.0;
-    let shell = is_shell_tool(&tool) || (!is_edit_tool(&tool) && command_text.is_some());
+    let agent = sub_agent_ref(body.agent_id.as_text(), body.agent_type.as_text());
+    let command_field = body.tool_input.command;
+    let shell = is_shell_tool(&tool)
+        || (!is_edit_tool(&tool) && matches!(command_field, TextField::Text(_)));
     let named = body.tool_input.file_path.or(body.tool_input.notebook_path);
     // A working folder Hangar cannot use is dropped for every tool: refusing the request would
     // let the call through unchecked.
@@ -504,19 +568,35 @@ pub fn parse_pre_tool_use(reader: impl Read) -> Result<EditRequest, HookError> {
     let path = match named {
         Some(path) if path.len() > MAX_FIELD_BYTES || path.contains('\0') => {
             if !shell {
-                unreadable_path = Some(path.chars().take(MAX_SHOWN_COMMAND).collect());
+                unreadable_path = Some(CutText::of(&path, None));
             }
             None
         }
         named => named,
     };
-    let command = command_text.filter(|_| shell).map(|text| {
-        if text.len() > crate::command_guard::MAX_COMMAND_BYTES || text.contains('\0') {
-            CommandText::TooLong(text.chars().take(MAX_SHOWN_COMMAND).collect())
-        } else {
-            CommandText::Text(text)
+    let claimed = body.tool_input.command_chars;
+    let command = match command_field {
+        _ if !shell => None,
+        TextField::Absent => None,
+        TextField::NotText => Some(CommandText::NotText),
+        TextField::Text(text) => {
+            // A sender that names more characters than arrived cut the command: what Hangar
+            // got is not the whole command.
+            let cut_by_sender = claimed.is_some_and(|count| {
+                usize::try_from(count).map_or(true, |count| count > text.chars().count())
+            });
+            Some(
+                if text.len() > crate::command_guard::MAX_COMMAND_BYTES
+                    || text.contains('\0')
+                    || cut_by_sender
+                {
+                    CommandText::TooLong(CutText::of(&text, claimed))
+                } else {
+                    CommandText::Text(text)
+                },
+            )
         }
-    });
+    };
     Ok(EditRequest {
         tool,
         path,
@@ -607,13 +687,13 @@ impl<'de> serde::de::Visitor<'de> for NoticeScan<'_> {
                     fields.body.sub_agent = map.next_value::<Option<IgnoredAny>>()?.is_some();
                 }
                 "error" if fields.may_fail() => {
-                    fields.error = map.next_value::<TextField>()?.0;
+                    fields.error = map.next_value::<TextField>()?.text();
                 }
                 "error_details" if fields.may_fail() => {
-                    fields.error_details = map.next_value::<TextField>()?.0;
+                    fields.error_details = map.next_value::<TextField>()?.text();
                 }
                 "last_assistant_message" if fields.may_fail() => {
-                    fields.last_message = map.next_value::<TextField>()?.0;
+                    fields.last_message = map.next_value::<TextField>()?.text();
                 }
                 _ => {
                     map.next_value::<IgnoredAny>()?;
@@ -973,6 +1053,14 @@ pub fn busy_reason() -> String {
     "Hangar: this session has too many tool calls waiting for Hangar's check at once, so this \
      one was not made. Try it again in a moment, or after the user has answered the open \
      questions in Hangar."
+        .to_owned()
+}
+
+/// Why a shell command was not run, when its `command` is no text: what the tool makes of it is
+/// not known, so the command guard cannot check it.
+pub fn command_not_text_reason() -> String {
+    "Hangar: the command of this shell tool call is not text, so Hangar's command guard cannot \
+     check it, and it was not run. Send the command as plain text."
         .to_owned()
 }
 
@@ -1771,6 +1859,8 @@ pub struct CommandAsk {
     pub hidden: usize,
     /// Whether "always allow" may be remembered ([`crate::command_guard::rememberable`]).
     pub rememberable: bool,
+    /// Whether the card may offer "allow once" ([`crate::command_guard::allowable`]).
+    pub allowable: bool,
 }
 
 /// A shell command the guard asks about, as [`Gate::open_command`] takes it.
@@ -1778,8 +1868,11 @@ pub struct CommandAsk {
 pub struct CommandConflict {
     pub rules: Vec<AskRule>,
     pub call: String,
-    /// The command as the agent sent it.
+    /// The command as the agent sent it, or its start when Hangar keeps no more of it.
     pub text: String,
+    /// Characters of the command not in `text` already (a command or path Hangar keeps only the
+    /// start of); the card adds what it cuts off itself.
+    pub hidden: usize,
 }
 
 /// Characters of a command shown in the window.
@@ -2012,17 +2105,21 @@ impl<W> Gate<W> {
     }
 
     /// The command guard was switched off: every held shell command goes on as if never asked,
-    /// except one that touches Hangar's own settings, which the switch does not cover.
+    /// except one that touches Hangar's own settings, which the switch does not cover, and an
+    /// edit held the same way.
     pub fn release_commands(&mut self) -> Vec<(W, Outcome)> {
         let ids: Vec<u64> = self
             .pending
             .iter()
+            // An edit held like a command (Hangar's settings, a path Hangar cannot read) is no
+            // command of the guard's and keeps waiting.
             .filter(|(_, p)| {
-                p.decision.command.as_ref().is_some_and(|ask| {
-                    !ask.rules
-                        .iter()
-                        .any(|rule| rule.id == crate::command_guard::RULE_HANGAR_CONFIG)
-                })
+                !is_edit_tool(&p.decision.tool)
+                    && p.decision.command.as_ref().is_some_and(|ask| {
+                        !ask.rules
+                            .iter()
+                            .any(|rule| rule.id == crate::command_guard::RULE_HANGAR_CONFIG)
+                    })
             })
             .map(|(id, _)| *id)
             .collect();
@@ -2096,10 +2193,14 @@ impl<W> Gate<W> {
                                 .rules
                                 .iter()
                                 .all(|rule| crate::command_guard::rememberable(&rule.id)),
+                            allowable: conflict
+                                .rules
+                                .iter()
+                                .all(|rule| crate::command_guard::allowable(&rule.id)),
                             rules: conflict.rules,
                             call: crate::command_guard::cut(&conflict.call, 500).0,
                             text,
-                            hidden,
+                            hidden: hidden.saturating_add(conflict.hidden),
                         }
                     }),
                     agents: agent.iter().cloned().collect(),
@@ -2204,11 +2305,7 @@ impl<W> Gate<W> {
     /// waits.
     /// An answer that does not fit the decision's kind ([`Answer::fits`]) changes nothing.
     pub fn answer(&mut self, id: u64, answer: Answer) -> Option<Vec<(W, Outcome)>> {
-        let ask = self.pending.get(&id)?.decision.command.as_ref();
-        if !answer.fits(ask.is_some()) {
-            return None;
-        }
-        if answer == Answer::AlwaysCommand && ask.is_some_and(|ask| !ask.rememberable) {
+        if !self.accepts(id, answer) {
             return None;
         }
         let pending = self.pending.remove(&id)?;
@@ -2232,8 +2329,8 @@ impl<W> Gate<W> {
         Some(pending.resolve(&outcome))
     }
 
-    /// Whether decision `id` waits and takes `answer` ([`Answer::fits`], and "always" only
-    /// where it may be remembered).
+    /// Whether decision `id` waits and takes `answer` ([`Answer::fits`], "always" only where it
+    /// may be remembered, "allow once" only where the card offers it).
     pub fn accepts(&self, id: u64, answer: Answer) -> bool {
         let Some(pending) = self.pending.get(&id) else {
             return false;
@@ -2241,6 +2338,7 @@ impl<W> Gate<W> {
         let ask = pending.decision.command.as_ref();
         answer.fits(ask.is_some())
             && !(answer == Answer::AlwaysCommand && ask.is_some_and(|ask| !ask.rememberable))
+            && !(answer == Answer::AllowOnce && ask.is_some_and(|ask| !ask.allowable))
     }
 
     /// The decision `id` while it waits.
@@ -2958,8 +3056,9 @@ mod tests {
         for body in [long.as_str(), nul] {
             let request = parse_pre_tool_use(body.as_bytes()).unwrap();
             assert_eq!(request.path, None);
-            let shown = request.unreadable_path.unwrap();
-            assert!(!shown.is_empty() && shown.chars().count() <= MAX_SHOWN_COMMAND);
+            let cut = request.unreadable_path.unwrap();
+            assert!(!cut.start.is_empty() && cut.start.chars().count() <= MAX_SHOWN_COMMAND);
+            assert_eq!(cut.hidden(), cut.total_chars - cut.start.chars().count());
         }
         // A shell tool's stray path field is only dropped: its command is what counts.
         let shell = format!(
@@ -2969,6 +3068,85 @@ mod tests {
         let request = parse_pre_tool_use(shell.as_bytes()).unwrap();
         assert_eq!(request.unreadable_path, None);
         assert_eq!(request.command, Some(CommandText::Text("ls".into())));
+    }
+
+    /// An overlong command keeps its start for the card and its whole length, so the card can
+    /// say how much it does not show; a NUL makes it unchecked whatever its length.
+    #[test]
+    fn an_overlong_command_keeps_its_start_and_whole_length() {
+        let body = format!(
+            r#"{{"tool_name":"Bash","tool_input":{{"command":"{}"}}}}"#,
+            "x".repeat(70_000)
+        );
+        let Some(CommandText::TooLong(cut)) = parse_pre_tool_use(body.as_bytes()).unwrap().command
+        else {
+            panic!("not cut");
+        };
+        assert_eq!(cut.start.chars().count(), MAX_SHOWN_COMMAND);
+        assert_eq!(cut.total_chars, 70_000);
+        assert_eq!(cut.hidden(), 66_000);
+        let nul = r#"{"tool_name":"Bash","tool_input":{"command":"ls\u0000"}}"#;
+        assert_eq!(
+            parse_pre_tool_use(nul.as_bytes()).unwrap().command,
+            Some(CommandText::TooLong(CutText {
+                start: "ls\0".into(),
+                total_chars: 3
+            }))
+        );
+        // A sender that cut the command names the whole length: counted where it is more.
+        let claimed = r#"{"tool_name":"Bash","tool_input":{"command":"ls","command_chars":9}}"#;
+        assert_eq!(
+            parse_pre_tool_use(claimed.as_bytes()).unwrap().command,
+            Some(CommandText::TooLong(CutText {
+                start: "ls".into(),
+                total_chars: 9
+            }))
+        );
+        for odd in ["2", "1", "\"9\"", "-4", "1.5", "null"] {
+            let body = format!(
+                r#"{{"tool_name":"Bash","tool_input":{{"command":"ls","command_chars":{odd}}}}}"#
+            );
+            assert_eq!(
+                parse_pre_tool_use(body.as_bytes()).unwrap().command,
+                Some(CommandText::Text("ls".into())),
+                "{odd}"
+            );
+        }
+    }
+
+    /// A known shell tool's `command` that is there but no text is kept as such (blocked by
+    /// the service); another tool's is skipped, and no `command` at all is no command.
+    #[test]
+    fn a_shell_command_that_is_no_text_is_kept_as_such() {
+        for value in ["5", "null", "true", "[\"ls\"]", "{\"a\":1}"] {
+            for tool in ["Bash", "PowerShell", "Shell"] {
+                let body =
+                    format!(r#"{{"tool_name":"{tool}","tool_input":{{"command":{value}}}}}"#);
+                assert_eq!(
+                    parse_pre_tool_use(body.as_bytes()).unwrap().command,
+                    Some(CommandText::NotText),
+                    "{tool} {value}"
+                );
+            }
+            let other =
+                format!(r#"{{"tool_name":"mcp__x__run","tool_input":{{"command":{value}}}}}"#);
+            assert_eq!(parse_pre_tool_use(other.as_bytes()).unwrap().command, None);
+        }
+        let none = r#"{"tool_name":"Bash","tool_input":{}}"#;
+        assert_eq!(parse_pre_tool_use(none.as_bytes()).unwrap().command, None);
+    }
+
+    /// The agent reads the reason as one sentence: no gap left by a broken line continuation.
+    #[test]
+    fn the_reasons_for_unchecked_calls_read_as_plain_sentences() {
+        for reason in [
+            command_not_text_reason(),
+            busy_reason(),
+            unreadable_call_reason(),
+        ] {
+            assert!(reason.starts_with("Hangar: "), "{reason}");
+            assert!(!reason.contains("  "), "{reason}");
+        }
     }
 
     #[test]
@@ -3366,6 +3544,7 @@ mod tests {
             rules: vec![AskRule::new("force-push", "Force push")],
             call: "git push --force".into(),
             text: "git push --force".into(),
+            hidden: 0,
         };
         waiting(gate.open_command(2, "Bash", sub_agent("c3"), command, 5, "c"));
         let json = serde_json::to_value(gate.snapshot()).unwrap();

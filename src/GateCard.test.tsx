@@ -18,6 +18,7 @@ const ask: CommandAsk = {
   text: 'cd x && rm -rf "../<b>other</b>"\nrm -rf /tmp/x‮ <U+0041>',
   hidden: 12,
   rememberable: true,
+  allowable: true,
 };
 
 const held: PendingDecision = {
@@ -93,6 +94,26 @@ describe("GateCard for a held shell command", () => {
     });
     expect(html).not.toContain("Remember for this project");
     expect(render(held)).toContain("Remember for this project");
+  });
+
+  it("offers only Block for a command too long to show, and says how much is missing", () => {
+    const html = render({
+      ...held,
+      command: {
+        ...ask,
+        rules: [{ id: "hangar-too-long", description: "x", builtin: true }],
+        text: "x".repeat(40),
+        hidden: 66_000,
+        rememberable: false,
+        allowable: false,
+      },
+    });
+    expect(html).toContain("66000 more characters not shown");
+    expect(html).not.toContain("Allow once");
+    expect(html).toContain(">Block<");
+    expect(html).toContain("Hangar cannot show or check all of it, so it can only be blocked.");
+    expect(html).not.toContain("Remember for this project");
+    expect(render(held)).not.toContain("can only be blocked");
   });
 
   it("keeps the file card as it was", () => {

@@ -914,6 +914,12 @@ pub fn rememberable(id: &str) -> bool {
     !id.starts_with(RESERVED_PREFIX)
 }
 
+/// Whether the card may offer "allow once" for the rule: not for [`RULE_TOO_LONG`], whose
+/// command or path Hangar can neither show nor check in full, so nobody could allow it knowingly.
+pub fn allowable(id: &str) -> bool {
+    id != RULE_TOO_LONG
+}
+
 /// A rule that matched the command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {

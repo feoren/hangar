@@ -542,7 +542,7 @@ const de = {
   "gate.repoSettings":
     "Änderungen werden in dieser Session vielleicht nicht angehalten: Claude-Code-Einstellungen des Projekts oder deine eigenen schalten Hooks ab oder schränken sie ein.",
   "gate.repoHooks":
-    "Änderungen werden in dieser Session nicht angehalten: Der Projektordner bringt eigene Codex-Hooks mit, die sonst ungeprüft laufen würden.",
+    "Änderungen werden in dieser Session nicht angehalten: Der Projektordner bringt eigene Hooks oder Plugins für diesen Agenten mit, die sonst ungeprüft laufen oder Hangars Prüfung umgehen könnten.",
   "settings.subAgentExcerpts": "Texte von Sub-Agents zeigen",
   "settings.subAgentExcerptsHelp":
     "Zeigt Auftrag, Text und Werkzeugaufrufe jedes Sub-Agents mit ihren Befehlen, Dateipfaden und Webadressen, die ersten Zeilen jedes Ergebnisses und in der Seitenleiste, woran der neueste Aufruf arbeitet. Hangar blendet Schlüssel und Passwörter aus, die es erkennt, kann aber nicht jedes finden. Gespeichert wird nichts. Ausgeschaltet stehen nur die Namen der Werkzeuge und Zahlen da.",
@@ -2943,6 +2943,8 @@ const de = {
   "guardRule.secretFile":
     "git add mit einer Datei, die meist Geheimnisse enthält (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "{count} weitere Zeichen nicht angezeigt",
+  "gate.blockOnly":
+    "Hangar kann nicht alles anzeigen und prüfen, darum ist nur Blockieren möglich.",
   "gate.commandAppliesTo": "Gilt für: {rules}",
   "settings.commandGuardFewer":
     "Die Regeldatei enthält {count} der {defaults} mitgelieferten Regeln. Lösch sie, um alle zurückzubekommen.",
@@ -3677,7 +3679,7 @@ const en: Record<MessageKey, string> = {
   "gate.repoSettings":
     "Edits may not be paused in this session: the project's Claude Code settings or your own switch hooks off or limit them.",
   "gate.repoHooks":
-    "Edits are not paused in this session: the project folder has Codex hooks of its own, which would otherwise run unchecked.",
+    "Edits are not paused in this session: the project folder brings its own hooks or plugins for this agent, which could otherwise run unchecked or get around Hangar's check.",
   "settings.subAgentExcerpts": "Show sub-agent text",
   "settings.subAgentExcerptsHelp":
     "Shows each sub-agent's task, text and tool calls with their commands, file paths and web addresses, the first lines of each result, and in the sidebar what the newest call works on. Hangar hides keys and passwords it recognizes, but cannot catch every one. Nothing is stored. When off, only tool names and counts show.",
@@ -6040,6 +6042,7 @@ const en: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "git add with a file that usually holds secrets (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "{count} more characters not shown",
+  "gate.blockOnly": "Hangar cannot show or check all of it, so it can only be blocked.",
   "gate.commandAppliesTo": "Applies to: {rules}",
   "settings.commandGuardFewer":
     "The rules file holds {count} of the {defaults} built-in rules. Delete it to get all of them back.",
@@ -6773,7 +6776,7 @@ const el: Record<MessageKey, string> = {
   "gate.repoSettings":
     "Οι αλλαγές ίσως δεν σταματούν σε αυτή τη συνεδρία: ρυθμίσεις του Claude Code του έργου ή του χρήστη απενεργοποιούν ή περιορίζουν τα hooks.",
   "gate.repoHooks":
-    "Οι αλλαγές δεν σταματούν σε αυτή τη συνεδρία: ο φάκελος του έργου φέρνει δικά του hooks του Codex, που αλλιώς θα έτρεχαν χωρίς έλεγχο.",
+    "Οι αλλαγές δεν σταματούν σε αυτή τη συνεδρία: ο φάκελος του έργου φέρνει δικά του hooks ή plugins για αυτόν τον πράκτορα, που αλλιώς θα μπορούσαν να τρέξουν χωρίς έλεγχο ή να παρακάμψουν τον έλεγχο του Hangar.",
   "settings.subAgentExcerpts": "Εμφάνιση κειμένου υπο-πρακτόρων",
   "settings.subAgentExcerptsHelp":
     "Δείχνει την εργασία, το κείμενο και τις κλήσεις εργαλείων κάθε υπο-πράκτορα με τις εντολές, τις διαδρομές αρχείων και τις διευθύνσεις ιστού τους, τις πρώτες γραμμές κάθε αποτελέσματος και, στην πλευρική στήλη, με τι ασχολείται η πιο πρόσφατη κλήση. Το Hangar κρύβει τα κλειδιά και τους κωδικούς που αναγνωρίζει, αλλά δεν μπορεί να τα εντοπίσει όλα. Τίποτα δεν αποθηκεύεται. Όταν είναι ανενεργό, φαίνονται μόνο τα ονόματα εργαλείων και αριθμοί.",
@@ -9206,6 +9209,8 @@ const el: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "git add με αρχείο που συνήθως περιέχει μυστικά (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "{count} ακόμη χαρακτήρες δεν εμφανίζονται",
+  "gate.blockOnly":
+    "Το Hangar δεν μπορεί να τα εμφανίσει και να τα ελέγξει όλα, γι' αυτό είναι δυνατός μόνο ο αποκλεισμός.",
   "gate.commandAppliesTo": "Ισχύει για: {rules}",
   "settings.commandGuardFewer":
     "Το αρχείο κανόνων περιέχει {count} από τους {defaults} ενσωματωμένους κανόνες. Διάγραψέ το για να τους πάρεις όλους πίσω.",
@@ -9945,7 +9950,7 @@ const es: Record<MessageKey, string> = {
   "gate.repoSettings":
     "En esta sesión puede que los cambios no se detengan: la configuración de Claude Code del proyecto o del usuario desactiva o limita los hooks.",
   "gate.repoHooks":
-    "En esta sesión los cambios no se detienen: la carpeta del proyecto trae sus propios hooks de Codex, que si no se ejecutarían sin revisión.",
+    "En esta sesión los cambios no se detienen: la carpeta del proyecto trae sus propios hooks o plugins para este agente, que si no podrían ejecutarse sin revisión o eludir la comprobación de Hangar.",
   "settings.subAgentExcerpts": "Mostrar el texto de los subagentes",
   "settings.subAgentExcerptsHelp":
     "Muestra la tarea, el texto y las llamadas a herramientas de cada subagente con sus comandos, rutas de archivo y direcciones web, las primeras líneas de cada resultado y, en la barra lateral, en qué trabaja la llamada más reciente. Hangar oculta las claves y contraseñas que reconoce, pero no puede detectarlas todas. No se guarda nada. Desactivado, solo aparecen los nombres de las herramientas y las cifras.",
@@ -12353,6 +12358,8 @@ const es: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "git add con un archivo que suele contener secretos (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "{count} caracteres más no se muestran",
+  "gate.blockOnly":
+    "Hangar no puede mostrarlo ni comprobarlo todo, así que solo se puede bloquear.",
   "gate.commandAppliesTo": "Se aplica a: {rules}",
   "settings.commandGuardFewer":
     "El archivo de reglas contiene {count} de las {defaults} reglas incluidas. Bórralo para recuperarlas todas.",
@@ -13091,7 +13098,7 @@ const fr: Record<MessageKey, string> = {
   "gate.repoSettings":
     "Les modifications ne sont peut-être pas retenues dans cette session : des réglages de Claude Code du projet ou de l'utilisateur désactivent ou limitent les hooks.",
   "gate.repoHooks":
-    "Les modifications ne sont pas retenues dans cette session : le dossier du projet apporte ses propres hooks Codex, qui sinon s'exécuteraient sans vérification.",
+    "Les modifications ne sont pas retenues dans cette session : le dossier du projet apporte ses propres hooks ou plugins pour cet agent, qui sinon pourraient s'exécuter sans vérification ou contourner le contrôle de Hangar.",
   "settings.subAgentExcerpts": "Afficher le texte des sous-agents",
   "settings.subAgentExcerptsHelp":
     "Affiche la tâche, le texte et les appels d'outils de chaque sous-agent avec leurs commandes, chemins de fichiers et adresses web, les premières lignes de chaque résultat et, dans la barre latérale, ce sur quoi porte l'appel le plus récent. Hangar masque les clés et mots de passe qu'il reconnaît, mais ne peut pas tous les repérer. Rien n'est enregistré. Désactivé, seuls les noms des outils et les nombres s'affichent.",
@@ -15520,6 +15527,8 @@ const fr: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "git add avec un fichier qui contient souvent des secrets (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "{count} caractères de plus non affichés",
+  "gate.blockOnly":
+    "Hangar ne peut pas tout afficher ni tout vérifier, seul le blocage est donc possible.",
   "gate.commandAppliesTo": "S'applique à : {rules}",
   "settings.commandGuardFewer":
     "Le fichier de règles contient {count} des {defaults} règles fournies. Supprime-le pour toutes les récupérer.",
@@ -16258,7 +16267,7 @@ const it: Record<MessageKey, string> = {
   "gate.repoSettings":
     "In questa sessione le modifiche potrebbero non venire fermate: impostazioni di Claude Code del progetto o dell'utente disattivano o limitano gli hook.",
   "gate.repoHooks":
-    "In questa sessione le modifiche non vengono fermate: la cartella del progetto porta propri hook di Codex, che altrimenti verrebbero eseguiti senza controllo.",
+    "In questa sessione le modifiche non vengono fermate: la cartella del progetto porta propri hook o plugin per questo agente, che altrimenti potrebbero essere eseguiti senza controllo o aggirare la verifica di Hangar.",
   "settings.subAgentExcerpts": "Mostra il testo dei sotto-agenti",
   "settings.subAgentExcerptsHelp":
     "Mostra il compito, il testo e le chiamate agli strumenti di ogni sotto-agente con i loro comandi, percorsi di file e indirizzi web, le prime righe di ogni risultato e, nella barra laterale, su cosa lavora la chiamata più recente. Hangar nasconde le chiavi e le password che riconosce, ma non può individuarle tutte. Non viene salvato nulla. Se disattivato, compaiono solo i nomi degli strumenti e i conteggi.",
@@ -18669,6 +18678,8 @@ const it: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "git add con un file che di solito contiene segreti (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "Altri {count} caratteri non mostrati",
+  "gate.blockOnly":
+    "Hangar non può mostrare né controllare tutto, quindi è possibile solo bloccare.",
   "gate.commandAppliesTo": "Vale per: {rules}",
   "settings.commandGuardFewer":
     "Il file delle regole contiene {count} delle {defaults} regole incluse. Eliminalo per riaverle tutte.",
@@ -19413,7 +19424,7 @@ const ja: Record<MessageKey, string> = {
   "gate.repoSettings":
     "このセッションでは変更が一時停止されない可能性があります。プロジェクトまたはユーザーの Claude Code 設定がフックを無効にするか制限しています。",
   "gate.repoHooks":
-    "このセッションでは変更は一時停止されません。プロジェクトフォルダーに独自の Codex フックがあり、そのままでは確認なしに実行されるためです。",
+    "このセッションでは変更は一時停止されません。プロジェクトフォルダーにこのエージェント用の独自のフックまたはプラグインがあり、そのままでは確認なしに実行されたり Hangar の確認を回避したりする可能性があるためです。",
   "settings.subAgentExcerpts": "サブエージェントのテキストを表示",
   "settings.subAgentExcerptsHelp":
     "各サブエージェントのタスク、テキスト、ツール呼び出し（コマンド、ファイルパス、Web アドレスを含む）、各結果の最初の数行、そしてサイドバーには最新の呼び出しが扱っている対象を表示します。Hangar は認識できるキーやパスワードを隠しますが、すべてを見つけられるわけではありません。何も保存されません。オフの場合はツール名と数値だけが表示されます。",
@@ -21811,6 +21822,7 @@ const ja: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "秘密情報を含むことが多いファイルの git add (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "表示されていない文字があと {count} 文字あります",
+  "gate.blockOnly": "Hangar はすべてを表示・確認できないため、ブロックのみ可能です。",
   "gate.commandAppliesTo": "対象: {rules}",
   "settings.commandGuardFewer":
     "ルールファイルには組み込みの {defaults} 個のうち {count} 個のルールしかありません。削除するとすべて戻ります。",
@@ -22541,7 +22553,7 @@ const pl: Record<MessageKey, string> = {
   "gate.repoSettings":
     "W tej sesji zmiany mogą nie być wstrzymywane: ustawienia Claude Code projektu lub użytkownika wyłączają lub ograniczają hooki.",
   "gate.repoHooks":
-    "W tej sesji zmiany nie są wstrzymywane: folder projektu ma własne hooki Codex, które inaczej działałyby bez sprawdzenia.",
+    "W tej sesji zmiany nie są wstrzymywane: folder projektu ma własne hooki lub wtyczki dla tego agenta, które inaczej mogłyby działać bez sprawdzenia lub obejść kontrolę Hangar.",
   "settings.subAgentExcerpts": "Pokazuj tekst podagentów",
   "settings.subAgentExcerptsHelp":
     "Pokazuje zadanie, tekst i wywołania narzędzi każdego podagenta wraz z ich poleceniami, ścieżkami plików i adresami stron, pierwsze wiersze każdego wyniku, a na pasku bocznym to, czym zajmuje się najnowsze wywołanie. Hangar ukrywa klucze i hasła, które rozpoznaje, ale nie wychwyci wszystkich. Nic nie jest zapisywane. Po wyłączeniu widać tylko nazwy narzędzi i liczby.",
@@ -24925,6 +24937,8 @@ const pl: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "git add z plikiem, który zwykle zawiera sekrety (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "Nie pokazano jeszcze {count} znaków",
+  "gate.blockOnly":
+    "Hangar nie może pokazać ani sprawdzić całości, więc możliwe jest tylko zablokowanie.",
   "gate.commandAppliesTo": "Dotyczy: {rules}",
   "settings.commandGuardFewer":
     "Plik reguł zawiera {count} z {defaults} wbudowanych reguł. Usuń go, aby odzyskać wszystkie.",
@@ -25656,7 +25670,7 @@ const pt: Record<MessageKey, string> = {
   "gate.repoSettings":
     "Nesta sessão as alterações talvez não sejam pausadas: configurações do Claude Code do projeto ou do usuário desativam ou limitam os hooks.",
   "gate.repoHooks":
-    "Nesta sessão as alterações não são pausadas: a pasta do projeto traz hooks próprios do Codex, que de outro modo rodariam sem verificação.",
+    "Nesta sessão as alterações não são pausadas: a pasta do projeto traz hooks ou plugins próprios para este agente, que de outro modo poderiam rodar sem verificação ou contornar a verificação do Hangar.",
   "settings.subAgentExcerpts": "Mostrar o texto dos subagentes",
   "settings.subAgentExcerptsHelp":
     "Mostra a tarefa, o texto e as chamadas de ferramentas de cada subagente com seus comandos, caminhos de arquivo e endereços da web, as primeiras linhas de cada resultado e, na barra lateral, no que a chamada mais recente está trabalhando. O Hangar oculta as chaves e senhas que reconhece, mas não consegue pegar todas. Nada é salvo. Desativado, aparecem só os nomes das ferramentas e números.",
@@ -28051,6 +28065,8 @@ const pt: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "git add com um arquivo que costuma conter segredos (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "Mais {count} caracteres não exibidos",
+  "gate.blockOnly":
+    "O Hangar não consegue mostrar nem verificar tudo, por isso só é possível bloquear.",
   "gate.commandAppliesTo": "Vale para: {rules}",
   "settings.commandGuardFewer":
     "O arquivo de regras tem {count} das {defaults} regras incluídas. Exclua-o para recuperar todas.",
@@ -28780,7 +28796,7 @@ const ru: Record<MessageKey, string> = {
   "gate.repoSettings":
     "В этой сессии изменения могут не приостанавливаться: настройки Claude Code проекта или пользователя отключают или ограничивают хуки.",
   "gate.repoHooks":
-    "В этой сессии изменения не приостанавливаются: в папке проекта есть собственные хуки Codex, которые иначе запускались бы без проверки.",
+    "В этой сессии изменения не приостанавливаются: в папке проекта есть собственные хуки или плагины для этого агента, которые иначе могли бы запускаться без проверки или обходить проверку Hangar.",
   "settings.subAgentExcerpts": "Показывать текст субагентов",
   "settings.subAgentExcerptsHelp":
     "Показывает задачу, текст и вызовы инструментов каждого субагента с их командами, путями к файлам и веб-адресами, первые строки каждого результата, а в боковой панели то, над чем работает последний вызов. Hangar скрывает ключи и пароли, которые распознаёт, но не может найти все. Ничего не сохраняется. Если выключено, видны только названия инструментов и числа.",
@@ -31154,6 +31170,8 @@ const ru: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "git add с файлом, в котором обычно хранятся секреты (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "Ещё {count} символов не показано",
+  "gate.blockOnly":
+    "Hangar не может показать и проверить всё целиком, поэтому возможна только блокировка.",
   "gate.commandAppliesTo": "Относится к: {rules}",
   "settings.commandGuardFewer":
     "В файле правил {count} из {defaults} встроенных правил. Удали его, чтобы вернуть все.",
@@ -31880,7 +31898,7 @@ const tr: Record<MessageKey, string> = {
   "gate.repoSettings":
     "Bu oturumda değişiklikler duraklatılmayabilir: projenin veya kullanıcının Claude Code ayarları hook'ları kapatıyor veya sınırlıyor.",
   "gate.repoHooks":
-    "Bu oturumda değişiklikler duraklatılmıyor: proje klasörünün kendi Codex hook'ları var; aksi halde bunlar denetlenmeden çalışırdı.",
+    "Bu oturumda değişiklikler duraklatılmıyor: proje klasörünün bu ajan için kendi hook'ları veya eklentileri var; aksi halde bunlar denetlenmeden çalışabilir veya Hangar'ın denetimini atlatabilirdi.",
   "settings.subAgentExcerpts": "Alt ajan metnini göster",
   "settings.subAgentExcerptsHelp":
     "Her alt ajanın görevini, metnini ve araç çağrılarını komutları, dosya yolları ve web adresleriyle birlikte, her sonucun ilk satırlarını ve kenar çubuğunda en yeni çağrının neyle uğraştığını gösterir. Hangar tanıdığı anahtarları ve parolaları gizler, ancak hepsini yakalayamaz. Hiçbir şey kaydedilmez. Kapalıyken yalnızca araç adları ve sayılar görünür.",
@@ -34245,6 +34263,8 @@ const tr: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "Genellikle gizli bilgi içeren bir dosyayla git add (.env, .pem, .key, id_rsa, credentials.json)",
   "gate.commandHidden": "{count} karakter daha gösterilmiyor",
+  "gate.blockOnly":
+    "Hangar tamamını gösteremiyor ve denetleyemiyor, bu yüzden yalnızca engellenebilir.",
   "gate.commandAppliesTo": "Geçerli olduğu kurallar: {rules}",
   "settings.commandGuardFewer":
     "Kural dosyası yerleşik {defaults} kuraldan {count} tanesini içeriyor. Hepsini geri almak için dosyayı sil.",
@@ -34950,7 +34970,7 @@ const zh: Record<MessageKey, string> = {
   "gate.repoSettings":
     "此会话中的修改可能不会暂停：项目或用户的 Claude Code 设置关闭或限制了钩子。",
   "gate.repoHooks":
-    "此会话中的修改不会暂停：项目文件夹自带 Codex 钩子，否则它们会在未经检查的情况下运行。",
+    "此会话中的修改不会暂停：项目文件夹自带此代理的钩子或插件，否则它们可能在未经检查的情况下运行或绕过 Hangar 的检查。",
   "settings.subAgentExcerpts": "显示子代理文本",
   "settings.subAgentExcerptsHelp":
     "显示每个子代理的任务、文本和工具调用（包括其命令、文件路径和网址）、每个结果的前几行，并在侧边栏显示最新调用正在处理的内容。Hangar 会隐藏它能识别的密钥和密码，但无法全部发现。不会保存任何内容。关闭时只显示工具名称和数字。",
@@ -37181,6 +37201,7 @@ const zh: Record<MessageKey, string> = {
   "guardRule.secretFile":
     "git add 一个通常含有机密的文件（.env, .pem, .key, id_rsa, credentials.json）",
   "gate.commandHidden": "还有 {count} 个字符未显示",
+  "gate.blockOnly": "Hangar 无法完整显示和检查，因此只能阻止。",
   "gate.commandAppliesTo": "适用于：{rules}",
   "settings.commandGuardFewer":
     "规则文件只包含 {defaults} 条内置规则中的 {count} 条。删除该文件即可全部恢复。",

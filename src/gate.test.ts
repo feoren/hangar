@@ -84,6 +84,7 @@ const rawCommand = {
     text: "git push --force\ngit status",
     hidden: 0,
     rememberable: true,
+    allowable: true,
   },
 };
 
@@ -105,6 +106,7 @@ describe("held shell commands", () => {
       { ...rawCommand.command, text: "" },
       { ...rawCommand.command, hidden: -1 },
       { ...rawCommand.command, rememberable: "yes" },
+      { ...rawCommand.command, allowable: undefined },
       "git push",
     ]) {
       expect(

@@ -1451,6 +1451,16 @@ impl LaunchGate for GateService {
                 repo_hooks::codex_project_hooks(cwd, &repo_hooks::Disk::real())
                     .then_some(GateStatus::RepoHooks)
             }
+            // A plugin of the folder runs in the agent's process beside Hangar's and could switch
+            // its check off.
+            HookFormat::OpencodePlugin => {
+                repo_hooks::opencode_project_plugins(cwd, &repo_hooks::Disk::real())
+                    .then_some(GateStatus::RepoHooks)
+            }
+            HookFormat::PiExtension => {
+                repo_hooks::pi_project_extensions(cwd, &repo_hooks::Disk::real())
+                    .then_some(GateStatus::RepoHooks)
+            }
             _ => None,
         }
     }
@@ -2561,10 +2571,18 @@ impl Inner {
         let worktrees = (self.worktrees)();
         let own = worktrees.iter().find(|w| w.sessions.contains(&session));
         // A path the gate cannot read is asked about: refusing the request would let it through.
-        if let Some(start) = &request.unreadable_path {
-            let text = format!("{}: {start}", request.tool);
+        if let Some(cut) = &request.unreadable_path {
+            let text = format!("{}: {}", request.tool, cut.start);
             let hit = Hit::builtin(RULE_TOO_LONG, String::new());
-            return self.ask_command(session, &request, own, text, vec![hit], stream, false);
+            return self.ask_command(
+                session,
+                &request,
+                own,
+                (text, cut.hidden()),
+                vec![hit],
+                stream,
+                false,
+            );
         }
         let Some(path) = request.path.as_deref() else {
             return Outcome::Allow;
@@ -2582,7 +2600,7 @@ impl Inner {
         {
             let text = format!("{}: {path}", request.tool);
             let hit = Hit::builtin(RULE_HANGAR_CONFIG, text.clone());
-            return self.ask_command(session, &request, own, text, vec![hit], stream, false);
+            return self.ask_command(session, &request, own, (text, 0), vec![hit], stream, false);
         }
         // A session outside every known worktree cannot collide; its path is not even looked at.
         let Some(own) = own else {
@@ -2666,22 +2684,31 @@ impl Inner {
         let worktrees = (self.worktrees)();
         let own = worktrees.iter().find(|w| w.sessions.contains(&session));
         let place = self.place_for(request.cwd.as_deref(), own);
-        let (text, hits) = match command {
-            CommandText::TooLong(start) => {
-                (start, vec![Hit::builtin(RULE_TOO_LONG, String::new())])
+        let (shown, hits) = match command {
+            CommandText::TooLong(cut) => {
+                let hidden = cut.hidden();
+                (
+                    (cut.start, hidden),
+                    vec![Hit::builtin(RULE_TOO_LONG, String::new())],
+                )
             }
             CommandText::Text(text) => {
                 let rules = self.guard_rules();
                 let dialects = command_guard::dialects_of(&request.tool);
                 let hits = command_guard::check(&rules.rules, &text, dialects, &place, Style::HOST);
-                (text, hits)
+                ((text, 0), hits)
             }
+            // Nothing to show or check: blocked at once, unless the guard is off.
+            CommandText::NotText if guard_on => {
+                return Outcome::Deny(gate::command_not_text_reason())
+            }
+            CommandText::NotText => return Outcome::Allow,
         };
         let hits = hits
             .into_iter()
             .filter(|hit| guard_on || hit.rule_id == RULE_HANGAR_CONFIG)
             .collect();
-        self.ask_command(session, request, own, text, hits, stream, true)
+        self.ask_command(session, request, own, shown, hits, stream, true)
     }
 
     /// The person's decision about `hits` of one command (or an edit of Hangar's settings): a
@@ -2689,13 +2716,14 @@ impl Inner {
     /// rest are asked about on one card. Allowed at once when nothing is left. `guarded`: the
     /// hits come from the command guard, so switching it off before the card opens drops all
     /// but Hangar's own settings. `request` gives the tool and the sub-agent named on the card.
+    /// `shown`: the text for the card and how many characters of the whole it already lacks.
     #[allow(clippy::too_many_arguments)]
     fn ask_command(
         &self,
         session: SessionId,
         request: &EditRequest,
         own: Option<&WorktreeClaims>,
-        text: String,
+        shown: (String, usize),
         hits: Vec<Hit>,
         stream: &TcpStream,
         guarded: bool,
@@ -2703,6 +2731,7 @@ impl Inner {
         if hits.is_empty() {
             return Outcome::Allow;
         }
+        let (text, hidden) = shown;
         let mut remaining = Vec::new();
         let mut remembered = Vec::new();
         {
@@ -2775,6 +2804,7 @@ impl Inner {
                 rules: rules.clone(),
                 call,
                 text,
+                hidden,
             };
             (
                 gate.open_command(
@@ -4310,7 +4340,7 @@ mod tests {
             1,
             &request,
             None,
-            "git push --force".into(),
+            ("git push --force".into(), 0),
             vec![hit("git-push-force")],
             &server,
             true,
@@ -4784,6 +4814,142 @@ mod tests {
         .to_string();
         assert_eq!(
             post(port, ROUTE_PRE_TOOL_USE, Some(&token), &other),
+            (200, String::new())
+        );
+    }
+
+    /// The card says how much of an overlong command it does not show, and offers no "allow
+    /// once": nobody can allow what they cannot see.
+    #[test]
+    fn an_overlong_command_counts_what_is_not_shown_and_can_only_be_blocked() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        let (port, token) = launch(&fixture, 1);
+        let long = "x".repeat(70_000);
+        let waiting = {
+            let (token, body) = (token.clone(), bash(&fixture.root, &long));
+            thread::spawn(move || post(port, ROUTE_PRE_TOOL_USE, Some(&token), &body))
+        };
+        let decision = next_pending(&fixture.events).pending.remove(0);
+        let ask = decision.command.clone().unwrap();
+        assert_eq!(ask.text.chars().count(), gate::MAX_SHOWN_COMMAND);
+        assert_eq!(ask.hidden, 70_000 - gate::MAX_SHOWN_COMMAND);
+        assert!(!ask.allowable);
+        assert!(!fixture.service.answer(decision.id, Answer::AllowOnce));
+        assert!(!fixture.service.answer(decision.id, Answer::AlwaysCommand));
+        assert!(fixture.service.answer(decision.id, Answer::Deny));
+        let (code, answer) = waiting.join().unwrap();
+        assert_eq!((code, decision_of(&answer).0.as_str()), (200, "deny"));
+    }
+
+    /// An extension that cut a huge command itself sends the whole length along; Hangar counts
+    /// from that, and a command said to be longer than what arrived is never checked as whole.
+    #[test]
+    fn a_command_cut_by_the_extension_counts_its_whole_length() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        let (port, token) = launch(&fixture, 1);
+        let held = |command: String, chars: u64| {
+            let body = serde_json::json!({
+                "cwd": fixture.root, "tool_name": "Bash",
+                "tool_input": { "command": command, "command_chars": chars },
+            })
+            .to_string();
+            let token = token.clone();
+            let waiting =
+                thread::spawn(move || post(port, ROUTE_PRE_TOOL_USE, Some(&token), &body));
+            let decision = next_pending(&fixture.events).pending.remove(0);
+            assert!(fixture.service.answer(decision.id, Answer::Deny));
+            assert_eq!(decision_of(&waiting.join().unwrap().1).0, "deny");
+            decision.command.unwrap()
+        };
+        let ask = held("y".repeat(131_072), 200_000);
+        assert_eq!(ask.rules[0].id, command_guard::RULE_TOO_LONG);
+        assert_eq!(ask.hidden, 200_000 - gate::MAX_SHOWN_COMMAND);
+        // Short, harmless text that claims to be part of something longer is not checked as if
+        // it were the whole command.
+        let ask = held("git status".into(), 90_000);
+        assert_eq!(ask.rules[0].id, command_guard::RULE_TOO_LONG);
+        assert_eq!(ask.text, "git status");
+        assert_eq!(ask.hidden, 90_000 - "git status".len());
+        // A claim below what arrived changes nothing.
+        let body = serde_json::json!({
+            "cwd": fixture.root, "tool_name": "Bash",
+            "tool_input": { "command": "git status", "command_chars": 3 },
+        })
+        .to_string();
+        assert_eq!(
+            post(port, ROUTE_PRE_TOOL_USE, Some(&token), &body),
+            (200, String::new())
+        );
+    }
+
+    #[test]
+    fn an_unreadable_edit_path_counts_what_is_not_shown_and_can_only_be_blocked() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        let (port, token) = launch(&fixture, 1);
+        let long = format!("/r/{}", "a".repeat(9_000));
+        let body = serde_json::json!({
+            "cwd": fixture.root, "tool_name": "Write",
+            "tool_input": { "file_path": long, "content": "x" },
+        })
+        .to_string();
+        let held = thread::spawn(move || post(port, ROUTE_PRE_TOOL_USE, Some(&token), &body));
+        let decision = next_pending(&fixture.events).pending.remove(0);
+        let ask = decision.command.clone().unwrap();
+        let whole = format!("Write: {long}").chars().count();
+        assert_eq!(ask.text.chars().count(), gate::MAX_SHOWN_COMMAND);
+        assert_eq!(ask.hidden, whole - gate::MAX_SHOWN_COMMAND);
+        assert!(!ask.allowable);
+        assert!(!fixture.service.answer(decision.id, Answer::AllowOnce));
+        // Switching the command guard off does not wave it through: it is an edit, not a
+        // command the guard holds.
+        fixture.service.configure_command_guard(false);
+        assert_eq!(fixture.service.snapshot().pending.len(), 1);
+        assert!(fixture.service.answer(decision.id, Answer::Deny));
+        assert_eq!(decision_of(&held.join().unwrap().1).0, "deny");
+    }
+
+    /// A shell tool whose `command` is there but no text cannot be checked: it is blocked at
+    /// once, not let through. A tool Hangar does not know as a shell keeps going ahead.
+    #[test]
+    fn a_shell_command_that_is_no_text_is_blocked() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        let (port, token) = launch(&fixture, 1);
+        let call = |tool: &str, input: serde_json::Value| {
+            let body = serde_json::json!({
+                "cwd": fixture.root, "tool_name": tool, "tool_input": input,
+            })
+            .to_string();
+            post(port, ROUTE_PRE_TOOL_USE, Some(&token), &body)
+        };
+        for tool in ["Bash", "PowerShell", "Shell"] {
+            for command in [
+                serde_json::json!(5),
+                serde_json::json!(null),
+                serde_json::json!(["git", "push", "--force"]),
+                serde_json::json!({ "line": "git push --force" }),
+                serde_json::json!(true),
+            ] {
+                let (code, answer) = call(tool, serde_json::json!({ "command": command }));
+                assert_eq!(code, 200, "{tool} {command}");
+                let (verdict, reason) = decision_of(&answer);
+                assert_eq!(verdict, "deny", "{tool} {command}");
+                assert!(reason.contains("not text"), "{reason}");
+            }
+            // No command at all runs nothing.
+            assert_eq!(call(tool, serde_json::json!({})), (200, String::new()));
+        }
+        assert_eq!(
+            call("mcp__box__run", serde_json::json!({ "command": 5 })),
+            (200, String::new())
+        );
+        // With the guard off it goes ahead, as every other command does.
+        fixture.service.configure_command_guard(false);
+        assert_eq!(
+            call("Bash", serde_json::json!({ "command": 5 })),
             (200, String::new())
         );
     }
@@ -5655,6 +5821,35 @@ mod tests {
         assert!(!fixture.service.notices_unsure(1));
     }
 
+    /// OpenCode and Pi run Hangar's gate as a plugin in their own process; a plugin or extension
+    /// the folder brings along runs beside it and could switch it off: such a folder gets no gate.
+    #[test]
+    fn a_folder_with_opencode_plugins_or_pi_extensions_gets_no_gate() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        for (format, plugin) in [
+            ("opencode_plugin", Path::new(".opencode").join("plugins")),
+            ("pi_extension", Path::new(".pi").join("extensions")),
+        ] {
+            let agent = agent_in(format, false);
+            let repo = TempDir::new("gate-repo-plugins");
+            std::fs::create_dir_all(repo.path().join(".git")).unwrap();
+            std::fs::create_dir_all(repo.path().join(&plugin)).unwrap();
+            // An empty folder loads nothing.
+            assert_eq!(
+                fixture.service.repo_status(1, &agent, repo.path(), &[]),
+                None,
+                "{format}"
+            );
+            std::fs::write(repo.path().join(&plugin).join("x.ts"), "export {}").unwrap();
+            assert_eq!(
+                fixture.service.repo_status(1, &agent, repo.path(), &[]),
+                Some(GateStatus::RepoHooks),
+                "{format}"
+            );
+        }
+    }
+
     #[test]
     fn a_cmd_launcher_takes_codexs_layer_only_with_a_bare_path() {
         if !cfg!(windows) {
@@ -6068,6 +6263,58 @@ mod tests {
         let left: Vec<bool> = names.iter().map(|n| dir.path().join(n).exists()).collect();
         assert_eq!(left, [true, false]);
         drop(held);
+    }
+
+    /// A junction in the sessions folder, or inside one session's folder, is removed as a link:
+    /// what it points to stays. Someone who can write to Hangar's data folder must not be able to
+    /// make the cleanup delete another folder.
+    #[cfg(windows)]
+    #[test]
+    fn cleaning_up_session_folders_never_follows_a_junction() {
+        let junction = |link: &Path, target: &Path| {
+            let status = std::process::Command::new("cmd")
+                .args(["/d", "/c", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            assert!(status.success(), "mklink /J {link:?} {target:?}");
+        };
+        let target = TempDir::new("gate-junction-target");
+        let kept = target.path().join("kept.txt");
+        std::fs::write(&kept, "marker").unwrap();
+        let free_port = {
+            let probe = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            probe.local_addr().unwrap().port()
+        };
+        // An earlier run's folder that is itself a junction, and one holding a junction.
+        let sessions = TempDir::new("gate-junction-sessions");
+        let linked = sessions.path().join(format!("{free_port}-1-0"));
+        junction(&linked, target.path());
+        let holding = sessions.path().join(format!("{free_port}-2-0"));
+        std::fs::create_dir_all(&holding).unwrap();
+        junction(&holding.join("inner"), target.path());
+        remove_old_session_dirs(sessions.path());
+        assert!(!linked.exists() && !holding.exists());
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "marker");
+
+        // A running session's folder at its end, the same.
+        let fixture = fixture(DECISION_TIMEOUT);
+        let own = TempDir::new("gate-junction-own");
+        let folder = own.path().join("1-7-0");
+        std::fs::create_dir_all(&folder).unwrap();
+        junction(&folder.join("inner"), target.path());
+        let as_folder = own.path().join("1-7-1");
+        junction(&as_folder, target.path());
+        lock(&fixture.service.inner.session_dirs)
+            .insert(7, vec![folder.clone(), as_folder.clone()]);
+        fixture.service.remove_dirs(7);
+        for cleanup in std::mem::take(&mut *lock(&fixture.service.inner.cleanups)) {
+            cleanup.join().unwrap();
+        }
+        assert!(!folder.exists() && !as_folder.exists());
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "marker");
     }
 
     #[test]

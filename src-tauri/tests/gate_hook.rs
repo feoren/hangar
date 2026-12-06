@@ -531,20 +531,31 @@ fn droid_hook_command_round_trips_through_the_shell() {
 /// tool call) and prints what it returned; the agent itself is not needed.
 const PLUGIN_DRIVER: &str = r#"
 import { pathToFileURL } from "node:url";
-const [kind, file, toolName, argsJson, cwd] = process.argv.slice(2);
+const [kind, file, toolName, argsJson, cwd, afterLoad] = process.argv.slice(2);
 const mod = await import(pathToFileURL(file).href);
 // "throwing": input whose `command` cannot be read, so the handler itself fails.
+// `__repeat: [text, count]` (plus `__tail`): a command too long for a command line.
+const parsed = argsJson === '"throwing"' ? undefined : JSON.parse(argsJson);
 const args =
-  argsJson === '"throwing"'
+  parsed === undefined
     ? { get command() { throw new Error("unreadable input"); } }
-    : JSON.parse(argsJson);
+    : Array.isArray(parsed.__repeat)
+      ? { command: parsed.__repeat[0].repeat(parsed.__repeat[1]) + (parsed.__tail ?? "") }
+      : parsed;
+// What other code in the agent's process might do to the variable after the gate loaded.
+const tamper = () => {
+  if (afterLoad === "drop") delete process.env.HANGAR_GATE;
+  if (afterLoad === "swap") process.env.HANGAR_GATE = "1:abc123";
+};
 if (kind === "pi") {
   let handler;
   mod.default({ on: (name, h) => { if (name === "tool_call") handler = h; } });
+  tamper();
   const result = await handler({ toolName, input: args }, { cwd, hasUI: false });
   console.log(JSON.stringify({ result: result ?? null }));
 } else {
   const hooks = await mod.HangarGate({ directory: cwd });
+  tamper();
   try {
     await hooks["tool.execute.before"]({ tool: toolName }, { args });
     console.log(JSON.stringify({ result: null }));
@@ -578,6 +589,22 @@ fn run_plugin(
     cwd: &Path,
     gate: &str,
 ) -> Output {
+    run_plugin_after(dir, kind, source, tool, args, cwd, gate, "")
+}
+
+/// [`run_plugin`], with `HANGAR_GATE` removed (`after_load` "drop") or changed ("swap") after
+/// the module loaded and before the tool call.
+#[allow(clippy::too_many_arguments)]
+fn run_plugin_after(
+    dir: &TempDir,
+    kind: &str,
+    source: &Path,
+    tool: &str,
+    args: serde_json::Value,
+    cwd: &Path,
+    gate: &str,
+    after_load: &str,
+) -> Output {
     let module = dir.0.join(format!("{kind}-gate.mjs"));
     std::fs::copy(source, &module).unwrap();
     let driver = dir.0.join("driver.mjs");
@@ -589,7 +616,8 @@ fn run_plugin(
         .arg(&module)
         .arg(tool)
         .arg(args.to_string())
-        .arg(cwd);
+        .arg(cwd)
+        .arg(after_load);
     run(command, gate, "")
 }
 
@@ -890,10 +918,10 @@ fn pi_and_opencode_extensions_send_shell_commands_to_the_guard() {
         };
         let gate = gate_env(&launch);
         // A harmless command and a tool without a command go ahead at once; one that were held
-        // would run into the run limit.
+        // would run into the run limit. A command that is no text is blocked
+        // (`extension_shell_commands_that_are_no_text_are_blocked`).
         for args in [
             serde_json::json!({ "command": "git status" }),
-            serde_json::json!({ "command": 5 }),
             serde_json::json!({}),
         ] {
             let answer = plugin_answer(&run_plugin(
@@ -1105,6 +1133,181 @@ fn extension_failures_block_shell_commands_and_unknown_command_tools_are_checked
             &gate,
         ));
         assert_eq!(answer["result"], serde_json::Value::Null, "{kind} {answer}");
+    }
+}
+
+/// The reason a Pi extension blocked with, or the error an OpenCode plugin threw.
+fn blocked_reason(kind: &str, answer: &serde_json::Value) -> String {
+    if kind == "pi" {
+        assert_eq!(answer["result"]["block"], true, "{kind} {answer}");
+        answer["result"]["reason"].as_str().unwrap().to_owned()
+    } else {
+        answer["thrown"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{kind} {answer}"))
+            .to_owned()
+    }
+}
+
+/// A known shell tool whose `command` is there but no text cannot be checked: the extension
+/// blocks it instead of letting it run.
+#[test]
+fn extension_shell_commands_that_are_no_text_are_blocked() {
+    if !node_available() {
+        eprintln!("node not found; the extension shell tests are skipped");
+        return;
+    }
+    let fixture = fixture("gate-guard-not-text");
+    for (kind, agent) in [("pi", "pi"), ("opencode", "opencode")] {
+        let launch = launched(fixture.service.prepare(
+            1,
+            &catalog_agent(agent),
+            Path::new(&format!("{agent}.exe")),
+            &[],
+            None,
+        ));
+        let file = extension_file(&launch, kind);
+        let gate = gate_env(&launch);
+        let dir = TempDir::new(&format!("gate-guard-not-text-{kind}"));
+        for command in [
+            serde_json::json!(5),
+            serde_json::json!(null),
+            serde_json::json!(["git", "push", "--force"]),
+            serde_json::json!({ "line": "git push --force" }),
+        ] {
+            let answer = plugin_answer(&run_plugin(
+                &dir,
+                kind,
+                &file,
+                "bash",
+                serde_json::json!({ "command": command }),
+                &fixture.root,
+                &gate,
+            ));
+            let reason = blocked_reason(kind, &answer);
+            assert!(reason.contains("not text"), "{kind} {command}: {reason}");
+        }
+    }
+}
+
+/// A command longer than the extension sends is cut on a whole character, and the endpoint
+/// learns its whole length, so the card says how much it does not show.
+#[test]
+fn extensions_cut_a_huge_command_but_count_all_of_it() {
+    if !node_available() {
+        eprintln!("node not found; the extension shell tests are skipped");
+        return;
+    }
+    let fixture = fixture("gate-guard-huge");
+    for (kind, agent) in [("pi", "pi"), ("opencode", "opencode")] {
+        let launch = launched(fixture.service.prepare(
+            1,
+            &catalog_agent(agent),
+            Path::new(&format!("{agent}.exe")),
+            &[],
+            None,
+        ));
+        let file = extension_file(&launch, kind);
+        let gate = gate_env(&launch);
+        // The cut (128 Ki UTF-16 units) falls inside the surrogate pair of U+1F600.
+        let tail = format!("\u{1F600}{}", "y".repeat(100));
+        let whole = 131_071 + tail.chars().count();
+        let (root, kind_held) = (fixture.root.clone(), kind.to_owned());
+        let dir = TempDir::new(&format!("gate-guard-huge-{kind}"));
+        let hook = std::thread::spawn(move || {
+            run_plugin(
+                &dir,
+                &kind_held,
+                &file,
+                "bash",
+                serde_json::json!({ "__repeat": ["x", 131_071], "__tail": tail }),
+                &root,
+                &gate,
+            )
+        });
+        let deadline = Instant::now() + RUN_LIMIT;
+        let decision = loop {
+            if let Some(decision) = fixture.service.snapshot().pending.first().cloned() {
+                break decision;
+            }
+            if hook.is_finished() {
+                panic!("{kind}: no card: {:?}", hook.join().unwrap());
+            }
+            assert!(Instant::now() < deadline, "{kind}: no card in time");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let ask = decision.command.clone().unwrap();
+        assert_eq!(ask.rules[0].id, "hangar-too-long", "{kind}");
+        assert_eq!(ask.hidden, whole - ask.text.chars().count(), "{kind}");
+        assert!(!ask.allowable, "{kind}");
+        assert!(fixture.service.answer(decision.id, Answer::Deny));
+        let answer = plugin_answer(&hook.join().unwrap());
+        blocked_reason(kind, &answer);
+    }
+}
+
+/// Other code in the agent's process (a plugin the project brings along) could remove or change
+/// `HANGAR_GATE` after Hangar's extension loaded, to make it think the session has no gate. The
+/// extension keeps the value it loaded with: commands are blocked, edits still asked about.
+#[test]
+fn extensions_block_commands_when_their_variable_changes_after_load() {
+    if !node_available() {
+        eprintln!("node not found; the extension shell tests are skipped");
+        return;
+    }
+    let fixture = fixture("gate-guard-tamper");
+    for (kind, agent) in [("pi", "pi"), ("opencode", "opencode")] {
+        let launch = launched(fixture.service.prepare(
+            1,
+            &catalog_agent(agent),
+            Path::new(&format!("{agent}.exe")),
+            &[],
+            None,
+        ));
+        let file = extension_file(&launch, kind);
+        let gate = gate_env(&launch);
+        let dir = TempDir::new(&format!("gate-guard-tamper-{kind}"));
+        for after_load in ["drop", "swap"] {
+            let answer = plugin_answer(&run_plugin_after(
+                &dir,
+                kind,
+                &file,
+                "bash",
+                serde_json::json!({ "command": "echo marker" }),
+                &fixture.root,
+                &gate,
+                after_load,
+            ));
+            let reason = blocked_reason(kind, &answer);
+            assert!(
+                reason.contains("HANGAR_GATE"),
+                "{kind} {after_load}: {reason}"
+            );
+            // The other session's file is still held, asked with the value the extension
+            // loaded with.
+            let shared = if kind == "pi" {
+                serde_json::json!({ "path": "src/shared.rs", "content": "x" })
+            } else {
+                serde_json::json!({
+                    "filePath": fixture.root.join("src").join("shared.rs"), "content": "x"
+                })
+            };
+            let (root, file_held, gate_held, kind_held) = (
+                fixture.root.clone(),
+                file.clone(),
+                gate.clone(),
+                kind.to_owned(),
+            );
+            let held_dir = TempDir::new(&format!("gate-guard-tamper-{kind}-{after_load}"));
+            let hook = std::thread::spawn(move || {
+                run_plugin_after(
+                    &held_dir, &kind_held, &file_held, "write", shared, &root, &gate_held,
+                    after_load,
+                )
+            });
+            let answer = plugin_answer(&answer_while(&fixture, Answer::Deny, hook));
+            blocked_reason(kind, &answer);
+        }
     }
 }
 

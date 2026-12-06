@@ -338,6 +338,20 @@
         "ru": "Разделённый вид: каждая область показывает сеанс, субагентов или Second Brain на выбор. Выбери стрелкой в заголовке области.",
         "tr": "Bölünmüş görünüm: her bölme bir oturumu, alt ajanları veya Second Brain'i gösterir. Bölme başlığındaki oktan seç.",
         "zh": "分屏视图：每个窗格可显示会话、子代理或 Second Brain，由你选择。通过窗格标题中的箭头选择。"
+      },
+      {
+        "de": "Sicherere Freigaben: Überlange Befehle lassen sich nur noch blockieren, und bringt ein Projekt eigene OpenCode- oder Pi-Plugins mit, sagt Hangar es offen.",
+        "en": "Safer gate: commands too long to show can only be blocked, and Hangar says so openly when a project brings its own OpenCode or Pi plugins.",
+        "el": "Ασφαλέστερη πύλη: πολύ μεγάλες εντολές μόνο αποκλείονται, και το Hangar το λέει ανοιχτά όταν ένα έργο φέρνει δικά του plugins OpenCode ή Pi.",
+        "es": "Puerta más segura: los comandos demasiado largos solo se pueden bloquear, y Hangar avisa cuando un proyecto trae sus propios plugins de OpenCode o Pi.",
+        "fr": "Contrôle plus sûr : les commandes trop longues ne peuvent qu’être bloquées, et Hangar le signale quand un projet apporte ses propres plugins OpenCode ou Pi.",
+        "it": "Controllo più sicuro: i comandi troppo lunghi si possono solo bloccare, e Hangar lo dice quando un progetto porta propri plugin OpenCode o Pi.",
+        "ja": "より安全な確認: 表示しきれない長いコマンドはブロックのみ可能になり、プロジェクトが独自の OpenCode や Pi のプラグインを持つ場合は Hangar がそれを明示します。",
+        "pl": "Bezpieczniejsza bramka: zbyt długie polecenia można tylko zablokować, a Hangar mówi wprost, gdy projekt ma własne wtyczki OpenCode lub Pi.",
+        "pt": "Controle mais seguro: comandos longos demais só podem ser bloqueados, e o Hangar avisa quando um projeto traz plugins próprios do OpenCode ou Pi.",
+        "ru": "Надёжнее: слишком длинные команды можно только заблокировать, а Hangar прямо говорит, если проект приносит свои плагины OpenCode или Pi.",
+        "tr": "Daha güvenli denetim: Çok uzun komutlar yalnızca engellenebilir; proje kendi OpenCode veya Pi eklentilerini getirirse Hangar bunu açıkça söyler.",
+        "zh": "更安全的把关：过长的命令只能阻止；若项目自带 OpenCode 或 Pi 插件，Hangar 会明确提示。"
       }
     ]
   },

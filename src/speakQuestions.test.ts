@@ -159,7 +159,13 @@ describe("what is spoken", () => {
     expect(waitText({ ...base, kind: "gate", decision: decision() }, en)).toBe(
       "Claude Code 1 wants to change main.ts.",
     );
-    const ask = { call: "rm", text: "rm -r build", hidden: 0, rememberable: true };
+    const ask = {
+      call: "rm",
+      text: "rm -r build",
+      hidden: 0,
+      rememberable: true,
+      allowable: true,
+    };
     const command = decision({
       path: "",
       command: { ...ask, rules: [{ id: "own", description: "Deletes the build", builtin: false }] },

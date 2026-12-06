@@ -190,8 +190,9 @@ pub trait LaunchGate: Send + Sync {
     /// What the working folder `cwd`'s own agent settings do to a start of `agent` with `args`
     /// (`repo_hooks.rs`), for a private or team agent session: `RepoSettings` when they may
     /// switch Hangar's hooks off (the session is then never taken as safe for an automatic
-    /// Enter), `RepoHooks` when the folder brings hooks of its own that the gate's start would
-    /// run unreviewed. Reads the disk; `None` for nothing found or another program.
+    /// Enter), `RepoHooks` when the folder brings hooks or plugins of its own that the gate's
+    /// start would run unreviewed or that could switch the gate off. Reads the disk; `None` for
+    /// nothing found or another program.
     fn repo_status(
         &self,
         _session: SessionId,

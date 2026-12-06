@@ -10,6 +10,9 @@
 // read) lets the edit through, as every other hook of Hangar's gate does. A shell command whose
 // question to the endpoint fails is blocked instead (the command guard fails closed); only a
 // missing variable, a session without the gate, lets it through.
+// The variable is read once, when this file loads. Other code in the agent's process (a plugin
+// the project brings along) could remove or change it later to make the gate look absent: then
+// edits are still asked with the value read at load, and shell commands are blocked.
 import { request } from "node:http";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
@@ -25,8 +28,16 @@ const MAX_COMMAND_BYTES = 64 * 1024;
 const PATCH_MARKERS = ["*** Add File:", "*** Update File:", "*** Delete File:", "*** Move to:"];
 const PATH_KEYS = ["path", "file_path", "filePath"];
 
+// HANGAR_GATE as it was when the agent loaded this file.
+const LOADED_GATE = process.env[GATE_ENV];
+
+// Whether HANGAR_GATE was there at load and is gone or different now.
+function gateTampered() {
+  return LOADED_GATE !== undefined && process.env[GATE_ENV] !== LOADED_GATE;
+}
+
 function gateEndpoint() {
-  const value = process.env[GATE_ENV] ?? "";
+  const value = LOADED_GATE ?? process.env[GATE_ENV] ?? "";
   const colon = value.indexOf(":");
   const port = Number(value.slice(0, colon));
   const token = value.slice(colon + 1);
@@ -224,17 +235,48 @@ async function decideEdit(tool, paths, cwd, signal, normalize) {
   return { kind: "allow", notes };
 }
 
-// Asks about one shell command; anything but a non-empty string goes ahead unasked. `tool` names
+// Characters (code points, as Hangar counts them) of `text`.
+function codePoints(text) {
+  let count = 0;
+  for (const _ of text) count++;
+  return count;
+}
+
+// What the endpoint gets as `tool_input` for `command`. A huge command is cut to twice the
+// endpoint's limit: still over it, so the endpoint asks as for the whole command, without sending
+// megabytes. The cut never splits a surrogate pair (a lone half is no valid text), and
+// `command_chars` tells the endpoint the whole length, so the card can say how much is missing.
+// A `command` that is no text is sent as `null`: the endpoint blocks it.
+function commandInput(command) {
+  if (typeof command !== "string") return { command: null };
+  const limit = MAX_COMMAND_BYTES * 2;
+  if (Buffer.byteLength(command) <= limit) return { command };
+  let end = limit;
+  const last = command.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return { command: command.slice(0, end), command_chars: codePoints(command) };
+}
+
+// Asks about one shell command. A command that is not there, or only blank, runs nothing and goes
+// ahead; one that is there but no text is asked about (and blocked by the endpoint). `tool` names
 // the shell for Hangar's reading: "Bash", "PowerShell", or "Shell" when it is not known.
 async function decideCommand(tool, command, cwd, signal) {
-  if (typeof command !== "string" || command.trim() === "") return { kind: "allow", notes: [] };
+  if (command === undefined || (typeof command === "string" && command.trim() === "")) {
+    return { kind: "allow", notes: [] };
+  }
+  if (gateTampered()) {
+    return {
+      kind: "deny",
+      reason:
+        "Hangar: " +
+        GATE_ENV +
+        " changed while the agent ran, so the command guard cannot trust its own connection. The command was not run; ask the user to restart the session.",
+      notes: [GATE_ENV + " changed after load"],
+    };
+  }
   const gate = gateEndpoint();
   if (gate === undefined) return { kind: "allow", notes: [GATE_ENV + " is missing or malformed"] };
-  // A huge command is cut to twice the endpoint's limit: still over it, so the endpoint answers
-  // "ask" as for the whole command, without sending megabytes.
-  const limit = MAX_COMMAND_BYTES * 2;
-  const text = Buffer.byteLength(command) > limit ? command.slice(0, limit) : command;
-  const verdict = await askGate(gate, tool, { command: text }, cwd, signal);
+  const verdict = await askGate(gate, tool, commandInput(command), cwd, signal);
   // A command the guard could not check is blocked, not let through: a client that floods the
   // endpoint must not be able to wave a command past it. The session runs inside Hangar, so the
   // endpoint is there while the agent is.

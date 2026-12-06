@@ -10,6 +10,9 @@
 //! - **Codex CLI:** Hangar's session hook runs only with `--dangerously-bypass-hook-trust`, which
 //!   also runs every project hook unreviewed. A working folder with hooks of its own (`hooks.json`
 //!   or a `[hooks]` table in `.codex/config.toml`) therefore gets no bypass and no gate.
+//! - **OpenCode and Pi:** Hangar's gate runs as a plugin inside the agent's process. A plugin or
+//!   extension the working folder brings along runs in that same process and could switch the
+//!   gate's check off, so such a folder gets no gate either.
 //!
 //! Read from the working folder up to its git root, plus the root checkout of a linked worktree
 //! (Codex reads a linked worktree's project hooks there). More folders than a CLI reads only
@@ -39,6 +42,9 @@ pub struct Disk<'a> {
     /// followed: a dotfile manager often links `~/.claude/settings.json`. Still bounded and
     /// regular files only. `None` when it is missing, unreadable or too big.
     pub read_own: &'a dyn Fn(&Path) -> Option<String>,
+    /// Whether a folder holds at least one entry (links followed: the agent follows them too);
+    /// `false` when it is missing or no folder.
+    pub non_empty: &'a dyn Fn(&Path) -> bool,
 }
 
 impl Disk<'static> {
@@ -48,6 +54,9 @@ impl Disk<'static> {
             read: &crate::unattended::read_settings,
             exists: &|path: &Path| std::fs::symlink_metadata(path).is_ok(),
             read_own: &read_followed,
+            non_empty: &|path: &Path| {
+                std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some())
+            },
         }
     }
 }
@@ -277,6 +286,69 @@ pub fn codex_project_hooks(cwd: &Path, disk: &Disk<'_>) -> bool {
     })
 }
 
+/// Whether a JSON (or JSONC) configuration names a non-empty list under one of `keys`. Text
+/// that is no strict JSON (comments, a trailing comma) counts when it names a key: the agent's
+/// own reader is more lenient. A value of another type counts too.
+fn names_a_list(text: &str, keys: &[&str]) -> bool {
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(settings)) => keys.iter().any(|key| match settings.get(*key) {
+            None | Some(Value::Null) => false,
+            Some(Value::Array(items)) => !items.is_empty(),
+            Some(_) => true,
+        }),
+        Ok(_) => false,
+        Err(_) => keys.iter().any(|key| text.contains(&format!("\"{key}\""))),
+    }
+}
+
+/// A configuration file that names a list under `keys`, or that is there but cannot be read
+/// (a link, too big): the agent may still read it.
+fn config_names(file: &Path, keys: &[&str], disk: &Disk<'_>) -> bool {
+    match (disk.read)(file) {
+        Some(text) => names_a_list(&text, keys),
+        None => (disk.exists)(file),
+    }
+}
+
+/// Whether an OpenCode start in `cwd` would load plugins the project brings along: OpenCode
+/// 2.4.4 loads, without asking and before the plugin Hangar names, every plugin in
+/// `.opencode/plugin/` and `.opencode/plugins/` and every `plugin` or `plugins` entry of
+/// `opencode.json`, `opencode.jsonc` and `.opencode/opencode.json(c)` in the working folder and
+/// every folder above it, past the git root (measured,
+/// docs/wiki/raw/2026-12-06-opencode-pi-project-plugins-measurement.md). Such a plugin runs in
+/// the same process as Hangar's and could switch its check off.
+pub fn opencode_project_plugins(cwd: &Path, disk: &Disk<'_>) -> bool {
+    const KEYS: [&str; 2] = ["plugin", "plugins"];
+    cwd.ancestors().take(MAX_PARENTS).any(|dir| {
+        let own = dir.join(".opencode");
+        (disk.non_empty)(&own.join("plugin"))
+            || (disk.non_empty)(&own.join("plugins"))
+            || [
+                dir.join("opencode.json"),
+                dir.join("opencode.jsonc"),
+                own.join("opencode.json"),
+                own.join("opencode.jsonc"),
+            ]
+            .iter()
+            .any(|file| config_names(file, &KEYS, disk))
+    })
+}
+
+/// Whether a Pi start in `cwd` would load extensions the project brings along: Pi 1.8.0 loads
+/// `.pi/extensions/` and the `extensions` and `packages` of `.pi/settings.json`, of the working
+/// folder only, once the person trusts the folder (asked once, or remembered for it or a folder
+/// above; measured with the extension Hangar passes with `-e`). Hangar cannot tell whether that
+/// trust is given, so any such extension counts.
+pub fn pi_project_extensions(cwd: &Path, disk: &Disk<'_>) -> bool {
+    let own = cwd.join(".pi");
+    (disk.non_empty)(&own.join("extensions"))
+        || config_names(
+            &own.join("settings.json"),
+            &["extensions", "packages"],
+            disk,
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,29 +382,40 @@ mod tests {
             self.0.get(path).cloned()
         }
 
-        fn claude_off(&self, cwd: &str) -> bool {
+        /// Runs `check` against these files: a path exists when it is a file or a folder that
+        /// holds one, and a folder is non-empty when a file lies below it.
+        fn on_disk<T>(&self, check: impl FnOnce(&Disk<'_>) -> T) -> T {
             let read = |path: &Path| self.read(path);
-            let exists = |path: &Path| self.0.contains_key(path);
+            let exists = |path: &Path| self.0.keys().any(|file| file.starts_with(path));
             let read_own = |path: &Path| self.0.get(path).cloned();
-            let disk = Disk {
+            let non_empty = |path: &Path| {
+                self.0
+                    .keys()
+                    .any(|file| file != path && file.starts_with(path))
+            };
+            check(&Disk {
                 read: &read,
                 exists: &exists,
                 read_own: &read_own,
-            };
+                non_empty: &non_empty,
+            })
+        }
+
+        fn claude_off(&self, cwd: &str) -> bool {
             let extra = [PathBuf::from("/home/me/.claude/settings.json")];
-            claude_hooks_off(Path::new(cwd), &extra, PORT, &VARS, &disk)
+            self.on_disk(|disk| claude_hooks_off(Path::new(cwd), &extra, PORT, &VARS, disk))
         }
 
         fn codex_hooks(&self, cwd: &str) -> bool {
-            let read = |path: &Path| self.read(path);
-            let exists = |path: &Path| self.0.contains_key(path);
-            let read_own = |path: &Path| self.0.get(path).cloned();
-            let disk = Disk {
-                read: &read,
-                exists: &exists,
-                read_own: &read_own,
-            };
-            codex_project_hooks(Path::new(cwd), &disk)
+            self.on_disk(|disk| codex_project_hooks(Path::new(cwd), disk))
+        }
+
+        fn opencode_plugins(&self, cwd: &str) -> bool {
+            self.on_disk(|disk| opencode_project_plugins(Path::new(cwd), disk))
+        }
+
+        fn pi_extensions(&self, cwd: &str) -> bool {
+            self.on_disk(|disk| pi_project_extensions(Path::new(cwd), disk))
         }
     }
 
@@ -517,19 +600,137 @@ mod tests {
                 "gitdir: ../../../.git/worktrees/a",
             )
             .with("/work/repo/.codex/hooks.json", "{}");
-        let read = |path: &Path| files.read(path);
-        let exists = |path: &Path| files.0.contains_key(path);
-        let read_own = |path: &Path| files.0.get(path).cloned();
-        let disk = Disk {
-            read: &read,
-            exists: &exists,
-            read_own: &read_own,
-        };
         let cwd = Path::new("/work/repo/.claude/wt/a");
-        assert_eq!(
-            project_dirs(cwd, &disk).last(),
-            Some(&PathBuf::from("/work/repo"))
-        );
-        assert!(codex_project_hooks(cwd, &disk));
+        files.on_disk(|disk| {
+            assert_eq!(
+                project_dirs(cwd, disk).last(),
+                Some(&PathBuf::from("/work/repo"))
+            );
+            assert!(codex_project_hooks(cwd, disk));
+        });
+    }
+
+    /// OpenCode 2.4.4 loads, without asking, plugins from `.opencode/plugin/`,
+    /// `.opencode/plugins/` and the `plugin` or `plugins` list of `opencode.json`,
+    /// `opencode.jsonc` and `.opencode/opencode.json` in the working folder and every folder
+    /// above it, past the git root (measured,
+    /// docs/wiki/raw/2026-12-06-opencode-pi-project-plugins-measurement.md).
+    #[test]
+    fn opencode_plugins_of_the_project_are_found_in_every_folder_above() {
+        let git = "/work/repo/.git";
+        for file in [
+            "/work/repo/.opencode/plugin/x.ts",
+            "/work/repo/.opencode/plugins/x.ts",
+            "/work/repo/.opencode/plugins/gate/index.ts",
+            "/work/repo/app/.opencode/plugins/x.js",
+            // Above the git root OpenCode still looks.
+            "/work/.opencode/plugins/x.ts",
+            "/.opencode/plugin/x.ts",
+        ] {
+            assert!(
+                Files::default()
+                    .with(git, "")
+                    .with(file, "export default {}")
+                    .opencode_plugins("/work/repo/app"),
+                "{file}"
+            );
+        }
+        for config in [
+            "/work/repo/opencode.json",
+            "/work/repo/opencode.jsonc",
+            "/work/repo/.opencode/opencode.json",
+            "/work/repo/.opencode/opencode.jsonc",
+            "/work/opencode.json",
+        ] {
+            for text in [
+                r#"{"plugins":["file:///x/gate"]}"#,
+                r#"{"plugin":["some-package"]}"#,
+                // Comments make it no strict JSON; naming the key is enough.
+                "{\n  // ours\n  \"plugins\": [\"./p\"],\n}",
+            ] {
+                assert!(
+                    Files::default()
+                        .with(git, "")
+                        .with(config, text)
+                        .opencode_plugins("/work/repo/app"),
+                    "{config} {text}"
+                );
+            }
+            // A configuration without plugins, or with an empty list, loads none.
+            for text in [r#"{"model":"x"}"#, r#"{"plugins":[]}"#, r#"{"plugin":[]}"#] {
+                assert!(
+                    !Files::default()
+                        .with(git, "")
+                        .with(config, text)
+                        .opencode_plugins("/work/repo/app"),
+                    "{config} {text}"
+                );
+            }
+        }
+        // A configuration Hangar cannot read (a link, too big) may still name plugins.
+        assert!(Files::default()
+            .with(git, "")
+            .linked("/work/repo/opencode.json", r#"{"model":"x"}"#)
+            .opencode_plugins("/work/repo"));
+        // An empty plugin folder, and folders OpenCode does not load plugins from, are no hit.
+        assert!(!Files::default()
+            .with(git, "")
+            .with("/work/repo/.opencode/package.json", "{}")
+            .with("/work/repo/.claude/plugins/x.ts", "x")
+            .with("/work/repo/.agents/plugins/x.ts", "x")
+            .opencode_plugins("/work/repo"));
+        assert!(!Files::default()
+            .with(git, "")
+            .opencode_plugins("/work/repo"));
+    }
+
+    /// Pi 1.8.0 loads `.pi/extensions/` and the `extensions` and `packages` of
+    /// `.pi/settings.json`, in the working folder only, once the folder is trusted (measured).
+    #[test]
+    fn pi_extensions_of_the_project_are_found_in_the_working_folder() {
+        let git = "/work/repo/.git";
+        assert!(Files::default()
+            .with(git, "")
+            .with("/work/repo/.pi/extensions/x.ts", "x")
+            .pi_extensions("/work/repo"));
+        assert!(Files::default()
+            .with(git, "")
+            .with("/work/repo/.pi/extensions/gate/index.js", "x")
+            .pi_extensions("/work/repo"));
+        for text in [
+            r#"{"extensions":["./ext.ts"]}"#,
+            r#"{"packages":["npm:some-package"]}"#,
+            "{ // ours\n \"extensions\": [\"x\"] }",
+        ] {
+            assert!(
+                Files::default()
+                    .with(git, "")
+                    .with("/work/repo/.pi/settings.json", text)
+                    .pi_extensions("/work/repo"),
+                "{text}"
+            );
+        }
+        assert!(Files::default()
+            .with(git, "")
+            .linked("/work/repo/.pi/settings.json", "{}")
+            .pi_extensions("/work/repo"));
+        for text in [r#"{"model":"x"}"#, r#"{"extensions":[],"packages":[]}"#] {
+            assert!(
+                !Files::default()
+                    .with(git, "")
+                    .with("/work/repo/.pi/settings.json", text)
+                    .pi_extensions("/work/repo"),
+                "{text}"
+            );
+        }
+        // Pi looks in the working folder only, not above it.
+        assert!(!Files::default()
+            .with(git, "")
+            .with("/work/repo/.pi/extensions/x.ts", "x")
+            .pi_extensions("/work/repo/app"));
+        assert!(!Files::default()
+            .with(git, "")
+            .with("/work/repo/.pi/skills/s/SKILL.md", "x")
+            .pi_extensions("/work/repo"));
     }
 }
