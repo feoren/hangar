@@ -100,6 +100,8 @@ pub mod path_links;
 pub mod permission_wait;
 pub mod persist;
 pub mod power;
+#[cfg(unix)]
+pub mod private_dir;
 pub mod proctree;
 pub mod profile;
 pub mod profile_edit;
@@ -183,6 +185,12 @@ pub fn run() -> tauri::Result<()> {
     // exempt (see `single_instance::ENFORCED`).
     if single_instance::ENFORCED {
         builder = builder.plugin(single_instance::plugin());
+    }
+    // Before the first window: on Linux, building it creates the data folder with the umask's
+    // mode, which Hangar Drive refuses for the notes below it (private_dir.rs).
+    #[cfg(unix)]
+    {
+        builder = builder.plugin(private_dir::plugin());
     }
     // Cmd+Q quits through the window, like closing it (app_menu.rs).
     #[cfg(target_os = "macos")]
