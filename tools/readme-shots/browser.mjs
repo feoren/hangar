@@ -1,7 +1,7 @@
 // Finds a Chromium based browser (Edge, Chrome, Chromium) and drives it headless over the Chrome
-// DevTools Protocol. No dependencies: Node's built-in fetch and WebSocket are enough.
+// DevTools Protocol through a pipe pair (--remote-debugging-pipe), not a TCP port. No dependencies.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 /** Candidate executables per platform, in order of preference. */
@@ -80,51 +80,120 @@ export async function waitFor(
   }
 }
 
-/** Minimal CDP connection over one WebSocket. */
-async function connect(url) {
-  const ws = new WebSocket(url);
-  await new Promise((resolve, reject) => {
-    ws.onopen = resolve;
-    ws.onerror = () => reject(new Error(`Cannot connect to ${url}`));
-  });
+/**
+ * Splits the browser's output on NUL, the end of every message of --remote-debugging-pipe.
+ * Returns the complete messages (as text) and the unfinished rest to prepend to the next chunk.
+ */
+export function splitMessages(rest, chunk) {
+  let buffer = Buffer.concat([rest, chunk]);
+  const messages = [];
+  for (let end = buffer.indexOf(0); end !== -1; end = buffer.indexOf(0)) {
+    if (end > 0) messages.push(buffer.subarray(0, end).toString("utf8"));
+    buffer = buffer.subarray(end + 1);
+  }
+  return { messages, rest: buffer };
+}
+
+/**
+ * The command line of the browser. The DevTools protocol runs over two inherited pipes
+ * (--remote-debugging-pipe) instead of a TCP port, so no other program on the machine can reach
+ * the browser while it runs.
+ */
+export function browserArguments(profileDir) {
+  return [
+    "--headless=new",
+    "--remote-debugging-pipe",
+    `--user-data-dir=${profileDir}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-extensions",
+    "--disable-sync",
+    "--disable-gpu",
+    "--hide-scrollbars",
+    "--mute-audio",
+    "--force-color-profile=srgb",
+    // English dates and weeks in the shots, whatever the machine's language.
+    "--lang=en-US",
+    "about:blank",
+  ];
+}
+
+/** stdio of the browser: nothing on 0 to 2, then the pipes the browser reads (3) and writes (4). */
+export const BROWSER_STDIO = ["ignore", "ignore", "ignore", "pipe", "pipe"];
+
+/**
+ * Minimal CDP connection over the pipe pair: `input` is what the browser reads, `output` what it
+ * writes. Messages are JSON, each ended by NUL. Page commands go through a flattened session
+ * (`session(id)`), the browser's own through `send`.
+ */
+export function connectPipe(input, output) {
   let nextId = 0;
+  let rest = Buffer.alloc(0);
+  let closed = false;
   const pending = new Map();
   const listeners = new Map();
-  ws.onmessage = (message) => {
-    const data = JSON.parse(String(message.data));
-    if (data.id !== undefined && pending.has(data.id)) {
-      const { resolve, reject } = pending.get(data.id);
-      pending.delete(data.id);
-      if (data.error) reject(new Error(`${data.error.message} (${data.error.code})`));
-      else resolve(data.result);
-    } else if (data.method) {
-      for (const listener of listeners.get(data.method) ?? []) listener(data.params);
+  const key = (method, sessionId) => `${sessionId ?? ""}|${method}`;
+
+  output.on("data", (chunk) => {
+    const split = splitMessages(rest, chunk);
+    rest = split.rest;
+    for (const text of split.messages) {
+      const data = JSON.parse(text);
+      if (data.id !== undefined && pending.has(data.id)) {
+        const { resolve, reject } = pending.get(data.id);
+        pending.delete(data.id);
+        if (data.error) reject(new Error(`${data.error.message} (${data.error.code})`));
+        else resolve(data.result);
+      } else if (data.method) {
+        for (const listener of listeners.get(key(data.method, data.sessionId)) ?? [])
+          listener(data.params);
+      }
     }
+  });
+  const end = () => {
+    closed = true;
+    for (const { reject } of pending.values()) reject(new Error("The browser closed the pipe."));
+    pending.clear();
+  };
+  output.on("close", end);
+  output.on("error", end);
+  input.on("error", () => undefined);
+
+  const send = (method, params = {}, sessionId = undefined) =>
+    new Promise((resolve, reject) => {
+      if (closed) {
+        reject(new Error("The browser closed the pipe."));
+        return;
+      }
+      const id = ++nextId;
+      pending.set(id, { resolve, reject });
+      input.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
+    });
+  const on = (method, listener, sessionId = undefined) => {
+    const name = key(method, sessionId);
+    listeners.set(name, [...(listeners.get(name) ?? []), listener]);
   };
   return {
-    send(method, params = {}) {
-      return new Promise((resolve, reject) => {
-        const id = ++nextId;
-        pending.set(id, { resolve, reject });
-        ws.send(JSON.stringify({ id, method, params }));
-      });
-    },
-    once(method) {
-      return new Promise((resolve) => {
-        const list = listeners.get(method) ?? [];
-        const listener = (params) => {
-          list.splice(list.indexOf(listener), 1);
-          resolve(params);
-        };
-        list.push(listener);
-        listeners.set(method, list);
-      });
-    },
-    on(method, listener) {
-      listeners.set(method, [...(listeners.get(method) ?? []), listener]);
-    },
-    close() {
-      ws.close();
+    send,
+    on,
+    session(sessionId) {
+      return {
+        send: (method, params = {}) => send(method, params, sessionId),
+        on: (method, listener) => {
+          on(method, listener, sessionId);
+        },
+        once(method) {
+          return new Promise((resolve) => {
+            const name = key(method, sessionId);
+            const listener = (params) => {
+              const list = listeners.get(name) ?? [];
+              list.splice(list.indexOf(listener), 1);
+              resolve(params);
+            };
+            on(method, listener, sessionId);
+          });
+        },
+      };
     },
   };
 }
@@ -134,53 +203,23 @@ async function connect(url) {
  * returns a driver for its first page.
  */
 export async function launchBrowser(executable, profileDir) {
-  const proc = spawn(
-    executable,
-    [
-      "--headless=new",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profileDir}`,
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-extensions",
-      "--disable-sync",
-      "--disable-gpu",
-      "--hide-scrollbars",
-      "--mute-audio",
-      "--force-color-profile=srgb",
-      // English dates and weeks in the shots, whatever the machine's language.
-      "--lang=en-US",
-      "about:blank",
-    ],
-    { stdio: "ignore" },
-  );
+  const proc = spawn(executable, browserArguments(profileDir), { stdio: BROWSER_STDIO });
   const exited = new Promise((resolve) => proc.once("exit", resolve));
   proc.once("error", () => undefined);
 
-  // With port 0 the browser picks a free port and writes it to DevToolsActivePort.
-  const portFile = path.join(profileDir, "DevToolsActivePort");
-  const [port, browserPath] = await waitFor(
-    () => {
-      // Exit code 0 is fine: Edge may relaunch itself and hand the work to a new process, which
-      // then still writes the port file.
-      if (proc.exitCode !== null && proc.exitCode !== 0)
-        throw new Error(`The browser exited early (code ${proc.exitCode}).`);
-      if (!existsSync(portFile)) return null;
-      const content = readFileSync(portFile, "utf8").split(/\r?\n/);
-      return content.length >= 2 && content[1] ? content : null;
-    },
-    { what: "the browser's DevTools port" },
-  );
-  const base = `http://127.0.0.1:${port}`;
+  const root = connectPipe(proc.stdio[3], proc.stdio[4]);
   const page = await waitFor(
     async () => {
-      const targets = await (await fetch(`${base}/json/list`)).json();
-      return targets.find((target) => target.type === "page") ?? null;
+      const { targetInfos } = await root.send("Target.getTargets");
+      return targetInfos.find((target) => target.type === "page") ?? null;
     },
     { what: "the browser's first page" },
   );
-  const browser = await connect(`ws://127.0.0.1:${port}${browserPath}`);
-  const cdp = await connect(page.webSocketDebuggerUrl);
+  const { sessionId } = await root.send("Target.attachToTarget", {
+    targetId: page.targetId,
+    flatten: true,
+  });
+  const cdp = root.session(sessionId);
   const logs = [];
   cdp.on("Runtime.consoleAPICalled", (params) => {
     logs.push(`${params.type}: ${params.args.map((a) => a.value ?? a.description).join(" ")}`);
@@ -220,9 +259,7 @@ export async function launchBrowser(executable, profileDir) {
     },
     /** Asks the browser to quit, kills it if it does not, and waits until it is gone. */
     async close() {
-      cdp.close();
-      // Sent unconditionally: it also reaches a relaunched browser this process no longer owns.
-      await browser.send("Browser.close").catch(() => undefined);
+      await root.send("Browser.close").catch(() => undefined);
       if (proc.exitCode === null) {
         const quit = await Promise.race([exited.then(() => true), sleep(5000).then(() => false)]);
         if (!quit) {
@@ -230,7 +267,6 @@ export async function launchBrowser(executable, profileDir) {
           await exited;
         }
       }
-      browser.close();
     },
   };
 }
