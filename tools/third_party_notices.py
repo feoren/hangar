@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -573,11 +574,48 @@ def package_lines(
 # Running the tools
 
 
-def program(name: str) -> str:
-    found = shutil.which(name)
+def inside(path: Path, folder: Path) -> bool:
+    return path == folder or folder in path.parents
+
+
+def find_program(name: str, search_path: str, excluded: list[Path]) -> str:
+    """`name` from an absolute folder of `search_path` that is neither inside an `excluded`
+    folder (the repository) nor the working folder.
+
+    shutil.which(name) alone looks in the working folder first on Windows, and a relative PATH
+    entry resolves against it, so a file planted there would run in place of cargo or pnpm. Only
+    the filtered folders are handed to shutil.which, which then honors PATHEXT (pnpm is a .cmd);
+    a result that resolves into an excluded folder (a link) is refused as well.
+    """
+    try:
+        working = Path.cwd().resolve()
+    except OSError:
+        working = None
+    barred = [folder.resolve() for folder in excluded] + ([working] if working else [])
+    kept = []
+    for entry in search_path.split(os.pathsep):
+        entry = entry.strip().strip('"')
+        if not entry or not os.path.isabs(entry):
+            continue
+        try:
+            folder = Path(entry).resolve(strict=True)
+        except OSError:
+            continue
+        if folder == working or any(inside(folder, other) for other in barred if other != working):
+            continue
+        kept.append(str(folder))
+    found = shutil.which(name, path=os.pathsep.join(kept)) if kept else None
+    if found is not None:
+        real = Path(found).resolve()
+        if real.parent == working or any(inside(real, other) for other in barred if other != working):
+            found = None
     if found is None:
-        raise NoticesError("%s is not on PATH. %s" % (name, REGENERATE))
+        raise NoticesError("%s is not on PATH (folders inside the repository and the working folder do not count). %s" % (name, REGENERATE))
     return found
+
+
+def program(name: str) -> str:
+    return find_program(name, os.environ.get("PATH", ""), [ROOT])
 
 
 def run(argv: list[str], root: Path) -> str:
