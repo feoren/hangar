@@ -9,6 +9,7 @@
 import { useEffect, useId, useRef } from "react";
 
 import { AgentFigure, useCrewFigure } from "./AgentFigure";
+import { useCalm } from "./calm";
 import { useT } from "./i18n";
 import { ChevronIcon } from "./icons";
 import {
@@ -289,6 +290,8 @@ export function SubAgentItem({
   // The same figure as on the stage: a known definition's, else the drawn visitor of a type that is
   // not Hangar's (such as `Explore`), so every sub-agent under the session has a face.
   const figure = useCrewFigure(agent.agentType, cwd);
+  // Calm mode (calm.ts): no figure and no numbers beside the name.
+  const calm = useCalm();
   const details = [
     name === title ? null : title,
     // A finished one's activity line repeats its status.
@@ -321,11 +324,11 @@ export function SubAgentItem({
         }}
       >
         <span className={`subagent-dot ${agent.status}`} aria-hidden="true" />
-        <AgentFigure figure={figure} size={36} crop="full" />
+        {!calm && <AgentFigure figure={figure} size={36} crop="full" />}
         <span className="subagent-node-main" aria-hidden="true">
           <span className="subagent-node-head">
             <span className="subagent-node-name">{name}</span>
-            {(time !== null || tokens !== null) && (
+            {!calm && (time !== null || tokens !== null) && (
               <span className="subagent-node-time">
                 {time}
                 {tokens !== null && (

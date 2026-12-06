@@ -670,6 +670,15 @@ pub struct ClosedSession {
     pub color: Option<String>,
     #[serde(default)]
     pub emoji: Option<String>,
+    /// The marker's line icon (ADR 0042); left out when there is none, so the file still reads in
+    /// an older Hangar, which at worst loses this list (at most ten entries, never a session).
+    /// Anything that is no icon id is dropped on reading, the entry stays.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::persist::lenient_icon"
+    )]
+    pub icon: Option<String>,
     #[serde(default)]
     pub cli_session_id: Option<String>,
     pub closed_at: u64,
@@ -719,6 +728,13 @@ pub fn validate_recently_closed(entries: &[ClosedSession]) -> Result<(), MainSto
                 || emoji.chars().any(char::is_control)
         }) {
             return Err(MainStoreError::InvalidClosed("emoji"));
+        }
+        if entry
+            .icon
+            .as_deref()
+            .is_some_and(|icon| !crate::persist::is_icon_id(icon))
+        {
+            return Err(MainStoreError::InvalidClosed("icon"));
         }
         if let Some(id) = &entry.cli_session_id {
             if normalize_key(id).ok().as_deref() != Some(id.as_str()) || !ids.insert(id.as_str()) {
@@ -1724,10 +1740,47 @@ mod tests {
             title: "Claude Code".into(),
             color: Some("#4a8fe7".into()),
             emoji: Some("\u{1F680}".into()),
+            icon: None,
             cli_session_id: id.map(str::to_owned),
             closed_at: 1_700_000_000_000,
             model: None,
         }
+    }
+
+    #[test]
+    fn a_recent_session_keeps_its_icon_and_a_bad_one_costs_only_itself() {
+        let tmp = TempDir::new("main-store-closed-icon");
+        let store = MainStore::new(tmp.path().to_owned());
+        let entries = vec![
+            ClosedSession {
+                icon: Some("rocket".into()),
+                ..closed(r"C:\work\app", None)
+            },
+            closed("/srv/plain", None),
+        ];
+        store.save_recently_closed(entries.clone()).unwrap();
+        assert_eq!(store.load_recently_closed(), entries);
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(tmp.path().join(RECENTLY_CLOSED_FILE)).unwrap())
+                .unwrap();
+        assert_eq!(json[0]["icon"], "rocket");
+        assert!(json[1].get("icon").is_none());
+        // A value that is no icon id costs only the icon, not the entry or the list.
+        std::fs::write(
+            tmp.path().join(RECENTLY_CLOSED_FILE),
+            r#"[{"profileId":"cmd","cwd":"C:\\","title":"cmd","closedAt":1,"icon":"Not An Id"},
+               {"profileId":"cmd","cwd":"C:\\","title":"cmd","closedAt":2,"icon":7}]"#,
+        )
+        .unwrap();
+        let loaded = store.load_recently_closed();
+        assert_eq!(loaded.len(), 2);
+        assert!(loaded.iter().all(|entry| entry.icon.is_none()));
+        // Built by hand, an icon must be an id.
+        let bad = ClosedSession {
+            icon: Some("../x".into()),
+            ..closed("/srv/app", None)
+        };
+        assert!(validate_recently_closed(std::slice::from_ref(&bad)).is_err());
     }
 
     #[test]

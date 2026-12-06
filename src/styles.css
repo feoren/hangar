@@ -923,6 +923,8 @@ h2 .beta-badge {
   width: 9px;
   height: 9px;
   border-radius: 3px;
+  /* A hairline, so a light tone still stands off a light panel. */
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 15%);
 }
 
 .marker-emoji {
@@ -10006,7 +10008,7 @@ label.setting-line:hover {
 
 /* Marker dialog */
 .dialog.marker-dialog {
-  width: min(400px, calc(100vw - 32px));
+  width: min(470px, calc(100vw - 32px));
 }
 
 .marker-dialog-session {
@@ -10053,28 +10055,137 @@ label.setting-line:hover {
   border-color: var(--error);
 }
 
-.marker-emoji-picks {
+/* The marker dialog's pickers (ADR 0042): the palette in three rows of twelve hues, a search with
+   tabs, and a scrolling grid of line icons or emoji in categories. */
+.marker-palette {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.marker-hues {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 2px;
+}
+
+.marker-hues .swatch {
+  width: auto;
+  height: 28px;
+}
+
+.marker-hues .swatch-color {
+  width: 18px;
+  height: 18px;
+  /* A hairline, so a light tone still stands off a light panel. */
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%);
+}
+
+.marker-find {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.marker-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.marker-tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.marker-tab {
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.marker-tab.on {
+  background: var(--panel-raised);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.marker-picker {
+  max-height: 210px;
+  margin-top: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px;
+}
+
+.marker-section h3 {
+  margin: 6px 2px 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.marker-section:first-child h3 {
+  margin-top: 0;
+}
+
+.marker-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
 }
 
-.marker-emoji-pick {
+.marker-cell {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  font-size: 16px;
+  width: 32px;
+  height: 32px;
   border-radius: 6px;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
 }
 
-.marker-emoji-pick:hover {
+.marker-cell:hover {
   background: var(--hover);
 }
 
-.marker-emoji-pick.on {
+.marker-cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.marker-cell.on {
   background: var(--hover);
   box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.marker-empty {
+  margin: 8px 4px;
+}
+
+.marker-emoji-row {
+  margin-top: 8px;
+}
+
+/* The line icon of a marker, in the marker's color (inline style) or the row's muted text. */
+.marker-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--muted);
+}
+
+.rail-icon {
+  display: inline-flex;
 }
 
 /* Settings, Snippets */
@@ -18764,4 +18875,90 @@ button.sub-agent-card:focus-visible {
 
 .shortcut-line kbd {
   color: var(--text);
+}
+
+/* Pinned sessions (ADR 0042): a quiet pin before the title, tilted like a pin in a board. */
+.session-title-row > .session-pin {
+  order: -1;
+}
+
+.session-pin {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--muted);
+  opacity: 0.8;
+  transform: rotate(35deg);
+}
+
+/* What changed while the window was away (ADR 0042): one muted line below the row's lines, gone
+   once the session is looked at. A thin accent bar at its start sets it apart without a color
+   block. */
+.session-text > .row-away {
+  grid-column: 1 / -1;
+  margin-top: 3px;
+  padding-left: 6px;
+  overflow: hidden;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.35;
+  /* Wraps instead of cutting: at most two lines, then the rest is cut. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* "Waiting" button above the session list (ADR 0042): only while a session waits for an answer. */
+.waiting-jump {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 8px 0;
+  padding: 5px 9px;
+  border: 1px solid var(--attention-ring);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--attention) 10%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+}
+
+.waiting-jump:hover {
+  background: color-mix(in srgb, var(--attention) 18%, transparent);
+}
+
+.waiting-jump:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.waiting-jump .dot.attention {
+  flex: none;
+}
+
+.waiting-jump-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-jump-keys {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Calm mode (ADR 0042, data-calm on the root): nothing moves; the numbers, the figures, the
+   system bar and the minimap are left out by the components themselves. */
+:root[data-calm] *,
+:root[data-calm] *::before,
+:root[data-calm] *::after {
+  animation: none !important;
+  transition: none !important;
 }

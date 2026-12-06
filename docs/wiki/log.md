@@ -2472,3 +2472,12 @@ valid for own profiles. A new section "Deine Befehle" lists the person's own ski
 files, read from frontmatter only with the skills area's rules. Pages changed:
 [[claude-code-menu-commands-measurement]] (new), [[agent-commands]],
 [[agent-commands-extended-measurement]], [[skills-area]], [[0039-skills-area]].
+
+## [2026-12-05] decision | Daily use with many sessions
+Away sentence per row, waiting tour with a button, pinned sessions and calm mode filed as an ADR.
+Pages changed: [[0042-many-sessions-daily-use]] (new).
+
+## [2026-12-06] decision | Pins and marker icons beside the workspace
+`pinned` and `icon` moved from `workspace.json` into the companion file `session-marks.json`, so
+every Hangar up to 0.20 still reads the workspace; the recently opened list keeps the icon.
+Pages changed: [[0042-many-sessions-daily-use]].

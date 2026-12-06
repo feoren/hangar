@@ -23,6 +23,8 @@ export interface Groupable {
   cwd?: string;
   kind?: "agent" | "update" | undefined;
   worktree?: { repoRoot: string } | undefined;
+  /** Pinned to the top of its group (ADR 0042); missing: not pinned. */
+  pinned?: boolean | undefined;
 }
 
 /** Prefix of a program group's key; it sets keys apart from the older "sessions:" ones. */
@@ -85,7 +87,19 @@ export function agentGroups<T extends Groupable>(
       sessions: [item],
     });
   }
-  return [...groups.values()];
+  // Pinned sessions stand at the top of their group, each half in the order it had.
+  return [...groups.values()].map((group) => ({
+    ...group,
+    sessions: pinnedFirst(group.sessions),
+  }));
+}
+
+/** A stable partition: the pinned sessions first, then the others, both in list order. */
+export function pinnedFirst<T extends { pinned?: boolean | undefined }>(items: readonly T[]): T[] {
+  return [
+    ...items.filter((item) => item.pinned === true),
+    ...items.filter((item) => item.pinned !== true),
+  ];
 }
 
 /**

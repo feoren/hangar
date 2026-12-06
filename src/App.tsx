@@ -386,6 +386,17 @@ import { looksLikeQuestion } from "./promptGuard";
 import { QueueDialog } from "./QueueDialog";
 import { StallMonitor, stallThresholdMs, wallClock } from "./stall";
 import { WaitMonitor, waitingIds, waitThresholdMs } from "./waitHint";
+import { nextWaitingSession } from "./waitingTour";
+import {
+  awayPhase,
+  awayText,
+  leave as leaveAway,
+  returned as returnedFromAway,
+  type AwayFacts,
+  type AwayNote,
+  type AwayState,
+} from "./awaySummary";
+import { setCalm } from "./calm";
 import { loadProjectItems, searchNoteItems } from "./launcherSearch";
 import { ROW_LINE_COUNTS, type RowLineCount } from "./rowLayout";
 import { activeRowLayout, ROW_LINE_NAMES, setRowLines } from "./rowLines";
@@ -427,7 +438,6 @@ import {
   backgroundSessions,
   initialSessions,
   moveItem,
-  nextWaitingId,
   numberedTitle,
   runningUpdateId,
   sessionsReducer,
@@ -2136,6 +2146,12 @@ export function App() {
   }, [settings.treeFlow]);
 
   useEffect(() => {
+    // Calm mode (calm.ts): the root says so, styles.css stops every animation and transition.
+    document.documentElement.toggleAttribute("data-calm", settings.calmMode);
+    setCalm(settings.calmMode);
+  }, [settings.calmMode]);
+
+  useEffect(() => {
     // How the working dots move (styles.css, `:root[data-dots]`).
     document.documentElement.dataset.dots = settings.dotAnimation;
   }, [settings.dotAnimation]);
@@ -2715,7 +2731,7 @@ export function App() {
   // The crew column beside the active terminal needs the same watch, also without the tree.
   const crewWatching = crewWatchWanted(
     activeSession?.subAgents === true && !isPlaceholder(activeSession.id),
-    settings.crewColumn,
+    settings.crewColumn && !settings.calmMode,
   );
   const watchedId = watchedSession(subAgentsOf, state.activeId, subAgentTreeShown || crewWatching);
   const watched = watchedId === null ? undefined : state.sessions.find((s) => s.id === watchedId);
@@ -2796,6 +2812,74 @@ export function App() {
     const waiting = waitingIds(ids, attention, reasons, onScreen);
     for (const id of ids) waitMonitor.changed(id, waiting.has(id));
   }, [waitMonitor, state.sessions, attention, reasons, shownKey]);
+
+  // "While you were away" (awaySummary.ts): the window leaves the person's sight (hidden or
+  // without focus, which a locked screen also causes) and comes back after a while; the rows of
+  // the sessions that changed in between say so until the session is looked at.
+  const [awayNotes, setAwayNotes] = useState<ReadonlyMap<number, AwayNote>>(() => new Map());
+  const awayState = useRef<AwayState | null>(null);
+  const awayLatest = useRef({ sessions: state.sessions, attention, reasons, claims, profiles });
+  useEffect(() => {
+    awayLatest.current = { sessions: state.sessions, attention, reasons, claims, profiles };
+  });
+  useEffect(() => {
+    const factsNow = (): Map<number, AwayFacts> => {
+      const latest = awayLatest.current;
+      const now = Date.now();
+      const facts = new Map<number, AwayFacts>();
+      for (const session of latest.sessions) {
+        if (isPlaceholder(session.id)) continue;
+        const command = latest.profiles.find((p) => p.id === session.profileId)?.command;
+        const chip = sessionChip(
+          session,
+          latest.attention.get(session.id) ?? "idle",
+          latest.reasons.get(session.id) ?? null,
+          runsAgent(command, session.kind),
+        );
+        const own = claimsOf(latest.claims, session.id);
+        facts.set(session.id, {
+          phase: awayPhase(chip),
+          files: new Set(own?.claims.map((claim) => claim.path) ?? []),
+          workingSince: terminals.get(session.id)?.activity(now).workingSince ?? null,
+        });
+      }
+      return facts;
+    };
+    const gone = () => {
+      if (windowWatched()) return;
+      awayState.current = leaveAway(awayState.current, Date.now(), factsNow());
+    };
+    const back = () => {
+      if (!windowWatched()) return;
+      const was = awayState.current;
+      awayState.current = null;
+      const notes = returnedFromAway(was, Date.now(), factsNow(), shownRef.current);
+      if (notes.size > 0) setAwayNotes(notes);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") back();
+      else gone();
+    };
+    window.addEventListener("blur", gone);
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("blur", gone);
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+  // A session that is on screen has been looked at: its sentence goes.
+  if ([...shown].some((id) => awayNotes.has(id))) {
+    const next = new Map(awayNotes);
+    for (const id of shown) next.delete(id);
+    setAwayNotes(next);
+  }
+  const awayTexts = useMemo(() => {
+    const texts = new Map<number, string>();
+    for (const [id, note] of awayNotes) texts.set(id, awayText(note, settings.language, t));
+    return texts;
+  }, [awayNotes, settings.language, t]);
 
   /** The one decision on a card; the others are counted on it. */
   const shownDecision = decisionToShow(pendingGate, state.activeId, shown);
@@ -3475,7 +3559,12 @@ export function App() {
       dispatch({
         type: "restored",
         order: saved.order,
-        marker: { color: saved.color, emoji: saved.emoji },
+        marker: {
+          color: saved.color,
+          emoji: saved.emoji,
+          ...(saved.icon === undefined ? {} : { icon: saved.icon }),
+        },
+        ...(saved.pinned === true ? { pinned: true } : {}),
         ...(saved.worktree ? { worktree: saved.worktree } : {}),
         session: {
           id,
@@ -3558,7 +3647,12 @@ export function App() {
         dispatch({
           type: "restored",
           order: saved.order,
-          marker: { color: saved.color, emoji: saved.emoji },
+          marker: {
+            color: saved.color,
+            emoji: saved.emoji,
+            ...(saved.icon === undefined ? {} : { icon: saved.icon }),
+          },
+          ...(saved.pinned === true ? { pinned: true } : {}),
           ...(saved.worktree ? { worktree: saved.worktree } : {}),
           session: await withTitle(withModel(info, saved.model ?? null), saved.title),
         });
@@ -3796,6 +3890,8 @@ export function App() {
               kind: session.kind,
               color: session.marker?.color ?? null,
               emoji: session.marker?.emoji ?? null,
+              icon: session.marker?.icon ?? null,
+              pinned: session.pinned === true,
               worktree: session.worktree ?? null,
               cliSessionId: session.cliSessionId ?? null,
               subAgent: session.subAgent ?? null,
@@ -5422,6 +5518,13 @@ export function App() {
   const nextProgram = pickProgram(startable, lastProgramId);
   const waiting = state.sessions.filter((s) => attention.get(s.id) === "attention");
   const waitingCount = waiting.length;
+  /** Sessions that wait for an answer, as the wait hint counts them: not on screen, not ended. */
+  const answerIds = waitingIds(
+    state.sessions.filter((s) => !isPlaceholder(s.id)).map((s) => s.id),
+    attention,
+    reasons,
+    shown,
+  );
 
   // Taskbar badge with the number of waiting sessions, in the color of "done".
   const badgeColor = resolvedColor(settings.looks, "done", theme);
@@ -5551,8 +5654,19 @@ export function App() {
       .then((id) => {
         // It did not start (a folder that is gone): not offered again.
         if (id === null) setRecentSessions((current) => withoutRecent(current, entry));
-        if (id !== null && (entry.color !== null || entry.emoji !== null)) {
-          dispatch({ type: "marked", id, marker: { color: entry.color, emoji: entry.emoji } });
+        if (
+          id !== null &&
+          (entry.color !== null || entry.emoji !== null || entry.icon !== undefined)
+        ) {
+          dispatch({
+            type: "marked",
+            id,
+            marker: {
+              color: entry.color,
+              emoji: entry.emoji,
+              ...(entry.icon === undefined ? {} : { icon: entry.icon }),
+            },
+          });
         }
       })
       .finally(() => {
@@ -6046,11 +6160,8 @@ export function App() {
           setGateFocusToken((token) => token + 1);
           break;
         }
-        const id = nextWaitingId(
-          state.sessions,
-          state.activeId,
-          (sessionId) => attention.get(sessionId) === "attention",
-        );
+        // Oldest waiting first, then on to the next (waitingTour.ts).
+        const id = nextWaitingSession(waitMonitor.waitingSince(), state.activeId);
         if (id !== null && id !== state.activeId) dispatch({ type: "activated", id });
         else if (id !== null) focusTerminal();
         break;
@@ -6086,6 +6197,9 @@ export function App() {
         break;
       case "home":
         toggleHome();
+        break;
+      case "toggleCalm":
+        updateSettings({ calmMode: !settings.calmMode });
         break;
     }
   };
@@ -6179,7 +6293,8 @@ export function App() {
   const hangarBarFor = (session: SessionView): React.ReactNode => {
     const profile = profileById.get(session.profileId);
     const show = showsHangarBar({
-      enabled: settings.hangarBar,
+      // Calm mode leaves out the bar's numbers (calm.ts).
+      enabled: settings.hangarBar && !settings.calmMode,
       agent: runsAgent(profile?.command, session.kind),
       statusLine: session.statusLine,
     });
@@ -6473,6 +6588,14 @@ export function App() {
         },
         {
           type: "action",
+          label: activeSession?.pinned === true ? t("session.unpin") : t("session.pin"),
+          disabled: noActive,
+          run: () => {
+            if (activeSession) runSessionAction("pin", activeSession.id);
+          },
+        },
+        {
+          type: "action",
           label: t("menu.restartSession"),
           disabled: activeSession?.status !== "exited",
           run: () => {
@@ -6726,9 +6849,17 @@ export function App() {
           type: "action",
           label: t("menu.nextWaiting"),
           shortcut: keys("nextWaiting"),
-          disabled: waiting.length === 0,
+          disabled: answerIds.size === 0,
           run: () => {
             perform("nextWaiting");
+          },
+        },
+        {
+          type: "action",
+          label: settings.calmMode ? t("menu.calmOff") : t("menu.calmOn"),
+          shortcut: keys("toggleCalm"),
+          run: () => {
+            perform("toggleCalm");
           },
         },
         { type: "separator" },
@@ -7067,6 +7198,13 @@ export function App() {
         break;
       case "marker":
         setMarkerId(id);
+        break;
+      case "pin":
+        dispatch({
+          type: "pinned",
+          id,
+          pinned: state.sessions.find((s) => s.id === id)?.pinned !== true,
+        });
         break;
       case "handover":
         setHandoverPreferred(null);
@@ -8346,7 +8484,8 @@ export function App() {
   const brainPlace = chosenPlace(brainPlaceList, layout.brain.folder);
   const dockState = minimapState({
     dock: layout.brain,
-    offered: brainOffered,
+    // The docked minimap rests in calm mode (calm.ts); the big view stays on offer.
+    offered: brainOffered && !settings.calmMode,
     collapsed: layout.collapsed,
     brainOpen: brainShown,
     hasPlace: brainPlace !== null,
@@ -8462,6 +8601,17 @@ export function App() {
           activityOf={activityOf}
           branches={branches}
           overlaps={overlapMarkers}
+          away={awayTexts}
+          waitingJump={
+            answerIds.size === 0
+              ? null
+              : {
+                  count: answerIds.size,
+                  onJump: () => {
+                    perform("nextWaiting");
+                  },
+                }
+          }
           placements={placements}
           language={settings.language}
           renamingId={renamingId}

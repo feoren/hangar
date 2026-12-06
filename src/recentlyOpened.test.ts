@@ -323,3 +323,30 @@ describe("seedReady", () => {
     expect(seedReady({ ...all, profilesReady: false })).toBe(false);
   });
 });
+
+describe("marker icon (ADR 0042)", () => {
+  it("keeps the icon of a session, and writes no field without one", () => {
+    const withIcon = recentEntry(
+      session({ marker: { color: null, emoji: null, icon: "rocket" } }),
+      1,
+    );
+    expect(withIcon?.icon).toBe("rocket");
+    expect(recentEntry(session(), 1)).not.toHaveProperty("icon");
+    expect(
+      recentEntry(
+        session({ marker: { color: null, emoji: null, icon: "from-a-newer-version" } }),
+        1,
+      ),
+    ).not.toHaveProperty("icon");
+  });
+
+  it("reads the stored icon, and drops an unknown or odd one but keeps the entry", () => {
+    const stored = (icon: unknown) => ({ ...entry(), icon });
+    expect(parseRecentSessions([stored("bolt")])[0]?.icon).toBe("bolt");
+    for (const bad of ["no-such-icon", 3, null]) {
+      const parsed = parseRecentSessions([stored(bad)]);
+      expect(parsed).toHaveLength(1);
+      expect(parsed[0]).not.toHaveProperty("icon");
+    }
+  });
+});

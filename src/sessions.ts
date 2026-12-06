@@ -18,6 +18,8 @@ export interface SessionView extends SessionInfo {
   restoreOrder?: number;
   /** Color and emoji chosen by the user; kept across rename and restart. */
   marker?: Marker;
+  /** Pinned to the top of its sidebar group (ADR 0042); kept across rename and restart. */
+  pinned?: boolean;
   /** The session's own git worktree; removed when the session is closed. */
   worktree?: Worktree;
 }
@@ -35,7 +37,14 @@ export type SessionsAction =
    * A restored session at its saved slot, even if it finishes sooner or later than the others.
    * Becomes active only if no session is active yet.
    */
-  | { type: "restored"; session: SessionInfo; order: number; marker?: Marker; worktree?: Worktree }
+  | {
+      type: "restored";
+      session: SessionInfo;
+      order: number;
+      marker?: Marker;
+      pinned?: boolean;
+      worktree?: Worktree;
+    }
   | { type: "stopRequested"; id: number }
   | { type: "stopFailed"; id: number }
   | { type: "updated"; session: SessionInfo }
@@ -51,6 +60,8 @@ export type SessionsAction =
   | { type: "activated"; id: number }
   /** New marker; no color and no emoji removes it. */
   | { type: "marked"; id: number; marker: Marker }
+  /** Pins the session to the top of its group, or releases it; the list follows. */
+  | { type: "pinned"; id: number; pinned: boolean }
   | { type: "cycled"; step: 1 | -1 }
   /** Dragged or moved by keyboard in the sidebar: the session now sits at `index`. */
   | { type: "moved"; id: number; index: number }
@@ -78,7 +89,10 @@ export function sessionsReducer(state: SessionsState, action: SessionsAction): S
     case "restored": {
       if (state.sessions.some((s) => s.id === action.session.id)) return state;
       const view: SessionView = withWorktree(
-        withMarker({ ...action.session, restoreOrder: action.order }, action.marker),
+        withPinned(
+          withMarker({ ...action.session, restoreOrder: action.order }, action.marker),
+          action.pinned,
+        ),
         action.worktree,
       );
       // Restored sessions in their remembered slot order, newly started ones (no slot) after
@@ -114,7 +128,10 @@ export function sessionsReducer(state: SessionsState, action: SessionsAction): S
         sessions: state.sessions.map((s) =>
           s.id === action.oldId
             ? withWorktree(
-                withMarker(withOrder({ ...action.session }, s.restoreOrder), s.marker),
+                withPinned(
+                  withMarker(withOrder({ ...action.session }, s.restoreOrder), s.marker),
+                  s.pinned,
+                ),
                 s.worktree,
               )
             : s,
@@ -172,6 +189,17 @@ export function sessionsReducer(state: SessionsState, action: SessionsAction): S
         ),
       };
     }
+    case "pinned": {
+      const session = state.sessions.find((s) => s.id === action.id);
+      if (!session || (session.pinned === true) === action.pinned) return state;
+      return {
+        ...state,
+        sessions: groupedOrder(
+          state.sessions.map((s) => (s.id === action.id ? withPinned(s, action.pinned) : s)),
+          state.grouping,
+        ),
+      };
+    }
     case "activated":
       if (!state.sessions.some((s) => s.id === action.id)) return state;
       return { ...state, activeId: action.id };
@@ -198,7 +226,11 @@ export function sessionsReducer(state: SessionsState, action: SessionsAction): S
         : { ...state, sessions: grouped };
     }
     case "gathered": {
-      const sessions = gatherMembers(state.sessions, action.ids, state.grouping);
+      // Grouped again: pinned sessions keep the top of their group, also inside a link box.
+      const sessions = groupedOrder(
+        gatherMembers(state.sessions, action.ids, state.grouping),
+        state.grouping,
+      );
       return sessions === state.sessions ? state : { ...state, sessions };
     }
     case "regrouped": {
@@ -243,7 +275,10 @@ function mark(state: SessionsState, id: number, stoppedByUser: boolean): Session
  */
 function keep(previous: SessionView, next: SessionInfo): SessionView {
   const view = withWorktree(
-    withMarker(withOrder({ ...next }, previous.restoreOrder), previous.marker),
+    withPinned(
+      withMarker(withOrder({ ...next }, previous.restoreOrder), previous.marker),
+      previous.pinned,
+    ),
     previous.worktree,
   );
   if (previous.stoppedByUser === true && next.status === "exited") view.stoppedByUser = true;
@@ -258,6 +293,14 @@ function withMarker(view: SessionView, marker: Marker | undefined): SessionView 
   return next;
 }
 
+/** Sets or removes the pin; an unpinned session carries no field. */
+function withPinned(view: SessionView, pinned: boolean | undefined): SessionView {
+  const next = { ...view };
+  if (pinned === true) next.pinned = true;
+  else delete next.pinned;
+  return next;
+}
+
 function withWorktree(view: SessionView, worktree: Worktree | undefined): SessionView {
   if (worktree !== undefined) view.worktree = worktree;
   return view;
@@ -266,24 +309,6 @@ function withWorktree(view: SessionView, worktree: Worktree | undefined): Sessio
 function withOrder(view: SessionView, order: number | undefined): SessionView {
   if (order !== undefined) view.restoreOrder = order;
   return view;
-}
-
-/**
- * Next waiting session after the active one, round robin in sidebar order. If the active one is
- * the only waiting session, it stays; with none waiting, `null`.
- */
-export function nextWaitingId(
-  sessions: readonly Pick<SessionInfo, "id">[],
-  activeId: number | null,
-  isWaiting: (id: number) => boolean,
-): number | null {
-  const count = sessions.length;
-  const start = sessions.findIndex((s) => s.id === activeId);
-  for (let offset = 1; offset <= count; offset += 1) {
-    const session = sessions[(((start + offset) % count) + count) % count];
-    if (session && isWaiting(session.id)) return session.id;
-  }
-  return null;
 }
 
 /**

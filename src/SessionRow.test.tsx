@@ -703,3 +703,28 @@ describe("the sub-agent count beside the title", () => {
     }
   });
 });
+
+describe("pin and the away sentence (ADR 0042)", () => {
+  it("shows a quiet pin before the title only for a pinned session", () => {
+    const pinned = row(DEFAULT_ROW_LAYOUT, { pinned: true });
+    expect(count(pinned, "session-pin")).toBe(1);
+    expect(pinned).toContain("Pinned");
+    expect(pinned.indexOf("session-pin")).toBeLessThan(pinned.indexOf('class="session-title"'));
+    expect(count(row(DEFAULT_ROW_LAYOUT), "session-pin")).toBe(0);
+    expect(count(row(DEFAULT_ROW_LAYOUT, { pinned: false }), "session-pin")).toBe(0);
+  });
+
+  it("says what changed while away below the row's lines, with a name for screen readers", () => {
+    const html = row(DEFAULT_ROW_LAYOUT, { away: "Done · Files changed: 3 · Waiting for you" });
+    expect(count(html, "row-away")).toBe(1);
+    expect(html).toContain("Done · Files changed: 3 · Waiting for you");
+    expect(html).toContain("While you were away:");
+    expect(html.indexOf("row-away")).toBeGreaterThan(html.lastIndexOf("row-line"));
+  });
+
+  it("adds no line without a sentence", () => {
+    expect(count(row(DEFAULT_ROW_LAYOUT, { away: null }), "row-away")).toBe(0);
+    expect(count(row(DEFAULT_ROW_LAYOUT, { away: "" }), "row-away")).toBe(0);
+    expect(count(row(DEFAULT_ROW_LAYOUT), "row-away")).toBe(0);
+  });
+});

@@ -96,11 +96,13 @@ export function useWindowResizing(): void {
 }
 
 /**
- * Whether panels may glide: not with reduced motion and not while saving power on battery (the
- * root's class, power.ts). Without motion they open and close at once.
+ * Whether panels may glide: not with reduced motion, not while saving power on battery (the
+ * root's class, power.ts) and not in calm mode (`data-calm`, calm.ts), whose styles stop every
+ * transition, so no end event would come. Without motion they open and close at once.
  */
 export function motionAllowed(): boolean {
-  if (document.documentElement.classList.contains(SAVING_CLASS)) return false;
+  const root = document.documentElement;
+  if (root.classList.contains(SAVING_CLASS) || root.hasAttribute("data-calm")) return false;
   return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 

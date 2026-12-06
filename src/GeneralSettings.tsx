@@ -92,6 +92,15 @@ export function GeneralSettings({
             </select>
           )}
         />
+        <SwitchRow
+          setting="calmMode"
+          label={t("settings.calmMode")}
+          help={t("settings.calmModeHelp", { keys: formatShortcut(SHORTCUT_LABELS.toggleCalm, t) })}
+          checked={settings.calmMode}
+          onChange={(calmMode) => {
+            onChange({ calmMode });
+          }}
+        />
       </SettingsGroup>
 
       <SettingsGroup title={t("settings.groupOnClose")}>

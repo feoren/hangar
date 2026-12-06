@@ -116,6 +116,21 @@ describe("WaitMonitor", () => {
     expect(reports).toHaveLength(1);
   });
 
+  it("tells since when each session waits, also below the threshold or with the hint off", () => {
+    monitor.changed(1, true);
+    vi.advanceTimersByTime(1000);
+    monitor.changed(2, true);
+    monitor.changed(1, true);
+    expect(monitor.waitingSince()).toEqual(
+      new Map([
+        [1, 0],
+        [2, 1000],
+      ]),
+    );
+    monitor.changed(1, false);
+    expect(monitor.waitingSince()).toEqual(new Map([[2, 1000]]));
+  });
+
   it("clears the hint when the session stops waiting", () => {
     monitor.setThreshold(TEN);
     monitor.changed(1, true);

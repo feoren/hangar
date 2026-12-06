@@ -226,8 +226,8 @@
         "ru": "Субагентов под сеансом теперь можно сворачивать и разворачивать. Hangar запоминает это для каждого сеанса, даже после перезапуска.",
         "tr": "Bir oturumun altındaki alt ajanları artık daraltıp genişletebilirsin. Hangar bunu her oturum için hatırlar, yeniden başlatmadan sonra bile.",
         "zh": "现在可以折叠和展开会话下方的子代理。Hangar 会按会话记住这一状态，重启后也不变。"
-        },
-        {
+      },
+      {
         "de": "Befehlsmenü von Claude Code neu geordnet, mit „Setup prüfen“, „Anmelden“ und „Programm beenden“ sowie deinen meistgenutzten eigenen Befehlen und Skills.",
         "en": "Claude Code's command menu is reordered, with Check setup, Sign in and Quit program, and lists your most used own commands and skills.",
         "el": "Το μενού εντολών του Claude Code έχει νέα σειρά, με Έλεγχο εγκατάστασης, Σύνδεση και Έξοδο, και δείχνει τις εντολές και τα skills που χρησιμοποιείς πιο συχνά.",
@@ -240,6 +240,76 @@
         "ru": "Меню команд Claude Code переупорядочено: добавлены «Проверить настройку», «Войти» и «Выйти», показаны твои самые частые команды и скиллы.",
         "tr": "Claude Code komut menüsü yeniden sıralandı; Kurulumu denetle, Oturum aç ve Çık eklendi, en çok kullandığın komut ve skill'ler de listelenir.",
         "zh": "Claude Code 的命令菜单已重新排序，新增检查设置、登录和退出，并列出你最常用的自有命令和技能。"
+      },
+      {
+        "de": "Nach längerer Abwesenheit sagt jede Zeile in einem Satz, was sich getan hat, etwa „Fertig · Dateien geändert: 3“.",
+        "en": "After a longer absence each row says in one sentence what happened, such as “Done · Files changed: 3”.",
+        "el": "Μετά από μεγάλη απουσία κάθε γραμμή λέει σε μία πρόταση τι έγινε, π.χ. «Ολοκληρώθηκε · Αρχεία που άλλαξαν: 3».",
+        "es": "Tras una ausencia larga, cada fila dice en una frase qué ha pasado, como «Hecho · Archivos cambiados: 3».",
+        "fr": "Après une longue absence, chaque ligne dit en une phrase ce qui s'est passé, par ex. « Terminé · Fichiers modifiés : 3 ».",
+        "it": "Dopo una lunga assenza ogni riga dice in una frase cosa è successo, ad esempio «Completata · File modificati: 3».",
+        "ja": "長く離れた後は、各行が起きたことを一文で伝えます(例:「完了 · 変更されたファイル: 3」)。",
+        "pl": "Po dłuższej nieobecności każdy wiersz mówi jednym zdaniem, co się stało, np. „Gotowe · Zmienione pliki: 3”.",
+        "pt": "Após uma ausência longa, cada linha diz numa frase o que aconteceu, como “Concluído · Arquivos alterados: 3”.",
+        "ru": "После долгого отсутствия каждая строка одной фразой говорит, что произошло, например «Готово · Изменено файлов: 3».",
+        "tr": "Uzun bir yokluktan sonra her satır ne olduğunu tek cümleyle söyler, örneğin “Bitti · Değişen dosyalar: 3”.",
+        "zh": "离开较久后,每一行用一句话说明发生了什么,例如“已完成 · 已更改文件:3”。"
+      },
+      {
+        "de": "Ein Knopf über der Liste springt durch die wartenden Sessions, die älteste zuerst. Strg+Umschalt+A macht dasselbe.",
+        "en": "A button above the list jumps through the waiting sessions, oldest first. Ctrl+Shift+A does the same.",
+        "el": "Ένα κουμπί πάνω από τη λίστα περνά από τις συνεδρίες που περιμένουν, πρώτα την παλαιότερη. Το ίδιο κάνει το Ctrl+Shift+A.",
+        "es": "Un botón sobre la lista recorre las sesiones en espera, la más antigua primero. Ctrl+Mayús+A hace lo mismo.",
+        "fr": "Un bouton au-dessus de la liste parcourt les sessions en attente, la plus ancienne d'abord. Ctrl+Maj+A fait de même.",
+        "it": "Un pulsante sopra l'elenco scorre le sessioni in attesa, la più vecchia per prima. Lo stesso fa Ctrl+Maiusc+A.",
+        "ja": "リストの上のボタンで、待機中のセッションを古い順に巡回できます。Ctrl+Shift+A でも同じです。",
+        "pl": "Przycisk nad listą przechodzi po czekających sesjach, od najstarszej. To samo robi Ctrl+Shift+A.",
+        "pt": "Um botão acima da lista percorre as sessões em espera, da mais antiga à mais recente. Ctrl+Shift+A faz o mesmo.",
+        "ru": "Кнопка над списком обходит ожидающие сеансы, начиная с самого старого. То же делает Ctrl+Shift+A.",
+        "tr": "Listenin üstündeki bir düğme bekleyen oturumları en eskiden başlayarak gezer. Ctrl+Shift+A de aynısını yapar.",
+        "zh": "列表上方的按钮按等待时间从久到近依次跳转到等待中的会话,Ctrl+Shift+A 的效果相同。"
+      },
+      {
+        "de": "Sessions lassen sich im Menü oben in ihrer Gruppe anheften; eine kleine Nadel zeigt es, auch nach einem Neustart.",
+        "en": "Pin sessions to the top of their group from the menu. A small pin shows it, also after a restart.",
+        "el": "Καρφίτσωσε συνεδρίες στην κορυφή της ομάδας τους από το μενού. Μια μικρή καρφίτσα το δείχνει, και μετά από επανεκκίνηση.",
+        "es": "Fija sesiones arriba de su grupo desde el menú. Una pequeña chincheta lo muestra, también tras reiniciar.",
+        "fr": "Épingle des sessions en haut de leur groupe depuis le menu. Une petite épingle le montre, même après un redémarrage.",
+        "it": "Fissa le sessioni in cima al loro gruppo dal menu. Una piccola puntina lo mostra, anche dopo un riavvio.",
+        "ja": "メニューからセッションをグループの上部に固定できます。小さなピンで分かり、再起動後も残ります。",
+        "pl": "Przypinaj sesje na górze ich grupy z menu. Mała pinezka to pokazuje, także po ponownym uruchomieniu.",
+        "pt": "Fixe sessões no topo do grupo pelo menu. Um pequeno alfinete mostra isso, também após reiniciar.",
+        "ru": "Закрепляй сеансы вверху их группы через меню. Маленькая кнопка-булавка это показывает, в том числе после перезапуска.",
+        "tr": "Oturumları menüden grubunun en üstüne sabitle. Küçük bir raptiye bunu gösterir, yeniden başlatmadan sonra da.",
+        "zh": "可从菜单把会话固定在其分组顶部,会显示一个小图钉,重启后依然保留。"
+      },
+      {
+        "de": "Neuer Ruhemodus (Strg+Umschalt+Q): blendet Zahlen, Animationen, Figuren und Minimap aus, Terminal und Session-Liste bleiben.",
+        "en": "New calm mode (Ctrl+Shift+Q) hides numbers, animations, figures and the minimap. The terminal and the session list stay.",
+        "el": "Νέα ήρεμη λειτουργία (Ctrl+Shift+Q): κρύβει αριθμούς, κινήσεις, φιγούρες και μίνι χάρτη. Μένουν το τερματικό και η λίστα.",
+        "es": "Nuevo modo tranquilo (Ctrl+Mayús+Q): oculta cifras, animaciones, figuras y minimapa. Quedan el terminal y la lista.",
+        "fr": "Nouveau mode calme (Ctrl+Maj+Q) : masque chiffres, animations, personnages et minicarte. Le terminal et la liste restent.",
+        "it": "Nuova modalità calma (Ctrl+Maiusc+Q): nasconde numeri, animazioni, figure e minimappa. Restano terminale ed elenco.",
+        "ja": "新しい静かモード(Ctrl+Shift+Q)は数値、アニメーション、キャラクター、ミニマップを隠します。ターミナルと一覧は残ります。",
+        "pl": "Nowy tryb ciszy (Ctrl+Shift+Q) ukrywa liczby, animacje, postacie i minimapę. Zostają terminal i lista sesji.",
+        "pt": "Novo modo tranquilo (Ctrl+Shift+Q): oculta números, animações, figuras e minimapa. O terminal e a lista ficam.",
+        "ru": "Новый спокойный режим (Ctrl+Shift+Q) скрывает числа, анимации, фигуры и мини-карту. Остаются терминал и список.",
+        "tr": "Yeni sakin mod (Ctrl+Shift+Q) sayıları, animasyonları, figürleri ve mini haritayı gizler. Terminal ve liste kalır.",
+        "zh": "新的安静模式(Ctrl+Shift+Q)会隐藏数字、动画、角色和小地图,只保留终端和会话列表。"
+      },
+      {
+        "de": "„Markierung …“ bietet jetzt 36 Farben, viele Icons und mehrere hundert Emoji mit Suche; zuletzt genutzte stehen oben.",
+        "en": "“Marker …” now offers 36 colors, many icons and several hundred emoji with search; the ones used last come first.",
+        "el": "Το «Σήμανση…» προσφέρει πλέον 36 χρώματα, πολλά εικονίδια και εκατοντάδες emoji με αναζήτηση· τα πρόσφατα πρώτα.",
+        "es": "«Marcador…» ofrece ahora 36 colores, muchos iconos y varios cientos de emoji con búsqueda; los usados antes, primero.",
+        "fr": "« Marqueur… » propose maintenant 36 couleurs, de nombreuses icônes et des centaines d'emoji avec recherche ; les derniers en tête.",
+        "it": "«Contrassegno…» offre ora 36 colori, molte icone e centinaia di emoji con ricerca; gli ultimi usati in cima.",
+        "ja": "「マーカー…」で36色、多数のアイコン、数百の絵文字を検索して選べます。最近使ったものが先頭に並びます。",
+        "pl": "„Znacznik…” oferuje teraz 36 kolorów, wiele ikon i setki emoji z wyszukiwarką; ostatnio użyte są na górze.",
+        "pt": "“Marcador…” agora oferece 36 cores, muitos ícones e centenas de emoji com busca; os usados por último vêm primeiro.",
+        "ru": "«Маркер…» теперь предлагает 36 цветов, много значков и сотни эмодзи с поиском; недавно использованные идут первыми.",
+        "tr": "“İşaret…” artık 36 renk, çok sayıda simge ve yüzlerce emoji sunuyor, aramayla; son kullanılanlar başta.",
+        "zh": "“标记…”现提供36种颜色、大量图标和数百个表情符号,并支持搜索;最近使用的排在最前。"
       }
     ]
   },

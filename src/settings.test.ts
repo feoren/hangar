@@ -108,6 +108,7 @@ describe("parseSettings", () => {
       scrollbackLines: 2000,
       subAgentExcerpts: false,
       crewColumn: false,
+      calmMode: true,
       figureMotion: "still",
       claimsEnabled: false,
       gateEnabled: false,
@@ -520,6 +521,13 @@ describe("parseSettings", () => {
     expect(defaultSettings("de").crewColumn).toBe(true);
     expect(parseSettings(JSON.stringify({ language: "en" }), "de").crewColumn).toBe(true);
     expect(parseSettings(JSON.stringify({ crewColumn: false }), "de").crewColumn).toBe(false);
+  });
+
+  it("starts with calm mode off and remembers it (ADR 0042)", () => {
+    expect(defaultSettings("de").calmMode).toBe(false);
+    expect(parseSettings(JSON.stringify({ language: "en" }), "de").calmMode).toBe(false);
+    expect(parseSettings(JSON.stringify({ calmMode: true }), "de").calmMode).toBe(true);
+    expect(parseSettings(JSON.stringify({ calmMode: "on" }), "de").calmMode).toBe(false);
   });
 
   it("animates the figures by default, also for older settings, and keeps a saved choice", () => {

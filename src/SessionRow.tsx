@@ -16,7 +16,7 @@ import {
   type SessionContext,
 } from "./contextUsage";
 import { useT } from "./i18n";
-import { BellIcon, BranchIcon, CommentIcon, FolderIcon, TeamIcon } from "./icons";
+import { BellIcon, BranchIcon, CommentIcon, FolderIcon, PinIcon, TeamIcon } from "./icons";
 import { revealInvisible } from "./invisible";
 import type { Marker } from "./marker";
 import type { BadgeLook } from "./programPrefs";
@@ -41,6 +41,13 @@ export interface RowBodyProps {
   /** The program's badge for the avatar form, in every group. */
   program: BadgeLook;
   marker: Marker | undefined;
+  /** Pinned to the top of its group (ADR 0042): a quiet pin before the title. Missing: no. */
+  pinned?: boolean;
+  /**
+   * What changed while the window was away (awaySummary.ts), as one sentence; shown below the
+   * row until the session is looked at. Missing or `null`: none.
+   */
+  away?: string | null;
   line: StatusLine;
   waiting: boolean;
   chip: ChipKind | null;
@@ -223,6 +230,13 @@ export function SessionRowBody(props: RowBodyProps) {
         <RowLineView key={index} planned={line} withRate={index === rateAt} {...props} />
       ))}
       {plan.trail !== null && <Spanning kind={plan.trail} end {...props} />}
+      {/* What changed while the window was away: one quiet sentence until the session is seen. */}
+      {props.away != null && props.away !== "" && (
+        <span className="row-away">
+          <span className="sr-only">{t("away.label")} </span>
+          {props.away}
+        </span>
+      )}
       {/* The context's exact numbers, once, wherever and however the row shows it. */}
       {hint !== null && <span className="sr-only">{hint}</span>}
     </span>
@@ -323,6 +337,7 @@ function RowElementView({ element, ...props }: { element: RowElement } & RowBody
       return (
         <>
           <SessionMarker marker={props.marker} tooltip={false} />
+          {props.pinned === true && <RowPin />}
           {props.beforeTitle}
           {/* The name and the sub-agent dot share the title's room: the name gives way with an
               ellipsis, the dot stays right after it (styles.css, "First line"). */}
@@ -380,6 +395,17 @@ function RowElementView({ element, ...props }: { element: RowElement } & RowBody
     case "recap":
       return <RowRecap recap={props.recap ?? null} />;
   }
+}
+
+/** The pin of a pinned session, named for screen readers; decorative otherwise. */
+function RowPin() {
+  const t = useT();
+  return (
+    <span className="session-pin">
+      <PinIcon size={11} />
+      <span className="sr-only">{t("session.pinned")}</span>
+    </span>
+  );
 }
 
 /**

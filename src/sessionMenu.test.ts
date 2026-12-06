@@ -19,6 +19,7 @@ describe("sessionMenuEntries", () => {
     expect(keys(true)).toEqual([
       "rename",
       "marker",
+      "pin",
       "pullRequest",
       "drive",
       "sep",
@@ -29,7 +30,7 @@ describe("sessionMenuEntries", () => {
       queue: null,
       stall: null,
       pullRequest: true,
-    })[2];
+    })[3];
     expect(entry?.type === "action" ? entry.label : "").toBe("Pull Request erstellen …");
   });
 
@@ -42,13 +43,13 @@ describe("sessionMenuEntries", () => {
       }).map((entry) => entry.key);
     expect(keys(undefined)).not.toContain("drive");
     expect(keys(false)).not.toContain("drive");
-    expect(keys(true)).toEqual(["rename", "marker", "drive", "sep", "kill", "close"]);
+    expect(keys(true)).toEqual(["rename", "marker", "pin", "drive", "sep", "kill", "close"]);
     const german = createTranslator("de");
     const entry = sessionMenuEntries({ status: "exited" }, german, false, {
       queue: null,
       stall: null,
       drive: true,
-    })[2];
+    })[3];
     expect(entry?.type === "action" ? entry.label : "").toBe("Mit Hangar Drive sichern …");
   });
 
@@ -78,13 +79,14 @@ describe("sessionMenuEntries", () => {
     expect(shown.map((entry) => entry.key)).toEqual([
       "rename",
       "marker",
+      "pin",
       "drive",
       "note",
       "sep",
       "kill",
       "close",
     ]);
-    const entry = shown[3];
+    const entry = shown[4];
     expect(entry?.type === "action" ? [entry.label, entry.icon] : []).toEqual([
       "New note in Hangar Note",
       "hangarNote",
@@ -93,7 +95,7 @@ describe("sessionMenuEntries", () => {
       queue: null,
       stall: null,
       note: true,
-    })[2];
+    })[3];
     expect(german?.type === "action" ? german.label : "").toBe("Neue Notiz in Hangar Note");
   });
 
@@ -108,6 +110,7 @@ describe("sessionMenuEntries", () => {
     expect(keys({ setup: true, note: true })).toEqual([
       "rename",
       "marker",
+      "pin",
       "note",
       "setup",
       "sep",
@@ -124,7 +127,14 @@ describe("sessionMenuEntries", () => {
 
   it("offers end process for a running session", () => {
     const entries = sessionMenuEntries({ status: "running" }, t);
-    expect(entries.map((entry) => entry.key)).toEqual(["rename", "marker", "sep", "kill", "close"]);
+    expect(entries.map((entry) => entry.key)).toEqual([
+      "rename",
+      "marker",
+      "pin",
+      "sep",
+      "kill",
+      "close",
+    ]);
     const close = entries.at(-1);
     expect(close?.type === "action" ? close.label : "").toBe(t("session.killAndClose"));
   });
@@ -134,6 +144,7 @@ describe("sessionMenuEntries", () => {
     expect(entries.map((entry) => entry.key)).toEqual([
       "rename",
       "marker",
+      "pin",
       "sep",
       "restart",
       "close",
@@ -150,12 +161,12 @@ describe("sessionMenuEntries", () => {
         commands: hasCommands,
       }).map((entry) => entry.key);
     expect(keys(false)).not.toContain("commands");
-    expect(keys(true)).toEqual(["rename", "marker", "commands", "sep", "kill", "close"]);
+    expect(keys(true)).toEqual(["rename", "marker", "pin", "commands", "sep", "kill", "close"]);
     const entry = sessionMenuEntries({ status: "running" }, t, false, {
       queue: null,
       stall: null,
       commands: true,
-    })[2];
+    })[3];
     expect(entry?.type === "action" ? entry.label : "").toBe("Commands …");
   });
 
@@ -171,6 +182,7 @@ describe("sessionMenuEntries", () => {
     expect(keys(true)).toEqual([
       "rename",
       "marker",
+      "pin",
       "report",
       "sep-sub-agents",
       "subAgents",
@@ -218,7 +230,7 @@ describe("sessionMenuEntries", () => {
         handover,
       }).map((entry) => entry.key);
     expect(keys(false)).not.toContain("handover");
-    expect(keys(true)).toEqual(["rename", "marker", "handover", "sep", "kill", "close"]);
+    expect(keys(true)).toEqual(["rename", "marker", "pin", "handover", "sep", "kill", "close"]);
   });
 
   it("offers sending to a partner only where the project has partners, after the handover", () => {
@@ -230,7 +242,16 @@ describe("sessionMenuEntries", () => {
         partner,
       }).map((entry) => entry.key);
     expect(keys(false)).not.toContain("partner");
-    expect(keys(true)).toEqual(["rename", "marker", "handover", "partner", "sep", "kill", "close"]);
+    expect(keys(true)).toEqual([
+      "rename",
+      "marker",
+      "pin",
+      "handover",
+      "partner",
+      "sep",
+      "kill",
+      "close",
+    ]);
   });
 
   it("offers the report only for programs whose transcript Hangar reads", () => {
@@ -278,10 +299,11 @@ describe("queued message entries", () => {
       sessionMenuEntries({ status: "running" }, t, false, { queue, stall: null }).map(
         (entry) => entry.key,
       );
-    expect(keys(null)).toEqual(["rename", "marker", "sep", "kill", "close"]);
+    expect(keys(null)).toEqual(["rename", "marker", "pin", "sep", "kill", "close"]);
     expect(keys("offer")).toEqual([
       "rename",
       "marker",
+      "pin",
       "sep-queue",
       "queue",
       "sep",
@@ -291,6 +313,7 @@ describe("queued message entries", () => {
     expect(keys("queued")).toEqual([
       "rename",
       "marker",
+      "pin",
       "sep-queue",
       "queue",
       "discardQueue",
@@ -326,6 +349,7 @@ describe("stall hint entries", () => {
     expect(keys(false)).toEqual([
       "rename",
       "marker",
+      "pin",
       "sep-stall",
       "peek",
       "interrupt",
@@ -353,12 +377,22 @@ describe("stall hint entries", () => {
         partner: true,
         ...(link === undefined ? {} : { link }),
       }).map((entry) => entry.key);
-    expect(keys(undefined)).toEqual(["rename", "marker", "partner", "sep", "kill", "close"]);
+    expect(keys(undefined)).toEqual(["rename", "marker", "pin", "partner", "sep", "kill", "close"]);
     expect(keys(null)).toEqual(keys(undefined));
-    expect(keys("link")).toEqual(["rename", "marker", "partner", "link", "sep", "kill", "close"]);
+    expect(keys("link")).toEqual([
+      "rename",
+      "marker",
+      "pin",
+      "partner",
+      "link",
+      "sep",
+      "kill",
+      "close",
+    ]);
     expect(keys("member")).toEqual([
       "rename",
       "marker",
+      "pin",
       "partner",
       "linkEdit",
       "linkHistory",
@@ -380,7 +414,7 @@ describe("stall hint entries", () => {
       queue: null,
       stall: null,
       link: "link",
-    })[2];
+    })[3];
     expect(link?.type === "action" ? link.label : "").toBe("Verknüpfen mit …");
     // The quicker way is named beside the entry.
     expect(link?.type === "action" ? link.shortcut : "").toMatch(/^(Strg|⌘)\+Klick$/);
@@ -395,6 +429,7 @@ describe("stall hint entries", () => {
     expect(keys).toEqual([
       "rename",
       "marker",
+      "pin",
       "link",
       "linkEdit",
       "linkHistory",
@@ -403,5 +438,20 @@ describe("stall hint entries", () => {
       "kill",
       "close",
     ]);
+  });
+});
+
+describe("pin entry (ADR 0042)", () => {
+  const entry = (pinned: boolean | undefined, language: "en" | "de" = "en") =>
+    sessionMenuEntries(
+      { status: "running", ...(pinned === undefined ? {} : { pinned }) },
+      createTranslator(language),
+    ).find((each) => each.type === "action" && each.key === "pin");
+
+  it("offers to pin an unpinned session and to release a pinned one", () => {
+    expect(entry(undefined)).toMatchObject({ label: "Pin to top" });
+    expect(entry(false)).toMatchObject({ label: "Pin to top" });
+    expect(entry(true)).toMatchObject({ label: "Unpin" });
+    expect(entry(true, "de")).toMatchObject({ label: "Nicht mehr anheften" });
   });
 });

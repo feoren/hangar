@@ -264,3 +264,24 @@ describe("dragging within a group", () => {
     expect(dropLine(order, 1, 1)).toEqual({ id: 3, edge: "before" });
   });
 });
+
+describe("pinned first (ADR 0042)", () => {
+  it("puts the pinned sessions first in each group, both halves in list order", () => {
+    const items = [
+      { id: 1, profileId: "a" },
+      { id: 2, profileId: "b", pinned: true },
+      { id: 3, profileId: "a", pinned: true },
+      { id: 4, profileId: "a" },
+      { id: 5, profileId: "b" },
+    ];
+    expect(groupedOrder(items).map((item) => item.id)).toEqual([3, 1, 4, 2, 5]);
+  });
+
+  it("returns the same array when the pins already stand first", () => {
+    const items = [
+      { id: 1, profileId: "a", pinned: true },
+      { id: 2, profileId: "a" },
+    ];
+    expect(groupedOrder(items)).toBe(items);
+  });
+});

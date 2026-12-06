@@ -25,6 +25,7 @@ interface EntryDef {
 const CATALOG = {
   // General
   language: { section: "general", label: "settings.language", help: "settings.languageHelp" },
+  calmMode: { section: "general", label: "settings.calmMode", help: "settings.calmModeHelp" },
   keepInTray: { section: "general", label: "settings.keepInTray", help: "settings.keepInTrayHelp" },
   restoreSessions: {
     section: "general",

@@ -72,6 +72,11 @@ export class WaitMonitor {
     private readonly onChange: (long: ReadonlyMap<number, number>) => void,
   ) {}
 
+  /** Since when each session waits for the person, past the threshold or not (ADR 0042). */
+  waitingSince(): ReadonlyMap<number, number> {
+    return new Map(this.since);
+  }
+
   /** Who hears of a session crossing the threshold in time (the taskbar flash). */
   setOnCross(onCross: (id: number) => void): void {
     this.onCross = onCross;

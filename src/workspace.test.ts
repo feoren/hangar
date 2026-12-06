@@ -535,3 +535,73 @@ describe("queued start time (ADR 0029)", () => {
     ]);
   });
 });
+
+describe("pinned sessions (ADR 0042)", () => {
+  it("saves the pin only for a pinned session", () => {
+    const workspace = buildWorkspace(
+      [
+        { ...entry(A), pinned: true },
+        { ...entry(B), pinned: false },
+        { ...entry(C), pinned: null },
+      ],
+      null,
+    );
+    expect(workspace.sessions[0]?.pinned).toBe(true);
+    expect(workspace.sessions[1]).not.toHaveProperty("pinned");
+    expect(workspace.sessions[2]).not.toHaveProperty("pinned");
+  });
+
+  it("reads the pin back and ignores anything but true", () => {
+    const raw = {
+      version: 1,
+      activeKey: null,
+      sessions: [
+        { ...entry(A), order: 0, pinned: true },
+        { ...entry(B), order: 1, pinned: "yes" },
+        { ...entry(C), order: 2 },
+      ],
+    };
+    const parsed = parseWorkspace(raw);
+    expect(parsed?.sessions.map((s) => s.pinned)).toEqual([true, undefined, undefined]);
+  });
+
+  it("survives a round trip through JSON", () => {
+    const saved = buildWorkspace([{ ...entry(A), pinned: true }, entry(B)], A);
+    const again = parseWorkspace(JSON.parse(JSON.stringify(saved)));
+    expect(again).toEqual(saved);
+  });
+
+  it("counts a changed pin as a changed workspace", () => {
+    const plain = buildWorkspace([entry(A)], null);
+    const pinned = buildWorkspace([{ ...entry(A), pinned: true }], null);
+    expect(sameWorkspace(plain, pinned)).toBe(false);
+  });
+});
+
+describe("marker icon (ADR 0042)", () => {
+  it("saves the icon only when there is one", () => {
+    const workspace = buildWorkspace(
+      [{ ...entry(A), icon: "rocket" }, entry(B), { ...entry(C), icon: "nope" }],
+      null,
+    );
+    expect(workspace.sessions[0]?.icon).toBe("rocket");
+    expect(workspace.sessions[1]).not.toHaveProperty("icon");
+    // An id this version does not know is not written.
+    expect(workspace.sessions[2]).not.toHaveProperty("icon");
+  });
+
+  it("reads old files without an icon and drops an unknown or odd one, keeping the session", () => {
+    const parsed = parseWorkspace({
+      version: 1,
+      activeKey: null,
+      sessions: [
+        { ...entry(A), order: 0, icon: "bolt" },
+        { ...entry(B), order: 1, icon: "from-a-newer-version" },
+        { ...entry(C), order: 2, icon: 3 },
+        { ...entry("16fd2706-8baf-433b-82eb-8c7fada847db"), order: 3 },
+      ],
+    });
+    expect(parsed?.sessions.map((s) => s.icon)).toEqual(["bolt", undefined, undefined, undefined]);
+    expect(parsed?.sessions).toHaveLength(4);
+  });
+});

@@ -9,7 +9,7 @@
 import type { SessionModel } from "./api";
 import { folderName, samePath } from "./folders";
 import { parseSessionModel } from "./localLlm";
-import { normalizeMarkerColor, parseEmoji, type Marker } from "./marker";
+import { normalizeMarkerColor, parseEmoji, storedIcon, type Marker } from "./marker";
 import { normalizeCliSessionId } from "./workspace";
 
 /** Kept at most, as the backend bounds them (`MAX_RECENTLY_CLOSED`). */
@@ -43,6 +43,11 @@ export interface RecentSession {
    * without one, as the backend writes it.
    */
   model?: SessionModel;
+  /**
+   * The marker's line icon (ADR 0042), reopened with it. Left out without one, as the backend
+   * writes it; an id this version does not know is not kept.
+   */
+  icon?: string;
 }
 
 /** What a started or closed session tells about itself (`SessionView`). */
@@ -115,6 +120,7 @@ export function recentEntry(session: SessionSource, at: number): RecentSession |
     cliSessionId: normalizeCliSessionId(session.cliSessionId),
     closedAt: at,
     ...modelField(session.model),
+    ...iconField(session.marker?.icon),
   };
   return validEntry(entry) ? entry : null;
 }
@@ -263,6 +269,12 @@ export function markSeeded(storage: Pick<Storage, "setItem"> | null): void {
   }
 }
 
+/** The `icon` field of an entry: present only for an icon this version knows. */
+function iconField(value: unknown): { icon?: string } {
+  const icon = storedIcon(value);
+  return icon === null ? {} : { icon };
+}
+
 /** The `model` field of an entry: present only with a valid choice. */
 function modelField(value: unknown): { model?: SessionModel } {
   const model = parseSessionModel(value);
@@ -300,6 +312,8 @@ function parseEntry(value: unknown): RecentSession | null {
     closedAt,
     // An invalid choice only costs the model, not the entry.
     ...modelField(Reflect.get(value, "model")),
+    // An unknown or odd icon only costs the icon, not the entry.
+    ...iconField(Reflect.get(value, "icon")),
   };
   return validEntry(entry) ? entry : null;
 }

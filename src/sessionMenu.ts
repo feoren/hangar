@@ -12,6 +12,7 @@ import { selectClickLabel } from "./shortcuts";
 export type SessionAction =
   | "rename"
   | "marker"
+  | "pin"
   | "handover"
   | "partner"
   | "link"
@@ -127,9 +128,9 @@ export interface SessionMenuExtras {
 const NO_EXTRAS: SessionMenuExtras = { queue: null, stall: null };
 
 /**
- * Rename, marker, hand over (only agent sessions, `handover`), send to a partner project (only
- * where the project has partners, `partner`), link with other sessions or edit and unlink the
- * session's group (`link`), then the program's commands (only while the session offers some,
+ * Rename, marker, pin to the top of the group (or release it), hand over (only agent sessions,
+ * `handover`), send to a partner project (only where the project has partners, `partner`), link
+ * with other sessions or edit and unlink the session's group (`link`), then the program's commands (only while the session offers some,
  * agentCommands.ts), export as report (only for programs whose transcript Hangar reads), create a
  * pull request (only for an own worktree branch GitHub can take, `pullRequest`), back up
  * with Hangar Drive (only where it can take the folder and does not hold it yet), a new note in
@@ -140,7 +141,7 @@ const NO_EXTRAS: SessionMenuExtras = { queue: null, stall: null };
  * close. `subAgentsShown`: the sub-agent view of this session is open, so the entry hides it.
  */
 export function sessionMenuEntries(
-  session: Pick<SessionView, "status" | "subAgents">,
+  session: Pick<SessionView, "status" | "subAgents" | "pinned">,
   t: Translate,
   subAgentsShown = false,
   extras: SessionMenuExtras = NO_EXTRAS,
@@ -192,6 +193,11 @@ export function sessionMenuEntries(
   return [
     { type: "action", key: "rename", label: t("session.rename") },
     { type: "action", key: "marker", label: t("menu.marker") },
+    {
+      type: "action",
+      key: "pin",
+      label: session.pinned === true ? t("session.unpin") : t("session.pin"),
+    },
     ...(extras.handover === true
       ? [{ type: "action", key: "handover", label: t("handover.menu") } as const]
       : []),

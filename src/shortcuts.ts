@@ -30,7 +30,8 @@ export type AppAction =
   | "launcher"
   | "searchAll"
   | "overview"
-  | "home";
+  | "home"
+  | "toggleCalm";
 
 type KeyInfo = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey">;
 
@@ -65,6 +66,9 @@ export function matchShortcut(event: KeyInfo): AppAction | null {
   // The home view (H for home): the sessions step aside and keep running. Ctrl+H alone is
   // Backspace in every terminal.
   if (event.shiftKey && event.code === "KeyH") return "home";
+  // Calm mode (Q for quiet): numbers, system bar, animations, figures and minimap step aside.
+  // Ctrl+Q alone is XON (resume output) in a terminal and stays with the shell.
+  if (event.shiftKey && event.code === "KeyQ") return "toggleCalm";
   // By character instead of key position: on a German keyboard "+" sits elsewhere than on US.
   if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") return "fontBigger";
   if (!event.shiftKey && (event.key === "-" || event.code === "NumpadSubtract")) {
@@ -168,6 +172,8 @@ export function isReloadKey(event: KeyInfo): boolean {
 export function ignoresRepeat(action: AppAction): boolean {
   return (
     action === "newSession" ||
+    action === "nextWaiting" ||
+    action === "toggleCalm" ||
     action === "reopenRecent" ||
     action === "closeSession" ||
     action === "toggleSidebar" ||
@@ -436,6 +442,7 @@ export const SHORTCUT_LABELS: Record<AppAction, Shortcut> = {
   searchAll: { mods: ["ctrl", "shift"], key: "S" },
   overview: { mods: ["ctrl", "shift"], key: "M" },
   home: { mods: ["ctrl", "shift"], key: "H" },
+  toggleCalm: { mods: ["ctrl", "shift"], key: "Q" },
   launcher: { mods: ["ctrl", "shift"], key: "P" },
 };
 
@@ -546,6 +553,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     lines: [
       actionLine("toggleSidebar", "shortcuts.sidebar"),
       actionLine("toggleChanges", "shortcuts.changes"),
+      actionLine("toggleCalm", "settings.calmMode"),
       actionLine("quickNote", "notes.quickNoteMenu"),
       actionLine("openSettings", "settings.title"),
       actionLine("fontBigger", "menu.fontBigger"),

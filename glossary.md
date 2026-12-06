@@ -255,6 +255,11 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Workspace-Vorlage                               | workspace template                | `templates.ts`; named set of sessions started together, stored per machine                            |
 | An mehrere senden                               | broadcast                         | `broadcast.ts`                                                                                        |
 | Markierung (Session)                            | session marker                    | `marker.ts`; color and emoji                                                                          |
+| Linien-Icon (Markierung)                        | marker icon                       | `markerIcons.tsx`; stored as `icon` in `session-marks.json`, besides color and emoji                  |
+| Seit deiner Abwesenheit (Satz)                  | away sentence                     | `awaySummary.ts`; one line on a row for what changed while the window was away                        |
+| Anheften (Session)                              | pin                               | `pinned`; the session stands at the top of its sidebar group                                          |
+| Ruhemodus                                       | calm mode                         | `calm.ts`, setting `calmMode`; only terminal and session list with status stay                        |
+| Wartende anzeigen (Knopf)                       | waiting jump                      | `waitingTour.ts`; visits the sessions that wait for an answer, oldest first                           |
 | Desktop-Benachrichtigung                        | desktop notification              | `desktopNotify.ts`; `notify_session`                                                                  |
 | Ressourcen (Session)                            | resources                         | `resources.rs`; CPU share and resident memory of a session's process tree                             |
 | Ausreißer                                       | outlier                           | a session that keeps 0.9 cores busy for 30 s or holds more than 4 GiB of memory                       |

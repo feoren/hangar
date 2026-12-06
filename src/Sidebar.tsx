@@ -32,7 +32,7 @@ import type { WaitingMessage } from "./partnerInbox";
 import { WaitingMessages } from "./WaitingMessages";
 import { peekNotes } from "./peek";
 import type { PeekContent } from "./peekStyle";
-import { useT } from "./i18n";
+import { getCurrentLanguage, useT } from "./i18n";
 import {
   AlertIcon,
   ArenaIcon,
@@ -78,6 +78,7 @@ import { isCloudProvider, profileRemoteEfforts } from "./cloudModels";
 import { openRanking, useProviderKeys, useRecentModels, useTopModels } from "./useCloudModels";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import { markerColorText } from "./SessionMarker";
+import { MarkerIcon, markerIconName } from "./markerIcons";
 import { SessionPeek, useSessionPeek } from "./SessionPeek";
 import type { WorkspaceTemplate } from "./templates";
 import { TemplatesMenu } from "./TemplatesMenu";
@@ -156,6 +157,7 @@ import {
   useRunningSubAgents,
 } from "./SubAgentCount";
 import { useSessionContext, useSessionOutputRate } from "./useContextUsage";
+import { calmRowLayout, useCalm } from "./calm";
 import { CompactAction } from "./CompactAction";
 import { DriveMarkView } from "./DriveMark";
 import {
@@ -252,6 +254,16 @@ interface Props {
   branches: ReadonlyMap<string, string | null>;
   /** Sessions that change a file another session changes too: the marker text (claims.ts). */
   overlaps: ReadonlyMap<number, string>;
+  /**
+   * What changed in a session while the window was away, as one sentence per session (the
+   * awaySummary.ts texts); a session that has none is not in the map.
+   */
+  away: ReadonlyMap<number, string>;
+  /**
+   * The button above the list for the sessions that wait for an answer (waitingTour.ts): how
+   * many, and the jump to the one that waited longest; `null` while none waits.
+   */
+  waitingJump: { count: number; onJump: () => void } | null;
   /** Sessions shown in a pane of a split layout: layout and zone, for the row's miniature. */
   placements: ReadonlyMap<number, PanePlacement>;
   /** Newest local dev server address per session (devServer.ts); missing: none. */
@@ -656,7 +668,11 @@ export function Sidebar(props: Props) {
   const peekResources = useSessionResources(peekSession?.id ?? -1);
   const peekContext = useSessionContext(peekSession?.id ?? -1);
   // Once per layout, not per row and render.
-  const plan = useMemo(() => planRow(props.rowLayout), [props.rowLayout]);
+  const calm = useCalm();
+  const plan = useMemo(
+    () => planRow(calm ? calmRowLayout(props.rowLayout) : props.rowLayout),
+    [props.rowLayout, calm],
+  );
   const peekCost = useSessionCost(peekSession?.id ?? -1);
   /** Mouse handlers of a session row for the peek. */
   const peekHandlers = (id: number): PeekEvents => ({
@@ -1106,6 +1122,9 @@ export function Sidebar(props: Props) {
                     className={className.filter(Boolean).join(" ")}
                     aria-label={[
                       session.marker?.emoji,
+                      session.marker?.icon == null
+                        ? ""
+                        : markerIconName(session.marker.icon, getCurrentLanguage()),
                       name,
                       status,
                       props.overlaps.get(session.id),
@@ -1142,6 +1161,19 @@ export function Sidebar(props: Props) {
                         style={{ background: session.marker.color }}
                         aria-hidden="true"
                       />
+                    )}
+                    {session.marker?.icon != null && (
+                      <span
+                        className="rail-emoji rail-icon"
+                        style={
+                          session.marker.color === null
+                            ? undefined
+                            : { color: session.marker.color }
+                        }
+                        aria-hidden="true"
+                      >
+                        <MarkerIcon id={session.marker.icon} size={11} />
+                      </span>
                     )}
                     {session.marker?.emoji != null && (
                       <span className="rail-emoji" aria-hidden="true">
@@ -1618,6 +1650,7 @@ export function Sidebar(props: Props) {
       {edgeToggle}
       {/* Decorative: separates the app's own controls from the sessions below. */}
       <div className="sidebar-rule" aria-hidden="true" />
+      {props.waitingJump !== null && <WaitingJump {...props.waitingJump} />}
 
       {/* One group per program or project folder, top to bottom; together they take the free
           height and scroll. */}
@@ -1701,7 +1734,7 @@ export function Sidebar(props: Props) {
       <UpdateNotice state={update} onDismiss={props.onDismissUpdate} />
 
       {/* The machine's load, one row above New session; gone while the setting is off. */}
-      <SystemBar language={props.language} />
+      {!calm && <SystemBar language={props.language} />}
 
       {/* Each open group below has a splitter on its top edge and a height of its own; the
           sessions take what they leave. */}
@@ -2234,6 +2267,30 @@ function HomeButton({ shown, onHome }: { shown: boolean; onHome: () => void }) {
   );
 }
 
+/**
+ * "N waiting": jumps to the session that has waited longest, and on every further press to the
+ * next one (waitingTour.ts). Only while a session waits for an answer, so it never stands idle.
+ */
+export function WaitingJump({ count, onJump }: { count: number; onJump: () => void }) {
+  const t = useT();
+  const keys = formatShortcut(SHORTCUT_LABELS.nextWaiting, t);
+  return (
+    <button
+      type="button"
+      className="waiting-jump"
+      title={t("waiting.jumpTitle", { keys })}
+      onClick={onJump}
+    >
+      <span className="dot attention" aria-hidden="true" />
+      <span className="waiting-jump-text">{t("sidebar.waitingCount", { count })}</span>
+      <span className="waiting-jump-keys" aria-hidden="true">
+        {keys}
+      </span>
+      <span className="sr-only">{t("waiting.jumpTitle", { keys })}</span>
+    </button>
+  );
+}
+
 /** The second brain's view and back, beside the home button; pressed while it shows. */
 function BrainButton({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
   const t = useT();
@@ -2367,6 +2424,7 @@ function SessionItem({
   onRenameEnd,
   onSessionMenu,
   overlaps,
+  away,
   filesOpen,
   onToggleFiles,
   onOpenBrain,
@@ -2574,6 +2632,8 @@ function SessionItem({
             session={session}
             programName={programName}
             marker={session.marker}
+            pinned={session.pinned === true}
+            away={away.get(session.id) ?? null}
             beforeTitle={link?.lead === true ? <LeadCrown color={link.color} /> : null}
             titleNote={link === undefined ? null : linkMarkText(link, t)}
             line={line}

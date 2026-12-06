@@ -5,7 +5,6 @@ import {
   backgroundSessions,
   initialSessions,
   moveItem,
-  nextWaitingId,
   numberedTitle,
   runningUpdateId,
   sessionsReducer,
@@ -351,28 +350,6 @@ describe("worktree", () => {
   });
 });
 
-describe("nextWaitingId", () => {
-  const list = [session(1), session(2), session(3), session(4)];
-
-  it("cycles to the next waiting session after the active one", () => {
-    const waiting = new Set([1, 3]);
-    const isWaiting = (id: number) => waiting.has(id);
-    expect(nextWaitingId(list, 1, isWaiting)).toBe(3);
-    expect(nextWaitingId(list, 3, isWaiting)).toBe(1);
-    expect(nextWaitingId(list, 4, isWaiting)).toBe(1);
-  });
-
-  it("stays on the active one when only it is waiting, otherwise returns null", () => {
-    expect(nextWaitingId(list, 2, (id) => id === 2)).toBe(2);
-    expect(nextWaitingId(list, 2, () => false)).toBeNull();
-    expect(nextWaitingId([], null, () => true)).toBeNull();
-  });
-
-  it("starts at the front without an active session", () => {
-    expect(nextWaitingId(list, null, (id) => id >= 2)).toBe(2);
-  });
-});
-
 describe("numberedTitle", () => {
   it("keeps free names unchanged", () => {
     expect(numberedTitle("PowerShell 7", [])).toBe("PowerShell 7");
@@ -516,5 +493,78 @@ describe("conversation id", () => {
     });
     expect(next.sessions[0]?.cliSessionId).toBe(Y);
     expect(next.sessions[0]?.marker).toEqual({ color: "#e5534b", emoji: null });
+  });
+});
+
+describe("pinned sessions (ADR 0042)", () => {
+  const ids = (state: SessionsState) => state.sessions.map((s) => s.id);
+
+  it("moves a pinned session to the top of its group and back to its group's end", () => {
+    const state = withSessions([1, 2, 3], 1);
+    const pinned = sessionsReducer(state, { type: "pinned", id: 3, pinned: true });
+    expect(ids(pinned)).toEqual([3, 1, 2]);
+    expect(pinned.sessions[0]?.pinned).toBe(true);
+    const released = sessionsReducer(pinned, { type: "pinned", id: 3, pinned: false });
+    // Unpinned, it stays where it stands among the unpinned ones: first of them.
+    expect(ids(released)).toEqual([3, 1, 2]);
+    expect(released.sessions[0]?.pinned).toBeUndefined();
+  });
+
+  it("keeps the order among several pinned sessions", () => {
+    let state = withSessions([1, 2, 3, 4], 1);
+    state = sessionsReducer(state, { type: "pinned", id: 4, pinned: true });
+    state = sessionsReducer(state, { type: "pinned", id: 2, pinned: true });
+    expect(ids(state)).toEqual([4, 2, 1, 3]);
+  });
+
+  it("pins within the session's own group only", () => {
+    const other = { ...session(2), profileId: "claude" };
+    const state: SessionsState = { sessions: [session(1), other, session(3)], activeId: 1 };
+    const pinned = sessionsReducer(state, { type: "pinned", id: 3, pinned: true });
+    // The pwsh group (1, 3) puts 3 first, the claude group keeps its place after it.
+    expect(ids(pinned)).toEqual([3, 1, 2]);
+  });
+
+  it("changes nothing when the pin is already as asked or the session is unknown", () => {
+    const state = withSessions([1, 2], 1);
+    expect(sessionsReducer(state, { type: "pinned", id: 1, pinned: false })).toBe(state);
+    expect(sessionsReducer(state, { type: "pinned", id: 9, pinned: true })).toBe(state);
+  });
+
+  it("does not let a move carry a session across the pins", () => {
+    let state = withSessions([1, 2, 3], 1);
+    state = sessionsReducer(state, { type: "pinned", id: 1, pinned: true });
+    // Dragging an unpinned session to the top lands it first among the unpinned, below the pin.
+    expect(ids(sessionsReducer(state, { type: "moved", id: 3, index: 0 }))).toEqual([1, 3, 2]);
+    // Dragging the pinned one to the bottom leaves it on top.
+    expect(ids(sessionsReducer(state, { type: "moved", id: 1, index: 2 }))).toEqual([1, 2, 3]);
+  });
+
+  it("puts a new session below the pinned ones", () => {
+    let state = withSessions([1, 2], 1);
+    state = sessionsReducer(state, { type: "pinned", id: 2, pinned: true });
+    state = sessionsReducer(state, { type: "added", session: session(3) });
+    expect(ids(state)).toEqual([2, 1, 3]);
+  });
+
+  it("keeps the pin when the backend updates or replaces the session", () => {
+    let state = withSessions([1, 2], 1);
+    state = sessionsReducer(state, { type: "pinned", id: 2, pinned: true });
+    state = sessionsReducer(state, { type: "updated", session: { ...session(2), title: "New" } });
+    expect(state.sessions[0]).toMatchObject({ id: 2, title: "New", pinned: true });
+    state = sessionsReducer(state, { type: "replaced", oldId: 2, session: session(7) });
+    expect(state.sessions[0]).toMatchObject({ id: 7, pinned: true });
+  });
+
+  it("restores a pinned session at the top of its group", () => {
+    let state = initialSessions;
+    state = sessionsReducer(state, { type: "restored", session: session(1), order: 0 });
+    state = sessionsReducer(state, {
+      type: "restored",
+      session: session(2),
+      order: 1,
+      pinned: true,
+    });
+    expect(ids(state)).toEqual([2, 1]);
   });
 });

@@ -98,6 +98,7 @@ describe("useSidePanelMotion", () => {
     });
     host.remove();
     document.documentElement.classList.remove(SAVING_CLASS);
+    document.documentElement.removeAttribute("data-calm");
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -159,6 +160,14 @@ describe("useSidePanelMotion", () => {
 
   it("comes and goes at once while saving power", () => {
     document.documentElement.classList.add(SAVING_CLASS);
+    render(true);
+    render(false);
+    expect(aside()).toBeNull();
+    expect(sidePanelMotion.isMoving).toBe(false);
+  });
+
+  it("comes and goes at once in calm mode, which stops every transition", () => {
+    document.documentElement.setAttribute("data-calm", "");
     render(true);
     render(false);
     expect(aside()).toBeNull();

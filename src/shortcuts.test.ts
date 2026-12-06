@@ -77,6 +77,21 @@ describe("matchShortcut", () => {
     );
   });
 
+  it("calm mode only with Shift, Ctrl+Q (XON) stays with the terminal", () => {
+    expect(matchShortcut(key("Q", "KeyQ", { shift: true }))).toBe("toggleCalm");
+    expect(matchShortcut(key("q", "KeyQ"))).toBeNull();
+    expect(matchShortcut(key("Q", "KeyQ", { shift: true, alt: true }))).toBeNull();
+    expect(ignoresRepeat("toggleCalm")).toBe(true);
+    expect(formatShortcut(SHORTCUT_LABELS.toggleCalm, createTranslator("de"))).toBe(
+      "Strg+Umschalt+Q",
+    );
+  });
+
+  it("the waiting tour does not run on while the key is held", () => {
+    expect(ignoresRepeat("nextWaiting")).toBe(true);
+    expect(ignoresRepeat("nextSession")).toBe(false);
+  });
+
   it("waiting session and new session only with Shift", () => {
     expect(matchShortcut(key("A", "KeyA", { shift: true }))).toBe("nextWaiting");
     expect(matchShortcut(key("T", "KeyT", { shift: true }))).toBe("newSession");

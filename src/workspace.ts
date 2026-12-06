@@ -4,7 +4,7 @@
 
 import type { SessionKind, SessionModel, Worktree } from "./api";
 import { parseSessionModel } from "./localLlm";
-import { normalizeMarkerColor, storedEmoji } from "./marker";
+import { normalizeMarkerColor, storedEmoji, storedIcon } from "./marker";
 import { cleanQueuedText } from "./messageQueue";
 import { parseStoredRecap, type StoredRecap } from "./sessionRecap";
 import { validAgentName } from "./subAgentLibrary";
@@ -28,6 +28,11 @@ export interface SavedSession {
   color: string | null;
   /** Session marker: 1 to 16 bytes UTF-8, or `null` (never an empty string). */
   emoji: string | null;
+  /**
+   * Session marker: the id of a line icon (markerIcons.tsx). Left out without one, so older files
+   * read as before; an id this version does not know is dropped on reading.
+   */
+  icon?: string;
   /** The session's own git worktree, or `null`. */
   worktree: Worktree | null;
   /**
@@ -58,6 +63,11 @@ export interface SavedSession {
    * test run, shown again after a restart. Left out without one, so older files read as before.
    */
   recap?: StoredRecap;
+  /**
+   * The session is pinned to the top of its sidebar group (ADR 0042). Left out when not pinned,
+   * so older files read as before.
+   */
+  pinned?: true;
 }
 
 export interface Workspace {
@@ -91,6 +101,7 @@ export interface SessionEntry {
   kind?: SessionKind | undefined;
   color?: string | null | undefined;
   emoji?: string | null | undefined;
+  icon?: string | null | undefined;
   worktree?: Worktree | null | undefined;
   cliSessionId?: string | null | undefined;
   subAgent?: string | null | undefined;
@@ -98,6 +109,7 @@ export interface SessionEntry {
   queuedMessage?: string | null | undefined;
   queuedStartAt?: number | null | undefined;
   recap?: StoredRecap | null | undefined;
+  pinned?: boolean | null | undefined;
 }
 
 /** A queued message as the backend stores it: cleaned like the editor does, blank is `null`. */
@@ -205,6 +217,7 @@ export function buildWorkspace(
       order: sessions.length,
       color: normalizeMarkerColor(entry.color),
       emoji: storedEmoji(entry.emoji),
+      ...iconField(entry.icon),
       worktree: parseWorktree(entry.worktree ?? null),
       cliSessionId,
       subAgent: validAgentName(entry.subAgent) ? entry.subAgent : null,
@@ -212,6 +225,7 @@ export function buildWorkspace(
       queuedMessage,
       ...startField(queuedMessage, entry.queuedStartAt),
       ...recapField(entry.recap),
+      ...pinnedField(entry.pinned),
     });
   }
   const active = activeKey?.toLowerCase() ?? null;
@@ -220,6 +234,17 @@ export function buildWorkspace(
     sessions,
     activeKey: active !== null && seen.has(active) ? active : null,
   };
+}
+
+/** The `icon` field of a saved session: present only for an icon this version knows. */
+function iconField(value: unknown): { icon?: string } {
+  const icon = storedIcon(value);
+  return icon === null ? {} : { icon };
+}
+
+/** The `pinned` field of a saved session: present only for a pinned one (`true` exactly). */
+function pinnedField(value: unknown): { pinned?: true } {
+  return value === true ? { pinned: true } : {};
 }
 
 /** The `recap` field of a saved session: present only with something to recall. */
@@ -263,6 +288,7 @@ function savedSession(value: unknown): SavedSession | null {
     order,
     color,
     emoji,
+    ...iconField(field("icon")),
     worktree,
     cliSessionId,
     subAgent: validAgentName(subAgent) ? subAgent : null,
@@ -274,6 +300,8 @@ function savedSession(value: unknown): SavedSession | null {
     ...startField(queuedMessage, field("queuedStartAt")),
     // Missing before 0.18.0; a broken part only costs that part.
     ...recapField(field("recap")),
+    // Missing before 0.21.0; anything but `true` only costs the pin.
+    ...pinnedField(field("pinned")),
   };
 }
 

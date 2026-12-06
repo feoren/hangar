@@ -210,6 +210,11 @@ export interface Settings {
   /** The running sub-agents stand beside the session's terminal (CrewColumn.tsx). */
   crewColumn: boolean;
   /**
+   * Calm mode (ADR 0042): numbers, system bar, animations, figures and the minimap step aside;
+   * the terminal and the session list with its status stay (calm.ts).
+   */
+  calmMode: boolean;
+  /**
    * The bundled figures play their calm idle loop or stand still (figureMotion.ts). Reduced
    * motion, power saving and a hidden window keep them still whatever this says.
    */
@@ -338,6 +343,7 @@ type Flag =
   | "restoreSessions"
   | "subAgentExcerpts"
   | "crewColumn"
+  | "calmMode"
   | "claimsEnabled"
   | "gateEnabled"
   | "commandGuardEnabled"
@@ -381,6 +387,7 @@ export function defaultSettings(language: Language): Settings {
     scrollbackLines: SCROLLBACK_LINES.default,
     subAgentExcerpts: true,
     crewColumn: true,
+    calmMode: false,
     figureMotion: DEFAULT_FIGURE_MOTION,
     claimsEnabled: true,
     gateEnabled: true,
@@ -516,6 +523,7 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
         : defaults.scrollbackLines,
     subAgentExcerpts: flag("subAgentExcerpts"),
     crewColumn: flag("crewColumn"),
+    calmMode: flag("calmMode"),
     figureMotion: parseFigureMotion(get("figureMotion")),
     // Never from localStorage: any window of this origin could have written them there.
     claimsEnabled: defaults.claimsEnabled,

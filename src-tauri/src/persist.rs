@@ -24,6 +24,12 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::worktree::Worktree;
 
 pub const WORKSPACE_FILE: &str = "workspace.json";
+/// Beside `workspace.json`: the pin and the marker icon of each session (ADR 0042). They are not
+/// in `workspace.json` itself, because every Hangar up to 0.20 reads that file with
+/// `deny_unknown_fields`: one unknown field would make it start empty and overwrite the file.
+pub const MARKS_FILE: &str = "session-marks.json";
+/// A mark is a key, a flag and an icon id; far below this for [`MAX_SESSIONS`] sessions.
+const MAX_MARKS_BYTES: usize = 256 * 1024;
 pub const SCROLLBACK_DIR: &str = "scrollback";
 const SCROLLBACK_EXT: &str = "txt";
 const TEMP_EXT: &str = "tmp";
@@ -45,10 +51,14 @@ pub const MAX_WORKSPACE_BYTES: usize = 1024 * 1024
     + MAX_SESSIONS * (MAX_QUEUED_MESSAGE_UNITS * 6 + crate::session_recap::MAX_RECAP_BYTES);
 /// One emoji with modifiers and joiners fits; a sentence does not.
 pub const MAX_EMOJI_BYTES: usize = 16;
+/// Longest icon id of a session marker.
+pub const MAX_ICON_BYTES: usize = 32;
 
-/// Content of `workspace.json` and argument of `save_workspace`.
+/// Content of `workspace.json` (without the marks of [`MARKS_FILE`]) and argument and answer of
+/// `save_workspace` and `load_workspace`, which carry them. Unknown fields are tolerated since
+/// 0.21.0, so a later version can add some without locking this one out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Workspace {
     /// Must be [`WORKSPACE_VERSION`].
     pub version: u32,
@@ -59,7 +69,7 @@ pub struct Workspace {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct SavedSession {
     /// UUID assigned by the frontend; stays the same across restarts (unlike the session id).
     pub key: String,
@@ -74,6 +84,15 @@ pub struct SavedSession {
     /// Session marker: at most [`MAX_EMOJI_BYTES`] of UTF-8.
     #[serde(default)]
     pub emoji: Option<String>,
+    /// Session marker: the id of a line icon the frontend draws (`markerIcons.tsx`), 1 to
+    /// [`MAX_ICON_BYTES`] of `a-z`, `0-9` and `-`. Kept in [`MARKS_FILE`], never in
+    /// `workspace.json`. Read leniently: anything else is dropped, the session stays.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_icon"
+    )]
+    pub icon: Option<String>,
     /// Own worktree of the session, removed when the session is closed.
     #[serde(default)]
     pub worktree: Option<Worktree>,
@@ -116,6 +135,10 @@ pub struct SavedSession {
         deserialize_with = "crate::session_recap::lenient_stored"
     )]
     pub recap: Option<crate::session_recap::SavedRecap>,
+    /// The session is pinned to the top of its sidebar group (ADR 0042). Kept in [`MARKS_FILE`],
+    /// never in `workspace.json`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -169,6 +192,28 @@ pub fn normalize_key(key: &str) -> Result<String, PersistError> {
     }
 }
 
+/// An icon id: lower-case letters, digits and hyphens, starting with a letter.
+pub(crate) fn is_icon_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_ICON_BYTES
+        && id.starts_with(|c: char| c.is_ascii_lowercase())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Reads the marker icon, dropping a value that is no icon id instead of failing the file.
+pub(crate) fn lenient_icon<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = <Option<serde_json::Value> as Deserialize>::deserialize(deserializer)?;
+    Ok(match value {
+        Some(serde_json::Value::String(id)) if is_icon_id(&id) => Some(id),
+        _ => None,
+    })
+}
+
 /// Checks the contract of [`Workspace`]. Applies on saving and on loading.
 pub fn validate(workspace: &Workspace) -> Result<(), PersistError> {
     let invalid = |reason| Err(PersistError::InvalidWorkspace(reason));
@@ -199,6 +244,9 @@ pub fn validate(workspace: &Workspace) -> Result<(), PersistError> {
             {
                 return invalid("emoji must be 1 to 16 bytes without control characters");
             }
+        }
+        if session.icon.as_deref().is_some_and(|id| !is_icon_id(id)) {
+            return invalid("icon must be a short id of lower-case letters, digits and hyphens");
         }
         if let Some(id) = &session.cli_session_id {
             let Ok(id) = normalize_key(id) else {
@@ -288,15 +336,93 @@ impl Store {
             .join(format!("{key}.{SCROLLBACK_EXT}")))
     }
 
+    fn marks_path(&self) -> PathBuf {
+        self.dir.join(MARKS_FILE)
+    }
+
+    /// Writes the marks first, then `workspace.json` in exactly the schema of 0.20 and before (no
+    /// `pinned`, no `icon`), so an older Hangar reads it as always. A crash between the two writes
+    /// leaves marks of sessions the old file may not list; they are dropped on loading. The marks
+    /// are only decoration: when their file cannot be written, `workspace.json` is still written
+    /// and the marks' error is returned afterwards, so the window tries again on its next save.
     pub fn save_workspace(&self, workspace: &Workspace) -> Result<(), PersistError> {
         validate(workspace)?;
         let path = self.workspace_path();
-        let json = serde_json::to_vec_pretty(workspace)
-            .map_err(|e| io_error(&path)(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        let to_error = |e| io_error(&path)(io::Error::new(io::ErrorKind::InvalidData, e));
+        let mut document = serde_json::to_value(workspace).map_err(to_error)?;
+        let mut marks = serde_json::Map::new();
+        if let Some(sessions) = document
+            .get_mut("sessions")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            for session in sessions {
+                let Some(object) = session.as_object_mut() else {
+                    continue;
+                };
+                let pinned = object.remove("pinned");
+                let icon = object.remove("icon");
+                let mut mark = serde_json::Map::new();
+                if let Some(pinned @ serde_json::Value::Bool(true)) = pinned {
+                    mark.insert("pinned".into(), pinned);
+                }
+                if let Some(icon @ serde_json::Value::String(_)) = icon {
+                    mark.insert("icon".into(), icon);
+                }
+                let key = object.get("key").and_then(serde_json::Value::as_str);
+                if let (Some(key), false) =
+                    (key.and_then(|k| normalize_key(k).ok()), mark.is_empty())
+                {
+                    marks.insert(key, serde_json::Value::Object(mark));
+                }
+            }
+        }
+        let json = serde_json::to_vec_pretty(&document).map_err(to_error)?;
         if json.len() > MAX_WORKSPACE_BYTES {
             return Err(PersistError::InvalidWorkspace("file would be too large"));
         }
-        write_atomic(&path, &json).map_err(io_error(&path))
+        let marks_path = self.marks_path();
+        let marks_json = serde_json::to_vec_pretty(&marks)
+            .map_err(|e| io_error(&marks_path)(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        let marks_written = write_atomic(&marks_path, &marks_json).map_err(io_error(&marks_path));
+        write_atomic(&path, &json).map_err(io_error(&path))?;
+        marks_written
+    }
+
+    /// The pins and icons by lower-case key. A missing, unreadable or broken file gives none, and
+    /// an entry that is no valid mark is dropped alone: the sessions always load.
+    fn load_marks(&self) -> std::collections::BTreeMap<String, (bool, Option<String>)> {
+        let path = self.marks_path();
+        let none = std::collections::BTreeMap::new;
+        let bytes = match read_limited(&path, MAX_MARKS_BYTES) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return none(),
+            Err(reason) => {
+                eprintln!("hangar: ignoring {}: {reason}", path.display());
+                return none();
+            }
+        };
+        let Ok(serde_json::Value::Object(map)) = serde_json::from_slice(&bytes) else {
+            eprintln!("hangar: ignoring {}: not a JSON object", path.display());
+            return none();
+        };
+        let mut marks = none();
+        for (key, value) in map {
+            let Ok(key) = normalize_key(&key) else {
+                continue;
+            };
+            let Some(entry) = value.as_object() else {
+                continue;
+            };
+            let pinned = entry.get("pinned") == Some(&serde_json::Value::Bool(true));
+            let icon = match entry.get("icon") {
+                Some(serde_json::Value::String(id)) if is_icon_id(id) => Some(id.clone()),
+                _ => None,
+            };
+            if pinned || icon.is_some() {
+                marks.insert(key, (pinned, icon));
+            }
+        }
+        marks
     }
 
     /// The keys of the saved sessions, lower case: an empty list without a saved workspace,
@@ -340,6 +466,18 @@ impl Store {
                 return None;
             }
         };
+        let mut workspace = workspace;
+        // Marks of keys the workspace does not list are orphans and fall away.
+        let marks = self.load_marks();
+        for session in &mut workspace.sessions {
+            let found = normalize_key(&session.key)
+                .ok()
+                .and_then(|key| marks.get(&key));
+            if let Some((pinned, icon)) = found {
+                session.pinned = *pinned;
+                session.icon.clone_from(icon);
+            }
+        }
         if let Err(error) = validate(&workspace) {
             eprintln!("hangar: ignoring {}: {error}", path.display());
             return None;
@@ -1157,6 +1295,7 @@ mod tests {
             order,
             color: None,
             emoji: None,
+            icon: None,
             worktree: None,
             cli_session_id: None,
             sub_agent: None,
@@ -1164,6 +1303,7 @@ mod tests {
             queued_start_at: None,
             model: None,
             recap: None,
+            pinned: false,
         }
     }
 
@@ -1330,11 +1470,12 @@ mod tests {
         smaller.active_key = None;
         store.0.save_workspace(&smaller).unwrap();
         assert_eq!(store.0.load_workspace(), Some(smaller));
-        let names: Vec<_> = fs::read_dir(store.0.dir())
+        let mut names: Vec<_> = fs::read_dir(store.0.dir())
             .unwrap()
             .map(|e| e.unwrap().file_name())
             .collect();
-        assert_eq!(names, [WORKSPACE_FILE]);
+        names.sort();
+        assert_eq!(names, [MARKS_FILE, WORKSPACE_FILE]);
     }
 
     #[test]
@@ -1517,6 +1658,233 @@ mod tests {
         }
     }
 
+    /// The structures of `workspace.json` as Hangar 0.20 and before read them (copied from the
+    /// commit before ADR 0042), with `deny_unknown_fields`: a field this version adds to the
+    /// file would make such a Hangar start empty and overwrite the file.
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    #[allow(dead_code)]
+    struct Legacy020Workspace {
+        version: u32,
+        sessions: Vec<Legacy020Session>,
+        #[serde(default)]
+        active_key: Option<String>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    #[allow(dead_code)]
+    struct Legacy020Session {
+        key: String,
+        profile_id: String,
+        cwd: PathBuf,
+        title: String,
+        order: u32,
+        #[serde(default)]
+        color: Option<String>,
+        #[serde(default)]
+        emoji: Option<String>,
+        #[serde(default)]
+        worktree: Option<serde_json::Value>,
+        #[serde(default)]
+        cli_session_id: Option<String>,
+        #[serde(default)]
+        sub_agent: Option<String>,
+        #[serde(default)]
+        queued_message: Option<String>,
+        #[serde(default)]
+        queued_start_at: Option<u64>,
+        #[serde(default)]
+        model: Option<serde_json::Value>,
+        #[serde(default)]
+        recap: Option<serde_json::Value>,
+    }
+
+    fn marked_workspace() -> Workspace {
+        let mut w = workspace();
+        w.sessions[0].pinned = true;
+        w.sessions[0].icon = Some("rocket".into());
+        w.sessions[1].icon = Some("bolt-2".into());
+        w
+    }
+
+    #[test]
+    fn workspace_json_stays_readable_for_hangar_0_20_whatever_the_marks() {
+        let store = TempStore::new("ws-legacy");
+        // Every optional field filled, so the nested parts are written too.
+        let mut w = marked_workspace();
+        let full = &mut w.sessions[0];
+        full.color = Some("#1a2b3c".into());
+        full.emoji = Some("\u{1F680}".into());
+        full.worktree = Some(sample_worktree());
+        full.cli_session_id = Some(KEY2.into());
+        full.sub_agent = Some("backend".into());
+        full.queued_message = Some("go on".into());
+        full.queued_start_at = Some(1_800_000_120_000);
+        full.model = Some(crate::start_model::StartModel {
+            source: crate::start_model::ModelSource::Ollama,
+            id: "qwen3:8b".into(),
+            effort: None,
+        });
+        full.recap = Some(SavedRecap {
+            task: None,
+            question: Some(OpenQuestion::Permission),
+            tests: None,
+        });
+        store.0.save_workspace(&w).unwrap();
+        let bytes = fs::read(store.0.dir().join(WORKSPACE_FILE)).unwrap();
+        let legacy: Legacy020Workspace = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(legacy.sessions.len(), 2);
+        // The nested types are unchanged since 0.20; their own strict reading must pass as well.
+        let nested = &legacy.sessions[0];
+        serde_json::from_value::<Worktree>(nested.worktree.clone().unwrap()).unwrap();
+        serde_json::from_value::<crate::start_model::StartModel>(nested.model.clone().unwrap())
+            .unwrap();
+        // No new name at any depth.
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(!text.contains("pinned") && !text.contains("icon"));
+        assert_eq!(store.0.load_workspace(), Some(w));
+    }
+
+    #[test]
+    fn a_companion_file_that_cannot_be_written_never_costs_the_sessions() {
+        let store = TempStore::new("ws-marks-unwritable");
+        // A folder in the companion's place makes every write of it fail.
+        fs::create_dir_all(store.0.dir().join(MARKS_FILE).join("blocker")).unwrap();
+        let w = marked_workspace();
+        assert!(matches!(
+            store.0.save_workspace(&w),
+            Err(PersistError::Io { .. })
+        ));
+        let loaded = store.0.load_workspace().unwrap();
+        assert_eq!(loaded.sessions.len(), 2);
+        assert!(loaded
+            .sessions
+            .iter()
+            .all(|s| !s.pinned && s.icon.is_none()));
+    }
+
+    #[test]
+    fn pins_and_icons_round_trip_through_the_companion_file() {
+        let store = TempStore::new("ws-marks");
+        let w = marked_workspace();
+        store.0.save_workspace(&w).unwrap();
+        let marks: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.0.dir().join(MARKS_FILE)).unwrap()).unwrap();
+        assert_eq!(marks[KEY]["pinned"], true);
+        assert_eq!(marks[KEY]["icon"], "rocket");
+        assert!(marks[KEY2].get("pinned").is_none());
+        assert_eq!(store.0.load_workspace(), Some(w));
+    }
+
+    #[test]
+    fn without_a_usable_companion_file_the_sessions_load_unmarked() {
+        let store = TempStore::new("ws-marks-broken");
+        store.0.save_workspace(&marked_workspace()).unwrap();
+        let unmarked = {
+            let mut w = marked_workspace();
+            for s in &mut w.sessions {
+                s.pinned = false;
+                s.icon = None;
+            }
+            w
+        };
+        let marks = store.0.dir().join(MARKS_FILE);
+        for broken in [&b"{ not json"[..], b"[1, 2]", b"\xff\xfe", b""] {
+            fs::write(&marks, broken).unwrap();
+            assert_eq!(store.0.load_workspace(), Some(unmarked.clone()));
+        }
+        fs::remove_file(&marks).unwrap();
+        assert_eq!(store.0.load_workspace(), Some(unmarked));
+    }
+
+    #[test]
+    fn a_bad_mark_costs_only_itself() {
+        let store = TempStore::new("ws-marks-lenient");
+        store.0.save_workspace(&workspace()).unwrap();
+        let marks = serde_json::json!({
+            KEY: {"pinned": "yes", "icon": "Not An Id"},
+            (KEY2.to_uppercase()): {"pinned": true, "icon": "bolt"},
+            "not-a-key": {"pinned": true},
+        });
+        fs::write(store.0.dir().join(MARKS_FILE), marks.to_string()).unwrap();
+        let loaded = store.0.load_workspace().unwrap();
+        assert!(!loaded.sessions[0].pinned && loaded.sessions[0].icon.is_none());
+        assert!(loaded.sessions[1].pinned);
+        assert_eq!(loaded.sessions[1].icon.as_deref(), Some("bolt"));
+    }
+
+    #[test]
+    fn marks_of_sessions_that_are_gone_fall_away() {
+        let store = TempStore::new("ws-marks-orphans");
+        store.0.save_workspace(&marked_workspace()).unwrap();
+        let mut smaller = marked_workspace();
+        smaller.sessions.remove(0);
+        smaller.active_key = Some(KEY2.into());
+        store.0.save_workspace(&smaller).unwrap();
+        let marks: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.0.dir().join(MARKS_FILE)).unwrap()).unwrap();
+        assert!(marks.get(KEY).is_none());
+        assert_eq!(marks[KEY2]["icon"], "bolt-2");
+        // A mark left behind for a key the workspace lacks is not carried into it.
+        let mut stale = marks.as_object().unwrap().clone();
+        stale.insert(KEY.into(), serde_json::json!({"pinned": true}));
+        fs::write(
+            store.0.dir().join(MARKS_FILE),
+            serde_json::Value::Object(stale).to_string(),
+        )
+        .unwrap();
+        assert_eq!(store.0.load_workspace(), Some(smaller));
+    }
+
+    #[test]
+    fn an_old_workspace_with_a_companion_file_gets_its_marks_back() {
+        let store = TempStore::new("ws-marks-old");
+        // As Hangar 0.20 wrote it: no marks in the file.
+        let old = serde_json::json!({
+            "version": 1,
+            "sessions": [
+                {"key": KEY, "profileId": "claude", "cwd": "p", "title": "t", "order": 0},
+                {"key": KEY2, "profileId": "claude", "cwd": "p", "title": "t", "order": 1},
+            ],
+        });
+        fs::write(store.0.dir().join(WORKSPACE_FILE), old.to_string()).unwrap();
+        let loaded = store.0.load_workspace().unwrap();
+        assert!(loaded
+            .sessions
+            .iter()
+            .all(|s| !s.pinned && s.icon.is_none()));
+        let marks = serde_json::json!({KEY2: {"pinned": true, "icon": "star"}});
+        fs::write(store.0.dir().join(MARKS_FILE), marks.to_string()).unwrap();
+        let loaded = store.0.load_workspace().unwrap();
+        assert!(!loaded.sessions[0].pinned);
+        assert!(loaded.sessions[1].pinned);
+        assert_eq!(loaded.sessions[1].icon.as_deref(), Some("star"));
+    }
+
+    #[test]
+    fn unknown_fields_of_a_later_version_are_tolerated() {
+        let store = TempStore::new("ws-future");
+        let future = serde_json::json!({
+            "version": 1, "future": 1,
+            "sessions": [{"key": KEY, "profileId": "claude", "cwd": "p", "title": "t",
+                          "order": 0, "later": true}],
+        });
+        fs::write(store.0.dir().join(WORKSPACE_FILE), future.to_string()).unwrap();
+        assert_eq!(store.0.load_workspace().unwrap().sessions.len(), 1);
+    }
+
+    #[test]
+    fn an_icon_built_by_hand_must_be_an_id() {
+        let mut w = workspace();
+        w.sessions[0].icon = Some("../x".into());
+        assert!(validate(&w).is_err());
+        w.sessions[0].icon = Some("a".repeat(MAX_ICON_BYTES + 1));
+        assert!(validate(&w).is_err());
+        w.sessions[0].icon = Some("bolt-2".into());
+        assert!(validate(&w).is_ok());
+    }
+
     #[test]
     fn recaps_round_trip_and_stay_out_when_absent() {
         let store = TempStore::new("ws-recap");
@@ -1678,7 +2046,6 @@ mod tests {
             "{",
             "not json",
             r#"{"version":2,"sessions":[]}"#,
-            r#"{"version":1,"sessions":[],"unknown":1}"#,
             r#"{"version":1,"sessions":[{"key":"x","profileId":"a","cwd":"c","title":"t","order":0}]}"#,
         ] {
             fs::write(&path, content).unwrap();
