@@ -8,12 +8,28 @@
 # Usage, from the repository root on Windows after `pnpm build` (the backend embeds dist/):
 #   wsl.exe -e bash tools/ci-linux.sh
 # The copy lives in ~/hangar-ci (override with HANGAR_CI_DIR); its build folders stay between
-# runs, so only the first run compiles everything. Not below another project's folder: Cargo looks
+# runs, so only the first run compiles everything. rsync --delete empties the target, so the script
+# refuses a target that is / or the home folder, and one that is not empty and lacks the marker
+# file .hangar-ci-copy this script puts into its own copy folder. Not below another project's folder: Cargo looks
 # upwards for a workspace, and a foreign workspace Cargo.toml above the copy breaks every command.
 set -euo pipefail
 
 source_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-copy_dir="${HANGAR_CI_DIR:-$HOME/hangar-ci}"
+copy_dir="$(realpath -m -- "${HANGAR_CI_DIR:-$HOME/hangar-ci}")"
+marker=".hangar-ci-copy"
+
+if [ "$copy_dir" = "/" ] || [ "$copy_dir" = "$(realpath -m -- "$HOME")" ] || [ "$copy_dir" = "$source_dir" ]; then
+  echo "Refusing to use $copy_dir as the copy folder (it would be emptied). Set HANGAR_CI_DIR to a folder of its own." >&2
+  exit 2
+fi
+if [ -e "$copy_dir" ] && [ ! -f "$copy_dir/$marker" ] && [ -n "$(ls -A -- "$copy_dir" 2>/dev/null)" ]; then
+  echo "Refusing to use $copy_dir: it is not empty and has no $marker file, so it is not a copy of this script." >&2
+  exit 2
+fi
+# For the test of the checks above: stop before anything is built or copied.
+if [ -n "${HANGAR_CI_CHECK_ONLY:-}" ]; then
+  exit 0
+fi
 
 if [ ! -f "$source_dir/dist/index.html" ]; then
   echo "dist/ is missing: run pnpm build first (the backend embeds it)." >&2
@@ -26,11 +42,12 @@ if ! command -v cargo >/dev/null && [ -x "$HOME/.cargo/bin/cargo" ]; then
 fi
 
 mkdir -p "$copy_dir"
+touch "$copy_dir/$marker"
 # Build folders and installed packages stay out: the copy keeps its own target/. The Git data
 # comes along, because CI checks out a repository and some tests detect it.
 rsync -a --delete \
   --exclude 'node_modules/' --exclude 'target/' \
-  --exclude '.claude/' --exclude 'tests/.tmp/' --exclude 'private/' --exclude '.env' \
+  --exclude '.claude/' --exclude 'tests/.tmp/' --exclude 'private/' --exclude '.env' --exclude '.env.*' --exclude "$marker" \
   "$source_dir/" "$copy_dir/"
 cd "$copy_dir"
 
