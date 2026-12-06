@@ -650,8 +650,14 @@ install_unix = \"python -m pip install x && x\"
 "
     );
     let catalog = agent_catalog::parse(&toml).unwrap();
+    // "here" must resolve on the host, so it counts as installed on every platform.
+    let (here_command, here_args): (&str, &[&str]) = if cfg!(windows) {
+        ("cmd", &["/d", "/c", "echo here"])
+    } else {
+        ("echo", &["here"])
+    };
     let manager = SessionManager::new(
-        vec![profile("here", "cmd", &["/d", "/c", "echo here"])],
+        vec![profile("here", here_command, here_args)],
         catalog,
         common::home(),
     );
