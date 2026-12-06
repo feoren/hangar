@@ -81,7 +81,7 @@ import {
   waitingStack,
 } from "./terminalLook";
 import { addressParts, safeLinkUrl, sanitizePaste } from "./termSafety";
-import { MINIMUM_CONTRAST, type Theme } from "./theme";
+import { minimumContrast, type Appearance } from "./appearance";
 import { newSessionKey, trimScrollback } from "./workspace";
 
 /**
@@ -107,7 +107,8 @@ const pathChecker = new PathChecker((paths) => api.statPaths(paths));
 export interface TerminalOptions {
   fontSize?: number;
   attention?: AttentionConfig;
-  theme?: Theme;
+  /** The app's appearance: Hangar's scheme matches it, every other scheme follows its mode. */
+  appearance?: Appearance;
   /** Color scheme, font and cursor (Settings); defaults to the previous look. */
   look?: TerminalLook;
   /** Lines of scrollback in xterm; the same number that is saved (Settings). */
@@ -152,7 +153,7 @@ export class SessionTerminal {
   private searchListener: ((results: SearchResults) => void) | null = null;
   /** What a program with mouse tracking selected itself (programSelection.ts). */
   private readonly programSelection = new ProgramSelection();
-  private theme: Theme;
+  private appearance: Appearance;
   private look: TerminalLook;
   /** New output since the scrollback was last saved. */
   dirty = false;
@@ -278,13 +279,13 @@ export class SessionTerminal {
     const {
       fontSize = FONT_SIZE.default,
       attention = { enabled: false, quietMs: 3000 },
-      theme = "dark",
+      appearance = "dark",
       look = DEFAULT_TERMINAL_LOOK,
       scrollback = SCROLLBACK_LINES.default,
       key = newSessionKey(),
     } = options;
     this.key = key;
-    this.theme = theme;
+    this.appearance = appearance;
     this.look = look;
     this.attention = new AttentionTracker(
       systemClock,
@@ -309,8 +310,8 @@ export class SessionTerminal {
       fontSize,
       lineHeight: 1.15,
       scrollback,
-      theme: schemeColors(look.scheme, theme),
-      minimumContrastRatio: MINIMUM_CONTRAST[theme],
+      theme: schemeColors(look.scheme, appearance),
+      minimumContrastRatio: minimumContrast(appearance),
       // Replaces xterm's default, which asks via confirm() and opened the address in the WebView
       // via window.open. xterm does not even let schemes other than http and https through here.
       // An OSC 8 link's visible text can claim another address than it leads to: hovering shows
@@ -679,17 +680,17 @@ export class SessionTerminal {
   }
 
   /**
-   * Light or dark, color scheme, font and cursor. xterm only redraws; content and scrollback
-   * stay. A new font changes the cell size, so the terminal fits itself again.
+   * Appearance, color scheme, font and cursor. xterm only redraws; content and scrollback stay.
+   * A new font changes the cell size, so the terminal fits itself again.
    */
-  setLook(look: TerminalLook, theme: Theme): void {
-    if (theme === this.theme && sameLook(look, this.look)) return;
+  setLook(look: TerminalLook, appearance: Appearance): void {
+    if (appearance === this.appearance && sameLook(look, this.look)) return;
     const fontChanged = look.font !== this.look.font;
-    this.theme = theme;
+    this.appearance = appearance;
     this.look = look;
     const options = this.term.options;
-    options.theme = schemeColors(look.scheme, theme);
-    options.minimumContrastRatio = MINIMUM_CONTRAST[theme];
+    options.theme = schemeColors(look.scheme, appearance);
+    options.minimumContrastRatio = minimumContrast(appearance);
     options.cursorStyle = look.cursorStyle;
     options.cursorBlink = look.cursorBlink;
     if (fontChanged) this.applyFont();
@@ -714,7 +715,7 @@ export class SessionTerminal {
 
   /** Background of the current scheme, for the HTML export. */
   background(): string {
-    return schemeColors(this.look.scheme, this.theme).background;
+    return schemeColors(this.look.scheme, this.appearance).background;
   }
 
   /** Reports hit counts of the running search; `null` stops the reports. */
@@ -729,7 +730,7 @@ export class SessionTerminal {
       this.searchListener?.({ index: -1, count: 0 });
       return;
     }
-    const colors = searchColors(this.look.scheme, this.theme);
+    const colors = searchColors(this.look.scheme, this.appearance);
     const search: ISearchOptions = {
       caseSensitive: options.caseSensitive,
       incremental: options.incremental,
@@ -764,7 +765,7 @@ export class SessionTerminal {
    * text when the cells cannot be read.
    */
   peekContent(count: number): PeekContent {
-    const colors = schemeColors(this.look.scheme, this.theme);
+    const colors = schemeColors(this.look.scheme, this.appearance);
     let lines: PeekLine[];
     try {
       lines = styledTail(
@@ -772,7 +773,7 @@ export class SessionTerminal {
         count,
         colors,
         PEEK_COLUMNS,
-        MINIMUM_CONTRAST[this.theme],
+        minimumContrast(this.appearance),
       );
     } catch {
       lines = plainLines(tailLines(this.rowSource(), count));
@@ -867,7 +868,7 @@ export class SessionTerminal {
     const buffer = this.term.buffer.active;
     const contrast = this.term.options.minimumContrastRatio ?? 1;
     // Colors resolve as the terminal draws them: default and palette colors through the scheme.
-    const colors = schemeColors(this.look.scheme, this.theme);
+    const colors = schemeColors(this.look.scheme, this.appearance);
     return linkTexts(
       (y) => {
         const line = buffer.getLine(y);

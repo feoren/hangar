@@ -1,27 +1,16 @@
-// Light and dark: resolving the setting, and the terminal colors. The colors of the rest of the
-// UI live as tokens in styles.css (`:root` dark, `:root[data-theme="light"]` light).
+// Light and dark, the two modes every appearance belongs to (appearance.ts), Hangar's terminal
+// colors for them, contrast and the system mode. The colors of the rest of the UI live as tokens
+// in styles.css (`:root` dark, `:root[data-theme="light"]` light) and in appearance.ts.
 
 import type { ITheme } from "@xterm/xterm";
 
 export type Theme = "light" | "dark";
-export type ThemeSetting = "system" | Theme;
 
-export const THEME_SETTINGS: readonly ThemeSetting[] = ["system", "light", "dark"];
-
-export function isThemeSetting(value: unknown): value is ThemeSetting {
-  return value === "system" || value === "light" || value === "dark";
-}
-
-/** "System" follows `prefers-color-scheme`; without a value, dark applies. */
-export function resolveTheme(setting: ThemeSetting, systemDark: boolean): Theme {
-  if (setting !== "system") return setting;
-  return systemDark ? "dark" : "light";
-}
-
-/** Toggle in the sidebar: always the opposite of what is currently shown. */
-export function toggledTheme(current: Theme): Theme {
-  return current === "dark" ? "light" : "dark";
-}
+/**
+ * The appearance setting as usage reports name it (telemetry.rs `THEMES`): the values before
+ * 0.21.0. A newer appearance is reported by its mode (usageStats.ts).
+ */
+export const REPORTED_THEMES = ["system", "light", "dark"] as const;
 
 export const TERMINAL_THEMES: Record<Theme, Required<Pick<ITheme, TerminalColor>>> = {
   dark: {
@@ -47,29 +36,29 @@ export const TERMINAL_THEMES: Record<Theme, Required<Pick<ITheme, TerminalColor>
     brightCyan: "#56d4dd",
     brightWhite: "#f0f6fc",
   },
-  // Readable on white: yellow and white are darkened, all text colors reach 4.5 : 1.
+  // Readable on the light gray window (#e8ebef): every text color reaches 4.5 : 1 there.
   light: {
-    background: "#ffffff",
+    background: "#e8ebef",
     foreground: "#1f2328",
-    cursor: "#0969da",
-    cursorAccent: "#ffffff",
-    selectionBackground: "#b6d7ff",
+    cursor: "#0757ba",
+    cursorAccent: "#e8ebef",
+    selectionBackground: "#b3cdee",
     black: "#24292f",
-    red: "#cf222e",
+    red: "#c0202b",
     green: "#116329",
     yellow: "#7d4e00",
-    blue: "#0969da",
-    magenta: "#8250df",
-    cyan: "#1b7c83",
+    blue: "#0757ba",
+    magenta: "#7148ca",
+    cyan: "#176d73",
     white: "#59636e",
     brightBlack: "#57606a",
     brightRed: "#a40e26",
-    brightGreen: "#1a7f37",
+    brightGreen: "#16722f",
     brightYellow: "#633c01",
     brightBlue: "#0550ae",
     brightMagenta: "#6639ba",
     brightCyan: "#136061",
-    brightWhite: "#6e7781",
+    brightWhite: "#5c646d",
   },
 };
 
@@ -93,12 +82,6 @@ export type AnsiColor =
   | "brightMagenta"
   | "brightCyan"
   | "brightWhite";
-
-/**
- * Agent CLIs often set fixed truecolor colors meant for dark terminals. In light mode xterm raises
- * such text to at least 4.5 : 1; in dark mode everything stays as the program wants it.
- */
-export const MINIMUM_CONTRAST: Record<Theme, number> = { dark: 1, light: 4.5 };
 
 /** WCAG 2 contrast ratio for two `#rrggbb` colors. */
 export function contrastRatio(a: string, b: string): number {
@@ -131,11 +114,4 @@ export function subscribeSystemTheme(onChange: () => void): () => void {
   return () => {
     query.removeEventListener("change", onChange);
   };
-}
-
-/** Sets the tokens from styles.css and `color-scheme` (scrollbars, form controls). */
-export function applyDocumentTheme(theme: Theme): void {
-  const root = document.documentElement;
-  root.dataset.theme = theme;
-  root.style.colorScheme = theme;
 }

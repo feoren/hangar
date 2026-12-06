@@ -9,6 +9,8 @@ import {
 } from "react";
 
 import { AccountSettings } from "./AccountSettings";
+import type { Appearance } from "./appearance";
+import { AppearanceSettings } from "./AppearanceSettings";
 import { BrainShapePicker } from "./BrainShapePicker";
 import { ProviderSettings } from "./ProviderSettings";
 import type { Profile } from "./api";
@@ -86,7 +88,7 @@ import {
 } from "./terminalPreview";
 import { SCHEME_GROUPS, schemesInGroup, type SchemeGroup } from "./terminalSchemes";
 import { SESSION_GROUPINGS, type SessionGrouping } from "./sessionGroups";
-import { THEME_SETTINGS, type AnsiColor, type Theme, type ThemeSetting } from "./theme";
+import type { AnsiColor, Theme } from "./theme";
 import {
   PREVIEW_LINES,
   VIEWER_THEMES,
@@ -111,7 +113,9 @@ interface Props {
   versions: ProgramVersions;
   badgeFor: (profileId: string) => BadgeLook;
   fontSize: number;
-  /** Appearance shown right now (the resolved one for "System"), for the terminal preview. */
+  /** The appearance shown right now ("System" resolved), for the previews. */
+  appearance: Appearance;
+  /** Its mode, for the parts that only tell light from dark (file viewer, state colors). */
   theme: Theme;
   update: UpdateState;
   /** Time of Hangar's last successful update check (ms), `null` before the first. */
@@ -201,12 +205,6 @@ function availableFonts(): readonly SystemFont[] {
   }
   return fontCache;
 }
-
-const THEME_NAMES: Record<ThemeSetting, MessageKey> = {
-  system: "settings.themeSystem",
-  light: "settings.themeLight",
-  dark: "settings.themeDark",
-};
 
 const GROUPING_NAMES: Record<SessionGrouping, MessageKey> = {
   program: "sidebar.groupByProgram",
@@ -678,16 +676,7 @@ function AppearanceSection(props: Props) {
   return (
     <>
       <SettingsGroup title={t("settings.groupInterface")}>
-        <SegmentedField
-          setting="theme"
-          label={t("settings.theme")}
-          help={t("settings.themeHelp")}
-          value={settings.theme}
-          options={THEME_SETTINGS.map((theme) => ({ value: theme, label: t(THEME_NAMES[theme]) }))}
-          onChange={(theme) => {
-            onChange({ theme });
-          }}
-        />
+        <AppearanceSettings settings={settings} appearance={props.appearance} onChange={onChange} />
         <SwitchRow
           setting="secondBrain"
           label={t("settings.secondBrain")}
@@ -902,7 +891,11 @@ function TerminalLookGroup(props: Props) {
   return (
     <SettingsGroup title={t("settings.terminal")}>
       {/* A direct child of the card, so it can stay in view while the pickers scroll. */}
-      <TerminalPreview settings={settings} theme={props.theme} fontSize={props.fontSize} />
+      <TerminalPreview
+        settings={settings}
+        appearance={props.appearance}
+        fontSize={props.fontSize}
+      />
       <WideRow
         setting="terminalScheme"
         label={t("settings.colorScheme")}
@@ -931,7 +924,7 @@ function TerminalLookGroup(props: Props) {
                       key={scheme}
                       scheme={scheme}
                       name={t(SCHEME_NAMES[scheme])}
-                      colors={schemeColors(scheme, props.theme)}
+                      colors={schemeColors(scheme, props.appearance)}
                       font={fontStack(settings.terminalFont)}
                       checked={settings.terminalScheme === scheme}
                       onSelect={() => {
@@ -1217,14 +1210,14 @@ function PreviewText({
  */
 function TerminalPreview({
   settings,
-  theme,
+  appearance,
   fontSize,
 }: {
   settings: Settings;
-  theme: Theme;
+  appearance: Appearance;
   fontSize: number;
 }) {
-  const colors = schemeColors(settings.terminalScheme, theme);
+  const colors = schemeColors(settings.terminalScheme, appearance);
   const cursor = (
     <span
       className={[

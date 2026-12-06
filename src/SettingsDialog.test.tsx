@@ -61,6 +61,7 @@ function render({ settings = {}, section = "general", setting = null, onChange }
           versions={new Map()}
           badgeFor={() => ({ kind: "letters", text: "C", color: "#336699" })}
           fontSize={13}
+          appearance="dark"
           theme="dark"
           update={{ kind: "idle" }}
           updateCheckedAt={null}
@@ -170,6 +171,27 @@ describe("simple mode", () => {
     expect(tabs()).toContain("settings-tab-security");
     expect(rows()).toEqual(["warnMultilinePaste", "claims", "gate", "commandGuard"]);
     expect(host.ownerDocument.body.textContent).not.toContain(t("settings.simpleNote"));
+  });
+
+  it("shows what System shows with the appearance, and the accent only when jumped to", () => {
+    // The pair belongs to "System" as the scrollback belongs to "Restore sessions".
+    render({ section: "appearance" });
+    expect(rows().slice(0, 3)).toEqual(["theme", "lightAppearance", "darkAppearance"]);
+    expect(rows()).not.toContain("accent");
+    act(() => {
+      root.unmount();
+    });
+    root = createRoot(host);
+    // "Accent color and more" in the sidebar's appearance menu opens Settings on the accent.
+    render({ setting: "accent" });
+    expect(rows()).toContain("accent");
+    act(() => {
+      root.unmount();
+    });
+    root = createRoot(host);
+    // A fixed appearance has no pair to show.
+    render({ section: "appearance", settings: { theme: "paper" } });
+    expect(rows()).not.toContain("lightAppearance");
   });
 
   it("remembers the switch through the settings", () => {

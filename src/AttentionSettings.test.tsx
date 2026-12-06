@@ -62,7 +62,7 @@ async function render(
       <I18nContext.Provider value={t}>
         <AttentionSettings
           settings={{ ...defaultSettings("en"), ...changes }}
-          theme="dark"
+          appearance="dark"
           onChange={onChange}
         />
       </I18nContext.Provider>,

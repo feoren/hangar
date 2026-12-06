@@ -5,8 +5,14 @@ import { DOT_ANIMATIONS } from "./dotAnimation";
 import { LANGUAGES } from "./i18n";
 import { defaultSettings } from "./settings";
 import { COLOR_SCHEMES, CURSOR_STYLES, TERMINAL_FONTS } from "./terminalLook";
-import { THEME_SETTINGS } from "./theme";
-import { countFeature, countFeatureNow, parseUsageConsent, usageSettings } from "./usageStats";
+import { REPORTED_THEMES } from "./theme";
+import {
+  countFeature,
+  countFeatureNow,
+  parseUsageConsent,
+  reportedTheme,
+  usageSettings,
+} from "./usageStats";
 import { VIEWER_THEMES } from "./viewerThemes";
 
 const backend = vi.hoisted(() => ({
@@ -48,6 +54,18 @@ describe("usage statistics", () => {
     });
   });
 
+  it("reports an appearance by the values the backend knows", () => {
+    expect(reportedTheme("system")).toBe("system");
+    expect(reportedTheme("light")).toBe("light");
+    expect(reportedTheme("dark")).toBe("dark");
+    expect(reportedTheme("paper")).toBe("light");
+    expect(reportedTheme("fog")).toBe("light");
+    expect(reportedTheme("midnight")).toBe("dark");
+    expect(reportedTheme("contrast")).toBe("dark");
+    const settings = { ...defaultSettings("de"), theme: "twilight" as const };
+    expect(usageSettings(settings, { fontSize: 14, collapsed: false }, false).theme).toBe("dark");
+  });
+
   // A new scheme, font or language of the app needs its row in the Rust allowlists, or every
   // report would name it "other".
   it("has every value the app offers in the backend's allowlists", () => {
@@ -59,7 +77,7 @@ describe("usage statistics", () => {
     expect(rustList("CURSOR_STYLES")).toEqual([...CURSOR_STYLES]);
     expect(rustList("DOT_ANIMATIONS")).toEqual([...DOT_ANIMATIONS]);
     expect(rustList("LANGUAGES")).toEqual([...LANGUAGES]);
-    expect(rustList("THEMES")).toEqual([...THEME_SETTINGS]);
+    expect(rustList("THEMES")).toEqual([...REPORTED_THEMES]);
   });
 
   it("counts a feature without ever failing the action", () => {

@@ -107,7 +107,40 @@ const CATALOG = {
     section: "appearance",
     label: "settings.theme",
     help: "settings.themeHelp",
-    keywords: ["settings.themeLight", "settings.themeDark"],
+    keywords: [
+      "settings.themeLight",
+      "settings.themePaper",
+      "settings.themeFog",
+      "settings.themeTwilight",
+      "settings.themeDark",
+      "settings.themeMidnight",
+      "settings.themeContrast",
+    ],
+  },
+  // Shown while "System" is chosen: what it shows for a light and for a dark system.
+  lightAppearance: {
+    section: "appearance",
+    label: "settings.systemLight",
+    keywords: ["settings.themeSystem"],
+    parent: "theme",
+  },
+  darkAppearance: {
+    section: "appearance",
+    label: "settings.systemDark",
+    keywords: ["settings.themeSystem"],
+    parent: "theme",
+  },
+  accent: {
+    section: "appearance",
+    label: "settings.accent",
+    help: "settings.accentHelp",
+    keywords: [
+      "settings.accentBlue",
+      "settings.accentGreen",
+      "settings.accentViolet",
+      "settings.accentOrange",
+      "settings.accentPink",
+    ],
   },
   secondBrain: {
     section: "appearance",

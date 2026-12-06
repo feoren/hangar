@@ -5,6 +5,8 @@
 import type { ReactNode } from "react";
 
 import { commandLauncherItems } from "./agentCommands";
+import type { AppearanceSetting } from "./appearance";
+import { appearanceCommands } from "./appearanceMenu";
 import type { AgentCommand, NoteFolder, PathEntry, Profile } from "./api";
 import type { MenuGroup, MenuItem } from "./AppMenu";
 import { folderName } from "./folders";
@@ -178,6 +180,11 @@ export interface LauncherContext {
   openSettings: (section: SettingsSection) => void;
   /** Opens the Settings dialog on this one setting, which lights up there. */
   openSetting?: (setting: SettingId) => void;
+  /**
+   * The appearance (ADR 0043): one entry per choice, "Theme: Paper", which stores it at once.
+   * Missing: no such entries.
+   */
+  appearance?: { current: AppearanceSetting; choose: (setting: AppearanceSetting) => void };
   /** The app menu: its working entries become commands, so every action can be found here. */
   menu: readonly MenuGroup[];
   /** Labels of menu entries that quick access leaves out (e.g. the one that opens it). */
@@ -397,6 +404,20 @@ export function buildLauncherItems(ctx: LauncherContext): LauncherItem[] {
     disabled: !ctx.canBroadcast,
     run: ctx.openBroadcast,
   });
+  // Appearances by name, found by searching ("theme", "dark", "paper"); the current one says so.
+  const appearance = ctx.appearance;
+  for (const command of appearance === undefined ? [] : appearanceCommands(t, appearance.current)) {
+    items.push({
+      key: command.id,
+      section: "commands",
+      label: command.label,
+      ...(command.current ? { detail: t("folders.current") } : {}),
+      keywords: "theme appearance color light dark",
+      run: () => {
+        appearance?.choose(command.setting);
+      },
+    });
+  }
   for (const section of SETTINGS_SECTIONS) {
     items.push({
       key: `settings:${section}`,
@@ -430,8 +451,11 @@ export function buildLauncherItems(ctx: LauncherContext): LauncherItem[] {
     ...LAYOUT_IDS.map((layout) => t(LAYOUT_NAMES[layout])),
     ...ctx.skipLabels,
   ]);
+  // The app menu's appearance submenu is covered by the entries above, under clearer names.
+  const appearanceMenu = appearance === undefined ? null : t("settings.theme");
   for (const command of menuCommands(ctx.menu)) {
     if (known.has(command.label)) continue;
+    if (appearanceMenu !== null && command.path.at(-1) === appearanceMenu) continue;
     known.add(command.label);
     const path = command.path.join(" › ");
     items.push({

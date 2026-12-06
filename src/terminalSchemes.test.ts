@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { contrastRatio, TERMINAL_THEMES, type Theme } from "./theme";
+import { appearanceMode, APPEARANCES } from "./appearance";
+import { contrastRatio, TERMINAL_THEMES } from "./theme";
 import {
   COLOR_SCHEMES,
   isColorScheme,
@@ -15,15 +16,17 @@ import {
 } from "./terminalSchemes";
 import { VIEWER_THEMES } from "./viewerThemes";
 
-const THEMES: readonly Theme[] = ["dark", "light"];
-
-/** Every scheme in both variants, with a label for failure messages. */
+/**
+ * Every scheme in every appearance, with a label for failure messages. Hangar's own scheme has a
+ * palette per appearance; the others show their light or dark variant.
+ */
 const VARIANTS = COLOR_SCHEMES.flatMap((scheme) =>
-  THEMES.map((theme) => ({
-    at: `${scheme}/${theme}`,
+  APPEARANCES.map((appearance) => ({
+    at: `${scheme}/${appearance}`,
     scheme,
-    theme,
-    colors: schemeColors(scheme, theme),
+    appearance,
+    theme: appearanceMode(appearance),
+    colors: schemeColors(scheme, appearance),
   })),
 );
 
@@ -106,9 +109,40 @@ describe("scheme keys", () => {
 });
 
 describe("color schemes", () => {
-  it("Hangar is the previous terminal theme", () => {
+  it("Hangar is the previous terminal theme in light and dark", () => {
     expect(schemeColors("hangar", "dark")).toBe(TERMINAL_THEMES.dark);
     expect(schemeColors("hangar", "light")).toBe(TERMINAL_THEMES.light);
+  });
+
+  it("Hangar matches each appearance, every other scheme its mode", () => {
+    const backgrounds = new Set(APPEARANCES.map((a) => schemeColors("hangar", a).background));
+    expect(backgrounds.size).toBe(APPEARANCES.length);
+    for (const appearance of APPEARANCES) {
+      const mode = appearanceMode(appearance);
+      expect(schemeColors("fjord", appearance), appearance).toBe(schemeColors("fjord", mode));
+    }
+  });
+
+  it("keeps every color at 7 : 1 in high contrast, except black", () => {
+    const colors = schemeColors("hangar", "contrast");
+    for (const [key, value] of Object.entries(colors)) {
+      if (["background", "cursorAccent", "black", "selectionBackground"].includes(key)) continue;
+      expect(contrastRatio(value, colors.background), key).toBeGreaterThanOrEqual(7);
+    }
+    expect(contrastRatio(colors.foreground, colors.selectionBackground)).toBeGreaterThanOrEqual(7);
+  });
+
+  it("keeps every text color at 4.5 : 1 in the light appearances", () => {
+    for (const appearance of APPEARANCES.filter((a) => appearanceMode(a) === "light")) {
+      const colors = schemeColors("hangar", appearance);
+      for (const [key, value] of Object.entries(colors)) {
+        if (["background", "cursorAccent", "selectionBackground", "cursor"].includes(key)) continue;
+        expect(
+          contrastRatio(value, colors.background),
+          `${appearance} ${key}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it("keeps the colors of the renamed schemes", () => {
@@ -217,8 +251,8 @@ describe("preview and search", () => {
   });
 
   it("keeps text readable on search hits", () => {
-    for (const { at, colors, scheme, theme } of VARIANTS) {
-      const search = searchColors(scheme, theme);
+    for (const { at, colors, scheme, appearance } of VARIANTS) {
+      const search = searchColors(scheme, appearance);
       expect(search.match, at).toMatch(/^#[0-9a-f]{6}$/);
       expect(search.active, at).toMatch(/^#[0-9a-f]{6}$/);
       expect(contrastRatio(colors.foreground, search.active), at).toBeGreaterThanOrEqual(3);

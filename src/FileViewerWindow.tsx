@@ -56,7 +56,8 @@ import { revealInvisible } from "./invisible";
 import { Revealed } from "./Revealed";
 import { loadSettings } from "./settings";
 import { fontStack } from "./terminalLook";
-import { applyDocumentTheme, resolveTheme, subscribeSystemTheme, systemPrefersDark } from "./theme";
+import { appearanceMode, appearanceOf, applyAppearance } from "./appearance";
+import { subscribeSystemTheme, systemPrefersDark } from "./theme";
 import type { FileView } from "./viewerEditor";
 import { viewerLinkAction, wordAround } from "./viewerLink";
 import { ViewerLinkCheck } from "./ViewerLinkCheck";
@@ -74,7 +75,8 @@ function readSettings() {
 export function FileViewerWindow() {
   const [settings, setSettings] = useState(readSettings);
   const systemDark = useSyncExternalStore(subscribeSystemTheme, systemPrefersDark);
-  const mode = resolveTheme(settings.theme, systemDark);
+  const appearance = appearanceOf(settings, systemDark);
+  const mode = appearanceMode(appearance);
   const t = useMemo(() => createTranslator(settings.language), [settings.language]);
 
   useEffect(() => {
@@ -91,12 +93,19 @@ export function FileViewerWindow() {
   useLayoutEffect(() => {
     setCurrentLanguage(settings.language);
     document.documentElement.lang = settings.language;
-    applyDocumentTheme(mode);
+    applyAppearance(appearance, settings.accent);
     const style = document.documentElement.style;
     const variables = viewerCssVariables(viewerPalette(settings.viewerTheme, mode));
     for (const [name, value] of Object.entries(variables)) style.setProperty(name, value);
     style.setProperty("--viewer-font", fontStack(settings.terminalFont));
-  }, [settings.language, settings.viewerTheme, settings.terminalFont, mode]);
+  }, [
+    settings.language,
+    settings.viewerTheme,
+    settings.terminalFont,
+    settings.accent,
+    appearance,
+    mode,
+  ]);
 
   return (
     <I18nContext.Provider value={t}>

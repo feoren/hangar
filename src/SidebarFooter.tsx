@@ -1,13 +1,14 @@
 import { useEffect } from "react";
 
 import { accountButtonText, isSignedIn } from "./account";
+import type { Appearance, AppearanceSetting } from "./appearance";
+import { AppearanceQuickMenu } from "./AppearanceQuickMenu";
 import { Avatar, PersonAvatar } from "./Avatar";
 import { useT } from "./i18n";
-import { GearIcon, MoonIcon, SunIcon, TeamIcon } from "./icons";
+import { GearIcon, TeamIcon } from "./icons";
 import { formatShortcut, SHORTCUT_LABELS } from "./shortcuts";
 import { personName, releaseRequests } from "./team";
 import { meInitials, pillLabel, pillText, teamPill, type OnlinePerson } from "./teamOverview";
-import type { Theme } from "./theme";
 import { useAccount, useAccountAvatar } from "./useAccount";
 import { loadTeamStatuses, useTeam } from "./useTeam";
 
@@ -19,7 +20,7 @@ const MAX_FACES = 3;
  * sign in, signed in Settings, Account; in a narrow sidebar only the avatar), the team pill (the
  * faces of who is online, or its state mark, and a short state text, the names in its tooltip;
  * opens the Team window), the
- * light and dark switch, the support link and Settings. The rail shows the same as icons.
+ * appearance menu, the support link and Settings. The rail shows the same as icons.
  */
 export function SidebarFooter(props: {
   collapsed: boolean;
@@ -28,9 +29,14 @@ export function SidebarFooter(props: {
   /** Settings on the Account section: where the signed-in person signs out. */
   onOpenAccount: () => void;
   onOpenSettings: () => void;
-  /** The color mode on screen; the switch flips it (System becomes a fixed choice). */
-  theme: Theme;
-  onToggleTheme: () => void;
+  /** The appearance on screen ("System" resolved) and the stored choice, for the quick menu. */
+  appearance: Appearance;
+  appearanceSetting: AppearanceSetting;
+  /** What "System" would show right now. */
+  systemAppearance: Appearance;
+  onAppearance: (setting: AppearanceSetting) => void;
+  /** Settings on the accent row of Settings > Appearance, which simple mode shows only then. */
+  onAppearanceSettings: () => void;
 }) {
   const t = useT();
   const { view, projects } = useAccount();
@@ -58,17 +64,14 @@ export function SidebarFooter(props: {
     else if (!props.teamOpen) props.onToggleTeam();
   };
 
-  const themeLabel = props.theme === "dark" ? t("sidebar.toLight") : t("sidebar.toDark");
   const themeSwitch = (
-    <button
-      type="button"
-      className="icon-button footer-theme"
-      aria-label={themeLabel}
-      title={themeLabel}
-      onClick={props.onToggleTheme}
-    >
-      {props.theme === "dark" ? <SunIcon /> : <MoonIcon />}
-    </button>
+    <AppearanceQuickMenu
+      appearance={props.appearance}
+      setting={props.appearanceSetting}
+      systemAppearance={props.systemAppearance}
+      onChoose={props.onAppearance}
+      onMore={props.onAppearanceSettings}
+    />
   );
 
   const settings = (

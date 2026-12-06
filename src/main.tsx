@@ -11,12 +11,12 @@ import { applyDocumentEngine } from "./engine";
 import { detectLanguage } from "./i18n";
 import { loadSettings } from "./settings";
 import { setBundledMonoFont } from "./terminalLook";
-import { applyDocumentTheme, resolveTheme, systemPrefersDark } from "./theme";
+import { appearanceOf, applyAppearance } from "./appearance";
+import { systemPrefersDark } from "./theme";
 
 // Before the first render, so a light window does not briefly flash dark (and vice versa).
-applyDocumentTheme(
-  resolveTheme(loadSettings(detectLanguage(navigator.language)).theme, systemPrefersDark()),
-);
+const startSettings = loadSettings(detectLanguage(navigator.language));
+applyAppearance(appearanceOf(startSettings, systemPrefersDark()), startSettings.accent);
 
 // WebKit (macOS, Linux) redraws form controls and scrollbars the way WebView2 draws them on
 // Windows (webkit.css); set before the first render, so no control changes its look visibly.

@@ -68,7 +68,10 @@ describe("parseSettings", () => {
   it("takes valid values", () => {
     const stored = {
       language: "en",
-      theme: "light",
+      theme: "fog",
+      lightAppearance: "paper",
+      darkAppearance: "midnight",
+      accent: "violet",
       attentionEnabled: false,
       looks: {
         working: { color: "#8CC8FF", pulse: "subtle", seconds: 1.2 },
@@ -327,6 +330,26 @@ describe("parseSettings", () => {
     expect(parseSettings(JSON.stringify({ showAllSettings: true }), "de").showAllSettings).toBe(
       true,
     );
+  });
+
+  it("keeps a light or dark choice from before 0.21.0 and adds the default pair and accent", () => {
+    for (const theme of ["dark", "light"]) {
+      const settings = parseSettings(JSON.stringify({ theme }), "de");
+      expect(settings.theme).toBe(theme);
+      expect(settings.lightAppearance).toBe("light");
+      expect(settings.darkAppearance).toBe("dark");
+      expect(settings.accent).toBe("blue");
+    }
+  });
+
+  it("replaces a pair side of the wrong mode and an unknown accent with the defaults", () => {
+    const settings = parseSettings(
+      JSON.stringify({ lightAppearance: "midnight", darkAppearance: "paper", accent: "teal" }),
+      "de",
+    );
+    expect(settings.lightAppearance).toBe("light");
+    expect(settings.darkAppearance).toBe("dark");
+    expect(settings.accent).toBe("blue");
   });
 
   it("shows versions and icons by default", () => {

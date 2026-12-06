@@ -12,16 +12,20 @@ import {
   type LookState,
   type StateLooks,
 } from "./stateLook";
-import type { Theme } from "./theme";
+import type { Appearance } from "./appearance";
 
 const percent = (value: number) => `${String(value)}%`;
 
-function stateVariables(looks: StateLooks, state: LookState, theme: Theme): [string, string][] {
+function stateVariables(
+  looks: StateLooks,
+  state: LookState,
+  appearance: Appearance,
+): [string, string][] {
   const look = looks[state];
-  const color = resolvedColor(looks, state, theme);
+  const color = resolvedColor(looks, state, appearance);
   const waits = lookWaits(state);
-  const levels = pulseLevels(attentionTint(color, theme).high, look.pulse, waits);
-  const edges = attentionEdges(color, theme);
+  const levels = pulseLevels(attentionTint(color, appearance).high, look.pulse, waits);
+  const edges = attentionEdges(color, appearance);
   // Working and pause without a chosen color keep the theme's own green, exactly as before, and
   // failed its red; so the default follows a theme switch without new values.
   const token = look.color === null ? themeToken(state) : null;
@@ -60,10 +64,10 @@ function stateVariables(looks: StateLooks, state: LookState, theme: Theme): [str
  * Every variable for every state, plus the general attention variables (`--attention` and its
  * companions), which follow "done" so that other places marking a waiting session stay in step.
  */
-export function lookVariables(looks: StateLooks, theme: Theme): Record<string, string> {
-  const entries = LOOK_STATES.flatMap((state) => stateVariables(looks, state, theme));
-  const done = resolvedColor(looks, "done", theme);
-  const edges = attentionEdges(done, theme);
+export function lookVariables(looks: StateLooks, appearance: Appearance): Record<string, string> {
+  const entries = LOOK_STATES.flatMap((state) => stateVariables(looks, state, appearance));
+  const done = resolvedColor(looks, "done", appearance);
+  const edges = attentionEdges(done, appearance);
   entries.push(
     ["--attention", done],
     ["--on-attention", textOnColor(done)],

@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  contrastRatio,
-  isThemeSetting,
-  MINIMUM_CONTRAST,
-  resolveTheme,
-  TERMINAL_THEMES,
-  toggledTheme,
-  type AnsiColor,
-} from "./theme";
+import { contrastRatio, TERMINAL_THEMES, type AnsiColor } from "./theme";
 
 const ANSI: readonly AnsiColor[] = [
   "black",
@@ -29,32 +21,6 @@ const ANSI: readonly AnsiColor[] = [
   "brightWhite",
 ];
 
-describe("resolveTheme", () => {
-  it("system follows the operating system", () => {
-    expect(resolveTheme("system", true)).toBe("dark");
-    expect(resolveTheme("system", false)).toBe("light");
-  });
-
-  it("a fixed choice applies regardless of the system", () => {
-    expect(resolveTheme("light", true)).toBe("light");
-    expect(resolveTheme("dark", false)).toBe("dark");
-  });
-});
-
-describe("toggledTheme", () => {
-  it("switches to the opposite of the visible mode", () => {
-    expect(toggledTheme("dark")).toBe("light");
-    expect(toggledTheme("light")).toBe("dark");
-  });
-});
-
-describe("isThemeSetting", () => {
-  it("knows only system, light and dark", () => {
-    expect(["system", "light", "dark"].every(isThemeSetting)).toBe(true);
-    for (const value of ["auto", "", null, 1, "Light"]) expect(isThemeSetting(value)).toBe(false);
-  });
-});
-
 describe("contrastRatio", () => {
   it("computes according to WCAG", () => {
     expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 5);
@@ -64,7 +30,7 @@ describe("contrastRatio", () => {
 });
 
 describe("terminal colors", () => {
-  it("light theme text colors are readable on white (AA)", () => {
+  it("light theme text colors are readable on its light gray (AA)", () => {
     const theme = TERMINAL_THEMES.light;
     expect(contrastRatio(theme.foreground, theme.background)).toBeGreaterThanOrEqual(7);
     for (const color of ANSI) {
@@ -78,10 +44,5 @@ describe("terminal colors", () => {
     for (const color of ANSI.filter((c) => c !== "black")) {
       expect(contrastRatio(theme[color], theme.background), color).toBeGreaterThanOrEqual(3);
     }
-  });
-
-  it("raises the minimum contrast only in light mode", () => {
-    expect(MINIMUM_CONTRAST.light).toBeGreaterThanOrEqual(4.5);
-    expect(MINIMUM_CONTRAST.dark).toBe(1);
   });
 });

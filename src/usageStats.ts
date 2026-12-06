@@ -4,8 +4,10 @@
 // to its allowlists before a report leaves the machine.
 
 import { api } from "./api";
+import { appearanceMode, type AppearanceSetting } from "./appearance";
 import type { Language } from "./i18n";
 import type { Settings } from "./settings";
+import type { REPORTED_THEMES } from "./theme";
 
 /** `null`: not asked yet; the window asks once (UsageStatsNotice.tsx). */
 export type UsageConsent = boolean | null;
@@ -43,6 +45,15 @@ export function parseUsageConsent(value: unknown): UsageConsent | undefined {
   return undefined;
 }
 
+/**
+ * The appearance as reports have always named it: "system", or the mode of a fixed appearance.
+ * The backend and the website take these three values only, so a new appearance needs no new row
+ * in their allowlists.
+ */
+export function reportedTheme(setting: AppearanceSetting): (typeof REPORTED_THEMES)[number] {
+  return setting === "system" ? "system" : appearanceMode(setting);
+}
+
 /** The snapshot of the current settings and layout. */
 export function usageSettings(
   settings: Settings,
@@ -51,7 +62,7 @@ export function usageSettings(
 ): UsageSettings {
   return {
     language: settings.language,
-    theme: settings.theme,
+    theme: reportedTheme(settings.theme),
     terminalScheme: settings.terminalScheme,
     terminalFont: settings.terminalFont,
     terminalFontSize: layout.fontSize,

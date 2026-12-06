@@ -1,4 +1,6 @@
-// Terminal color schemes. Every scheme has a dark and a light variant and follows the app theme.
+// Terminal color schemes. Every scheme has a dark and a light variant and follows the mode of the
+// app's appearance; Hangar's own scheme has one palette per appearance (ADR 0043), so a person
+// who never picked another scheme gets a terminal that matches the window.
 // Apart from Hangar and Dusk, the values are adapted from publicly documented, openly licensed
 // palettes (origins and licenses in THIRD_PARTY_NOTICES.md). The schemes carry Hangar's own names,
 // so no picker entry suggests an affiliation with the projects the colors come from. Two kinds of
@@ -8,6 +10,7 @@
 
 import type { ITheme } from "@xterm/xterm";
 
+import { appearanceMode, type Appearance } from "./appearance";
 import { TERMINAL_THEMES, type AnsiColor, type Theme } from "./theme";
 
 /**
@@ -593,6 +596,104 @@ const HEATHER_LIGHT = scheme(
   ),
 );
 
+// Hangar's palettes for the appearances beyond light and dark: the window's own background, text
+// colors at 4.5 : 1 on the light ones and 7 : 1 in high contrast.
+const PAPER_TERMINAL = scheme(
+  {
+    background: "#f2ece1",
+    foreground: "#2c2721",
+    cursor: "#0757b6",
+    selectionBackground: "#e0cfae",
+  },
+  ansi(
+    "#2c2721",
+    ["#c0202b", "#116329", "#7a4a00", "#0b5cc0", "#7148ca", "#176d73"],
+    "#5f5547",
+    "#6b6152",
+    ["#a40e26", "#16722f", "#5e3a00", "#0550ae", "#6639ba", "#136061"],
+    "#6c6253",
+  ),
+);
+
+const FOG_TERMINAL = scheme(
+  {
+    background: "#bfc3c9",
+    foreground: "#111418",
+    cursor: "#0b3d82",
+    selectionBackground: "#93a9c6",
+  },
+  ansi(
+    "#111418",
+    ["#8f1520", "#0f5524", "#5a3a00", "#073f87", "#52318f", "#0f4f54"],
+    "#2e343b",
+    "#30363d",
+    ["#7f0f17", "#0d4a1f", "#4f3300", "#0b3d82", "#4a2a8a", "#0c4649"],
+    "#3a4047",
+  ),
+);
+
+const TWILIGHT_TERMINAL = scheme(
+  {
+    background: "#222a35",
+    foreground: "#dfe5ec",
+    cursor: "#7cbcff",
+    selectionBackground: "#3d5778",
+  },
+  ansi(
+    "#2c3542",
+    ["#f47067", "#5fb562", "#cc962c", "#62a5f7", "#b083f0", "#39c5cf"],
+    "#adbac7",
+    "#79848f",
+    ["#ff938a", "#6bc46d", "#daaa3f", "#6cb6ff", "#dcbdfb", "#56d4dd"],
+    "#f0f6fc",
+  ),
+);
+
+const MIDNIGHT_TERMINAL = scheme(
+  {
+    background: "#030405",
+    foreground: "#c4ccd5",
+    cursor: "#5aa9ff",
+    selectionBackground: "#1f3550",
+  },
+  ansi(
+    "#121417",
+    ["#f47067", "#57ab5a", "#c69026", "#539bf5", "#b083f0", "#39c5cf"],
+    "#adbac7",
+    "#636e7b",
+    ["#ff938a", "#6bc46d", "#daaa3f", "#6cb6ff", "#dcbdfb", "#56d4dd"],
+    "#f0f6fc",
+  ),
+);
+
+const CONTRAST_TERMINAL = scheme(
+  {
+    background: "#000000",
+    foreground: "#ffffff",
+    cursor: "#ffffff",
+    selectionBackground: "#264f78",
+  },
+  ansi(
+    "#3a3a3a",
+    ["#ff7a7a", "#5ee27a", "#ffe156", "#8cc8ff", "#e29cff", "#5cf0ff"],
+    "#e0e0e0",
+    "#b0b0b0",
+    ["#ffa3a3", "#8ef5a4", "#fff08a", "#b3d8ff", "#f0c2ff", "#a0f7ff"],
+    "#ffffff",
+  ),
+);
+
+/** Hangar's scheme per appearance; light and dark are the palettes it always had. */
+const HANGAR: Record<Appearance, TerminalColors> = {
+  light: TERMINAL_THEMES.light,
+  paper: PAPER_TERMINAL,
+  fog: FOG_TERMINAL,
+  twilight: TWILIGHT_TERMINAL,
+  dark: TERMINAL_THEMES.dark,
+  midnight: MIDNIGHT_TERMINAL,
+  contrast: CONTRAST_TERMINAL,
+};
+
 const SCHEMES: Record<ColorScheme, Record<Theme, TerminalColors>> = {
   hangar: TERMINAL_THEMES,
   dusk: { dark: DUSK_DARK, light: DUSK_LIGHT },
@@ -610,9 +711,13 @@ const SCHEMES: Record<ColorScheme, Record<Theme, TerminalColors>> = {
   heather: { dark: HEATHER_DARK, light: HEATHER_LIGHT },
 };
 
-/** Always the same object per scheme and theme, so xterm only repaints on a real change. */
-export function schemeColors(scheme: ColorScheme, theme: Theme): TerminalColors {
-  return SCHEMES[scheme][theme];
+/**
+ * Always the same object per scheme and appearance, so xterm only repaints on a real change.
+ * Hangar's scheme matches the appearance; every other scheme takes its variant for the mode.
+ */
+export function schemeColors(scheme: ColorScheme, appearance: Appearance): TerminalColors {
+  if (scheme === "hangar") return HANGAR[appearance];
+  return SCHEMES[scheme][appearanceMode(appearance)];
 }
 
 /** The accents a preview shows for a scheme, in the usual terminal order. */
@@ -675,6 +780,10 @@ const SEARCH_COLORS: Record<ColorScheme, Record<Theme, SearchColors>> = {
   },
 };
 
-export function searchColors(scheme: ColorScheme, theme: Theme): SearchColors {
-  return SEARCH_COLORS[scheme][theme];
+/** High contrast: hits stand out on black and keep white text at 7 : 1 and more. */
+const CONTRAST_SEARCH: SearchColors = { match: "#4d3d00", active: "#7a5c00" };
+
+export function searchColors(scheme: ColorScheme, appearance: Appearance): SearchColors {
+  if (scheme === "hangar" && appearance === "contrast") return CONTRAST_SEARCH;
+  return SEARCH_COLORS[scheme][appearanceMode(appearance)];
 }

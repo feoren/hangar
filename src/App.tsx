@@ -538,13 +538,15 @@ import {
   PROFILES_REFRESH_MIN_MS,
   SCROLLBACK_QUIET_MS,
 } from "./timing";
+import { subscribeSystemTheme, systemPrefersDark } from "./theme";
 import {
-  applyDocumentTheme,
-  resolveTheme,
-  subscribeSystemTheme,
-  systemPrefersDark,
-  toggledTheme,
-} from "./theme";
+  appearanceMode,
+  appearanceOf,
+  applyAppearance,
+  systemAppearanceOf,
+  type AppearanceSetting,
+} from "./appearance";
+import { appearanceChoices } from "./appearanceMenu";
 import { usePrograms } from "./usePrograms";
 import { useProgramUpdates } from "./useProgramUpdates";
 import { useGitBranches } from "./useGitBranches";
@@ -1493,7 +1495,11 @@ export function App() {
     programs.refreshVersions,
   );
   const systemDark = useSyncExternalStore(subscribeSystemTheme, systemPrefersDark);
-  const theme = resolveTheme(settings.theme, systemDark);
+  // The appearance on screen ("System" resolved) and its mode: most parts only tell light from dark.
+  const appearance = appearanceOf(settings, systemDark);
+  // What "System" would show, named beside it in the appearance menus.
+  const systemAppearance = systemAppearanceOf(settings, systemDark);
+  const theme = appearanceMode(appearance);
   const terminalLook = useMemo<TerminalLook>(
     () => ({
       scheme: settings.terminalScheme,
@@ -1632,7 +1638,7 @@ export function App() {
   const terminalConfig = useRef({
     fontSize: layout.fontSize,
     attentionConfig,
-    theme,
+    appearance,
     look: terminalLook,
     scrollback: settings.scrollbackLines,
   });
@@ -2012,7 +2018,7 @@ export function App() {
     terminalConfig.current = {
       fontSize: layout.fontSize,
       attentionConfig,
-      theme,
+      appearance,
       look: terminalLook,
       scrollback: settings.scrollbackLines,
     };
@@ -2055,17 +2061,17 @@ export function App() {
   }, [settings.language]);
 
   useEffect(() => {
-    applyDocumentTheme(theme);
+    applyAppearance(appearance, settings.accent);
     // The area around the terminals takes the scheme's background, so no frame shows; the
     // sub-agent log reads like a terminal with the scheme's text color and font.
-    const colors = schemeColors(terminalLook.scheme, theme);
+    const colors = schemeColors(terminalLook.scheme, appearance);
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty("--terminal-bg", colors.background);
     rootStyle.setProperty("--terminal-fg", colors.foreground);
     rootStyle.setProperty("--terminal-font", fontStack(terminalLook.font));
     // Change options only: xterm repaints, content and scrollback stay.
-    for (const terminal of terminals.values()) terminal.setLook(terminalLook, theme);
-  }, [theme, terminalLook]);
+    for (const terminal of terminals.values()) terminal.setLook(terminalLook, appearance);
+  }, [appearance, settings.accent, terminalLook]);
 
   // The start and notice preferences go to the backend too, once they were read, and only when
   // they changed.
@@ -2135,10 +2141,10 @@ export function App() {
   useEffect(() => {
     // Color and pulse per session state; edges and chips keep 3 : 1 in both themes.
     const style = document.documentElement.style;
-    for (const [name, value] of Object.entries(lookVariables(settings.looks, theme))) {
+    for (const [name, value] of Object.entries(lookVariables(settings.looks, appearance))) {
       style.setProperty(name, value);
     }
-  }, [settings.looks, theme]);
+  }, [settings.looks, appearance]);
 
   useEffect(() => {
     // The flow on the tree guides: off, nothing is counted and nothing moves (treeFlowStore.ts).
@@ -3361,7 +3367,7 @@ export function App() {
       const terminal = new SessionTerminal({
         fontSize: layout.fontSize,
         attention: attentionConfig,
-        theme,
+        appearance,
         look: terminalLook,
         scrollback: settings.scrollbackLines,
       });
@@ -3446,7 +3452,7 @@ export function App() {
     [
       layout.fontSize,
       attentionConfig,
-      theme,
+      appearance,
       terminalLook,
       settings.scrollbackLines,
       wire,
@@ -3489,7 +3495,7 @@ export function App() {
       const terminal = new SessionTerminal({
         fontSize: layout.fontSize,
         attention: attentionConfig,
-        theme,
+        appearance,
         look: terminalLook,
         scrollback: settings.scrollbackLines,
       });
@@ -3539,7 +3545,7 @@ export function App() {
     [
       layout.fontSize,
       attentionConfig,
-      theme,
+      appearance,
       terminalLook,
       settings.scrollbackLines,
       showError,
@@ -3600,7 +3606,7 @@ export function App() {
       const terminal = new SessionTerminal({
         fontSize: config.fontSize,
         attention: config.attentionConfig,
-        theme: config.theme,
+        appearance: config.appearance,
         look: config.look,
         scrollback: config.scrollback,
         key: saved.key,
@@ -5155,9 +5161,9 @@ export function App() {
     setSettings((current) => ({ ...current, ...patch }));
   };
 
-  /** Light and dark switch (sidebar footer, menu); if the setting is System, it becomes a fixed choice. */
-  const toggleTheme = () => {
-    updateSettings({ theme: toggledTheme(theme) });
+  /** An appearance or "System" from the sidebar's quick menu or the app menu. */
+  const chooseAppearance = (setting: AppearanceSetting) => {
+    updateSettings({ theme: setting });
   };
 
   const keys = (action: AppAction) => formatShortcut(SHORTCUT_LABELS[action], t);
@@ -5526,7 +5532,8 @@ export function App() {
     shown,
   );
 
-  // Taskbar badge with the number of waiting sessions, in the color of "done".
+  // Taskbar badge with the number of waiting sessions, in the color of "done" (cream unless one
+  // was chosen, the same in every appearance, so the mode is enough here).
   const badgeColor = resolvedColor(settings.looks, "done", theme);
   useEffect(() => {
     badge.update(waitingCount, badgeColor);
@@ -6743,9 +6750,17 @@ export function App() {
           run: toggleChanges,
         },
         {
-          type: "action",
-          label: theme === "dark" ? t("sidebar.toLight") : t("sidebar.toDark"),
-          run: toggleTheme,
+          type: "submenu",
+          label: t("settings.theme"),
+          items: appearanceChoices(t, settings.theme, systemAppearance).map((choice): MenuItem => ({
+            type: "action",
+            label: choice.name,
+            checked: choice.current,
+            ...(choice.detail === undefined ? {} : { detail: choice.detail }),
+            run: () => {
+              chooseAppearance(choice.setting);
+            },
+          })),
         },
         {
           type: "action",
@@ -8410,6 +8425,7 @@ export function App() {
       agentCommands: launcherCommands(),
       openSettings,
       openSetting,
+      appearance: { current: settings.theme, choose: chooseAppearance },
       menu,
       skipLabels: [t("menu.launcher")],
     });
@@ -8584,8 +8600,14 @@ export function App() {
           }}
           onFocusTerminal={focusTerminal}
           version={version}
-          theme={theme}
-          onToggleTheme={toggleTheme}
+          appearance={appearance}
+          appearanceSetting={settings.theme}
+          systemAppearance={systemAppearance}
+          onAppearance={chooseAppearance}
+          onAppearanceSettings={() => {
+            // On the accent row itself: simple mode shows it only when jumped to.
+            openSetting("accent");
+          }}
           target={target}
           runningProjects={running}
           worktree={worktree}
@@ -10379,6 +10401,7 @@ export function App() {
             versions={programs.versions}
             badgeFor={badgeFor}
             fontSize={layout.fontSize}
+            appearance={appearance}
             theme={theme}
             update={updater.state}
             updateCheckedAt={updater.checkedAt}

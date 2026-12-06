@@ -1,4 +1,6 @@
-/* Dark is the default; the light values follow below. App and main.tsx set data-theme. */
+/* Dark is the default; the light values follow below. The app sets data-theme (light or dark, the
+   appearance's mode), data-appearance and the appearance's tokens on the root (appearance.ts,
+   ADR 0043); the "dark" and "light" appearances carry exactly the values of these two blocks. */
 :root {
   --bg: #0e1116;
   --panel: #151a21;
@@ -50,7 +52,8 @@
   --brand-mark: #f2e3c6;
   --on-badge: #ffffff;
   --primary: #2f6fb3;
-  --primary-hover: #3a7fc8;
+  /* White text keeps 4.5 : 1 on hover too (4.72 : 1). */
+  --primary-hover: #3676b9;
   --on-primary: #ffffff;
   --error-bg: #5c2626;
   --error-fg: #ffffff;
@@ -212,21 +215,23 @@
 }
 
 :root[data-theme="light"] {
-  --bg: #ffffff;
-  --panel: #f3f5f8;
-  --panel-raised: #ffffff;
-  --hover: #e6eaef;
-  --border: #d0d7de;
+  /* Light gray instead of white, softer lines (0.21.0): the window, the sidebar and dialogs a
+     few steps apart. Every ink below keeps 4.5 : 1 on these surfaces (appearance.test.ts). */
+  --bg: #e8ebef;
+  --panel: #dde1e6;
+  --panel-raised: #f0f2f4;
+  --hover: #d0d5dc;
+  --border: #c2c9d1;
   --text: #1f2328;
-  --muted: #59636e;
-  --accent: #0969da;
-  /* --danger's red: white digits 5.36 : 1, the dot 4.90 : 1 against the light panel. */
+  --muted: #4f5964;
+  --accent: #0757ba;
+  /* --danger's red: white digits 5.36 : 1, the dot 4.08 : 1 against the light panel. */
   --subagent-count-bg: #cf222e;
   --worktree: #17673f;
   --active-tint-strong: color-mix(in srgb, var(--accent) 13%, transparent);
   --row-hover-shade: color-mix(in srgb, #000 6%, transparent);
-  --ok: #1a7f37;
-  --warn: #8f5f00;
+  --ok: #146c2e;
+  --warn: #7a5000;
   /* Darker on the light sidebar, so the chain keeps 3 : 1 against it. */
   --link-0: #8250df;
   --link-1: #0f7f76;
@@ -235,8 +240,8 @@
   --link-4: #4d7c0f;
   --link-5: #0b6f8c;
   --on-warn: #ffffff;
-  --error: #cf222e;
-  --avatar-bg: #dde3ea;
+  --error: #b21d28;
+  --avatar-bg: #cdd4dc;
   --avatar-fg: #2f3a46;
   --attention-strong: color-mix(in srgb, var(--attention) 45%, #000000);
   --attention-ring: color-mix(in srgb, var(--attention-strong) 70%, transparent);
@@ -245,8 +250,8 @@
   --attention-chip-fg: #ffffff;
   --chip-failed-fg: color-mix(in srgb, var(--error) 80%, #000000);
   --brand-mark: #b8892e;
-  --primary: #0969da;
-  --primary-hover: #0860ca;
+  --primary: #0757ba;
+  --primary-hover: #064aa0;
   --error-bg: #ffebe9;
   --error-fg: #82071e;
   --shadow: rgb(31 35 40 / 18%);
@@ -255,9 +260,10 @@
   --danger: #cf222e;
   --danger-hover: #b91c27;
   --md-heading: #0b1f33;
-  --md-code: #8250df;
-  --md-code-bg: #eef1f5;
-  --md-selection: rgb(9 105 218 / 20%);
+  /* One step deeper than before, so inline code keeps 4.5 : 1 on the gray code background. */
+  --md-code: #6f42c1;
+  --md-code-bg: #dfe3e8;
+  --md-selection: rgb(7 87 186 / 20%);
   --diff-add-bg: rgb(26 127 55 / 12%);
   --diff-add-fg: #116329;
   --diff-del-bg: rgb(207 34 46 / 10%);
@@ -6129,6 +6135,169 @@ body.resizing-horizontal * {
   }
 }
 
+/* Appearance picker (AppearanceSettings.tsx, ADR 0043): one tile per appearance, a small window
+   drawn in its own colors (sidebar with the chosen row, terminal, a button in the accent). The
+   chosen tile is framed in the accent and checked, so the choice never rests on color alone. */
+.appearance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  align-self: stretch;
+}
+
+.appearance-option {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px transparent;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.appearance-option:hover {
+  border-color: var(--muted);
+}
+
+.appearance-option:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.appearance-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.appearance-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.appearance-preview {
+  display: flex;
+  height: 62px;
+  padding: 8px 8px 0;
+}
+
+/* "System": its light and its dark appearance side by side. */
+.appearance-split {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+.appearance-window {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid;
+  border-bottom: none;
+  border-radius: 5px 5px 0 0;
+}
+
+.appearance-side {
+  display: grid;
+  flex: none;
+  align-content: start;
+  gap: 3px;
+  width: 42%;
+  padding: 5px 4px;
+  border-right: 1px solid;
+}
+
+.appearance-row {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  padding: 3px 4px 3px 6px;
+  border-radius: 3px;
+}
+
+.appearance-edge {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+}
+
+.appearance-line {
+  display: block;
+  width: 60%;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.appearance-line.wide {
+  width: 85%;
+}
+
+.appearance-line.short {
+  width: 40%;
+}
+
+.appearance-terminal {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 6px;
+}
+
+.appearance-cursor {
+  width: 5px;
+  height: 7px;
+}
+
+.appearance-button {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 18px;
+  height: 7px;
+  border-radius: 2px;
+}
+
+.appearance-option-name {
+  padding: 5px 28px 6px 10px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-top: 1px solid var(--border);
+}
+
+/* In the tile's own text color: the accent could vanish on some backgrounds. */
+.appearance-option-check {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  display: none;
+}
+
+.appearance-option:has(input:checked) .appearance-option-check {
+  display: flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appearance-option {
+    transition: none;
+  }
+}
+
 /* File viewer themes in Settings: every tile a few lines of code in its own theme (current light
    or dark variant), the chosen one framed in the accent and checked. */
 .viewer-theme-picker {
@@ -8117,12 +8286,35 @@ label.setting-line:hover {
   --radius: 8px;
 }
 
+/* Hangar Note's gold, one step deeper than its own (#875801), so it keeps 4.5 : 1 on Hangar's light
+   gray hover too. */
 :root[data-theme="light"] .notes.note-look {
-  --accent: #875801;
-  --primary: #875801;
-  --primary-hover: #784e02;
+  --accent: #7a4f00;
+  --primary: #7a4f00;
+  --primary-hover: #6b4500;
   --on-primary: #ffffff;
   --selected: #f3efe7;
+}
+
+/* Appearances beyond light and dark (ADR 0043): a chosen row that still stands out from their
+   surfaces, and on the medium gray of Fog a gold deep enough for 4.5 : 1. */
+:root[data-appearance="paper"] .notes.note-look {
+  --selected: #e4d8c2;
+}
+
+:root[data-appearance="fog"] .notes.note-look {
+  --accent: #4f3200;
+  --primary: #4f3200;
+  --primary-hover: #432a00;
+  --selected: #cdc6b8;
+}
+
+:root[data-appearance="twilight"] .notes.note-look {
+  --selected: #3e3628;
+}
+
+:root[data-appearance="midnight"] .notes.note-look {
+  --selected: #1f1b14;
 }
 
 .note-look .notes-toolbar {

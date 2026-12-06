@@ -2,19 +2,14 @@
 // the text color on the status chip, and how strongly a waiting row breathes. The breathing tint
 // is mixed onto the sidebar color; its peak is as strong as the row's text still allows.
 
+import { appearanceMode, surfaces, type Appearance } from "./appearance";
 import { CREAM as DEFAULT_ATTENTION_COLOR, normalizeColor } from "./stateLook";
 import { contrastRatio, type Theme } from "./theme";
 
 const INK = "#1a1d21";
 const WHITE = "#ffffff";
 
-/** Sidebar background, text and muted text per theme; mirrors `--panel`, `--text`, `--muted`. */
-const ROW_COLORS: Record<Theme, { panel: string; text: string; muted: string }> = {
-  dark: { panel: "#151a21", text: "#d6dde6", muted: "#8592a3" },
-  light: { panel: "#f3f5f8", text: "#1f2328", muted: "#59636e" },
-};
-
-/** Strongest and weakest peak of the breathing tint, in percent of the attention color. */
+/** Strongest and weakest peak of the breathing tint, in percent of the attention color, per mode. */
 const PEAK: Record<Theme, { min: number; max: number }> = {
   dark: { min: 10, max: 30 },
   light: { min: 20, max: 72 },
@@ -56,10 +51,10 @@ export interface AttentionTint {
  * colors in the light theme (and dark ones in the dark theme) reach the full peak; others get
  * a weaker tint, never below the minimum.
  */
-export function attentionTint(color: string, theme: Theme): AttentionTint {
+export function attentionTint(color: string, appearance: Appearance): AttentionTint {
   const tint = normalizeColor(color) ?? DEFAULT_ATTENTION_COLOR;
-  const row = ROW_COLORS[theme];
-  const { min, max } = PEAK[theme];
+  const row = surfaces(appearance);
+  const { min, max } = PEAK[appearanceMode(appearance)];
   let high = min;
   for (let percent = max; percent > min; percent -= 1) {
     const background = mixColors(tint, percent, row.panel);
@@ -109,13 +104,14 @@ function ringOnPanel(color: string, start: number, panel: string): string {
 }
 
 /**
- * Colors for edge, ring and chip that stay visible on the sidebar in both themes: the light theme
- * darkens the attention color (as before, 45 % black, more if needed), the dark theme lightens a
- * color that is too dark for its sidebar. Light presets in the dark theme stay as chosen.
+ * Colors for edge, ring and chip that stay visible on the sidebar of every appearance: light ones
+ * darken the attention color (as before, 45 % black, more if needed), dark ones lighten a color
+ * that is too dark for their sidebar. Light presets in a dark appearance stay as chosen.
  */
-export function attentionEdges(color: string, theme: Theme): AttentionEdges {
+export function attentionEdges(color: string, appearance: Appearance): AttentionEdges {
   const base = normalizeColor(color) ?? DEFAULT_ATTENTION_COLOR;
-  const panel = ROW_COLORS[theme].panel;
+  const panel = surfaces(appearance).panel;
+  const theme = appearanceMode(appearance);
   const target = theme === "light" ? "#000000" : WHITE;
   const strong = towardContrast(
     theme === "light" ? mixColors("#000000", 45, base) : base,

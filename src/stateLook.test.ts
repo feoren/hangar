@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { appearanceMode, appearanceTokens, APPEARANCES } from "./appearance";
 import { attentionTint } from "./attentionLook";
 import {
   chosenSwatch,
@@ -35,7 +36,7 @@ describe("defaults", () => {
     expect(defaultColor("done", "dark")).toBe(CREAM);
     expect(defaultColor("asks", "light")).toBe(CREAM);
     expect(defaultColor("working", "dark")).toBe("#57ab5a");
-    expect(defaultColor("idle", "light")).toBe("#1a7f37");
+    expect(defaultColor("idle", "light")).toBe("#146c2e");
     const looks = { ...DEFAULT_LOOKS, done: { ...DEFAULT_LOOKS.done, color: "#123456" } };
     expect(resolvedColor(looks, "done", "dark")).toBe("#123456");
   });
@@ -43,9 +44,25 @@ describe("defaults", () => {
   it("color an error in the theme's red and let it breathe while unseen", () => {
     expect(LOOK_STATES).toContain("failed");
     expect(defaultColor("failed", "dark")).toBe("#f47067");
-    expect(defaultColor("failed", "light")).toBe("#cf222e");
+    expect(defaultColor("failed", "light")).toBe("#b21d28");
     expect(DEFAULT_LOOKS.failed).toEqual({ color: null, pulse: "medium", seconds: 2.8 });
     expect(presetsFor("failed")).toEqual(LOOK_PRESETS);
+  });
+
+  it("takes the appearance's own green and red where it sets them", () => {
+    for (const appearance of APPEARANCES) {
+      const tokens = appearanceTokens(appearance, "blue");
+      const mode = appearanceMode(appearance);
+      expect(defaultColor("working", appearance), appearance).toBe(
+        tokens["--ok"] ?? defaultColor("working", mode),
+      );
+      expect(defaultColor("failed", appearance), appearance).toBe(
+        tokens["--error"] ?? defaultColor("failed", mode),
+      );
+      expect(defaultColor("done", appearance)).toBe(CREAM);
+    }
+    expect(defaultColor("failed", "fog")).toBe(appearanceTokens("fog", "blue")["--error"]);
+    expect(defaultColor("failed", "fog")).not.toBe(defaultColor("failed", "light"));
   });
 
   it("name the theme token a default color follows", () => {

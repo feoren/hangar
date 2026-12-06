@@ -3,11 +3,18 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import {
+  appearanceMode,
+  appearanceTokens,
+  APPEARANCES,
+  contrastLevel,
+  type Appearance,
+} from "./appearance";
 import { contrastRatio } from "./theme";
 
 // The notes panel in Hangar Note's look (ADR 0037) redefines a few tokens under `.note-look`
-// only. Every pair the panel draws keeps WCAG AA (4.5 : 1) in both themes, as Hangar Note's own
-// colors test checks its tokens.
+// only. Every pair the panel draws keeps WCAG AA (4.5 : 1) in every appearance, AAA in high
+// contrast, as Hangar Note's own colors test checks its tokens.
 
 const CSS = readFileSync(new URL("./styles.css", import.meta.url), "utf8").replace(
   /\/\*[\s\S]*?\*\//g,
@@ -28,15 +35,17 @@ function tokens(selector: string): Map<string, string> {
   throw new Error(`no rule ${selector}`);
 }
 
-function theme(light: boolean): Map<string, string> {
-  const base = tokens(":root");
-  const look = tokens(".notes.note-look");
-  if (!light) return new Map([...base, ...look]);
+/** What the panel computes in an appearance: the mode's block, the appearance, then its own look. */
+function tokensIn(appearance: Appearance): Map<string, string> {
+  const light = appearanceMode(appearance) === "light";
+  const scoped = (selector: string) => (CSS.includes(`${selector} {`) ? tokens(selector) : []);
   return new Map([
-    ...base,
-    ...tokens(':root[data-theme="light"]'),
-    ...look,
-    ...tokens(':root[data-theme="light"] .notes.note-look'),
+    ...tokens(":root"),
+    ...(light ? tokens(':root[data-theme="light"]') : []),
+    ...Object.entries(appearanceTokens(appearance, "blue")),
+    ...tokens(".notes.note-look"),
+    ...(light ? tokens(':root[data-theme="light"] .notes.note-look') : []),
+    ...scoped(`:root[data-appearance="${appearance}"] .notes.note-look`),
   ]);
 }
 
@@ -49,27 +58,32 @@ function color(values: Map<string, string>, name: string): string {
 }
 
 describe("the notes panel in Hangar Note's look", () => {
-  for (const light of [false, true]) {
-    const values = theme(light);
-    const name = light ? "light" : "dark";
+  for (const appearance of APPEARANCES) {
+    const values = tokensIn(appearance);
+    const minimum = contrastLevel(appearance) === "AAA" ? 7 : 4.5;
 
-    it(`keeps text, muted text and the accent readable on every surface (${name})`, () => {
+    it(`keeps text, muted text and the accent readable on every surface (${appearance})`, () => {
       for (const surface of ["--bg", "--panel", "--hover", "--selected"]) {
         for (const ink of ["--text", "--muted", "--accent"]) {
           const ratio = contrastRatio(color(values, ink), color(values, surface));
-          expect(ratio, `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+          expect(ratio, `${ink} on ${surface}`).toBeGreaterThanOrEqual(minimum);
         }
       }
     });
 
-    it(`keeps the filled "New note" button readable (${name})`, () => {
+    it(`keeps the filled "New note" button readable (${appearance})`, () => {
       const ratio = contrastRatio(color(values, "--on-primary"), color(values, "--primary"));
-      expect(ratio).toBeGreaterThanOrEqual(4.5);
+      expect(ratio).toBeGreaterThanOrEqual(minimum);
+    });
+
+    it(`keeps the chosen row apart from the panel (${appearance})`, () => {
+      expect(color(values, "--selected")).not.toBe(color(values, "--panel"));
+      expect(color(values, "--selected")).not.toBe(color(values, "--bg"));
     });
   }
 
-  it("takes Hangar Note's accent, not Hangar's blue", () => {
-    expect(theme(false).get("--accent")).toBe("#ffb547");
-    expect(theme(true).get("--accent")).toBe("#875801");
+  it("takes Hangar Note's gold, not Hangar's accent", () => {
+    expect(tokensIn("dark").get("--accent")).toBe("#ffb547");
+    expect(tokensIn("light").get("--accent")).toBe("#7a4f00");
   });
 });

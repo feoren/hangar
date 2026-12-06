@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { Profile } from "./api";
+import { APPEARANCE_SETTINGS } from "./appearance";
 import { createTranslator } from "./i18n";
 import type { MenuGroup } from "./AppMenu";
 import type { LauncherItem } from "./LauncherDialog";
@@ -503,5 +504,61 @@ describe("buildLauncherItems", () => {
     entry?.run();
     expect(run).toHaveBeenCalledWith(compact);
     expect(items.find((item) => item.key === "agent-command:/review")?.label).toBe("Review");
+  });
+});
+
+describe("appearances in quick access", () => {
+  it("offers every appearance by name, marks the current one and stores a choice", () => {
+    const choose = vi.fn();
+    const items = buildLauncherItems(context({ appearance: { current: "fog", choose } }));
+    const entries = items.filter((item) => item.key.startsWith("appearance:"));
+    expect(entries.map((item) => item.key)).toEqual(
+      APPEARANCE_SETTINGS.map((setting) => `appearance:${setting}`),
+    );
+    expect(entries.every((item) => item.section === "commands")).toBe(true);
+    const fog = entries.find((item) => item.key === "appearance:fog");
+    expect(fog?.label).toBe("Theme: Fog");
+    expect(fog?.detail).toBe(createTranslator("en")("folders.current"));
+    expect(entries.filter((item) => item.detail !== undefined)).toHaveLength(1);
+    entries.find((item) => item.key === "appearance:midnight")?.run();
+    expect(choose).toHaveBeenCalledWith("midnight");
+  });
+
+  it("finds them by searching for the theme", () => {
+    const items = buildLauncherItems(
+      context({ appearance: { current: "system", choose: vi.fn() } }),
+    );
+    const ranked = flatEntries(rankEntries(items, "theme paper"));
+    expect(ranked[0]?.key).toBe("appearance:paper");
+  });
+
+  it("leaves out the app menu's appearance submenu, which the entries cover", () => {
+    const t = createTranslator("en");
+    const run = vi.fn();
+    const menu: MenuGroup[] = [
+      {
+        label: "View",
+        items: [
+          {
+            type: "submenu",
+            label: t("settings.theme"),
+            items: [{ type: "action", label: t("settings.themePaper"), run }],
+          },
+          { type: "action", label: "Zoom in", run },
+        ],
+      },
+    ];
+    const withAppearance = buildLauncherItems(
+      context({ menu, appearance: { current: "system", choose: vi.fn() } }),
+    );
+    expect(withAppearance.some((item) => item.label === "Paper")).toBe(false);
+    expect(withAppearance.some((item) => item.label === "Zoom in")).toBe(true);
+    // Without the appearance entries the menu's own entry stays findable.
+    expect(buildLauncherItems(context({ menu })).some((item) => item.label === "Paper")).toBe(true);
+  });
+
+  it("has none without the appearance in the context", () => {
+    const items = buildLauncherItems(context());
+    expect(items.some((item) => item.key.startsWith("appearance:"))).toBe(false);
   });
 });

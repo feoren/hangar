@@ -200,6 +200,11 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Startziel                                       | start target                      | where the next session starts, `startTarget.ts`                                                       |
 | Laufende Projekte                               | running projects                  | project folders of running sessions, folder menu                                                      |
 | Suchleiste, Treffer                             | search bar, match                 | `SearchBar.tsx`                                                                                       |
+| Erscheinungsbild                                | appearance                        | the app's full color set: Light, Paper, Fog, Twilight, Dark, Midnight, High contrast; `appearance.ts` |
+| Modus (hell, dunkel)                            | mode                              | light or dark, the mark every appearance carries; `data-theme`                                        |
+| Akzentfarbe                                     | accent color                      | buttons, focus, selection and links; `accent`                                                         |
+| System-Paar                                     | system pair                       | the light and the dark appearance "System" shows                                                      |
+| Hoher Kontrast                                  | high contrast                     | the AAA appearance, dark                                                                              |
 | Farbschema                                      | color scheme                      | `terminalLook.ts`                                                                                     |
 | Erscheinungsbild des Terminals                  | terminal look                     | scheme, font, cursor                                                                                  |
 | Ziehen und Ablegen                              | drag and drop                     | files onto a pane                                                                                     |

@@ -24,6 +24,16 @@ import {
   parseNotesPanelHidden,
   type NotesOpenIn,
 } from "./notesMode";
+import {
+  DEFAULT_ACCENT,
+  DEFAULT_SYSTEM_PAIR,
+  parseAccent,
+  parseAppearanceSetting,
+  parsePairAppearance,
+  type Accent,
+  type Appearance,
+  type AppearanceSetting,
+} from "./appearance";
 import { DEFAULT_SHAPE, parseBrainShape, type BrainShape } from "./brainShape";
 import { DEFAULT_TREE_FLOW, parseTreeFlow, type TreeFlowPrefs } from "./treeFlow";
 import { defaultSnippets, parseSnippets, type Snippet } from "./snippets";
@@ -42,7 +52,6 @@ import { isSessionGrouping, type SessionGrouping } from "./sessionGroups";
 import { clampStallMinutes, STALL_MINUTES } from "./stall";
 import { clampWaitMinutes, WAIT_MINUTES } from "./waitHint";
 import { DEFAULT_LOOKS, parseStateLooks, type StateLooks } from "./stateLook";
-import { isThemeSetting, type ThemeSetting } from "./theme";
 import { DEFAULT_VIEWER_THEME, parseViewerTheme, type ViewerTheme } from "./viewerThemes";
 
 export const SETTINGS_STORAGE_KEY = "hangar.settings";
@@ -127,8 +136,18 @@ export const CHIME_VOLUME = { min: 5, max: 100, step: 5, default: 40 } as const;
 
 export interface Settings {
   language: Language;
-  /** Appearance; "system" follows the operating system, also at runtime. */
-  theme: ThemeSetting;
+  /**
+   * Appearance (appearance.ts); "system" shows `lightAppearance` or `darkAppearance` as the
+   * operating system is light or dark, also at runtime. Named `theme` since the time it held
+   * only light, dark and system, which keep their meaning.
+   */
+  theme: AppearanceSetting;
+  /** What "System" shows while the operating system is light: a light appearance. */
+  lightAppearance: Appearance;
+  /** What "System" shows while the operating system is dark: a dark appearance. */
+  darkAppearance: Appearance;
+  /** Buttons, focus, selection and links, in every appearance. */
+  accent: Accent;
   attentionEnabled: boolean;
   /** Color and pulse of each session state in the sidebar (stateLook.ts). */
   looks: StateLooks;
@@ -358,6 +377,9 @@ export function defaultSettings(language: Language): Settings {
   return {
     language,
     theme: "system",
+    lightAppearance: DEFAULT_SYSTEM_PAIR.light,
+    darkAppearance: DEFAULT_SYSTEM_PAIR.dark,
+    accent: DEFAULT_ACCENT,
     attentionEnabled: true,
     looks: DEFAULT_LOOKS,
     dotAnimation: DEFAULT_DOT_ANIMATION,
@@ -472,7 +494,10 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
   const chosenLanguage = isLanguage(language) ? language : defaults.language;
   return {
     language: chosenLanguage,
-    theme: isThemeSetting(theme) ? theme : defaults.theme,
+    theme: parseAppearanceSetting(theme),
+    lightAppearance: parsePairAppearance(get("lightAppearance"), "light"),
+    darkAppearance: parsePairAppearance(get("darkAppearance"), "dark"),
+    accent: parseAccent(get("accent")),
     // Never from localStorage, like the notice settings below: the backend keeps them.
     attentionEnabled: defaults.attentionEnabled,
     // Older versions stored one attention color instead; it carries over to both waiting states.

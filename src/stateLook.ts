@@ -1,8 +1,9 @@
 // How each session state looks in the sidebar: its color, how strongly the row pulses and how long
 // one pulse takes. Stored in the settings; `color: null` means the state's own default, so the
-// defaults keep today's look in both themes (working and pause follow the theme's green, an error
-// its red). Pure, so parsing, defaults and the pulse levels can be tested.
+// defaults follow the appearance (working and pause take its green, an error its red). Pure, so
+// parsing, defaults and the pulse levels can be tested.
 
+import { appearanceMode, appearanceTokens, DEFAULT_ACCENT, type Appearance } from "./appearance";
 import type { Theme } from "./theme";
 
 /**
@@ -30,11 +31,11 @@ export type StateLooks = Readonly<Record<LookState, StateLook>>;
 /** The calm cream that has marked waiting sessions since the first version. */
 export const CREAM = "#f2e3c6";
 
-/** Mirrors `--ok` per theme: the default of working and pause. */
-const OK: Record<Theme, string> = { dark: "#57ab5a", light: "#1a7f37" };
+/** Mirrors `--ok` per mode (light and dark appearance): the default of working and pause. */
+const OK: Record<Theme, string> = { dark: "#57ab5a", light: "#146c2e" };
 
-/** Mirrors `--error` per theme: the default of failed. */
-const ERROR: Record<Theme, string> = { dark: "#f47067", light: "#cf222e" };
+/** Mirrors `--error` per mode (light and dark appearance): the default of failed. */
+const ERROR: Record<Theme, string> = { dark: "#f47067", light: "#b21d28" };
 
 export const DEFAULT_LOOKS: StateLooks = {
   working: { color: null, pulse: "off", seconds: PULSE_SECONDS.default },
@@ -74,10 +75,18 @@ export function normalizeColor(value: unknown): string | null {
   return /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null;
 }
 
-/** The color a state shows when the user picked none. */
-export function defaultColor(state: LookState, theme: Theme): string {
-  if (state === "failed") return ERROR[theme];
-  return lookWaits(state) ? CREAM : OK[theme];
+/**
+ * The color a state shows when the user picked none: the appearance's own `--ok` or `--error`
+ * where it sets one (appearance.ts), else the mode's (styles.css). The breath's strength and the
+ * edges are measured from this color, so it has to be the one on screen.
+ */
+export function defaultColor(state: LookState, appearance: Appearance): string {
+  if (lookWaits(state)) return CREAM;
+  const token = state === "failed" ? "--error" : "--ok";
+  const own = appearanceTokens(appearance, DEFAULT_ACCENT)[token];
+  if (own !== undefined) return own;
+  const mode = appearanceMode(appearance);
+  return state === "failed" ? ERROR[mode] : OK[mode];
 }
 
 /**
@@ -90,8 +99,8 @@ export function themeToken(state: LookState): string | null {
 }
 
 /** The color a state shows right now, as `#rrggbb`. */
-export function resolvedColor(looks: StateLooks, state: LookState, theme: Theme): string {
-  return looks[state].color ?? defaultColor(state, theme);
+export function resolvedColor(looks: StateLooks, state: LookState, appearance: Appearance): string {
+  return looks[state].color ?? defaultColor(state, appearance);
 }
 
 /** Presets for one state, without the one its default already shows. */

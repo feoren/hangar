@@ -46,7 +46,8 @@ import { loadSettings } from "./settings";
 import { focusCycleStep, matchShortcut, nextFocusZone } from "./shortcuts";
 import { SidePanel } from "./SidePanel";
 import { teammateOverlapsBySession, type TeammateOverlap } from "./team";
-import { applyDocumentTheme, resolveTheme, subscribeSystemTheme, systemPrefersDark } from "./theme";
+import { appearanceOf, applyAppearance } from "./appearance";
+import { subscribeSystemTheme, systemPrefersDark } from "./theme";
 import { takesSnapshots, timelineAvailability } from "./timeline";
 import { useNoteAppStatus } from "./useHangarNote";
 
@@ -129,7 +130,7 @@ export function PanelWindow() {
     setCurrentLanguage(settings.language);
     document.documentElement.lang = settings.language;
     document.title = `${t(SIDE_TAB_LABELS[shownTab])} · Hangar`;
-    applyDocumentTheme(resolveTheme(settings.theme, systemDark));
+    applyAppearance(appearanceOf(settings, systemDark), settings.accent);
   }, [settings, t, shownTab, systemDark]);
 
   /** Shows a tab and gives it the focus, as the main window's shortcuts do. */

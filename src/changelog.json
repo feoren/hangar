@@ -18,6 +18,20 @@
         "zh": "更简单：设置先只显示最重要的项，搜索能找到每个设置，Ctrl+Shift+P 也能找到单个设置，按 ? 可查看所有快捷键。"
       },
       {
+        "de": "Sieben Erscheinungsbilder statt Hell und Dunkel, darunter ein ruhigeres Hellgrau und Hoher Kontrast, dazu fünf Akzentfarben. Wechsle unten links.",
+        "en": "Seven themes instead of light and dark, including a calmer light gray and High contrast, plus five accent colors. Switch at the bottom left.",
+        "el": "Επτά θέματα αντί για φωτεινό και σκοτεινό, με πιο ήρεμο ανοιχτό γκρι και Υψηλή αντίθεση, και πέντε χρώματα έμφασης. Άλλαξε κάτω αριστερά.",
+        "es": "Siete temas en vez de claro y oscuro, con un gris claro más tranquilo y Alto contraste, y cinco colores de acento. Cambia abajo a la izquierda.",
+        "fr": "Sept thèmes au lieu de clair et sombre, dont un gris clair plus calme et Contraste élevé, plus cinq couleurs d'accent. Change en bas à gauche.",
+        "it": "Sette temi invece di chiaro e scuro, tra cui un grigio chiaro più calmo e Contrasto elevato, più cinque colori di accento. Cambia in basso a sinistra.",
+        "ja": "ライトとダークに代わる 7 つのテーマ（落ち着いたライトグレー、ハイコントラストなど）と 5 つのアクセントカラー。左下から切り替えられます。",
+        "pl": "Siedem motywów zamiast jasnego i ciemnego, w tym spokojniejszy jasnoszary i Wysoki kontrast, oraz pięć kolorów akcentu. Zmieniaj w lewym dolnym rogu.",
+        "pt": "Sete temas em vez de claro e escuro, com um cinza-claro mais calmo e Alto contraste, e cinco cores de destaque. Troque no canto inferior esquerdo.",
+        "ru": "Семь тем вместо светлой и тёмной, среди них спокойная светло-серая и Высокий контраст, и пять акцентных цветов. Переключай внизу слева.",
+        "tr": "Açık ve koyu yerine yedi tema, aralarında daha sakin açık gri ve Yüksek karşıtlık, ayrıca beş vurgu rengi. Sol alttan geçiş yap.",
+        "zh": "七种主题取代浅色和深色，包括更柔和的浅灰和高对比度，另有五种强调色。点击左下角即可切换。"
+      },
+      {
         "de": "Neuer Bereich „Skills“ in den Einstellungen: finden, gruppieren, ein- und ausschalten und von einem Agenten pflegen lassen.",
         "en": "New Skills area in Settings: find, group and switch skills on or off, and let an agent create or update them.",
         "el": "Νέα ενότητα Skills στις Ρυθμίσεις: βρες, ομαδοποίησε, ενεργοποίησε ή απενεργοποίησε skills και ανάθεσέ τα σε agent.",

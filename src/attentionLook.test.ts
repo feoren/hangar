@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { appearanceMode, APPEARANCES, surfaces } from "./appearance";
 import { attentionEdges, attentionTint, mixColors, textOnColor } from "./attentionLook";
 import { CREAM as DEFAULT_ATTENTION_COLOR, LOOK_PRESETS as ATTENTION_PRESETS } from "./stateLook";
 import { contrastRatio } from "./theme";
@@ -46,9 +47,31 @@ describe("attentionTint", () => {
   it("weakens dark colors in the light theme so the text stays readable", () => {
     const tint = attentionTint("#123456", "light");
     expect(tint.high).toBeLessThan(40);
-    const background = mixColors("#123456", tint.high, "#f3f5f8");
-    expect(contrastRatio(background, "#1f2328")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(background, "#59636e")).toBeGreaterThanOrEqual(3);
+    const row = surfaces("light");
+    const background = mixColors("#123456", tint.high, row.panel);
+    expect(contrastRatio(background, row.text)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(background, row.muted)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("measures against the sidebar of the appearance on screen", () => {
+    for (const appearance of APPEARANCES) {
+      const row = surfaces(appearance);
+      for (const color of ["#123456", "#f2e3c6", "#f0b429"]) {
+        const tint = attentionTint(color, appearance);
+        const background = mixColors(color, tint.high, row.panel);
+        // The weakest tint is a floor (10 % dark, 20 % light); above it the text keeps 4.5 : 1.
+        const floor = appearanceMode(appearance) === "light" ? 20 : 10;
+        if (tint.high > floor) {
+          expect(
+            contrastRatio(background, row.text),
+            `${appearance} ${color}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      const edges = attentionEdges("#f2e3c6", appearance);
+      expect(contrastRatio(edges.strong, row.panel), appearance).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(edges.text, row.panel), appearance).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("keeps the dark theme's muted text readable at the peak", () => {

@@ -44,12 +44,12 @@ import { clampStallMinutes, STALL_MINUTES } from "./stall";
 import { clampWaitMinutes, WAIT_MINUTES } from "./waitHint";
 import { StatusChip } from "./StatusChip";
 import type { BadgeLook } from "./programPrefs";
-import type { Theme } from "./theme";
+import type { Appearance } from "./appearance";
 
 interface Props {
   settings: Settings;
   /** Appearance shown right now, for the default colors of working and pause. */
-  theme: Theme;
+  appearance: Appearance;
   onChange: (patch: Partial<Settings>) => void;
 }
 
@@ -106,7 +106,7 @@ const LOOKS_WITHOUT_ATTENTION: readonly LookState[] = ["idle", "failed"];
  * hours and the looks of a resting or failed session apply without it (quiet hours also hold back
  * the budget warning, costs.ts), so they always show.
  */
-export function AttentionSettings({ settings, theme, onChange }: Props) {
+export function AttentionSettings({ settings, appearance, onChange }: Props) {
   const t = useT();
   const enabled = settings.attentionEnabled;
   const states = enabled
@@ -199,7 +199,7 @@ export function AttentionSettings({ settings, theme, onChange }: Props) {
       {enabled && <PhonePushSettings />}
 
       <SettingsGroup setting="stateLooks" title={t("look.heading")} description={t("look.help")}>
-        <LookList states={states} settings={settings} theme={theme} onChange={onChange} />
+        <LookList states={states} settings={settings} appearance={appearance} onChange={onChange} />
       </SettingsGroup>
 
       {enabled && (
@@ -363,12 +363,12 @@ function QuietHoursRow({
 function LookList({
   states,
   settings,
-  theme,
+  appearance,
   onChange,
 }: {
   states: readonly LookState[];
   settings: Settings;
-  theme: Theme;
+  appearance: Appearance;
   onChange: (patch: Partial<Settings>) => void;
 }) {
   const [open, setOpen] = useState<LookState | null>(null);
@@ -379,7 +379,7 @@ function LookList({
           key={state}
           state={state}
           settings={settings}
-          theme={theme}
+          appearance={appearance}
           open={open === state}
           onToggle={() => {
             setOpen((current) => (current === state ? null : state));
@@ -394,14 +394,14 @@ function LookList({
 function LookRow({
   state,
   settings,
-  theme,
+  appearance,
   open,
   onToggle,
   onChange,
 }: {
   state: LookState;
   settings: Settings;
-  theme: Theme;
+  appearance: Appearance;
   open: boolean;
   onToggle: () => void;
   onChange: (patch: Partial<Settings>) => void;
@@ -409,7 +409,7 @@ function LookRow({
   const t = useT();
   const id = `look-${state}`;
   const name = t(STATE_NAMES[state]);
-  const color = resolvedColor(settings.looks, state, theme);
+  const color = resolvedColor(settings.looks, state, appearance);
   // An unseen error waits like done and asks, so its preview breathes the same way.
   const waits = lookWaits(state) || state === "failed";
   return (
@@ -466,7 +466,12 @@ function LookRow({
           role="group"
           aria-labelledby={`${id}-toggle`}
         >
-          <LookEditor state={state} settings={settings} theme={theme} onChange={onChange} />
+          <LookEditor
+            state={state}
+            settings={settings}
+            appearance={appearance}
+            onChange={onChange}
+          />
         </div>
       )}
     </div>
@@ -477,19 +482,19 @@ function LookRow({
 function LookEditor({
   state,
   settings,
-  theme,
+  appearance,
   onChange,
 }: {
   state: LookState;
   settings: Settings;
-  theme: Theme;
+  appearance: Appearance;
   onChange: (patch: Partial<Settings>) => void;
 }) {
   const t = useT();
   const name = useId();
   const look = settings.looks[state];
   const chosen = chosenSwatch(state, look);
-  const color = resolvedColor(settings.looks, state, theme);
+  const color = resolvedColor(settings.looks, state, appearance);
   const update = (patch: Parameters<typeof withLook>[2]) => {
     onChange({ looks: withLook(settings.looks, state, patch) });
   };
@@ -518,7 +523,10 @@ function LookEditor({
                   update({ color: null });
                 }}
               />
-              <span className="swatch-color" style={{ background: defaultColor(state, theme) }} />
+              <span
+                className="swatch-color"
+                style={{ background: defaultColor(state, appearance) }}
+              />
             </label>
             {presetsFor(state).map((preset) => (
               <label key={preset.id} className="swatch" title={t(COLOR_NAMES[preset.id])}>

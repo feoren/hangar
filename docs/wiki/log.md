@@ -2481,3 +2481,15 @@ Pages changed: [[0042-many-sessions-daily-use]] (new).
 `pinned` and `icon` moved from `workspace.json` into the companion file `session-marks.json`, so
 every Hangar up to 0.20 still reads the workspace; the recently opened list keeps the icon.
 Pages changed: [[0042-many-sessions-daily-use]].
+
+## [2026-12-06] query | Appearances and accent color
+Seven appearances instead of light and dark (the light one revised from white to light gray), an
+accent color in five choices, a system pair, Hangar's terminal palette per appearance and a test
+that computes every token pair's contrast for every appearance with every accent. Pages changed:
+[[0043-appearances-and-accent]] (new).
+
+## [2026-12-06] query | Appearances: review fixes
+"System" in the appearance menus names what it would show, not the fixed appearance on screen; the
+state colors' defaults and their breath follow the appearance's own `--ok` and `--error`; the
+appearances are in quick access and in the settings catalog; `data-accent` is gone (no rule read
+it). Pages changed: [[0043-appearances-and-accent]].

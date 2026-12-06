@@ -113,7 +113,7 @@ import {
   type DetailLine,
   type StatusLine,
 } from "./statusLine";
-import type { Theme } from "./theme";
+import type { Appearance, AppearanceSetting } from "./appearance";
 import { edgeClass, rowEdge, rowLook, runsAgent, sessionChip, type ChipKind } from "./sessionChip";
 import { RepoTeammates } from "./RepoTeammates";
 import { lookClass } from "./stateLook";
@@ -226,10 +226,15 @@ interface Props {
   onFocusTerminal: () => void;
   /** Hangar's own version (as getVersion returns it), `null` until known. */
   version: string | null;
-  /** Chosen color mode ("System" follows the system); set from the account menu. */
-  /** The color mode on screen, for the footer's light and dark switch. */
-  theme: Theme;
-  onToggleTheme: () => void;
+  /** The appearance on screen ("System" resolved), for the footer's quick menu. */
+  appearance: Appearance;
+  /** The stored appearance choice. */
+  appearanceSetting: AppearanceSetting;
+  /** What "System" would show right now, for the quick menu. */
+  systemAppearance: Appearance;
+  onAppearance: (setting: AppearanceSetting) => void;
+  /** Opens Settings on the accent (Settings > Appearance). */
+  onAppearanceSettings: () => void;
   /** Where the next session starts (startTarget.ts). */
   target: StartTarget;
   /** Project folders of the running sessions, for the folder menu. */
@@ -876,8 +881,11 @@ export function Sidebar(props: Props) {
       onToggleTeam={props.onToggleTeam}
       onOpenAccount={props.onOpenAccount}
       onOpenSettings={props.onOpenSettings}
-      theme={props.theme}
-      onToggleTheme={props.onToggleTheme}
+      appearance={props.appearance}
+      appearanceSetting={props.appearanceSetting}
+      systemAppearance={props.systemAppearance}
+      onAppearance={props.onAppearance}
+      onAppearanceSettings={props.onAppearanceSettings}
     />
   );
   const peekView =
