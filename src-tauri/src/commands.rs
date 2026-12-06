@@ -1039,6 +1039,30 @@ pub async fn create_update_session(
     .map_err(|error| ManagerError::Task(error.to_string()))?
 }
 
+/// Starts the install of a missing program as a session of its own (ADR 0045). The frontend
+/// only names the profile; the command comes from the catalog's install command for this
+/// platform, run as an argv list ([`crate::install_run`]), and the session shows it first. Async
+/// for the same reason as [`create_update_session`].
+#[tauri::command]
+pub async fn create_install_session(
+    app: tauri::AppHandle,
+    profile_id: String,
+    size: TermSize,
+    on_event: Channel<SessionEvent>,
+) -> Result<SessionInfo, ManagerError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let watch = UpdateWatch::new(&app, &profile_id);
+        let session = Arc::clone(&watch.session);
+        let manager = app.state::<SessionManager>();
+        let info =
+            manager.create_install(&profile_id, size, update_sink(app.clone(), on_event, watch))?;
+        let _ = session.set(info.id);
+        Ok(info)
+    })
+    .await
+    .map_err(|error| ManagerError::Task(error.to_string()))?
+}
+
 /// `false` when the session's input queue is full (its program does not read right now); the
 /// window sends the same text again a moment later. At most [`crate::manager::MAX_WRITE`] bytes
 /// per call: the window splits a larger paste.

@@ -380,6 +380,20 @@
         "ru": "Проще: итоги дня на карточке, уведомление о расходах, лента времени-ползунок. На телефон приходят только вопросы и сбои; «готово» можно снова включить.",
         "tr": "Daha basit: günün özeti tek kartta, maliyet uyarısı, kaydırıcılı zaman çizelgesi. Telefona yalnızca sorular ve hatalar gelir; “bitti” ayarlardan açılır.",
         "zh": "更简单：一张卡片查看今天、每个会话的费用提醒、滑块时间线。手机现在只收到提问和失败；可在手机设置中重新开启“已完成”通知。"
+      },
+      {
+        "de": "Einfacher starten: Eine kurze Einführung beim ersten Start, leere Flächen mit dem nächsten Schritt und fehlende Agenten mit einem Klick installieren.",
+        "en": "Easier start: a short guide on first launch, empty views that offer the next step, and missing agents installed with one click.",
+        "el": "Πιο εύκολη εκκίνηση: σύντομος οδηγός στην πρώτη εκκίνηση, κενές προβολές με το επόμενο βήμα και εγκατάσταση πρακτόρων με ένα κλικ.",
+        "es": "Inicio más fácil: una breve guía en el primer arranque, vistas vacías con el siguiente paso e instalación de agentes que faltan con un clic.",
+        "fr": "Démarrage plus simple : un court guide au premier lancement, des vues vides qui proposent la suite et l’installation d’un agent manquant en un clic.",
+        "it": "Avvio più semplice: una breve guida al primo avvio, viste vuote con il passo successivo e installazione degli agenti mancanti con un clic.",
+        "ja": "始めやすく: 初回起動の簡単な案内、次の操作を示す空の画面、足りないエージェントをワンクリックでインストールできます。",
+        "pl": "Łatwiejszy start: krótki przewodnik przy pierwszym uruchomieniu, puste widoki z kolejnym krokiem i instalacja brakujących agentów jednym kliknięciem.",
+        "pt": "Início mais fácil: um guia curto na primeira execução, telas vazias com o próximo passo e instalação de agentes ausentes com um clique.",
+        "ru": "Проще начать: краткое знакомство при первом запуске, пустые экраны с подсказкой следующего шага и установка недостающих агентов одним щелчком.",
+        "tr": "Daha kolay başlangıç: ilk açılışta kısa bir tanıtım, bir sonraki adımı gösteren boş görünümler ve eksik ajanları tek tıkla kurma.",
+        "zh": "更易上手：首次启动时的简短引导、会提示下一步的空白视图，以及一键安装缺少的智能体。"
       }
     ]
   },

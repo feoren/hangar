@@ -627,6 +627,79 @@ fn update_session_runs_update_hint_and_restart_repeats_it() {
     assert_eq!(manager.list().len(), 1);
 }
 
+/// A missing program installs through a visible session of kind update: the catalog's command
+/// runs in the home folder, and a restart repeats it. Commands with two steps stay copy-only.
+#[test]
+fn install_session_runs_the_catalog_command_and_restart_repeats_it() {
+    let echo = "cmd /d /c echo hangar-install-ok";
+    let unix = "echo hangar-install-ok";
+    let toml = format!(
+        "[[agent]]
+id = \"fresh\"
+name = \"Fresh\"
+commands = [\"hangar-does-not-exist\"]
+install_windows = {echo:?}
+install_unix = {unix:?}
+
+[[agent]]
+id = \"copyonly\"
+name = \"Copy only\"
+commands = [\"hangar-does-not-exist-either\"]
+install_windows = \"python -m pip install x && x\"
+install_unix = \"python -m pip install x && x\"
+"
+    );
+    let catalog = agent_catalog::parse(&toml).unwrap();
+    let manager = SessionManager::new(
+        vec![profile("here", "cmd", &["/d", "/c", "echo here"])],
+        catalog,
+        common::home(),
+    );
+    let listed = manager.profiles();
+    assert!(listed.iter().find(|p| p.id == "fresh").unwrap().installable);
+    assert!(
+        !listed
+            .iter()
+            .find(|p| p.id == "copyonly")
+            .unwrap()
+            .installable
+    );
+    assert!(!listed.iter().find(|p| p.id == "here").unwrap().installable);
+
+    let (tx, rx) = channel();
+    let info = manager
+        .create_install("fresh", SIZE, move |e| tx.send(e).unwrap_or(()))
+        .unwrap();
+    assert_eq!(info.kind, SessionKind::Update);
+    assert_eq!(info.title, "Install: Fresh");
+    assert_eq!(info.cwd, common::home());
+    let (output, code) = collect_until_exit(&manager, info.id, &rx);
+    assert!(output.contains("hangar-install-ok"), "Output: {output:?}");
+    assert_eq!(code, Some(0));
+    wait_for_status(&manager, info.id, Status::Exited);
+
+    let (tx2, rx2) = channel();
+    manager
+        .restart(info.id, SIZE, move |e| tx2.send(e).unwrap_or(()))
+        .unwrap();
+    let (output, code) = collect_until_exit(&manager, info.id, &rx2);
+    assert!(output.contains("hangar-install-ok"), "Output: {output:?}");
+    assert_eq!(code, Some(0));
+
+    assert!(matches!(
+        manager.create_install("copyonly", SIZE, |_| {}),
+        Err(ManagerError::NoInstallCommand(name)) if name == "Copy only"
+    ));
+    assert!(matches!(
+        manager.create_install("here", SIZE, |_| {}),
+        Err(ManagerError::AlreadyInstalled(_))
+    ));
+    assert!(matches!(
+        manager.create_install("unknown", SIZE, |_| {}),
+        Err(ManagerError::UnknownProfile(_))
+    ));
+}
+
 /// Without `update_hint` the plan decides: an installation-aware self-updater runs as the resolved
 /// absolute program with its arguments; a program whose installer is unknown gets no run plan.
 #[test]

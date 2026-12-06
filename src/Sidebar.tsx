@@ -361,6 +361,8 @@ interface Props {
    * GitHub or the GitHub CLI is missing or signed out (ADR 0032).
    */
   onStartFromIssue?: (() => void) | null;
+  /** Starts a session (the next program); the empty list offers it as its next step. */
+  onNewSession?: (() => void) | null;
   /** Sessions grouped by program or by project folder. */
   grouping: SessionGrouping;
   onGrouping: (grouping: SessionGrouping) => void;
@@ -1689,7 +1691,16 @@ export function Sidebar(props: Props) {
           aria-label={t("sidebar.sessions")}
           ref={sessionList}
         >
-          {sessions.length === 0 && <li className="hint">{t("sidebar.noSessions")}</li>}
+          {sessions.length === 0 && (
+            <li className="hint empty-hint">
+              <span>{t("sidebar.noSessions")}</span>
+              {props.onNewSession != null && (
+                <button type="button" className="secondary-button" onClick={props.onNewSession}>
+                  {t("menu.newSession")}
+                </button>
+              )}
+            </li>
+          )}
           {programGroups()}
         </ul>
         <WaitingEdge edge="below" hint={edgeHints.below} onReveal={revealRow} />

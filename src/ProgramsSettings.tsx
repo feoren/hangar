@@ -637,7 +637,17 @@ function IconEditor({
 }
 
 /** Catalog agents that are not installed, with project page and install command. */
-export function AvailableList({ profiles }: { profiles: Profile[] }) {
+export function AvailableList({
+  profiles,
+  installing,
+  onInstall,
+}: {
+  profiles: Profile[];
+  /** Programs whose install or update session is running right now. */
+  installing: ReadonlySet<string>;
+  /** Starts the install in a visible session (`api.createInstallSession`). */
+  onInstall: (profileId: string) => void;
+}) {
   const t = useT();
   const [feedback, setFeedback] = useState<{ id: string; ok: boolean } | null>(null);
   const anchor = useSettingAnchor("availablePrograms");
@@ -668,6 +678,9 @@ export function AvailableList({ profiles }: { profiles: Profile[] }) {
       ) : (
         <>
           <p className="muted setting-group-desc">{t("settings.availableHelp")}</p>
+          {profiles.some((profile) => profile.installable === true) && (
+            <p className="muted setting-group-desc">{t("install.help")}</p>
+          )}
           <ul className="available-list">
             {profiles.map((profile) => {
               const command = profile.installHint;
@@ -677,6 +690,19 @@ export function AvailableList({ profiles }: { profiles: Profile[] }) {
                 <li key={profile.id} className="available-item">
                   <div className="available-head">
                     <span className="program-title">{profile.name}</span>
+                    {profile.installable === true && (
+                      <button
+                        type="button"
+                        className="secondary-button install-button"
+                        disabled={installing.has(profile.id)}
+                        aria-label={t("install.buttonFor", { name: profile.name })}
+                        onClick={() => {
+                          onInstall(profile.id);
+                        }}
+                      >
+                        {installing.has(profile.id) ? t("install.running") : t("install.button")}
+                      </button>
+                    )}
                     {command && (
                       <button
                         type="button"

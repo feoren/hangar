@@ -68,6 +68,8 @@ interface Props {
   inSplit?: { layout: LayoutId; slot: number; menu: ReactNode } | undefined;
   /** Escape in the pane; default: `onClose`. A split pane gives the keyboard back instead. */
   onEscape?: (() => void) | undefined;
+  /** Opens the sub-agent settings; the empty list offers it as its next step. */
+  onManage?: (() => void) | undefined;
 }
 
 export function SubAgentPane({
@@ -83,6 +85,7 @@ export function SubAgentPane({
   ratios,
   inSplit,
   onEscape,
+  onManage,
 }: Props) {
   const t = useT();
   const { view } = useSubAgentView(watchKey);
@@ -148,6 +151,7 @@ export function SubAgentPane({
         focusOnShow={focusOnShow}
         onFocused={focused}
         onKeyDown={onKeyDown}
+        onManage={onManage}
         onPick={(id, byKeyboard) => {
           setFocusOnShow(byKeyboard);
           onPick(id);
@@ -420,6 +424,7 @@ interface AgentListProps {
   onFocused: () => void;
   onKeyDown: (event: KeyboardEvent) => void;
   onPick: (id: string, byKeyboard: boolean) => void;
+  onManage: (() => void) | undefined;
 }
 
 /** Every sub-agent in one compact list, newest first; a row shows its activity. */
@@ -431,6 +436,7 @@ function AgentList({
   onFocused,
   onKeyDown,
   onPick,
+  onManage,
 }: AgentListProps) {
   const t = useT();
   const now = useClock(TICK_MS);
@@ -452,7 +458,14 @@ function AgentList({
       </header>
       <div className="subagent-body" tabIndex={-1} aria-label={heading} ref={body}>
         {agents.length === 0 ? (
-          <p className="log-note">{t("subAgents.none")}</p>
+          <div className="log-note">
+            <p>{t("subAgents.none")}</p>
+            {onManage !== undefined && (
+              <button type="button" className="secondary-button" onClick={onManage}>
+                {t("subAgents.manage")}
+              </button>
+            )}
+          </div>
         ) : (
           <ul className="subagent-list">
             {[...agents].reverse().map((agent) => {

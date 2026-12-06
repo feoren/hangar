@@ -67,6 +67,7 @@ pub mod hook_http;
 pub mod hook_recipes;
 pub mod icon;
 pub mod install_file;
+pub mod install_run;
 pub mod install_source;
 pub mod instructions;
 pub mod launcher_badge;
@@ -972,6 +973,7 @@ pub fn run() -> tauri::Result<()> {
             commands::panel_to_main,
             commands::check_program_updates,
             commands::create_update_session,
+            commands::create_install_session,
             commands::notify_session,
             commands::session_resources,
             commands::system_usage,

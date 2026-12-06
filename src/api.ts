@@ -43,8 +43,13 @@ export interface Profile {
   /** Result of the PATH search at fetch time; call `listProfiles` again to refresh it. */
   installed: boolean;
   homepage: string | null;
-  /** Install command for this platform, for display only. */
+  /** Install command for this platform, to copy. */
   installHint: string | null;
+  /**
+   * Hangar can run that command itself in a visible session (`createInstallSession`): the program
+   * is missing and the command is one the backend accepts. Older backends send none.
+   */
+  installable?: boolean;
   /** Arguments to resume the last conversation; `null`: resume is not possible. */
   resumeArgs?: string[] | null;
   /** A profile from profiles.toml, which Settings can change and delete. */
@@ -437,6 +442,13 @@ export const api = {
       onEvent,
       ...(expectedPlan === null ? {} : { expectedPlan }),
     }),
+  /**
+   * Starts the install of a missing program as a visible session of its own (kind "update", so
+   * it is never saved). Only the backend picks the command, from the catalog's install command
+   * for this platform; there is no working folder either.
+   */
+  createInstallSession: (profileId: string, size: TermSize, onEvent: Channel<SessionEvent>) =>
+    invoke<SessionInfo>("create_install_session", { profileId, size, onEvent }),
   /**
    * Input to a session, in order per session; a large paste goes in pieces below the backend's
    * limit, and a full input queue is waited out (sessionInput.ts).

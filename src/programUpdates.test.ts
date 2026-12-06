@@ -4,6 +4,7 @@ import { createTranslator } from "./i18n";
 import {
   availableVersion,
   isCheckDue,
+  installNotice,
   isPlanChanged,
   offerShowsInstalled,
   outcomeNotice,
@@ -328,5 +329,36 @@ describe("isCheckDue", () => {
   it("takes another interval", () => {
     expect(isCheckDue(start, start + 1000, 1000)).toBe(true);
     expect(isCheckDue(start, start + 999, 1000)).toBe(false);
+  });
+});
+
+describe("installNotice", () => {
+  const base = {
+    profileId: "claude",
+    sessionId: 3,
+    code: 0,
+    before: null,
+    after: "2.1.0",
+    changed: null,
+    reason: null,
+    copies: [],
+  } as const;
+
+  it("is calm when the program is found afterwards", () => {
+    const notice = installNotice(base, "Claude Code", t);
+    expect(notice.tone).toBe("ok");
+    expect(notice.message).toContain("Claude Code");
+  });
+
+  it("asks for a restart when the install ended well but the program is not found", () => {
+    const notice = installNotice({ ...base, after: null }, "Claude Code", t);
+    expect(notice.tone).toBe("problem");
+    expect(notice.message).not.toBe(installNotice(base, "Claude Code", t).message);
+  });
+
+  it("names a failed install", () => {
+    const notice = installNotice({ ...base, code: 1, reason: "failed", after: null }, "Codex", t);
+    expect(notice.tone).toBe("problem");
+    expect(notice.message).toContain("Codex");
   });
 });

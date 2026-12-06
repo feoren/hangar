@@ -67,6 +67,8 @@ interface Props {
   timeline: TimelineAvailability;
   /** A commit to open in the history (quick access); a new token opens it again. */
   focusCommit?: CommitFocus | null;
+  /** Starts a session (the next program); the view without a session offers it. */
+  onNewSession?: (() => void) | null;
   /** UI language, for relative times and dates. */
   language: string;
   /**
@@ -449,7 +451,14 @@ function ChangesPanelBody(props: Props) {
           />
         </>
       ) : cwd === null || props.sessionId === null ? (
-        <p className="changes-message">{t("changes.noSession")}</p>
+        <div className="changes-message empty-hint">
+          <span>{t("changes.noSession")}</span>
+          {props.onNewSession != null && (
+            <button type="button" className="secondary-button" onClick={props.onNewSession}>
+              {t("menu.newSession")}
+            </button>
+          )}
+        </div>
       ) : view === "timeline" && props.timeline === "detectionOff" ? (
         <p className="changes-message">{t("timeline.detectionOff")}</p>
       ) : view === "timeline" ? (

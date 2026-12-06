@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-create-install-session"
+description = "Enables the create_install_session command without any pre-configured scope."
+commands.allow = ["create_install_session"]
+
+[[permission]]
+identifier = "deny-create-install-session"
+description = "Denies the create_install_session command without any pre-configured scope."
+commands.deny = ["create_install_session"]

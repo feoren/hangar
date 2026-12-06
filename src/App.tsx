@@ -425,6 +425,7 @@ import { installedKey, sameProfiles } from "./profiles";
 import { arrangedProfiles, moveAmong, resolveBadge, startableProfiles } from "./programPrefs";
 import {
   availableVersion,
+  installNotice,
   isPlanChanged,
   outcomeNotice,
   parseUpdateOutcome,
@@ -637,6 +638,8 @@ import { needsLastPromptBar } from "./lastPrompt";
 import { HANGAR_BUILD } from "./buildInfo";
 import { withBuild } from "./version";
 import { VersionText } from "./VersionText";
+import { loadWelcomeDone, needsWelcome, saveWelcomeDone } from "./welcome";
+import { WelcomeDialog } from "./WelcomeDialog";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { ChangesPanel } from "./ChangesPanel";
 import { COMMIT_PAGE, parseGitLog, type ChangesView, type CommitFocus } from "./gitHistory";
@@ -771,6 +774,7 @@ type OpenDialog =
   | "dailyReview"
   | "today"
   | "shortcuts"
+  | "welcome"
   | null;
 
 /**
@@ -1932,6 +1936,25 @@ export function App() {
   }, [anyBraked, linkState.groups]);
 
   /**
+   * The guided first start: once, on a new installation, as soon as the programs are known. The
+   * mark is written when the dialog really shows (effect below), so a crash or a reload does not
+   * bring it back (welcome.ts). If another dialog is open at that moment, the welcome is skipped
+   * for good; on a new installation no other dialog opens by itself.
+   */
+  const welcomeChecked = useRef(false);
+  const welcomeRef = useRef<(list: readonly Profile[]) => void>(() => undefined);
+  useEffect(() => {
+    welcomeRef.current = (list) => {
+      if (welcomeChecked.current || list.length === 0) return;
+      welcomeChecked.current = true;
+      if (!needsWelcome(knownUser, loadWelcomeDone())) return;
+      setDialog((current) => current ?? "welcome");
+    };
+  });
+  useEffect(() => {
+    if (dialog === "welcome") saveWelcomeDone();
+  }, [dialog]);
+  /**
    * Loads the profile list. Focus and visibility often both fire on return; the running
    * query acts as a lock, so two responses never race each other.
    */
@@ -1942,6 +1965,7 @@ export function App() {
       .listProfiles()
       .then((next) => {
         setProfiles((current) => (sameProfiles(current, next) ? current : next));
+        welcomeRef.current(next);
       })
       .catch(onError)
       .finally(() => {
@@ -3658,8 +3682,10 @@ export function App() {
    * on the next start.
    */
   const pendingUpdates = useRef(new Set<string>());
+  /** Sessions that install a missing program (not update): their result reads differently. */
+  const installSessions = useRef(new Set<number>());
   const startUpdate = useCallback(
-    async (profileId: string) => {
+    async (profileId: string, install = false) => {
       // At most one update per program: a second one would work on the same files.
       const running = runningUpdateId(stateRef.current.sessions, profileId);
       if (running !== null) {
@@ -3677,18 +3703,27 @@ export function App() {
       });
       try {
         // No working folder from here: the backend uses the profile's or the home folder.
-        const info = await api.createUpdateSession(
-          profileId,
-          terminal.startSize(INITIAL_SIZE),
-          terminal.createChannel(),
-          updatesRef.current.get(profileId)?.planId ?? null,
-        );
+        const info = install
+          ? await api.createInstallSession(
+              profileId,
+              terminal.startSize(INITIAL_SIZE),
+              terminal.createChannel(),
+            )
+          : await api.createUpdateSession(
+              profileId,
+              terminal.startSize(INITIAL_SIZE),
+              terminal.createChannel(),
+              updatesRef.current.get(profileId)?.planId ?? null,
+            );
         terminal.setId(info.id);
         wire(terminal, info.id);
+        if (install) installSessions.current.add(info.id);
         // Also holds after every restart, because `restart` does not rewire the terminal.
         terminal.onExit = (code) => {
           dispatch({ type: "exited", id: info.id, code });
           afterUpdateRef.current();
+          // A program that was missing may be found now.
+          if (install) loadProfiles(showError);
         };
         const others = [
           ...stateRef.current.sessions.map((session) => session.title),
@@ -3696,17 +3731,21 @@ export function App() {
         ];
         // The backend's title is not translated; the sidebar shows it in the app's language.
         const name = profilesRef.current.find((p) => p.id === profileId)?.name;
-        const base = name === undefined ? info.title : t("update.sessionTitle", { name });
+        const base =
+          name === undefined
+            ? info.title
+            : t(install ? "install.sessionTitle" : "update.sessionTitle", { name });
         const title = numberedTitle(base, others);
         claimedTitles.current.set(info.id, title);
         dispatch({ type: "added", session: await withTitle(info, title) });
         if (terminal.exitCode !== undefined) {
           dispatch({ type: "exited", id: info.id, code: terminal.exitCode });
           afterUpdateRef.current();
+          if (install) loadProfiles(showError);
         }
       } catch (e) {
         terminal.dispose();
-        if (isPlanChanged(errorText(e))) {
+        if (!install && isPlanChanged(errorText(e))) {
           // Never run what was not shown: name it and offer a fresh check.
           const name = profilesRef.current.find((p) => p.id === profileId)?.name ?? profileId;
           setPlanChanged(name);
@@ -3725,6 +3764,7 @@ export function App() {
       terminalLook,
       settings.scrollbackLines,
       showError,
+      loadProfiles,
       wire,
       withTitle,
       t,
@@ -4474,12 +4514,15 @@ export function App() {
     updateResultRef.current = (outcome) => {
       const name =
         profilesRef.current.find((p) => p.id === outcome.profileId)?.name ?? outcome.profileId;
+      const installed =
+        outcome.sessionId !== null && installSessions.current.has(outcome.sessionId);
       setUpdateResult({
-        ...outcomeNotice(outcome, name, t),
+        ...(installed ? installNotice(outcome, name, t) : outcomeNotice(outcome, name, t)),
         sessionId: outcome.sessionId,
         key: Date.now(),
       });
       afterUpdateRef.current();
+      if (installed) loadProfiles(showError);
     };
   });
   useEffect(() => {
@@ -6299,6 +6342,17 @@ export function App() {
   const snippets = usableSnippets(settings.snippets);
   /** Snippets can go into the visible session while its process runs. */
   const canInsert = activeSession !== undefined && activeSession.status !== "exited";
+
+  /** The next step of an empty list or pane: start a session, or `null` while no program can. */
+  const newSessionHere = nextProgram
+    ? () => {
+        perform("newSession");
+      }
+    : null;
+  /** The next step of an empty sub-agent list: the settings where they are made. */
+  const manageSubAgents = () => {
+    openSettings("subAgents");
+  };
 
   const perform = (action: AppAction) => {
     switch (action) {
@@ -8968,6 +9022,7 @@ export function App() {
           onSaveTemplate={openSaveTemplate}
           onOpenArena={arenaOpenable ? openArena : null}
           onStartFromIssue={openIssueDialog}
+          onNewSession={newSessionHere}
           grouping={grouping}
           onGrouping={(sessionGrouping) => {
             updateSettings({ sessionGrouping });
@@ -9318,6 +9373,7 @@ export function App() {
                   hidden={subAgentHidden}
                   onPick={setSubAgentPick}
                   onClose={closeSubAgents}
+                  onManage={manageSubAgents}
                   ratios={subAgentPlan.ratios}
                 />
               )}
@@ -9348,6 +9404,7 @@ export function App() {
                       onView={(view) => {
                         showViewIn(slot, view);
                       }}
+                      onNewSession={newSessionHere}
                     />
                   ) : null,
                 )}
@@ -9371,6 +9428,7 @@ export function App() {
                       splitView.setView(subAgentsZone, null);
                     }}
                     onEscape={focusTerminal}
+                    onManage={manageSubAgents}
                     ratios={splitView.ratios}
                     inSplit={{
                       layout: splitView.layout,
@@ -10598,6 +10656,28 @@ export function App() {
             </div>
           </Dialog>
         )}
+        {dialog === "welcome" && (
+          <WelcomeDialog
+            profiles={profiles}
+            onPickFolder={async () => {
+              try {
+                const picked = await open({ directory: true });
+                return typeof picked === "string" ? picked : null;
+              } catch (e) {
+                showError(e);
+                return null;
+              }
+            }}
+            onInstall={(profileId) => {
+              setDialog(null);
+              void startUpdate(profileId, true);
+            }}
+            onFinish={(choice) => {
+              closeDialog();
+              if (choice !== null) void start(choice.profile, choice.folder ?? undefined);
+            }}
+          />
+        )}
         {dialog === "whatsNew" && changelog !== null && (
           <WhatsNewDialog
             changelog={changelog}
@@ -10661,6 +10741,11 @@ export function App() {
                 setDialog(null);
                 updateActions.confirm(profileId);
               },
+            }}
+            onInstall={(profileId) => {
+              // Like an update: the dialog is modal, the new session should be visible right away.
+              setDialog(null);
+              void startUpdate(profileId, true);
             }}
             onChange={updateSettings}
             driveReady={drive.ready}

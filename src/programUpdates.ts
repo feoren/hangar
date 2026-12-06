@@ -298,6 +298,21 @@ export interface OutcomeNotice {
   paths: readonly string[];
 }
 
+/**
+ * Calm text for the notice after an install session. A program installed into a new PATH folder
+ * is not found until Hangar restarts (the registry change reaches running programs only through
+ * a broadcast, platforms/missing-git-and-node), so exit 0 without a readable version says so.
+ */
+export function installNotice(outcome: UpdateOutcome, name: string, t: Translate): OutcomeNotice {
+  if (outcome.code !== 0) {
+    return { tone: "problem", message: t("installOutcome.failed", { name }), paths: [] };
+  }
+  if (outcome.after !== null) {
+    return { tone: "ok", message: t("installOutcome.done", { name }), paths: [] };
+  }
+  return { tone: "problem", message: t("installOutcome.check", { name }), paths: [] };
+}
+
 /** Calm text for the notice after an update; `name` is the program's display name. */
 export function outcomeNotice(outcome: UpdateOutcome, name: string, t: Translate): OutcomeNotice {
   const version = outcome.after ?? outcome.before ?? "?";

@@ -19304,3 +19304,118 @@ button.sub-agent-card:focus-visible {
   animation: none !important;
   transition: none !important;
 }
+
+/* The guided first start (WelcomeDialog.tsx): one question per step, calm spacing. */
+.welcome {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.dialog .welcome-greeting {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.welcome-step {
+  margin: 0 0 4px;
+}
+
+.dialog .welcome-title {
+  margin: 0 0 12px;
+  font-size: 19px;
+}
+
+.welcome-title:focus {
+  outline: none;
+}
+
+.welcome-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 120px;
+}
+
+.welcome-body p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.welcome-folder {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.welcome-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.welcome-agents legend {
+  margin-bottom: 6px;
+  padding: 0;
+  line-height: 1.5;
+}
+
+.welcome-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.welcome-installs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.welcome-installs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.welcome-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.welcome-nav {
+  display: flex;
+  gap: 8px;
+}
+
+.install-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* An empty list or view: one sentence and, below it, the button for exactly the next step. */
+.empty-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.log-note > p {
+  margin: 0 0 8px;
+}

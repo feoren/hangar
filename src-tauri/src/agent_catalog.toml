@@ -18,7 +18,11 @@
 #   homepage         Project page, display only (the catalog test requires it as a source).
 #   install_windows  Optional. Install command as text, displayed on Windows.
 #   install_unix     Optional. Install command as text, displayed on macOS and Linux.
-#                    Hangar never runs install commands itself.
+#                    Hangar runs it only on a click, in a visible session that first shows the
+#                    exact argv, and only if it is a plain command (`npm install -g x`) or the
+#                    vendor's one-liner `curl -fsSL <https url> | bash|sh` / `irm <https url> | iex`
+#                    (src-tauri/src/install_run.rs, ADR 0045). Anything else, such as two commands
+#                    in one line, stays for copying; the catalog test names those entries.
 #   version_args     Optional. Arguments of the version query (ADR 0003); default ["--version"],
 #                    [] = never query.
 #   resume_args      Optional. Arguments to resume the last conversation in the working folder

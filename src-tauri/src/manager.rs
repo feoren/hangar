@@ -349,6 +349,10 @@ pub enum ManagerError {
     UpdateRunning(String),
     #[error("The update of {0} changed since it was shown; check for updates again")]
     PlanChanged(String),
+    #[error("{0} is already installed")]
+    AlreadyInstalled(String),
+    #[error("Hangar cannot install {0} itself on this machine")]
+    NoInstallCommand(String),
     #[error("{profile} cannot be updated from Hangar: {reason}")]
     NoUpdateCommand {
         profile: String,
@@ -1674,6 +1678,50 @@ impl SessionManager {
         // An installer, not the agent: no instructions, no prompt.
         let extras = StartExtras::default();
         self.start(updater, None, size, plan, kind, (extras, None), title, sink)
+    }
+
+    /// Starts the install of a missing program as a visible session of its own, kind `Update` so
+    /// the window treats it like one (never saved, never repeated on the next start). The
+    /// command is the catalog's, run through [`crate::install_run`]; the first output line shows
+    /// the exact argv. Restarting the session repeats the install. Like an update it runs in the
+    /// home folder and, if one is running for the profile, answers
+    /// [`ManagerError::UpdateRunning`].
+    pub fn create_install(
+        &self,
+        profile_id: &str,
+        size: TermSize,
+        sink: impl EventSink,
+    ) -> Result<SessionInfo, ManagerError> {
+        let path = std::env::var_os("PATH");
+        let pathext = std::env::var_os("PATHEXT");
+        let agent = self.agent(profile_id)?;
+        let name = agent.profile.name.clone();
+        if agent.resolve(path.as_deref(), pathext.as_deref()).is_some() {
+            return Err(ManagerError::AlreadyInstalled(name));
+        }
+        let argv = agent
+            .install_command(path.as_deref(), pathext.as_deref())
+            .ok_or_else(|| ManagerError::NoInstallCommand(name.clone()))?;
+        let mut parts = argv.into_iter();
+        let program = parts
+            .next()
+            .ok_or_else(|| ManagerError::NoInstallCommand(name.clone()))?;
+        let installer = updates::runner_agent(&agent, program, parts.collect());
+        let plan = Plan::normal(&installer.profile, None);
+        let kind = Start {
+            kind: SessionKind::Update,
+            mode: SessionMode::Private,
+        };
+        self.start(
+            installer,
+            None,
+            size,
+            plan,
+            kind,
+            (StartExtras::default(), None),
+            format!("Install: {name}"),
+            sink,
+        )
     }
 
     /// The working folder of a running Claude Code session (its program's sub-agent source is

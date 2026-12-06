@@ -763,6 +763,17 @@ impl Agent {
         })
     }
 
+    /// The argv that installs the program here: the catalog's install command when Hangar may
+    /// run it ([`crate::install_run`]) and its tools are on the PATH.
+    pub fn install_command(
+        &self,
+        path: Option<&OsStr>,
+        pathext: Option<&OsStr>,
+    ) -> Option<Vec<String>> {
+        let argv = crate::install_run::install_argv(self.install_hint.as_deref()?, cfg!(windows))?;
+        crate::install_run::tools_found(&argv, path, pathext).then_some(argv)
+    }
+
     /// Text for the "not found" message.
     pub fn command_label(&self) -> String {
         self.candidates.join(" | ")
@@ -787,6 +798,7 @@ impl Agent {
             installed: resolved.is_some(),
             homepage: self.homepage.clone(),
             install_hint: self.install_hint.clone(),
+            installable: resolved.is_none() && self.install_command(path, pathext).is_some(),
             editable: self.source == Source::User,
             env: self.profile.env.keys().cloned().collect(),
             secret_env: self.profile.secret_env.clone(),
@@ -855,6 +867,10 @@ pub struct ProfileView {
     pub installed: bool,
     pub homepage: Option<String>,
     pub install_hint: Option<String>,
+    /// Hangar can run the install command itself, in a visible session of its own (ADR 0045):
+    /// the program is missing, the platform's command is one the install module accepts and
+    /// the tools it needs are on the PATH. Otherwise the window offers copying `install_hint`.
+    pub installable: bool,
     /// A profile from profiles.toml, which Settings can change and delete. Catalog entries and
     /// WSL distributions are not; saving one under its id creates a user profile that replaces it.
     pub editable: bool,
@@ -1835,6 +1851,11 @@ packages={ winget='x y' }
         }
     }
 
+    /// Install commands the one click cannot run: two commands in one line, or a script
+    /// saved into the working folder first. They stay for copying (`install_run`).
+    const COPY_ONLY_INSTALLS: &[(&str, bool)] =
+        &[("aider", true), ("aider", false), ("goose", true)];
+
     #[test]
     fn builtin_catalog_is_valid() {
         let agents = builtin().unwrap();
@@ -1854,6 +1875,24 @@ packages={ winget='x y' }
                     !hint.trim().is_empty(),
                     "{}: empty install command",
                     agent.id
+                );
+            }
+            // An install command that Hangar may run must come out as an argv; the ones that
+            // stay copy-only are named, so a new entry cannot silently fall out of the one click.
+            for (windows, hint) in [(true, &agent.install_windows), (false, &agent.install_unix)] {
+                let Some(hint) = hint else { continue };
+                let copy_only = COPY_ONLY_INSTALLS.contains(&(agent.id.as_str(), windows));
+                assert_eq!(
+                    crate::install_run::install_argv(hint, windows).is_none(),
+                    copy_only,
+                    "{} ({}): {hint:?} is {}",
+                    agent.id,
+                    if windows { "windows" } else { "unix" },
+                    if copy_only {
+                        "listed as copy-only but can run"
+                    } else {
+                        "neither runnable nor listed as copy-only"
+                    }
                 );
             }
             // update_hint gets executed: each one must split into argv without a shell.

@@ -72,6 +72,7 @@ const COMMANDS: &[&str] = &[
     "panel_to_main",
     "check_program_updates",
     "create_update_session",
+    "create_install_session",
     "notify_session",
     "session_resources",
     "system_usage",

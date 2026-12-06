@@ -146,6 +146,8 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Weitere Kopie (eines Programms)                 | second copy                       | warning `second-copy`                                                                                 |
 | Update-Ergebnis                                 | update outcome                    | event `program-update-result`                                                                         |
 | Installationsbefehl                             | install command                   |                                                                                                       |
+| Installations-Session                           | install session                   | a visible session of kind `update` that runs the install command (ADR 0045)                           |
+| Geführter erster Start                          | guided first start                | `WelcomeDialog`: folder, agent, first session; once on a new installation (ADR 0045)                  |
 | Buildnummer                                     | build number                      |                                                                                                       |
 | kommende Version                                | upcoming version                  |                                                                                                       |
 | Versionsschema                                  | version scheme                    |                                                                                                       |

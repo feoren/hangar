@@ -85,7 +85,12 @@ fn command_body<'a>(source: &'a str, name: &str) -> &'a str {
 #[test]
 fn session_starts_run_off_the_main_thread() {
     let commands = read("src/commands.rs");
-    for name in ["create_session", "restart_session", "create_update_session"] {
+    for name in [
+        "create_session",
+        "restart_session",
+        "create_update_session",
+        "create_install_session",
+    ] {
         let body = command_body(&commands, name);
         assert!(body.contains("spawn_blocking"), "{name} runs on the caller");
     }

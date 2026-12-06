@@ -81,6 +81,7 @@ function render({ settings = {}, section = "general", setting = null, onChange }
             confirm: () => undefined,
             cancel: () => undefined,
           }}
+          onInstall={() => undefined}
           onChange={onChange ?? (() => undefined)}
           driveReady={false}
           noteInstalled={false}

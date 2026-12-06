@@ -84,6 +84,7 @@
     "allow-open-panel-window",
     "allow-check-program-updates",
     "allow-create-update-session",
+    "allow-create-install-session",
     "allow-notify-session",
     "allow-session-resources",
     "allow-system-usage",

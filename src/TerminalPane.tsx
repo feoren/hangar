@@ -289,18 +289,26 @@ export function EmptyPane({
   ratios,
   views = [],
   onView,
+  onNewSession,
 }: {
   layout: Exclude<LayoutId, "single">;
   slot: number;
   ratios: Ratios;
   views?: readonly PaneView[];
   onView?: (view: PaneView) => void;
+  /** Starts a session (the next program); the empty pane offers it as its next step. */
+  onNewSession?: (() => void) | null;
 }) {
   const t = useT();
   return (
     <div className="pane-empty" style={paneStyle(layout, slot, ratios)}>
       <div className="pane-empty-text">
         <p>{t("split.empty")}</p>
+        {onNewSession != null && (
+          <button type="button" className="secondary-button" onClick={onNewSession}>
+            {t("menu.newSession")}
+          </button>
+        )}
         {onView !== undefined && views.length > 0 && (
           <p className="pane-empty-views">
             {views.map((view) => (

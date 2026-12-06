@@ -167,8 +167,8 @@ fn not_runnable(agent: &Agent, plan: &UpdatePlan) -> CommandError {
 }
 
 /// Entry that starts the program's update instead of the program, from the plan
-/// ([`crate::install_source::plan`]): the install command never runs, it is often a shell
-/// pipeline (`irm … | iex`) and meant for reading only. A bare program name (from an
+/// ([`crate::install_source::plan`]): the install command is never part of an update plan (a
+/// missing program is installed through [`crate::install_run`] instead). A bare program name (from an
 /// `update_hint`) is looked up on the PATH; planned tools are already absolute. The profile's
 /// environment stays, so that a custom npm prefix from `env`, for example, also applies to the
 /// update. Its fixed working folder does not: an update runs in the user's home folder, since
@@ -180,10 +180,16 @@ pub fn update_agent(agent: &Agent, plan: &UpdatePlan) -> Result<Agent, CommandEr
     if program.trim().is_empty() {
         return Err(CommandError::Empty);
     }
-    let command = program.clone();
+    Ok(runner_agent(agent, program.clone(), args.clone()))
+}
+
+/// Entry that runs `args` with `command` instead of the program: the shared shape of update
+/// and install sessions. No resume or conversation ids, no sub-agent source, no API keys, no
+/// fixed folder (see [`update_agent`]).
+pub(crate) fn runner_agent(agent: &Agent, command: String, args: Vec<String>) -> Agent {
     let mut updater = agent.clone();
     updater.profile.command.clone_from(&command);
-    updater.profile.args.clone_from(args);
+    updater.profile.args = args;
     updater.profile.resume_args = None;
     updater.profile.session_id_args = None;
     updater.profile.resume_id_args = None;
@@ -193,7 +199,7 @@ pub fn update_agent(agent: &Agent, plan: &UpdatePlan) -> Result<Agent, CommandEr
     updater.cwd_flag = None;
     updater.profile.cwd = None;
     updater.candidates = vec![command];
-    Ok(updater)
+    updater
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

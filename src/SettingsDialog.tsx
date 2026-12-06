@@ -125,6 +125,8 @@ interface Props {
   programUpdates: ProgramUpdateState;
   /** "Update" on a program row (one click, or a question while the program runs). */
   updateActions: UpdateActions;
+  /** Installs a missing program in a visible session of its own. */
+  onInstall: (profileId: string) => void;
   onChange: (patch: Partial<Settings>) => void;
   /** Hangar Drive is set up, so the sidebar can show its logo and the choice where is offered. */
   driveReady: boolean;
@@ -1277,7 +1279,11 @@ function ProgramsSection(props: Props) {
         onOpen={props.onOpenHangarMd}
       />
       <StatusLineGroup settings={props.settings} onChange={props.onChange} />
-      <AvailableList profiles={availableProfiles(props.profiles)} />
+      <AvailableList
+        profiles={availableProfiles(props.profiles)}
+        installing={props.updateActions.updating}
+        onInstall={props.onInstall}
+      />
       <ProgramsAdvanced
         settings={props.settings}
         onChange={props.onChange}
