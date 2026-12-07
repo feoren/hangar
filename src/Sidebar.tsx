@@ -318,7 +318,7 @@ interface Props {
   onStart: (profile: Profile, model?: SessionModel) => void;
   /** A program row of "New session" was moved to `toIndex` among the shown ids. */
   onMoveProgram: (id: string, toIndex: number, shown: readonly string[]) => void;
-  /** Ollama's and LM Studio's state for the rows' model menus; `null` while unknown. */
+  /** The local servers' state for the rows' model menus; `null` while unknown. */
   localLlm: LocalLlmState | null;
   /** Recently opened sessions not open now, most recent first (recentlyOpened.ts `shownRecent`). */
   recentSessions: readonly RecentSession[];

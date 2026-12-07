@@ -8,6 +8,8 @@ const SUPPORT: ModelSupport = {
   openrouter: { state: "yes" },
   ollama: { state: "no", reason: "config_file_only" },
   lmstudio: { state: "unchecked" },
+  llamaapp: { state: "yes" },
+  strata: { state: "no", reason: "login_required" },
 };
 
 describe("parseSourceSupport", () => {
@@ -46,6 +48,10 @@ describe("profileModelSupport", () => {
     // What an older backend might send: the JSON is not typed.
     const partial: unknown = JSON.parse('{"openrouter":{"state":"yes"}}');
     expect(profileModelSupport({ modelSupport: partial })?.ollama).toEqual({ state: "unchecked" });
+    expect(profileModelSupport({ modelSupport: partial })?.llamaapp).toEqual({
+      state: "unchecked",
+    });
+    expect(profileModelSupport({ modelSupport: partial })?.strata).toEqual({ state: "unchecked" });
   });
 });
 

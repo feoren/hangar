@@ -20,7 +20,7 @@ export function MainBar(props: {
   onToggleSide: () => void;
   /** Whether the support link shows: not for people on a paid plan (teamPlan.ts). */
   support?: boolean;
-  /** Ollama's and LM Studio's state (useLocalLlm.ts); `null` or missing: no badges. */
+  /** The local servers' state (useLocalLlm.ts); `null` or missing: no badges. */
   localLlm?: LocalLlmState | null;
   /**
    * The second brain of the active session's project (ADR 0040), left of the panel switch;

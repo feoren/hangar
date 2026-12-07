@@ -34,11 +34,12 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Programm der Definition                         | definition program                | whose definitions: `agent_program`, `DefProgram` (`claude`, `codex`)                                  |
 | Standardmodell (Sub-Agenten)                    | default model                     | per program for every session Hangar starts; `agent_models.rs`                                        |
 | Denkaufwand                                     | reasoning effort                  | Codex CLI's `model_reasoning_effort`                                                                  |
-| Lokaler Server (Modelle)                        | local server                      | Ollama or LM Studio, on this machine or in the network; `local_llm.rs`, ADR 0022                      |
+| Lokaler Server (Modelle)                        | local server                      | Ollama, LM Studio, Llama (llama.app) or Strata, here or in the network; `local_llm.rs`, ADR 0022      |
+| Llama (llama.app)                               | Llama (llama.app)                 | Llama desktop app of the llama.cpp team, a local server, id `llamaapp`; not a Llama model             |
 | Serveradresse (lokaler Server)                  | server address                    | `http(s)://host[:port]` set in Settings > Providers, else the default; `local_address.rs`             |
 | Cloud-Anbieter, Anbieter (Modelle)              | cloud provider                    | hosted model source with a key, version 1 OpenRouter only; `cloud_models.rs`, ADR 0038                |
 | Anbieter-Schlüssel                              | provider key                      | the cloud provider's API key, only in the keychain; never shown to the window                         |
-| Modellquelle                                    | model source                      | OpenRouter, Ollama or LM Studio; `model_sources.rs`, the Providers table in Settings                  |
+| Modellquelle                                    | model source                      | OpenRouter or a local server; `model_sources.rs`, the Providers table in Settings                     |
 | Grund (Modellquelle)                            | source reason                     | fixed category why an agent cannot use a model source: `NoReason`, `model_sources_not`                |
 | Testserver (Messung)                            | probe server                      | small local program under `tests/.tmp/` that records how an agent's request arrives                   |
 | Top-Modelle, Top 20                             | top models                        | a cloud provider's most used models with tools last week; `cloud_top.rs`, ADR 0038                    |

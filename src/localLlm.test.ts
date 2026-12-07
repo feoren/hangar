@@ -4,6 +4,7 @@ import type { Profile, SessionInfo } from "./api";
 import { createTranslator } from "./i18n";
 import {
   effortLabel,
+  LOCAL_SERVERS,
   LocalLlmStore,
   modelBadge,
   modelNote,
@@ -13,6 +14,7 @@ import {
   profileLocalSources,
   profileModels,
   sameLocalLlmState,
+  SERVER_NAMES,
   serverText,
   validModelId,
   withModel,
@@ -31,6 +33,8 @@ const RUNNING: LocalLlmState = {
     ],
   },
   lmstudio: { running: false, models: [] },
+  llamaapp: { running: false, models: [] },
+  strata: { running: false, models: [] },
 };
 
 const CLAUDE: Pick<Profile, "name" | "models" | "localSources"> = {
@@ -82,15 +86,33 @@ describe("parseSessionModel", () => {
 });
 
 describe("parseLocalLlmState", () => {
-  it("reads both servers", () => {
+  it("reads every server", () => {
     const value = {
       ollama: { running: true, models: [{ id: "qwen3:8b", label: "qwen3:8b", loaded: true }] },
       lmstudio: {
         running: true,
         models: [{ id: "qwen/qwen3-8b", label: "Qwen3 8B", loaded: false }],
       },
+      llamaapp: {
+        running: true,
+        models: [{ id: "unsloth/Qwen3-8B-GGUF:Q4_K_M", label: "Qwen3 8B", loaded: true }],
+      },
+      strata: { running: true, models: [{ id: "qwen3.6-35b-a3b", label: "x", loaded: false }] },
     };
     expect(parseLocalLlmState(value)).toEqual(value);
+  });
+
+  it("counts a server the answer lacks as off, so an older answer still reads", () => {
+    const state = parseLocalLlmState({
+      ollama: { running: true, models: [] },
+      lmstudio: { running: false, models: [] },
+    });
+    expect(state?.ollama.running).toBe(true);
+    expect(state?.llamaapp).toEqual({ running: false, models: [] });
+    expect(state?.strata).toEqual({ running: false, models: [] });
+    expect(parseLocalLlmState({ strata: { running: true, models: [] } })?.strata.running).toBe(
+      true,
+    );
   });
 
   it("keeps whether a server is set to another address, and only a real true", () => {
@@ -172,6 +194,14 @@ describe("LocalLlmStore", () => {
     const loaded = structuredClone(RUNNING);
     loaded.ollama.models[1] = { id: "llama3.2:latest", label: "llama3.2:latest", loaded: true };
     expect(sameLocalLlmState(RUNNING, loaded)).toBe(false);
+  });
+});
+
+describe("server names", () => {
+  it("name Llama with its address so it is not read as a model family", () => {
+    expect(SERVER_NAMES.llamaapp).toBe("Llama (llama.app)");
+    expect(SERVER_NAMES.strata).toBe("Strata");
+    expect(LOCAL_SERVERS).toEqual(["ollama", "lmstudio", "llamaapp", "strata"]);
   });
 });
 
@@ -275,6 +305,8 @@ describe("modelSections", () => {
     const empty: LocalLlmState = {
       ollama: { running: true, models: [] },
       lmstudio: { running: false, models: [] },
+      llamaapp: { running: true, models: [] },
+      strata: { running: false, models: [] },
     };
     expect(modelSections({ name: "Aider", localSources: ["ollama", "lmstudio"] }, empty)).toEqual(
       [],

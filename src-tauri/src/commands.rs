@@ -772,7 +772,7 @@ pub fn list_sessions(manager: Manager<'_>) -> Vec<SessionInfo> {
 /// (Settings); `start_prompt`: a first prompt by name, whose text comes from the catalog, never
 /// from the window. Both apply only where the program takes them ([`crate::instructions`]).
 /// `skill`: the skill a skill prompt is about (ADR 0039), checked against the catalog.
-/// `model`: `{ source: "provider" | "ollama" | "lmstudio", id }`, one of the program's vendor
+/// `model`: `{ source: "provider" | "ollama" | "lmstudio" | "llamaapp" | "strata", id }`, one of the program's vendor
 /// models or a model of a local server it can run against (ADR 0022); checked before anything
 /// starts, an error rather than the program's default when it does not fit.
 ///

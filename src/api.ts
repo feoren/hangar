@@ -121,7 +121,7 @@ export interface Profile {
    */
   remoteEfforts?: string[];
   /**
-   * Which of OpenRouter, Ollama and LM Studio the program can use, with the catalog's reason when
+   * Which of OpenRouter, Ollama, LM Studio, Llama and Strata the program can use, with the catalog's reason when
    * it cannot (Rust `ModelSupport`); `null` for a program the catalog does not know, missing from
    * older backends. Read it with `profileModelSupport` (modelSupport.ts).
    */
@@ -142,11 +142,13 @@ export type NoReason =
 export type SourceSupport =
   { state: "yes" } | { state: "no"; reason: NoReason } | { state: "unchecked" };
 
-/** Rust `ModelSupport`: the three model sources of one program. */
+/** Rust `ModelSupport`: the five model sources of one program. */
 export interface ModelSupport {
   openrouter: SourceSupport;
   ollama: SourceSupport;
   lmstudio: SourceSupport;
+  llamaapp: SourceSupport;
+  strata: SourceSupport;
 }
 
 /** Rust `ModelOption`: a vendor model of a program; `id` goes into the start, `label` is shown. */
@@ -160,7 +162,7 @@ export interface ProfileModel {
 }
 
 /** A local model server Hangar watches (Rust `local_llm.rs`). */
-export type LocalServerId = "ollama" | "lmstudio";
+export type LocalServerId = "ollama" | "lmstudio" | "llamaapp" | "strata";
 
 /** A cloud provider Hangar can start programs against (Rust `CloudProvider`, ADR 0038). */
 export type CloudProviderId = "openrouter";
@@ -908,7 +910,7 @@ export const api = {
   systemUsage: () => invoke<unknown>("system_usage"),
   /** Battery or AC, read afresh (power.ts parses it). */
   powerState: () => invoke<unknown>("power_state"),
-  /** Whether Ollama and LM Studio run and their models; check with `parseLocalLlmState`. */
+  /** Whether the local servers run and their models; check with `parseLocalLlmState`. */
   localLlmStatus: () => invoke<unknown>("local_llm_status"),
   /** Probes both servers at once and answers with the new state, as `localLlmStatus`. */
   localLlmRefresh: () => invoke<unknown>("local_llm_refresh"),

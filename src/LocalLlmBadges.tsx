@@ -3,20 +3,32 @@
 // offers. The tooltip and the accessible name say it in words, so the color is never the only
 // sign. Nothing shows until the backend first answered.
 
+import llamaappSvg from "./assets/local-llm/llamaapp.svg?raw";
 import lmstudioSvg from "./assets/local-llm/lmstudio.svg?raw";
 import ollamaSvg from "./assets/local-llm/ollama.svg?raw";
+import strataSvg from "./assets/local-llm/strata.svg?raw";
 import type { LocalServerId } from "./api";
 import { useT } from "./i18n";
 import { LOCAL_SERVERS, serverText, type LocalLlmState } from "./localLlm";
 
-/** The marks' path data, taken unchanged from the bundled Simple Icons files (NOTICE.md there). */
-function pathOf(svg: string): string {
-  return /\sd="([^"]+)"/.exec(svg)?.[1] ?? "";
+interface Mark {
+  viewBox: string;
+  paths: readonly string[];
 }
 
-const MARKS: Readonly<Record<LocalServerId, string>> = {
-  ollama: pathOf(ollamaSvg),
-  lmstudio: pathOf(lmstudioSvg),
+/** The marks' viewBox and path data, taken unchanged from the bundled files (NOTICE.md there). */
+function markOf(svg: string): Mark {
+  return {
+    viewBox: /\sviewBox="([^"]+)"/.exec(svg)?.[1] ?? "0 0 24 24",
+    paths: Array.from(svg.matchAll(/\sd="([^"]+)"/g), (match) => match[1] ?? ""),
+  };
+}
+
+const MARKS: Readonly<Record<LocalServerId, Mark>> = {
+  ollama: markOf(ollamaSvg),
+  lmstudio: markOf(lmstudioSvg),
+  llamaapp: markOf(llamaappSvg),
+  strata: markOf(strataSvg),
 };
 
 export function LocalLlmBadges({ state }: { state: LocalLlmState | null }) {
@@ -37,8 +49,16 @@ export function LocalLlmBadges({ state }: { state: LocalLlmState | null }) {
             data-server={id}
           >
             <span className="local-llm-dot" aria-hidden="true" />
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
-              <path d={MARKS[id]} />
+            <svg
+              viewBox={MARKS[id].viewBox}
+              width="13"
+              height="13"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              {MARKS[id].paths.map((d) => (
+                <path key={d} d={d} />
+              ))}
             </svg>
             {server.running && (
               <span className="local-llm-count" aria-hidden="true">

@@ -1,4 +1,4 @@
-//! Where Hangar finds Ollama and LM Studio (ADR 0022, amended 2026-12-03): each server's address,
+//! Where Hangar finds Ollama, LM Studio, Llama and Strata (ADR 0022, amended 2026-12-03 and 2026-12-07): each server's address,
 //! set in Settings > Providers, or its default on this machine.
 //!
 //! The address goes into the probe ([`crate::local_llm`]) and into `{base}` of every start against
@@ -30,7 +30,7 @@ use crate::start_model::LocalServer;
 pub const FILE_NAME: &str = "local-servers.json";
 /// Longest address accepted, in characters, before and after normalizing.
 pub const MAX_CHARS: usize = 200;
-/// Two addresses at their longest in JSON, with room.
+/// Four addresses at their longest in JSON, with room.
 const MAX_FILE_BYTES: usize = 4 * 1024;
 
 /// Why an address is refused. Serialized as a short code the window turns into its own words.
@@ -167,6 +167,8 @@ impl LocalAddress {
 pub struct LocalAddresses {
     ollama: Option<LocalAddress>,
     lmstudio: Option<LocalAddress>,
+    llamaapp: Option<LocalAddress>,
+    strata: Option<LocalAddress>,
 }
 
 impl LocalAddresses {
@@ -174,6 +176,8 @@ impl LocalAddresses {
         match server {
             LocalServer::Ollama => self.ollama.as_ref(),
             LocalServer::Lmstudio => self.lmstudio.as_ref(),
+            LocalServer::Llamaapp => self.llamaapp.as_ref(),
+            LocalServer::Strata => self.strata.as_ref(),
         }
     }
 
@@ -184,6 +188,8 @@ impl LocalAddresses {
         match server {
             LocalServer::Ollama => self.ollama = address,
             LocalServer::Lmstudio => self.lmstudio = address,
+            LocalServer::Llamaapp => self.llamaapp = address,
+            LocalServer::Strata => self.strata = address,
         }
     }
 
@@ -208,14 +214,18 @@ impl LocalAddresses {
         AddressesView {
             ollama: view(LocalServer::Ollama),
             lmstudio: view(LocalServer::Lmstudio),
+            llamaapp: view(LocalServer::Llamaapp),
+            strata: view(LocalServer::Strata),
         }
     }
 
-    /// The file's content: `{ "ollama": "http://…", "lmstudio": null }`.
+    /// The file's content: `{ "ollama": "http://…", "lmstudio": null, "llamaapp": null, "strata": null }`.
     fn to_json(&self) -> serde_json::Value {
         serde_json::json!({
             "ollama": self.ollama.as_ref().map(LocalAddress::as_str),
             "lmstudio": self.lmstudio.as_ref().map(LocalAddress::as_str),
+            "llamaapp": self.llamaapp.as_ref().map(LocalAddress::as_str),
+            "strata": self.strata.as_ref().map(LocalAddress::as_str),
         })
     }
 
@@ -228,6 +238,8 @@ impl LocalAddresses {
             let key = match server {
                 LocalServer::Ollama => "ollama",
                 LocalServer::Lmstudio => "lmstudio",
+                LocalServer::Llamaapp => "llamaapp",
+                LocalServer::Strata => "strata",
             };
             match value.get(key) {
                 None | Some(serde_json::Value::Null) => {}
@@ -264,12 +276,14 @@ pub struct AddressView {
     pub plain_remote: bool,
 }
 
-/// Both servers in Settings: `{ ollama: Address, lmstudio: Address }`.
+/// The servers in Settings: `{ ollama: Address, lmstudio: Address, llamaapp: Address, strata: Address }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddressesView {
     pub ollama: AddressView,
     pub lmstudio: AddressView,
+    pub llamaapp: AddressView,
+    pub strata: AddressView,
 }
 
 /// The answer to a new address: the addresses now in effect and the probe made with them at once.
@@ -498,6 +512,11 @@ mod tests {
             addresses.base(LocalServer::Lmstudio),
             "http://127.0.0.1:1234"
         );
+        assert_eq!(
+            addresses.base(LocalServer::Llamaapp),
+            "http://127.0.0.1:9931"
+        );
+        assert_eq!(addresses.base(LocalServer::Strata), "http://127.0.0.1:8080");
         addresses.set(
             LocalServer::Ollama,
             Some(LocalAddress::parse("http://gpu-box.example:11434").unwrap()),
@@ -508,6 +527,13 @@ mod tests {
         );
         assert!(addresses.is_custom(LocalServer::Ollama));
         assert!(!addresses.is_custom(LocalServer::Lmstudio));
+        assert!(!addresses.is_custom(LocalServer::Llamaapp));
+        assert!(!addresses.is_custom(LocalServer::Strata));
+        addresses.set(
+            LocalServer::Llamaapp,
+            Some(LocalAddress::parse("http://127.0.0.1:9931").unwrap()),
+        );
+        assert!(!addresses.is_custom(LocalServer::Llamaapp));
         // The default typed out is the default.
         addresses.set(
             LocalServer::Ollama,
@@ -530,6 +556,10 @@ mod tests {
                     "plainRemote": false },
                 "lmstudio": { "address": "http://192.0.2.5:1234",
                     "defaultAddress": "http://127.0.0.1:1234", "plainRemote": true },
+                "llamaapp": { "address": null, "defaultAddress": "http://127.0.0.1:9931",
+                    "plainRemote": false },
+                "strata": { "address": null, "defaultAddress": "http://127.0.0.1:8080",
+                    "plainRemote": false },
             })
         );
     }
@@ -573,8 +603,40 @@ mod tests {
                 .base(LocalServer::Lmstudio),
             "http://192.0.2.5:1234"
         );
-        // A broken entry costs only that server; a broken file costs nothing but the addresses.
+        // Llama (llama.app) keeps its address through the file; a file from before it existed
+        // (no such key) loads with the other two intact and the default for Llama.
+        book.set(LocalServer::Llamaapp, Some("http://192.0.2.7:9931"))
+            .unwrap();
+        assert_eq!(
+            LocalAddressBook::load(tmp.path())
+                .current()
+                .base(LocalServer::Llamaapp),
+            "http://192.0.2.7:9931"
+        );
         let file = tmp.path().join(FILE_NAME);
+        std::fs::write(
+            &file,
+            r#"{"ollama":"http://gpu-box.example:11434","lmstudio":"http://192.0.2.5:1234"}"#,
+        )
+        .unwrap();
+        let old = LocalAddressBook::load(tmp.path()).current();
+        assert_eq!(
+            old.base(LocalServer::Ollama),
+            "http://gpu-box.example:11434"
+        );
+        assert_eq!(old.base(LocalServer::Lmstudio), "http://192.0.2.5:1234");
+        assert_eq!(old.base(LocalServer::Llamaapp), "http://127.0.0.1:9931");
+        assert_eq!(old.base(LocalServer::Strata), "http://127.0.0.1:8080");
+        book.set(LocalServer::Strata, Some("http://192.0.2.8:8081"))
+            .unwrap();
+        assert_eq!(
+            LocalAddressBook::load(tmp.path())
+                .current()
+                .base(LocalServer::Strata),
+            "http://192.0.2.8:8081"
+        );
+        std::fs::write(&file, r#"{"ollama":null,"lmstudio":null}"#).unwrap();
+        // A broken entry costs only that server; a broken file costs nothing but the addresses.
         for (content, ollama, lmstudio) in [
             (
                 r#"{"ollama":"http://u:p@evil.example:1","lmstudio":"http://192.0.2.5:1234"}"#,

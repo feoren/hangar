@@ -18,6 +18,8 @@ const SUPPORT: ModelSupport = {
   openrouter: { state: "yes" },
   ollama: { state: "no", reason: "config_file_only" },
   lmstudio: { state: "unchecked" },
+  llamaapp: { state: "yes" },
+  strata: { state: "no", reason: "login_required" },
 };
 
 function profile(id: string, installed: boolean, modelSupport: ModelSupport | null): Profile {
@@ -66,9 +68,22 @@ describe("ModelSourceTable", () => {
   it("shows yes, no with its reason and not checked per source", () => {
     render([profile("one", true, SUPPORT)]);
     const headers = [...host.querySelectorAll("thead th")].map((th) => th.textContent);
-    expect(headers).toEqual(["Agent", "OpenRouter", "Ollama", "LM Studio"]);
+    expect(headers).toEqual([
+      "Agent",
+      "OpenRouter",
+      "Ollama",
+      "LM Studio",
+      "Llama (llama.app)",
+      "Strata",
+    ]);
     const cells = [...host.querySelectorAll("tbody td")].map((td) => td.textContent);
-    expect(cells).toEqual(["Yes", "NoOnly in its own config file", "Not checked"]);
+    expect(cells).toEqual([
+      "Yes",
+      "NoOnly in its own config file",
+      "Not checked",
+      "Yes",
+      "NoOnly with a vendor account",
+    ]);
     expect(host.querySelector('td[data-state="yes"]')).not.toBeNull();
     expect(host.querySelector("tbody th")?.textContent).toBe("Agent one");
   });
@@ -101,6 +116,8 @@ describe("ModelSourceTable", () => {
     render([profile("one", true, SUPPORT)], "de");
     expect(host.textContent).toContain("Nicht geprüft");
     expect(host.textContent).toContain("Nur in seiner eigenen Konfiguration");
-    expect(host.textContent).toContain("Ollama und LM Studio erscheinen, solange ihr Server läuft");
+    expect(host.textContent).toContain(
+      "Ollama, LM Studio, Llama und Strata erscheinen, solange ihr Server läuft",
+    );
   });
 });

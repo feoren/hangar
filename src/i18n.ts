@@ -1449,7 +1449,7 @@ const de = {
   "providers.openKeyPage": "Seite öffnen",
   "providers.localTitle": "Lokale Modelle",
   "providers.localHelp":
-    "Hangar sucht Ollama und LM Studio auf diesem Computer. Läuft deiner auf einem anderen Port oder einem anderen Computer in deinem Netzwerk, trag hier seine Adresse ein. Ein leeres Feld heißt Standard.",
+    "Hangar sucht Ollama, LM Studio, Llama und Strata auf diesem Computer. Läuft deiner auf einem anderen Port oder einem anderen Computer in deinem Netzwerk, trag hier seine Adresse ein. Ein leeres Feld heißt Standard.",
   "providers.reset": "Zurücksetzen",
   "providers.addressChecking": "Adresse wird geprüft …",
   "providers.reachable": "Erreichbar",
@@ -1472,7 +1472,7 @@ const de = {
   "providers.address.saveFailed": "Die Adresse konnte nicht gespeichert werden.",
   "providers.matrixTitle": "Welcher Agent welche Modelle nutzen kann",
   "providers.matrixHelp":
-    "OpenRouter erscheint unter Neue Session, sobald oben der Schlüssel gespeichert ist. Ollama und LM Studio erscheinen, solange ihr Server läuft.",
+    "OpenRouter erscheint unter Neue Session, sobald oben der Schlüssel gespeichert ist. Ollama, LM Studio, Llama und Strata erscheinen, solange ihr Server läuft.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Ja",
   "providers.matrixNo": "Nein",
@@ -4632,7 +4632,7 @@ const en: Record<MessageKey, string> = {
   "providers.openKeyPage": "Open page",
   "providers.localTitle": "Local models",
   "providers.localHelp":
-    "Hangar looks for Ollama and LM Studio on this computer. If yours runs on another port or on another computer in your network, enter its address here. An empty field means the default.",
+    "Hangar looks for Ollama, LM Studio, Llama and Strata on this computer. If yours runs on another port or on another computer in your network, enter its address here. An empty field means the default.",
   "providers.reset": "Reset",
   "providers.addressChecking": "Checking the address…",
   "providers.reachable": "Reachable",
@@ -4655,7 +4655,7 @@ const en: Record<MessageKey, string> = {
   "providers.address.saveFailed": "The address could not be saved.",
   "providers.matrixTitle": "Which agent can use which models",
   "providers.matrixHelp":
-    "OpenRouter shows up in New session once its key is saved above. Ollama and LM Studio show up while their server is running.",
+    "OpenRouter shows up in New session once its key is saved above. Ollama, LM Studio, Llama and Strata show up while their server is running.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Yes",
   "providers.matrixNo": "No",
@@ -7825,7 +7825,7 @@ const el: Record<MessageKey, string> = {
   "providers.openKeyPage": "Άνοιγμα σελίδας",
   "providers.localTitle": "Τοπικά μοντέλα",
   "providers.localHelp":
-    "Το Hangar αναζητά το Ollama και το LM Studio σε αυτόν τον υπολογιστή. Αν το δικό σου τρέχει σε άλλη θύρα ή σε άλλον υπολογιστή του δικτύου σου, γράψε εδώ τη διεύθυνσή του. Ένα κενό πεδίο σημαίνει την προεπιλογή.",
+    "Το Hangar αναζητά το Ollama, το LM Studio, το Llama και το Strata σε αυτόν τον υπολογιστή. Αν το δικό σου τρέχει σε άλλη θύρα ή σε άλλον υπολογιστή του δικτύου σου, γράψε εδώ τη διεύθυνσή του. Ένα κενό πεδίο σημαίνει την προεπιλογή.",
   "providers.reset": "Επαναφορά",
   "providers.addressChecking": "Έλεγχος διεύθυνσης…",
   "providers.reachable": "Προσβάσιμο",
@@ -7848,7 +7848,7 @@ const el: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Η διεύθυνση δεν μπόρεσε να αποθηκευτεί.",
   "providers.matrixTitle": "Ποιος πράκτορας μπορεί να χρησιμοποιήσει ποια μοντέλα",
   "providers.matrixHelp":
-    "Το OpenRouter εμφανίζεται στη Νέα συνεδρία μόλις αποθηκευτεί παραπάνω το κλειδί του. Το Ollama και το LM Studio εμφανίζονται όσο εκτελείται ο διακομιστής τους.",
+    "Το OpenRouter εμφανίζεται στη Νέα συνεδρία μόλις αποθηκευτεί παραπάνω το κλειδί του. Το Ollama, το LM Studio, το Llama και το Strata εμφανίζονται όσο εκτελείται ο διακομιστής τους.",
   "providers.matrixAgent": "Πράκτορας",
   "providers.matrixYes": "Ναι",
   "providers.matrixNo": "Όχι",
@@ -11055,7 +11055,7 @@ const es: Record<MessageKey, string> = {
   "providers.openKeyPage": "Abrir página",
   "providers.localTitle": "Modelos locales",
   "providers.localHelp":
-    "Hangar busca Ollama y LM Studio en este ordenador. Si el tuyo funciona en otro puerto o en otro ordenador de tu red, escribe aquí su dirección. Un campo vacío significa la predeterminada.",
+    "Hangar busca Ollama, LM Studio, Llama y Strata en este ordenador. Si el tuyo funciona en otro puerto o en otro ordenador de tu red, escribe aquí su dirección. Un campo vacío significa la predeterminada.",
   "providers.reset": "Restablecer",
   "providers.addressChecking": "Comprobando la dirección…",
   "providers.reachable": "Accesible",
@@ -11078,7 +11078,7 @@ const es: Record<MessageKey, string> = {
   "providers.address.saveFailed": "No se pudo guardar la dirección.",
   "providers.matrixTitle": "Qué agente puede usar qué modelos",
   "providers.matrixHelp":
-    "OpenRouter aparece en Nueva sesión en cuanto guardas su clave arriba. Ollama y LM Studio aparecen mientras su servidor está en marcha.",
+    "OpenRouter aparece en Nueva sesión en cuanto guardas su clave arriba. Ollama, LM Studio, Llama y Strata aparecen mientras su servidor está en marcha.",
   "providers.matrixAgent": "Agente",
   "providers.matrixYes": "Sí",
   "providers.matrixNo": "No",
@@ -14271,7 +14271,7 @@ const fr: Record<MessageKey, string> = {
   "providers.openKeyPage": "Ouvrir la page",
   "providers.localTitle": "Modèles locaux",
   "providers.localHelp":
-    "Hangar cherche Ollama et LM Studio sur cet ordinateur. Si le tien tourne sur un autre port ou sur un autre ordinateur de ton réseau, saisis ici son adresse. Un champ vide signifie l'adresse par défaut.",
+    "Hangar cherche Ollama, LM Studio, Llama et Strata sur cet ordinateur. Si le tien tourne sur un autre port ou sur un autre ordinateur de ton réseau, saisis ici son adresse. Un champ vide signifie l'adresse par défaut.",
   "providers.reset": "Réinitialiser",
   "providers.addressChecking": "Vérification de l'adresse…",
   "providers.reachable": "Joignable",
@@ -14294,7 +14294,7 @@ const fr: Record<MessageKey, string> = {
   "providers.address.saveFailed": "L'adresse n'a pas pu être enregistrée.",
   "providers.matrixTitle": "Quel agent peut utiliser quels modèles",
   "providers.matrixHelp":
-    "OpenRouter apparaît dans Nouvelle session dès que sa clé est enregistrée ci-dessus. Ollama et LM Studio apparaissent tant que leur serveur tourne.",
+    "OpenRouter apparaît dans Nouvelle session dès que sa clé est enregistrée ci-dessus. Ollama, LM Studio, Llama et Strata apparaissent tant que leur serveur tourne.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Oui",
   "providers.matrixNo": "Non",
@@ -17500,7 +17500,7 @@ const it: Record<MessageKey, string> = {
   "providers.openKeyPage": "Apri pagina",
   "providers.localTitle": "Modelli locali",
   "providers.localHelp":
-    "Hangar cerca Ollama e LM Studio su questo computer. Se il tuo gira su un'altra porta o su un altro computer della tua rete, inserisci qui il suo indirizzo. Un campo vuoto significa quello predefinito.",
+    "Hangar cerca Ollama, LM Studio, Llama e Strata su questo computer. Se il tuo gira su un'altra porta o su un altro computer della tua rete, inserisci qui il suo indirizzo. Un campo vuoto significa quello predefinito.",
   "providers.reset": "Ripristina",
   "providers.addressChecking": "Verifica dell'indirizzo…",
   "providers.reachable": "Raggiungibile",
@@ -17523,7 +17523,7 @@ const it: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Non è stato possibile salvare l'indirizzo.",
   "providers.matrixTitle": "Quale agente può usare quali modelli",
   "providers.matrixHelp":
-    "OpenRouter compare in Nuova sessione appena la sua chiave è salvata qui sopra. Ollama e LM Studio compaiono finché il loro server è in esecuzione.",
+    "OpenRouter compare in Nuova sessione appena la sua chiave è salvata qui sopra. Ollama, LM Studio, Llama e Strata compaiono finché il loro server è in esecuzione.",
   "providers.matrixAgent": "Agente",
   "providers.matrixYes": "Sì",
   "providers.matrixNo": "No",
@@ -20717,7 +20717,7 @@ const ja: Record<MessageKey, string> = {
   "providers.openKeyPage": "ページを開く",
   "providers.localTitle": "ローカルモデル",
   "providers.localHelp":
-    "Hangar はこのコンピューター上の Ollama と LM Studio を探します。別のポートやネットワーク内の別のコンピューターで動いている場合は、ここにそのアドレスを入力してください。空欄のときは既定のアドレスを使います。",
+    "Hangar はこのコンピューター上の Ollama、LM Studio、Llama、Strata を探します。別のポートやネットワーク内の別のコンピューターで動いている場合は、ここにそのアドレスを入力してください。空欄のときは既定のアドレスを使います。",
   "providers.reset": "リセット",
   "providers.addressChecking": "アドレスを確認しています…",
   "providers.reachable": "接続できます",
@@ -20740,7 +20740,7 @@ const ja: Record<MessageKey, string> = {
   "providers.address.saveFailed": "アドレスを保存できませんでした。",
   "providers.matrixTitle": "どのエージェントがどのモデルを使えるか",
   "providers.matrixHelp":
-    "上でキーを保存すると、OpenRouter が「新しいセッション」に表示されます。Ollama と LM Studio は、サーバーが動いている間だけ表示されます。",
+    "上でキーを保存すると、OpenRouter が「新しいセッション」に表示されます。Ollama、LM Studio、Llama、Strata は、サーバーが動いている間だけ表示されます。",
   "providers.matrixAgent": "エージェント",
   "providers.matrixYes": "はい",
   "providers.matrixNo": "いいえ",
@@ -23908,7 +23908,7 @@ const pl: Record<MessageKey, string> = {
   "providers.openKeyPage": "Otwórz stronę",
   "providers.localTitle": "Modele lokalne",
   "providers.localHelp":
-    "Hangar szuka Ollamy i LM Studio na tym komputerze. Jeśli twój działa na innym porcie albo na innym komputerze w twojej sieci, wpisz tu jego adres. Puste pole oznacza adres domyślny.",
+    "Hangar szuka serwerów Ollama, LM Studio, Llama i Strata na tym komputerze. Jeśli twój działa na innym porcie albo na innym komputerze w twojej sieci, wpisz tu jego adres. Puste pole oznacza adres domyślny.",
   "providers.reset": "Przywróć",
   "providers.addressChecking": "Sprawdzanie adresu…",
   "providers.reachable": "Osiągalny",
@@ -23931,7 +23931,7 @@ const pl: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Nie udało się zapisać adresu.",
   "providers.matrixTitle": "Który agent może używać których modeli",
   "providers.matrixHelp":
-    "OpenRouter pojawia się w Nowej sesji, gdy tylko zapiszesz powyżej jego klucz. Ollama i LM Studio pojawiają się, dopóki działa ich serwer.",
+    "OpenRouter pojawia się w Nowej sesji, gdy tylko zapiszesz powyżej jego klucz. Ollama, LM Studio, Llama i Strata pojawiają się, dopóki działa ich serwer.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Tak",
   "providers.matrixNo": "Nie",
@@ -27092,7 +27092,7 @@ const pt: Record<MessageKey, string> = {
   "providers.openKeyPage": "Abrir página",
   "providers.localTitle": "Modelos locais",
   "providers.localHelp":
-    "O Hangar procura o Ollama e o LM Studio neste computador. Se o seu roda em outra porta ou em outro computador da sua rede, informe aqui o endereço dele. Um campo vazio significa o padrão.",
+    "O Hangar procura o Ollama, o LM Studio, o Llama e o Strata neste computador. Se o seu roda em outra porta ou em outro computador da sua rede, informe aqui o endereço dele. Um campo vazio significa o padrão.",
   "providers.reset": "Redefinir",
   "providers.addressChecking": "Verificando o endereço…",
   "providers.reachable": "Acessível",
@@ -27115,7 +27115,7 @@ const pt: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Não foi possível salvar o endereço.",
   "providers.matrixTitle": "Qual agente pode usar quais modelos",
   "providers.matrixHelp":
-    "O OpenRouter aparece em Nova sessão assim que a chave dele for guardada acima. O Ollama e o LM Studio aparecem enquanto o servidor deles estiver em execução.",
+    "O OpenRouter aparece em Nova sessão assim que a chave dele for guardada acima. O Ollama, o LM Studio, o Llama e o Strata aparecem enquanto o servidor deles estiver em execução.",
   "providers.matrixAgent": "Agente",
   "providers.matrixYes": "Sim",
   "providers.matrixNo": "Não",
@@ -30273,7 +30273,7 @@ const ru: Record<MessageKey, string> = {
   "providers.openKeyPage": "Открыть страницу",
   "providers.localTitle": "Локальные модели",
   "providers.localHelp":
-    "Hangar ищет Ollama и LM Studio на этом компьютере. Если твой работает на другом порту или на другом компьютере в твоей сети, укажи здесь его адрес. Пустое поле означает адрес по умолчанию.",
+    "Hangar ищет Ollama, LM Studio, Llama и Strata на этом компьютере. Если твой работает на другом порту или на другом компьютере в твоей сети, укажи здесь его адрес. Пустое поле означает адрес по умолчанию.",
   "providers.reset": "Сбросить",
   "providers.addressChecking": "Проверка адреса…",
   "providers.reachable": "Доступен",
@@ -30296,7 +30296,7 @@ const ru: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Не удалось сохранить адрес.",
   "providers.matrixTitle": "Какой агент может использовать какие модели",
   "providers.matrixHelp":
-    "OpenRouter появляется в «Новом сеансе», как только выше сохранён его ключ. Ollama и LM Studio появляются, пока работает их сервер.",
+    "OpenRouter появляется в «Новом сеансе», как только выше сохранён его ключ. Ollama, LM Studio, Llama и Strata появляются, пока работает их сервер.",
   "providers.matrixAgent": "Агент",
   "providers.matrixYes": "Да",
   "providers.matrixNo": "Нет",
@@ -33437,7 +33437,7 @@ const tr: Record<MessageKey, string> = {
   "providers.openKeyPage": "Sayfayı aç",
   "providers.localTitle": "Yerel modeller",
   "providers.localHelp":
-    "Hangar, Ollama ve LM Studio'yu bu bilgisayarda arar. Seninki başka bir portta ya da ağındaki başka bir bilgisayarda çalışıyorsa adresini buraya gir. Boş alan varsayılan adres demektir.",
+    "Hangar, Ollama, LM Studio, Llama ve Strata'yı bu bilgisayarda arar. Seninki başka bir portta ya da ağındaki başka bir bilgisayarda çalışıyorsa adresini buraya gir. Boş alan varsayılan adres demektir.",
   "providers.reset": "Sıfırla",
   "providers.addressChecking": "Adres kontrol ediliyor…",
   "providers.reachable": "Erişilebilir",
@@ -33459,7 +33459,7 @@ const tr: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Adres kaydedilemedi.",
   "providers.matrixTitle": "Hangi ajan hangi modelleri kullanabilir",
   "providers.matrixHelp":
-    "Anahtarı yukarıda kaydedildiği anda OpenRouter, Yeni oturum içinde görünür. Ollama ve LM Studio, sunucuları çalıştığı sürece görünür.",
+    "Anahtarı yukarıda kaydedildiği anda OpenRouter, Yeni oturum içinde görünür. Ollama, LM Studio, Llama ve Strata, sunucuları çalıştığı sürece görünür.",
   "providers.matrixAgent": "Ajan",
   "providers.matrixYes": "Evet",
   "providers.matrixNo": "Hayır",
@@ -36517,7 +36517,7 @@ const zh: Record<MessageKey, string> = {
   "providers.openKeyPage": "打开页面",
   "providers.localTitle": "本地模型",
   "providers.localHelp":
-    "Hangar 会在这台电脑上查找 Ollama 和 LM Studio。如果你的服务运行在其他端口或网络中的另一台电脑上，请在此输入它的地址。留空表示使用默认地址。",
+    "Hangar 会在这台电脑上查找 Ollama、LM Studio、Llama 和 Strata。如果你的服务运行在其他端口或网络中的另一台电脑上，请在此输入它的地址。留空表示使用默认地址。",
   "providers.reset": "重置",
   "providers.addressChecking": "正在检查地址…",
   "providers.reachable": "可以连接",
@@ -36538,7 +36538,7 @@ const zh: Record<MessageKey, string> = {
   "providers.address.saveFailed": "无法保存地址。",
   "providers.matrixTitle": "哪个智能体可以使用哪些模型",
   "providers.matrixHelp":
-    "在上方保存密钥后，OpenRouter 会出现在「新建会话」中。Ollama 和 LM Studio 在其服务器运行期间出现。",
+    "在上方保存密钥后，OpenRouter 会出现在「新建会话」中。Ollama、LM Studio、Llama 和 Strata 在其服务器运行期间出现。",
   "providers.matrixAgent": "智能体",
   "providers.matrixYes": "是",
   "providers.matrixNo": "否",

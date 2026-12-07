@@ -22,10 +22,16 @@ const DEFAULTS = {
     defaultAddress: "http://127.0.0.1:1234",
     plainRemote: true,
   },
+  llamaapp: { address: null, defaultAddress: "http://127.0.0.1:9931", plainRemote: false },
+  strata: {
+    address: "http://127.0.0.1:8081",
+    defaultAddress: "http://127.0.0.1:8080",
+    plainRemote: false,
+  },
 };
 
 describe("parseLocalAddresses", () => {
-  it("reads both servers as the backend sends them", () => {
+  it("reads every server as the backend sends them", () => {
     expect(parseLocalAddresses(DEFAULTS)).toEqual(DEFAULTS);
   });
 
@@ -33,6 +39,11 @@ describe("parseLocalAddresses", () => {
     expect(parseLocalAddresses(null)).toBeNull();
     expect(parseLocalAddresses([])).toBeNull();
     expect(parseLocalAddresses({ ollama: DEFAULTS.ollama })).toBeNull();
+    // An answer without one of the newer servers is no answer of this backend.
+    expect(
+      parseLocalAddresses({ ollama: DEFAULTS.ollama, lmstudio: DEFAULTS.lmstudio }),
+    ).toBeNull();
+    expect(parseLocalAddresses({ ...DEFAULTS, strata: undefined })).toBeNull();
     expect(
       parseLocalAddresses({ ...DEFAULTS, ollama: { ...DEFAULTS.ollama, address: 7 } }),
     ).toBeNull();
@@ -108,6 +119,22 @@ describe("defaultAddressProblem", () => {
     expect(startProblem(DEFAULT_ONLY_ERROR, en)).toBe(
       defaultAddressProblem(DEFAULT_ONLY_ERROR, en),
     );
+  });
+});
+
+describe("the refusals name the newer servers", () => {
+  it("reads Llama (llama.app) and Strata as the backend writes them", () => {
+    expect(
+      defaultAddressProblem(
+        "Codex CLI reaches Llama (llama.app) only at its default address, not at the one in Settings",
+        en,
+      ),
+    ).toContain("Llama (llama.app)");
+    expect(localGoneProblem("Aider cannot run against Strata", en)).toContain("Strata");
+    expect(localGoneProblem("Aider cannot run against Llama (llama.app)", en)).toContain(
+      "Llama (llama.app)",
+    );
+    expect(localGoneProblem("Aider cannot run against Llama", en)).toBeNull();
   });
 });
 

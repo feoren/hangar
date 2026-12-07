@@ -1,4 +1,4 @@
-// Settings, "Providers": where Hangar finds Ollama and LM Studio (Rust `local_address.rs`, ADR
+// Settings, "Providers": where Hangar finds the local servers (Rust `local_address.rs`, ADR
 // 0022). The backend checks, normalizes and keeps the address; the window shows it, sends what the
 // person typed and turns the backend's short refusal codes into its own words. Pure.
 
@@ -43,8 +43,10 @@ export function parseLocalAddresses(value: unknown): LocalAddresses | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const ollama = parseAddress(field(value, "ollama"));
   const lmstudio = parseAddress(field(value, "lmstudio"));
-  if (ollama === null || lmstudio === null) return null;
-  return { ollama, lmstudio };
+  const llamaapp = parseAddress(field(value, "llamaapp"));
+  const strata = parseAddress(field(value, "strata"));
+  if (ollama === null || lmstudio === null || llamaapp === null || strata === null) return null;
+  return { ollama, lmstudio, llamaapp, strata };
 }
 
 /**
@@ -97,8 +99,8 @@ export function defaultOnlyPrograms(
 // this module through cloudModels.ts). Anchored at both ends: a cloud provider's refusal starts
 // the same way ("... cannot run against OpenRouter").
 const DEFAULT_ONLY =
-  /^(.{1,200}) reaches (Ollama|LM Studio) only at its default address, not at the one in Settings$/;
-const NO_LOCAL = /^(.{1,200}) cannot run against (Ollama|LM Studio)$/;
+  /^(.{1,200}) reaches (Ollama|LM Studio|Llama \(llama\.app\)|Strata) only at its default address, not at the one in Settings$/;
+const NO_LOCAL = /^(.{1,200}) cannot run against (Ollama|LM Studio|Llama \(llama\.app\)|Strata)$/;
 
 function programAndServer(
   pattern: RegExp,

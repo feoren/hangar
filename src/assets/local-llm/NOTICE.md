@@ -14,8 +14,55 @@ applies. The path data is unchanged; only the `role` attribute and the `<title>`
 | `ollama.svg`   | Ollama    | `ollama`          | CC0-1.0 (no license entry) | <https://github.com/ollama/ollama/issues/2152#issuecomment-1905286922> |
 | `lmstudio.svg` | LM Studio | `lmstudio`        | CC0-1.0 (no license entry) | <https://files.lmstudio.ai/lmstudio_icon2.svg>                         |
 
+## Marks from the products' own repositories
+
+Simple Icons has no mark for Llama (llama.app) or Strata, so these two come from the products' own
+open source repositories, retrieved 2026-12-07. Both repositories are under the MIT License, whose
+text covers the software and its documentation files and says nothing about trademarks or logos;
+neither repository names a separate brand license.
+
+| File           | Product           | Source file                                                                                      | License                                                      |
+| -------------- | ----------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| `llamaapp.svg` | Llama (llama.app) | `Assets/llama.svg` in <https://github.com/ggml-org/Llama-Windows> (the Windows app of llama.app) | MIT, Copyright (c) 2026 Hugging Face Inc.                    |
+| `strata.svg`   | Strata            | `app/host/public/brand/strata-mark-light.svg` in <https://github.com/Niko1221/Strata>            | MIT, Copyright (c) 2026 Niko1221 and the Strata contributors |
+
+Changes, so the marks match the other two in size and in the light and dark treatment:
+
+- `llamaapp.svg`: the two path shapes are unchanged; the fixed `#111111` fills, the `width` and
+  `height` and the `fill="none"` of the original were replaced by `fill="currentColor"` on the
+  root element, so the mark takes the text color of the light and dark theme. The `viewBox`
+  (600 by 600) stays.
+- `strata.svg`: the original draws three rounded bars (`rect` elements, `rx` 3.5, two in a neutral
+  color and the middle one in green) and carries an embedded content credentials block. Hangar keeps
+  the geometry only: the three bars are written as one path with the same coordinates and
+  `fill="currentColor"`, the colors and the metadata are dropped. The original `viewBox` (48 by 48)
+  stays.
+- The window reads the `viewBox` and every `d` attribute of these files (`src/LocalLlmBadges.tsx`),
+  so a mark may have more than one shape or another coordinate system than the Simple Icons marks.
+
+The MIT License requires its copyright and permission notice to stay with copies of the software.
+For the two marks above, the notice is:
+
+> Copyright (c) 2026 Hugging Face Inc. (`llamaapp.svg`), Copyright (c) 2026 Niko1221 and the Strata
+> contributors (`strata.svg`)
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+> associated documentation files (the "Software"), to deal in the Software without restriction,
+> including without limitation the rights to use, copy, modify, merge, publish, distribute,
+> sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or
+> substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+> NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+> NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+> DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+> OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## Trademarks
 
-Ollama and LM Studio and their marks are trademarks of their owners. Hangar uses them only to show
-whether that server runs on this computer (nominative use). Their use does not imply that any owner
+Ollama, LM Studio, Llama (llama.app) and Strata and their marks are trademarks of their owners.
+Hangar uses them only to show whether that server runs on this computer (nominative use). Their use does not imply that any owner
 endorses or is affiliated with Hangar. A license on the SVG data does not grant any trademark right.

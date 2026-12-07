@@ -1,4 +1,4 @@
-// Settings, "Providers": which agent can use which model source (OpenRouter, Ollama, LM Studio).
+// Settings, "Providers": which agent can use which model source (OpenRouter and the local servers).
 // The answer comes from the catalog through the profiles (modelSupport.ts); a "no" names its
 // reason, a source nobody has looked at yet says "not checked". Programs found on this machine
 // come first, the others sit behind a disclosure. The note above says when each source shows up in

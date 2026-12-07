@@ -188,6 +188,11 @@ describe("MainBar local servers", () => {
       ],
     },
     lmstudio: { running: false, models: [] },
+    llamaapp: {
+      running: true,
+      models: [{ id: "gemma-3-12b", label: "gemma-3-12b", loaded: true }],
+    },
+    strata: { running: false, models: [] },
   };
 
   function renderWith(localLlm: typeof state | null) {
@@ -207,12 +212,27 @@ describe("MainBar local servers", () => {
     expect(badges().map((badge) => badge.getAttribute("aria-label"))).toEqual([
       "Ollama is running · 2 models",
       "LM Studio is off",
+      "Llama (llama.app) is running · 1 model",
+      "Strata is off",
     ]);
     expect(badges().map((badge) => badge.title)).toEqual([
       "Ollama is running · 2 models",
       "LM Studio is off",
+      "Llama (llama.app) is running · 1 model",
+      "Strata is off",
     ]);
-    expect(badges().map((badge) => badge.classList.contains("running"))).toEqual([true, false]);
+    expect(badges().map((badge) => badge.classList.contains("running"))).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
+    expect(badges().map((badge) => badge.dataset.server)).toEqual([
+      "ollama",
+      "lmstudio",
+      "llamaapp",
+      "strata",
+    ]);
     expect(badges()[0]?.getAttribute("role")).toBe("img");
     expect(host.querySelector(".local-llm")?.nextElementSibling).toBe(
       host.querySelector(".main-bar-website"),
@@ -220,6 +240,17 @@ describe("MainBar local servers", () => {
     // The marks are the bundled paths, drawn in the text color.
     expect(badges()[0]?.querySelector("path")?.getAttribute("d")?.length).toBeGreaterThan(100);
     expect(badges()[0]?.querySelector("svg")?.getAttribute("fill")).toBe("currentColor");
+    // Every server has its own mark in the same size and color; Llama's holds two shapes, and
+    // each viewBox comes from the bundled file.
+    for (const badge of badges()) {
+      const svg = badge.querySelector("svg");
+      expect(svg?.getAttribute("fill")).toBe("currentColor");
+      expect(svg?.getAttribute("width")).toBe("13");
+      expect(svg?.querySelectorAll("path").length).toBeGreaterThan(0);
+    }
+    expect(badges()[2]?.querySelectorAll("path")).toHaveLength(2);
+    expect(badges()[2]?.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 600 600");
+    expect(badges()[3]?.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 48 48");
     // Dot, mark and the number of models in one pill; a server that is off shows no number.
     expect(badges()[0]?.firstElementChild?.className).toBe("local-llm-dot");
     expect(badges()[0]?.querySelector(".local-llm-count")?.textContent).toBe("2");

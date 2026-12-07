@@ -1,4 +1,4 @@
-// Settings, "Providers": the addresses of Ollama and LM Studio (ADR 0022). One field per server,
+// Settings, "Providers": the addresses of the local servers (ADR 0022). One field per server,
 // its default as the placeholder; empty means the default. Saving hands the text to the backend,
 // which checks it, keeps it and probes the server at once; the line below the field then says
 // whether the server answers there and how many models it has, from the same live state as the

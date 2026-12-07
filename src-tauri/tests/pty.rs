@@ -2489,6 +2489,8 @@ fn model_profile() -> Profile {
             .into(),
         }),
         lmstudio: None,
+        llamaapp: None,
+        strata: None,
     });
     p
 }

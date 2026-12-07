@@ -6,7 +6,7 @@ superseded_by:
 tags: [agents, catalog, models, ollama, lm-studio, local-llm, sidebar, top-bar, settings]
 sources: []
 created: 2026-11-27
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # ADR 0022: Model choice per start, local LLM servers (Ollama, LM Studio), Hermes and OpenClaw
@@ -319,6 +319,51 @@ exists), "no" with the reason, or "unchecked" (neither), so Settings > Providers
 agents against sources without knowing any agent; programs the catalog does not know carry none.
 Texts are UI strings in all 12 languages. Reasons and agents: [[local-models-per-agent]]. OpenCode
 was measured and stays "config_file_only" ([[provider-probe-measurement]]).
+
+## Amendment 2026-12-07: Llama (llama.app) and Strata as third and fourth local server
+Two more local servers follow the pattern of LM Studio, nothing else changes: `LocalServer` gets
+`Llamaapp` (id `llamaapp`, default `http://127.0.0.1:9931`) and `Strata` (id `strata`, default
+`http://127.0.0.1:8080`), with their own address in `local-servers.json`, a pill in the top bar, a
+row in Settings > Providers, a column in the source table and `local.llamaapp` / `local.strata`
+in the catalog (`model_sources_not` takes both keys). Every field the older files lack reads as
+"default" (an old `local-servers.json` without the two keys loads with their defaults; an old
+state or profile view without them reads as off or "not checked"), so nothing migrates.
+- **Name:** the window shows "Llama (llama.app)", not "Llama": next to Ollama's models
+  (`llama3.2`) a bare "Llama" reads as a model family, and the product's domain says which app is
+  meant. The id stays short. "Strata" is unambiguous in this list.
+- **Probe, Llama:** `GET /v1/models` only (the OpenAI list, `data[].id`; a server in router mode
+  may add `status.value` "loaded" per model, read when present [UNVERIFIED against llama.app]).
+  The native `/health` says nothing about models. Ollama's `/api/tags` is not assumed. An
+  `--api-key` makes the credential-free request fail with 401: the server then counts as not
+  running (Hangar sends no credentials to a local server).
+- **Probe, Strata:** port 8080 is a common one, so a service answering there must not pass as
+  Strata. The probe asks `GET /metrics?format=prometheus` and accepts the server only when the
+  body has a line starting with `strata:` and a lower-case name (its own metrics, `strata:live_tok_s`
+  in its docs). The vLLM and llama-server metric names it also serves prove nothing, an HTML
+  page or a plain OpenAI server fails the check, and a missing or refused answer means "not found":
+  better no pill than a wrong one. Only then `GET /v1/models` lists the model it serves. A server
+  with an API key refuses the request and is not found.
+- **Catalog:** only what was read in the vendor docs, and for Claude Code, Codex CLI and Aider
+  measured against a probe server, is entered: Claude Code (Anthropic Messages, the LM Studio
+  variables), Codex CLI (`-c model_providers.<id>` with `wire_api=responses`, `{base}/v1`; `--oss`
+  knows only Ollama and LM Studio), GitHub Copilot CLI, Kimi Code CLI and Qwen Code (the
+  OpenAI-compatible variables with `{base}/v1`) and Aider (`openai/{model}` with the flags
+  `--openai-api-base` and `--openai-api-key`, because a user's `.aider.conf.yml` beat the
+  environment and `--set-env` when measured). Goose, Hermes Agent and Oh My Pi have server-specific
+  provider names for Ollama and LM Studio only; their generic routes were not checked, so both
+  columns say "not checked". The agent-level reasons (sign-in, config file only, own models only,
+  Gemini API only, writes user settings) carry over to both servers. Details and sources:
+  [[local-models-per-agent]].
+- **Interface:** `{ llamaapp, strata }` join the state, the addresses and the source support the
+  window reads; the window reads a missing key leniently (off, "not checked"), but the address
+  answer must name all four, as backend and window ship together.
+- **Marks:** the top bar mark of Llama is the official `llama.svg` of ggml-org/Llama-Windows (MIT,
+  Hugging Face Inc.), of Strata its own `strata-mark` (MIT, Niko1221 and the Strata contributors),
+  both set to the text color like the Simple Icons marks; see `src/assets/local-llm/NOTICE.md`.
+- **Not verified:** nothing in this amendment ran against a real llama.app or Strata. [UNVERIFIED]:
+  the shape of llama.app's `/v1/models`, whether Strata's `/metrics` needs its API key (the docs
+  say its endpoints require one when configured), the header of Strata's key, and whether
+  Strata's `/v1/models` lists unloaded models (its two docs pages differ).
 
 ## Amendment 2026-12-06: model presets ("Quick picks")
 The flyout of a program row starts with up to three one-click presets: "Fast and cheap",

@@ -85,7 +85,7 @@ impl LocalLaunch {
     }
 }
 
-/// `local = { ollama = {...}, lmstudio = {...} }` of a catalog entry or profile.
+/// `local = { ollama = {...}, lmstudio = {...}, llamaapp = {...}, strata = {...} }` of a catalog entry or profile.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocalSpecs {
@@ -93,6 +93,10 @@ pub struct LocalSpecs {
     pub ollama: Option<LocalLaunch>,
     #[serde(default)]
     pub lmstudio: Option<LocalLaunch>,
+    #[serde(default)]
+    pub llamaapp: Option<LocalLaunch>,
+    #[serde(default)]
+    pub strata: Option<LocalLaunch>,
 }
 
 impl LocalSpecs {
@@ -100,6 +104,8 @@ impl LocalSpecs {
         match server {
             LocalServer::Ollama => self.ollama.as_ref(),
             LocalServer::Lmstudio => self.lmstudio.as_ref(),
+            LocalServer::Llamaapp => self.llamaapp.as_ref(),
+            LocalServer::Strata => self.strata.as_ref(),
         }
     }
 
@@ -128,10 +134,14 @@ impl LocalSpecs {
 pub enum LocalServer {
     Ollama,
     Lmstudio,
+    /// The Llama desktop app of the llama.cpp team (llama.app).
+    Llamaapp,
+    /// Strata, the local inference server of github.com/Niko1221/Strata.
+    Strata,
 }
 
 impl LocalServer {
-    pub const ALL: [Self; 2] = [Self::Ollama, Self::Lmstudio];
+    pub const ALL: [Self; 4] = [Self::Ollama, Self::Lmstudio, Self::Llamaapp, Self::Strata];
 
     /// The server's default base URL on this machine, the value of `{base}` while Settings name
     /// no other address ([`crate::local_address::LocalAddresses::base`]).
@@ -139,6 +149,8 @@ impl LocalServer {
         match self {
             Self::Ollama => "http://127.0.0.1:11434",
             Self::Lmstudio => "http://127.0.0.1:1234",
+            Self::Llamaapp => "http://127.0.0.1:9931",
+            Self::Strata => "http://127.0.0.1:8080",
         }
     }
 
@@ -146,6 +158,8 @@ impl LocalServer {
         match self {
             Self::Ollama => "Ollama",
             Self::Lmstudio => "LM Studio",
+            Self::Llamaapp => "Llama (llama.app)",
+            Self::Strata => "Strata",
         }
     }
 }
@@ -249,6 +263,8 @@ pub enum ModelSource {
     Provider,
     Ollama,
     Lmstudio,
+    Llamaapp,
+    Strata,
     /// A model of OpenRouter (ADR 0038).
     Openrouter,
 }
@@ -258,6 +274,8 @@ impl ModelSource {
         match self {
             Self::Ollama => Some(LocalServer::Ollama),
             Self::Lmstudio => Some(LocalServer::Lmstudio),
+            Self::Llamaapp => Some(LocalServer::Llamaapp),
+            Self::Strata => Some(LocalServer::Strata),
             Self::Provider | Self::Openrouter => None,
         }
     }
@@ -265,7 +283,7 @@ impl ModelSource {
     pub fn cloud(self) -> Option<CloudProvider> {
         match self {
             Self::Openrouter => Some(CloudProvider::Openrouter),
-            Self::Provider | Self::Ollama | Self::Lmstudio => None,
+            Self::Provider | Self::Ollama | Self::Lmstudio | Self::Llamaapp | Self::Strata => None,
         }
     }
 }
@@ -488,7 +506,15 @@ pub fn check(fields: ModelFields<'_>, need_args: bool) -> Result<(), &'static st
         }
     }
     if let Some(local) = local {
-        for launch in [&local.ollama, &local.lmstudio].into_iter().flatten() {
+        for launch in [
+            &local.ollama,
+            &local.lmstudio,
+            &local.llamaapp,
+            &local.strata,
+        ]
+        .into_iter()
+        .flatten()
+        {
             check_local(launch)?;
         }
     }
@@ -871,6 +897,8 @@ mod tests {
                 .into(),
             }),
             lmstudio: None,
+            llamaapp: None,
+            strata: None,
         }
     }
 
@@ -1124,6 +1152,8 @@ mod tests {
                 env: [("GOOSE_MODEL".to_owned(), "{model}".to_owned())].into(),
             }),
             lmstudio: None,
+            llamaapp: None,
+            strata: None,
         };
         assert_eq!(check_old(None, None, Some(&env_only), true), Ok(()));
         let neither = LocalSpecs {
@@ -1132,6 +1162,8 @@ mod tests {
                 env: [("OLLAMA_HOST".to_owned(), "{base}".to_owned())].into(),
             }),
             lmstudio: None,
+            llamaapp: None,
+            strata: None,
         };
         assert!(check_old(None, None, Some(&neither), true).is_err());
         let mut bad = local();
@@ -1248,6 +1280,7 @@ mod tests {
                 args: strings(&["--model", "{model}"]),
                 env: BTreeMap::from([("OPENAI_BASE_URL".to_owned(), "{base}/v1".to_owned())]),
             }),
+            ..LocalSpecs::default()
         };
         let spec = make_spec(&[], None, Some(&local));
         let set = addresses("http://GPU-Box.example:11434/", "https://192.0.2.5:4321");
@@ -1295,6 +1328,7 @@ mod tests {
                 args: strings(&["-m", "{model}"]),
                 env: BTreeMap::from([("BASE".to_owned(), "{base}".to_owned())]),
             }),
+            ..LocalSpecs::default()
         };
         assert_eq!(local.default_only(), [LocalServer::Ollama]);
         let spec = make_spec(&[], None, Some(&local));
@@ -1322,6 +1356,7 @@ mod tests {
                 args: strings(&["--model", "{model}", "a(b)"]),
                 env: BTreeMap::new(),
             }),
+            ..LocalSpecs::default()
         };
         let spec = make_spec(&[], None, Some(&local));
         assert_eq!(
@@ -1351,6 +1386,77 @@ mod tests {
             .to_string(),
             "Claude Code cannot run against Ollama"
         );
+        // The window's regexes name the newer servers as written here.
+        assert_eq!(
+            ModelError::NoLocal {
+                program: "Aider".into(),
+                server: LocalServer::Llamaapp.name(),
+            }
+            .to_string(),
+            "Aider cannot run against Llama (llama.app)"
+        );
+        assert_eq!(
+            ModelError::DefaultAddressOnly {
+                program: "Codex CLI".into(),
+                server: LocalServer::Strata.name(),
+            }
+            .to_string(),
+            "Codex CLI reaches Strata only at its default address, not at the one in Settings"
+        );
+    }
+
+    #[test]
+    fn llama_and_strata_have_their_own_defaults_ids_and_launches() {
+        assert_eq!(
+            LocalServer::Llamaapp.default_base(),
+            "http://127.0.0.1:9931"
+        );
+        assert_eq!(LocalServer::Strata.default_base(), "http://127.0.0.1:8080");
+        assert_eq!(LocalServer::ALL.len(), 4);
+        // The ids the window and the files use.
+        for (server, id) in [
+            (LocalServer::Llamaapp, "llamaapp"),
+            (LocalServer::Strata, "strata"),
+        ] {
+            assert_eq!(serde_json::to_value(server).unwrap(), id);
+            let source = serde_json::from_value::<ModelSource>(serde_json::json!(id)).unwrap();
+            assert_eq!(source.server(), Some(server));
+            assert_eq!(source.cloud(), None);
+        }
+        let local = LocalSpecs {
+            llamaapp: Some(LocalLaunch {
+                args: strings(&["--model", "{model}"]),
+                env: BTreeMap::from([("ANTHROPIC_BASE_URL".to_owned(), "{base}".to_owned())]),
+            }),
+            ..LocalSpecs::default()
+        };
+        assert_eq!(local.servers(), [LocalServer::Llamaapp]);
+        assert_eq!(local.default_only(), []);
+        let spec = make_spec(&[], None, Some(&local));
+        let mut set = LocalAddresses::default();
+        set.set(
+            LocalServer::Llamaapp,
+            crate::local_address::LocalAddress::parse("http://192.0.2.9:9931").ok(),
+        );
+        let started = launch(spec, &choice(ModelSource::Llamaapp, "m"), &set).unwrap();
+        assert_eq!(
+            started.env,
+            [(
+                "ANTHROPIC_BASE_URL".to_owned(),
+                "http://192.0.2.9:9931".to_owned()
+            )]
+        );
+        // A program without an entry for the server is refused by name.
+        assert_eq!(
+            start(spec, &choice(ModelSource::Strata, "m")),
+            Err(ModelError::NoLocal {
+                program: "Claude Code".into(),
+                server: "Strata",
+            })
+        );
+        // A catalog entry for a server that is not known is an error, a known one parses.
+        assert!(toml::from_str::<LocalSpecs>("strata = { args = [\"{model}\"] }").is_ok());
+        assert!(toml::from_str::<LocalSpecs>("llama = { args = [\"{model}\"] }").is_err());
     }
 
     #[test]
@@ -1447,6 +1553,8 @@ mod tests {
                 env: [("KEY".to_owned(), "{key}".to_owned())].into(),
             }),
             lmstudio: None,
+            llamaapp: None,
+            strata: None,
         };
         assert!(check_old(None, None, Some(&local), true).is_err());
     }

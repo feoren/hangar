@@ -1,13 +1,13 @@
 ---
-title: Local models per agent (Ollama, LM Studio)
+title: Local models per agent (Ollama, LM Studio, Llama, Strata)
 type: synthesis
-tags: [agents, catalog, models, ollama, lm-studio, local-llm]
+tags: [agents, catalog, models, ollama, lm-studio, llama-app, strata, local-llm]
 sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]"]
 created: 2026-11-27
-updated: 2026-12-05
+updated: 2026-12-07
 ---
 
-# Local models per agent (Ollama, LM Studio)
+# Local models per agent (Ollama, LM Studio, Llama, Strata)
 
 Cloud providers (OpenRouter) are in [[cloud-models-per-agent]].
 
@@ -123,8 +123,61 @@ Args are what Hangar appends after the catalog's `args`; env is set for the sess
   environment (tests and source at v3.1.5); whether the environment reaches its app server is not
   verified.
 
+## Llama (llama.app) and Strata (2026-12-07)
+Two more local servers, offered by the same rule as above. Both speak the OpenAI API under `/v1`
+(Chat Completions and Responses) and the Anthropic Messages API at `POST /v1/messages`; neither
+speaks the Gemini API. Facts read on 2026-12-07:
+- **Llama (llama.app)**, the desktop app of the llama.cpp team and Hugging Face (`https://llama.app/docs/api`):
+  base `http://127.0.0.1:9931/v1`, `GET /v1/models`, `POST /v1/chat/completions`, `/v1/responses`,
+  `/v1/completions`, `/v1/embeddings`, `POST /v1/messages` and `/v1/messages/count_tokens`, the
+  native llama.cpp server paths `/health`, `/props`, `/slots`; an optional `--api-key` (Bearer).
+  macOS, Windows 11 (Store), Linux only as CLI (`llama serve`). The page names no license; the
+  Windows app repository (ggml-org/Llama-Windows) is MIT. Ollama's `/api/tags` is not named, so it
+  is not assumed.
+- **Strata** (`github.com/Niko1221/Strata`, MIT; `docs/AI_REFERENCE.md`, `docs/DETAILS.md`): default
+  `http://127.0.0.1:8080` (the port can be changed), OpenAI Chat Completions and Responses at
+  `/v1`, Anthropic Messages at `POST /v1/messages` with the base URL without `/v1`; `GET /v1/models`
+  (OpenAI fields plus context limits, only the loaded model per one page and "unloaded" per
+  another), `GET /health`, `GET /props`, `GET /metrics` (JSON, or Prometheus text with
+  `?format=prometheus`, its own values under the prefix `strata:`). The `model` field of a request
+  is not matched against the loaded model. An API key is optional; its header for ordinary clients
+  is not named.
+
+| Agent | Llama (llama.app) and Strata | Evidence |
+| --- | --- | --- |
+| Claude Code (`claude`) | offered: `--model {model}`; `ANTHROPIC_BASE_URL={base}` (no `/v1`), `ANTHROPIC_AUTH_TOKEN=llamaapp` / `strata`, `ANTHROPIC_API_KEY=` (empty), `CLAUDE_CODE_ATTRIBUTION_HEADER=0` | measured |
+| Codex CLI (`codex`) | offered: `-c model_provider=<id>`, `-c model_providers.<id>.name=...`, `.base_url={base}/v1`, `.wire_api=responses`, `-m {model}`; follows an address set in Settings | measured |
+| Aider (`aider`) | offered: `--model openai/{model} --openai-api-base {base}/v1 --openai-api-key <placeholder>` | measured |
+| GitHub Copilot CLI (`copilot`) | offered: as for LM Studio (`COPILOT_PROVIDER_BASE_URL={base}/v1`, empty key, `COPILOT_PROVIDER_WIRE_API=responses`) | docs only |
+| Kimi Code CLI (`kimi`) | offered: `KIMI_MODEL_*` with type `openai` and `{base}/v1` | docs only |
+| Qwen Code (`qwen`) | offered: `--auth-type openai --model {model}`, `OPENAI_BASE_URL={base}/v1`, a placeholder key, `OPENAI_MODEL={model}` | docs only |
+| Gemini CLI, Antigravity | not offered, `other_protocol` (Gemini API only) | as for LM Studio |
+| Cursor, Kiro, Codebuff | not offered, `login_required` | as for LM Studio |
+| Pi, Crush, Forge, Kode, Droid, OpenClaw, OpenCode, Vibe | not offered, `config_file_only` (Crush: `config_file_only` too) | as for LM Studio |
+| Cline | not offered, `writes_user_settings` | as for LM Studio |
+| Amp | not offered, `own_models_only` | as for LM Studio |
+| Goose, Hermes Agent, Oh My Pi | not checked: their built-in routes are provider names for Ollama and LM Studio (`GOOSE_PROVIDER=lmstudio`, `--provider lmstudio`, `lm-studio/...`), a generic OpenAI route was not looked at | open |
+
+"Measured" means run on 2026-12-07 on Windows 11 against a probe server on `127.0.0.1:9931` that
+logs the request line and answers 500: Claude Code 2.1.339 sent `POST /v1/messages` with the
+model and `Authorization: Bearer llamaapp`; Codex CLI 0.174.0 sent `GET /v1/models` and `POST
+/v1/responses` with the model `testmodel` through the `-c` provider; Aider 0.86.2 sent `POST
+/v1/chat/completions` with the model, the key from the flag. The same Aider run showed why the
+flags are used: the measuring machine's `.aider.conf.yml` held an `openai-api-base` for another
+server, which won over the environment and over `--set-env`. "Docs only" rows follow the pages and
+sources already cited for LM Studio in the table above and the vendors' statement that both servers
+are OpenAI-compatible; those programs were not installed here. Nothing ran against a real
+llama.app or Strata [UNVERIFIED]: whether their servers accept what these programs send (for
+example the Responses API with tools, or a model id that is no entry of `/v1/models`) is open.
+Strata's own docs say its `model` field is not matched.
+
+How the servers are found is in [[0022-models-and-local-llm-servers]] (amendment 2026-12-07): Llama
+by `GET /v1/models`, Strata by its own `strata:` metrics, so that another service on port 8080 is
+never taken for it. Whether `/metrics` needs the API key is [UNVERIFIED]; with a key set, Hangar
+shows Strata and Llama as not running.
+
 ## Reasons shown in Settings
-Settings > Providers lists every catalog agent against OpenRouter, Ollama and LM Studio: "Yes" where
+Settings > Providers lists every catalog agent against OpenRouter, Ollama, LM Studio, Llama and Strata: "Yes" where
 the catalog has a launch, "No" with one fixed reason from `model_sources_not`, "Not checked" for
 neither. The categories ([[0022-models-and-local-llm-servers]], `src-tauri/src/model_sources.rs`):
 

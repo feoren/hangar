@@ -177,7 +177,7 @@ const CLOUD_EFFORTS = ["low", "medium", "high"];
 // (model_sources.rs `ModelSupport`): Settings > Providers shows it as a table.
 const YES = { state: "yes" };
 const NO_PROTOCOL = { state: "no", reason: "other_protocol" };
-const ALL_YES = { openrouter: YES, ollama: YES, lmstudio: YES };
+const ALL_YES = { openrouter: YES, ollama: YES, lmstudio: YES, llamaapp: YES, strata: YES };
 
 const catalogProfiles = [
   {
@@ -234,7 +234,13 @@ const catalogProfiles = [
       model("flash", "Flash"),
       model("flash-lite", "Flash Lite"),
     ],
-    modelSupport: { openrouter: NO_PROTOCOL, ollama: NO_PROTOCOL, lmstudio: NO_PROTOCOL },
+    modelSupport: {
+      openrouter: NO_PROTOCOL,
+      ollama: NO_PROTOCOL,
+      lmstudio: NO_PROTOCOL,
+      llamaapp: NO_PROTOCOL,
+      strata: NO_PROTOCOL,
+    },
   },
   {
     ...catalogProfile("aider", "Aider", null),
@@ -1193,7 +1199,7 @@ const contextUsage = {
   ],
 };
 
-// Ollama and LM Studio run on this computer at their default addresses (local_llm.rs,
+// Ollama and LM Studio run on this computer at their default addresses, Llama and Strata do not (local_llm.rs,
 // local_address.rs): the pills in the top bar count their models, and "New session" offers them
 // beside the vendors' own.
 const localModel = (id: string, label: string, loaded = false) => ({ id, label, loaded });
@@ -1207,9 +1213,16 @@ const localLlm = {
     running: true,
     models: [localModel("openai/gpt-oss-120b", "gpt-oss-120b")],
   },
+  llamaapp: { running: false, models: [] },
+  strata: { running: false, models: [] },
 };
 /** The default addresses, as local_address.rs names them. */
-const LOCAL_DEFAULTS = { ollama: "http://127.0.0.1:11434", lmstudio: "http://127.0.0.1:1234" };
+const LOCAL_DEFAULTS = {
+  ollama: "http://127.0.0.1:11434",
+  lmstudio: "http://127.0.0.1:1234",
+  llamaapp: "http://127.0.0.1:9931",
+  strata: "http://127.0.0.1:8080",
+};
 /**
  * The addresses as `local_servers` answers: `null` for the default. Plain http to another
  * computer than this one counts as remote (local_address.rs `LocalAddress::plain_remote`).
@@ -1225,13 +1238,18 @@ const addressView = (server: keyof typeof LOCAL_DEFAULTS, address: string | null
 let localAddresses = {
   ollama: addressView("ollama", null),
   lmstudio: addressView("lmstudio", null),
+  llamaapp: addressView("llamaapp", null),
+  strata: addressView("strata", null),
 };
 /**
  * `set_local_server_address`: keeps the address (`null` for the default) and answers with all
  * addresses and the probe made with them. No scene saves one; the probe repeats the current state.
  */
 function setLocalServerAddress(args: Args): unknown {
-  const server = args.server === "lmstudio" ? "lmstudio" : "ollama";
+  const server =
+    args.server === "lmstudio" || args.server === "llamaapp" || args.server === "strata"
+      ? args.server
+      : "ollama";
   const address =
     typeof args.address === "string" && args.address !== ""
       ? args.address.toLowerCase().replace(/\/+$/, "")

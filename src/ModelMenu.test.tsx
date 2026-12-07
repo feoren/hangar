@@ -19,6 +19,8 @@ const LOCAL: LocalLlmState = {
     running: true,
     models: [{ id: "qwen/qwen3-8b", label: "Qwen3 8B", loaded: false }],
   },
+  llamaapp: { running: false, models: [] },
+  strata: { running: false, models: [] },
 };
 
 const SECTIONS = modelSections(

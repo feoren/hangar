@@ -8,6 +8,8 @@ import { modelPresets, parsePresets, PRESET_NAMES } from "./modelPresets";
 const OFF: LocalLlmState = {
   ollama: { running: false, models: [] },
   lmstudio: { running: false, models: [] },
+  llamaapp: { running: false, models: [] },
+  strata: { running: false, models: [] },
 };
 
 const RUNNING: LocalLlmState = {
@@ -19,6 +21,8 @@ const RUNNING: LocalLlmState = {
     ],
   },
   lmstudio: { running: false, models: [] },
+  llamaapp: { running: false, models: [] },
+  strata: { running: false, models: [] },
 };
 
 const CLAUDE = {

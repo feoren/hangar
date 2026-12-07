@@ -11,7 +11,7 @@ import data from "./modelPresets.json";
 
 import type { SessionModel } from "./api";
 import type { MessageKey } from "./i18n";
-import type { ModelEntry, ModelSection } from "./localLlm";
+import { LOCAL_SERVERS, type ModelEntry, type ModelSection } from "./localLlm";
 
 /** The presets the window can name; an id in the data that is not here is ignored. */
 export const PRESET_NAMES: Readonly<Record<string, MessageKey>> = {
@@ -99,7 +99,7 @@ function providerPick(
 
 function localPick(sections: readonly ModelSection[]): ModelEntry | null {
   for (const section of sections) {
-    if (section.source !== "ollama" && section.source !== "lmstudio") continue;
+    if (!LOCAL_SERVERS.some((id) => id === section.source)) continue;
     // An embedding model cannot chat; the name is the only sign the servers' lists give.
     const chat = section.entries.filter((candidate) => !/embed/i.test(candidate.model.id));
     const entry = chat.find((candidate) => candidate.loaded) ?? chat[0];

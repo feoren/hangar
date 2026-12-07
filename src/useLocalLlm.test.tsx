@@ -37,10 +37,14 @@ Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 const OFF = {
   ollama: { running: false, models: [] },
   lmstudio: { running: false, models: [] },
+  llamaapp: { running: false, models: [] },
+  strata: { running: false, models: [] },
 };
 const ON = {
   ollama: { running: true, models: [{ id: "qwen3:8b", label: "qwen3:8b", loaded: false }] },
   lmstudio: { running: false, models: [] },
+  llamaapp: { running: false, models: [] },
+  strata: { running: false, models: [] },
 };
 
 const seenStates: (LocalLlmState | null)[] = [];

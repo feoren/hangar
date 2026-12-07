@@ -22,7 +22,7 @@ interface View {
 
 interface Mocks {
   view: (address: string | null, defaultAddress: string, plainRemote?: boolean) => View;
-  addresses: Record<"ollama" | "lmstudio", View>;
+  addresses: Record<"ollama" | "lmstudio" | "llamaapp" | "strata", View>;
   local: LocalLlmState | null;
   localServers: Mock<() => Promise<unknown>>;
   setAddress: Mock<(server: string, address: string | null) => Promise<unknown>>;
@@ -40,6 +40,8 @@ const mocks = vi.hoisted((): Mocks => {
     addresses: {
       ollama: view(null, "http://127.0.0.1:11434"),
       lmstudio: view(null, "http://127.0.0.1:1234"),
+      llamaapp: view(null, "http://127.0.0.1:9931"),
+      strata: view(null, "http://127.0.0.1:8080"),
     },
     local: null,
     localServers: vi.fn(),
@@ -75,6 +77,8 @@ const STATE: LocalLlmState = {
     ],
   },
   lmstudio: off,
+  llamaapp: off,
+  strata: off,
 };
 
 beforeEach(() => {
@@ -84,6 +88,8 @@ beforeEach(() => {
   mocks.addresses = {
     ollama: mocks.view(null, "http://127.0.0.1:11434"),
     lmstudio: mocks.view(null, "http://127.0.0.1:1234"),
+    llamaapp: mocks.view(null, "http://127.0.0.1:9931"),
+    strata: mocks.view(null, "http://127.0.0.1:8080"),
   };
   mocks.local = STATE;
   mocks.localServers.mockReset();
@@ -151,6 +157,11 @@ describe("LocalServerSettings", () => {
     expect(field(0).value).toBe("");
     expect(field(0).placeholder).toBe("http://127.0.0.1:11434");
     expect(field(1).placeholder).toBe("http://127.0.0.1:1234");
+    expect(field(2).placeholder).toBe("http://127.0.0.1:9931");
+    expect(field(3).placeholder).toBe("http://127.0.0.1:8080");
+    for (const name of ["Ollama", "LM Studio", "Llama (llama.app)", "Strata"]) {
+      expect(host.textContent).toContain(name);
+    }
     expect(host.textContent).toContain("Reachable · 2 models");
     expect(host.textContent).toContain("Not reachable at this address.");
     // Nothing to reset while the defaults apply.
@@ -165,7 +176,12 @@ describe("LocalServerSettings", () => {
   });
 
   it("sends the typed address and takes the backend's form and probe", async () => {
-    const probed = { ollama: { running: true, custom: true, models: [] }, lmstudio: off };
+    const probed = {
+      ollama: { running: true, custom: true, models: [] },
+      lmstudio: off,
+      llamaapp: off,
+      strata: off,
+    };
     mocks.setAddress.mockImplementation(() =>
       Promise.resolve({
         addresses: {

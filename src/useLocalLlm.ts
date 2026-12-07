@@ -1,5 +1,5 @@
 // The local model servers' state (ADR 0022), outside React state like the power store
-// (usePower.ts): the backend probes Ollama and LM Studio on its own and sends `local-llm-changed`
+// (usePower.ts): the backend probes the local servers on its own and sends `local-llm-changed`
 // only on a change. The window reads the state once when it starts and asks for a probe at once
 // whenever it gains focus or becomes visible again, so a server started a moment ago shows up
 // without waiting for the next round.
@@ -68,7 +68,7 @@ function subscribe(listener: () => void): () => void {
   return store.subscribe(listener);
 }
 
-/** Ollama's and LM Studio's state; `null` until the backend first answered. */
+/** The local servers' state; `null` until the backend first answered. */
 export function useLocalLlm(): LocalLlmState | null {
   return useSyncExternalStore(subscribe, () => store.state());
 }

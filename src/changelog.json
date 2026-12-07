@@ -2,7 +2,22 @@
   {
     "version": "0.22.0",
     "date": null,
-    "items": []
+    "items": [
+      {
+        "de": "Zwei weitere lokale Modellserver: Llama (llama.app) und Strata, mit Anzeige oben, eigener Adresse in den Einstellungen und ihren Modellen unter Neue Session.",
+        "en": "Two more local model servers: Llama (llama.app) and Strata, with a pill at the top, their own address in Settings and their models under New session.",
+        "el": "Δύο ακόμη τοπικοί διακομιστές: Llama (llama.app) και Strata, με ένδειξη πάνω, δική τους διεύθυνση στις Ρυθμίσεις και μοντέλα στη Νέα συνεδρία.",
+        "es": "Dos servidores de modelos locales más: Llama (llama.app) y Strata, con indicador arriba, dirección propia en Ajustes y sus modelos en Nueva sesión.",
+        "fr": "Deux serveurs locaux de plus : Llama (llama.app) et Strata, avec indicateur en haut, adresse propre dans les réglages et modèles sous Nouvelle session.",
+        "it": "Altri due server di modelli locali: Llama (llama.app) e Strata, con indicatore in alto, indirizzo proprio nelle impostazioni e modelli in Nuova sessione.",
+        "ja": "ローカルのモデルサーバーが 2 つ増えました。Llama (llama.app) と Strata は、上部の表示、設定での専用アドレス、「新しいセッション」のモデル一覧で使えます。",
+        "pl": "Dwa kolejne lokalne serwery modeli: Llama (llama.app) i Strata, ze wskaźnikiem u góry, własnym adresem w ustawieniach i modelami w Nowej sesji.",
+        "pt": "Mais dois servidores de modelos locais: Llama (llama.app) e Strata, com indicador no topo, endereço próprio nas configurações e modelos em Nova sessão.",
+        "ru": "Ещё два локальных сервера моделей: Llama (llama.app) и Strata, с индикатором сверху, своим адресом в настройках и моделями в «Новом сеансе».",
+        "tr": "İki yerel model sunucusu daha: Llama (llama.app) ve Strata, üstte göstergeyle, Ayarlarda kendi adresiyle ve modelleriyle Yeni oturum altında.",
+        "zh": "新增两个本地模型服务器：Llama (llama.app) 和 Strata，顶部有状态标记，可在设置中单独设置地址，其模型会出现在“新建会话”中。"
+      }
+    ]
   },
   {
     "version": "0.21.0",

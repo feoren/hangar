@@ -2561,3 +2561,11 @@ The README screenshots now show the features of 0.21.0: the Second Brain, the sp
 sub-agent's log, the themes, the skills settings, the model quick picks, the today card, the guided
 first start and the command menu. The six scenes of 0.20.0 are gone. Pages changed:
 [[release-rollout]].
+
+## [2026-12-07] ingest | Llama (llama.app) and Strata as local servers
+Read the Llama API page (`llama.app/docs/api`) and Strata's `docs/AI_REFERENCE.md` and
+`docs/DETAILS.md`; measured Claude Code 2.1.339, Codex CLI 0.174.0 and Aider 0.86.2 against a local
+probe server. Filed: the two servers, how each is found (Llama by `/v1/models`, Strata only by its
+own `strata:` metrics so a foreign service on port 8080 never counts), which agents are offered,
+the carried-over reasons, the marks and their licenses, and what stays [UNVERIFIED]. Pages
+changed: [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[catalog]].

@@ -1,5 +1,5 @@
 // Models per start and the local model servers (ADR 0022): which models a program offers, whether
-// Ollama and LM Studio run on this computer and which models they hold, what the top bar says
+// Ollama, LM Studio, Llama and Strata run on this computer and which models they hold, what the top bar says
 // about them and which sections the start menu shows. Pure: the backend probes the servers
 // (`local_llm.rs`), the window only reads its answer (useLocalLlm.ts).
 
@@ -25,12 +25,15 @@ import {
 import type { MessageKey, Translate } from "./i18n";
 
 /** The servers in the order the top bar and the start menu show them. */
-export const LOCAL_SERVERS: readonly LocalServerId[] = ["ollama", "lmstudio"];
+export const LOCAL_SERVERS: readonly LocalServerId[] = ["ollama", "lmstudio", "llamaapp", "strata"];
 
 /** Product names; not translated. */
 export const SERVER_NAMES: Readonly<Record<LocalServerId, string>> = {
   ollama: "Ollama",
   lmstudio: "LM Studio",
+  // "llama.app" says which Llama is meant: the desktop app, not one of the Llama models.
+  llamaapp: "Llama (llama.app)",
+  strata: "Strata",
 };
 
 export interface LocalModel {
@@ -163,8 +166,16 @@ export function parseLocalLlmState(value: unknown): LocalLlmState | null {
   const off: LocalServer = { running: false, models: [] };
   const ollama = parseServer(field(value, "ollama"));
   const lmstudio = parseServer(field(value, "lmstudio"));
-  if (ollama === null && lmstudio === null) return null;
-  return { ollama: ollama ?? off, lmstudio: lmstudio ?? off };
+  // A state from before a server existed lacks its key: that server counts as off.
+  const llamaapp = parseServer(field(value, "llamaapp"));
+  const strata = parseServer(field(value, "strata"));
+  if (ollama === null && lmstudio === null && llamaapp === null && strata === null) return null;
+  return {
+    ollama: ollama ?? off,
+    lmstudio: lmstudio ?? off,
+    llamaapp: llamaapp ?? off,
+    strata: strata ?? off,
+  };
 }
 
 function sameServer(a: LocalServer, b: LocalServer): boolean {

@@ -2624,6 +2624,20 @@ commands=['x']
         assert_eq!(claude.openrouter, SourceSupport::Yes);
         assert_eq!(claude.ollama, SourceSupport::Yes);
         assert_eq!(claude.lmstudio, SourceSupport::Yes);
+        assert_eq!(claude.llamaapp, SourceSupport::Yes);
+        assert_eq!(claude.strata, SourceSupport::Yes);
+        // The program's own reasons hold for the newer servers too; what nobody checked stays so.
+        let gemini = support("gemini");
+        for found in [gemini.llamaapp, gemini.strata] {
+            assert_eq!(
+                found,
+                SourceSupport::No {
+                    reason: NoReason::OtherProtocol
+                }
+            );
+        }
+        assert_eq!(support("hermes").llamaapp, SourceSupport::Unchecked);
+        assert_eq!(support("goose").strata, SourceSupport::Unchecked);
         let pi = support("pi");
         assert_eq!(pi.openrouter, SourceSupport::Yes);
         assert_eq!(
@@ -2709,17 +2723,26 @@ commands=['x']
             ["auto", "pro", "flash", "flash-lite"]
         );
         assert!(model_ids(get("aider")).is_empty());
-        assert_eq!(servers("claude"), both);
-        assert_eq!(servers("codex"), both);
-        assert_eq!(servers("aider"), both);
+        // Llama (llama.app) and Strata speak the OpenAI and Anthropic APIs: only the programs
+        // that take an OpenAI-compatible or Anthropic base URL for one start are entered
+        // (docs/wiki/pages/syntheses/local-models-per-agent.md); the others stay unchecked.
+        let all = vec![
+            LocalServer::Ollama,
+            LocalServer::Lmstudio,
+            LocalServer::Llamaapp,
+            LocalServer::Strata,
+        ];
+        assert_eq!(servers("claude"), all);
+        assert_eq!(servers("codex"), all);
+        assert_eq!(servers("aider"), all);
         assert!(servers("gemini").is_empty());
         assert_eq!(servers("hermes"), both);
-        assert_eq!(servers("qwen"), both);
+        assert_eq!(servers("qwen"), all);
         assert_eq!(servers("omp"), both);
         // Goose takes the model only from GOOSE_MODEL; Kimi from KIMI_MODEL_*.
         assert_eq!(servers("goose"), both);
-        assert_eq!(servers("copilot"), both);
-        assert_eq!(servers("kimi"), both);
+        assert_eq!(servers("copilot"), all);
+        assert_eq!(servers("kimi"), all);
         // Evidenced as not startable against a local server from argv and env alone
         // (docs/wiki/pages/syntheses/local-models-per-agent.md).
         for id in [
@@ -2823,6 +2846,86 @@ commands=['x']
                 ("CLAUDE_CODE_ATTRIBUTION_HEADER".to_owned(), "0".to_owned()),
             ]
         );
+        // Llama (llama.app) and Strata: Claude Code's base has no /v1 (it appends /v1/messages),
+        // the key is a placeholder, and the address in Settings is the one that goes in.
+        for (source, token, base) in [
+            (
+                crate::start_model::ModelSource::Llamaapp,
+                "llamaapp",
+                "http://127.0.0.1:9931",
+            ),
+            (
+                crate::start_model::ModelSource::Strata,
+                "strata",
+                "http://127.0.0.1:8080",
+            ),
+        ] {
+            let launch = crate::start_model::launch(
+                claude.profile.model_spec(),
+                &crate::start_model::StartModel {
+                    source,
+                    id: "m".into(),
+                    effort: None,
+                },
+                &Default::default(),
+            )
+            .unwrap();
+            assert_eq!(launch.args, strings(&["--model", "m"]));
+            assert_eq!(
+                launch.env,
+                vec![
+                    ("ANTHROPIC_API_KEY".to_owned(), String::new()),
+                    ("ANTHROPIC_AUTH_TOKEN".to_owned(), token.to_owned()),
+                    ("ANTHROPIC_BASE_URL".to_owned(), base.to_owned()),
+                    ("CLAUDE_CODE_ATTRIBUTION_HEADER".to_owned(), "0".to_owned()),
+                ]
+            );
+            // The OpenAI-compatible programs get the base with /v1; Codex builds a provider
+            // for this start alone and, with `{base}`, follows a changed address.
+            let codex = Agent::from_catalog(get("codex").clone());
+            let launch = crate::start_model::launch(
+                codex.profile.model_spec(),
+                &crate::start_model::StartModel {
+                    source,
+                    id: "m".into(),
+                    effort: None,
+                },
+                &Default::default(),
+            )
+            .unwrap();
+            assert!(launch
+                .args
+                .contains(&format!("model_providers.{token}.base_url={base}/v1")));
+            assert!(launch
+                .args
+                .contains(&format!("model_providers.{token}.wire_api=responses")));
+            assert_eq!(launch.args.last().map(String::as_str), Some("m"));
+            assert!(codex
+                .profile
+                .model_spec()
+                .local
+                .is_some_and(|local| local.get(source.server().unwrap()).unwrap().uses_base()));
+            let aider = Agent::from_catalog(get("aider").clone());
+            let launch = crate::start_model::launch(
+                aider.profile.model_spec(),
+                &crate::start_model::StartModel {
+                    source,
+                    id: "m".into(),
+                    effort: None,
+                },
+                &Default::default(),
+            )
+            .unwrap();
+            assert_eq!(launch.args[..2], strings(&["--model", "openai/m"])[..]);
+            // The flags beat the user's .aider.conf.yml and a project's .env, which would
+            // otherwise send the request to another server or with another key.
+            assert_eq!(
+                launch.args[2..4],
+                strings(&["--openai-api-base", &format!("{base}/v1")])[..]
+            );
+            assert_eq!(launch.args[4], "--openai-api-key");
+            assert!(launch.env.is_empty());
+        }
         // Aider's LM Studio base carries /v1.
         let aider = Agent::from_catalog(get("aider").clone());
         let launch = crate::start_model::launch(
@@ -3008,6 +3111,8 @@ commands=['x']
                 env: Default::default(),
             }),
             lmstudio: None,
+            llamaapp: None,
+            strata: None,
         });
         // Same program, nothing of its own: the catalog's fields.
         let merged = merge(vec![user("claude", "claude")], vec![entry.clone()]);
