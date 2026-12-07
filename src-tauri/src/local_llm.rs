@@ -26,6 +26,7 @@ use serde_json::Value;
 
 use crate::local_address::LocalAddressBook;
 use crate::lock;
+use crate::model_fit::{self, Fit, Hardware};
 use crate::start_model::{valid_id, LocalServer};
 
 /// Event with the new [`LocalLlmState`], sent only on a change.
@@ -53,6 +54,23 @@ pub struct LocalModel {
     pub label: String,
     /// In memory right now; `false` when the server cannot tell.
     pub loaded: bool,
+    /// The model's size on disk in bytes, as the server reports it; `None` when it does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// Whether it runs on this computer; unknown without a size or without known hardware.
+    pub fit: Fit,
+}
+
+impl LocalModel {
+    fn new(id: &str, label: String, loaded: bool, size: Option<u64>) -> Self {
+        Self {
+            id: id.to_owned(),
+            label,
+            loaded,
+            size,
+            fit: Fit::default(),
+        }
+    }
 }
 
 /// One server: whether it answers, and its models.
@@ -116,6 +134,12 @@ pub trait Fetch: Send + Sync {
     fn generation(&self) -> u64 {
         0
     }
+
+    /// The memory of this computer, for the traffic light of each model; `None`: unknown, and
+    /// every light stays grey.
+    fn hardware(&self) -> Option<Hardware> {
+        None
+    }
 }
 
 /// A label for display, at most [`MAX_LABEL_CHARS`] ([`crate::start_model::display_label`]): a
@@ -128,6 +152,11 @@ fn clean_label(text: &str) -> String {
 fn array<'a>(body: &'a [u8], key: &str, keep: &'a mut Option<Value>) -> Option<&'a Vec<Value>> {
     *keep = Some(serde_json::from_slice(body).ok()?);
     keep.as_ref()?.get(key)?.as_array()
+}
+
+/// A size in bytes from a JSON number; 0, negative and fractional values are no size.
+fn size_of(value: Option<&Value>) -> Option<u64> {
+    value?.as_u64().filter(|size| *size > 0)
 }
 
 /// Models from entries in order: valid ids only, each once, at most [`MAX_MODELS`].
@@ -146,11 +175,12 @@ pub fn parse_ollama_tags(body: &[u8]) -> Option<Vec<LocalModel>> {
     let models = array(body, "models", &mut keep)?;
     Some(collect(models.iter().filter_map(|entry| {
         let name = entry.get("name")?.as_str()?;
-        Some(LocalModel {
-            id: name.to_owned(),
-            label: clean_label(name),
-            loaded: false,
-        })
+        Some(LocalModel::new(
+            name,
+            clean_label(name),
+            false,
+            size_of(entry.get("size")),
+        ))
     })))
 }
 
@@ -193,12 +223,19 @@ pub fn parse_lmstudio(body: &[u8]) -> Option<Vec<LocalModel>> {
             .get("loaded_instances")
             .and_then(Value::as_array)
             .is_some_and(|instances| !instances.is_empty());
-        Some(LocalModel {
-            id: key.to_owned(),
+        Some(LocalModel::new(
+            key,
             label,
             loaded,
-        })
+            size_of(entry.get("size_bytes")),
+        ))
     })))
+}
+
+/// The size llama.cpp's server puts in its OpenAI list entries (`"meta": { "size": ... }`, bytes)
+/// [UNVERIFIED against llama.app and Strata]; plain OpenAI servers have none.
+fn meta_size(entry: &Value) -> Option<u64> {
+    size_of(entry.get("meta")?.get("size"))
 }
 
 /// The OpenAI-compatible `GET /v1/models` of older LM Studio servers: `{ "data": [{ "id": ...
@@ -208,11 +245,12 @@ pub fn parse_openai_models(body: &[u8]) -> Option<Vec<LocalModel>> {
     let models = array(body, "data", &mut keep)?;
     Some(collect(models.iter().filter_map(|entry| {
         let id = entry.get("id")?.as_str()?;
-        Some(LocalModel {
-            id: id.to_owned(),
-            label: clean_label(id),
-            loaded: false,
-        })
+        Some(LocalModel::new(
+            id,
+            clean_label(id),
+            false,
+            meta_size(entry),
+        ))
     })))
 }
 
@@ -229,11 +267,12 @@ pub fn parse_llamaapp_models(body: &[u8]) -> Option<Vec<LocalModel>> {
             .and_then(|status| status.get("value"))
             .and_then(Value::as_str)
             == Some("loaded");
-        Some(LocalModel {
-            id: id.to_owned(),
-            label: clean_label(id),
+        Some(LocalModel::new(
+            id,
+            clean_label(id),
             loaded,
-        })
+            meta_size(entry),
+        ))
     })))
 }
 
@@ -354,7 +393,22 @@ pub fn probe(fetch: &dyn Fetch) -> LocalLlmState {
     state.lmstudio.custom = fetch.custom(LocalServer::Lmstudio);
     state.llamaapp.custom = fetch.custom(LocalServer::Llamaapp);
     state.strata.custom = fetch.custom(LocalServer::Strata);
+    rate_models(&mut state, fetch.hardware());
     state
+}
+
+/// Sets every model's traffic light for `hardware` ([`crate::model_fit::assess`]).
+pub fn rate_models(state: &mut LocalLlmState, hardware: Option<Hardware>) {
+    for server in [
+        &mut state.ollama,
+        &mut state.lmstudio,
+        &mut state.llamaapp,
+        &mut state.strata,
+    ] {
+        for model in &mut server.models {
+            model.fit = model_fit::assess(hardware, model.size);
+        }
+    }
 }
 
 /// The app's [`Fetch`]: reqwest at the servers' addresses ([`LocalAddressBook`], read at every
@@ -401,6 +455,10 @@ impl Fetch for HttpFetch {
 
     fn generation(&self) -> u64 {
         self.addresses.generation()
+    }
+
+    fn hardware(&self) -> Option<Hardware> {
+        crate::hardware::detect()
     }
 }
 
@@ -917,6 +975,103 @@ mod tests {
     }
 
     #[test]
+    fn sizes_come_from_what_each_server_reports() {
+        // Ollama: `size` of /api/tags; none for an entry without it, 0 or junk.
+        let models = parse_ollama_tags(
+            br#"{"models":[{"name":"a","size":5200000000},{"name":"b"},{"name":"c","size":0},
+                {"name":"d","size":"big"},{"name":"e","size":-3},{"name":"f","size":1.5}]}"#,
+        )
+        .unwrap();
+        let sizes: Vec<Option<u64>> = models.iter().map(|m| m.size).collect();
+        assert_eq!(sizes, [Some(5_200_000_000), None, None, None, None, None]);
+        // LM Studio: `size_bytes`, as its REST docs list it.
+        let models = parse_lmstudio(
+            br#"{"models":[{"type":"llm","key":"a","size_bytes":17990911801,"architecture":"gemma4"},
+                {"type":"llm","key":"b"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(models[0].size, Some(17_990_911_801));
+        assert_eq!(models[1].size, None);
+        // llama.cpp's list: `meta.size`; a plain OpenAI list has none.
+        let body = br#"{"data":[{"id":"a","meta":{"size":4400000000,"n_params":8000000000}},
+            {"id":"b","meta":{}},{"id":"c"}]}"#;
+        let sizes: Vec<Option<u64>> = parse_llamaapp_models(body)
+            .unwrap()
+            .iter()
+            .map(|m| m.size)
+            .collect();
+        assert_eq!(sizes, [Some(4_400_000_000), None, None]);
+        let sizes: Vec<Option<u64>> = parse_openai_models(body)
+            .unwrap()
+            .iter()
+            .map(|m| m.size)
+            .collect();
+        assert_eq!(sizes, [Some(4_400_000_000), None, None]);
+    }
+
+    /// 12 GiB of video memory, 32 GiB of RAM.
+    const PC: Hardware = Hardware {
+        ram: 32 << 30,
+        vram: 12 << 30,
+        unified: false,
+    };
+
+    struct WithHardware(Option<Hardware>, Fixtures);
+
+    impl Fetch for WithHardware {
+        fn get(&self, server: LocalServer, path: &str) -> Fetched {
+            self.1.get(server, path)
+        }
+        fn hardware(&self) -> Option<Hardware> {
+            self.0
+        }
+    }
+
+    #[test]
+    fn every_model_gets_its_light_from_the_hardware() {
+        let fixtures = Fixtures::default()
+            .json(
+                LocalServer::Ollama,
+                "/api/tags",
+                r#"{"models":[{"name":"small","size":5200000000},{"name":"mid","size":20000000000},
+                    {"name":"huge","size":90000000000},{"name":"nosize"}]}"#,
+            )
+            .json(
+                LocalServer::Llamaapp,
+                "/v1/models",
+                r#"{"data":[{"id":"gguf","meta":{"size":4400000000}}]}"#,
+            );
+        let state = probe(&WithHardware(Some(PC), fixtures));
+        let levels: Vec<_> = state.ollama.models.iter().map(|m| m.fit.level).collect();
+        assert_eq!(
+            levels,
+            [
+                model_fit::FitLevel::Green,
+                model_fit::FitLevel::Yellow,
+                model_fit::FitLevel::Red,
+                model_fit::FitLevel::Unknown
+            ]
+        );
+        assert_eq!(
+            state.llamaapp.models[0].fit.level,
+            model_fit::FitLevel::Green
+        );
+        assert_eq!(state.ollama.models[0].fit.vram, Some(12 << 30));
+    }
+
+    #[test]
+    fn unknown_hardware_leaves_every_light_grey() {
+        let fixtures = Fixtures::default().json(
+            LocalServer::Ollama,
+            "/api/tags",
+            r#"{"models":[{"name":"small","size":5200000000}]}"#,
+        );
+        let state = probe(&WithHardware(None, fixtures));
+        assert_eq!(state.ollama.models[0].fit, Fit::default());
+        assert_eq!(state.ollama.models[0].size, Some(5_200_000_000));
+    }
+
+    #[test]
     fn the_state_serializes_as_the_contract_says() {
         let fixtures = Fixtures::default()
             .json(
@@ -930,7 +1085,7 @@ mod tests {
             json,
             serde_json::json!({
                 "ollama": { "running": true, "custom": false, "models": [
-                    { "id": "qwen3:8b", "label": "qwen3:8b", "loaded": true }
+                    { "id": "qwen3:8b", "label": "qwen3:8b", "loaded": true, "fit": { "level": "unknown" } }
                 ] },
                 "lmstudio": { "running": false, "custom": false, "models": [] },
                 "llamaapp": { "running": false, "custom": false, "models": [] },

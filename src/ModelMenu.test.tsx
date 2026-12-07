@@ -1,19 +1,27 @@
 // The model flyout of a program row (ADR 0022): its rows and where it goes. Opening it on hover
 // and with the keyboard is tested with the row (ProgramRow.test.tsx).
 
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { SessionModel } from "./api";
-import { createTranslator } from "./i18n";
+import { createTranslator, getCurrentLanguage, setCurrentLanguage } from "./i18n";
 import { modelSections, type LocalLlmState } from "./localLlm";
 import { flyoutPlace, modelMenuItems } from "./ModelMenu";
 
 const t = createTranslator("en");
+const GIB = 1024 ** 3;
 
 const LOCAL: LocalLlmState = {
   ollama: {
     running: true,
-    models: [{ id: "qwen3:8b", label: "qwen3:8b", loaded: true }],
+    models: [
+      {
+        id: "qwen3:8b",
+        label: "qwen3:8b",
+        loaded: true,
+        fit: { level: "green", need: 10_350_000_000, vram: 12 * GIB, ram: 32 * GIB },
+      },
+    ],
   },
   lmstudio: {
     running: true,
@@ -47,9 +55,9 @@ describe("modelMenuItems", () => {
       "# Claude Code",
       "Opus 5.5",
       "# Ollama",
-      "qwen3:8b / loaded",
+      "qwen3:8b / loaded · Smooth",
       "# LM Studio",
-      "Qwen3 8B",
+      "Qwen3 8B / Size unknown",
     ]);
   });
 
@@ -61,6 +69,41 @@ describe("modelMenuItems", () => {
     expect(onPick).toHaveBeenCalledWith({ source: "lmstudio", id: "qwen/qwen3-8b" });
     const opus = items.find((item) => item.type === "action" && item.label === "Opus 5.5");
     expect(opus?.type === "action" ? opus.title : null).toBe("Start Claude Code with Opus 5.5");
+  });
+});
+
+describe("the traffic light", () => {
+  // The numbers follow the app's language, as the window sets it; the words follow `t`.
+  const before = getCurrentLanguage();
+  beforeAll(() => {
+    setCurrentLanguage("en");
+  });
+  afterAll(() => {
+    setCurrentLanguage(before);
+  });
+
+  function row(label: string) {
+    const items = modelMenuItems("Claude Code", SECTIONS, vi.fn(), t);
+    const found = items.find((item) => item.type === "action" && item.label === label);
+    if (found?.type !== "action") throw new Error(`no row ${label}`);
+    return found;
+  }
+
+  it("shows dots, a word and the numbers for a known size", () => {
+    const qwen = row("qwen3:8b");
+    expect(qwen.title).toBe(
+      "Start Claude Code with qwen3:8b\nFits in your graphics card: needs about 9.6 GB of 12 GB. Runs smoothly. This is an estimate: model size plus room for the context, not a measurement.",
+    );
+    expect(JSON.stringify(qwen.icon)).toContain("fit-green");
+    expect(JSON.stringify(qwen.icon)).toContain("●●●");
+  });
+
+  it("shows a grey question mark and says why when the size is unknown", () => {
+    const qwen = row("Qwen3 8B");
+    expect(JSON.stringify(qwen.icon)).toContain("fit-unknown");
+    expect(qwen.title).toContain("does not know this model's size");
+    // Vendor models carry no light.
+    expect(row("Opus 5.5").icon).toBeUndefined();
   });
 });
 

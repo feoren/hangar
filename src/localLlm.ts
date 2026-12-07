@@ -36,11 +36,31 @@ export const SERVER_NAMES: Readonly<Record<LocalServerId, string>> = {
   strata: "Strata",
 };
 
+/** The stops of the traffic light next to a local model (model_fit.rs); `unknown`: no statement. */
+export type FitLevel = "green" | "yellow" | "red" | "unknown";
+
+/**
+ * Whether a local model runs on this computer, as the backend estimated it: what it needs, the
+ * video memory (VRAM) and the main memory (RAM) in bytes. Numbers are missing for `unknown`.
+ */
+export interface ModelFit {
+  level: FitLevel;
+  need?: number;
+  vram?: number;
+  ram?: number;
+  /** Shared memory (Apple Silicon): `vram` is the GPU's share, there is no yellow. */
+  unified?: true;
+}
+
+export const UNKNOWN_FIT: ModelFit = { level: "unknown" };
+
 export interface LocalModel {
   id: string;
   label: string;
   /** In memory right now, so it answers without a wait. */
   loaded: boolean;
+  /** Missing: no statement (an older backend, or no size and hardware known). */
+  fit?: ModelFit;
 }
 
 export interface LocalServer {
@@ -107,6 +127,43 @@ function sourceName(source: Exclude<ModelSource, "provider">): string {
   return isServerId(source) ? SERVER_NAMES[source] : PROVIDER_NAMES[source];
 }
 
+/** A byte count from the backend: a whole number, 0 only where the caller allows it. */
+function bytes(value: unknown, zero = false): number | undefined {
+  return typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    (value > 0 || (zero && value === 0))
+    ? value
+    : undefined;
+}
+
+/**
+ * The traffic light as the backend sent it. A stop without its numbers (the tooltip names them) or
+ * anything unclear is `unknown`, never a guess. 0 is a real figure for the video memory: no
+ * graphics card was found.
+ */
+export function parseFit(value: unknown): ModelFit {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return UNKNOWN_FIT;
+  const level = field(value, "level");
+  const need = bytes(field(value, "need"));
+  const vram = bytes(field(value, "vram"), true);
+  const ram = bytes(field(value, "ram"));
+  if (
+    (level !== "green" && level !== "yellow" && level !== "red") ||
+    need === undefined ||
+    vram === undefined ||
+    ram === undefined
+  ) {
+    return UNKNOWN_FIT;
+  }
+  return {
+    level,
+    need,
+    vram,
+    ram,
+    ...(field(value, "unified") === true ? { unified: true as const } : {}),
+  };
+}
+
 function field(value: object, name: string): unknown {
   return Reflect.get(value, name);
 }
@@ -146,10 +203,13 @@ function parseServer(value: unknown): LocalServer | null {
       const id = field(item, "id");
       if (!validModelId(id) || seen.has(id)) continue;
       seen.add(id);
+      const fit = parseFit(field(item, "fit"));
       models.push({
         id,
         label: labelOf(field(item, "label"), id),
         loaded: field(item, "loaded") === true,
+        // No stop is the same as none sent: the model then reads as "size unknown".
+        ...(fit.level === "unknown" ? {} : { fit }),
       });
     }
   }
@@ -178,6 +238,18 @@ export function parseLocalLlmState(value: unknown): LocalLlmState | null {
   };
 }
 
+function sameFit(a: ModelFit | undefined, b: ModelFit | undefined): boolean {
+  const left = a ?? UNKNOWN_FIT;
+  const right = b ?? UNKNOWN_FIT;
+  return (
+    left.level === right.level &&
+    left.need === right.need &&
+    left.vram === right.vram &&
+    left.ram === right.ram &&
+    left.unified === right.unified
+  );
+}
+
 function sameServer(a: LocalServer, b: LocalServer): boolean {
   return (
     a.running === b.running &&
@@ -189,7 +261,8 @@ function sameServer(a: LocalServer, b: LocalServer): boolean {
         other !== undefined &&
         model.id === other.id &&
         model.label === other.label &&
-        model.loaded === other.loaded
+        model.loaded === other.loaded &&
+        sameFit(model.fit, other.fit)
       );
     })
   );
@@ -306,6 +379,8 @@ export interface ModelEntry {
   model: SessionModel;
   label: string;
   loaded: boolean;
+  /** A local model's traffic light; only local models have one. */
+  fit?: ModelFit;
   /** The reasoning efforts a start can pick; empty: the model opens no submenu. */
   efforts: readonly string[];
   /** The effort the program uses on its own, when it says so. */
@@ -378,6 +453,7 @@ export function modelSections(
         model: { source: id, id: model.id },
         label: model.label,
         loaded: model.loaded,
+        fit: model.fit ?? UNKNOWN_FIT,
         efforts: [],
         defaultEffort: null,
       })),

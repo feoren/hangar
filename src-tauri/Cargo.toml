@@ -203,8 +203,15 @@ windows-sys = { version = "0.61", features = [
 # Desktop notifications (notify.rs) through the WinRT toast API. The crate is already in the tree
 # through tauri (tao, webview2-com), so only the two API features are new; MIT/Apache-2.0,
 # Microsoft. Used directly rather than tauri-winrt-notification, which cannot set a toast tag,
-# and the contract asks for one notification per session.
-windows = { version = "0.62", features = ["Foundation", "Data_Xml_Dom", "UI_Notifications"] }
+# and the contract asks for one notification per session. Also the DXGI adapter list for the
+# dedicated video memory the traffic light of local models compares with (hardware.rs); no new
+# dependency, bindings only, dxgi.dll ships with Windows.
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Data_Xml_Dom",
+  "UI_Notifications",
+  "Win32_Graphics_Dxgi",
+] }
 
 # Pasting a screenshot (clipboard_image.rs): the raw "PNG", CF_DIBV5 and CF_DIB clipboard formats,
 # so Hangar checks an image's size in its header before decoding it. arboard, which the clipboard

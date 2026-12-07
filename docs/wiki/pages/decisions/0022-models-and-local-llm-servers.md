@@ -365,6 +365,12 @@ state or profile view without them reads as off or "not checked"), so nothing mi
   say its endpoints require one when configured), the header of Strata's key, and whether
   Strata's `/v1/models` lists unloaded models (its two docs pages differ).
 
+## Amendment 2026-12-07: traffic light for local models
+Each local model in the model menu gets a light (green, yellow, red or grey "size unknown") that
+says whether it runs on this computer, from the model's size and the machine's VRAM and RAM.
+`LocalModel` gains `size` (optional) and `fit`; the state stays backward compatible (a window that
+reads no `fit` shows "size unknown"). Details, sources and what is unverified: [[local-model-fit]].
+
 ## Amendment 2026-12-06: model presets ("Quick picks")
 The flyout of a program row starts with up to three one-click presets: "Fast and cheap",
 "Thorough" and "Local and private" (`src/modelPresets.ts`, data in `src/modelPresets.json`). A

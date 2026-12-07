@@ -15,8 +15,9 @@ import { useEffect, type ReactNode, type RefObject } from "react";
 
 import type { CloudProviderId, SessionModel } from "./api";
 import { isCloudProvider, RANKING_PAGES, topSourceText } from "./cloudModels";
-import { useT, type Translate } from "./i18n";
+import { getCurrentLanguage, useT, type Translate } from "./i18n";
 import { effortLabel, type ModelEntry, type ModelSection } from "./localLlm";
+import { fitDots, fitLabel, fitTooltip } from "./modelFit";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import type { ModelPreset } from "./modelPresets";
 
@@ -70,24 +71,37 @@ function modelItem(
 ): PopupItem {
   const efforts = effortItems(program, entry, onPick, t);
   const effort = entry.model.effort;
+  const fit = entry.fit;
+  // A local model: dots before the name (colored, in the menu's icon place), the word after it.
+  const lamp =
+    fit === undefined ? undefined : (
+      <span className={`fit-lamp fit-${fit.level}`} aria-hidden="true">
+        {fitDots(fit.level)}
+      </span>
+    );
+  const details = [
+    entry.loaded ? t("model.loaded") : effort !== undefined ? effortLabel(effort, t) : "",
+    fit === undefined ? "" : fitLabel(fit.level, t),
+  ].filter((text) => text !== "");
+  const start =
+    effort === undefined
+      ? t("model.startWith", { program, model: entry.label })
+      : t("model.startWithEffort", {
+          program,
+          model: entry.label,
+          effort: effortLabel(effort, t),
+        });
   return {
     type: "action",
     key,
     label: entry.label,
-    ...(icon === undefined ? {} : { icon }),
-    ...(entry.loaded
-      ? { detail: t("model.loaded") }
-      : effort !== undefined
-        ? { detail: effortLabel(effort, t) }
-        : {}),
+    ...(icon === undefined && lamp === undefined ? {} : { icon: icon ?? lamp }),
+    ...(details.length > 0 ? { detail: details.join(" · ") } : {}),
     title:
-      effort === undefined
-        ? t("model.startWith", { program, model: entry.label })
-        : t("model.startWithEffort", {
-            program,
-            model: entry.label,
-            effort: effortLabel(effort, t),
-          }),
+      fit === undefined
+        ? start
+        : `${start}
+${fitTooltip(fit, t, getCurrentLanguage())}`,
     ...(efforts.length > 0
       ? { submenu: { label: t("model.effortMenu", { model: entry.label }), items: efforts } }
       : {}),

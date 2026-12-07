@@ -19419,3 +19419,35 @@ button.sub-agent-card:focus-visible {
 .log-note > p {
   margin: 0 0 8px;
 }
+
+/* The traffic light of a local model in the model menu (ADR 0022): three dots in the stop's
+   color, with the word after the name, so the color never carries it alone. The state colors
+   are tokens for both themes. */
+.fit-lamp {
+  flex: none;
+  /* One fixed width for every stop, so the names line up: the filled and the hollow dot are not
+     equally wide in every font, and "?" is narrower still. */
+  width: 30px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.fit-green {
+  color: var(--ok);
+}
+
+.fit-yellow {
+  color: var(--warn);
+}
+
+.fit-red {
+  color: var(--error);
+}
+
+.fit-unknown {
+  color: var(--muted);
+  font-weight: 600;
+}

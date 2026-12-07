@@ -27,6 +27,11 @@ use crate::lock;
 /// A second answer within this time repeats the first one without reading again.
 pub const CACHE_FOR: Duration = Duration::from_secs(1);
 
+/// Physical memory in total, in bytes; `None` where the platform gives none.
+pub fn total_memory() -> Option<u64> {
+    platform::memory().map(|(total, _)| total)
+}
+
 /// What the system bar shows; `None` where unknown.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

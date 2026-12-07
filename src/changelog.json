@@ -16,6 +16,20 @@
         "ru": "Ещё два локальных сервера моделей: Llama (llama.app) и Strata, с индикатором сверху, своим адресом в настройках и моделями в «Новом сеансе».",
         "tr": "İki yerel model sunucusu daha: Llama (llama.app) ve Strata, üstte göstergeyle, Ayarlarda kendi adresiyle ve modelleriyle Yeni oturum altında.",
         "zh": "新增两个本地模型服务器：Llama (llama.app) 和 Strata，顶部有状态标记，可在设置中单独设置地址，其模型会出现在“新建会话”中。"
+      },
+      {
+        "de": "Eine Ampel neben jedem lokalen Modell zeigt, ob es auf deinem PC läuft: ●●● flüssig, ●●○ langsam, ●○○ zu groß, „?“ bei unbekannter Größe.",
+        "en": "A traffic light next to each local model shows whether it runs on your PC: ●●● smooth, ●●○ slow, ●○○ too big, “?” when the size is unknown.",
+        "el": "Ένα φανάρι δίπλα σε κάθε τοπικό μοντέλο δείχνει αν τρέχει στο PC σου: ●●● ομαλά, ●●○ αργά, ●○○ πολύ μεγάλο, «?» αν το μέγεθος είναι άγνωστο.",
+        "es": "Un semáforo junto a cada modelo local muestra si funciona en tu PC: ●●● fluido, ●●○ lento, ●○○ demasiado grande, «?» si no se conoce el tamaño.",
+        "fr": "Un feu à côté de chaque modèle local montre s'il tourne sur ton PC : ●●● fluide, ●●○ lent, ●○○ trop gros, « ? » si la taille est inconnue.",
+        "it": "Un semaforo accanto a ogni modello locale mostra se gira sul tuo PC: ●●● fluido, ●●○ lento, ●○○ troppo grande, «?» se la dimensione è ignota.",
+        "ja": "各ローカルモデルの横の信号で、お使いのPCで動くかが分かります：●●●快適、●●○低速、●○○大きすぎ、サイズ不明は「?」。",
+        "pl": "Sygnalizator obok każdego lokalnego modelu pokazuje, czy działa na Twoim komputerze: ●●● płynnie, ●●○ wolno, ●○○ za duży, „?” gdy rozmiar nieznany.",
+        "pt": "Um semáforo ao lado de cada modelo local mostra se ele roda no seu PC: ●●● fluido, ●●○ lento, ●○○ grande demais, «?» se o tamanho é desconhecido.",
+        "ru": "Светофор рядом с каждой локальной моделью показывает, работает ли она на твоём ПК: ●●● плавно, ●●○ медленно, ●○○ слишком большая, «?» без размера.",
+        "tr": "Her yerel modelin yanındaki trafik ışığı, bilgisayarında çalışıp çalışmadığını gösterir: ●●● akıcı, ●●○ yavaş, ●○○ çok büyük, boyut bilinmiyorsa “?”.",
+        "zh": "每个本地模型旁的信号灯显示它能否在你的电脑上运行：●●●流畅、●●○较慢、●○○过大，大小未知时显示“?”。"
       }
     ]
   },

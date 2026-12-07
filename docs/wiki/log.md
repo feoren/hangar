@@ -2569,3 +2569,9 @@ probe server. Filed: the two servers, how each is found (Llama by `/v1/models`, 
 own `strata:` metrics so a foreign service on port 8080 never counts), which agents are offered,
 the carried-over reasons, the marks and their licenses, and what stays [UNVERIFIED]. Pages
 changed: [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[catalog]].
+
+## [2026-12-07] ingest | Traffic light for local models
+Read LM Studio's REST docs (`GET /api/v1/models`: `size_bytes`, `architecture`, `max_context_length`)
+and filed the design: the light per local model, the need formula and its assumptions, the sources
+of sizes and of the video memory per platform, what is unverified (macOS, Linux on real hardware,
+llama.app and Strata sizes). Pages changed: [[local-model-fit]] (new), [[0022-models-and-local-llm-servers]].

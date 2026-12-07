@@ -9,6 +9,7 @@ import {
   modelBadge,
   modelNote,
   modelSections,
+  parseFit,
   parseLocalLlmState,
   parseSessionModel,
   profileLocalSources,
@@ -129,6 +130,47 @@ describe("parseLocalLlmState", () => {
     store.accept(RUNNING);
     store.accept({ ...RUNNING, ollama: { ...RUNNING.ollama, custom: true } });
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the traffic light and drops what is unclear to unknown", () => {
+    const GIB = 1024 ** 3;
+    const good = { level: "yellow", need: 20 * GIB, vram: 12 * GIB, ram: 32 * GIB };
+    expect(parseFit(good)).toEqual(good);
+    // No graphics card found: 0 is a real figure and keeps its stop.
+    expect(parseFit({ ...good, vram: 0, unified: true })).toEqual({
+      ...good,
+      vram: 0,
+      unified: true,
+    });
+    for (const bad of [
+      null,
+      "green",
+      [],
+      { level: "green" },
+      { level: "purple", need: 1, vram: 1, ram: 1 },
+      { level: "green", need: -1, vram: 1, ram: 1 },
+      { level: "green", need: 1, vram: "12", ram: 1 },
+      { level: "green", need: 1, vram: 1, ram: 0 },
+      { level: "unknown", need: 1, vram: 1, ram: 1 },
+    ]) {
+      expect(parseFit(bad)).toEqual({ level: "unknown" });
+    }
+    const state = parseLocalLlmState({
+      ollama: {
+        running: true,
+        models: [
+          { id: "a", fit: good },
+          { id: "b", fit: "x" },
+        ],
+      },
+    });
+    expect(state?.ollama.models[0]?.fit).toEqual(good);
+    expect(state?.ollama.models[1]).toEqual({ id: "b", label: "b", loaded: false });
+    // A changed light is a change.
+    const other = structuredClone(state);
+    if (other === null) throw new Error("no state");
+    other.ollama.models[0] = { id: "a", label: "a", loaded: false, fit: { ...good, level: "red" } };
+    expect(sameLocalLlmState(state, other)).toBe(false);
   });
 
   it("drops broken models, not the server", () => {

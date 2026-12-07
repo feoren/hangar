@@ -1421,6 +1421,24 @@ const de = {
   "model.menuNamed": "{name} mit Modell starten",
   "model.startWith": "{program} mit {model} starten",
   "model.loaded": "geladen",
+  "fit.green": "Flüssig",
+  "fit.yellow": "Langsam",
+  "fit.red": "Zu groß",
+  "fit.unknown": "Größe unbekannt",
+  "fit.tipGreen": "Passt in deine Grafikkarte: braucht etwa {need} von {vram}. Läuft flüssig.",
+  "fit.tipGreenUnified":
+    "Passt in den Speicher, den die Grafik nutzen darf: braucht etwa {need} von {vram}. Läuft flüssig.",
+  "fit.tipYellow":
+    "Braucht etwa {need}, die Grafikkarte hat {vram}. Der Rest liegt im Arbeitsspeicher ({ram}), deshalb läuft es deutlich langsamer.",
+  "fit.tipYellowNoGpu":
+    "Keine eigene Grafikkarte gefunden: läuft im Arbeitsspeicher und braucht etwa {need} von {ram}. Deutlich langsamer.",
+  "fit.tipRed":
+    "Zu groß für diesen PC: braucht etwa {need}, mehr als Grafikkarte ({vram}) und Arbeitsspeicher ({ram}) zusammen. Läuft nicht oder kaum.",
+  "fit.tipRedUnified":
+    "Zu groß für den Speicher, den die Grafik nutzen darf: braucht etwa {need}, erlaubt sind {vram}. Läuft nicht oder kaum.",
+  "fit.tipUnknown":
+    "Hangar kennt die Größe dieses Modells oder die Hardware dieses PCs nicht, deshalb gibt es hier keine Einschätzung.",
+  "fit.estimate": "Das ist eine Schätzung: Modellgröße plus Platz für den Kontext, kein Messwert.",
   "settings.providers": "Anbieter",
   "providers.openrouterHelp":
     "Mit einem OpenRouter-Schlüssel startest du Agenten mit Modellen vieler Anbieter. Die Kosten laufen über dein OpenRouter-Konto; günstige Modelle sind bei Agentenarbeit oft schwächer.",
@@ -4604,6 +4622,24 @@ const en: Record<MessageKey, string> = {
   "model.menuNamed": "Start {name} with a model",
   "model.startWith": "Start {program} with {model}",
   "model.loaded": "loaded",
+  "fit.green": "Smooth",
+  "fit.yellow": "Slow",
+  "fit.red": "Too big",
+  "fit.unknown": "Size unknown",
+  "fit.tipGreen": "Fits in your graphics card: needs about {need} of {vram}. Runs smoothly.",
+  "fit.tipGreenUnified":
+    "Fits in the memory the graphics may use: needs about {need} of {vram}. Runs smoothly.",
+  "fit.tipYellow":
+    "Needs about {need}, the graphics card has {vram}. The rest goes into main memory ({ram}), so it runs much slower.",
+  "fit.tipYellowNoGpu":
+    "No dedicated graphics card found: runs in main memory and needs about {need} of {ram}. Much slower.",
+  "fit.tipRed":
+    "Too big for this PC: needs about {need}, more than the graphics card ({vram}) and main memory ({ram}) together. Runs barely or not at all.",
+  "fit.tipRedUnified":
+    "Too big for the memory the graphics may use: needs about {need}, {vram} allowed. Runs barely or not at all.",
+  "fit.tipUnknown":
+    "Hangar does not know this model's size or this PC's hardware, so there is no estimate here.",
+  "fit.estimate": "This is an estimate: model size plus room for the context, not a measurement.",
   "settings.providers": "Providers",
   "providers.openrouterHelp":
     "With an OpenRouter key you start agents with models from many vendors. Costs go to your OpenRouter account; cheap models are often weaker at agent work.",
@@ -7797,6 +7833,25 @@ const el: Record<MessageKey, string> = {
   "model.menuNamed": "Έναρξη {name} με μοντέλο",
   "model.startWith": "Έναρξη {program} με {model}",
   "model.loaded": "φορτωμένο",
+  "fit.green": "Ομαλά",
+  "fit.yellow": "Αργά",
+  "fit.red": "Πολύ μεγάλο",
+  "fit.unknown": "Άγνωστο μέγεθος",
+  "fit.tipGreen": "Χωράει στην κάρτα γραφικών σου ({need} από {vram}). Τρέχει ομαλά.",
+  "fit.tipGreenUnified":
+    "Χωράει στη μνήμη που μπορούν να χρησιμοποιήσουν τα γραφικά ({need} από {vram}). Τρέχει ομαλά.",
+  "fit.tipYellow":
+    "Χρειάζεται μνήμη γραφικών και κύρια μνήμη ({need} με {vram} μνήμη γραφικών και {ram} κύρια μνήμη). Τρέχει πολύ πιο αργά.",
+  "fit.tipYellowNoGpu":
+    "Δεν βρέθηκε αποκλειστική κάρτα γραφικών: τρέχει στην κύρια μνήμη ({need} με {ram}). Πολύ πιο αργά.",
+  "fit.tipRed":
+    "Πολύ μεγάλο για αυτό το PC ({need} με {vram} μνήμη γραφικών και {ram} κύρια μνήμη). Τρέχει δύσκολα ή καθόλου.",
+  "fit.tipRedUnified":
+    "Πολύ μεγάλο για τη μνήμη που μπορούν να χρησιμοποιήσουν τα γραφικά ({need} με {vram}). Τρέχει δύσκολα ή καθόλου.",
+  "fit.tipUnknown":
+    "Το Hangar δεν γνωρίζει το μέγεθος αυτού του μοντέλου ή το υλικό αυτού του PC, γι' αυτό δεν υπάρχει εκτίμηση.",
+  "fit.estimate":
+    "Είναι εκτίμηση: μέγεθος μοντέλου συν χώρος για το περιβάλλον συνομιλίας, όχι μέτρηση.",
   "settings.providers": "Πάροχοι",
   "providers.openrouterHelp":
     "Με ένα κλειδί OpenRouter ξεκινάς agents με μοντέλα πολλών παρόχων. Το κόστος χρεώνεται στον λογαριασμό σου OpenRouter· τα φθηνά μοντέλα είναι συχνά πιο αδύναμα σε εργασίες agent.",
@@ -11027,6 +11082,25 @@ const es: Record<MessageKey, string> = {
   "model.menuNamed": "Iniciar {name} con un modelo",
   "model.startWith": "Iniciar {program} con {model}",
   "model.loaded": "cargado",
+  "fit.green": "Fluido",
+  "fit.yellow": "Lento",
+  "fit.red": "Demasiado grande",
+  "fit.unknown": "Tamaño desconocido",
+  "fit.tipGreen": "Cabe en tu tarjeta gráfica ({need} de {vram}). Funciona con fluidez.",
+  "fit.tipGreenUnified":
+    "Cabe en la memoria que puede usar la gráfica ({need} de {vram}). Funciona con fluidez.",
+  "fit.tipYellow":
+    "Necesita memoria gráfica y memoria principal ({need} con {vram} de memoria gráfica y {ram} de memoria principal). Funciona bastante más lento.",
+  "fit.tipYellowNoGpu":
+    "No se encontró una tarjeta gráfica dedicada: funciona en la memoria principal ({need} con {ram}). Mucho más lento.",
+  "fit.tipRed":
+    "Demasiado grande para este PC ({need} con {vram} de memoria gráfica y {ram} de memoria principal). Apenas funciona o no funciona.",
+  "fit.tipRedUnified":
+    "Demasiado grande para la memoria que puede usar la gráfica ({need} con {vram}). Apenas funciona o no funciona.",
+  "fit.tipUnknown":
+    "Hangar no conoce el tamaño de este modelo ni el hardware de este PC, por eso no hay una estimación.",
+  "fit.estimate":
+    "Es una estimación: tamaño del modelo más espacio para el contexto, no una medición.",
   "settings.providers": "Proveedores",
   "providers.openrouterHelp":
     "Con una clave de OpenRouter inicias agentes con modelos de muchos proveedores. Los costes van a tu cuenta de OpenRouter; los modelos baratos suelen rendir peor en tareas de agente.",
@@ -14243,6 +14317,25 @@ const fr: Record<MessageKey, string> = {
   "model.menuNamed": "Lancer {name} avec un modèle",
   "model.startWith": "Lancer {program} avec {model}",
   "model.loaded": "chargé",
+  "fit.green": "Fluide",
+  "fit.yellow": "Lent",
+  "fit.red": "Trop gros",
+  "fit.unknown": "Taille inconnue",
+  "fit.tipGreen": "Tient dans ta carte graphique ({need} sur {vram}). Fonctionne de façon fluide.",
+  "fit.tipGreenUnified":
+    "Tient dans la mémoire que le GPU peut utiliser ({need} sur {vram}). Fonctionne de façon fluide.",
+  "fit.tipYellow":
+    "Demande la mémoire graphique et la mémoire principale ({need} avec {vram} de mémoire graphique et {ram} de mémoire principale). Nettement plus lent.",
+  "fit.tipYellowNoGpu":
+    "Aucune carte graphique dédiée trouvée : tourne dans la mémoire principale ({need} avec {ram}). Bien plus lent.",
+  "fit.tipRed":
+    "Trop gros pour ce PC ({need} avec {vram} de mémoire graphique et {ram} de mémoire principale). Ne tourne presque pas ou pas du tout.",
+  "fit.tipRedUnified":
+    "Trop gros pour la mémoire que le GPU peut utiliser ({need} avec {vram}). Ne tourne presque pas ou pas du tout.",
+  "fit.tipUnknown":
+    "Hangar ne connaît pas la taille de ce modèle ni le matériel de ce PC, il n'y a donc pas d'estimation.",
+  "fit.estimate":
+    "C'est une estimation : taille du modèle plus place pour le contexte, pas une mesure.",
   "settings.providers": "Fournisseurs",
   "providers.openrouterHelp":
     "Avec une clé OpenRouter, tu lances des agents avec les modèles de nombreux fournisseurs. Les coûts passent par ton compte OpenRouter ; les modèles bon marché sont souvent plus faibles pour le travail d'agent.",
@@ -17472,6 +17565,24 @@ const it: Record<MessageKey, string> = {
   "model.menuNamed": "Avvia {name} con un modello",
   "model.startWith": "Avvia {program} con {model}",
   "model.loaded": "caricato",
+  "fit.green": "Fluido",
+  "fit.yellow": "Lento",
+  "fit.red": "Troppo grande",
+  "fit.unknown": "Dimensione sconosciuta",
+  "fit.tipGreen": "Sta nella tua scheda grafica ({need} di {vram}). Funziona in modo fluido.",
+  "fit.tipGreenUnified":
+    "Sta nella memoria che la grafica può usare ({need} di {vram}). Funziona in modo fluido.",
+  "fit.tipYellow":
+    "Richiede memoria grafica e memoria principale ({need} con {vram} di memoria grafica e {ram} di memoria principale). Molto più lento.",
+  "fit.tipYellowNoGpu":
+    "Nessuna scheda grafica dedicata trovata: gira nella memoria principale ({need} con {ram}). Molto più lento.",
+  "fit.tipRed":
+    "Troppo grande per questo PC ({need} con {vram} di memoria grafica e {ram} di memoria principale). Non gira o quasi.",
+  "fit.tipRedUnified":
+    "Troppo grande per la memoria che la grafica può usare ({need} con {vram}). Non gira o quasi.",
+  "fit.tipUnknown":
+    "Hangar non conosce la dimensione di questo modello o l'hardware di questo PC, quindi non c'è una stima.",
+  "fit.estimate": "È una stima: dimensione del modello più spazio per il contesto, non una misura.",
   "settings.providers": "Provider",
   "providers.openrouterHelp":
     "Con una chiave OpenRouter avvii agenti con modelli di molti fornitori. I costi vanno sul tuo account OpenRouter; i modelli economici sono spesso più deboli nel lavoro da agente.",
@@ -20689,6 +20800,25 @@ const ja: Record<MessageKey, string> = {
   "model.menuNamed": "モデルを選んで {name} を開始",
   "model.startWith": "{model} で {program} を開始",
   "model.loaded": "読み込み済み",
+  "fit.green": "快適",
+  "fit.yellow": "低速",
+  "fit.red": "大きすぎます",
+  "fit.unknown": "サイズ不明",
+  "fit.tipGreen": "お使いのグラフィックスカードに収まります（{vram}中{need}）。快適に動作します。",
+  "fit.tipGreenUnified":
+    "グラフィックスが使えるメモリに収まります（{vram}中{need}）。快適に動作します。",
+  "fit.tipYellow":
+    "グラフィックスメモリとメインメモリが必要です（グラフィックスメモリ{vram}、メインメモリ{ram}に対して{need}）。動作はかなり遅くなります。",
+  "fit.tipYellowNoGpu":
+    "専用のグラフィックスカードが見つかりません。メインメモリで動作します（{ram}に対して{need}）。かなり遅くなります。",
+  "fit.tipRed":
+    "このPCには大きすぎます（グラフィックスメモリ{vram}、メインメモリ{ram}に対して{need}）。ほとんど動作しないか、動作しません。",
+  "fit.tipRedUnified":
+    "グラフィックスが使えるメモリには大きすぎます（{vram}に対して{need}）。ほとんど動作しないか、動作しません。",
+  "fit.tipUnknown":
+    "HangarはこのモデルのサイズまたはこのPCのハードウェアを把握していないため、見積もりはありません。",
+  "fit.estimate":
+    "これは見積もりです。モデルのサイズにコンテキスト分の余裕を加えたもので、実測値ではありません。",
   "settings.providers": "プロバイダー",
   "providers.openrouterHelp":
     "OpenRouter のキーがあれば、多くのベンダーのモデルでエージェントを起動できます。費用は OpenRouter アカウントに請求されます。安いモデルはエージェント作業では力不足なことがよくあります。",
@@ -23880,6 +24010,24 @@ const pl: Record<MessageKey, string> = {
   "model.menuNamed": "Uruchom {name} z modelem",
   "model.startWith": "Uruchom {program} z {model}",
   "model.loaded": "załadowany",
+  "fit.green": "Płynnie",
+  "fit.yellow": "Wolno",
+  "fit.red": "Za duży",
+  "fit.unknown": "Rozmiar nieznany",
+  "fit.tipGreen": "Mieści się w Twojej karcie graficznej ({need} z {vram}). Działa płynnie.",
+  "fit.tipGreenUnified":
+    "Mieści się w pamięci, której może używać grafika ({need} z {vram}). Działa płynnie.",
+  "fit.tipYellow":
+    "Potrzebuje pamięci graficznej i pamięci głównej ({need} przy {vram} pamięci graficznej i {ram} pamięci głównej). Działa znacznie wolniej.",
+  "fit.tipYellowNoGpu":
+    "Nie znaleziono dedykowanej karty graficznej: działa w pamięci głównej ({need} przy {ram}). Znacznie wolniej.",
+  "fit.tipRed":
+    "Za duży dla tego komputera ({need} przy {vram} pamięci graficznej i {ram} pamięci głównej). Działa ledwo lub wcale.",
+  "fit.tipRedUnified":
+    "Za duży dla pamięci, której może używać grafika ({need} przy {vram}). Działa ledwo lub wcale.",
+  "fit.tipUnknown":
+    "Hangar nie zna rozmiaru tego modelu ani sprzętu tego komputera, więc nie ma oceny.",
+  "fit.estimate": "To oszacowanie: rozmiar modelu plus miejsce na kontekst, a nie pomiar.",
   "settings.providers": "Dostawcy",
   "providers.openrouterHelp":
     "Z kluczem OpenRouter uruchamiasz agentów z modelami wielu dostawców. Koszty idą na twoje konto OpenRouter; tanie modele często słabiej radzą sobie z pracą agenta.",
@@ -27064,6 +27212,25 @@ const pt: Record<MessageKey, string> = {
   "model.menuNamed": "Iniciar {name} com um modelo",
   "model.startWith": "Iniciar {program} com {model}",
   "model.loaded": "carregado",
+  "fit.green": "Fluido",
+  "fit.yellow": "Lento",
+  "fit.red": "Grande demais",
+  "fit.unknown": "Tamanho desconhecido",
+  "fit.tipGreen": "Cabe na sua placa de vídeo ({need} de {vram}). Roda de forma fluida.",
+  "fit.tipGreenUnified":
+    "Cabe na memória que a placa gráfica pode usar ({need} de {vram}). Roda de forma fluida.",
+  "fit.tipYellow":
+    "Precisa de memória de vídeo e memória principal ({need} com {vram} de memória de vídeo e {ram} de memória principal). Roda bem mais devagar.",
+  "fit.tipYellowNoGpu":
+    "Nenhuma placa de vídeo dedicada encontrada: roda na memória principal ({need} com {ram}). Bem mais devagar.",
+  "fit.tipRed":
+    "Grande demais para este PC ({need} com {vram} de memória de vídeo e {ram} de memória principal). Quase não roda ou não roda.",
+  "fit.tipRedUnified":
+    "Grande demais para a memória que a placa gráfica pode usar ({need} com {vram}). Quase não roda ou não roda.",
+  "fit.tipUnknown":
+    "O Hangar não conhece o tamanho deste modelo nem o hardware deste PC, por isso não há estimativa.",
+  "fit.estimate":
+    "É uma estimativa: tamanho do modelo mais espaço para o contexto, não uma medição.",
   "settings.providers": "Provedores",
   "providers.openrouterHelp":
     "Com uma chave do OpenRouter, você inicia agentes com modelos de muitos fornecedores. Os custos vão para sua conta OpenRouter; modelos baratos costumam ser mais fracos em trabalho de agente.",
@@ -30245,6 +30412,24 @@ const ru: Record<MessageKey, string> = {
   "model.menuNamed": "Запустить {name}, выбрав модель",
   "model.startWith": "Запустить {program} с {model}",
   "model.loaded": "загружена",
+  "fit.green": "Плавно",
+  "fit.yellow": "Медленно",
+  "fit.red": "Слишком большая",
+  "fit.unknown": "Размер неизвестен",
+  "fit.tipGreen": "Помещается в твою видеокарту ({need} из {vram}). Работает плавно.",
+  "fit.tipGreenUnified":
+    "Помещается в память, доступную графике ({need} из {vram}). Работает плавно.",
+  "fit.tipYellow":
+    "Нужны видеопамять и оперативная память ({need} при {vram} видеопамяти и {ram} оперативной памяти). Работает заметно медленнее.",
+  "fit.tipYellowNoGpu":
+    "Дискретная видеокарта не найдена: работает в оперативной памяти ({need} при {ram}). Намного медленнее.",
+  "fit.tipRed":
+    "Слишком большая для этого ПК ({need} при {vram} видеопамяти и {ram} оперативной памяти). Почти не работает или не работает.",
+  "fit.tipRedUnified":
+    "Слишком большая для памяти, доступной графике ({need} при {vram}). Почти не работает или не работает.",
+  "fit.tipUnknown":
+    "Hangar не знает размер этой модели или оборудование этого ПК, поэтому оценки нет.",
+  "fit.estimate": "Это оценка: размер модели плюс запас под контекст, а не измерение.",
   "settings.providers": "Провайдеры",
   "providers.openrouterHelp":
     "С ключом OpenRouter ты запускаешь агентов с моделями многих поставщиков. Расходы идут на твой аккаунт OpenRouter; дешёвые модели часто слабее в работе агентов.",
@@ -33409,6 +33594,24 @@ const tr: Record<MessageKey, string> = {
   "model.menuNamed": "{name} programını bir modelle başlat",
   "model.startWith": "{program} programını {model} ile başlat",
   "model.loaded": "yüklü",
+  "fit.green": "Akıcı",
+  "fit.yellow": "Yavaş",
+  "fit.red": "Çok büyük",
+  "fit.unknown": "Boyut bilinmiyor",
+  "fit.tipGreen": "Ekran kartına sığıyor ({vram} içinde {need}). Akıcı çalışır.",
+  "fit.tipGreenUnified":
+    "Grafiğin kullanabileceği belleğe sığıyor ({vram} içinde {need}). Akıcı çalışır.",
+  "fit.tipYellow":
+    "Grafik belleği ve ana bellek gerekiyor ({vram} grafik belleği ve {ram} ana bellek karşısında {need}). Çok daha yavaş çalışır.",
+  "fit.tipYellowNoGpu":
+    "Ayrık ekran kartı bulunamadı: ana bellekte çalışır ({ram} karşısında {need}). Çok daha yavaş.",
+  "fit.tipRed":
+    "Bu bilgisayar için çok büyük ({vram} grafik belleği ve {ram} ana bellek karşısında {need}). Zor çalışır ya da hiç çalışmaz.",
+  "fit.tipRedUnified":
+    "Grafiğin kullanabileceği bellek için çok büyük ({vram} karşısında {need}). Zor çalışır ya da hiç çalışmaz.",
+  "fit.tipUnknown":
+    "Hangar bu modelin boyutunu veya bu bilgisayarın donanımını bilmiyor, bu yüzden tahmin yok.",
+  "fit.estimate": "Bu bir tahmindir: model boyutu artı bağlam için yer, ölçüm değil.",
   "settings.providers": "Sağlayıcılar",
   "providers.openrouterHelp":
     "Bir OpenRouter anahtarıyla ajanları birçok sağlayıcının modelleriyle başlatırsın. Maliyetler OpenRouter hesabına yansır; ucuz modeller ajan işinde çoğu zaman daha zayıftır.",
@@ -36490,6 +36693,19 @@ const zh: Record<MessageKey, string> = {
   "model.menuNamed": "选择模型启动 {name}",
   "model.startWith": "用 {model} 启动 {program}",
   "model.loaded": "已加载",
+  "fit.green": "流畅",
+  "fit.yellow": "较慢",
+  "fit.red": "过大",
+  "fit.unknown": "大小未知",
+  "fit.tipGreen": "可放入你的显卡（{vram}中的{need}）。运行流畅。",
+  "fit.tipGreenUnified": "可放入显卡可使用的内存（{vram}中的{need}）。运行流畅。",
+  "fit.tipYellow": "需要显存和内存（需要{need}，显存{vram}，内存{ram}）。运行明显更慢。",
+  "fit.tipYellowNoGpu": "未找到独立显卡：在内存中运行（需要{need}，内存{ram}）。明显更慢。",
+  "fit.tipRed": "对这台电脑来说过大（需要{need}，显存{vram}，内存{ram}）。几乎无法运行或无法运行。",
+  "fit.tipRedUnified":
+    "对显卡可使用的内存来说过大（需要{need}，可用{vram}）。几乎无法运行或无法运行。",
+  "fit.tipUnknown": "Hangar 不知道此模型的大小或这台电脑的硬件，因此没有估算。",
+  "fit.estimate": "这是估算值：模型大小加上上下文所需空间，并非实测。",
   "settings.providers": "提供商",
   "providers.openrouterHelp":
     "有了 OpenRouter 密钥，你就能用众多厂商的模型启动智能体。费用记入你的 OpenRouter 账户；便宜的模型在智能体工作中往往较弱。",
