@@ -27,6 +27,23 @@ import type { MessageKey, Translate } from "./i18n";
 /** The servers in the order the top bar and the start menu show them. */
 export const LOCAL_SERVERS: readonly LocalServerId[] = ["ollama", "lmstudio", "llamaapp", "strata"];
 
+/** The programs that can download a model from Hugging Face by themselves (modelHub.ts). */
+export type InstallServer = "ollama" | "lmstudio";
+
+export function isInstallServer(id: LocalServerId): id is InstallServer {
+  return id === "ollama" || id === "lmstudio";
+}
+
+/** The prefix of the models Ollama pulled from Hugging Face: the ones Hangar may remove. */
+export const OLLAMA_HF_PREFIX = "hf.co/";
+
+/** Only a model Ollama pulled from Hugging Face is offered for removal (LM Studio: none). */
+export function removableModel(server: LocalServerId, id: string): boolean {
+  return (
+    server === "ollama" && id.startsWith(OLLAMA_HF_PREFIX) && id.length > OLLAMA_HF_PREFIX.length
+  );
+}
+
 /** Product names; not translated. */
 export const SERVER_NAMES: Readonly<Record<LocalServerId, string>> = {
   ollama: "Ollama",
@@ -381,6 +398,8 @@ export interface ModelEntry {
   loaded: boolean;
   /** A local model's traffic light; only local models have one. */
   fit?: ModelFit;
+  /** An Ollama model installed from Hugging Face: the menu offers to remove it. */
+  removable?: true;
   /** The reasoning efforts a start can pick; empty: the model opens no submenu. */
   efforts: readonly string[];
   /** The effort the program uses on its own, when it says so. */
@@ -392,6 +411,8 @@ export interface ModelSection {
   /** The program's name for its own models, else the server's or provider's name. */
   heading: string;
   entries: ModelEntry[];
+  /** A running Ollama or LM Studio on this computer: "Add model …" follows its models. */
+  add?: InstallServer;
   /** A cloud provider with a key: "Search model …" follows the models picked last. */
   search?: boolean;
   /**
@@ -417,8 +438,9 @@ export interface CloudMenuState {
  * provider the program can use whose key is stored: its models picked last (with their reasoning
  * efforts where the model and the program take them), its top models once there is a list, and
  * the search. Without a key no cloud
- * section shows at all; the way in is Settings > Providers (ADR 0038). Local sections without
- * entries are left out; empty means the row gets no "›".
+ * section shows at all; the way in is Settings > Providers (ADR 0038). A local section without
+ * entries is left out unless its server can take a model ("Add model …"); empty means the row
+ * gets no "›".
  */
 export function modelSections(
   profile: Pick<
@@ -445,7 +467,11 @@ export function modelSections(
   }
   for (const id of local === null ? [] : usableLocalSources(profile, local)) {
     const server = local?.[id];
-    if (server === undefined || !server.running || server.models.length === 0) continue;
+    if (server === undefined || !server.running) continue;
+    // A server on another computer cannot take a model from here (the traffic light judges this
+    // one), so it offers no "Add model".
+    const add = isInstallServer(id) && server.custom !== true ? id : undefined;
+    if (server.models.length === 0 && add === undefined) continue;
     sections.push({
       source: id,
       heading: SERVER_NAMES[id],
@@ -454,9 +480,11 @@ export function modelSections(
         label: model.label,
         loaded: model.loaded,
         fit: model.fit ?? UNKNOWN_FIT,
+        ...(removableModel(id, model.id) ? { removable: true as const } : {}),
         efforts: [],
         defaultEffort: null,
       })),
+      ...(add === undefined ? {} : { add }),
     });
   }
   // Unknown keys (no answer yet): nothing, rather than a guess.

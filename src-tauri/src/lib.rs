@@ -64,6 +64,7 @@ pub mod hangar_note;
 pub mod hangar_note_channel;
 pub mod hangar_note_routing;
 pub mod hardware;
+pub mod hf_hub;
 pub mod hook_http;
 pub mod hook_recipes;
 pub mod icon;
@@ -84,6 +85,8 @@ pub mod main_window;
 pub mod manager;
 pub mod md_agents;
 pub mod model_fit;
+pub mod model_hub_commands;
+pub mod model_install;
 pub mod model_prices;
 pub mod model_sources;
 pub mod no_links;
@@ -401,6 +404,7 @@ pub fn run() -> tauri::Result<()> {
                 eprintln!("hangar: local LLM servers not watched: {error}");
             }
             app.manage(local_llm);
+            app.manage(model_hub_commands::ModelHub::default());
             app.manage(local_addresses);
             // Cloud providers' model lists (ADR 0038): fetched only when the window asks. The top
             // models are kept in the config folder, so the menu shows them at once.
@@ -984,6 +988,12 @@ pub fn run() -> tauri::Result<()> {
             commands::local_llm_refresh,
             commands::local_servers,
             commands::set_local_server_address,
+            model_hub_commands::hf_search,
+            model_hub_commands::hf_variants,
+            model_hub_commands::model_install_jobs,
+            model_hub_commands::model_install_start,
+            model_hub_commands::model_install_remove,
+            model_hub_commands::model_install_cancel,
             commands::provider_keys,
             commands::set_provider_key,
             commands::delete_provider_key,

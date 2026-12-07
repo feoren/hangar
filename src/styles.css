@@ -19451,3 +19451,201 @@ button.sub-agent-card:focus-visible {
   color: var(--muted);
   font-weight: 600;
 }
+
+/* Add model from Hugging Face (AddModelDialog.tsx): a list of repos, each opening its variants
+   with the traffic light, the install button and its progress bar. */
+.dialog.hf-dialog {
+  width: min(700px, calc(100vw - 32px));
+}
+
+.dialog .hf-title {
+  margin: 4px 4px 8px;
+  font-size: 15px;
+}
+
+.hf-list {
+  max-height: min(460px, 62vh);
+}
+
+.hf-repo {
+  border-radius: 5px;
+}
+
+.hf-repo-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  text-align: left;
+  border-radius: 5px;
+}
+
+.hf-repo-head:hover,
+.hf-repo-head[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+.hf-chevron {
+  flex: none;
+  width: 12px;
+  color: var(--muted);
+}
+
+.hf-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hf-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+
+.hf-badge {
+  flex: none;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.hf-badge.ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.hf-badge.warn {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.hf-body {
+  padding: 2px 8px 8px 28px;
+}
+
+.dialog .hf-note {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.dialog .hf-note.ok {
+  color: var(--ok);
+}
+
+.dialog .hf-note.error-text {
+  color: var(--error);
+}
+
+.hf-variant {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+
+.hf-quant {
+  min-width: 84px;
+  font-weight: 600;
+}
+
+.hf-size {
+  min-width: 56px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hf-fit-word {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hf-action {
+  flex: none;
+  margin-left: auto;
+}
+
+.hf-done {
+  font-weight: 600;
+  color: var(--ok);
+}
+
+.hf-progress {
+  padding: 2px 0 6px 40px;
+}
+
+.hf-bar {
+  height: 6px;
+  overflow: hidden;
+  background: var(--hover);
+  border-radius: 3px;
+}
+
+.hf-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transition: width 0.25s ease-out;
+}
+
+.hf-bar.indeterminate > span {
+  width: 40% !important;
+  animation: hf-slide 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes hf-slide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(150%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hf-bar > span {
+    transition: none;
+  }
+
+  .hf-bar.indeterminate > span {
+    width: 100% !important;
+    animation: none;
+  }
+}
+
+.hf-progress-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.hf-more {
+  padding: 8px;
+  text-align: center;
+}
+
+.dialog.hf-remove {
+  width: min(460px, calc(100vw - 32px));
+}

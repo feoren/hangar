@@ -813,6 +813,18 @@
           "markdownDescription": "Enables the hangar_worktree_size command without any pre-configured scope."
         },
         {
+          "description": "Enables the hf_search command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hf-search",
+          "markdownDescription": "Enables the hf_search command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hf_variants command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hf-variants",
+          "markdownDescription": "Enables the hf_variants command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hold_link_message command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hold-link-message",
@@ -985,6 +997,30 @@
           "type": "string",
           "const": "allow-merge-link-groups",
           "markdownDescription": "Enables the merge_link_groups command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the model_install_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-model-install-cancel",
+          "markdownDescription": "Enables the model_install_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the model_install_jobs command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-model-install-jobs",
+          "markdownDescription": "Enables the model_install_jobs command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the model_install_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-model-install-remove",
+          "markdownDescription": "Enables the model_install_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the model_install_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-model-install-start",
+          "markdownDescription": "Enables the model_install_start command without any pre-configured scope."
         },
         {
           "description": "Enables the move_note command without any pre-configured scope.",
@@ -2469,6 +2505,18 @@
           "markdownDescription": "Denies the hangar_worktree_size command without any pre-configured scope."
         },
         {
+          "description": "Denies the hf_search command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hf-search",
+          "markdownDescription": "Denies the hf_search command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hf_variants command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hf-variants",
+          "markdownDescription": "Denies the hf_variants command without any pre-configured scope."
+        },
+        {
           "description": "Denies the hold_link_message command without any pre-configured scope.",
           "type": "string",
           "const": "deny-hold-link-message",
@@ -2641,6 +2689,30 @@
           "type": "string",
           "const": "deny-merge-link-groups",
           "markdownDescription": "Denies the merge_link_groups command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the model_install_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-model-install-cancel",
+          "markdownDescription": "Denies the model_install_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the model_install_jobs command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-model-install-jobs",
+          "markdownDescription": "Denies the model_install_jobs command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the model_install_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-model-install-remove",
+          "markdownDescription": "Denies the model_install_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the model_install_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-model-install-start",
+          "markdownDescription": "Denies the model_install_start command without any pre-configured scope."
         },
         {
           "description": "Denies the move_note command without any pre-configured scope.",

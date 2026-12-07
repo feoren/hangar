@@ -914,6 +914,28 @@ export const api = {
   localLlmStatus: () => invoke<unknown>("local_llm_status"),
   /** Probes both servers at once and answers with the new state, as `localLlmStatus`. */
   localLlmRefresh: () => invoke<unknown>("local_llm_refresh"),
+  /**
+   * One page of GGUF models on Hugging Face (`null` query: the most downloaded), searched by the
+   * backend; `cursor` is the `next` of the page before. Check with `parseHfPage`; rejects with
+   * `{ code }` (`parseHubError`).
+   */
+  hfSearch: (query: string | null, cursor: string | null) =>
+    invoke<unknown>("hf_search", { query, cursor }),
+  /** The variants of one repo with the traffic light; check with `parseHfVariants`. */
+  hfVariants: (server: LocalServerId, repo: string) =>
+    invoke<unknown>("hf_variants", { server, repo }),
+  /** The installations that run or finished lately; check with `parseInstallViews`. */
+  modelInstallJobs: () => invoke<unknown>("model_install_jobs"),
+  /**
+   * Asks Ollama or LM Studio to install a variant; answers the first view (`parseInstallView`),
+   * the progress follows as `model-install-progress` events.
+   */
+  modelInstallStart: (server: LocalServerId, repo: string, quant: string) =>
+    invoke<unknown>("model_install_start", { server, repo, quant }),
+  /** Ends an installation in Ollama (closing its connection); LM Studio cannot cancel. */
+  modelInstallCancel: (job: number) => invoke<unknown>("model_install_cancel", { job }),
+  /** Removes a model of Hugging Face origin from Ollama. */
+  modelInstallRemove: (model: string) => invoke<unknown>("model_install_remove", { model }),
   /** The local servers' addresses for Settings; check with `parseLocalAddresses`. */
   localServers: () => invoke<unknown>("local_servers"),
   /**

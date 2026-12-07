@@ -435,3 +435,8 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Sync-Wurzel                                     | sync root                         | a folder Hangar Drive syncs, marked by a `.hangar-drive` directory; `sync_root.rs`, ADR 0028          |
 | Geschwister-App                                 | sibling app                       | Hangar Note or Hangar Drive as Hangar starts it; `desktop::sibling_app_command`                       |
 | Serverbeweis                                    | server proof                      | `X-Channel-Proof`, HMAC over nonce, path, status and body; before the token is sent                   |
+| Modell hinzufügen (Hugging Face)                | add model                         | searches GGUF models on Hugging Face, the program installs one; `AddModelDialog.tsx`                  |
+| Variante (Quantisierung)                        | variant                           | one quantization of a model repo, files summed, with its fit light; `hf_hub::Variant`                 |
+| Empfohlene Variante                             | recommended variant               | largest variant of the best light with at most 6 bits; `hf_hub::rate`                                 |
+| Gesperrtes Modell (gated)                       | gated model                       | Hugging Face repo that needs sign-in and consent; shown, never installable from Hangar                |
+| Installation (Modell)                           | model installation                | one download by Ollama or LM Studio as a state enum; `model_install.rs`                               |

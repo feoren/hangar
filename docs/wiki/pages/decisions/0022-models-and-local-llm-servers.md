@@ -393,3 +393,15 @@ afterwards with `/model` in the program.
   flash-lite as the cheap ones, is a judgement from the names, not a vendor statement
   [UNVERIFIED]. Changing a preference is a data edit.
 - "Local and private" skips models whose id contains "embed": they cannot chat.
+
+### Adding a model from Hugging Face (addendum 2026-12-07)
+
+The model menu of Ollama and LM Studio ends with "Add model …" while the server runs on this
+computer (a server set to another address offers nothing; Llama and Strata cannot download). The
+dialog searches the public GGUF repos on Hugging Face through the backend, lists a repo's variants
+with the traffic light and has the program download one: Ollama through `POST /api/pull` with
+`hf.co/<repo>:<quant>`, LM Studio through `POST /api/v1/models/download`. Hangar never downloads or
+writes a model file. Gated repos are shown but not installable. Ollama's `hf.co/` models can be
+removed from the menu after a question, and an Ollama download can be cancelled by closing its
+connection (measured); LM Studio has neither. Details, measurements and what is [UNVERIFIED]:
+[[model-install]].

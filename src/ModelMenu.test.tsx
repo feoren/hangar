@@ -187,3 +187,64 @@ describe("flyoutPlace", () => {
     });
   });
 });
+
+describe("models from Hugging Face", () => {
+  const sections = modelSections(
+    { name: "Aider", localSources: ["ollama", "lmstudio"] },
+    {
+      ollama: {
+        running: true,
+        models: [
+          { id: "hf.co/unsloth/Qwen3-GGUF:Q4_K_M", label: "Qwen3", loaded: false },
+          { id: "qwen3:8b", label: "qwen3:8b", loaded: false },
+        ],
+      },
+      lmstudio: { running: true, models: [] },
+      llamaapp: { running: false, models: [] },
+      strata: { running: false, models: [] },
+    },
+  );
+
+  it("ends each local section with Add model, also for a server without models", () => {
+    const onAddModel = vi.fn();
+    const items = modelMenuItems("Aider", sections, vi.fn(), t, { onSearch: vi.fn(), onAddModel });
+    const labels = items.map((item) => (item.type === "separator" ? "-" : item.label));
+    expect(labels).toEqual([
+      "Ollama",
+      "Qwen3",
+      "qwen3:8b",
+      "Add model …",
+      "LM Studio",
+      "Add model …",
+    ]);
+    const adds = items.filter((item) => item.type === "action" && item.label === "Add model …");
+    for (const add of adds) if (add.type === "action") add.run();
+    expect(onAddModel.mock.calls).toEqual([["ollama"], ["lmstudio"]]);
+  });
+
+  it("offers no Add model without the handler", () => {
+    const items = modelMenuItems("Aider", sections, vi.fn(), t);
+    expect(items.some((item) => item.type === "action" && item.label === "Add model …")).toBe(
+      false,
+    );
+  });
+
+  it("gives only the Hugging Face model a Remove entry, which asks before deleting", () => {
+    const onRemoveModel = vi.fn();
+    const items = modelMenuItems("Aider", sections, vi.fn(), t, {
+      onSearch: vi.fn(),
+      onRemoveModel,
+    });
+    const actions = items.flatMap((item) => (item.type === "action" ? [item] : []));
+    const hf = actions.find((item) => item.label === "Qwen3");
+    const plain = actions.find((item) => item.label === "qwen3:8b");
+    expect(plain?.submenu).toBeUndefined();
+    const remove = hf?.submenu?.items[0];
+    expect(remove?.type === "action" && remove.label).toBe("Remove from Ollama …");
+    if (remove?.type === "action") remove.run();
+    expect(onRemoveModel).toHaveBeenCalledWith({
+      id: "hf.co/unsloth/Qwen3-GGUF:Q4_K_M",
+      label: "Qwen3",
+    });
+  });
+});

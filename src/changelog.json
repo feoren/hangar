@@ -30,6 +30,20 @@
         "ru": "Светофор рядом с каждой локальной моделью показывает, работает ли она на твоём ПК: ●●● плавно, ●●○ медленно, ●○○ слишком большая, «?» без размера.",
         "tr": "Her yerel modelin yanındaki trafik ışığı, bilgisayarında çalışıp çalışmadığını gösterir: ●●● akıcı, ●●○ yavaş, ●○○ çok büyük, boyut bilinmiyorsa “?”.",
         "zh": "每个本地模型旁的信号灯显示它能否在你的电脑上运行：●●●流畅、●●○较慢、●○○过大，大小未知时显示“?”。"
+      },
+      {
+        "de": "Modelle direkt installieren: „Modell hinzufügen …“ sucht GGUF-Modelle auf Hugging Face, zeigt die Ampel für deinen PC und installiert in Ollama oder LM Studio.",
+        "en": "Install models right away: \"Add model …\" searches GGUF models on Hugging Face, shows the traffic light for your PC and installs in Ollama or LM Studio.",
+        "el": "Άμεση εγκατάσταση μοντέλων: το «Προσθήκη μοντέλου …» αναζητά GGUF στο Hugging Face, δείχνει το φανάρι του υπολογιστή σου και εγκαθιστά σε Ollama ή LM Studio.",
+        "es": "Instala modelos al instante: «Añadir modelo …» busca modelos GGUF en Hugging Face, muestra el semáforo de tu PC e instala en Ollama o LM Studio.",
+        "fr": "Installe des modèles aussitôt : « Ajouter un modèle … » cherche des GGUF sur Hugging Face, montre le feu pour ton PC et installe dans Ollama ou LM Studio.",
+        "it": "Installa subito i modelli: «Aggiungi modello …» cerca modelli GGUF su Hugging Face, mostra il semaforo per il tuo PC e installa in Ollama o LM Studio.",
+        "ja": "モデルをすぐに導入: 「モデルを追加 …」で Hugging Face の GGUF を検索し、PC向けの信号を表示して Ollama か LM Studio にインストールします。",
+        "pl": "Instaluj modele od razu: „Dodaj model …” szuka GGUF w Hugging Face, pokazuje sygnalizację dla twojego komputera i instaluje w Ollama lub LM Studio.",
+        "pt": "Instale modelos na hora: «Adicionar modelo …» busca GGUF no Hugging Face, mostra o semáforo do seu PC e instala no Ollama ou no LM Studio.",
+        "ru": "Устанавливай модели сразу: «Добавить модель …» ищет GGUF на Hugging Face, показывает светофор для твоего ПК и ставит в Ollama или LM Studio.",
+        "tr": "Modelleri hemen kur: «Model ekle …» Hugging Face'te GGUF arar, bilgisayarın için trafik ışığını gösterir ve Ollama veya LM Studio'ya kurar.",
+        "zh": "直接安装模型：“添加模型 …”在 Hugging Face 上搜索 GGUF，显示适合你电脑的信号灯，并安装到 Ollama 或 LM Studio。"
       }
     ]
   },

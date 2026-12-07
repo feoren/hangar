@@ -16,7 +16,7 @@ import { useEffect, type ReactNode, type RefObject } from "react";
 import type { CloudProviderId, SessionModel } from "./api";
 import { isCloudProvider, RANKING_PAGES, topSourceText } from "./cloudModels";
 import { getCurrentLanguage, useT, type Translate } from "./i18n";
-import { effortLabel, type ModelEntry, type ModelSection } from "./localLlm";
+import { effortLabel, type InstallServer, type ModelEntry, type ModelSection } from "./localLlm";
 import { fitDots, fitLabel, fitTooltip } from "./modelFit";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import type { ModelPreset } from "./modelPresets";
@@ -55,6 +55,10 @@ export interface CloudActions {
   language?: string;
   /** The flyout opened: a chance to ask for a newer top list. */
   onShown?: () => void;
+  /** "Add model …" of a local server: opens the search on Hugging Face (AddModelDialog.tsx). */
+  onAddModel?: (server: InstallServer) => void;
+  /** "Remove …" of an Ollama model installed from Hugging Face: opens the confirmation. */
+  onRemoveModel?: (model: { id: string; label: string }) => void;
 }
 
 /**
@@ -68,8 +72,24 @@ function modelItem(
   onPick: (model: SessionModel) => void,
   t: Translate,
   icon?: ReactNode,
+  onRemove?: (model: { id: string; label: string }) => void,
 ): PopupItem {
   const efforts = effortItems(program, entry, onPick, t);
+  // A model installed from Hugging Face in Ollama can be removed again; its submenu holds only that.
+  const removal: PopupItem[] =
+    entry.removable === true && onRemove !== undefined
+      ? [
+          {
+            type: "action",
+            key: "remove",
+            label: t("hf.remove"),
+            title: t("hf.removeHint", { model: entry.label }),
+            run: () => {
+              onRemove({ id: entry.model.id, label: entry.label });
+            },
+          },
+        ]
+      : [];
   const effort = entry.model.effort;
   const fit = entry.fit;
   // A local model: dots before the name (colored, in the menu's icon place), the word after it.
@@ -104,7 +124,9 @@ function modelItem(
 ${fitTooltip(fit, t, getCurrentLanguage())}`,
     ...(efforts.length > 0
       ? { submenu: { label: t("model.effortMenu", { model: entry.label }), items: efforts } }
-      : {}),
+      : removal.length > 0
+        ? { submenu: { label: t("hf.modelMenu", { model: entry.label }), items: removal } }
+        : {}),
     run: () => {
       onPick(entry.model);
     },
@@ -195,6 +217,28 @@ function cloudItems(
   ];
 }
 
+/** A local section's own row after its models: "Add model …" while its server can take one. */
+function addItems(
+  section: ModelSection,
+  cloud: CloudActions | undefined,
+  t: Translate,
+): PopupItem[] {
+  const server = section.add;
+  const onAdd = cloud?.onAddModel;
+  if (server === undefined || onAdd === undefined) return [];
+  return [
+    {
+      type: "action",
+      key: `${server}:add`,
+      label: t("hf.addModel"),
+      title: t("hf.addModelHint", { server: section.heading }),
+      run: () => {
+        onAdd(server);
+      },
+    },
+  ];
+}
+
 /**
  * The presets at the top ("Fast and cheap", ...): one click starts with the model and effort
  * the preset names, which the quiet detail shows.
@@ -243,12 +287,23 @@ export function modelMenuItems(
   presets: readonly ModelPreset[] = [],
 ): PopupItem[] {
   const rows = sections.flatMap((section): PopupItem[] => {
-    const extra = cloud === undefined ? [] : cloudItems(program, section, onPick, cloud, t);
+    const extra = [
+      ...(cloud === undefined ? [] : cloudItems(program, section, onPick, cloud, t)),
+      ...addItems(section, cloud, t),
+    ];
     if (section.entries.length === 0 && extra.length === 0) return [];
     return [
       { type: "heading", key: `heading:${section.source}`, label: section.heading },
       ...section.entries.map((entry): PopupItem =>
-        modelItem(program, `${section.source}:${entry.model.id}`, entry, onPick, t),
+        modelItem(
+          program,
+          `${section.source}:${entry.model.id}`,
+          entry,
+          onPick,
+          t,
+          undefined,
+          cloud?.onRemoveModel,
+        ),
       ),
       ...extra,
     ];

@@ -2575,3 +2575,25 @@ Read LM Studio's REST docs (`GET /api/v1/models`: `size_bytes`, `architecture`, 
 and filed the design: the light per local model, the need formula and its assumptions, the sources
 of sizes and of the video memory per platform, what is unverified (macOS, Linux on real hardware,
 llama.app and Strata sizes). Pages changed: [[local-model-fit]] (new), [[0022-models-and-local-llm-servers]].
+
+## [2026-12-07] ingest | Installing models from Hugging Face
+Read Hugging Face's API (list with `expand[]`, `Link` cursor, recursive tree, rate limit headers)
+and Ollama's Hub page, LM Studio's download and status REST pages; measured Ollama 0.40.21 on
+Windows with two tiny models (pull stream shape, delete, error inside a 200 stream, closing the
+connection ends the pull) and removed both again. Filed: the dialog's rules (what is offered and
+what not), the variant grouping and recommendation, the two programs' protocols, the installation
+state, the security checks, and what stays [UNVERIFIED] (LM Studio against a real server, resume
+after a cancel, Ollama's minimum version, error texts on other versions). Pages changed:
+[[model-install]] (new), [[0022-models-and-local-llm-servers]], [[local-model-fit]].
+
+## [2026-12-08] ingest | Model install: LM Studio and Ollama measured
+Ran LM Studio's download and status endpoints against its local server with a 26.7 MB model
+(start, status with a fractional speed, same job on a second ask, `already_downloaded`, unknown job
+and quantization errors, quantization names without `UD-`), measured that an Ollama pull resumes
+after its connection was closed, and that Hugging Face's registry refuses sharded tags for Ollama.
+Test models removed again. Pages changed: [[model-install]].
+
+## [2026-12-08] ingest | Model install: what each program can take
+Ollama is offered no sharded variants and told how many were left out; LM Studio gets `UD-` names
+without the prefix (and only the plain name where both exist); an LM Studio job that stalls ends
+with its own error; the variant cache keeps parsed results. Pages changed: [[model-install]].

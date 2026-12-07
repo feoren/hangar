@@ -350,9 +350,52 @@ describe("modelSections", () => {
       llamaapp: { running: true, models: [] },
       strata: { running: false, models: [] },
     };
-    expect(modelSections({ name: "Aider", localSources: ["ollama", "lmstudio"] }, empty)).toEqual(
-      [],
+    // A running Ollama without models still offers "Add model" (the way to its first one); Llama
+    // (llama.app) cannot download, so it offers nothing.
+    expect(
+      modelSections({ name: "Aider", localSources: ["ollama", "lmstudio", "llamaapp"] }, empty),
+    ).toEqual([{ source: "ollama", heading: "Ollama", entries: [], add: "ollama" }]);
+  });
+
+  it("offers adding a model only where the server can take one from this computer", () => {
+    const running: LocalLlmState = {
+      ollama: { running: true, models: [{ id: "qwen3:8b", label: "qwen3:8b", loaded: false }] },
+      lmstudio: { running: true, models: [], custom: true },
+      llamaapp: { running: true, models: [{ id: "m", label: "m", loaded: false }] },
+      strata: { running: false, models: [] },
+    };
+    const sections = modelSections(
+      { name: "Aider", localSources: ["ollama", "lmstudio", "llamaapp"] },
+      running,
     );
+    expect(sections.map((section) => [section.source, section.add])).toEqual([
+      ["ollama", "ollama"],
+      ["llamaapp", undefined],
+    ]);
+  });
+
+  it("marks the Ollama models that came from Hugging Face as removable, and no others", () => {
+    const running: LocalLlmState = {
+      ollama: {
+        running: true,
+        models: [
+          { id: "hf.co/unsloth/Qwen3-GGUF:Q4_K_M", label: "Qwen3", loaded: false },
+          { id: "qwen3:8b", label: "qwen3:8b", loaded: false },
+        ],
+      },
+      lmstudio: {
+        running: true,
+        models: [{ id: "hf.co/x/y", label: "y", loaded: false }],
+      },
+      llamaapp: { running: false, models: [] },
+      strata: { running: false, models: [] },
+    };
+    const sections = modelSections(
+      { name: "Aider", localSources: ["ollama", "lmstudio"] },
+      running,
+    );
+    expect(sections[0]?.entries.map((entry) => entry.removable)).toEqual([true, undefined]);
+    expect(sections[1]?.entries.map((entry) => entry.removable)).toEqual([undefined]);
   });
 });
 

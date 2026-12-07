@@ -73,8 +73,16 @@ import type { BadgeLook } from "./programPrefs";
 import type { SessionView } from "./sessions";
 import { labelWithVersion, type ProgramVersions } from "./programs";
 import { offerShowsInstalled, runnableUpdate, type ProgramUpdates } from "./programUpdates";
-import { modelBadge, modelNote, modelSections, type LocalLlmState } from "./localLlm";
+import {
+  modelBadge,
+  modelNote,
+  modelSections,
+  type InstallServer,
+  type LocalLlmState,
+} from "./localLlm";
+import { RemoveModelDialog } from "./RemoveModelDialog";
 import { modelPresets } from "./modelPresets";
+import { AddModelDialog } from "./AddModelDialog";
 import { CloudModelPicker } from "./CloudModelPicker";
 import { isCloudProvider, profileRemoteEfforts } from "./cloudModels";
 import { openRanking, useProviderKeys, useRecentModels, useTopModels } from "./useCloudModels";
@@ -603,6 +611,9 @@ export function Sidebar(props: Props) {
   const providerKeys = useProviderKeys();
   const { recent: recentModels, remember: rememberModel } = useRecentModels();
   const { top: topModels, ask: askTopModels } = useTopModels(providerKeys);
+  // Models from Hugging Face: the open "Add model" dialog and the model asked to remove.
+  const [addModel, setAddModel] = useState<InstallServer | null>(null);
+  const [removeModel, setRemoveModel] = useState<{ id: string; label: string } | null>(null);
   const [cloudPicker, setCloudPicker] = useState<{
     profile: Profile;
     provider: CloudProviderId;
@@ -1905,6 +1916,28 @@ export function Sidebar(props: Props) {
             </button>
           )}
         </div>
+        {addModel !== null && (
+          <AddModelDialog
+            server={addModel}
+            onClose={() => {
+              setAddModel(null);
+              props.onMenuClose();
+            }}
+          />
+        )}
+        {removeModel !== null && (
+          <RemoveModelDialog
+            model={removeModel.id}
+            onRemoved={() => {
+              setRemoveModel(null);
+              props.onMenuClose();
+            }}
+            onClose={() => {
+              setRemoveModel(null);
+              props.onMenuClose();
+            }}
+          />
+        )}
         {cloudPicker !== null && (
           <CloudModelPicker
             provider={cloudPicker.provider}
@@ -1986,6 +2019,8 @@ export function Sidebar(props: Props) {
                     onOpenRanking: openRanking,
                     language: props.language,
                     onShown: askTopModels,
+                    onAddModel: setAddModel,
+                    onRemoveModel: setRemoveModel,
                   }}
                   onStart={(model) => {
                     startWith(profile, model);
