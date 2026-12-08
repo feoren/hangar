@@ -5,7 +5,10 @@ import {
   bubbleText,
   bubbleTyping,
   clip,
+  isFileTool,
+  MAX_RESULT,
   MAX_TARGET,
+  resultSentence,
   shortTarget,
   shortTool,
 } from "./crewText";
@@ -29,6 +32,7 @@ function agent(over: Partial<SubAgent>): SubAgent {
     note: null,
     tokens: null,
     excerpt: null,
+    cost: null,
     ...over,
   };
 }
@@ -112,6 +116,61 @@ describe("typing dots", () => {
   it("never show in another state", () => {
     for (const state of ["waiting", "done", "quiet"] as const) {
       expect(bubbleTyping(state, en("subAgents.starting"), en)).toBe(false);
+    }
+  });
+});
+
+describe("result sentence", () => {
+  it("takes the first sentence of the last text", () => {
+    expect(resultSentence("Found the parser in layout.ts. It reads two formats.")).toBe(
+      "Found the parser in layout.ts.",
+    );
+    expect(resultSentence("Fixed it!\nMore details follow.")).toBe("Fixed it!");
+  });
+
+  it("skips Markdown marks and empty lines", () => {
+    expect(resultSentence("\n## Summary\n\n**All 12 tests pass.** Nothing else.")).toBe(
+      "All 12 tests pass.",
+    );
+    expect(resultSentence("## Summary\n")).toBe("Summary");
+    expect(resultSentence("Renamed _old_name in sub_agents.rs.")).toBe(
+      "Renamed old_name in sub_agents.rs.",
+    );
+    expect(resultSentence("__Bold__ and _italic_ end here.")).toBe("Bold and italic end here.");
+    expect(resultSentence("\n\n**All 12 tests pass.** Nothing else.")).toBe("All 12 tests pass.");
+    expect(resultSentence("- `crew.ts` now sorts. Done")).toBe("crew.ts now sorts.");
+  });
+
+  it("keeps a version number whole and ends at CJK marks", () => {
+    expect(resultSentence("Updated to 2.1.69 and checked.")).toBe("Updated to 2.1.69 and checked.");
+    expect(resultSentence("修正しました。テストも通ります。")).toBe("修正しました。");
+  });
+
+  it("is cut to its limit and absent without a text", () => {
+    const long = resultSentence("x".repeat(400)) ?? "";
+    expect(Array.from(long)).toHaveLength(MAX_RESULT);
+    expect(long.endsWith("…")).toBe(true);
+    expect(resultSentence(null)).toBeNull();
+    expect(resultSentence("  \n ** ")).toBeNull();
+  });
+
+  it("is what a finished one says, else Done", () => {
+    expect(bubbleText(agent({ excerpt: "All green. Bye." }), "done", en)).toBe("All green.");
+    expect(bubbleText(agent({ excerpt: null }), "done", de)).toBe("Fertig");
+    // A working one never speaks its assistant text.
+    expect(
+      bubbleText(agent({ tool: "Read", excerpt: "Secret plan." }), "working", en),
+    ).not.toContain("Secret");
+  });
+});
+
+describe("file tools", () => {
+  it("are the ones whose target is one file", () => {
+    for (const tool of ["Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "NotebookRead"]) {
+      expect(isFileTool(tool)).toBe(true);
+    }
+    for (const tool of ["Grep", "Glob", "Bash", "WebFetch", "Task", "mcp__x__y"]) {
+      expect(isFileTool(tool)).toBe(false);
     }
   });
 });

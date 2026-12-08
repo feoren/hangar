@@ -55,8 +55,9 @@ interface Props {
   /** Right click on the header: the session menu. */
   onHeaderMenu: (id: number, x: number, y: number) => void;
   /**
-   * The sub-agents beside the terminal (CrewColumn.tsx); `null`: no crew for this pane. In a pane
-   * too narrow for the column the same crew is a strip above the terminal.
+   * The sub-agents beside the terminal (CrewColumn.tsx), on the side it names; `null`: no crew for
+   * this pane. In a pane too narrow for the column at its size the same crew is a strip above the
+   * terminal.
    */
   crew?: Omit<React.ComponentProps<typeof CrewColumn>, "form"> | null;
   /** Split view: the chooser of what the pane shows, at the end of its header (PaneContentButton). */
@@ -105,20 +106,23 @@ export function TerminalPane(props: Props) {
   const paneRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState<CrewForm>("column");
   const hasCrew = props.crew !== undefined && props.crew !== null;
+  const crewSize = props.crew?.size;
+  const crewSide = props.crew?.side ?? "right";
 
-  // The crew takes the form the pane's width allows (crew.ts).
+  // The crew takes the form the pane's width allows for its size (crew.ts); a new size observes
+  // again, which measures at once.
   useEffect(() => {
     const element = paneRef.current;
     if (!hasCrew || !element) return;
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width;
-      if (width !== undefined && width > 0) setForm(crewForm(width));
+      if (width !== undefined && width > 0) setForm(crewForm(width, crewSize));
     });
     observer.observe(element);
     return () => {
       observer.disconnect();
     };
-  }, [hasCrew]);
+  }, [hasCrew, crewSize]);
 
   useEffect(() => {
     const element = host.current;
@@ -218,6 +222,9 @@ export function TerminalPane(props: Props) {
       {visible && props.promptBar && <LastPromptBar terminal={terminal} />}
       {visible && props.crew && form === "strip" && <CrewColumn {...props.crew} form="strip" />}
       <div className="pane-row">
+        {visible && props.crew && form === "column" && crewSide === "left" && (
+          <CrewColumn {...props.crew} form="column" />
+        )}
         <div className="pane-body">
           <div ref={host} className="pane-host" />
           {dropping && (
@@ -229,7 +236,9 @@ export function TerminalPane(props: Props) {
           )}
           {props.children}
         </div>
-        {visible && props.crew && form === "column" && <CrewColumn {...props.crew} form="column" />}
+        {visible && props.crew && form === "column" && crewSide === "right" && (
+          <CrewColumn {...props.crew} form="column" />
+        )}
       </div>
     </div>
   );

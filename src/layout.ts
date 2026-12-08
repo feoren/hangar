@@ -66,6 +66,8 @@ export interface Layout {
    * the same across restarts). Open is the default, so only folds are stored.
    */
   closedSubAgentTrees: string[];
+  /** The crew column beside the terminal is folded to a narrow strip (CrewColumn.tsx). */
+  crewFolded: boolean;
   fontSize: number;
   /** Right panel visible next to the terminal. */
   sideOpen: boolean;
@@ -96,6 +98,7 @@ export const DEFAULT_LAYOUT: Layout = {
   closedGroups: [],
   closedAgentGroups: [],
   closedSubAgentTrees: [],
+  crewFolded: false,
   fontSize: FONT_SIZE.default,
   sideOpen: false,
   sideTab: "notes",
@@ -446,6 +449,7 @@ export function parseLayout(text: string | null): Layout {
     return typeof value === "number" && Number.isFinite(value) ? value : fallback;
   };
   const collapsed: unknown = "collapsed" in raw ? raw.collapsed : undefined;
+  const crewFolded: unknown = "crewFolded" in raw ? raw.crewFolded : undefined;
   const closed: unknown = "closedGroups" in raw ? raw.closedGroups : undefined;
   // Before 0.3 the panel only held notes and was stored as `notesOpen`.
   const sideOpen: unknown =
@@ -475,6 +479,8 @@ export function parseLayout(text: string | null): Layout {
     closedSubAgentTrees: parseClosedSubAgentTrees(
       "closedSubAgentTrees" in raw ? raw.closedSubAgentTrees : undefined,
     ),
+    // Layouts saved before the crew could fold show it open.
+    crewFolded: typeof crewFolded === "boolean" ? crewFolded : DEFAULT_LAYOUT.crewFolded,
     fontSize: clampFontSize(number("fontSize", DEFAULT_LAYOUT.fontSize)),
     sideOpen: typeof sideOpen === "boolean" ? sideOpen : DEFAULT_LAYOUT.sideOpen,
     sideTab: sideTab === "changes" || sideTab === "files" ? sideTab : "notes",

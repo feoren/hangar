@@ -55,9 +55,9 @@ describe("power saving styles", () => {
     expect(CSS.includes(`${ROOT} .terminal-preview-cursor`)).toBe(false);
   });
 
-  it("stills the crew: typing dots, the waiting glow and rising texts", () => {
+  it("stills the crew: typing dots, the waiting glow and fading texts", () => {
     for (const target of [
-      ".crew-say",
+      ".crew-say-new",
       ".crew-typing",
       ".crew-typing span",
       ".crew-item.state-waiting .crew-stage::after",

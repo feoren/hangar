@@ -153,3 +153,36 @@ export function minimapState(options: {
   }
   return options.brainOpen ? "aside" : "live";
 }
+
+/** A file asked from outside the brain view: the search for it, with a token per request. */
+export interface BrainFocus {
+  query: string;
+  token: number;
+}
+
+/**
+ * The search a new request asks for, `null` when there is none or it was taken already (`seen`
+ * is the token taken last): the same file asked twice still flies there twice.
+ */
+export function focusQuery(focus: BrainFocus | null, seen: number | null): string | null {
+  return focus === null || focus.token === seen ? null : focus.query;
+}
+
+/**
+ * What to search for a file the brain of `root` should fly to: its path below the root with `/`
+ * (compared without case on Windows paths), as the neurons name it; a path outside the root falls
+ * back to its file name, which the search still finds where the project holds one.
+ */
+export function brainQueryFor(path: string, root: string): string {
+  const slashed = path.replace(/\\/g, "/");
+  const base = root.replace(/\\/g, "/").replace(/\/+$/, "");
+  const windows = /^[a-zA-Z]:\//.test(base) || base.startsWith("//");
+  const inside =
+    base !== "" &&
+    (windows
+      ? slashed.toLowerCase().startsWith(`${base.toLowerCase()}/`)
+      : slashed.startsWith(`${base}/`));
+  if (inside) return slashed.slice(base.length + 1);
+  const cut = slashed.lastIndexOf("/");
+  return cut < 0 ? slashed : slashed.slice(cut + 1);
+}

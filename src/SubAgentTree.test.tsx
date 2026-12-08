@@ -20,6 +20,7 @@ function agent(status: SubAgentStatus): SubAgent {
     note: null,
     tokens: 12_300,
     excerpt: null,
+    cost: null,
   };
 }
 

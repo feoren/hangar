@@ -176,6 +176,15 @@ export function ChevronIcon(props: IconProps) {
   );
 }
 
+/** The chevron pointing left, drawn rather than turned (crew rules may not transform). */
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M10 4l-4 4 4 4" />
+    </Svg>
+  );
+}
+
 export function ArrowUpIcon(props: IconProps) {
   return (
     <Svg {...props}>

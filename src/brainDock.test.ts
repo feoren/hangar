@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   bodyView,
   brainPlaces,
+  brainQueryFor,
   chooseBrainFolder,
   chosenPlace,
   DEFAULT_BRAIN_DOCK,
   dockBrain,
+  focusQuery,
   MAX_BRAIN_PLACES,
   minimapState,
   parseBrainDock,
@@ -130,5 +132,27 @@ describe("webgl2Available", () => {
     resetWebgl2Probe();
     expect(webgl2Available(() => null)).toBe(false);
     resetWebgl2Probe();
+  });
+});
+
+describe("a file shown from the crew", () => {
+  it("searches the path below the project, as the neurons name it", () => {
+    expect(brainQueryFor("E:\\Work\\app\\src\\main.ts", "e:\\work\\app\\")).toBe("src/main.ts");
+    expect(brainQueryFor("/home/me/app/src/main.ts", "/home/me/app")).toBe("src/main.ts");
+    // Case counts outside Windows.
+    expect(brainQueryFor("/home/me/App/src/main.ts", "/home/me/app")).toBe("main.ts");
+  });
+
+  it("falls back to the file name outside the project", () => {
+    expect(brainQueryFor("C:\\other\\notes.md", "E:\\Work\\app")).toBe("notes.md");
+    expect(brainQueryFor("notes.md", "")).toBe("notes.md");
+  });
+
+  it("sets the search once per request, also for the same file again", () => {
+    const first = { query: "src/main.ts", token: 1 };
+    expect(focusQuery(null, null)).toBeNull();
+    expect(focusQuery(first, null)).toBe("src/main.ts");
+    expect(focusQuery(first, 1)).toBeNull();
+    expect(focusQuery({ query: "src/main.ts", token: 2 }, 1)).toBe("src/main.ts");
   });
 });

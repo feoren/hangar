@@ -4,6 +4,34 @@
     "date": null,
     "items": [
       {
+        "de": "Die Crew ist ruhiger: kompakte Karten mit Laufzeit, Tokens und Dateien, Wartende oben mit Ansehen, Fertige nennen ihr Ergebnis und gehen nach einer Minute.",
+        "en": "A calmer crew: compact cards with run time, tokens and files, whoever waits stands first with View, finished ones say their result and leave after a minute.",
+        "el": "Πιο ήρεμο crew: κάρτες με χρόνο, tokens και αρχεία, όποιος περιμένει μπαίνει πρώτος με Προβολή, όσοι τελειώνουν λένε το αποτέλεσμα και φεύγουν σε ένα λεπτό.",
+        "es": "Un crew más tranquilo: tarjetas con tiempo, tokens y archivos, quien espera va primero con Ver, y los terminados dicen su resultado y se van al minuto.",
+        "fr": "Un crew plus calme : cartes avec durée, tokens et fichiers, qui attend passe en tête avec Voir, les terminés disent leur résultat et partent après une minute.",
+        "it": "Una crew più calma: schede con durata, token e file, chi aspetta sta in cima con Vedi, chi ha finito dice il risultato e sparisce dopo un minuto.",
+        "ja": "クルーが静かになりました。実行時間・トークン・ファイル付きのカード、待機中は先頭に「見る」付きで表示、完了したものは結果を示し 1 分後に消えます。",
+        "pl": "Spokojniejsza załoga: karty z czasem, tokenami i plikami, kto czeka, stoi na górze z Pokaż, a gotowi podają wynik i znikają po minucie.",
+        "pt": "Um crew mais calmo: cartões com tempo, tokens e ficheiros, quem espera fica no topo com Ver, e os concluídos dizem o resultado e saem após um minuto.",
+        "ru": "Команда спокойнее: карточки со временем, токенами и файлами, ждущий стоит первым с «Открыть», завершённые называют итог и уходят через минуту.",
+        "tr": "Daha sakin ekip: süre, token ve dosyalı kartlar, bekleyen Göster düğmesiyle en üstte, bitenler sonucunu söyleyip bir dakika sonra gider.",
+        "zh": "子代理面板更安静：卡片显示运行时间、tokens 和文件，等待者带“查看”排在最前，完成者显示结果并在一分钟后离开。"
+      },
+      {
+        "de": "In den Sub-Agent-Einstellungen wählst du Figuren, Karten oder Zeilen, die Seite neben dem Terminal und einen ruhigen Look nur mit Zustandspunkt.",
+        "en": "In the sub-agent settings, pick figures, cards or rows, the side next to the terminal and a calm look with just a state dot.",
+        "el": "Στις ρυθμίσεις υπο-πρακτόρων διαλέγεις φιγούρες, κάρτες ή γραμμές, την πλευρά δίπλα στο τερματικό και ήρεμη εμφάνιση με μια τελεία.",
+        "es": "En los ajustes de subagentes eliges figuras, tarjetas o filas, el lado junto al terminal y un aspecto tranquilo con solo un punto de estado.",
+        "fr": "Dans les réglages des sous-agents, choisis personnages, cartes ou lignes, le côté du terminal et un aspect calme avec un simple point d’état.",
+        "it": "Nelle impostazioni dei sotto-agenti scegli figure, schede o righe, il lato accanto al terminale e un aspetto calmo con un solo punto di stato.",
+        "ja": "サブエージェント設定で、キャラクター・カード・行、ターミナルの左右、状態の点だけの静かな見た目を選べます。",
+        "pl": "W ustawieniach podagentów wybierasz postacie, karty lub wiersze, stronę obok terminala i spokojny wygląd z samą kropką stanu.",
+        "pt": "Nas definições de subagentes escolhes figuras, cartões ou linhas, o lado junto ao terminal e um aspeto tranquilo só com um ponto de estado.",
+        "ru": "В настройках субагентов можно выбрать фигурки, карточки или строки, сторону у терминала и спокойный вид только с точкой состояния.",
+        "tr": "Alt ajan ayarlarında figür, kart veya satır, terminalin hangi yanı ve yalnızca durum noktalı sakin görünümü seçersin.",
+        "zh": "在子代理设置中可选择角色、卡片或行，放在终端哪一侧，以及只有状态圆点的安静外观。"
+      },
+      {
         "de": "Zwei weitere lokale Modellserver: Llama (llama.app) und Strata, mit Anzeige oben, eigener Adresse in den Einstellungen und ihren Modellen unter Neue Session.",
         "en": "Two more local model servers: Llama (llama.app) and Strata, with a pill at the top, their own address in Settings and their models under New session.",
         "el": "Δύο ακόμη τοπικοί διακομιστές: Llama (llama.app) και Strata, με ένδειξη πάνω, δική τους διεύθυνση στις Ρυθμίσεις και μοντέλα στη Νέα συνεδρία.",

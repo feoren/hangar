@@ -112,6 +112,9 @@ describe("parseSettings", () => {
       scrollbackLines: 2000,
       subAgentExcerpts: false,
       crewColumn: false,
+      crewSize: "rows",
+      crewSide: "left",
+      crewCalm: true,
       calmMode: true,
       figureMotion: "still",
       claimsEnabled: false,
@@ -187,6 +190,9 @@ describe("parseSettings", () => {
       scrollbackLines: "many",
       subAgentExcerpts: "off",
       crewColumn: "off",
+      crewSize: "huge",
+      crewSide: 3,
+      crewCalm: "yes",
       figureMotion: "dance",
       claimsEnabled: "no",
       gateEnabled: 0,
@@ -553,6 +559,15 @@ describe("parseSettings", () => {
     expect(parseSettings(JSON.stringify({ subAgentExcerpts: false }), "de").subAgentExcerpts).toBe(
       false,
     );
+  });
+
+  it("shows the crew as cards on the right in its full look by default, also for older settings", () => {
+    const old = parseSettings(JSON.stringify({ language: "en", crewColumn: true }), "de");
+    for (const settings of [defaultSettings("de"), old]) {
+      expect(settings.crewSize).toBe("cards");
+      expect(settings.crewSide).toBe("right");
+      expect(settings.crewCalm).toBe(false);
+    }
   });
 
   it("shows the crew column by default, also for older settings", () => {

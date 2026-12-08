@@ -3,8 +3,8 @@
 // beside the terminal. A finished row carries a quiet "close" text button at the end of its second
 // line, and with several finished ones a last row closes them all. A head line above the rows
 // folds the tree, per session; folded, it still tells how many there are and how many have gone
-// quiet. Which rows show is decided by subAgentTree in subAgents.ts; this component renders
-// them.
+// quiet. A finished one leaves by itself after a minute (subAgents.ts `isCurrent`). Which rows
+// show is decided by subAgentTree in subAgents.ts; this component renders them.
 
 import { useEffect, useId, useRef } from "react";
 
@@ -16,6 +16,7 @@ import {
   activityText,
   countsText,
   agentName,
+  currentAgents,
   agentTitle,
   elapsedMs,
   finishedIds,
@@ -72,7 +73,13 @@ export function SubAgentTree({
   const t = useT();
   const listId = useId();
   const now = useClock(TICK_MS);
-  const agents = visibleAgents(useSubAgentView(watchKey).view.agents, hidden);
+  // A finished one shows for a minute, then leaves by itself (the one open in the view stays);
+  // ones that finished before Hangar saw them never show. The list of all keeps the history.
+  const agents = currentAgents(
+    visibleAgents(useSubAgentView(watchKey).view.agents, hidden),
+    now,
+    picked,
+  );
   const tree = subAgentTree(agents, undefined, picked);
   const finished = finishedIds(agents);
   // Tree flow: the branch to every running sub-agent lights up (TreeFlowView.tsx).
@@ -103,6 +110,9 @@ export function SubAgentTree({
     }
     onDismiss([id], focused);
   };
+
+  // The app's count runs on its own timer and may still count one that just left.
+  if (agents.length === 0) return null;
 
   const head = (
     <SubAgentTreeToggle

@@ -32,7 +32,7 @@ use crate::lock;
 use crate::model_prices::{PriceTable, RemotePrices};
 use crate::session::SessionId;
 use crate::subagents::claude::{is_agent_id, is_real_dir, ClaudeSource, MAX_AGENTS};
-use crate::subagents::{SubAgentKind, Target};
+use crate::subagents::{AgentCosts, SubAgentKind, Target};
 use crate::token_usage::{system_local_day, Bucket, Day, LocalDay, SessionTally, Tokens};
 
 /// Signal without payload that the [`CostReport`] changed; the main window reads it with
@@ -369,6 +369,34 @@ fn transcript_files(main: &Path, session: &str) -> Vec<PathBuf> {
     files
 }
 
+/// Above this a cost is no estimate any more but a broken number; it is left out.
+const MAX_AGENT_DOLLARS: f64 = 1_000_000.0;
+
+/// The estimated cost of each sub-agent of one conversation, by its id (`agent-<id>.jsonl`), in
+/// millionths of a dollar. A sub-agent with a response that has no price, or without tokens, is
+/// left out: a partial number would claim too little. Only numbers, never text.
+pub fn agent_costs(tally: &SessionTally) -> HashMap<String, u64> {
+    tally
+        .files()
+        .filter_map(|(path, bucket)| {
+            let id = path
+                .file_name()?
+                .to_str()?
+                .strip_prefix("agent-")?
+                .strip_suffix(".jsonl")?;
+            let priced = is_agent_id(id)
+                && bucket.unpriced == 0
+                && bucket.tokens.total() > 0
+                && bucket.cost.is_finite()
+                && (0.0..MAX_AGENT_DOLLARS).contains(&bucket.cost);
+            // In range and rounded above, so the cast neither wraps nor truncates a fraction.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let micros = (bucket.cost * 1_000_000.0).round() as u64;
+            priced.then(|| (id.to_owned(), micros))
+        })
+        .collect()
+}
+
 /// One session's transcripts.
 struct Tracker {
     conversation: String,
@@ -435,6 +463,15 @@ impl Poller {
                 self.repriced.push(*id);
             }
         }
+    }
+
+    /// Each followed session's sub-agents and their estimated cost ([`agent_costs`]).
+    fn agent_costs(&self) -> HashMap<SessionId, HashMap<String, u64>> {
+        self.trackers
+            .iter()
+            .map(|(id, tracker)| (*id, agent_costs(&tracker.tally)))
+            .filter(|(_, costs)| !costs.is_empty())
+            .collect()
     }
 
     /// Some running session's cost uses the provider's prices.
@@ -529,6 +566,8 @@ fn now_secs() -> i64 {
 #[derive(Default)]
 pub struct CostService {
     latest: Arc<Mutex<CostReport>>,
+    /// Per running session, its sub-agents' estimated cost, for the sub-agent watch.
+    agents: Arc<Mutex<HashMap<SessionId, HashMap<String, u64>>>>,
     ledger: Arc<Mutex<Option<(PathBuf, Ledger, bool)>>>,
     stop: Arc<AtomicBool>,
 }
@@ -546,6 +585,7 @@ impl CostService {
         emit: impl Fn(&CostReport) + Send + 'static,
     ) -> io::Result<()> {
         let latest = Arc::clone(&self.latest);
+        let agents = Arc::clone(&self.agents);
         let shared = Arc::clone(&self.ledger);
         let stop = Arc::clone(&self.stop);
         thread::Builder::new()
@@ -565,6 +605,7 @@ impl CostService {
                             break;
                         };
                         let (totals, changed) = poller.poll(&targets, ledger);
+                        *lock(&agents) = poller.agent_costs();
                         let pruned = ledger.prune(today.minus(KEEP_DAYS - 1));
                         *dirty |= changed || pruned;
                         if *dirty && saved.elapsed() >= SAVE_INTERVAL {
@@ -609,6 +650,13 @@ impl CostService {
     /// One running session's tokens and cost so far, `None` without known usage.
     pub fn session(&self, id: SessionId) -> Option<SessionCost> {
         lock(&self.latest).session(id).cloned()
+    }
+
+    /// A lookup of the session's sub-agents' estimated cost as of the newest poll, for the
+    /// sub-agent watch ([`crate::subagents::with_costs`]); empty while none is known.
+    pub fn agent_costs_of(&self, id: SessionId) -> AgentCosts {
+        let agents = Arc::clone(&self.agents);
+        Box::new(move || lock(&agents).get(&id).cloned().unwrap_or_default())
     }
 
     /// Ends the thread after its current poll and writes the ledger if it changed.
@@ -741,6 +789,44 @@ mod tests {
         assert!(report.sessions.is_empty());
         assert_eq!(report.days[0].sessions[0].session_id, None);
         assert_eq!(report.days[0].sessions[0].title, "Review");
+    }
+
+    #[test]
+    fn each_sub_agent_gets_the_cost_of_its_own_transcript_only_when_fully_priced() {
+        const OTHER: &str = "b2c3d4e5f6a7b8c9d";
+        const EMPTY: &str = "c3d4e5f6a7b8c9d0e";
+        let dir = TempDir::new("cost-agents");
+        let project = dir.path().join("config").join("projects").join("p");
+        let agents = project.join(SESSION).join("subagents");
+        fs::create_dir_all(&agents).unwrap();
+        append(&project.join(format!("{SESSION}.jsonl")), FIXTURE);
+        // 2M input tokens of Haiku at $1 per million: $2.
+        append(
+            &agents.join(format!("agent-{AGENT}.jsonl")),
+            "{\"type\":\"assistant\",\"timestamp\":\"2026-03-30T08:00:00Z\",\"message\":{\"id\":\"msg_a\",\"model\":\"claude-haiku-4-5\",\"usage\":{\"input_tokens\":2000000,\"output_tokens\":0}}}\n",
+        );
+        // A model without a price: no number rather than too small a one.
+        append(
+            &agents.join(format!("agent-{OTHER}.jsonl")),
+            "{\"type\":\"assistant\",\"timestamp\":\"2026-03-30T08:00:00Z\",\"message\":{\"id\":\"msg_b\",\"model\":\"claude-haiku-4-5\",\"usage\":{\"input_tokens\":1000000,\"output_tokens\":0}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-03-30T08:01:00Z\",\"message\":{\"id\":\"msg_c\",\"model\":\"no-such-model\",\"usage\":{\"input_tokens\":10,\"output_tokens\":0}}}\n",
+        );
+        // No response yet: nothing to show.
+        append(&agents.join(format!("agent-{EMPTY}.jsonl")), "");
+        let mut poller = Poller::new(PriceTable::built_in(), berlin);
+        let mut ledger = Ledger::default();
+        poller.poll(&[target(&dir, 3, "Claude Code")], &mut ledger);
+        let costs = poller.agent_costs();
+        let session = &costs[&3];
+        assert_eq!(session.get(AGENT), Some(&2_000_000));
+        assert_eq!(session.get(OTHER), None);
+        assert_eq!(session.get(EMPTY), None);
+        // The main transcript is no sub-agent.
+        assert_eq!(session.len(), 1);
+        // The watch's lookup reads the same numbers, and nothing for an unknown session.
+        let service = CostService::default();
+        *lock(&service.agents) = costs;
+        assert_eq!((service.agent_costs_of(3))().get(AGENT), Some(&2_000_000));
+        assert!((service.agent_costs_of(9))().is_empty());
     }
 
     fn provider_list() -> RemotePrices {

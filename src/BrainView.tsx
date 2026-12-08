@@ -44,7 +44,7 @@ import {
 } from "./brainActivity";
 import { contextTargets, placeCard } from "./brainCard";
 import { BrainController, MAX_CORES, readPalette, type Hit } from "./brainController";
-import type { BrainPlace } from "./brainDock";
+import { focusQuery, type BrainFocus, type BrainPlace } from "./brainDock";
 import type { BrainLayout } from "./brainLayout";
 import {
   endRead,
@@ -460,6 +460,11 @@ export interface BrainPageProps extends Shared {
    * of what the pane shows (PaneContentButton); `onClose` then gives the pane back to a session.
    */
   pane?: { style: CSSProperties; menu: ReactNode } | undefined;
+  /**
+   * A file to fly to (a file chip of the crew): each new `token` puts `query` into the search,
+   * whose best match the camera flies to; missing: nothing asked.
+   */
+  focusPath?: BrainFocus | null | undefined;
 }
 
 /** What the card at a neuron is about: kept by path and session, so a graph read again keeps it. */
@@ -494,6 +499,16 @@ export function BrainPage(props: BrainPageProps) {
   if (!sameFolder(queryFor, place.cwd)) {
     setQueryFor(place.cwd);
     setQuery("");
+    setAt(0);
+    setCardFor(null);
+  }
+  // A file asked from outside: after the reset above, so a new project keeps the asked search.
+  const [focusSeen, setFocusSeen] = useState<number | null>(null);
+  const focusPath = props.focusPath ?? null;
+  const asked = focusQuery(focusPath, focusSeen);
+  if (focusPath !== null && asked !== null) {
+    setFocusSeen(focusPath.token);
+    setQuery(asked);
     setAt(0);
     setCardFor(null);
   }

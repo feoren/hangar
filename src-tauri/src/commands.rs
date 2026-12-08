@@ -1175,6 +1175,7 @@ pub async fn close_session(app: tauri::AppHandle, id: SessionId) -> Result<(), M
 pub fn watch_sub_agents(
     manager: Manager<'_>,
     watchers: State<'_, Watchers>,
+    costs: State<'_, crate::cost_service::CostService>,
     session_id: SessionId,
     on_event: Channel<SubAgentEvent>,
     excerpts: Option<bool>,
@@ -1182,7 +1183,11 @@ pub fn watch_sub_agents(
 ) -> Result<(), SubAgentError> {
     let focus = subagents::checked_focus(focus)?;
     let target = manager.sub_agent_target(session_id)?;
-    let mut source = subagents::source_for(&target, excerpts.unwrap_or(true));
+    // Each sub-agent's cost comes from the cost overview, which prices the same transcripts.
+    let mut source = subagents::with_costs(
+        subagents::source_for(&target, excerpts.unwrap_or(true)),
+        costs.agent_costs_of(session_id),
+    );
     source.focus(focus);
     watchers.start(session_id, source, move |event| {
         on_event.send(event).is_ok()

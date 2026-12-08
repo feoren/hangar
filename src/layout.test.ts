@@ -294,6 +294,7 @@ describe("parseLayout", () => {
       closedGroups: [],
       closedAgentGroups: [],
       closedSubAgentTrees: [],
+      crewFolded: false,
       fontSize: 16,
       sideOpen: false,
       sideTab: "notes",
@@ -512,6 +513,18 @@ describe("sidebar groups", () => {
     let layout = DEFAULT_LAYOUT;
     for (const key of many) layout = toggleAgentGroup(layout, key);
     expect(layout.closedAgentGroups).toHaveLength(CLOSED_AGENT_GROUPS_MAX);
+  });
+});
+
+describe("crew column fold", () => {
+  it("is open by default, also in layouts saved before it could fold", () => {
+    expect(DEFAULT_LAYOUT.crewFolded).toBe(false);
+    expect(parseLayout(JSON.stringify({ sidebarWidth: 320 })).crewFolded).toBe(false);
+  });
+
+  it("stays folded across a restart and ignores other values", () => {
+    expect(parseLayout(JSON.stringify({ crewFolded: true })).crewFolded).toBe(true);
+    expect(parseLayout(JSON.stringify({ crewFolded: "yes" })).crewFolded).toBe(false);
   });
 });
 

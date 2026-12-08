@@ -584,6 +584,7 @@ fn view(id: &str, state: &AgentState, now: SystemTime) -> SubAgent {
         note: state.note.clone(),
         tokens: state.tokens,
         excerpt: state.excerpt.clone(),
+        cost: None,
     }
 }
 

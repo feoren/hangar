@@ -4,7 +4,7 @@
 // only the components that show sub-agents re-render, not the app. Everything lives only in that
 // store's memory: it is never written to the workspace, an export, a notification or storage.
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { api, Channel, errorText } from "./api";
 import {
@@ -17,7 +17,14 @@ import {
   watchKey,
 } from "./subAgentStore";
 import { runningIn } from "./subAgentCounts";
-import { visibleAgents, type SubAgent, type SubAgentLog, type SubAgentView } from "./subAgents";
+import {
+  currentAgents,
+  nextDeparture,
+  visibleAgents,
+  type SubAgent,
+  type SubAgentLog,
+  type SubAgentView,
+} from "./subAgents";
 
 /** The one watch's state; there is at most one watch at a time (watchedSession). */
 const store = new SubAgentStore();
@@ -141,16 +148,32 @@ export function subAgentsNow(key: string | null): readonly SubAgent[] {
 /**
  * What the app needs for the view's notice and the tree. Each part is a primitive, so a snapshot
  * that only changes times, tools or excerpts does not re-render the caller. `count` leaves out
- * the `hidden` (removed) sub-agents.
+ * the `hidden` (removed) sub-agents and the finished ones whose minute is over
+ * (subAgents.ts `isCurrent`); without a clock, the caller wakes once when the next one leaves.
  */
 export function useSubAgentSummary(
   key: string | null,
   hidden: ReadonlySet<string>,
 ): SubAgentSummary {
+  const [, wake] = useState(0);
+  const shown = () => visibleAgents(viewOf(store.current(), key).agents, hidden);
   const count = useSyncExternalStore(
     store.subscribe,
-    () => visibleAgents(viewOf(store.current(), key).agents, hidden).length,
+    () => currentAgents(shown(), Date.now()).length,
   );
+  const departure = useSyncExternalStore(store.subscribe, () => nextDeparture(shown(), Date.now()));
+  useEffect(() => {
+    if (departure === null) return;
+    const timer = window.setTimeout(
+      () => {
+        wake((n) => n + 1);
+      },
+      Math.max(0, departure - Date.now()),
+    );
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [departure]);
   const located = useSyncExternalStore(store.subscribe, () => viewOf(store.current(), key).located);
   const error = useSyncExternalStore(store.subscribe, () => errorOf(store.current(), key));
   return { count, located, error };

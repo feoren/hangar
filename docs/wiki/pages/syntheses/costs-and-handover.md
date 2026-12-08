@@ -4,7 +4,7 @@ type: synthesis
 tags: [costs, tokens, handover, claude-code]
 sources: ["[[token-usage-measurement]]", "[[context-window-measurement]]", "[[openrouter-usage-reading]]", "[[codex-usage-reading]]"]
 created: 2026-11-13
-updated: 2026-12-06
+updated: 2026-12-08
 ---
 
 # Costs per session and day, session handover
@@ -53,6 +53,9 @@ updated: 2026-12-06
   and an id is unpriced, at most every 5 minutes (the list itself is cached for an hour). The
   report names source and day (`providerPriceSource`, `providerPriceDate`); `reprice` in
   `token_usage.rs` prices the ledger's unpriced tokens once a price arrives.
+- Per sub-agent: `agent_costs` sums each `agent-<id>.jsonl` on its own and keeps the cost by agent
+  id (only fully priced files with tokens); `CostService::agent_costs_of` hands it to the sub-agent
+  watch, which sends it as `cost` on each sub-agent ([[crew-column]]).
 - Not counted: `uncounted` lists the programs (once each, sorted) of running agent sessions that
   are neither Claude Code nor a shell, so the dialog names them instead of showing zero.
 - Prices: `model_prices.toml` (built in, with source and date) plus the user's

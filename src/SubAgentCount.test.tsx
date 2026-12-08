@@ -40,6 +40,7 @@ function agent(id: string, status: SubAgent["status"]): SubAgent {
     note: null,
     tokens: null,
     excerpt: null,
+    cost: null,
   };
 }
 

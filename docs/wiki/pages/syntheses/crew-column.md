@@ -4,42 +4,123 @@ type: synthesis
 tags: [agents, claude-code, sub-agents, layout, figures]
 sources: [[sub-agent-library]], [[agent-workflow-features]], [[claude-hook-agent-id-measurement]], [[crew-paint-measurement-2026-11-22]], [[figure-motion-measurement-2026-11-22]]
 created: 2026-11-16
-updated: 2026-11-22
+updated: 2026-12-08
 ---
 
 # Crew column
 
-While an agent session has sub-agents running, they stand as whole figures in one line, one below
-the other, in a column right of that session's terminal. Each figure says in a speech bubble what
-it does right now and stands on a round stage whose light ring shows its state. No CSS moves a
-figure; a bundled figure with an idle loop plays it while it is on screen and the setting allows
-([[sub-agent-library]] "Idle loops").
+While an agent session has sub-agents running, they stand in a column beside that session's
+terminal, one below the other, in one of three sizes (setting `crewSize`, see "Sizes, look and
+side"): **cards** (the default: a small figure on the left, name, run time, tokens and cost, the
+task and the last step on the right, file chips below), **rows** (one line each) or **figures** (the
+earlier form: a whole figure on a round stage whose light ring shows its state, with a speech
+bubble). No CSS moves a figure; a bundled figure with an idle loop plays it while it is on screen
+and the setting allows ([[sub-agent-library]] "Idle loops").
 Data comes from the existing sub-agent watch ([[agent-workflow-features]], item 23) and, for
 who waits, from the gate's pending decisions (see "Who waits" below).
 
 ## Layout
 
-- **Column:** a flex child of the pane next to the terminal (never an overlay). The terminal fits to
-  the remaining width through its existing resize observer and the PTY gets the new size as usual.
-  Width 156 px including its padding and a hairline on the left, not resizable and not remembered
-  (it holds an 88 px high figure, its bubble, stage and name tag). Its floor darkens softly towards
-  the bottom (the panel color over the terminal background), so the figures stand in a room.
+- **Column:** a flex child of the pane next to the terminal (never an overlay), right of it by
+  default or left (setting `crewSide`; on the left it comes first in the DOM, so the focus order
+  follows the screen). The terminal fits to the remaining width through its existing resize
+  observer and the PTY gets the new size as usual. Width per size, not resizable and not
+  remembered: figures 156 px (an 88 px high figure, its bubble, stage and name tag) on a floor
+  that darkens softly towards the bottom; cards 248 px and rows 224 px on a plain panel.
 - **Shown** only when the session supports sub-agents (`SessionInfo.subAgents`), the switch is on
-  and at least one sub-agent is running, quiet, or finished less than `DONE_LINGER_MS` (8 s) ago.
-  A quiet one older than `QUIET_SHOWN_MS` (10 min) is not shown: it is history, not crew.
-  Sub-agents the user dismissed in the sidebar tree stay hidden here too.
-- **Fallback, crew strip:** a pane narrower than `CREW_COLUMN_MIN_PANE` (560 px) gets a strip
+  and at least one sub-agent is running, quiet, or finished at most `RESULT_SHOWN_MS` (60 s) ago
+  (see "Finished ones leave"). A quiet one older than `QUIET_SHOWN_MS` (10 min) is not shown: it is
+  history, not crew. Sub-agents the user dismissed in the sidebar tree stay hidden here too. With
+  nobody left the column is gone and the terminal takes the full width again.
+- **Fallback, crew strip:** a pane narrower than `CREW_COLUMN_MIN_PANE` for the chosen size
+  (figures 560 px, rows 620 px, cards 660 px, so the terminal keeps about 400 px) gets a strip
   between header and terminal instead: one pill per sub-agent with the face (30 px) in a ring of
-  the state color, the name on the first line and the bubble text on the second. Chips wrap, no
-  horizontal scrollbar.
+  the state color, the name on the first line and the text on the second, a "View" button beside a
+  waiting one. Chips wrap, no horizontal scrollbar. At the app's minimum window width (720 px) with
+  the sidebar open the pane is narrower than every minimum, so it shows the strip.
 - **Switch:** "Hide crew" on the column or strip itself; "Show crew" / "Hide crew" in the session
   menu (below the sub-agents entry) and in quick access for a session that has sub-agents; and
   "Show sub-agents next to the terminal" in Settings (`crewColumn`, default on, one setting for
   all three). Off means no column and no watch for it.
+- **Fold:** a button in the column's head (chevron, "Fold crew", `aria-expanded`) turns the column
+  into a 40 px bar with a chevron, the number of sub-agents and, while one waits, a warn dot with a
+  ring; the whole bar is one button that unfolds it ("Unfold crew, Sub-agents: 2, Waiting for you:
+  1"). The state is one flag for all sessions in the layout (`Layout.crewFolded`, default open;
+  older layouts read as open), not a setting. "Hide crew" stays and still switches the crew off.
+  The strip cannot fold: it is already one line.
 - **Split view:** the watch is one per window, so only the active pane shows its crew.
-- **Many sub-agents:** at most `MAX_CREW` (6) figures; ranking waiting, working, quiet, done, then
-  newer first; the rest is a "+N more" line. Order on screen stays the start order.
-- **Click** on a figure opens the sub-agent view for that sub-agent (same as a row in the tree).
+- **Order:** waiting first, then working, quiet, done; within each group the start order, so
+  nobody jumps while its state stays (`crewOf`). At most `MAX_CREW` (6); the rest is a "+N more"
+  line that opens the list of all of them.
+- **Click** on a card, row or figure opens the sub-agent view with that sub-agent's log (same as
+  a row in the tree).
+- **Team view (cards and rows):** the main agent heads the crew in a quiet line ("Main agent" and
+  its state word: working, waiting for you, ready, from the session's attention state,
+  `mainAgentState`), and the sub-agents hang below it with thin lines like a small org chart. The
+  data knows no parent of a sub-agent: the transcript gives only `spawnDepth`, not which agent
+  started it, so every sub-agent hangs directly below the main agent, nothing is guessed. The
+  figures size keeps its earlier form without a head.
+
+## Sizes, look and side
+
+Settings, Sub-agents, below "Show sub-agents next to the terminal" (only while it is on):
+"Size" (figures, cards, rows; `crewSize`, default cards), "Side" (left, right; `crewSide`, default
+right) and "Calm look" (`crewCalm`, default off). Stored settings without these keys and unknown
+values read as the defaults (`parseCrewSize`, `parseCrewSide`).
+
+- **Cards:** the figure 44 px high on a small plinth whose rim has the state color; to its right
+  the name (cut, whole in the tooltip) with run time, tokens and cost (`4:12 · ↓ 96.3k · ~$0.42`;
+  the numbers wrap below the name rather than cut it), the task (`description`) when it differs
+  from the name, and the last step or result in up to two lines. A value the data lacks (no start
+  time, no tokens, no cost) is left out.
+- **Rows:** face (22 px) or dot, name, last step, run time and cost, all on one line; the tooltip
+  and the accessible name carry the rest.
+- **Cost per sub-agent:** the cost overview ([[costs-and-handover]]) already reads every
+  `subagents/agent-<id>.jsonl` of a session and prices it; `agent_costs` in `cost_service.rs`
+  sums each file (`SessionTally::files`) and keeps the result by agent id, and the sub-agent watch
+  looks it up on each poll (`subagents::with_costs`) and sends it as `cost` in dollars (a number or
+  `null`). A sub-agent with a response that has no price, or with no tokens yet, gets no cost
+  rather than too small a one. It lags the overview's 5 s poll at most. Older backends send no
+  field, which parses as unknown. Calm mode leaves it out with the other numbers.
+- **Figures:** as before, see "States, colors, texts".
+- **Calm look:** no stage, no plinth, no light ring and no typing dots; a state dot whose shape
+  tells the state as well as its color (filled works, filled with a ring waits, a ring is quiet, a
+  small square is done). Calm mode ([[0042-many-sessions-daily-use]]) always uses it and also leaves out figures
+  and numbers; the figures size then shows as cards (`crewSizeShown`). Before this change the crew
+  was off in calm mode altogether; now it stays, calm.
+
+**Waiting signal.** Only the card or row of a sub-agent that waits for a decision stands out: a
+warm tint, an edge in `--warn`, its step "I need your OK" in bold, and a "View" button. View
+activates the session and gives the decision card the focus, like Ctrl+Shift+A (`lookAtDecision`
+in `App.tsx`); without a card on screen the session's terminal gets the focus.
+
+**File chips (cards).** The watch sends only the newest tool call, so `RecentFiles` (`crew.ts`)
+collects the targets of file tools (Read, Write, Edit, MultiEdit, notebook tools) from one
+snapshot to the next: at most three, newest first, file name on the chip, whole path in the
+tooltip, only in memory, forgotten when the sub-agent leaves. Targets come only with excerpts on.
+Where the second brain is offered (`brainOffered`), a chip is a button ("Show crew.ts in the
+Second Brain"): it opens the brain at the session's folder and searches the file's path below
+that folder (`brainQueryFor` in `brainDock.ts`, the file name for a path outside it), so the
+existing search flies to the neuron. `BrainPage` takes the request as `focusPath` with a token,
+so the same file asked twice flies there twice (`focusQuery`). Elsewhere the chips stay display
+only.
+
+## Finished ones leave
+
+A finished sub-agent shows its **result sentence** for `RESULT_SHOWN_MS` (60 s) after its last
+write, then leaves by itself, in the crew and in the sidebar's tree (`isCurrent`,
+`currentAgents` in `subAgents.ts`). One that finished longer ago, such as a resumed conversation
+after a restart of Hangar, is never shown there; a finished one without a time counts as long
+finished. The one open in the sub-agent view stays in the tree. The list of all sub-agents (the
+view's list, "+N more") keeps the history. Dismissing by hand still works and stays in memory per
+watch key for the session; nothing about finished or dismissed sub-agents is persisted. The app's
+count of tree rows (`useSubAgentSummary`) has no clock: it wakes once when the next finished one
+leaves (`nextDeparture`).
+
+The result sentence is the first sentence of the sub-agent's last assistant text (`excerpt`, at
+most 400 characters, redacted by the backend), without Markdown marks (an underscore inside a
+name stays), skipping heading lines unless nothing else is written, cut to 110 characters
+(`resultSentence` in `crewText.ts`); without a text (excerpts off) it says "Done".
 
 ## States, colors, texts
 
@@ -54,15 +135,16 @@ color on the raised panel color, which keeps 4.5:1 in both themes. On screen the
 the state, plus a small check in the bubble of a finished one; the state word stays in the tooltip
 and the accessible name. Colors change with a short transition (allowed under reduced motion).
 
-**Bubble.** A speech bubble whose tail continues its fill and edge without a seam: the tail is a
+**Bubble (figures).** A speech bubble whose tail continues its fill and edge without a seam: the tail is a
 square of the same fill with the edge on two sides, turned by 45 degrees (a static transform), so
 it covers the bubble's edge where they meet. A downward shadow, a light tint of the state color
 (none for quiet, stronger and bold for waiting). A quiet bubble steps back: panel color, plain
-border, muted text, no shadow, and the figure at 72 % opacity. Each new text is its own element
-(keyed by the text) and rises in over 0.22 s (opacity and transform).
+border, muted text, no shadow, and the figure at 72 % opacity. Each text is its own element (keyed by the
+text); only a text that replaces another fades in over 0.3 s, by opacity alone. The first text and
+an unchanged one stand still (all sizes and the strip).
 
-**Typing dots.** While a working figure still shows the start text (no tool yet), the bubble shows
-three dots that light up in turn instead of "Starting …" (`crewText.ts`, `bubbleTyping`). The
+**Typing dots (figures in the full look only).** While a working figure still shows the start
+text (no tool yet), the bubble shows three dots that light up in turn instead of "Starting …" (`crewText.ts`, `bubbleTyping`). The
 check reads the shown text, not the agent, so dots and a text the throttle still holds back never
 disagree. The accessible name keeps the words.
 
@@ -83,7 +165,7 @@ figure per state, both forms): 0 `Paint` events in 3 s in each mode
 | ----- | ---- | ----- | --------------------------- | ------ |
 | working | status `running` | `--accent` | Working | tool and target, e.g. "Reading terminal.ts" |
 | waiting | the session has a pending gate decision (reason `gate`, never `bell`) whose hook named this sub-agent (`agent_id`); for a decision that names nobody, the fallback below | `--warn` (amber in both themes), stronger tint and a breathing ring | Waiting for you | "I need your OK" |
-| done | status `finished`, hidden after 8 s | `--ok` | Done | "Done" |
+| done | status `finished`, hidden after 60 s | `--ok` | Done | its result sentence, else "Done" |
 | quiet | status `stale` (no writes for a minute: cancelled, crashed or waiting long) | `--muted` | Quiet | "Quiet for over a minute" |
 
 No failed state: the transcript does not say whether a sub-agent failed or was cancelled, so
@@ -118,8 +200,8 @@ tool yet: "Starting …", which the bubble shows as typing dots (see "Typing dot
 
 ## Throttle
 
-A bubble changes at most once per `BUBBLE_MIN_MS` (1 s) per figure; the newest text wins when the
-second is over. A change of state (waiting, done, quiet) shows at once. The column re-renders on
+A text changes at most once per `BUBBLE_MIN_MS` (2 s) per sub-agent; the newest text wins when
+the time is over. A change of state (waiting, done, quiet) shows at once. The column re-renders on
 a 500 ms clock, which also carries the linger of finished figures; the clock only runs while the
 session has sub-agents.
 
@@ -132,8 +214,10 @@ session has sub-agents.
 - The watch runs only when the session supports sub-agents and the column is not switched off.
 - Excerpts (tool targets) flow while the column is possible and Settings "Show sub-agent text" is
   on; off means no target and no assistant text is read.
-- Used: tool name, target, call note (unknown tools only), status, type. Never used: assistant
-  excerpts. Texts live only in memory and are cut to short lengths; the backend already redacts.
+- Used: tool name, target, call note (unknown tools only), status, type, start time, tokens, and
+  for a finished sub-agent the first sentence of its last assistant text. A working one never
+  shows assistant text. Texts and file chips live only in memory and are cut to short lengths;
+  the backend already redacts.
 
 ## Figures
 

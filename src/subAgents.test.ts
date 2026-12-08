@@ -10,6 +10,7 @@ import {
   summaryText,
   type ResultSummary,
   countsText,
+  currentAgents,
   dismissedIn,
   dismissFinished,
   elapsedMs,
@@ -17,9 +18,12 @@ import {
   featuredAgents,
   finishedIds,
   formatElapsed,
+  isCurrent,
   logFor,
   MAX_LOG_LINES,
+  nextDeparture,
   parseSubAgentEvent,
+  RESULT_SHOWN_MS,
   parseSubAgentLog,
   statusCounts,
   subAgentNotice,
@@ -55,6 +59,7 @@ function agent(id: string, status: SubAgentStatus = "running", patch: Partial<Su
     note: null,
     tokens: 96_300,
     excerpt: "Looking at src/",
+    cost: null,
     ...patch,
   } satisfies SubAgent;
 }
@@ -82,6 +87,7 @@ describe("parseSubAgentEvent", () => {
           note: null,
           tokens: 96_300,
           excerpt: "Searching",
+          cost: 0.42,
         },
       ],
     };
@@ -110,6 +116,7 @@ describe("parseSubAgentEvent", () => {
           excerpt: 7,
           tokens: 1.5,
           target: "t".repeat(500),
+          cost: -1,
         },
       ],
     });
@@ -127,8 +134,10 @@ describe("parseSubAgentEvent", () => {
       note: null,
       tokens: null,
       excerpt: null,
+      cost: null,
     });
     expect(parsed?.agents[1]).toMatchObject({
+      cost: null,
       startedAt: null,
       spawnDepth: null,
       tool: null,
@@ -564,5 +573,42 @@ describe("subAgentNotice", () => {
     expect(
       subAgentNotice({ ...base, error: "gone", available: false, programHasThem: false }),
     ).toBe("error");
+  });
+});
+
+describe("finished sub-agents leave by themselves", () => {
+  const now = 1_000_000;
+  const done = (id: string, at: number | null) => agent(id, "finished", { lastActivity: at });
+
+  it("keeps a finished one for a minute after its last write", () => {
+    expect(RESULT_SHOWN_MS).toBe(60_000);
+    expect(isCurrent(done("a", now - RESULT_SHOWN_MS), now)).toBe(true);
+    expect(isCurrent(done("a", now - RESULT_SHOWN_MS - 1), now)).toBe(false);
+    expect(isCurrent(done("a", null), now)).toBe(false);
+    // Running and quiet ones stay, however long ago they wrote.
+    expect(isCurrent(agent("b", "running", { lastActivity: 0 }), now)).toBe(true);
+    expect(isCurrent(agent("c", "stale", { lastActivity: 0 }), now)).toBe(true);
+  });
+
+  it("never shows one that finished long before, as after a restart of Hangar", () => {
+    const resumed = [done("old", now - 3_600_000), agent("live")];
+    expect(currentAgents(resumed, now).map((a) => a.id)).toEqual(["live"]);
+  });
+
+  it("keeps the one open in the view and returns the same list when nothing left", () => {
+    const list = [done("old", now - 3_600_000), agent("live")];
+    expect(currentAgents(list, now, "old").map((a) => a.id)).toEqual(["old", "live"]);
+    const fresh = [agent("live"), done("new", now - 10)];
+    expect(currentAgents(fresh, now)).toBe(fresh);
+  });
+
+  it("names when the next finished one leaves", () => {
+    const list = [done("a", now - 10_000), done("b", now - 50_000), done("c", now - 90_000)];
+    expect(nextDeparture(list, now)).toBe(now - 50_000 + RESULT_SHOWN_MS + 1);
+    expect(nextDeparture([agent("live"), done("c", now - 90_000)], now)).toBeNull();
+    // Gone exactly then.
+    const at = nextDeparture(list, now) ?? 0;
+    expect(isCurrent(done("b", now - 50_000), at)).toBe(false);
+    expect(isCurrent(done("b", now - 50_000), at - 1)).toBe(true);
   });
 });

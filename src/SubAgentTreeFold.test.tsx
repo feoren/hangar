@@ -29,14 +29,23 @@ function agent(id: string, status: SubAgentStatus): SubAgent {
     note: null,
     tokens: 12_300,
     excerpt: null,
+    cost: null,
   };
 }
 
-const AGENTS = [agent("a1", "running"), agent("a2", "stale"), agent("a3", "finished")];
+// The finished one has just finished: older ones leave the tree by themselves.
+const AGENTS = [
+  agent("a1", "running"),
+  agent("a2", "stale"),
+  { ...agent("a3", "finished"), lastActivity: Date.now() },
+];
+
+/** What the watch holds; a test may add to it. */
+const watched = vi.hoisted((): { extra: SubAgent[] } => ({ extra: [] }));
 
 // The watch's store is fed by the backend; here it holds the three sub-agents above.
 vi.mock("./useSubAgents", () => ({
-  useSubAgentView: () => ({ view: { agents: AGENTS }, error: null }),
+  useSubAgentView: () => ({ view: { agents: [...AGENTS, ...watched.extra] }, error: null }),
 }));
 
 function toggle(agents: readonly SubAgent[], open: boolean): string {
@@ -169,6 +178,17 @@ describe("SubAgentTree folding", () => {
     rerender(true);
     expect(document.activeElement).toBe(button);
     expect(host.querySelectorAll(".subagent-tree-item[data-agent]")).toHaveLength(3);
+  });
+
+  it("leaves out a sub-agent that finished more than a minute ago, as after a restart", () => {
+    watched.extra = [{ ...agent("old", "finished"), lastActivity: Date.now() - 3_600_000 }];
+    try {
+      renderTree(true);
+      const rows = [...host.querySelectorAll(".subagent-tree-item[data-agent]")];
+      expect(rows.map((row) => row.getAttribute("data-agent"))).toEqual(["a1", "a2", "a3"]);
+    } finally {
+      watched.extra = [];
+    }
   });
 
   it("works by keyboard as a native button", () => {

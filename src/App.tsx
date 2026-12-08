@@ -573,7 +573,14 @@ import {
   type Dismissed,
 } from "./subAgents";
 import { SubAgentPane } from "./SubAgentPane";
-import { crewWatchWanted, waitingSubAgents, waitsForDecision } from "./crew";
+import {
+  crewCalmLook,
+  crewSizeShown,
+  crewWatchWanted,
+  mainAgentState,
+  waitingSubAgents,
+  waitsForDecision,
+} from "./crew";
 import { useUpdater } from "./useUpdater";
 import { useClaims } from "./useClaims";
 import { projectNamesOf } from "./sharedNotes";
@@ -649,6 +656,7 @@ import { cleanupFolders } from "./worktreeCleanup";
 import { ProjectOverview } from "./ProjectOverview";
 import { BrainDockSection } from "./BrainDockSection";
 import {
+  brainQueryFor,
   bodyView,
   brainPlaces,
   chooseBrainFolder,
@@ -656,6 +664,7 @@ import {
   dockBrain,
   minimapState,
   undockBrain,
+  type BrainFocus,
 } from "./brainDock";
 import { newSessionProgram } from "./brainCard";
 import { webgl2Available } from "./brainSupport";
@@ -1390,6 +1399,8 @@ export function App() {
   const [putAside, setPutAside] = useState(false);
   /** The second brain fills the body (ADR 0040); the sessions and the home view wait behind it. */
   const [brainOpen, setBrainOpen] = useState(false);
+  /** A file to fly to in the brain's search (crew file chips); a new token asks again. */
+  const [brainFocus, setBrainFocus] = useState<BrainFocus | null>(null);
   const homeShown = state.sessions.length === 0 || putAside;
   /** Back to the sessions from the home view or the second brain. */
   const showSessionsBody = () => {
@@ -2859,10 +2870,11 @@ export function App() {
       !layout.closedAgentGroups.includes(
         linkBoxKey(activeLinkGroup.members.map((member) => member.name)),
       ));
-  // The crew column beside the active terminal needs the same watch, also without the tree.
+  // The crew column beside the active terminal needs the same watch, also without the tree. In
+  // calm mode it stays, in its calm look and without figures and numbers (CrewColumn.tsx).
   const crewWatching = crewWatchWanted(
     activeSession?.subAgents === true && !isPlaceholder(activeSession.id),
-    settings.crewColumn && !settings.calmMode,
+    settings.crewColumn,
   );
   const watchedId = watchedSession(
     subAgentsOf,
@@ -3039,6 +3051,16 @@ export function App() {
       });
       setGateError({ id: decision.id, text: t("gate.failed", { error: errorText(e) }) });
     });
+  };
+
+  /**
+   * "Look" on a waiting sub-agent of the crew: its session's decision card takes the focus, like
+   * Ctrl+Shift+A; without a card on screen the session's terminal gets it.
+   */
+  const lookAtDecision = (sessionId: number) => {
+    if (sessionId !== state.activeId) dispatch({ type: "activated", id: sessionId });
+    if (shownDecision?.sessionId === sessionId) setGateFocusToken((token) => token + 1);
+    else focusTerminal();
   };
 
   const clearGateFocus = useCallback(() => {
@@ -6702,6 +6724,19 @@ export function App() {
     }
     setBrainOpen(true);
   };
+  /**
+   * A crew file chip: the second brain opens on the session's project and flies to the file
+   * through its search (BrainView.tsx `focusPath`).
+   */
+  const showFileInBrain = (sessionId: number, path: string) => {
+    const session = state.sessions.find((s) => s.id === sessionId);
+    if (session === undefined) return;
+    openBrain(session.cwd);
+    setBrainFocus((current) => ({
+      query: brainQueryFor(path, session.cwd),
+      token: (current?.token ?? 0) + 1,
+    }));
+  };
   const closeBrain = () => {
     setBrainOpen(false);
     focusTerminal();
@@ -8829,6 +8864,7 @@ export function App() {
         onNewSession={(item) => {
           void startWithPath(item);
         }}
+        focusPath={brainFocus}
       />
     );
 
@@ -9317,6 +9353,17 @@ export function App() {
                               reasons.get(session.id),
                             ),
                             waiting: waitingSubAgents(pendingGate, session.id),
+                            size: crewSizeShown(settings.crewSize, settings.calmMode),
+                            side: settings.crewSide,
+                            calmLook: crewCalmLook(settings.crewCalm, settings.calmMode),
+                            main: mainAgentState(attention.get(session.id)),
+                            onLook: lookAtDecision,
+                            // Only where the second brain is offered; else the chips only show.
+                            onFile: brainOffered ? showFileInBrain : undefined,
+                            folded: layout.crewFolded,
+                            onFold: (crewFolded: boolean) => {
+                              setLayout((current) => ({ ...current, crewFolded }));
+                            },
                             picked:
                               subAgentsOf === session.id
                                 ? subAgentPick

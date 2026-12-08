@@ -2597,3 +2597,20 @@ Test models removed again. Pages changed: [[model-install]].
 Ollama is offered no sharded variants and told how many were left out; LM Studio gets `UD-` names
 without the prefix (and only the plain name where both exist); an LM Studio job that stalls ends
 with its own error; the variant cache keeps parsed results. Pages changed: [[model-install]].
+
+## [2026-12-08] query | Calmer crew: cards, order, results, sizes, side
+The crew column got compact cards as the default size, rows and the earlier figures as choices,
+a side setting and a calm look (always in calm mode, which now keeps the crew). Waiting sub-agents
+stand first and alone carry a highlight and a View button to the gate's decision card; the main
+agent heads the team, flat below it, since the transcript names no parent. File chips come from
+the newest tool calls collected in memory and are display only (no outside way into the second
+brain). Finished sub-agents say their result sentence for a minute and then leave the crew and the
+tree; ones finished before Hangar saw them never show. Pages changed: [[crew-column]].
+
+## [2026-12-08] query | Crew: fold, file chips into the brain, cost per sub-agent
+
+The crew column folds to a 40 px bar with the count and a waiting dot (`Layout.crewFolded`, not a
+setting). File chips open the second brain at the session's folder and search the file
+(`focusPath` on `BrainPage`). The sub-agent snapshot carries `cost` per agent, summed per
+transcript file by the cost overview and left out while a response has no price. Pages changed:
+[[crew-column]].

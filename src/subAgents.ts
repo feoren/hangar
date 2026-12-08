@@ -28,6 +28,11 @@ export interface SubAgent {
   tokens: number | null;
   /** Newest assistant text (redacted by the backend, at most 400 characters). */
   excerpt: string | null;
+  /**
+   * Estimated US dollars of its own transcript so far (the cost overview's prices); `null` while
+   * unknown or while a response has no price. Older backends send none.
+   */
+  cost: number | null;
 }
 
 export interface SubAgentSnapshot {
@@ -86,7 +91,13 @@ function subAgent(value: unknown): SubAgent | null {
     note: text(field("note"), MAX_ACTIVITY),
     tokens: count(field("tokens")),
     excerpt: text(field("excerpt"), MAX_EXCERPT),
+    cost: dollars(field("cost")),
   };
+}
+
+/** A finite, non-negative amount of dollars, else `null`. */
+function dollars(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 /** A non-negative whole number, else `null`. */
@@ -406,6 +417,48 @@ export function visibleAgents(
   hidden: ReadonlySet<string>,
 ): readonly SubAgent[] {
   return hidden.size === 0 ? agents : agents.filter((agent) => !hidden.has(agent.id));
+}
+
+/**
+ * A finished sub-agent stays in the tree and the crew this long after its last write, with its
+ * result, then leaves by itself. One that finished longer ago (a conversation resumed after a
+ * restart of Hangar) never shows there; the list of all sub-agents keeps the history.
+ */
+export const RESULT_SHOWN_MS = 60_000;
+
+/**
+ * Whether a sub-agent still belongs in the tree and the crew at `now`: running and quiet ones
+ * always, a finished one for `RESULT_SHOWN_MS` after its last write. A finished one without a time
+ * counts as long finished.
+ */
+export function isCurrent(agent: SubAgent, now: number): boolean {
+  if (agent.status !== "finished") return true;
+  return agent.lastActivity !== null && now - agent.lastActivity <= RESULT_SHOWN_MS;
+}
+
+/** The sub-agents still current at `now` (`isCurrent`); `keep` stays whatever its state. */
+export function currentAgents(
+  agents: readonly SubAgent[],
+  now: number,
+  keep: string | null = null,
+): readonly SubAgent[] {
+  return agents.every((agent) => isCurrent(agent, now))
+    ? agents
+    : agents.filter((agent) => agent.id === keep || isCurrent(agent, now));
+}
+
+/**
+ * When the next of the current finished sub-agents leaves (Unix milliseconds), `null` for none:
+ * a caller without a clock wakes up then.
+ */
+export function nextDeparture(agents: readonly SubAgent[], now: number): number | null {
+  let next: number | null = null;
+  for (const agent of agents) {
+    if (agent.status !== "finished" || agent.lastActivity === null) continue;
+    const leaves = agent.lastActivity + RESULT_SHOWN_MS + 1;
+    if (leaves > now && (next === null || leaves < next)) next = leaves;
+  }
+  return next;
 }
 
 export function finishedIds(agents: readonly SubAgent[]): string[] {

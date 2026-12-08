@@ -10,6 +10,7 @@ import { AgentFigure } from "./AgentFigure";
 import { ANIMATED_FIGURES } from "./figureFiles";
 import { withExtras } from "./agentStartMenu";
 import { api, errorText } from "./api";
+import { CREW_SIZES, type CrewSide, type CrewSize } from "./crew";
 import { FIGURE_MOTIONS, type FigureMotion, type StillReason } from "./figureMotion";
 import { useFigureStillReason } from "./useFigureMotion";
 import { useT, type MessageKey } from "./i18n";
@@ -247,7 +248,41 @@ export function SubAgentSettings({
           onChange={(crewColumn) => {
             onChange({ crewColumn });
           }}
-        />
+        >
+          <SegmentedField
+            setting="crewSize"
+            label={t("settings.crewSize")}
+            help={t("settings.crewSizeHelp")}
+            value={appSettings.crewSize}
+            options={CREW_SIZES.map((size) => ({ value: size, label: t(SIZE_NAMES[size]) }))}
+            onChange={(crewSize) => {
+              onChange({ crewSize });
+            }}
+          />
+          <SegmentedField
+            setting="crewSide"
+            label={t("settings.crewSide")}
+            value={appSettings.crewSide}
+            // Left first, as the two sides stand on screen.
+            options={(["left", "right"] as const).map((side) => ({
+              value: side,
+              label: t(SIDE_NAMES[side]),
+            }))}
+            onChange={(crewSide) => {
+              onChange({ crewSide });
+            }}
+          />
+          <SwitchRow
+            setting="crewCalm"
+            label={t("settings.crewCalm")}
+            help={t(appSettings.calmMode ? "settings.crewCalmByMode" : "settings.crewCalmHelp")}
+            // Calm mode applies the look whatever this says; the help line tells so.
+            checked={appSettings.crewCalm}
+            onChange={(crewCalm) => {
+              onChange({ crewCalm });
+            }}
+          />
+        </SwitchRow>
         {ANIMATED_FIGURES.length > 0 && (
           <FigureMotionField
             value={appSettings.figureMotion}
@@ -275,6 +310,17 @@ export function SubAgentSettings({
     </div>
   );
 }
+
+const SIZE_NAMES: Record<CrewSize, MessageKey> = {
+  figures: "settings.crewSize.figures",
+  cards: "settings.crewSize.cards",
+  rows: "settings.crewSize.rows",
+};
+
+const SIDE_NAMES: Record<CrewSide, MessageKey> = {
+  left: "settings.crewSide.left",
+  right: "settings.crewSide.right",
+};
 
 const MOTION_NAMES: Record<FigureMotion, MessageKey> = {
   animated: "settings.figureMotion.animated",

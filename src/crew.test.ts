@@ -7,7 +7,16 @@ import {
   BUBBLE_MIN_MS,
   BubbleThrottle,
   CREW_COLUMN_MIN_PANE,
+  crewCalmLook,
   crewForm,
+  crewSizeShown,
+  DEFAULT_CREW_SIDE,
+  DEFAULT_CREW_SIZE,
+  mainAgentState,
+  MAX_FILES,
+  parseCrewSide,
+  parseCrewSize,
+  RecentFiles,
   crewOf,
   crewShown,
   crewState,
@@ -39,6 +48,7 @@ function agent(id: string, over: Partial<SubAgent> = {}): SubAgent {
     note: null,
     tokens: null,
     excerpt: null,
+    cost: null,
     ...over,
   };
 }
@@ -61,6 +71,10 @@ describe("state of a crew member", () => {
     const old = agent("a", { status: "finished", lastActivity: NOW - DONE_LINGER_MS - 1 });
     expect(crewState(fresh, NOW, false)).toBe("done");
     expect(crewState(old, NOW, false)).toBeNull();
+    // One that finished without a time (seen only after a restart) is history right away.
+    expect(crewState(agent("a", { status: "finished", lastActivity: null }), NOW, false)).toBe(
+      null,
+    );
     const history = agent("a", { status: "stale", lastActivity: NOW - QUIET_SHOWN_MS - 1 });
     expect(crewState(history, NOW, false)).toBeNull();
   });
@@ -75,13 +89,31 @@ describe("state of a crew member", () => {
 });
 
 describe("the crew of a session", () => {
-  it("keeps start order and marks only a sub-agent a decision names", () => {
+  it("puts the one a decision names first and marks only it", () => {
     const list = [agent("a"), agent("b", { lastActivity: NOW - 10 })];
     expect(crewOf(list, NOW, NOBODY).entries.map((e) => e.state)).toEqual(["working", "working"]);
-    expect(crewOf(list, NOW, new Set(["b"])).entries.map((e) => e.state)).toEqual([
-      "working",
-      "waiting",
+    const crew = crewOf(list, NOW, new Set(["b"]));
+    expect(crew.entries.map((e) => [e.agent.id, e.state])).toEqual([
+      ["b", "waiting"],
+      ["a", "working"],
     ]);
+  });
+
+  it("orders waiting, working, quiet, done and keeps start order within each", () => {
+    const list = [
+      agent("done1", { status: "finished", lastActivity: NOW - 100 }),
+      agent("work1"),
+      agent("quiet1", { status: "stale", lastActivity: NOW - 90_000 }),
+      agent("work2"),
+      agent("wait1"),
+      agent("done2", { status: "finished", lastActivity: NOW - 50 }),
+      agent("work3", { lastActivity: NOW - 5 }),
+    ];
+    const ids = crewOf(list, NOW, new Set(["wait1"]), 10).entries.map((e) => e.agent.id);
+    expect(ids).toEqual(["wait1", "work1", "work2", "work3", "quiet1", "done1", "done2"]);
+    // A newer write does not move anybody within its group.
+    const later = list.map((a) => (a.id === "work3" ? { ...a, lastActivity: NOW } : a));
+    expect(crewOf(later, NOW, new Set(["wait1"]), 10).entries.map((e) => e.agent.id)).toEqual(ids);
   });
 
   it("collects the sub-agents the session's decisions name", () => {
@@ -118,11 +150,11 @@ describe("the crew of a session", () => {
       agent("d", { status: "finished", lastActivity: NOW - 100 }),
     ];
     const pending = [{ sessionId: 1, agents: [{ id: "b" }, { id: "c" }, { id: "d" }] }];
-    // Several can wait at once; a finished one stays done.
+    // Several can wait at once and stand first; a finished one stays done.
     expect(crewOf(list, NOW, waitingSubAgents(pending, 1)).entries.map((e) => e.state)).toEqual([
+      "waiting",
+      "waiting",
       "working",
-      "waiting",
-      "waiting",
       "done",
     ]);
     // A name the watch does not know marks nobody.
@@ -131,9 +163,13 @@ describe("the crew of a session", () => {
     );
   });
 
-  it("leaves out finished ones after their linger", () => {
-    const list = [agent("a"), agent("b", { status: "finished", lastActivity: NOW - 60_000 })];
-    expect(crewOf(list, NOW, NOBODY).entries.map((e) => e.agent.id)).toEqual(["a"]);
+  it("shows a finished one for a minute, then leaves it out", () => {
+    const minute = agent("b", { status: "finished", lastActivity: NOW - DONE_LINGER_MS });
+    const older = agent("c", { status: "finished", lastActivity: NOW - DONE_LINGER_MS - 1 });
+    expect(DONE_LINGER_MS).toBe(60_000);
+    expect(crewOf([agent("a"), minute, older], NOW, NOBODY).entries.map((e) => e.agent.id)).toEqual(
+      ["a", "b"],
+    );
   });
 
   it("caps the crew, keeps the waiting and working ones and counts the rest", () => {
@@ -144,7 +180,7 @@ describe("the crew of a session", () => {
     expect(crew.entries).toHaveLength(MAX_CREW);
     expect(crew.more).toBe(3);
     expect(crew.entries.every((e) => e.state === "working")).toBe(true);
-    // Still in start order.
+    // In start order within their group.
     const ids = crew.entries.map((e) => e.agent.id);
     expect(ids).toEqual([...ids].sort());
   });
@@ -165,11 +201,17 @@ describe("visibility", () => {
     expect(crewWatchWanted(true, false)).toBe(false);
   });
 
-  it("uses the strip below the column's minimum width and the column from it", () => {
-    expect(crewForm(CREW_COLUMN_MIN_PANE - 1)).toBe("strip");
-    expect(crewForm(CREW_COLUMN_MIN_PANE)).toBe("column");
+  it("uses the strip below the column's minimum width for its size and the column from it", () => {
+    for (const size of ["figures", "cards", "rows"] as const) {
+      expect(crewForm(CREW_COLUMN_MIN_PANE[size] - 1, size)).toBe("strip");
+      expect(crewForm(CREW_COLUMN_MIN_PANE[size], size)).toBe("column");
+      expect(crewForm(null, size)).toBe("column");
+    }
     expect(crewForm(320)).toBe("strip");
-    expect(crewForm(null)).toBe("column");
+    // Cards are the widest column, so they give way to the strip first.
+    expect(CREW_COLUMN_MIN_PANE.cards).toBeGreaterThan(CREW_COLUMN_MIN_PANE.figures);
+    expect(crewForm(600, "figures")).toBe("column");
+    expect(crewForm(600, "cards")).toBe("strip");
   });
 });
 
@@ -209,11 +251,12 @@ describe("bubble throttle", () => {
 
   it("is idempotent for the same time and forgets figures that left", () => {
     const throttle = new BubbleThrottle();
+    const later = BUBBLE_MIN_MS + 500;
     throttle.update(want("one"), 0);
-    expect(throttle.update(want("two"), 1500).get("a")).toBe("two");
-    expect(throttle.update(want("two"), 1500).get("a")).toBe("two");
-    expect(throttle.update(new Map(), 1600).size).toBe(0);
-    expect(throttle.update(want("fresh"), 1700).get("a")).toBe("fresh");
+    expect(throttle.update(want("two"), later).get("a")).toBe("two");
+    expect(throttle.update(want("two"), later).get("a")).toBe("two");
+    expect(throttle.update(new Map(), later + 100).size).toBe(0);
+    expect(throttle.update(want("fresh"), later + 200).get("a")).toBe("fresh");
   });
 });
 
@@ -239,5 +282,68 @@ describe("colors of the stages", () => {
     const stage = /\.crew-stage \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(stage).toMatch(/transition:\s*background-color[^;]*,\s*border-color/);
     expect(stage).not.toMatch(/animation|transform/);
+  });
+});
+
+describe("settings of the crew", () => {
+  it("reads size and side backwards compatibly", () => {
+    expect(parseCrewSize(undefined)).toBe(DEFAULT_CREW_SIZE);
+    expect(DEFAULT_CREW_SIZE).toBe("cards");
+    expect(parseCrewSize("rows")).toBe("rows");
+    expect(parseCrewSize("figures")).toBe("figures");
+    expect(parseCrewSize("huge")).toBe("cards");
+    expect(parseCrewSide(undefined)).toBe(DEFAULT_CREW_SIDE);
+    expect(DEFAULT_CREW_SIDE).toBe("right");
+    expect(parseCrewSide("left")).toBe("left");
+    expect(parseCrewSide(3)).toBe("right");
+  });
+
+  it("uses the calm look when chosen and always in calm mode", () => {
+    expect(crewCalmLook(false, false)).toBe(false);
+    expect(crewCalmLook(true, false)).toBe(true);
+    expect(crewCalmLook(false, true)).toBe(true);
+  });
+
+  it("turns figures into cards in calm mode, which takes the figures away", () => {
+    expect(crewSizeShown("figures", true)).toBe("cards");
+    expect(crewSizeShown("figures", false)).toBe("figures");
+    expect(crewSizeShown("rows", true)).toBe("rows");
+  });
+
+  it("tells the main agent's state from its session", () => {
+    expect(mainAgentState("working")).toBe("working");
+    expect(mainAgentState("attention")).toBe("waiting");
+    expect(mainAgentState("idle")).toBe("idle");
+    expect(mainAgentState(undefined)).toBe("idle");
+  });
+});
+
+describe("files a sub-agent touched lately", () => {
+  const at = (tool: string | null, target: string | null) => [agent("a", { tool, target })];
+
+  it("collects file targets newest first, without repeats, at most three", () => {
+    const files = new RecentFiles();
+    files.update(at("Read", "C:\\src\\a.ts"));
+    files.update(at("Grep", "parseLayout"));
+    files.update(at("Edit", "C:\\src\\b.ts"));
+    files.update(at("Write", "C:\\src\\c.ts"));
+    files.update(at("Read", "C:\\src\\a.ts"));
+    const list = files.update(at("MultiEdit", "C:\\src\\d.ts")).get("a");
+    expect(list).toEqual(["C:\\src\\d.ts", "C:\\src\\a.ts", "C:\\src\\c.ts"]);
+    expect(list).toHaveLength(MAX_FILES);
+  });
+
+  it("keeps the same list while nothing new comes and forgets sub-agents that left", () => {
+    const files = new RecentFiles();
+    const first = files.update(at("Read", "a.ts")).get("a");
+    expect(files.update(at("Read", "a.ts")).get("a")).toBe(first);
+    expect(files.update(at("Bash", "cargo test")).get("a")).toBe(first);
+    expect(files.update([]).size).toBe(0);
+    expect(files.update(at(null, null)).get("a")).toEqual([]);
+  });
+
+  it("has nothing without targets (excerpts off)", () => {
+    const files = new RecentFiles();
+    expect(files.update(at("Read", null)).get("a")).toEqual([]);
   });
 });

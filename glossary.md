@@ -56,6 +56,13 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Crew-Leiste                                     | crew strip                        | narrow-pane form of the crew column, above the terminal                                               |
 | Sockel (Crew)                                   | plinth                            | block under a figure, its color shows the state; `CrewState`                                          |
 | Sprechblase (Crew)                              | speech bubble                     | short text of what a figure does; `crewText.ts`                                                       |
+| Crew-Größe                                      | crew size                         | figures, cards (default) or rows; setting `crewSize`, `crew.ts`                                       |
+| Crew-Karte                                      | crew card                         | compact crew entry: small figure, task, run time, last step; `CrewColumn.tsx`                         |
+| Crew-Zeile                                      | crew row                          | one line per sub-agent in the crew column; `crewSize` `rows`                                          |
+| Ruhiger Look (Crew)                             | calm look                         | crew without stage and light ring, only a state dot; `crewCalm`, always in calm mode                  |
+| Ergebnis-Satz                                   | result sentence                   | first sentence of a finished sub-agent's last text, shown for a minute; `crewText.ts`                 |
+| Datei-Chip                                      | file chip                         | file a working sub-agent touched lately, on its crew card; `RecentFiles`                              |
+| Hauptagent                                      | main agent                        | the session's own agent, head of the crew's team view                                                 |
 | Kontextanzeige                                  | context meter                     | context window use of an agent session on its row, `ContextLine.tsx`                                  |
 | Ausgaberate (Token pro Sekunde)                 | output rate                       | output tokens per second of a working Claude Code session; `OutputRate`, `RowSpeed`                   |
 | Kostenübersicht                                 | cost overview                     | tokens and estimated cost per session and day, `cost_service.rs`, `CostDialog.tsx`                    |

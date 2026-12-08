@@ -301,6 +301,25 @@ const CATALOG = {
     label: "settings.crewColumn",
     help: "settings.crewColumnHelp",
   },
+  crewSize: {
+    section: "subAgents",
+    label: "settings.crewSize",
+    help: "settings.crewSizeHelp",
+    keywords: ["settings.crewSize.figures", "settings.crewSize.cards", "settings.crewSize.rows"],
+    parent: "crewColumn",
+  },
+  crewSide: {
+    section: "subAgents",
+    label: "settings.crewSide",
+    keywords: ["settings.crewSide.left", "settings.crewSide.right"],
+    parent: "crewColumn",
+  },
+  crewCalm: {
+    section: "subAgents",
+    label: "settings.crewCalm",
+    help: "settings.crewCalmHelp",
+    parent: "crewColumn",
+  },
   subAgentExcerpts: {
     section: "subAgents",
     label: "settings.subAgentExcerpts",

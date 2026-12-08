@@ -10,6 +10,14 @@
 import { DEFAULT_EARLY_PERCENT, parseBudget } from "./costs";
 import { DEFAULT_DICTATION, parseDictationPrefs, type DictationPrefs } from "./dictation";
 import { DEFAULT_DOT_ANIMATION, parseDotAnimation, type DotAnimation } from "./dotAnimation";
+import {
+  DEFAULT_CREW_SIDE,
+  DEFAULT_CREW_SIZE,
+  parseCrewSide,
+  parseCrewSize,
+  type CrewSide,
+  type CrewSize,
+} from "./crew";
 import { DEFAULT_FIGURE_MOTION, parseFigureMotion, type FigureMotion } from "./figureMotion";
 import { clamp } from "./layout";
 import { isLanguage, type Language } from "./i18n";
@@ -234,6 +242,12 @@ export interface Settings {
   subAgentExcerpts: boolean;
   /** The running sub-agents stand beside the session's terminal (CrewColumn.tsx). */
   crewColumn: boolean;
+  /** How big each of them stands there: figures, cards or one row (crew.ts). */
+  crewSize: CrewSize;
+  /** Which side of the terminal the crew stands on. */
+  crewSide: CrewSide;
+  /** The crew's calm look: no stage and no light ring, a state dot. Calm mode implies it. */
+  crewCalm: boolean;
   /**
    * Calm mode (ADR 0042): numbers, system bar, animations, figures and the minimap step aside;
    * the terminal and the session list with its status stay (calm.ts).
@@ -368,6 +382,7 @@ type Flag =
   | "restoreSessions"
   | "subAgentExcerpts"
   | "crewColumn"
+  | "crewCalm"
   | "calmMode"
   | "claimsEnabled"
   | "gateEnabled"
@@ -416,6 +431,9 @@ export function defaultSettings(language: Language): Settings {
     scrollbackLines: SCROLLBACK_LINES.default,
     subAgentExcerpts: true,
     crewColumn: true,
+    crewSize: DEFAULT_CREW_SIZE,
+    crewSide: DEFAULT_CREW_SIDE,
+    crewCalm: false,
     calmMode: false,
     figureMotion: DEFAULT_FIGURE_MOTION,
     claimsEnabled: true,
@@ -556,6 +574,9 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
         : defaults.scrollbackLines,
     subAgentExcerpts: flag("subAgentExcerpts"),
     crewColumn: flag("crewColumn"),
+    crewSize: parseCrewSize(get("crewSize")),
+    crewSide: parseCrewSide(get("crewSide")),
+    crewCalm: flag("crewCalm"),
     calmMode: flag("calmMode"),
     figureMotion: parseFigureMotion(get("figureMotion")),
     // Never from localStorage: any window of this origin could have written them there.

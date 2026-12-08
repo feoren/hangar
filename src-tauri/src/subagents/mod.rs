@@ -103,6 +103,21 @@ pub struct SubAgent {
     pub tokens: Option<u64>,
     /// Newest assistant text, at most 400 characters.
     pub excerpt: Option<String>,
+    /// Estimated cost of the sub-agent's own transcript so far, in millionths of a US dollar,
+    /// sent as dollars; `None` while any of its responses has no price (nothing is guessed).
+    /// Filled by [`with_costs`] from the cost overview (`cost_service.rs`), never by a source.
+    #[serde(serialize_with = "dollars")]
+    pub cost: Option<u64>,
+}
+
+/// Millionths of a dollar as dollars, `null` for none.
+fn dollars<S: Serializer>(micros: &Option<u64>, serializer: S) -> Result<S::Ok, S::Error> {
+    match micros {
+        // Precision: costs stay far below 2^53 millionths, where f64 is exact.
+        #[allow(clippy::cast_precision_loss)]
+        Some(micros) => serializer.serialize_f64(*micros as f64 / 1_000_000.0),
+        None => serializer.serialize_none(),
+    }
 }
 
 /// Every sub-agent of the session, oldest first.
@@ -230,6 +245,46 @@ pub trait SubAgentSource: Send {
             .iter()
             .filter(|agent| agent.status == AgentStatus::Running)
             .count()
+    }
+}
+
+/// The estimated cost per sub-agent id of one session, in millionths of a dollar.
+pub type AgentCosts = Box<dyn Fn() -> HashMap<String, u64> + Send>;
+
+/// `source` with every snapshot's [`SubAgent::cost`] taken from `costs`: the cost overview reads
+/// the same transcripts already and prices them, so the watch only looks the numbers up.
+pub fn with_costs(source: Box<dyn SubAgentSource>, costs: AgentCosts) -> Box<dyn SubAgentSource> {
+    Box::new(Costed {
+        inner: source,
+        costs,
+    })
+}
+
+struct Costed {
+    inner: Box<dyn SubAgentSource>,
+    costs: AgentCosts,
+}
+
+impl SubAgentSource for Costed {
+    fn poll(&mut self, now: SystemTime) -> Snapshot {
+        let mut snapshot = self.inner.poll(now);
+        let costs = (self.costs)();
+        for agent in &mut snapshot.agents {
+            agent.cost = costs.get(&agent.id).copied();
+        }
+        snapshot
+    }
+
+    fn focus(&mut self, agent: Option<String>) {
+        self.inner.focus(agent);
+    }
+
+    fn poll_log(&mut self) -> Option<LogBatch> {
+        self.inner.poll_log()
+    }
+
+    fn running(&mut self, now: SystemTime) -> usize {
+        self.inner.running(now)
     }
 }
 
@@ -416,6 +471,7 @@ mod tests {
             note: None,
             tokens: Some(96_300),
             excerpt: None,
+            cost: Some(1_250_000),
         };
         let json = serde_json::to_value(SubAgentEvent::Snapshot(Snapshot {
             located: true,
@@ -427,7 +483,8 @@ mod tests {
             serde_json::json!({ "type": "snapshot", "located": true, "agents": [{
                 "id": "a1", "description": "d", "agentType": "Explore", "spawnDepth": 1,
                 "status": "stale", "startedAt": 1, "lastActivity": 2, "tool": "Grep",
-                "target": "fn parse", "note": null, "tokens": 96300, "excerpt": null }] })
+                "target": "fn parse", "note": null, "tokens": 96300, "excerpt": null,
+                "cost": 1.25 }] })
         );
         assert_eq!(
             serde_json::from_str::<SubAgentKind>("\"claude\"").unwrap(),

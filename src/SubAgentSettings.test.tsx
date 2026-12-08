@@ -146,7 +146,8 @@ describe("SubAgentSettings", () => {
   it("leaves out the model and file groups while no program is installed", async () => {
     await render(EMPTY_LIBRARY);
     expect(titles()).toEqual([t("settings.groupSubAgentDisplay")]);
-    expect(host.querySelectorAll('input[role="switch"]')).toHaveLength(2);
+    // Crew, its calm look (under the crew switch) and the sub-agent texts.
+    expect(host.querySelectorAll('input[role="switch"]')).toHaveLength(3);
   });
 
   it("shows only the switch for a program that gets copies but no model", async () => {

@@ -1,28 +1,77 @@
 // The crew column (docs/wiki/pages/syntheses/crew-column.md): which sub-agents of the session stand
-// beside its terminal, in which state, when the column shows, which form it takes in a narrow pane
-// and how often a figure's speech bubble may change. Pure, so it is tested without React.
+// beside its terminal, in which state and order, when the column shows, which size, side and look
+// it takes, which form it takes in a narrow pane, how often a text may change and which files a
+// sub-agent touched lately. Pure, so it is tested without React.
 
-import type { AttentionReason } from "./attention";
-import type { SubAgent } from "./subAgents";
+import type { AttentionReason, AttentionState } from "./attention";
+import { isFileTool } from "./crewText";
+import { isCurrent, RESULT_SHOWN_MS, type SubAgent } from "./subAgents";
 
 export type CrewState = "working" | "waiting" | "done" | "quiet";
 
-/** A finished sub-agent stays this long, then leaves the column. */
-export const DONE_LINGER_MS = 8000;
+/** A finished sub-agent shows its result this long, then leaves the column (and the tree). */
+export const DONE_LINGER_MS = RESULT_SHOWN_MS;
 /** A quiet sub-agent older than this is history, not crew. */
 export const QUIET_SHOWN_MS = 10 * 60 * 1000;
-/** A bubble changes at most this often per figure. */
-export const BUBBLE_MIN_MS = 1000;
-/** Figures the column holds; the rest is a "+N more" line. */
+/** A text changes at most this often per sub-agent. */
+export const BUBBLE_MIN_MS = 2000;
+/** Sub-agents the column holds; the rest is a "+N more" line. */
 export const MAX_CREW = 6;
-/** Panes narrower than this get the strip above the terminal instead of the column. */
-export const CREW_COLUMN_MIN_PANE = 560;
+
+/** How big each sub-agent stands in the column (setting `crewSize`). */
+export const CREW_SIZES = ["figures", "cards", "rows"] as const;
+export type CrewSize = (typeof CREW_SIZES)[number];
+export const DEFAULT_CREW_SIZE: CrewSize = "cards";
+
+export function parseCrewSize(value: unknown): CrewSize {
+  return CREW_SIZES.find((size) => size === value) ?? DEFAULT_CREW_SIZE;
+}
+
+/** Which side of the terminal the column stands on (setting `crewSide`). */
+export const CREW_SIDES = ["right", "left"] as const;
+export type CrewSide = (typeof CREW_SIDES)[number];
+export const DEFAULT_CREW_SIDE: CrewSide = "right";
+
+export function parseCrewSide(value: unknown): CrewSide {
+  return CREW_SIDES.find((side) => side === value) ?? DEFAULT_CREW_SIDE;
+}
+
+/** The calm look (no stage, no light ring, a state dot): chosen, or always in calm mode. */
+export function crewCalmLook(chosen: boolean, calmMode: boolean): boolean {
+  return chosen || calmMode;
+}
+
+/**
+ * Calm mode takes the figures away (ADR 0042): the figures size then shows as cards, which work
+ * without a figure.
+ */
+export function crewSizeShown(size: CrewSize, calmMode: boolean): CrewSize {
+  return calmMode && size === "figures" ? "cards" : size;
+}
+
+/**
+ * Panes narrower than this get the strip above the terminal instead of the column, per size: the
+ * terminal keeps about 400 px beside the column.
+ */
+export const CREW_COLUMN_MIN_PANE: Record<CrewSize, number> = {
+  figures: 560,
+  cards: 660,
+  rows: 620,
+};
 
 export type CrewForm = "column" | "strip";
 
 /** The column in a wide pane, the strip in a narrow one; an unmeasured pane counts as wide. */
-export function crewForm(paneWidth: number | null): CrewForm {
-  return paneWidth !== null && paneWidth < CREW_COLUMN_MIN_PANE ? "strip" : "column";
+export function crewForm(paneWidth: number | null, size: CrewSize = DEFAULT_CREW_SIZE): CrewForm {
+  return paneWidth !== null && paneWidth < CREW_COLUMN_MIN_PANE[size] ? "strip" : "column";
+}
+
+/** The main agent's state at the head of the team: what its session does. */
+export type MainAgentState = "working" | "waiting" | "idle";
+
+/** From the session's attention state: waiting for you, working, or ready for the next prompt. */
+export function mainAgentState(attention: AttentionState | undefined): MainAgentState {
+  return attention === "attention" ? "waiting" : attention === "working" ? "working" : "idle";
 }
 
 /**
@@ -65,14 +114,14 @@ export interface CrewEntry {
 
 /**
  * The state of one sub-agent, `null` when it does not belong in the column any more (a finished
- * one after its linger, a quiet one that is history). `awaited`: a pending gate decision of the
- * session names this sub-agent.
+ * one after its minute, or one that finished before Hangar saw it; a quiet one that is history).
+ * `awaited`: a pending gate decision of the session names this sub-agent.
  */
 export function crewState(agent: SubAgent, now: number, awaited: boolean): CrewState | null {
   const age = agent.lastActivity === null ? 0 : Math.max(0, now - agent.lastActivity);
   switch (agent.status) {
     case "finished":
-      return age > DONE_LINGER_MS ? null : "done";
+      return isCurrent(agent, now) ? "done" : null;
     case "stale":
       return awaited ? "waiting" : age > QUIET_SHOWN_MS ? null : "quiet";
     case "running":
@@ -83,15 +132,16 @@ export function crewState(agent: SubAgent, now: number, awaited: boolean): CrewS
 const RANK: Record<CrewState, number> = { waiting: 0, working: 1, quiet: 2, done: 3 };
 
 export interface Crew {
-  /** In start order. */
+  /** Waiting first, then working, quiet and done; in start order within each. */
   entries: CrewEntry[];
   /** Sub-agents left out for lack of room. */
   more: number;
 }
 
 /**
- * The crew of a session: every sub-agent that still belongs in the column, at most `max` of them
- * (waiting first, then working, quiet, done, newer before older), shown in start order.
+ * The crew of a session: every sub-agent that still belongs in the column, in the order that
+ * needs you first: waiting, working, quiet, done, in start order within each (a stable order, so
+ * nobody jumps while its state stays). At most `max`; the rest is counted.
  * `waiting`: the sub-agents a pending gate decision names ({@link waitingSubAgents}).
  */
 export function crewOf(
@@ -105,11 +155,8 @@ export function crewOf(
     const state = crewState(agent, now, waiting.has(agent.id));
     if (state !== null) all.push({ entry: { agent, state }, index });
   });
-  if (all.length <= max) return { entries: all.map((e) => e.entry), more: 0 };
-  const kept = [...all]
-    .sort((a, b) => RANK[a.entry.state] - RANK[b.entry.state] || b.index - a.index)
-    .slice(0, max)
-    .sort((a, b) => a.index - b.index);
+  const ranked = all.sort((a, b) => RANK[a.entry.state] - RANK[b.entry.state] || a.index - b.index);
+  const kept = ranked.slice(0, max);
   return { entries: kept.map((e) => e.entry), more: all.length - kept.length };
 }
 
@@ -160,5 +207,40 @@ export class BubbleThrottle {
     }
     this.slots = next;
     return shown;
+  }
+}
+
+/** File chips a card shows at most. */
+export const MAX_FILES = 3;
+
+/**
+ * The files each sub-agent touched lately (read, wrote, edited), newest first, at most `max`, for
+ * the chips on its card. The watch sends only the newest tool call, so the list grows from one
+ * snapshot to the next; it lives only in memory and forgets sub-agents that left. Targets come
+ * only with excerpts on, so without them there are no chips.
+ */
+export class RecentFiles {
+  private files = new Map<string, readonly string[]>();
+  private readonly max: number;
+
+  constructor(max: number = MAX_FILES) {
+    this.max = max;
+  }
+
+  /** The lists after a snapshot; the same arrays come back for sub-agents whose list stayed. */
+  update(agents: readonly SubAgent[]): ReadonlyMap<string, readonly string[]> {
+    const next = new Map<string, readonly string[]>();
+    for (const agent of agents) {
+      const before = this.files.get(agent.id) ?? [];
+      const path = agent.tool !== null && isFileTool(agent.tool) ? agent.target : null;
+      next.set(
+        agent.id,
+        path === null || before[0] === path
+          ? before
+          : [path, ...before.filter((file) => file !== path)].slice(0, this.max),
+      );
+    }
+    this.files = next;
+    return next;
   }
 }

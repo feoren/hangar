@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 
-// The crew's form follows the pane's width: below 560 px the strip above the terminal, from 560 px
-// on the column beside it. The pane is rendered with a fake terminal and a stand-in crew; the
+// The crew's form follows the pane's width for its size: in the figures size below 560 px the strip
+// above the terminal, from 560 px on the column beside it; cards need 660 px. The column stands on
+// the side the setting names. The pane is rendered with a fake terminal and a stand-in crew; the
 // ResizeObserver is replaced by one the test drives.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CREW_COLUMN_MIN_PANE } from "./crew";
+import { CREW_COLUMN_MIN_PANE, type CrewSide, type CrewSize } from "./crew";
 import { SessionTerminal } from "./terminal";
 import { TerminalPane } from "./TerminalPane";
 
@@ -50,7 +51,13 @@ function fakeTerminal(): SessionTerminal {
 
 const terminal = fakeTerminal();
 
+const FIGURES: CrewSize = "figures";
+const RIGHT: CrewSide = "right";
+
 const crew = {
+  size: FIGURES,
+  side: RIGHT,
+  calmLook: false,
   sessionId: 1,
   sessionTitle: "Main",
   cwd: null,
@@ -66,7 +73,7 @@ let host: HTMLElement;
 let root: Root | null;
 const original: unknown = Reflect.get(globalThis, "ResizeObserver");
 
-function mount(withCrew: boolean) {
+function mount(withCrew: boolean, look: { size?: CrewSize; side?: CrewSide } = {}) {
   root = createRoot(host);
   act(() => {
     root?.render(
@@ -81,7 +88,7 @@ function mount(withCrew: boolean) {
         onFocusPane={() => undefined}
         onMaximize={() => undefined}
         onHeaderMenu={() => undefined}
-        crew={withCrew ? crew : null}
+        crew={withCrew ? { ...crew, ...look } : null}
       />,
     );
   });
@@ -116,7 +123,7 @@ afterEach(() => {
 
 describe("TerminalPane crew form", () => {
   it("has the documented threshold", () => {
-    expect(CREW_COLUMN_MIN_PANE).toBe(560);
+    expect(CREW_COLUMN_MIN_PANE).toEqual({ figures: 560, cards: 660, rows: 620 });
   });
 
   it("shows the column before the pane is measured", () => {
@@ -142,6 +149,35 @@ describe("TerminalPane crew form", () => {
     expect(form()).toBe("column");
     resize(1200);
     expect(form()).toBe("column");
+  });
+
+  it("needs more room for cards and measures again when the size changes", () => {
+    mount(true, { size: "cards" });
+    resize(600);
+    expect(form()).toBe("strip");
+    resize(660);
+    expect(form()).toBe("column");
+    act(() => {
+      root?.unmount();
+    });
+    FakeObserver.all = [];
+    mount(true, { size: "figures" });
+    resize(600);
+    expect(form()).toBe("column");
+  });
+
+  it("puts the column left of the terminal on the left side", () => {
+    mount(true, { side: "left" });
+    const row = host.querySelector(".pane-row");
+    expect(row?.firstElementChild?.getAttribute("data-testid")).toBe("crew");
+    expect(row?.lastElementChild?.classList.contains("pane-body")).toBe(true);
+  });
+
+  it("puts the column right of the terminal by default", () => {
+    mount(true);
+    const row = host.querySelector(".pane-row");
+    expect(row?.firstElementChild?.classList.contains("pane-body")).toBe(true);
+    expect(row?.lastElementChild?.getAttribute("data-testid")).toBe("crew");
   });
 
   it("ignores a zero width from a hidden pane", () => {

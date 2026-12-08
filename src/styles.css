@@ -17476,12 +17476,12 @@ button.sub-agent-card:focus-visible {
 }
 
 /* The picked figure: a calm raised card with an accent edge, so it never outshouts a waiting one. */
-.crew-column .crew-item.picked .crew-button {
+.crew-size-figures .crew-item.picked .crew-button {
   background: var(--panel-raised);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 
-.crew-column .crew-item.picked .crew-button:hover {
+.crew-size-figures .crew-item.picked .crew-button:hover {
   background: var(--hover);
 }
 
@@ -17502,6 +17502,26 @@ button.sub-agent-card:focus-visible {
   /* Out to the pane's right and bottom edge: the pane's inset (.pane) spaces the terminal, not
      the column. */
   margin: 0 -4px -4px 0;
+}
+
+/* On the left: out to the pane's left edge, with the terminal's usual gap on its right. */
+.crew-column.crew-side-left {
+  margin: 0 8px -4px -12px;
+  border-right: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-left: none;
+}
+
+/* Cards and rows need no room for a figure on a floor: a plain panel. */
+.crew-column.crew-size-cards {
+  width: 248px;
+  padding: 10px 8px;
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+}
+
+.crew-column.crew-size-rows {
+  width: 224px;
+  padding: 10px 6px;
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
 }
 
 /* Up to the top edge too while nothing (split header, last prompt) stands above the row. */
@@ -17590,16 +17610,15 @@ button.sub-agent-card:focus-visible {
   line-clamp: 2;
 }
 
-/* A new text rises into place (each text is its own element, CrewSay). */
-.crew-say,
-.crew-typing {
-  animation: crew-say-in 0.22s var(--ease-out) both;
+/* Only a text that replaces another fades in, by opacity alone (each text is its own element,
+   CrewSay); the first text and an unchanged one stand still. */
+.crew-say-new {
+  animation: crew-say-in 0.3s var(--ease-out) both;
 }
 
 @keyframes crew-say-in {
   from {
     opacity: 0;
-    transform: translateY(3px);
   }
 }
 
@@ -17885,10 +17904,499 @@ button.sub-agent-card:focus-visible {
   outline-offset: 1px;
 }
 
+/*
+ * The state dot of the calm look, of rows and of the main agent. Shape tells the state as well as
+ * color, like the tree's dots: filled works, filled with a ring waits, a ring is quiet, a small
+ * square is done. It never moves.
+ */
+.crew-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--crew-color, var(--accent));
+  border-radius: 50%;
+}
+
+.crew-item.state-waiting .crew-dot,
+.crew-main.main-waiting .crew-dot {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 35%, transparent);
+}
+
+.crew-item.state-quiet .crew-dot {
+  background: transparent;
+  border: 1.5px solid var(--muted);
+}
+
+.crew-item.state-done .crew-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+}
+
+.crew-name .crew-dot {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: 0;
+}
+
+/* The column's head: the main agent (cards and rows) and the fold button at its end. */
+.crew-head {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.crew-head .crew-main {
+  flex: 1;
+}
+
+/* Fold and unfold: a quiet square button; the chevron points where the column goes. */
+.crew-fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  color: var(--muted);
+  border-radius: 6px;
+}
+
+.crew-fold:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.crew-fold:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.crew-fold-icon {
+  display: inline-flex;
+}
+
+/* Folded: a narrow strip with the number of sub-agents and a dot while one waits for you. */
+.crew-column.crew-folded {
+  width: 40px;
+  padding: 8px 4px;
+}
+
+.crew-folded .crew-fold {
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-height: 72px;
+  padding: 6px 0;
+}
+
+.crew-folded-count {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* The same shape as a waiting member's dot: filled with a ring, never color alone in the label. */
+.crew-folded-wait {
+  width: 8px;
+  height: 8px;
+  background: var(--warn);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 35%, transparent);
+}
+
+/* The main agent heads the team: a quiet line above the cards or rows. */
+.crew-main {
+  --crew-color: var(--accent);
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 6px 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.crew-main.main-waiting {
+  --crew-color: var(--warn);
+}
+
+.crew-main.main-idle {
+  --crew-color: var(--muted);
+}
+
+.crew-main-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crew-main-state {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/*
+ * Team lines: the sub-agents hang below the main agent like a small org chart. A line runs down
+ * from the main agent's dot (::before of the list) and an elbow leads to every member (::before
+ * of the item); the last one ends the line.
+ */
+.crew-team {
+  position: relative;
+  margin-top: -6px;
+  padding: 6px 0 0 16px;
+}
+
+.crew-team > .crew-item {
+  position: relative;
+}
+
+.crew-team > .crew-item::before {
+  position: absolute;
+  top: -8px;
+  left: -6px;
+  width: 6px;
+  height: 26px;
+  content: "";
+  border-bottom: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  border-bottom-left-radius: 6px;
+}
+
+.crew-team > .crew-item:not(:last-child)::after {
+  position: absolute;
+  top: 0;
+  bottom: -8px;
+  left: -6px;
+  content: "";
+  border-left: 1px solid var(--border);
+}
+
+.crew-size-rows .crew-team > .crew-item::before {
+  height: 22px;
+}
+
+.crew-size-cards .crew-list,
+.crew-size-rows .crew-list {
+  gap: 8px;
+}
+
+.crew-size-rows .crew-list {
+  gap: 2px;
+}
+
+.crew-size-rows .crew-team > .crew-item:not(:last-child)::after {
+  bottom: -2px;
+}
+
+/* A card: the small figure on the left, name with run time, task and last step on the right. */
+.crew-size-cards .crew-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 2px;
+  border-radius: 10px;
+  transition:
+    background-color var(--crew-fade),
+    box-shadow var(--crew-fade);
+}
+
+.crew-size-cards .crew-button,
+.crew-size-rows .crew-button {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  border-radius: 10px;
+}
+
+.crew-size-cards .crew-button {
+  padding: 6px 8px;
+}
+
+.crew-card-figure {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+}
+
+.crew-card-figure .agent-figure {
+  z-index: 1;
+  border-radius: 0;
+}
+
+/* A small plinth under the figure's feet, its rim in the state color: the stage of the cards. */
+.crew-plinth {
+  width: 40px;
+  height: 9px;
+  margin-top: -5px;
+  background: color-mix(in srgb, var(--crew-color) 10%, var(--panel-raised));
+  border: 1px solid color-mix(in srgb, var(--crew-color) 70%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--crew-color) 28%, var(--bg));
+  transition:
+    background-color var(--crew-fade),
+    border-color var(--crew-fade),
+    box-shadow var(--crew-fade);
+}
+
+.crew-card-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* Wraps rather than cuts the name: with run time, tokens and cost the numbers move below it. */
+.crew-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.crew-card-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crew-card-meta {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.crew-card-task {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The last step, or a finished one's result: up to two lines. */
+.crew-card-say {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.crew-item.state-done .crew-card-say,
+.crew-item.state-quiet .crew-card-say,
+.crew-item.state-quiet .crew-card-name {
+  color: var(--muted);
+}
+
+.crew-item.state-quiet .crew-card-figure {
+  opacity: 0.72;
+}
+
+/* Only the one that waits stands out: a warm tint, an edge in the state color and its button. */
+.crew-size-cards .crew-item.state-waiting,
+.crew-size-rows .crew-item.state-waiting {
+  background: color-mix(in srgb, var(--warn) 13%, var(--panel-raised));
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+
+.crew-item.state-waiting .crew-card-say,
+.crew-item.state-waiting .crew-row-say {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.crew-size-cards .crew-item.picked:not(.state-waiting),
+.crew-size-rows .crew-item.picked:not(.state-waiting) {
+  background: var(--panel-raised);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+/* The files it touched lately, as small chips below the text, never a second line of noise. */
+.crew-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: -2px 0 0;
+  padding: 0 8px 0 60px;
+  list-style: none;
+}
+
+.crew-file {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+  background: var(--count-chip-bg);
+  border-radius: 999px;
+}
+
+.crew-file svg {
+  flex: none;
+}
+
+.crew-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A chip that leads into the second brain: a button with the chip's look. */
+.crew-file-item {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+}
+
+button.crew-file {
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+button.crew-file:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+button.crew-file:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* "View": the one clear action of a waiting card. */
+.crew-look {
+  align-self: flex-start;
+  min-height: 28px;
+  margin: 0 8px 6px 60px;
+  padding: 3px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-warn);
+  background: var(--warn);
+  border-radius: 6px;
+}
+
+.crew-look:hover {
+  background: color-mix(in srgb, var(--warn) 85%, var(--text));
+}
+
+.crew-look:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Without figures (calm mode) chips and button line up with the text after the dot. */
+.crew-size-cards.crew-bare .crew-files {
+  padding-left: 22px;
+}
+
+.crew-size-cards.crew-bare .crew-look {
+  margin-left: 22px;
+}
+
+.crew-size-rows .crew-look {
+  margin: 0 6px 6px 30px;
+}
+
+/* The item is no flex box here, so auto margins center the button under the figure. */
+.crew-size-figures .crew-look {
+  display: block;
+  margin: 6px auto 0;
+}
+
+.crew-strip .crew-look {
+  flex: none;
+  margin: 0;
+}
+
+/* The one who waits keeps a readable chip beside its button instead of sharing 130 px with it. */
+.crew-strip .crew-item:has(.crew-look) {
+  display: flex;
+  flex-basis: 250px;
+  gap: 6px;
+  align-items: center;
+  max-width: 340px;
+}
+
+/* A row: dot or face, name, last step, run time, all on one line. */
+.crew-size-rows .crew-item {
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+}
+
+.crew-size-rows .crew-button {
+  align-items: center;
+  padding: 4px 6px;
+}
+
+.crew-row-line {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 22px;
+}
+
+.crew-row-name {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crew-row-say {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crew-row-time {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.crew-size-rows .crew-say svg {
+  vertical-align: -2px;
+}
+
 /* Still under reduced motion and while saving power: no rising texts, the typing dots
    stand at three steps of light and the waiting ring stays fully lit. Colors still fade. */
 @media (prefers-reduced-motion: reduce) {
-  .crew-say,
+  .crew-say-new,
   .crew-typing,
   .crew-typing span,
   .crew-item.state-waiting .crew-stage::after,
@@ -17897,7 +18405,7 @@ button.sub-agent-card:focus-visible {
   }
 }
 
-:root.power-saving .crew-say,
+:root.power-saving .crew-say-new,
 :root.power-saving .crew-typing,
 :root.power-saving .crew-typing span,
 :root.power-saving .crew-item.state-waiting .crew-stage::after,

@@ -555,6 +555,18 @@ impl SessionTally {
         })
     }
 
+    /// Each transcript file on its own, a response counted once per file; the sub-agents'
+    /// files are theirs alone, so this is what each sub-agent used.
+    pub fn files(&self) -> impl Iterator<Item = (&Path, Bucket)> {
+        self.files.iter().map(|(path, file)| {
+            let mut total = Bucket::default();
+            for entry in file.entries.values() {
+                total.add(&entry.bucket);
+            }
+            (path.as_path(), total)
+        })
+    }
+
     /// The whole conversation.
     pub fn total(&self) -> Bucket {
         let mut total = Bucket::default();
