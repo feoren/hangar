@@ -10,6 +10,7 @@ const SUPPORT: ModelSupport = {
   lmstudio: { state: "unchecked" },
   llamaapp: { state: "yes" },
   strata: { state: "no", reason: "login_required" },
+  unsloth: { state: "unchecked" },
 };
 
 describe("parseSourceSupport", () => {

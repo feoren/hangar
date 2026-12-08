@@ -367,6 +367,13 @@ export function startProblem(error: string, t: Translate): string {
   if (provider !== null) {
     return t("terminal.cloudKeyMissing", { provider: PROVIDER_NAMES[provider] });
   }
+  // Unsloth's key is a local server's (start_model.rs `KeyOwner::Local`), also named by `NoKey`.
+  if (/^No Unsloth key is stored;/.test(error)) {
+    return t("localLlm.hint.keyMissing", { name: "Unsloth" });
+  }
+  if (/^The Unsloth key was entered for another address;/.test(error)) {
+    return t("localLlm.hint.keyAddress", { name: "Unsloth" });
+  }
   return (
     defaultAddressProblem(error, t) ??
     localGoneProblem(error, t) ??

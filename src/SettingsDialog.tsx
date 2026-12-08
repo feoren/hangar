@@ -16,7 +16,7 @@ import { BrainShapePicker } from "./BrainShapePicker";
 import { ProviderSettings } from "./ProviderSettings";
 import type { Profile } from "./api";
 import { Dialog } from "./Dialog";
-import { DialogResizeHandles, useDialogSize, type DialogSizeBounds } from "./DialogResize";
+import type { DialogSizeBounds } from "./DialogResize";
 import { GeneralSettings, type ClosedHistory } from "./GeneralSettings";
 import { highlightRuns } from "./fuzzy";
 import { useT, type MessageKey } from "./i18n";
@@ -306,7 +306,6 @@ export function SettingsDialog(props: Props) {
   const panel = useRef<HTMLDivElement>(null);
   const showAllSwitch = useRef<HTMLInputElement>(null);
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow);
-  const size = useDialogSize(SIZE_BOUNDS);
   const showAll = props.settings.showAllSettings;
   const sections = listedSections(showAll, section);
   const hits = useMemo(() => searchSettings(query, t), [query, t]);
@@ -410,8 +409,8 @@ export function SettingsDialog(props: Props) {
   return (
     <Dialog
       labelledBy="settings-title"
-      className="settings resizable"
-      style={size.style}
+      className="settings"
+      resize={SIZE_BOUNDS}
       onClose={props.onClose}
     >
       <div className="dialog-header settings-header">
@@ -561,8 +560,6 @@ export function SettingsDialog(props: Props) {
           </div>
         )}
       </div>
-
-      <DialogResizeHandles state={size} />
     </Dialog>
   );
 }

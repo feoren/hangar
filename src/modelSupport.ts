@@ -9,7 +9,14 @@ import type { MessageKey } from "./i18n";
 import { SERVER_NAMES } from "./localLlm";
 
 /** The columns, in the order the start menu lists the sources. */
-export const MODEL_SOURCES = ["openrouter", "ollama", "lmstudio", "llamaapp", "strata"] as const;
+export const MODEL_SOURCES = [
+  "openrouter",
+  "ollama",
+  "lmstudio",
+  "llamaapp",
+  "strata",
+  "unsloth",
+] as const;
 export type ModelSourceId = (typeof MODEL_SOURCES)[number];
 
 /** Product names; not translated. */
@@ -19,6 +26,7 @@ export const SOURCE_NAMES: Readonly<Record<ModelSourceId, string>> = {
   lmstudio: SERVER_NAMES.lmstudio,
   llamaapp: SERVER_NAMES.llamaapp,
   strata: SERVER_NAMES.strata,
+  unsloth: SERVER_NAMES.unsloth,
 };
 
 /** The text of each reason the catalog can name. */
@@ -48,7 +56,7 @@ export function parseSourceSupport(value: unknown): SourceSupport {
   return UNCHECKED;
 }
 
-/** The program's five answers, or `null` when the catalog does not know the program. */
+/** The program's six answers, or `null` when the catalog does not know the program. */
 export function profileModelSupport(profile: {
   readonly modelSupport?: unknown;
 }): ModelSupport | null {
@@ -60,6 +68,7 @@ export function profileModelSupport(profile: {
     lmstudio: parseSourceSupport(Reflect.get(value, "lmstudio")),
     llamaapp: parseSourceSupport(Reflect.get(value, "llamaapp")),
     strata: parseSourceSupport(Reflect.get(value, "strata")),
+    unsloth: parseSourceSupport(Reflect.get(value, "unsloth")),
   };
 }
 

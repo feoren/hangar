@@ -180,8 +180,8 @@
 #                    program keeps its own default. Codex CLI's efforts per model come from its
 #                    own model list (src-tauri/src/codex_models.rs) when that file is readable.
 #   local            Optional. How the program runs against a local LLM server (Ollama, LM Studio,
-#                    Llama, Strata): { ollama = { args = [...], env = { NAME = "value" } },
-#                    lmstudio = { ... }, llamaapp = { ... }, strata = { ... } }.
+#                    Llama, Strata, Unsloth): { ollama = { args = [...], env = { NAME = "value" } },
+#                    lmstudio = { ... }, llamaapp = { ... }, strata = { ... }, unsloth = { ... } }.
 #                    {model} must appear in args or in an env value (for a program that takes
 #                    the model only from a variable). args go where model_args go; env is
 #                    applied last, after the profile's env and its secret_env, so a real
@@ -189,7 +189,9 @@
 #                    Placeholders in args and env values: {model} and {base} (the server's base
 #                    URL, http://127.0.0.1:11434 for Ollama, http://127.0.0.1:1234 for LM
 #                    Studio, http://127.0.0.1:9931 for Llama (llama.app), http://127.0.0.1:8080
-#                    for Strata, or the address set in Settings > Providers), nothing else. An empty
+#                    for Strata, http://127.0.0.1:8888 for Unsloth, or the address set in Settings >
+#                    Providers), nothing else; {key} in env values of Unsloth only (its API key from
+#                    the OS keychain, filled at each start, never in args). An empty
 #                    env value sets the variable empty. An entry without {base} leaves the
 #                    address to the program; it is offered only while the server keeps its
 #                    default address (src-tauri/src/local_address.rs).
@@ -205,7 +207,7 @@
 #                    key is stored. Evidence: docs/wiki/pages/syntheses/cloud-models-per-agent.md.
 #   model_sources_not  Optional. Why the program cannot use a model source it has no `local` or
 #                    `remote` launch for: { openrouter = "login_required", ollama = "...",
-#                    lmstudio = "...", llamaapp = "...", strata = "..." }, each one of own_models_only, config_file_only,
+#                    lmstudio = "...", llamaapp = "...", strata = "...", unsloth = "..." }, each one of own_models_only, config_file_only,
 #                    login_required, no_model_per_start, key_as_argument_only, other_protocol,
 #                    writes_user_settings (an unknown name is an error, and so is a reason beside a
 #                    launch). Settings > Providers shows it in its table; a source with neither a
@@ -279,7 +281,10 @@ effort_args = ["--effort", "{effort}"]
 # docs/AI_REFERENCE.md, base URL without /v1), so the variables are LM Studio's. Measured 2026-12-07
 # with Claude Code 2.1.339 against a local probe server: POST /v1/messages at the base, the token as
 # bearer (docs/wiki/pages/syntheses/local-models-per-agent.md).
-local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "ollama", ANTHROPIC_API_KEY = "" } }, lmstudio = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "lmstudio", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, llamaapp = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "llamaapp", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, strata = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "strata", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } } }
+# Unsloth: Anthropic Messages at POST /v1/messages, the key from the keychain as the bearer token
+# (`{key}` is filled at each start, never stored with the session). From the docs only
+# (unsloth.ai/docs/basics/api), nothing ran against Unsloth.
+local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "ollama", ANTHROPIC_API_KEY = "" } }, lmstudio = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "lmstudio", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, llamaapp = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "llamaapp", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, strata = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "strata", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, unsloth = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key}", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } } }
 # OpenRouter (ADR 0038): ANTHROPIC_BASE_URL without /v1 (Claude Code appends /v1/messages), the
 # key as ANTHROPIC_AUTH_TOKEN and ANTHROPIC_API_KEY explicitly empty
 # (https://openrouter.ai/docs/guides/coding-agents/claude-code-integration). The alias variables
@@ -359,7 +364,10 @@ effort_args = ["-c", "model_reasoning_effort={effort}"]
 # below, with the Responses API both serve (POST /v1/responses) and no key. Measured 2026-12-07 with
 # Codex CLI 0.174.0 against a local probe server: POST /v1/responses with the chosen model.
 # `--oss` only knows ollama and lmstudio.
-local = { ollama = { args = ["--oss", "--local-provider", "ollama", "-m", "{model}"] }, lmstudio = { args = ["--oss", "--local-provider", "lmstudio", "-m", "{model}"] }, llamaapp = { args = ["-c", "model_provider=llamaapp", "-c", "model_providers.llamaapp.name=Llama", "-c", "model_providers.llamaapp.base_url={base}/v1", "-c", "model_providers.llamaapp.wire_api=responses", "-m", "{model}"] }, strata = { args = ["-c", "model_provider=strata", "-c", "model_providers.strata.name=Strata", "-c", "model_providers.strata.base_url={base}/v1", "-c", "model_providers.strata.wire_api=responses", "-m", "{model}"] } }
+# Unsloth: a provider for this start alone as for Llama and Strata; `env_key` names the variable
+# Codex reads the bearer key from, which Hangar fills from the keychain at the start. From the docs
+# only, nothing ran against Unsloth.
+local = { ollama = { args = ["--oss", "--local-provider", "ollama", "-m", "{model}"] }, lmstudio = { args = ["--oss", "--local-provider", "lmstudio", "-m", "{model}"] }, llamaapp = { args = ["-c", "model_provider=llamaapp", "-c", "model_providers.llamaapp.name=Llama", "-c", "model_providers.llamaapp.base_url={base}/v1", "-c", "model_providers.llamaapp.wire_api=responses", "-m", "{model}"] }, strata = { args = ["-c", "model_provider=strata", "-c", "model_providers.strata.name=Strata", "-c", "model_providers.strata.base_url={base}/v1", "-c", "model_providers.strata.wire_api=responses", "-m", "{model}"] }, unsloth = { args = ["-c", "model_provider=unsloth", "-c", "model_providers.unsloth.name=Unsloth", "-c", "model_providers.unsloth.base_url={base}/v1", "-c", "model_providers.unsloth.wire_api=responses", "-c", "model_providers.unsloth.env_key=UNSLOTH_API_KEY", "-m", "{model}"], env = { UNSLOTH_API_KEY = "{key}" } } }
 # OpenRouter (ADR 0038): a model provider set up for this start alone with -c overrides in dotted
 # notation; a bare value that is no TOML value is read as a string
 # (https://learn.chatgpt.com/docs/config-file/config-advanced, "model_providers" and "--config").
@@ -411,7 +419,7 @@ models = [
 ]
 model_args = ["-m", "{model}"]
 # Speaks only the Gemini API, which none of the three sources serves.
-model_sources_not = { openrouter = "other_protocol", ollama = "other_protocol", lmstudio = "other_protocol", llamaapp = "other_protocol", strata = "other_protocol" }
+model_sources_not = { openrouter = "other_protocol", ollama = "other_protocol", lmstudio = "other_protocol", llamaapp = "other_protocol", strata = "other_protocol", unsloth = "other_protocol" }
 icon = "G"
 homepage = "https://github.com/google-gemini/gemini-cli"
 install_windows = "npm install -g @google/gemini-cli"
@@ -425,7 +433,7 @@ name = "Antigravity CLI"
 commands = ["agy"]
 resume_args = ["--continue"]
 # Gemini API only, an API key needs `modelProvider` in its settings file.
-model_sources_not = { openrouter = "other_protocol", ollama = "other_protocol", lmstudio = "other_protocol", llamaapp = "other_protocol", strata = "other_protocol" }
+model_sources_not = { openrouter = "other_protocol", ollama = "other_protocol", lmstudio = "other_protocol", llamaapp = "other_protocol", strata = "other_protocol", unsloth = "other_protocol" }
 icon = "Ag"
 homepage = "https://antigravity.google"
 install_windows = "irm https://antigravity.google/cli/install.ps1 | iex"
@@ -487,7 +495,7 @@ resume_args = ["--continue"]
 # docs/wiki/pages/sources/cursor-gate-live-measurement.md.
 capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "cursor_plugin", measured = true, min_version = "2026.11.19" }
 # Sign-in required, requests go through the vendor.
-model_sources_not = { openrouter = "login_required", ollama = "login_required", lmstudio = "login_required", llamaapp = "login_required", strata = "login_required" }
+model_sources_not = { openrouter = "login_required", ollama = "login_required", lmstudio = "login_required", llamaapp = "login_required", strata = "login_required", unsloth = "login_required" }
 icon = "Cu"
 homepage = "https://cursor.com/cli"
 install_windows = "irm 'https://cursor.com/install?win32=true' | iex"
@@ -556,7 +564,7 @@ name = "Kiro CLI"
 commands = ["kiro-cli"]
 resume_args = ["chat", "--resume"]
 # Hosted models only, sign-in required.
-model_sources_not = { openrouter = "login_required", ollama = "login_required", lmstudio = "login_required", llamaapp = "login_required", strata = "login_required" }
+model_sources_not = { openrouter = "login_required", ollama = "login_required", lmstudio = "login_required", llamaapp = "login_required", strata = "login_required", unsloth = "login_required" }
 icon = "Ki"
 homepage = "https://kiro.dev"
 install_unix = "curl -fsSL https://cli.kiro.dev/install | bash"
@@ -596,7 +604,7 @@ agent_program = "opencode"
 # gate plugin, a catalog launch cannot merge two JSON objects (`{` and `}` are placeholder
 # characters), 1.x and 2.x differ in schema, and an id missing from OpenCode's own list silently
 # starts another model (measured 2.4.4): docs/wiki/pages/sources/provider-probe-measurement.md.
-model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only" }
+model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "O"
 homepage = "https://opencode.ai"
 install_windows = "npm install -g @opencode/cli"
@@ -623,7 +631,11 @@ instruction_args = ["--read", "{file}"]
 # `--openai-api-key`, which win over a user's .aider.conf.yml and a project's .env (a conf file with
 # openai-api-base made --set-env and the environment lose when measured). Measured 2026-12-07 with Aider
 # 0.86.2 against a local probe server: POST /v1/chat/completions with the chosen model and the key.
+# Not Unsloth: its key could only go in OPENAI_API_KEY (an argument would be visible to other
+# programs), and a user's .aider.conf.yml or a project's .env wins over the environment (measured
+# above), so a real OpenAI key from there would be sent to Unsloth. Hence `model_sources_not` below.
 local = { ollama = { args = ["--model", "ollama_chat/{model}"], env = { OLLAMA_API_BASE = "{base}" } }, lmstudio = { args = ["--model", "lm_studio/{model}"], env = { LM_STUDIO_API_BASE = "{base}/v1", LM_STUDIO_API_KEY = "dummy-api-key" } }, llamaapp = { args = ["--model", "openai/{model}", "--openai-api-base", "{base}/v1", "--openai-api-key", "llama-app"] }, strata = { args = ["--model", "openai/{model}", "--openai-api-base", "{base}/v1", "--openai-api-key", "strata"] } }
+model_sources_not = { unsloth = "config_file_only" }
 # OpenRouter (ADR 0038): LiteLLM's openrouter/ prefix with OPENROUTER_API_KEY
 # (https://aider.chat/docs/llms/openrouter.html). The base is pinned so a project's own .env
 # cannot send the key elsewhere: LiteLLM takes OPENROUTER_API_BASE (litellm/main.py, the
@@ -683,7 +695,7 @@ remote = { openrouter = { protocol = "origin", env = { GOOSE_PROVIDER = "openrou
 id = "crush"
 name = "Crush"
 commands = ["crush"]
-model_sources_not = { openrouter = "no_model_per_start", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only" }
+model_sources_not = { openrouter = "no_model_per_start", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "Cr"
 homepage = "https://github.com/charmbracelet/crush"
 install_windows = "winget install charmbracelet.crush"
@@ -708,7 +720,7 @@ capabilities = { pre_edit_block = true, context_inject = false, per_session_conf
 # interactive: docs/wiki/pages/sources/provider-probe-measurement.md. The address is the program's
 # own; the user's models.json can change it. Ollama and LM Studio only through models.json.
 remote = { openrouter = { protocol = "openai", args = ["--model", "openrouter/{model}"], env = { OPENROUTER_API_KEY = "{key}" } } }
-model_sources_not = { ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only" }
+model_sources_not = { ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "Pi"
 homepage = "https://github.com/earendil-works/pi"
 install_windows = "powershell -c \"irm https://pi.dev/install.ps1 | iex\""
@@ -746,7 +758,7 @@ packages = { npm = "@oh-my-pi/pi-coding-agent" }
 id = "forge"
 name = "ForgeCode"
 commands = ["forge"]
-model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only" }
+model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "F"
 homepage = "https://forgecode.dev"
 install_unix = "curl -fsSL https://forgecode.dev/cli | sh"
@@ -755,7 +767,7 @@ install_unix = "curl -fsSL https://forgecode.dev/cli | sh"
 id = "kode"
 name = "Kode CLI"
 commands = ["kode", "kwa"]
-model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only" }
+model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "Ko"
 homepage = "https://github.com/shareAI-lab/Kode-CLI"
 install_windows = "npm install -g @shareai-lab/kode"
@@ -768,7 +780,7 @@ id = "codebuff"
 name = "Codebuff"
 commands = ["codebuff"]
 # Account required; an own endpoint only through the interactive /byok.
-model_sources_not = { openrouter = "login_required", ollama = "login_required", lmstudio = "login_required", llamaapp = "login_required", strata = "login_required" }
+model_sources_not = { openrouter = "login_required", ollama = "login_required", lmstudio = "login_required", llamaapp = "login_required", strata = "login_required", unsloth = "login_required" }
 icon = "Cb"
 homepage = "https://codebuff.com"
 install_windows = "npm install -g codebuff"
@@ -781,7 +793,7 @@ id = "cline"
 name = "Cline CLI"
 commands = ["cline"]
 skill_dirs = { global = [".cline/skills"], project = [".cline/skills", ".clinerules/skills", ".claude/skills"] }
-model_sources_not = { openrouter = "key_as_argument_only", ollama = "writes_user_settings", lmstudio = "writes_user_settings", llamaapp = "writes_user_settings", strata = "writes_user_settings" }
+model_sources_not = { openrouter = "key_as_argument_only", ollama = "writes_user_settings", lmstudio = "writes_user_settings", llamaapp = "writes_user_settings", strata = "writes_user_settings", unsloth = "writes_user_settings" }
 icon = "Cl"
 homepage = "https://docs.cline.bot/cline-cli/overview"
 install_windows = "npm i -g cline"
@@ -794,7 +806,7 @@ id = "vibe"
 name = "Mistral Vibe"
 commands = ["vibe"]
 resume_args = ["--continue"]
-model_sources_not = { ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only" }
+model_sources_not = { ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "V"
 homepage = "https://github.com/mistralai/mistral-vibe"
 install_windows = "uv tool install mistral-vibe"
@@ -814,7 +826,7 @@ resume_args = ["--resume"]
 # measured = false keeps it off): docs/wiki/pages/syntheses/agent-gate-adapters.md. Floor: the
 # version the CLI reference names.
 capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "droid_settings", measured = false, min_version = "0.174.0" }
-model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only" }
+model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "D"
 homepage = "https://docs.factory.com/cli/getting-started/quickstart"
 
@@ -823,7 +835,7 @@ id = "amp"
 name = "Amp"
 commands = ["amp"]
 skill_dirs = { global = [".config/agents/skills", ".agents/skills", ".config/amp/skills", ".claude/skills"], project = [".agents/skills", ".claude/skills"] }
-model_sources_not = { openrouter = "own_models_only", ollama = "own_models_only", lmstudio = "own_models_only", llamaapp = "own_models_only", strata = "own_models_only" }
+model_sources_not = { openrouter = "own_models_only", ollama = "own_models_only", lmstudio = "own_models_only", llamaapp = "own_models_only", strata = "own_models_only", unsloth = "own_models_only" }
 icon = "Am"
 homepage = "https://ampcode.com/manual"
 latest = { npm = "@sourcegraph/amp", compare = "equal" }
@@ -868,7 +880,7 @@ id = "openclaw"
 name = "OpenClaw"
 commands = ["openclaw"]
 args = ["tui", "--local"]
-model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only" }
+model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "OC"
 homepage = "https://github.com/openclaw/openclaw"
 install_windows = "iwr -useb https://openclaw.ai/install.ps1 | iex"

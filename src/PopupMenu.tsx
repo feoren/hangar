@@ -52,8 +52,17 @@ export type PopupItem =
       type: "action";
       key: string;
       label: string;
+      /**
+       * Shown instead of `label` when that runs too long (a model id); `label` stays what screen
+       * readers say and what typing jumps to, and belongs in `title`.
+       */
+      shortLabel?: string;
       /** Dimmed suffix after the name, e.g. the version. */
       detail?: string;
+      /** Cells at the row's end, before the hint: a model's size and traffic light. */
+      meta?: React.ReactNode;
+      /** A row that adds something ("Add model …"): it stands out from the choices around it. */
+      accent?: boolean;
       shortcut?: string;
       /** Leading image, e.g. a program's badge. */
       icon?: React.ReactNode;
@@ -94,16 +103,29 @@ export type PopupItem =
       run: () => void;
     }
   | { type: "separator"; key: string }
-  /** Small caption above a group of entries; not focusable. */
-  | { type: "heading"; key: string; label: string }
+  /** Small caption above a group of entries, with an optional mark; not focusable. */
+  | { type: "heading"; key: string; label: string; icon?: React.ReactNode }
   /**
    * A short sentence in the menu, e.g. why an option is missing; not focusable. `describes`
    * names the key of the entry it explains: screen readers read it along with that entry.
    */
   | { type: "note"; key: string; label: string; describes?: string };
 
+/**
+ * A field at the top of a long menu that narrows its rows. Typing on a row goes into it, Down
+ * arrow goes from it to the first row and Up arrow on the first row back to it; Escape empties it
+ * first. The caller filters `items`.
+ */
+export interface PopupFilter {
+  value: string;
+  label: string;
+  placeholder: string;
+  onChange: (value: string) => void;
+}
+
 interface Props {
   items: readonly PopupItem[];
+  filter?: PopupFilter | undefined;
   /** Name of the menu for screen readers. */
   label: string;
   /** Top left corner in the window (clientX/clientY); the menu moves into the window if space is short. */
@@ -158,6 +180,7 @@ interface RowDrag {
  */
 export function PopupMenu({
   items,
+  filter,
   label,
   position,
   flipAbove,
@@ -182,6 +205,7 @@ export function PopupMenu({
     drop: { key: string; after: boolean } | null;
   } | null>(null);
   const panel = useRef<HTMLUListElement>(null);
+  const filterField = useRef<HTMLInputElement>(null);
   const buttons = useRef(new Map<number, HTMLButtonElement>());
   /** Buttons at a row's end, by `${index}:${position}`. */
   const secondaries = useRef(new Map<string, HTMLButtonElement>());
@@ -330,6 +354,12 @@ export function PopupMenu({
 
   // Rows that move, appear or go: the focus stays with its entry.
   useLayoutEffect(() => {
+    // Typing in the filter changes the rows: the focus stays in the field, Down arrow starts over.
+    if (filterField.current !== null && document.activeElement === filterField.current) {
+      setCurrent(firstIndex(entries));
+      setSecondaryAt(-1);
+      return;
+    }
     const index = items.findIndex((item) => item.key === focusKey.current);
     if (index < 0) return;
     const active = document.activeElement;
@@ -443,8 +473,51 @@ export function PopupMenu({
     element.addEventListener("lostpointercapture", onCancel);
   };
 
+  /** Keys in the filter field: typing stays there, the arrows and Enter reach the rows. */
+  const onFilterKey = (event: React.KeyboardEvent, field: PopupFilter) => {
+    const first = firstIndex(entries);
+    switch (event.key) {
+      case "ArrowDown":
+        if (first >= 0) focusAt(first, -1);
+        break;
+      case "Enter":
+        if (first >= 0) activate(first);
+        break;
+      case "Escape":
+        if (field.value !== "") field.onChange("");
+        else if (onBack !== undefined) onBack();
+        else onClose("dismiss");
+        break;
+      case "Tab":
+        onClose("dismiss");
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+  };
+
   const onKeyDown = (event: React.KeyboardEvent) => {
     event.stopPropagation();
+    if (filter !== undefined && event.target === filterField.current) {
+      onFilterKey(event, filter);
+      return;
+    }
+    if (filter !== undefined && secondaryAt < 0) {
+      const typed =
+        event.key.length === 1 &&
+        event.key !== " " &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey;
+      const top = event.key === "ArrowUp" && current === firstIndex(entries);
+      if (typed || top) {
+        event.preventDefault();
+        if (typed) filter.onChange(filter.value + event.key);
+        filterField.current?.focus();
+        return;
+      }
+    }
     if (event.key === "Escape" && rowDrag.current?.started === true) {
       event.preventDefault();
       rowDrag.current.stop(false);
@@ -521,6 +594,23 @@ export function PopupMenu({
         event.preventDefault();
       }}
     >
+      {filter !== undefined && (
+        <li role="none" className="menu-filter">
+          <input
+            ref={filterField}
+            type="search"
+            className="menu-filter-input"
+            aria-label={filter.label}
+            placeholder={filter.placeholder}
+            value={filter.value}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => {
+              filter.onChange(event.currentTarget.value);
+            }}
+          />
+        </li>
+      )}
       {items.map((item, index) => {
         if (item.type === "separator") {
           return <li key={item.key} role="separator" className="menu-separator" />;
@@ -528,6 +618,7 @@ export function PopupMenu({
         if (item.type === "heading") {
           return (
             <li key={item.key} role="presentation" className="menu-heading">
+              {item.icon}
               {item.label}
             </li>
           );
@@ -587,6 +678,7 @@ export function PopupMenu({
               className={
                 (item.current === true ? "menu-item current" : "menu-item") +
                 (item.quiet === true ? " quiet" : "") +
+                (item.accent === true ? " accent" : "") +
                 (subOpen === null ? "" : " open")
               }
               title={item.title}
@@ -616,7 +708,14 @@ export function PopupMenu({
             >
               {item.icon}
               <span className="menu-label">
-                {item.label}
+                {item.shortLabel === undefined ? (
+                  item.label
+                ) : (
+                  <>
+                    <span aria-hidden="true">{item.shortLabel}</span>
+                    <span className="sr-only">{item.label}</span>
+                  </>
+                )}
                 {item.detail && (
                   <span className="menu-detail">
                     <span aria-hidden="true"> · </span>
@@ -624,6 +723,7 @@ export function PopupMenu({
                   </span>
                 )}
               </span>
+              {item.meta}
               <span className="menu-hint" aria-hidden={sub === undefined ? undefined : true}>
                 {sub === undefined ? (item.shortcut ?? "") : "›"}
               </span>

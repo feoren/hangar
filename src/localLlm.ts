@@ -1,5 +1,5 @@
 // Models per start and the local model servers (ADR 0022): which models a program offers, whether
-// Ollama, LM Studio, Llama and Strata run on this computer and which models they hold, what the top bar says
+// Ollama, LM Studio, Llama, Strata and Unsloth run on this computer and which models they hold, what the top bar says
 // about them and which sections the start menu shows. Pure: the backend probes the servers
 // (`local_llm.rs`), the window only reads its answer (useLocalLlm.ts).
 
@@ -25,7 +25,13 @@ import {
 import type { MessageKey, Translate } from "./i18n";
 
 /** The servers in the order the top bar and the start menu show them. */
-export const LOCAL_SERVERS: readonly LocalServerId[] = ["ollama", "lmstudio", "llamaapp", "strata"];
+export const LOCAL_SERVERS: readonly LocalServerId[] = [
+  "ollama",
+  "lmstudio",
+  "llamaapp",
+  "strata",
+  "unsloth",
+];
 
 /** The programs that can download a model from Hugging Face by themselves (modelHub.ts). */
 export type InstallServer = "ollama" | "lmstudio";
@@ -51,6 +57,7 @@ export const SERVER_NAMES: Readonly<Record<LocalServerId, string>> = {
   // "llama.app" says which Llama is meant: the desktop app, not one of the Llama models.
   llamaapp: "Llama (llama.app)",
   strata: "Strata",
+  unsloth: "Unsloth",
 };
 
 /** The stops of the traffic light next to a local model (model_fit.rs); `unknown`: no statement. */
@@ -76,13 +83,36 @@ export interface LocalModel {
   label: string;
   /** In memory right now, so it answers without a wait. */
   loaded: boolean;
+  /** The size on disk in bytes, as the server reports it; missing when it does not. */
+  size?: number;
   /** Missing: no statement (an older backend, or no size and hardware known). */
   fit?: ModelFit;
+}
+
+/**
+ * Why a server that is not running is more than "off" (Rust `Hint`): its program runs but the
+ * server does not answer, or it was found and wants a key that is missing or was refused.
+ */
+export type ServerHint = "appOnly" | "keyMissing" | "keyRejected" | "keyAddress";
+
+function isHint(value: unknown): value is ServerHint {
+  return (
+    value === "appOnly" ||
+    value === "keyMissing" ||
+    value === "keyRejected" ||
+    value === "keyAddress"
+  );
 }
 
 export interface LocalServer {
   running: boolean;
   models: LocalModel[];
+  /** Only while the server is not running: what to say instead of "off". */
+  hint?: ServerHint;
+  /** With `appOnly`: Hangar can start the server itself (LM Studio's `lms server start`). */
+  startable?: true;
+  /** A key is stored for the server (Unsloth); the key itself never reaches the window. */
+  keyStored?: true;
   /**
    * Settings name another address than the default (Settings > Providers); programs that reach
    * the server only at its default are not offered then. Missing: the default.
@@ -221,16 +251,29 @@ function parseServer(value: unknown): LocalServer | null {
       if (!validModelId(id) || seen.has(id)) continue;
       seen.add(id);
       const fit = parseFit(field(item, "fit"));
+      const size = bytes(field(item, "size"));
       models.push({
         id,
         label: labelOf(field(item, "label"), id),
         loaded: field(item, "loaded") === true,
+        ...(size === undefined ? {} : { size }),
         // No stop is the same as none sent: the model then reads as "size unknown".
         ...(fit.level === "unknown" ? {} : { fit }),
       });
     }
   }
-  return field(value, "custom") === true ? { running, models, custom: true } : { running, models };
+  const hint = field(value, "hint");
+  const shownHint = !running && isHint(hint) ? hint : undefined;
+  return {
+    running,
+    models,
+    ...(field(value, "custom") === true ? { custom: true as const } : {}),
+    ...(shownHint === undefined ? {} : { hint: shownHint }),
+    ...(shownHint === "appOnly" && field(value, "startable") === true
+      ? { startable: true as const }
+      : {}),
+    ...(field(value, "keyStored") === true ? { keyStored: true as const } : {}),
+  };
 }
 
 /**
@@ -246,12 +289,22 @@ export function parseLocalLlmState(value: unknown): LocalLlmState | null {
   // A state from before a server existed lacks its key: that server counts as off.
   const llamaapp = parseServer(field(value, "llamaapp"));
   const strata = parseServer(field(value, "strata"));
-  if (ollama === null && lmstudio === null && llamaapp === null && strata === null) return null;
+  const unsloth = parseServer(field(value, "unsloth"));
+  if (
+    ollama === null &&
+    lmstudio === null &&
+    llamaapp === null &&
+    strata === null &&
+    unsloth === null
+  ) {
+    return null;
+  }
   return {
     ollama: ollama ?? off,
     lmstudio: lmstudio ?? off,
     llamaapp: llamaapp ?? off,
     strata: strata ?? off,
+    unsloth: unsloth ?? off,
   };
 }
 
@@ -271,6 +324,9 @@ function sameServer(a: LocalServer, b: LocalServer): boolean {
   return (
     a.running === b.running &&
     a.custom === b.custom &&
+    a.hint === b.hint &&
+    a.startable === b.startable &&
+    a.keyStored === b.keyStored &&
     a.models.length === b.models.length &&
     a.models.every((model, index) => {
       const other = b.models[index];
@@ -279,6 +335,7 @@ function sameServer(a: LocalServer, b: LocalServer): boolean {
         model.id === other.id &&
         model.label === other.label &&
         model.loaded === other.loaded &&
+        model.size === other.size &&
         sameFit(model.fit, other.fit)
       );
     })
@@ -378,10 +435,48 @@ function usableLocalSources(
   );
 }
 
+/**
+ * The friendly sentence for a server that is not running but has a hint, with what to do about
+ * it: "LM Studio runs, but its server is off. Turn it on in LM Studio under Developer ...";
+ * `null` without a hint. `withStart`: the place has a "Start server" button (the menu, Settings),
+ * so the sentence may say it can be started there; a tooltip has none and must not promise it.
+ */
+export function hintText(
+  id: LocalServerId,
+  server: LocalServer,
+  t: Translate,
+  withStart = false,
+): string | null {
+  const name = SERVER_NAMES[id];
+  switch (server.hint) {
+    case "keyMissing":
+      return t("localLlm.hint.keyMissing", { name });
+    case "keyRejected":
+      return t("localLlm.hint.keyRejected", { name });
+    case "keyAddress":
+      return t("localLlm.hint.keyAddress", { name });
+    case "appOnly":
+      if (id === "strata") return t("localLlm.hint.noModel", { name });
+      if (id === "lmstudio") {
+        return t(
+          withStart && server.startable === true
+            ? "localLlm.hint.startable"
+            : "localLlm.hint.lmstudio",
+          {
+            name,
+          },
+        );
+      }
+      return t("localLlm.hint.appOnly", { name });
+    default:
+      return null;
+  }
+}
+
 /** "Ollama runs · 4 models" / "Ollama is off": the badge's tooltip and accessible name. */
 export function serverText(id: LocalServerId, server: LocalServer, t: Translate): string {
   const name = SERVER_NAMES[id];
-  if (!server.running) return t("localLlm.off", { name });
+  if (!server.running) return hintText(id, server, t) ?? t("localLlm.off", { name });
   const count = server.models.length;
   const models =
     count === 0
@@ -396,6 +491,8 @@ export interface ModelEntry {
   model: SessionModel;
   label: string;
   loaded: boolean;
+  /** A local model's size on disk in bytes, when its server reports it. */
+  size?: number;
   /** A local model's traffic light; only local models have one. */
   fit?: ModelFit;
   /** An Ollama model installed from Hugging Face: the menu offers to remove it. */
@@ -413,6 +510,11 @@ export interface ModelSection {
   entries: ModelEntry[];
   /** A running Ollama or LM Studio on this computer: "Add model …" follows its models. */
   add?: InstallServer;
+  /**
+   * A server that is not running but has a hint (its program runs without it, or a key is
+   * missing): the section holds no models, only the hint in the menu.
+   */
+  hint?: { server: LocalServerId; state: LocalServer };
   /** A cloud provider with a key: "Search model …" follows the models picked last. */
   search?: boolean;
   /**
@@ -440,7 +542,8 @@ export interface CloudMenuState {
  * the search. Without a key no cloud
  * section shows at all; the way in is Settings > Providers (ADR 0038). A local section without
  * entries is left out unless its server can take a model ("Add model …"); empty means the row
- * gets no "›".
+ * gets no "›". A server that does not run but has a hint ("LM Studio runs, but its server is off")
+ * gets a section with that hint instead of models.
  */
 export function modelSections(
   profile: Pick<
@@ -467,7 +570,19 @@ export function modelSections(
   }
   for (const id of local === null ? [] : usableLocalSources(profile, local)) {
     const server = local?.[id];
-    if (server === undefined || !server.running) continue;
+    if (server === undefined) continue;
+    if (!server.running) {
+      // Not running, but more than "off": the menu says so and what to do (hintText).
+      if (server.hint !== undefined) {
+        sections.push({
+          source: id,
+          heading: SERVER_NAMES[id],
+          entries: [],
+          hint: { server: id, state: server },
+        });
+      }
+      continue;
+    }
     // A server on another computer cannot take a model from here (the traffic light judges this
     // one), so it offers no "Add model".
     const add = isInstallServer(id) && server.custom !== true ? id : undefined;
@@ -479,6 +594,7 @@ export function modelSections(
         model: { source: id, id: model.id },
         label: model.label,
         loaded: model.loaded,
+        ...(model.size === undefined ? {} : { size: model.size }),
         fit: model.fit ?? UNKNOWN_FIT,
         ...(removableModel(id, model.id) ? { removable: true as const } : {}),
         efforts: [],

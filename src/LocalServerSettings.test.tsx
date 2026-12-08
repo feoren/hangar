@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 
 import type { Profile } from "./api";
 import { createTranslator, I18nContext } from "./i18n";
-import type { LocalLlmState } from "./localLlm";
+import { parseLocalLlmState, type LocalLlmState } from "./localLlm";
 import { LocalServerSettings } from "./LocalServerSettings";
 
 interface View {
@@ -22,11 +22,16 @@ interface View {
 
 interface Mocks {
   view: (address: string | null, defaultAddress: string, plainRemote?: boolean) => View;
-  addresses: Record<"ollama" | "lmstudio" | "llamaapp" | "strata", View>;
+  addresses: Record<"ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth", View>;
   local: LocalLlmState | null;
   localServers: Mock<() => Promise<unknown>>;
   setAddress: Mock<(server: string, address: string | null) => Promise<unknown>>;
   accept: Mock<(value: unknown) => void>;
+  setKey: Mock<(server: string, value: string) => Promise<unknown>>;
+  deleteKey: Mock<(server: string) => Promise<unknown>>;
+  start: Mock<(server: string) => Promise<void>>;
+  /** What the shared store says about starts (useLocalLlm.ts `useStartStatus`). */
+  starts: Partial<Record<string, "starting" | "failed">>;
 }
 
 const mocks = vi.hoisted((): Mocks => {
@@ -42,11 +47,16 @@ const mocks = vi.hoisted((): Mocks => {
       lmstudio: view(null, "http://127.0.0.1:1234"),
       llamaapp: view(null, "http://127.0.0.1:9931"),
       strata: view(null, "http://127.0.0.1:8080"),
+      unsloth: view(null, "http://127.0.0.1:8888"),
     },
     local: null,
     localServers: vi.fn(),
     setAddress: vi.fn(),
     accept: vi.fn(),
+    setKey: vi.fn(),
+    deleteKey: vi.fn(),
+    start: vi.fn(),
+    starts: {},
   };
 });
 
@@ -54,11 +64,15 @@ vi.mock("./api", () => ({
   api: {
     localServers: mocks.localServers,
     setLocalServerAddress: mocks.setAddress,
+    setLocalServerKey: mocks.setKey,
+    deleteLocalServerKey: mocks.deleteKey,
   },
 }));
 vi.mock("./useLocalLlm", () => ({
   useLocalLlm: () => mocks.local,
   acceptLocalLlm: mocks.accept,
+  startLocalServer: mocks.start,
+  useStartStatus: () => mocks.starts,
 }));
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -79,6 +93,7 @@ const STATE: LocalLlmState = {
   lmstudio: off,
   llamaapp: off,
   strata: off,
+  unsloth: off,
 };
 
 beforeEach(() => {
@@ -90,12 +105,17 @@ beforeEach(() => {
     lmstudio: mocks.view(null, "http://127.0.0.1:1234"),
     llamaapp: mocks.view(null, "http://127.0.0.1:9931"),
     strata: mocks.view(null, "http://127.0.0.1:8080"),
+    unsloth: mocks.view(null, "http://127.0.0.1:8888"),
   };
   mocks.local = STATE;
   mocks.localServers.mockReset();
   mocks.localServers.mockImplementation(() => Promise.resolve(mocks.addresses));
   mocks.setAddress.mockReset();
   mocks.accept.mockReset();
+  mocks.setKey.mockReset();
+  mocks.deleteKey.mockReset();
+  mocks.start.mockReset();
+  mocks.starts = {};
 });
 
 afterEach(() => {
@@ -181,6 +201,7 @@ describe("LocalServerSettings", () => {
       lmstudio: off,
       llamaapp: off,
       strata: off,
+      unsloth: off,
     };
     mocks.setAddress.mockImplementation(() =>
       Promise.resolve({
@@ -281,5 +302,117 @@ describe("LocalServerSettings", () => {
     for (const element of host.querySelectorAll("*")) {
       expect(element.textContent).not.toMatch(/models (Its|Prompts)/);
     }
+  });
+
+  it("says that a program runs without its server and starts it where that is safe", async () => {
+    mocks.local = {
+      ...STATE,
+      lmstudio: { running: false, models: [], hint: "appOnly", startable: true },
+      strata: { running: false, models: [], hint: "appOnly" },
+    };
+    mocks.start.mockImplementation(() => Promise.resolve());
+    await render();
+    expect(host.textContent).toContain(
+      "LM Studio is running, but its server is off. Turn it on in LM Studio under Developer or start it here.",
+    );
+    expect(host.textContent).toContain("Strata is running, but no model has been started yet.");
+    // Only LM Studio has the button.
+    const start = buttons("Start server");
+    expect(start).toHaveLength(1);
+    await act(async () => {
+      start[0]?.click();
+      await Promise.resolve();
+    });
+    expect(mocks.start).toHaveBeenCalledWith("lmstudio");
+  });
+
+  it("names a failed start", async () => {
+    mocks.local = {
+      ...STATE,
+      lmstudio: { running: false, models: [], hint: "appOnly", startable: true },
+    };
+    mocks.starts = { lmstudio: "failed" };
+    await render();
+    expect(host.textContent).toContain(
+      "LM Studio could not be started. Turn the server on in the app.",
+    );
+  });
+
+  it("shows a start under way on the button and does not offer a second one", async () => {
+    mocks.local = {
+      ...STATE,
+      lmstudio: { running: false, models: [], hint: "appOnly", startable: true },
+    };
+    mocks.starts = { lmstudio: "starting" };
+    await render();
+    expect(buttons("Start server")).toHaveLength(0);
+    const waiting = buttons("Starting the server …");
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]?.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => {
+      waiting[0]?.click();
+      await Promise.resolve();
+    });
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it("says the key was entered for another address and names the key in the http warning", async () => {
+    mocks.local = {
+      ...STATE,
+      unsloth: { running: false, models: [], hint: "keyAddress", keyStored: true },
+    };
+    mocks.addresses.unsloth = mocks.view("http://192.0.2.9:8888", "http://127.0.0.1:8888", true);
+    await render();
+    expect(host.textContent).toContain(
+      "Unsloth found, but its address was changed. Enter your Unsloth key again.",
+    );
+    expect(host.textContent).not.toContain("Key stored.");
+    expect(host.textContent).toContain(
+      "Prompts and your Unsloth key cross the network unencrypted.",
+    );
+  });
+
+  it("keeps Unsloth's key in the keychain: a password field, stored text, never the value", async () => {
+    mocks.local = { ...STATE, unsloth: { running: false, models: [], hint: "keyMissing" } };
+    mocks.setKey.mockImplementation(() =>
+      Promise.resolve({ ...STATE, unsloth: { running: true, models: [], keyStored: true } }),
+    );
+    // As the app does: the new state replaces the old one.
+    mocks.accept.mockImplementation((value) => {
+      mocks.local = parseLocalLlmState(value);
+    });
+    await render();
+    expect(host.textContent).toContain("Unsloth found, but the key is missing.");
+    expect(host.textContent).toContain("No key stored yet.");
+    expect(host.textContent).toContain("sends it only to the address above");
+    const input = host.querySelector<HTMLInputElement>('input[type="password"]');
+    if (input === null) throw new Error("no key field");
+    expect(input.placeholder).toBe("sk-unsloth-…");
+    // A key with a space is refused before it leaves the window.
+    type(input, "sk unsloth");
+    await submit(input);
+    expect(mocks.setKey).not.toHaveBeenCalled();
+    type(input, "  sk-unsloth-MARKER ");
+    await submit(input);
+    expect(mocks.setKey).toHaveBeenCalledWith("unsloth", "sk-unsloth-MARKER");
+    expect(mocks.accept).toHaveBeenCalled();
+    // The field is empty again and the text says it is stored.
+    expect(input.value).toBe("");
+    expect(host.textContent).toContain("Key stored.");
+    expect(host.textContent).not.toContain("MARKER");
+  });
+
+  it("offers to remove a stored Unsloth key", async () => {
+    mocks.local = { ...STATE, unsloth: { running: true, models: [], keyStored: true } };
+    mocks.deleteKey.mockImplementation(() => Promise.resolve({ ...STATE, unsloth: off }));
+    await render();
+    expect(host.textContent).toContain("Stored in your system's keychain.");
+    await act(async () => {
+      buttons("Remove")[0]?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.deleteKey).toHaveBeenCalledWith("unsloth");
+    expect(host.textContent).toContain("Key removed.");
   });
 });

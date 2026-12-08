@@ -177,7 +177,14 @@ const CLOUD_EFFORTS = ["low", "medium", "high"];
 // (model_sources.rs `ModelSupport`): Settings > Providers shows it as a table.
 const YES = { state: "yes" };
 const NO_PROTOCOL = { state: "no", reason: "other_protocol" };
-const ALL_YES = { openrouter: YES, ollama: YES, lmstudio: YES, llamaapp: YES, strata: YES };
+const ALL_YES = {
+  openrouter: YES,
+  ollama: YES,
+  lmstudio: YES,
+  llamaapp: YES,
+  strata: YES,
+  unsloth: YES,
+};
 
 const catalogProfiles = [
   {
@@ -240,6 +247,7 @@ const catalogProfiles = [
       lmstudio: NO_PROTOCOL,
       llamaapp: NO_PROTOCOL,
       strata: NO_PROTOCOL,
+      unsloth: NO_PROTOCOL,
     },
   },
   {
@@ -1215,6 +1223,7 @@ const localLlm = {
   },
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
+  unsloth: { running: false, models: [] },
 };
 /** The default addresses, as local_address.rs names them. */
 const LOCAL_DEFAULTS = {
@@ -1222,6 +1231,7 @@ const LOCAL_DEFAULTS = {
   lmstudio: "http://127.0.0.1:1234",
   llamaapp: "http://127.0.0.1:9931",
   strata: "http://127.0.0.1:8080",
+  unsloth: "http://127.0.0.1:8888",
 };
 /**
  * The addresses as `local_servers` answers: `null` for the default. Plain http to another
@@ -1240,6 +1250,7 @@ let localAddresses = {
   lmstudio: addressView("lmstudio", null),
   llamaapp: addressView("llamaapp", null),
   strata: addressView("strata", null),
+  unsloth: addressView("unsloth", null),
 };
 /**
  * `set_local_server_address`: keeps the address (`null` for the default) and answers with all
@@ -1247,7 +1258,10 @@ let localAddresses = {
  */
 function setLocalServerAddress(args: Args): unknown {
   const server =
-    args.server === "lmstudio" || args.server === "llamaapp" || args.server === "strata"
+    args.server === "lmstudio" ||
+    args.server === "llamaapp" ||
+    args.server === "strata" ||
+    args.server === "unsloth"
       ? args.server
       : "ollama";
   const address =

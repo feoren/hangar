@@ -1,5 +1,6 @@
-//! Where Hangar finds Ollama, LM Studio, Llama and Strata (ADR 0022, amended 2026-12-03 and 2026-12-07): each server's address,
-//! set in Settings > Providers, or its default on this machine.
+//! Where Hangar finds Ollama, LM Studio, Llama, Strata and Unsloth (ADR 0022, amended 2026-12-03,
+//! 2026-12-07 and 2026-12-08): each server's address, set in Settings > Providers, or its default
+//! on this machine.
 //!
 //! The address goes into the probe ([`crate::local_llm`]) and into `{base}` of every start against
 //! that server ([`crate::start_model::launch`]). A server on another computer in the network is
@@ -9,6 +10,12 @@
 //! themselves, and not every program is known to keep a path prefix), no control characters, at
 //! most [`MAX_CHARS`]. The stored form is normalized: scheme and host in lower case, no default
 //! port, no trailing `/`. Its characters pass a cmd.exe launcher ([`crate::batch::argument_ok`]).
+//!
+//! A server's key (Unsloth) is bound to the address it was entered for ([`LocalAddresses::bind_key`]):
+//! a request or a session start sends it only to exactly that address, and a change of the address
+//! unbinds it, so a redirect of the address (by a compromised window, say) sends nothing, and the
+//! key must be entered again for the new one. The bound address is no secret either and lives in
+//! the same file.
 //!
 //! The address is no secret: it lives in a small JSON file in the local app data folder, beside
 //! the other protected settings ([`crate::main_store`]), and only the main window may change it.
@@ -30,7 +37,7 @@ use crate::start_model::LocalServer;
 pub const FILE_NAME: &str = "local-servers.json";
 /// Longest address accepted, in characters, before and after normalizing.
 pub const MAX_CHARS: usize = 200;
-/// Four addresses at their longest in JSON, with room.
+/// Five addresses at their longest in JSON, with room.
 const MAX_FILE_BYTES: usize = 4 * 1024;
 
 /// Why an address is refused. Serialized as a short code the window turns into its own words.
@@ -67,6 +74,8 @@ impl AddressError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalAddress {
     url: String,
+    /// The host is this machine (loopback): a program of the same name can be looked for here.
+    loopback: bool,
     /// `http` to a host that is not this machine: prompts cross the network unencrypted.
     plain_remote: bool,
 }
@@ -146,6 +155,7 @@ impl LocalAddress {
             return Err(AddressError::Invalid);
         }
         Ok(Self {
+            loopback,
             plain_remote: url.scheme() == "http" && !loopback,
             url: normalized,
         })
@@ -153,6 +163,11 @@ impl LocalAddress {
 
     pub fn as_str(&self) -> &str {
         &self.url
+    }
+
+    /// The address names this machine itself.
+    pub fn loopback(&self) -> bool {
+        self.loopback
     }
 
     /// Plain `http` to another computer: the window says that prompts go over the network
@@ -169,6 +184,9 @@ pub struct LocalAddresses {
     lmstudio: Option<LocalAddress>,
     llamaapp: Option<LocalAddress>,
     strata: Option<LocalAddress>,
+    unsloth: Option<LocalAddress>,
+    /// The base address Unsloth's key was entered for ([`Self::bind_key`]).
+    unsloth_key: Option<String>,
 }
 
 impl LocalAddresses {
@@ -178,18 +196,52 @@ impl LocalAddresses {
             LocalServer::Lmstudio => self.lmstudio.as_ref(),
             LocalServer::Llamaapp => self.llamaapp.as_ref(),
             LocalServer::Strata => self.strata.as_ref(),
+            LocalServer::Unsloth => self.unsloth.as_ref(),
         }
     }
 
     /// Sets a server's address; the default address itself is stored as `None`, so it reads as
     /// the default everywhere (the start menu, "Reset").
     pub fn set(&mut self, server: LocalServer, address: Option<LocalAddress>) {
+        let before = self.base(server).to_owned();
         let address = address.filter(|address| address.as_str() != server.default_base());
+        self.assign(server, address);
+        // The key was entered for the old address: it does not follow the server.
+        if self.base(server) != before {
+            self.unbind_key(server);
+        }
+    }
+
+    fn assign(&mut self, server: LocalServer, address: Option<LocalAddress>) {
         match server {
             LocalServer::Ollama => self.ollama = address,
             LocalServer::Lmstudio => self.lmstudio = address,
             LocalServer::Llamaapp => self.llamaapp = address,
             LocalServer::Strata => self.strata = address,
+            LocalServer::Unsloth => self.unsloth = address,
+        }
+    }
+
+    /// Binds the server's key to the address now in effect (the key was just entered for it).
+    pub fn bind_key(&mut self, server: LocalServer) {
+        let base = self.base(server).to_owned();
+        if server == LocalServer::Unsloth {
+            self.unsloth_key = Some(base);
+        }
+    }
+
+    pub fn unbind_key(&mut self, server: LocalServer) {
+        if server == LocalServer::Unsloth {
+            self.unsloth_key = None;
+        }
+    }
+
+    /// The key may go to `base`: it is the address the key was bound to. Callers pass the base
+    /// they are about to use, taken from the same snapshot as this check.
+    pub fn key_bound(&self, server: LocalServer, base: &str) -> bool {
+        match server {
+            LocalServer::Unsloth => self.unsloth_key.as_deref() == Some(base),
+            _ => false,
         }
     }
 
@@ -197,6 +249,12 @@ impl LocalAddresses {
     pub fn base(&self, server: LocalServer) -> &str {
         self.get(server)
             .map_or(server.default_base(), LocalAddress::as_str)
+    }
+
+    /// The server's address names this machine: the default, or a loopback address set in
+    /// Settings. Whether its program runs here says nothing for a server on another computer.
+    pub fn is_local(&self, server: LocalServer) -> bool {
+        self.get(server).is_none_or(LocalAddress::loopback)
     }
 
     /// The server is set to another address than its default.
@@ -216,16 +274,19 @@ impl LocalAddresses {
             lmstudio: view(LocalServer::Lmstudio),
             llamaapp: view(LocalServer::Llamaapp),
             strata: view(LocalServer::Strata),
+            unsloth: view(LocalServer::Unsloth),
         }
     }
 
-    /// The file's content: `{ "ollama": "http://…", "lmstudio": null, "llamaapp": null, "strata": null }`.
+    /// The file's content: `{ "ollama": "http://…", "lmstudio": null, "llamaapp": null, "strata": null, "unsloth": null }`.
     fn to_json(&self) -> serde_json::Value {
         serde_json::json!({
             "ollama": self.ollama.as_ref().map(LocalAddress::as_str),
             "lmstudio": self.lmstudio.as_ref().map(LocalAddress::as_str),
             "llamaapp": self.llamaapp.as_ref().map(LocalAddress::as_str),
             "strata": self.strata.as_ref().map(LocalAddress::as_str),
+            "unsloth": self.unsloth.as_ref().map(LocalAddress::as_str),
+            "unslothKeyAddress": self.unsloth_key,
         })
     }
 
@@ -240,11 +301,15 @@ impl LocalAddresses {
                 LocalServer::Lmstudio => "lmstudio",
                 LocalServer::Llamaapp => "llamaapp",
                 LocalServer::Strata => "strata",
+                LocalServer::Unsloth => "unsloth",
             };
             match value.get(key) {
                 None | Some(serde_json::Value::Null) => {}
                 Some(serde_json::Value::String(text)) => match LocalAddress::parse(text) {
-                    Ok(address) => addresses.set(server, Some(address)),
+                    Ok(address) => addresses.assign(
+                        server,
+                        Some(address).filter(|address| address.as_str() != server.default_base()),
+                    ),
                     Err(error) => {
                         eprintln!(
                             "hangar: using the default {} address, the stored one is not valid: {error}",
@@ -259,6 +324,13 @@ impl LocalAddresses {
                     );
                 }
             }
+        }
+        // After the addresses, so reading them cannot unbind it. A value that is no valid address
+        // leaves the key unbound: it must be entered again.
+        if let Some(text) = value.get("unslothKeyAddress").and_then(|v| v.as_str()) {
+            addresses.unsloth_key = LocalAddress::parse(text)
+                .ok()
+                .map(|address| address.as_str().to_owned());
         }
         addresses
     }
@@ -276,7 +348,7 @@ pub struct AddressView {
     pub plain_remote: bool,
 }
 
-/// The servers in Settings: `{ ollama: Address, lmstudio: Address, llamaapp: Address, strata: Address }`.
+/// The servers in Settings: `{ ollama, lmstudio, llamaapp, strata, unsloth }`, each an address view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddressesView {
@@ -284,6 +356,7 @@ pub struct AddressesView {
     pub lmstudio: AddressView,
     pub llamaapp: AddressView,
     pub strata: AddressView,
+    pub unsloth: AddressView,
 }
 
 /// The answer to a new address: the addresses now in effect and the probe made with them at once.
@@ -366,6 +439,43 @@ impl LocalAddressBook {
         self.generation.load(Ordering::SeqCst)
     }
 
+    /// Binds the server's key to the address now in effect, after the key was stored. The file is
+    /// written first, as for an address.
+    pub fn bind_key(&self, server: LocalServer) -> Result<(), LocalServersError> {
+        self.change(|next| next.bind_key(server))
+    }
+
+    /// Drops the binding (the key was deleted, or could not be stored).
+    pub fn unbind_key(&self, server: LocalServer) -> Result<(), LocalServersError> {
+        self.change(|next| next.unbind_key(server))
+    }
+
+    fn change(&self, apply: impl FnOnce(&mut LocalAddresses)) -> Result<(), LocalServersError> {
+        let mut current = lock(&self.current);
+        let mut next = current.clone();
+        apply(&mut next);
+        if next == *current {
+            return Ok(());
+        }
+        self.write(&next)?;
+        *current = next;
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn write(&self, next: &LocalAddresses) -> Result<(), LocalServersError> {
+        if let Some(path) = &self.file {
+            let json = next.to_json().to_string();
+            crate::persist::write_atomic(path, json.as_bytes()).map_err(|source| {
+                LocalServersError::Io {
+                    path: path.clone(),
+                    source,
+                }
+            })?;
+        }
+        Ok(())
+    }
+
     /// Sets a server's address (`None` or blank: the default), writes the file and then takes
     /// effect. A refused address or a failed write changes nothing.
     pub fn set(
@@ -380,15 +490,7 @@ impl LocalAddressBook {
         let mut current = lock(&self.current);
         let mut next = current.clone();
         next.set(server, address);
-        if let Some(path) = &self.file {
-            let json = next.to_json().to_string();
-            crate::persist::write_atomic(path, json.as_bytes()).map_err(|source| {
-                LocalServersError::Io {
-                    path: path.clone(),
-                    source,
-                }
-            })?;
-        }
+        self.write(&next)?;
         *current = next.clone();
         self.generation.fetch_add(1, Ordering::SeqCst);
         Ok(next)
@@ -517,10 +619,25 @@ mod tests {
             "http://127.0.0.1:9931"
         );
         assert_eq!(addresses.base(LocalServer::Strata), "http://127.0.0.1:8080");
+        assert_eq!(
+            addresses.base(LocalServer::Unsloth),
+            "http://127.0.0.1:8888"
+        );
+        assert!(LocalServer::ALL
+            .into_iter()
+            .all(|server| addresses.is_local(server)));
         addresses.set(
             LocalServer::Ollama,
             Some(LocalAddress::parse("http://gpu-box.example:11434").unwrap()),
         );
+        // Another computer: its program is not looked for here. Another port here still is.
+        assert!(!addresses.is_local(LocalServer::Ollama));
+        addresses.set(
+            LocalServer::Unsloth,
+            Some(LocalAddress::parse("http://localhost:9000").unwrap()),
+        );
+        assert!(addresses.is_local(LocalServer::Unsloth));
+        addresses.set(LocalServer::Unsloth, None);
         assert_eq!(
             addresses.base(LocalServer::Ollama),
             "http://gpu-box.example:11434"
@@ -560,8 +677,77 @@ mod tests {
                     "plainRemote": false },
                 "strata": { "address": null, "defaultAddress": "http://127.0.0.1:8080",
                     "plainRemote": false },
+                "unsloth": { "address": null, "defaultAddress": "http://127.0.0.1:8888",
+                    "plainRemote": false },
             })
         );
+    }
+
+    #[test]
+    fn a_key_is_bound_to_the_address_it_was_entered_for() {
+        let default = LocalServer::Unsloth.default_base();
+        let mut addresses = LocalAddresses::default();
+        // Nothing is bound until a key is entered.
+        assert!(!addresses.key_bound(LocalServer::Unsloth, default));
+        addresses.bind_key(LocalServer::Unsloth);
+        assert!(addresses.key_bound(LocalServer::Unsloth, default));
+        // Only that very address, and only for the server that has a key.
+        assert!(!addresses.key_bound(LocalServer::Unsloth, "http://127.0.0.1:8889"));
+        assert!(!addresses.key_bound(LocalServer::Ollama, LocalServer::Ollama.default_base()));
+        // A change of the address unbinds, also back to the default; setting the same one does not.
+        addresses.set(
+            LocalServer::Unsloth,
+            Some(LocalAddress::parse("http://127.0.0.1:8888/").unwrap()),
+        );
+        assert!(addresses.key_bound(LocalServer::Unsloth, default));
+        let moved = LocalAddress::parse("http://192.0.2.9:8888").unwrap();
+        addresses.set(LocalServer::Unsloth, Some(moved.clone()));
+        assert!(!addresses.key_bound(LocalServer::Unsloth, moved.as_str()));
+        assert!(!addresses.key_bound(LocalServer::Unsloth, default));
+        // Entered again, it is bound to the new address.
+        addresses.bind_key(LocalServer::Unsloth);
+        assert!(addresses.key_bound(LocalServer::Unsloth, moved.as_str()));
+        // Another server's address does not touch it.
+        addresses.set(
+            LocalServer::Ollama,
+            Some(LocalAddress::parse("http://192.0.2.9:11434").unwrap()),
+        );
+        assert!(addresses.key_bound(LocalServer::Unsloth, moved.as_str()));
+    }
+
+    #[test]
+    fn the_binding_survives_the_file_and_an_old_file_has_none() {
+        let tmp = TempDir::new("local-address-key");
+        let book = LocalAddressBook::load(tmp.path());
+        book.set(LocalServer::Unsloth, Some("http://192.0.2.9:8888"))
+            .unwrap();
+        book.bind_key(LocalServer::Unsloth).unwrap();
+        let again = LocalAddressBook::load(tmp.path());
+        assert!(again
+            .current()
+            .key_bound(LocalServer::Unsloth, "http://192.0.2.9:8888"));
+        // A change through the book unbinds, and that reaches the file too.
+        again.set(LocalServer::Unsloth, None).unwrap();
+        let reloaded = LocalAddressBook::load(tmp.path());
+        assert!(!reloaded
+            .current()
+            .key_bound(LocalServer::Unsloth, LocalServer::Unsloth.default_base()));
+        // A file from before the binding (no such field), or one with junk in it: unbound.
+        for text in [
+            r#"{"unsloth":"http://192.0.2.9:8888"}"#,
+            r#"{"unsloth":"http://192.0.2.9:8888","unslothKeyAddress":"not an address"}"#,
+            r#"{"unslothKeyAddress":7}"#,
+        ] {
+            std::fs::write(tmp.path().join(FILE_NAME), text).unwrap();
+            let book = LocalAddressBook::load(tmp.path());
+            let current = book.current();
+            assert!(!current.key_bound(LocalServer::Unsloth, current.base(LocalServer::Unsloth)));
+        }
+        // Unbinding what is not bound changes nothing and writes nothing.
+        let book = LocalAddressBook::load(tmp.path());
+        let generation = book.generation();
+        book.unbind_key(LocalServer::Unsloth).unwrap();
+        assert_eq!(book.generation(), generation);
     }
 
     #[test]
@@ -627,6 +813,7 @@ mod tests {
         assert_eq!(old.base(LocalServer::Lmstudio), "http://192.0.2.5:1234");
         assert_eq!(old.base(LocalServer::Llamaapp), "http://127.0.0.1:9931");
         assert_eq!(old.base(LocalServer::Strata), "http://127.0.0.1:8080");
+        assert_eq!(old.base(LocalServer::Unsloth), "http://127.0.0.1:8888");
         book.set(LocalServer::Strata, Some("http://192.0.2.8:8081"))
             .unwrap();
         assert_eq!(

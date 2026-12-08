@@ -81,6 +81,7 @@ import {
   type LocalLlmState,
 } from "./localLlm";
 import { RemoveModelDialog } from "./RemoveModelDialog";
+import { startLocalServer, useStartStatus } from "./useLocalLlm";
 import { modelPresets } from "./modelPresets";
 import { AddModelDialog } from "./AddModelDialog";
 import { CloudModelPicker } from "./CloudModelPicker";
@@ -539,6 +540,7 @@ export function Sidebar(props: Props) {
     props;
   const { startable } = props;
   const t = useT();
+  const startStatus = useStartStatus();
   const accountStore = useAccount();
   /** Team functions only for people in a team (teamPlan.ts); otherwise Team explains the plan. */
   const teamOffered = offersTeam(teamAccess(accountStore.view, accountStore.projects));
@@ -2020,6 +2022,10 @@ export function Sidebar(props: Props) {
                     language: props.language,
                     onShown: askTopModels,
                     onAddModel: setAddModel,
+                    onStartServer: (server) => {
+                      void startLocalServer(server);
+                    },
+                    startStatus: (server) => startStatus[server],
                     onRemoveModel: setRemoveModel,
                   }}
                   onStart={(model) => {

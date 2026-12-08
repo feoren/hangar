@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const calls = vi.hoisted(() => ({
   status: vi.fn<() => Promise<unknown>>(),
   refresh: vi.fn<() => Promise<unknown>>(),
+  start: vi.fn<(server: string) => Promise<unknown>>(),
   handlers: new Map<string, (event: { payload: unknown }) => void>(),
 }));
 
@@ -24,13 +25,18 @@ vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
   return {
     ...actual,
-    api: { ...actual.api, localLlmStatus: calls.status, localLlmRefresh: calls.refresh },
+    api: {
+      ...actual.api,
+      localLlmStatus: calls.status,
+      localLlmRefresh: calls.refresh,
+      startLocalServer: calls.start,
+    },
   };
 });
 
 import { LOCAL_LLM_CHANGED } from "./api";
 import type { LocalLlmState } from "./localLlm";
-import { useLocalLlm } from "./useLocalLlm";
+import { startLocalServer, useLocalLlm, useStartStatus } from "./useLocalLlm";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -39,12 +45,14 @@ const OFF = {
   lmstudio: { running: false, models: [] },
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
+  unsloth: { running: false, models: [] },
 };
 const ON = {
   ollama: { running: true, models: [{ id: "qwen3:8b", label: "qwen3:8b", loaded: false }] },
   lmstudio: { running: false, models: [] },
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
+  unsloth: { running: false, models: [] },
 };
 
 const seenStates: (LocalLlmState | null)[] = [];
@@ -110,5 +118,63 @@ describe("useLocalLlm", () => {
     await settle();
     expect(calls.refresh).toHaveBeenCalledOnce();
     expect(seen()).toEqual(OFF);
+  });
+});
+
+describe("starting a server", () => {
+  let startsSeen: Partial<Record<string, string>>[] = [];
+  function Starts() {
+    const starts = useStartStatus();
+    useEffect(() => {
+      startsSeen.push(starts);
+    }, [starts]);
+    return null;
+  }
+
+  it("is 'starting' while it runs, ignores a second start, and ends cleared", async () => {
+    startsSeen = [];
+    let finish: (value: unknown) => void = () => undefined;
+    calls.start.mockReset();
+    calls.start.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    act(() => {
+      root.render(<Starts />);
+    });
+    await act(async () => {
+      void startLocalServer("lmstudio");
+      void startLocalServer("lmstudio");
+      await Promise.resolve();
+    });
+    expect(calls.start).toHaveBeenCalledTimes(1);
+    expect(startsSeen.at(-1)).toEqual({ lmstudio: "starting" });
+    await act(async () => {
+      finish(ON);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(startsSeen.at(-1)).toEqual({});
+  });
+
+  it("is 'failed' after a start that did not work, until the next try", async () => {
+    startsSeen = [];
+    calls.start.mockReset();
+    calls.start.mockImplementation(() => Promise.reject(new Error("failed")));
+    act(() => {
+      root.render(<Starts />);
+    });
+    await act(async () => {
+      await startLocalServer("lmstudio");
+    });
+    expect(startsSeen.at(-1)).toEqual({ lmstudio: "failed" });
+    calls.start.mockImplementation(() => new Promise(() => undefined));
+    await act(async () => {
+      void startLocalServer("lmstudio");
+      await Promise.resolve();
+    });
+    expect(startsSeen.at(-1)).toEqual({ lmstudio: "starting" });
   });
 });

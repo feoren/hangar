@@ -405,3 +405,55 @@ writes a model file. Gated repos are shown but not installable. Ollama's `hf.co/
 removed from the menu after a question, and an Ollama download can be cancelled by closing its
 connection (measured); LM Studio has neither. Details, measurements and what is [UNVERIFIED]:
 [[model-install]].
+
+## Amendment 2026-12-08: Unsloth, a key for a local server, hints for an off server
+
+**Unsloth** (Unsloth Studio) is the fifth `LocalServer` (id `unsloth`, default `http://127.0.0.1:8888`,
+which is also Jupyter's port). Only Claude Code, Codex CLI and Aider are offered against it
+(`local.unsloth` in the catalog; the others get a `model_sources_not` reason). Details, sources and
+what is unverified: [[local-models-per-agent]].
+- **Detection without false hits.** `GET /api/liveness` must answer JSON with
+  `service == "Unsloth UI Backend"`; it needs no key. Anything else on the port (Jupyter) counts as
+  off. With the proof but no stored key the state is `Hint::KeyMissing`; `GET /v1/models` with the
+  key answering 401 or 403 is `Hint::KeyRejected`; otherwise the server runs, with its models (an
+  entry that has a `task` is no chat model and is skipped). A model's size is shown only where the
+  server reports it, else "?". No "Add model" for Unsloth.
+- **Key.** (Follow-up below: bound to an address.) `KeyOwner { Cloud, Local }` generalizes the `{key}` placeholder: it stays unfilled in
+  `ModelLaunch.env` until the process starts (`manager::model_env`, `fill_key`), is allowed in env
+  values only, and only for a server with a key account (`LocalServer::key_account`,
+  `local_unsloth`). The key lives in the OS keychain (`local_keys.rs`), never in `local-servers.json`
+  or a log; the window learns only `keyStored`. The probe sends it to the configured Unsloth address
+  alone, and only while the address is the one it was entered for (follow-up below). It may still
+  go over plain http to another computer, if the person entered it for that address: the settings row warns and names the key.
+- **Hints.** A server that is off carries `hint` (`appOnly`, `keyMissing`, `keyRejected`), plus
+  `startable` and `keyStored` (all skipped in the JSON when empty, so an older window reads the state
+  as before). `appOnly` comes from the process list (`local_apps.rs`: Windows ToolHelp, Linux
+  `/proc/*/comm`, macOS libproc), matched on the whole process name, lowercase, without `.exe`, and
+  only for a server on a loopback address. Wording and next step per server are in `localLlm.ts`
+  (`hintText`); the bar shows an amber dot, the model menu a note under the server's heading.
+- **Start.** Only LM Studio is startable: `~/.lmstudio/bin/lms server start` as an argv without a
+  shell, no console window, 20 s limit, then a probe. The command `start_local_server` answers with
+  the new state, the window says in words when it failed.
+- **Probes** now run in parallel (`thread::scope`) with 800 ms per request and no redirects, so a port
+  that accepts and never answers (LM Studio's server while its app runs) cannot block the others.
+  Unsloth's `/v1/models` gets 3 s and falls back to "running, no models".
+- **Logo.** No official logo with a clear license was found, so `unsloth.svg` is a neutral letter "U"
+  drawn for Hangar (`src/assets/local-llm/NOTICE.md`).
+
+### Unsloth follow-up (2026-12-08): key bound to its address, one start at a time
+- **The key is bound to the address it was entered for.** `local-servers.json` carries a
+  non-secret `unslothKeyAddress` (the normalized base at the moment the key was stored).
+  `HttpFetch` and the session start send or fill the key only when the address in effect is exactly
+  that one: the probe checks it against the very snapshot it builds the URL from, the start checks
+  it in `model_for_start` and again at the process start (`model_env`, against the address the launch
+  carries, `ModelLaunch.key_base`). Changing the address unbinds the key, so a redirect through
+  `set_local_server_address` (a compromised window, say) sends nothing; the state is `keyAddress`
+  ("found, but its address was changed, enter your key again") and entering the key again binds it
+  to the new address. The window never learns the key, so it cannot move it. No native dialog and
+  no dependency were needed. An older file has no binding: the key must be entered once more.
+  Plain http to another computer gets its own warning that names the key.
+- **Aider is not offered for Unsloth.** Its environment loses to the user's `.aider.conf.yml` and
+  a project's `.env` (measured 2026-12-07, see the catalog), so a real OpenAI key could be sent
+  to Unsloth; the reason shown is `config_file_only`. Claude Code and Codex CLI stay.
+- **`start_local_server` runs one at a time**: a second call while one runs answers `busy` at once
+  (`StartGate`, `try_lock`). The window shows "Starting the server …" and ignores a second click.

@@ -17,6 +17,17 @@ export type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 export const RESIZE_EDGES: readonly ResizeEdge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 
+/**
+ * Where the overlay holds a dialog: in the middle (it grows to both sides), or at a fixed top
+ * like the quick access (it grows downward only, so it has no grips on its top edge).
+ */
+export type DialogAnchor = "center" | "top";
+
+/** The edges a dialog held this way can be resized by. */
+export function resizeEdges(anchor: DialogAnchor): readonly ResizeEdge[] {
+  return anchor === "top" ? RESIZE_EDGES.filter((edge) => !edge.includes("n")) : RESIZE_EDGES;
+}
+
 /** Free space kept between the dialog and each window edge, as the stylesheet keeps it. */
 export const DIALOG_MARGIN = 16;
 
@@ -58,8 +69,9 @@ export function clampDialogSize(
 
 /**
  * The size while an edge is dragged: from the size at the press, the pointer's way since then
- * counts twice (the centered dialog grows to both sides). Computed from the start every time, so
- * after hitting a limit the edge meets the pointer again where it left it.
+ * counts twice (the centered dialog grows to both sides); downward for a dialog held at its top
+ * it counts once. Computed from the start every time, so after hitting a limit the edge meets the
+ * pointer again where it left it.
  */
 export function dragDialogSize(
   start: DialogSize,
@@ -67,12 +79,14 @@ export function dragDialogSize(
   delta: { x: number; y: number },
   viewport: DialogSize,
   min: DialogSize,
+  anchor: DialogAnchor = "center",
 ): DialogSize {
   const axes = edgeAxes(edge);
+  const vertical = anchor === "top" ? 1 : 2;
   return clampDialogSize(
     {
       width: start.width + 2 * axes.x * delta.x,
-      height: start.height + 2 * axes.y * delta.y,
+      height: start.height + vertical * axes.y * delta.y,
     },
     viewport,
     min,
@@ -162,4 +176,27 @@ export function saveDialogSize(key: string, size: DialogSize | null): void {
   } catch {
     // Without storage the dialog opens at its standard size next time.
   }
+}
+
+/** Below this a dialog's text and buttons would break; a smaller window still wins. */
+export const DIALOG_MIN: DialogSize = { width: 320, height: 160 };
+
+/** Where every dialog keeps the size the person chose, one entry per kind of dialog. */
+export const DIALOG_SIZE_PREFIX = "hangar.dialogSize.";
+
+/** An id React made up (`useId`): it changes between openings, so it cannot name a dialog. */
+const GENERATED_ID = /[^A-Za-z0-9_-]/;
+
+/**
+ * The storage key of a kind of dialog: from its classes ("launcher hf-dialog" gives
+ * "hangar.dialogSize.launcher.hf-dialog"), else from its fixed title id ("close-title"); dialogs
+ * with neither share one entry. Pure, so the same dialog always finds its size again.
+ */
+export function dialogSizeKey(className: string | undefined, labelledBy: string): string {
+  const classes = (className ?? "").trim().split(/\s+/).filter(Boolean);
+  if (classes.length > 0) return `${DIALOG_SIZE_PREFIX}${classes.join(".")}`;
+  if (labelledBy !== "" && !GENERATED_ID.test(labelledBy)) {
+    return `${DIALOG_SIZE_PREFIX}${labelledBy}`;
+  }
+  return `${DIALOG_SIZE_PREFIX}dialog`;
 }

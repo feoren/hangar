@@ -1476,9 +1476,27 @@ const de = {
   "localLlm.noModels": "keine Modelle",
   "localLlm.oneModel": "1 Modell",
   "localLlm.models": "{count} Modelle",
+  "localLlm.hint.appOnly": "{name} läuft, aber sein Server ist aus.",
+  "localLlm.hint.lmstudio":
+    "{name} läuft, aber sein Server ist aus. Schalte ihn in {name} unter Developer ein.",
+  "localLlm.hint.startable":
+    "{name} läuft, aber sein Server ist aus. Schalte ihn in {name} unter Developer ein oder starte ihn hier.",
+  "localLlm.hint.noModel": "{name} läuft, aber es ist noch kein Modell gestartet.",
+  "localLlm.hint.keyMissing":
+    "{name} gefunden, aber der Schlüssel fehlt. Trag ihn in den Einstellungen unter Anbieter ein.",
+  "localLlm.hint.keyRejected":
+    "{name} lehnt den gespeicherten Schlüssel ab. Prüfe ihn in den Einstellungen unter Anbieter.",
+  "localLlm.hint.keyAddress":
+    "{name} gefunden, aber die Adresse wurde geändert. Gib deinen {name}-Schlüssel noch einmal ein.",
+  "localLlm.starting": "Server wird gestartet …",
+  "localLlm.startServer": "Server starten",
+  "localLlm.startFailed": "{name} ließ sich nicht starten. Schalte den Server in der App ein.",
   "model.menuNamed": "{name} mit Modell starten",
   "model.startWith": "{program} mit {model} starten",
   "model.loaded": "geladen",
+  "model.filterLabel": "Modelle filtern",
+  "model.filterPlaceholder": "Modell filtern …",
+  "model.filterNone": "Kein Modell passt zu „{query}“.",
   "hf.addModel": "Modell hinzufügen …",
   "hf.addModelHint": "Sucht GGUF-Modelle auf Hugging Face und installiert sie in {server}",
   "hf.title": "Modell zu {server} hinzufügen",
@@ -1558,6 +1576,27 @@ const de = {
   "hf.multiFile": "{count} Varianten bestehen aus mehreren Dateien, die {server} nicht laden kann.",
   "hf.error.stalled":
     "{server} lädt schon lange nichts mehr herunter. Prüfe den Download dort und versuche es noch einmal.",
+  "hf.by": "von {owner}",
+  "hf.legendGreen": "passt in die Grafikkarte",
+  "hf.legendYellow": "braucht Arbeitsspeicher",
+  "hf.legendRed": "läuft kaum",
+  "hf.summaryLabel": "Varianten nach Ampel",
+  "hf.summaryCount": "{label}: {count}",
+  "hf.multiFileShort": "Nicht ladbar (mehrteilig): {count}",
+  "hf.noPick":
+    "Keine Variante läuft gut auf diesem PC. Sieh dir die Varianten an, wenn du es trotzdem versuchen willst.",
+  "hf.showVariants": "Alle Varianten ansehen ({count})",
+  "hf.hideVariants": "Varianten ausblenden",
+  "hf.col.fit": "Ampel",
+  "hf.col.variant": "Variante",
+  "hf.col.size": "Größe",
+  "hf.col.action": "Aktion",
+  "hf.quality.best": "beste Qualität",
+  "hf.quality.veryGood": "sehr gut",
+  "hf.quality.good": "gut",
+  "hf.quality.small": "klein, schwächer",
+  "hf.running": "Läuft …",
+  "hf.installShort": "Installieren",
   "fit.green": "Flüssig",
   "fit.yellow": "Langsam",
   "fit.red": "Zu groß",
@@ -1579,6 +1618,8 @@ const de = {
   "settings.providers": "Anbieter",
   "providers.openrouterHelp":
     "Mit einem OpenRouter-Schlüssel startest du Agenten mit Modellen vieler Anbieter. Die Kosten laufen über dein OpenRouter-Konto; günstige Modelle sind bei Agentenarbeit oft schwächer.",
+  "providers.unslothHelp":
+    "Unsloth verlangt bei jeder Anfrage einen Schlüssel (sk-unsloth-…). Lege ihn in Unsloth unter Settings > API an. Hangar speichert ihn nur im Schlüsselbund deines Systems und schickt ihn nur an die Adresse oben.",
   "providers.key": "Schlüssel",
   "providers.keyStored": "Gespeichert im Schlüsselbund deines Systems.",
   "providers.keyMissing": "Noch kein Schlüssel gespeichert.",
@@ -1604,7 +1645,7 @@ const de = {
   "providers.openKeyPage": "Seite öffnen",
   "providers.localTitle": "Lokale Modelle",
   "providers.localHelp":
-    "Hangar sucht Ollama, LM Studio, Llama und Strata auf diesem Computer. Läuft deiner auf einem anderen Port oder einem anderen Computer in deinem Netzwerk, trag hier seine Adresse ein. Ein leeres Feld heißt Standard.",
+    "Hangar sucht Ollama, LM Studio, Llama, Strata und Unsloth auf diesem Computer. Läuft deiner auf einem anderen Port oder einem anderen Computer in deinem Netzwerk, trag hier seine Adresse ein. Ein leeres Feld heißt Standard.",
   "providers.reset": "Zurücksetzen",
   "providers.addressChecking": "Adresse wird geprüft …",
   "providers.reachable": "Erreichbar",
@@ -1615,6 +1656,8 @@ const de = {
     "[{program} erreicht {server} nur unter der Standardadresse. Setz die Adresse in den Einstellungen unter Anbieter zurück und starte die Session dann neu.]",
   "terminal.localGone":
     "[{program} kann {server} nicht mehr nutzen. Schließ diese Session und starte {program} mit einem anderen Modell neu.]",
+  "providers.unslothPlainHttp":
+    "Prompts und dein Unsloth-Schlüssel gehen unverschlüsselt durchs Netzwerk. Nimm https, wenn der Server es anbietet.",
   "providers.plainHttp":
     "Prompts gehen unverschlüsselt durchs Netzwerk. Nimm https, wenn der Server es anbietet.",
   "providers.address.invalid": "Gib eine Adresse wie http://192.0.2.20:11434 ein.",
@@ -1627,7 +1670,7 @@ const de = {
   "providers.address.saveFailed": "Die Adresse konnte nicht gespeichert werden.",
   "providers.matrixTitle": "Welcher Agent welche Modelle nutzen kann",
   "providers.matrixHelp":
-    "OpenRouter erscheint unter Neue Session, sobald oben der Schlüssel gespeichert ist. Ollama, LM Studio, Llama und Strata erscheinen, solange ihr Server läuft.",
+    "OpenRouter erscheint unter Neue Session, sobald oben der Schlüssel gespeichert ist. Ollama, LM Studio, Llama, Strata und Unsloth erscheinen, solange ihr Server läuft.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Ja",
   "providers.matrixNo": "Nein",
@@ -4815,9 +4858,27 @@ const en: Record<MessageKey, string> = {
   "localLlm.noModels": "no models",
   "localLlm.oneModel": "1 model",
   "localLlm.models": "{count} models",
+  "localLlm.hint.appOnly": "{name} is running, but its server is off.",
+  "localLlm.hint.lmstudio":
+    "{name} is running, but its server is off. Turn it on in {name} under Developer.",
+  "localLlm.hint.startable":
+    "{name} is running, but its server is off. Turn it on in {name} under Developer or start it here.",
+  "localLlm.hint.noModel": "{name} is running, but no model has been started yet.",
+  "localLlm.hint.keyMissing":
+    "{name} found, but the key is missing. Enter it in Settings under Providers.",
+  "localLlm.hint.keyRejected":
+    "{name} refuses the stored key. Check it in Settings under Providers.",
+  "localLlm.hint.keyAddress":
+    "{name} found, but its address was changed. Enter your {name} key again.",
+  "localLlm.starting": "Starting the server …",
+  "localLlm.startServer": "Start server",
+  "localLlm.startFailed": "{name} could not be started. Turn the server on in the app.",
   "model.menuNamed": "Start {name} with a model",
   "model.startWith": "Start {program} with {model}",
   "model.loaded": "loaded",
+  "model.filterLabel": "Filter models",
+  "model.filterPlaceholder": "Filter models …",
+  "model.filterNone": "No model matches “{query}”.",
   "hf.addModel": "Add model …",
   "hf.addModelHint": "Search GGUF models on Hugging Face and install them in {server}",
   "hf.title": "Add a model to {server}",
@@ -4893,6 +4954,26 @@ const en: Record<MessageKey, string> = {
   "hf.multiFile": "{count} variants are made of several files, which {server} cannot load.",
   "hf.error.stalled":
     "{server} has not downloaded anything for a long time. Check the download there and try again.",
+  "hf.by": "by {owner}",
+  "hf.legendGreen": "fits in the graphics card",
+  "hf.legendYellow": "needs main memory",
+  "hf.legendRed": "barely runs",
+  "hf.summaryLabel": "Variants by traffic light",
+  "hf.summaryCount": "{label}: {count}",
+  "hf.multiFileShort": "Cannot load (several files): {count}",
+  "hf.noPick": "No variant runs well on this PC. Look at the variants if you want to try anyway.",
+  "hf.showVariants": "See all variants ({count})",
+  "hf.hideVariants": "Hide variants",
+  "hf.col.fit": "Fit",
+  "hf.col.variant": "Variant",
+  "hf.col.size": "Size",
+  "hf.col.action": "Action",
+  "hf.quality.best": "best quality",
+  "hf.quality.veryGood": "very good",
+  "hf.quality.good": "good",
+  "hf.quality.small": "small, weaker",
+  "hf.running": "Running …",
+  "hf.installShort": "Install",
   "fit.green": "Smooth",
   "fit.yellow": "Slow",
   "fit.red": "Too big",
@@ -4914,6 +4995,8 @@ const en: Record<MessageKey, string> = {
   "settings.providers": "Providers",
   "providers.openrouterHelp":
     "With an OpenRouter key you start agents with models from many vendors. Costs go to your OpenRouter account; cheap models are often weaker at agent work.",
+  "providers.unslothHelp":
+    "Unsloth needs a key (sk-unsloth-…) with every request. Create it in Unsloth under Settings > API. Hangar keeps it only in your system's keychain and sends it only to the address above.",
   "providers.key": "Key",
   "providers.keyStored": "Stored in your system's keychain.",
   "providers.keyMissing": "No key stored yet.",
@@ -4939,7 +5022,7 @@ const en: Record<MessageKey, string> = {
   "providers.openKeyPage": "Open page",
   "providers.localTitle": "Local models",
   "providers.localHelp":
-    "Hangar looks for Ollama, LM Studio, Llama and Strata on this computer. If yours runs on another port or on another computer in your network, enter its address here. An empty field means the default.",
+    "Hangar looks for Ollama, LM Studio, Llama, Strata and Unsloth on this computer. If yours runs on another port or on another computer in your network, enter its address here. An empty field means the default.",
   "providers.reset": "Reset",
   "providers.addressChecking": "Checking the address…",
   "providers.reachable": "Reachable",
@@ -4950,6 +5033,8 @@ const en: Record<MessageKey, string> = {
     "[{program} reaches {server} only at its default address. Reset the address in Settings under Providers, then restart the session.]",
   "terminal.localGone":
     "[{program} can no longer use {server}. Close this session and start {program} again with another model.]",
+  "providers.unslothPlainHttp":
+    "Prompts and your Unsloth key cross the network unencrypted. Use https if the server offers it.",
   "providers.plainHttp":
     "Prompts cross the network unencrypted. Use https if the server offers it.",
   "providers.address.invalid": "Enter an address such as http://192.0.2.20:11434.",
@@ -4962,7 +5047,7 @@ const en: Record<MessageKey, string> = {
   "providers.address.saveFailed": "The address could not be saved.",
   "providers.matrixTitle": "Which agent can use which models",
   "providers.matrixHelp":
-    "OpenRouter shows up in New session once its key is saved above. Ollama, LM Studio, Llama and Strata show up while their server is running.",
+    "OpenRouter shows up in New session once its key is saved above. Ollama, LM Studio, Llama, Strata and Unsloth show up while their server is running.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Yes",
   "providers.matrixNo": "No",
@@ -8163,9 +8248,28 @@ const el: Record<MessageKey, string> = {
   "localLlm.noModels": "κανένα μοντέλο",
   "localLlm.oneModel": "1 μοντέλο",
   "localLlm.models": "{count} μοντέλα",
+  "localLlm.hint.appOnly": "Το {name} τρέχει, αλλά ο διακομιστής του είναι κλειστός.",
+  "localLlm.hint.lmstudio":
+    "Το {name} τρέχει, αλλά ο διακομιστής του είναι κλειστός. Ενεργοποίησέ τον στο {name}, στο Developer.",
+  "localLlm.hint.startable":
+    "Το {name} τρέχει, αλλά ο διακομιστής του είναι κλειστός. Ενεργοποίησέ τον στο {name}, στο Developer, ή ξεκίνησέ τον εδώ.",
+  "localLlm.hint.noModel": "Το {name} τρέχει, αλλά δεν έχει ξεκινήσει ακόμη κανένα μοντέλο.",
+  "localLlm.hint.keyMissing":
+    "Το {name} βρέθηκε, αλλά λείπει το κλειδί. Γράψε το στις Ρυθμίσεις, στους Παρόχους.",
+  "localLlm.hint.keyRejected":
+    "Το {name} απορρίπτει το αποθηκευμένο κλειδί. Έλεγξέ το στις Ρυθμίσεις, στους Παρόχους.",
+  "localLlm.hint.keyAddress":
+    "Το {name} βρέθηκε, αλλά η διεύθυνση άλλαξε. Γράψε ξανά το κλειδί του {name}.",
+  "localLlm.starting": "Εκκίνηση του διακομιστή …",
+  "localLlm.startServer": "Εκκίνηση διακομιστή",
+  "localLlm.startFailed":
+    "Το {name} δεν μπόρεσε να ξεκινήσει. Ενεργοποίησε τον διακομιστή στην εφαρμογή.",
   "model.menuNamed": "Έναρξη {name} με μοντέλο",
   "model.startWith": "Έναρξη {program} με {model}",
   "model.loaded": "φορτωμένο",
+  "model.filterLabel": "Φιλτράρισμα μοντέλων",
+  "model.filterPlaceholder": "Φίλτρο μοντέλων …",
+  "model.filterNone": "Κανένα μοντέλο δεν ταιριάζει με «{query}».",
   "hf.addModel": "Προσθήκη μοντέλου …",
   "hf.addModelHint": "Αναζήτηση μοντέλων GGUF στο Hugging Face και εγκατάστασή τους στο {server}",
   "hf.title": "Προσθήκη μοντέλου στο {server}",
@@ -8249,6 +8353,27 @@ const el: Record<MessageKey, string> = {
     "{count} παραλλαγές αποτελούνται από πολλά αρχεία, τα οποία το {server} δεν μπορεί να φορτώσει.",
   "hf.error.stalled":
     "Το {server} δεν κατεβάζει τίποτα εδώ και πολλή ώρα. Έλεγξε τη λήψη εκεί και δοκίμασε ξανά.",
+  "hf.by": "από {owner}",
+  "hf.legendGreen": "χωράει στην κάρτα γραφικών",
+  "hf.legendYellow": "χρειάζεται και κύρια μνήμη",
+  "hf.legendRed": "τρέχει ελάχιστα",
+  "hf.summaryLabel": "Παραλλαγές ανά φωτεινή ένδειξη",
+  "hf.summaryCount": "{label}: {count}",
+  "hf.multiFileShort": "Δεν φορτώνεται (πολλά αρχεία): {count}",
+  "hf.noPick":
+    "Καμία παραλλαγή δεν τρέχει καλά σε αυτόν τον υπολογιστή. Δες τις παραλλαγές αν θέλεις να το δοκιμάσεις παρ' όλα αυτά.",
+  "hf.showVariants": "Δες όλες τις παραλλαγές ({count})",
+  "hf.hideVariants": "Απόκρυψη παραλλαγών",
+  "hf.col.fit": "Ένδειξη",
+  "hf.col.variant": "Παραλλαγή",
+  "hf.col.size": "Μέγεθος",
+  "hf.col.action": "Ενέργεια",
+  "hf.quality.best": "καλύτερη ποιότητα",
+  "hf.quality.veryGood": "πολύ καλή",
+  "hf.quality.good": "καλή",
+  "hf.quality.small": "μικρό, πιο αδύναμο",
+  "hf.running": "Εκτελείται …",
+  "hf.installShort": "Εγκατάσταση",
   "fit.green": "Ομαλά",
   "fit.yellow": "Αργά",
   "fit.red": "Πολύ μεγάλο",
@@ -8271,6 +8396,8 @@ const el: Record<MessageKey, string> = {
   "settings.providers": "Πάροχοι",
   "providers.openrouterHelp":
     "Με ένα κλειδί OpenRouter ξεκινάς agents με μοντέλα πολλών παρόχων. Το κόστος χρεώνεται στον λογαριασμό σου OpenRouter· τα φθηνά μοντέλα είναι συχνά πιο αδύναμα σε εργασίες agent.",
+  "providers.unslothHelp":
+    "Το Unsloth απαιτεί κλειδί (sk-unsloth-…) σε κάθε αίτημα. Δημιούργησέ το στο Unsloth, στο Settings > API. Το Hangar το κρατά μόνο στην κλειδοθήκη του συστήματός σου και το στέλνει μόνο στη διεύθυνση παραπάνω.",
   "providers.key": "Κλειδί",
   "providers.keyStored": "Αποθηκεύτηκε στη κλειδοθήκη του συστήματός σου.",
   "providers.keyMissing": "Δεν έχει αποθηκευτεί ακόμη κλειδί.",
@@ -8296,7 +8423,7 @@ const el: Record<MessageKey, string> = {
   "providers.openKeyPage": "Άνοιγμα σελίδας",
   "providers.localTitle": "Τοπικά μοντέλα",
   "providers.localHelp":
-    "Το Hangar αναζητά το Ollama, το LM Studio, το Llama και το Strata σε αυτόν τον υπολογιστή. Αν το δικό σου τρέχει σε άλλη θύρα ή σε άλλον υπολογιστή του δικτύου σου, γράψε εδώ τη διεύθυνσή του. Ένα κενό πεδίο σημαίνει την προεπιλογή.",
+    "Το Hangar αναζητά το Ollama, το LM Studio, το Llama, το Strata και το Unsloth σε αυτόν τον υπολογιστή. Αν το δικό σου τρέχει σε άλλη θύρα ή σε άλλον υπολογιστή του δικτύου σου, γράψε εδώ τη διεύθυνσή του. Ένα κενό πεδίο σημαίνει την προεπιλογή.",
   "providers.reset": "Επαναφορά",
   "providers.addressChecking": "Έλεγχος διεύθυνσης…",
   "providers.reachable": "Προσβάσιμο",
@@ -8307,6 +8434,8 @@ const el: Record<MessageKey, string> = {
     "[Το {program} φτάνει στο {server} μόνο στην προεπιλεγμένη διεύθυνση. Επανάφερε τη διεύθυνση στις Ρυθμίσεις, στους Παρόχους, και ξεκίνα ξανά τη συνεδρία.]",
   "terminal.localGone":
     "[Το {program} δεν μπορεί πλέον να χρησιμοποιήσει το {server}. Κλείσε αυτή τη συνεδρία και ξεκίνα ξανά το {program} με άλλο μοντέλο.]",
+  "providers.unslothPlainHttp":
+    "Τα prompts και το κλειδί σου για το Unsloth ταξιδεύουν μη κρυπτογραφημένα στο δίκτυο. Χρησιμοποίησε https, αν το προσφέρει ο διακομιστής.",
   "providers.plainHttp":
     "Τα prompts περνούν από το δίκτυο χωρίς κρυπτογράφηση. Χρησιμοποίησε https, αν το προσφέρει ο διακομιστής.",
   "providers.address.invalid": "Γράψε μια διεύθυνση όπως http://192.0.2.20:11434.",
@@ -8319,7 +8448,7 @@ const el: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Η διεύθυνση δεν μπόρεσε να αποθηκευτεί.",
   "providers.matrixTitle": "Ποιος πράκτορας μπορεί να χρησιμοποιήσει ποια μοντέλα",
   "providers.matrixHelp":
-    "Το OpenRouter εμφανίζεται στη Νέα συνεδρία μόλις αποθηκευτεί παραπάνω το κλειδί του. Το Ollama, το LM Studio, το Llama και το Strata εμφανίζονται όσο εκτελείται ο διακομιστής τους.",
+    "Το OpenRouter εμφανίζεται στη Νέα συνεδρία μόλις αποθηκευτεί παραπάνω το κλειδί του. Το Ollama, το LM Studio, το Llama, το Strata και το Unsloth εμφανίζονται όσο εκτελείται ο διακομιστής τους.",
   "providers.matrixAgent": "Πράκτορας",
   "providers.matrixYes": "Ναι",
   "providers.matrixNo": "Όχι",
@@ -11556,9 +11685,27 @@ const es: Record<MessageKey, string> = {
   "localLlm.noModels": "sin modelos",
   "localLlm.oneModel": "1 modelo",
   "localLlm.models": "{count} modelos",
+  "localLlm.hint.appOnly": "{name} está en marcha, pero su servidor está apagado.",
+  "localLlm.hint.lmstudio":
+    "{name} está en marcha, pero su servidor está apagado. Actívalo en {name}, en Developer.",
+  "localLlm.hint.startable":
+    "{name} está en marcha, pero su servidor está apagado. Actívalo en {name}, en Developer, o inícialo aquí.",
+  "localLlm.hint.noModel": "{name} está en marcha, pero aún no se ha iniciado ningún modelo.",
+  "localLlm.hint.keyMissing":
+    "{name} encontrado, pero falta la clave. Introdúcela en Ajustes, en Proveedores.",
+  "localLlm.hint.keyRejected":
+    "{name} rechaza la clave guardada. Compruébala en Ajustes, en Proveedores.",
+  "localLlm.hint.keyAddress":
+    "{name} encontrado, pero se cambió su dirección. Introduce de nuevo tu clave de {name}.",
+  "localLlm.starting": "Iniciando el servidor …",
+  "localLlm.startServer": "Iniciar servidor",
+  "localLlm.startFailed": "No se pudo iniciar {name}. Activa el servidor en la aplicación.",
   "model.menuNamed": "Iniciar {name} con un modelo",
   "model.startWith": "Iniciar {program} con {model}",
   "model.loaded": "cargado",
+  "model.filterLabel": "Filtrar modelos",
+  "model.filterPlaceholder": "Filtrar modelos …",
+  "model.filterNone": "Ningún modelo coincide con «{query}».",
   "hf.addModel": "Añadir modelo …",
   "hf.addModelHint": "Busca modelos GGUF en Hugging Face e instálalos en {server}",
   "hf.title": "Añadir un modelo a {server}",
@@ -11637,6 +11784,27 @@ const es: Record<MessageKey, string> = {
   "hf.multiFile": "{count} variantes constan de varios archivos, que {server} no puede cargar.",
   "hf.error.stalled":
     "{server} lleva mucho tiempo sin descargar nada. Revisa la descarga allí e inténtalo de nuevo.",
+  "hf.by": "de {owner}",
+  "hf.legendGreen": "cabe en la tarjeta gráfica",
+  "hf.legendYellow": "también necesita memoria RAM",
+  "hf.legendRed": "apenas funciona",
+  "hf.summaryLabel": "Variantes por semáforo",
+  "hf.summaryCount": "{label}: {count}",
+  "hf.multiFileShort": "No se puede cargar (varios archivos): {count}",
+  "hf.noPick":
+    "Ninguna variante funciona bien en este PC. Mira las variantes si quieres probar de todos modos.",
+  "hf.showVariants": "Ver todas las variantes ({count})",
+  "hf.hideVariants": "Ocultar variantes",
+  "hf.col.fit": "Semáforo",
+  "hf.col.variant": "Variante",
+  "hf.col.size": "Tamaño",
+  "hf.col.action": "Acción",
+  "hf.quality.best": "máxima calidad",
+  "hf.quality.veryGood": "muy buena",
+  "hf.quality.good": "buena",
+  "hf.quality.small": "pequeña, más débil",
+  "hf.running": "En curso …",
+  "hf.installShort": "Instalar",
   "fit.green": "Fluido",
   "fit.yellow": "Lento",
   "fit.red": "Demasiado grande",
@@ -11659,6 +11827,8 @@ const es: Record<MessageKey, string> = {
   "settings.providers": "Proveedores",
   "providers.openrouterHelp":
     "Con una clave de OpenRouter inicias agentes con modelos de muchos proveedores. Los costes van a tu cuenta de OpenRouter; los modelos baratos suelen rendir peor en tareas de agente.",
+  "providers.unslothHelp":
+    "Unsloth exige una clave (sk-unsloth-…) en cada petición. Créala en Unsloth, en Settings > API. Hangar la guarda solo en el llavero de tu sistema y la envía solo a la dirección de arriba.",
   "providers.key": "Clave",
   "providers.keyStored": "Guardada en el llavero de tu sistema.",
   "providers.keyMissing": "Aún no hay ninguna clave guardada.",
@@ -11684,7 +11854,7 @@ const es: Record<MessageKey, string> = {
   "providers.openKeyPage": "Abrir página",
   "providers.localTitle": "Modelos locales",
   "providers.localHelp":
-    "Hangar busca Ollama, LM Studio, Llama y Strata en este ordenador. Si el tuyo funciona en otro puerto o en otro ordenador de tu red, escribe aquí su dirección. Un campo vacío significa la predeterminada.",
+    "Hangar busca Ollama, LM Studio, Llama, Strata y Unsloth en este ordenador. Si el tuyo funciona en otro puerto o en otro ordenador de tu red, escribe aquí su dirección. Un campo vacío significa la predeterminada.",
   "providers.reset": "Restablecer",
   "providers.addressChecking": "Comprobando la dirección…",
   "providers.reachable": "Accesible",
@@ -11695,6 +11865,8 @@ const es: Record<MessageKey, string> = {
     "[{program} solo llega a {server} en su dirección predeterminada. Restablece la dirección en Ajustes, en Proveedores, y reinicia la sesión.]",
   "terminal.localGone":
     "[{program} ya no puede usar {server}. Cierra esta sesión e inicia {program} de nuevo con otro modelo.]",
+  "providers.unslothPlainHttp":
+    "Los prompts y tu clave de Unsloth cruzan la red sin cifrar. Usa https si el servidor lo ofrece.",
   "providers.plainHttp":
     "Los prompts viajan sin cifrar por la red. Usa https si el servidor lo ofrece.",
   "providers.address.invalid": "Escribe una dirección como http://192.0.2.20:11434.",
@@ -11707,7 +11879,7 @@ const es: Record<MessageKey, string> = {
   "providers.address.saveFailed": "No se pudo guardar la dirección.",
   "providers.matrixTitle": "Qué agente puede usar qué modelos",
   "providers.matrixHelp":
-    "OpenRouter aparece en Nueva sesión en cuanto guardas su clave arriba. Ollama, LM Studio, Llama y Strata aparecen mientras su servidor está en marcha.",
+    "OpenRouter aparece en Nueva sesión en cuanto guardas su clave arriba. Ollama, LM Studio, Llama, Strata y Unsloth aparecen mientras su servidor está en marcha.",
   "providers.matrixAgent": "Agente",
   "providers.matrixYes": "Sí",
   "providers.matrixNo": "No",
@@ -14933,9 +15105,27 @@ const fr: Record<MessageKey, string> = {
   "localLlm.noModels": "aucun modèle",
   "localLlm.oneModel": "1 modèle",
   "localLlm.models": "{count} modèles",
+  "localLlm.hint.appOnly": "{name} tourne, mais son serveur est arrêté.",
+  "localLlm.hint.lmstudio":
+    "{name} tourne, mais son serveur est arrêté. Active-le dans {name}, sous Developer.",
+  "localLlm.hint.startable":
+    "{name} tourne, mais son serveur est arrêté. Active-le dans {name}, sous Developer, ou démarre-le ici.",
+  "localLlm.hint.noModel": "{name} tourne, mais aucun modèle n'est encore démarré.",
+  "localLlm.hint.keyMissing":
+    "{name} trouvé, mais la clé manque. Saisis-la dans les réglages, sous Fournisseurs.",
+  "localLlm.hint.keyRejected":
+    "{name} refuse la clé enregistrée. Vérifie-la dans les réglages, sous Fournisseurs.",
+  "localLlm.hint.keyAddress":
+    "{name} trouvé, mais son adresse a changé. Saisis à nouveau ta clé {name}.",
+  "localLlm.starting": "Démarrage du serveur …",
+  "localLlm.startServer": "Démarrer le serveur",
+  "localLlm.startFailed": "{name} n'a pas pu démarrer. Active le serveur dans l'application.",
   "model.menuNamed": "Lancer {name} avec un modèle",
   "model.startWith": "Lancer {program} avec {model}",
   "model.loaded": "chargé",
+  "model.filterLabel": "Filtrer les modèles",
+  "model.filterPlaceholder": "Filtrer les modèles …",
+  "model.filterNone": "Aucun modèle ne correspond à « {query} ».",
   "hf.addModel": "Ajouter un modèle …",
   "hf.addModelHint": "Cherche des modèles GGUF sur Hugging Face et les installe dans {server}",
   "hf.title": "Ajouter un modèle à {server}",
@@ -15014,6 +15204,27 @@ const fr: Record<MessageKey, string> = {
     "{count} variantes se composent de plusieurs fichiers que {server} ne peut pas charger.",
   "hf.error.stalled":
     "{server} ne télécharge plus rien depuis longtemps. Vérifie le téléchargement là-bas et réessaie.",
+  "hf.by": "par {owner}",
+  "hf.legendGreen": "tient dans la carte graphique",
+  "hf.legendYellow": "utilise aussi la mémoire vive",
+  "hf.legendRed": "tourne à peine",
+  "hf.summaryLabel": "Variantes par feu",
+  "hf.summaryCount": "{label} : {count}",
+  "hf.multiFileShort": "Non chargeable (plusieurs fichiers) : {count}",
+  "hf.noPick":
+    "Aucune variante ne tourne bien sur ce PC. Regarde les variantes si tu veux essayer quand même.",
+  "hf.showVariants": "Voir toutes les variantes ({count})",
+  "hf.hideVariants": "Masquer les variantes",
+  "hf.col.fit": "Feu",
+  "hf.col.variant": "Variante",
+  "hf.col.size": "Taille",
+  "hf.col.action": "Action",
+  "hf.quality.best": "qualité maximale",
+  "hf.quality.veryGood": "très bonne",
+  "hf.quality.good": "bonne",
+  "hf.quality.small": "petite, moins bonne",
+  "hf.running": "En cours …",
+  "hf.installShort": "Installer",
   "fit.green": "Fluide",
   "fit.yellow": "Lent",
   "fit.red": "Trop gros",
@@ -15036,6 +15247,8 @@ const fr: Record<MessageKey, string> = {
   "settings.providers": "Fournisseurs",
   "providers.openrouterHelp":
     "Avec une clé OpenRouter, tu lances des agents avec les modèles de nombreux fournisseurs. Les coûts passent par ton compte OpenRouter ; les modèles bon marché sont souvent plus faibles pour le travail d'agent.",
+  "providers.unslothHelp":
+    "Unsloth exige une clé (sk-unsloth-…) à chaque requête. Crée-la dans Unsloth, sous Settings > API. Hangar la garde uniquement dans le trousseau de ton système et ne l'envoie qu'à l'adresse ci-dessus.",
   "providers.key": "Clé",
   "providers.keyStored": "Enregistrée dans le trousseau de ton système.",
   "providers.keyMissing": "Aucune clé enregistrée pour l'instant.",
@@ -15061,7 +15274,7 @@ const fr: Record<MessageKey, string> = {
   "providers.openKeyPage": "Ouvrir la page",
   "providers.localTitle": "Modèles locaux",
   "providers.localHelp":
-    "Hangar cherche Ollama, LM Studio, Llama et Strata sur cet ordinateur. Si le tien tourne sur un autre port ou sur un autre ordinateur de ton réseau, saisis ici son adresse. Un champ vide signifie l'adresse par défaut.",
+    "Hangar cherche Ollama, LM Studio, Llama, Strata et Unsloth sur cet ordinateur. Si le tien tourne sur un autre port ou sur un autre ordinateur de ton réseau, saisis ici son adresse. Un champ vide signifie l'adresse par défaut.",
   "providers.reset": "Réinitialiser",
   "providers.addressChecking": "Vérification de l'adresse…",
   "providers.reachable": "Joignable",
@@ -15072,6 +15285,8 @@ const fr: Record<MessageKey, string> = {
     "[{program} n'atteint {server} qu'à son adresse par défaut. Réinitialise l'adresse dans les Réglages, sous Fournisseurs, puis relance la session.]",
   "terminal.localGone":
     "[{program} ne peut plus utiliser {server}. Ferme cette session et relance {program} avec un autre modèle.]",
+  "providers.unslothPlainHttp":
+    "Les prompts et ta clé Unsloth traversent le réseau sans chiffrement. Utilise https si le serveur le propose.",
   "providers.plainHttp":
     "Les prompts traversent le réseau sans chiffrement. Utilise https si le serveur le propose.",
   "providers.address.invalid": "Saisis une adresse comme http://192.0.2.20:11434.",
@@ -15084,7 +15299,7 @@ const fr: Record<MessageKey, string> = {
   "providers.address.saveFailed": "L'adresse n'a pas pu être enregistrée.",
   "providers.matrixTitle": "Quel agent peut utiliser quels modèles",
   "providers.matrixHelp":
-    "OpenRouter apparaît dans Nouvelle session dès que sa clé est enregistrée ci-dessus. Ollama, LM Studio, Llama et Strata apparaissent tant que leur serveur tourne.",
+    "OpenRouter apparaît dans Nouvelle session dès que sa clé est enregistrée ci-dessus. Ollama, LM Studio, Llama, Strata et Unsloth apparaissent tant que leur serveur tourne.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Oui",
   "providers.matrixNo": "Non",
@@ -18319,9 +18534,27 @@ const it: Record<MessageKey, string> = {
   "localLlm.noModels": "nessun modello",
   "localLlm.oneModel": "1 modello",
   "localLlm.models": "{count} modelli",
+  "localLlm.hint.appOnly": "{name} è in esecuzione, ma il suo server è spento.",
+  "localLlm.hint.lmstudio":
+    "{name} è in esecuzione, ma il suo server è spento. Attivalo in {name}, sotto Developer.",
+  "localLlm.hint.startable":
+    "{name} è in esecuzione, ma il suo server è spento. Attivalo in {name}, sotto Developer, oppure avvialo qui.",
+  "localLlm.hint.noModel": "{name} è in esecuzione, ma nessun modello è ancora stato avviato.",
+  "localLlm.hint.keyMissing":
+    "{name} trovato, ma manca la chiave. Inseriscila nelle impostazioni, sotto Provider.",
+  "localLlm.hint.keyRejected":
+    "{name} rifiuta la chiave salvata. Controllala nelle impostazioni, sotto Provider.",
+  "localLlm.hint.keyAddress":
+    "{name} trovato, ma il suo indirizzo è stato cambiato. Inserisci di nuovo la tua chiave {name}.",
+  "localLlm.starting": "Avvio del server …",
+  "localLlm.startServer": "Avvia il server",
+  "localLlm.startFailed": "Impossibile avviare {name}. Attiva il server nell'app.",
   "model.menuNamed": "Avvia {name} con un modello",
   "model.startWith": "Avvia {program} con {model}",
   "model.loaded": "caricato",
+  "model.filterLabel": "Filtra modelli",
+  "model.filterPlaceholder": "Filtra modelli …",
+  "model.filterNone": "Nessun modello corrisponde a «{query}».",
   "hf.addModel": "Aggiungi modello …",
   "hf.addModelHint": "Cerca modelli GGUF su Hugging Face e li installa in {server}",
   "hf.title": "Aggiungi un modello a {server}",
@@ -18400,6 +18633,27 @@ const it: Record<MessageKey, string> = {
   "hf.multiFile": "{count} varianti sono composte da più file, che {server} non può caricare.",
   "hf.error.stalled":
     "{server} non scarica nulla da molto tempo. Controlla il download lì e riprova.",
+  "hf.by": "di {owner}",
+  "hf.legendGreen": "entra nella scheda grafica",
+  "hf.legendYellow": "usa anche la memoria RAM",
+  "hf.legendRed": "funziona a stento",
+  "hf.summaryLabel": "Varianti per semaforo",
+  "hf.summaryCount": "{label}: {count}",
+  "hf.multiFileShort": "Non caricabile (più file): {count}",
+  "hf.noPick":
+    "Nessuna variante funziona bene su questo PC. Guarda le varianti se vuoi provare comunque.",
+  "hf.showVariants": "Vedi tutte le varianti ({count})",
+  "hf.hideVariants": "Nascondi varianti",
+  "hf.col.fit": "Semaforo",
+  "hf.col.variant": "Variante",
+  "hf.col.size": "Dimensione",
+  "hf.col.action": "Azione",
+  "hf.quality.best": "qualità massima",
+  "hf.quality.veryGood": "molto buona",
+  "hf.quality.good": "buona",
+  "hf.quality.small": "piccola, più debole",
+  "hf.running": "In corso …",
+  "hf.installShort": "Installa",
   "fit.green": "Fluido",
   "fit.yellow": "Lento",
   "fit.red": "Troppo grande",
@@ -18421,6 +18675,8 @@ const it: Record<MessageKey, string> = {
   "settings.providers": "Provider",
   "providers.openrouterHelp":
     "Con una chiave OpenRouter avvii agenti con modelli di molti fornitori. I costi vanno sul tuo account OpenRouter; i modelli economici sono spesso più deboli nel lavoro da agente.",
+  "providers.unslothHelp":
+    "Unsloth richiede una chiave (sk-unsloth-…) a ogni richiesta. Creala in Unsloth, sotto Settings > API. Hangar la conserva solo nel portachiavi del tuo sistema e la invia solo all'indirizzo qui sopra.",
   "providers.key": "Chiave",
   "providers.keyStored": "Salvata nel portachiavi del tuo sistema.",
   "providers.keyMissing": "Nessuna chiave ancora salvata.",
@@ -18446,7 +18702,7 @@ const it: Record<MessageKey, string> = {
   "providers.openKeyPage": "Apri pagina",
   "providers.localTitle": "Modelli locali",
   "providers.localHelp":
-    "Hangar cerca Ollama, LM Studio, Llama e Strata su questo computer. Se il tuo gira su un'altra porta o su un altro computer della tua rete, inserisci qui il suo indirizzo. Un campo vuoto significa quello predefinito.",
+    "Hangar cerca Ollama, LM Studio, Llama, Strata e Unsloth su questo computer. Se il tuo gira su un'altra porta o su un altro computer della tua rete, inserisci qui il suo indirizzo. Un campo vuoto significa quello predefinito.",
   "providers.reset": "Ripristina",
   "providers.addressChecking": "Verifica dell'indirizzo…",
   "providers.reachable": "Raggiungibile",
@@ -18457,6 +18713,8 @@ const it: Record<MessageKey, string> = {
     "[{program} raggiunge {server} solo all'indirizzo predefinito. Reimposta l'indirizzo nelle Impostazioni, in Provider, poi riavvia la sessione.]",
   "terminal.localGone":
     "[{program} non può più usare {server}. Chiudi questa sessione e avvia di nuovo {program} con un altro modello.]",
+  "providers.unslothPlainHttp":
+    "I prompt e la tua chiave Unsloth attraversano la rete senza cifratura. Usa https se il server lo offre.",
   "providers.plainHttp":
     "I prompt attraversano la rete senza cifratura. Usa https se il server lo offre.",
   "providers.address.invalid": "Inserisci un indirizzo come http://192.0.2.20:11434.",
@@ -18469,7 +18727,7 @@ const it: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Non è stato possibile salvare l'indirizzo.",
   "providers.matrixTitle": "Quale agente può usare quali modelli",
   "providers.matrixHelp":
-    "OpenRouter compare in Nuova sessione appena la sua chiave è salvata qui sopra. Ollama, LM Studio, Llama e Strata compaiono finché il loro server è in esecuzione.",
+    "OpenRouter compare in Nuova sessione appena la sua chiave è salvata qui sopra. Ollama, LM Studio, Llama, Strata e Unsloth compaiono finché il loro server è in esecuzione.",
   "providers.matrixAgent": "Agente",
   "providers.matrixYes": "Sì",
   "providers.matrixNo": "No",
@@ -21691,9 +21949,27 @@ const ja: Record<MessageKey, string> = {
   "localLlm.noModels": "モデルなし",
   "localLlm.oneModel": "1 モデル",
   "localLlm.models": "{count} モデル",
+  "localLlm.hint.appOnly": "{name} は起動していますが、サーバーは停止しています。",
+  "localLlm.hint.lmstudio":
+    "{name} は起動していますが、サーバーは停止しています。{name} の Developer で有効にしてください。",
+  "localLlm.hint.startable":
+    "{name} は起動していますが、サーバーは停止しています。{name} の Developer で有効にするか、ここから起動してください。",
+  "localLlm.hint.noModel": "{name} は起動していますが、まだモデルが開始されていません。",
+  "localLlm.hint.keyMissing":
+    "{name} が見つかりましたが、キーがありません。設定の「プロバイダー」で入力してください。",
+  "localLlm.hint.keyRejected":
+    "{name} は保存されたキーを受け付けません。設定の「プロバイダー」で確認してください。",
+  "localLlm.hint.keyAddress":
+    "{name} が見つかりましたが、アドレスが変更されています。{name} のキーをもう一度入力してください。",
+  "localLlm.starting": "サーバーを起動しています …",
+  "localLlm.startServer": "サーバーを起動",
+  "localLlm.startFailed": "{name} を起動できませんでした。アプリでサーバーを有効にしてください。",
   "model.menuNamed": "モデルを選んで {name} を開始",
   "model.startWith": "{model} で {program} を開始",
   "model.loaded": "読み込み済み",
+  "model.filterLabel": "モデルを絞り込む",
+  "model.filterPlaceholder": "モデルを絞り込む …",
+  "model.filterNone": "「{query}」に一致するモデルはありません。",
   "hf.addModel": "モデルを追加 …",
   "hf.addModelHint": "Hugging Face で GGUF モデルを検索し、{server} にインストールします",
   "hf.title": "{server} にモデルを追加",
@@ -21772,6 +22048,27 @@ const ja: Record<MessageKey, string> = {
     "複数のファイルに分かれたバリアントが {count} 件あり、{server} では読み込めません。",
   "hf.error.stalled":
     "{server} が長時間ダウンロードを進めていません。そちらでダウンロードを確認して、もう一度お試しください。",
+  "hf.by": "提供: {owner}",
+  "hf.legendGreen": "グラフィックカードに収まる",
+  "hf.legendYellow": "メインメモリも使う",
+  "hf.legendRed": "ほぼ動かない",
+  "hf.summaryLabel": "信号別のバリアント",
+  "hf.summaryCount": "{label}: {count}",
+  "hf.multiFileShort": "読み込み不可 (複数ファイル): {count}",
+  "hf.noPick":
+    "この PC で快適に動くバリアントはありません。それでも試す場合はバリアントを確認してください。",
+  "hf.showVariants": "すべてのバリアントを見る ({count})",
+  "hf.hideVariants": "バリアントを隠す",
+  "hf.col.fit": "信号",
+  "hf.col.variant": "バリアント",
+  "hf.col.size": "サイズ",
+  "hf.col.action": "操作",
+  "hf.quality.best": "最高品質",
+  "hf.quality.veryGood": "とても良い",
+  "hf.quality.good": "良い",
+  "hf.quality.small": "小さめ、やや弱い",
+  "hf.running": "実行中 …",
+  "hf.installShort": "インストール",
   "fit.green": "快適",
   "fit.yellow": "低速",
   "fit.red": "大きすぎます",
@@ -21794,6 +22091,8 @@ const ja: Record<MessageKey, string> = {
   "settings.providers": "プロバイダー",
   "providers.openrouterHelp":
     "OpenRouter のキーがあれば、多くのベンダーのモデルでエージェントを起動できます。費用は OpenRouter アカウントに請求されます。安いモデルはエージェント作業では力不足なことがよくあります。",
+  "providers.unslothHelp":
+    "Unsloth はリクエストのたびにキー (sk-unsloth-…) を必要とします。Unsloth の Settings > API で作成してください。Hangar はキーを OS のキーチェーンにだけ保存し、上のアドレスにだけ送ります。",
   "providers.key": "キー",
   "providers.keyStored": "システムのキーチェーンに保存済みです。",
   "providers.keyMissing": "キーはまだ保存されていません。",
@@ -21819,7 +22118,7 @@ const ja: Record<MessageKey, string> = {
   "providers.openKeyPage": "ページを開く",
   "providers.localTitle": "ローカルモデル",
   "providers.localHelp":
-    "Hangar はこのコンピューター上の Ollama、LM Studio、Llama、Strata を探します。別のポートやネットワーク内の別のコンピューターで動いている場合は、ここにそのアドレスを入力してください。空欄のときは既定のアドレスを使います。",
+    "Hangar はこのコンピューター上の Ollama、LM Studio、Llama、Strata、Unsloth を探します。別のポートやネットワーク内の別のコンピューターで動いている場合は、ここにそのアドレスを入力してください。空欄のときは既定のアドレスを使います。",
   "providers.reset": "リセット",
   "providers.addressChecking": "アドレスを確認しています…",
   "providers.reachable": "接続できます",
@@ -21830,6 +22129,8 @@ const ja: Record<MessageKey, string> = {
     "[{program} は {server} に既定のアドレスでしか接続できません。設定の「プロバイダー」でアドレスをリセットしてから、セッションを再起動してください。]",
   "terminal.localGone":
     "[{program} は {server} を使えなくなりました。このセッションを閉じて、別のモデルで {program} を起動し直してください。]",
+  "providers.unslothPlainHttp":
+    "プロンプトと Unsloth のキーが暗号化されずにネットワークを通ります。サーバーが対応していれば https を使ってください。",
   "providers.plainHttp":
     "プロンプトは暗号化されずにネットワークを流れます。サーバーが対応していれば https を使ってください。",
   "providers.address.invalid": "http://192.0.2.20:11434 のようなアドレスを入力してください。",
@@ -21842,7 +22143,7 @@ const ja: Record<MessageKey, string> = {
   "providers.address.saveFailed": "アドレスを保存できませんでした。",
   "providers.matrixTitle": "どのエージェントがどのモデルを使えるか",
   "providers.matrixHelp":
-    "上でキーを保存すると、OpenRouter が「新しいセッション」に表示されます。Ollama、LM Studio、Llama、Strata は、サーバーが動いている間だけ表示されます。",
+    "上でキーを保存すると、OpenRouter が「新しいセッション」に表示されます。Ollama、LM Studio、Llama、Strata、Unsloth は、サーバーが動いている間だけ表示されます。",
   "providers.matrixAgent": "エージェント",
   "providers.matrixYes": "はい",
   "providers.matrixNo": "いいえ",
@@ -25040,9 +25341,27 @@ const pl: Record<MessageKey, string> = {
   "localLlm.noModels": "brak modeli",
   "localLlm.oneModel": "1 model",
   "localLlm.models": "Modele: {count}",
+  "localLlm.hint.appOnly": "{name} działa, ale jego serwer jest wyłączony.",
+  "localLlm.hint.lmstudio":
+    "{name} działa, ale jego serwer jest wyłączony. Włącz go w {name}, w sekcji Developer.",
+  "localLlm.hint.startable":
+    "{name} działa, ale jego serwer jest wyłączony. Włącz go w {name}, w sekcji Developer, albo uruchom go tutaj.",
+  "localLlm.hint.noModel": "{name} działa, ale nie uruchomiono jeszcze żadnego modelu.",
+  "localLlm.hint.keyMissing":
+    "Znaleziono {name}, ale brakuje klucza. Wpisz go w ustawieniach, w sekcji Dostawcy.",
+  "localLlm.hint.keyRejected":
+    "{name} odrzuca zapisany klucz. Sprawdź go w ustawieniach, w sekcji Dostawcy.",
+  "localLlm.hint.keyAddress":
+    "Znaleziono {name}, ale jego adres został zmieniony. Wpisz klucz {name} jeszcze raz.",
+  "localLlm.starting": "Uruchamianie serwera …",
+  "localLlm.startServer": "Uruchom serwer",
+  "localLlm.startFailed": "Nie udało się uruchomić {name}. Włącz serwer w aplikacji.",
   "model.menuNamed": "Uruchom {name} z modelem",
   "model.startWith": "Uruchom {program} z {model}",
   "model.loaded": "załadowany",
+  "model.filterLabel": "Filtruj modele",
+  "model.filterPlaceholder": "Filtruj modele …",
+  "model.filterNone": "Żaden model nie pasuje do „{query}”.",
   "hf.addModel": "Dodaj model …",
   "hf.addModelHint": "Wyszukuje modele GGUF w Hugging Face i instaluje je w {server}",
   "hf.title": "Dodaj model do {server}",
@@ -25120,6 +25439,27 @@ const pl: Record<MessageKey, string> = {
   "hf.multiFile": "{count} warianty składają się z wielu plików, których {server} nie może pobrać.",
   "hf.error.stalled":
     "{server} od dawna niczego nie pobiera. Sprawdź pobieranie w programie i spróbuj ponownie.",
+  "hf.by": "od {owner}",
+  "hf.legendGreen": "mieści się w karcie graficznej",
+  "hf.legendYellow": "potrzebuje też pamięci RAM",
+  "hf.legendRed": "działa ledwo",
+  "hf.summaryLabel": "Warianty według sygnalizacji",
+  "hf.summaryCount": "{label}: {count}",
+  "hf.multiFileShort": "Nie do pobrania (wiele plików): {count}",
+  "hf.noPick":
+    "Żaden wariant nie działa dobrze na tym komputerze. Przejrzyj warianty, jeśli mimo to chcesz spróbować.",
+  "hf.showVariants": "Zobacz wszystkie warianty ({count})",
+  "hf.hideVariants": "Ukryj warianty",
+  "hf.col.fit": "Sygnalizacja",
+  "hf.col.variant": "Wariant",
+  "hf.col.size": "Rozmiar",
+  "hf.col.action": "Akcja",
+  "hf.quality.best": "najlepsza jakość",
+  "hf.quality.veryGood": "bardzo dobra",
+  "hf.quality.good": "dobra",
+  "hf.quality.small": "mała, słabsza",
+  "hf.running": "Trwa …",
+  "hf.installShort": "Zainstaluj",
   "fit.green": "Płynnie",
   "fit.yellow": "Wolno",
   "fit.red": "Za duży",
@@ -25141,6 +25481,8 @@ const pl: Record<MessageKey, string> = {
   "settings.providers": "Dostawcy",
   "providers.openrouterHelp":
     "Z kluczem OpenRouter uruchamiasz agentów z modelami wielu dostawców. Koszty idą na twoje konto OpenRouter; tanie modele często słabiej radzą sobie z pracą agenta.",
+  "providers.unslothHelp":
+    "Unsloth wymaga klucza (sk-unsloth-…) przy każdym żądaniu. Utwórz go w Unsloth w Settings > API. Hangar przechowuje go tylko w pęku kluczy twojego systemu i wysyła go tylko pod powyższy adres.",
   "providers.key": "Klucz",
   "providers.keyStored": "Zapisany w pęku kluczy twojego systemu.",
   "providers.keyMissing": "Nie zapisano jeszcze klucza.",
@@ -25166,7 +25508,7 @@ const pl: Record<MessageKey, string> = {
   "providers.openKeyPage": "Otwórz stronę",
   "providers.localTitle": "Modele lokalne",
   "providers.localHelp":
-    "Hangar szuka serwerów Ollama, LM Studio, Llama i Strata na tym komputerze. Jeśli twój działa na innym porcie albo na innym komputerze w twojej sieci, wpisz tu jego adres. Puste pole oznacza adres domyślny.",
+    "Hangar szuka serwerów Ollama, LM Studio, Llama, Strata i Unsloth na tym komputerze. Jeśli twój działa na innym porcie albo na innym komputerze w twojej sieci, wpisz tu jego adres. Puste pole oznacza adres domyślny.",
   "providers.reset": "Przywróć",
   "providers.addressChecking": "Sprawdzanie adresu…",
   "providers.reachable": "Osiągalny",
@@ -25177,6 +25519,8 @@ const pl: Record<MessageKey, string> = {
     "[{program} dociera do {server} tylko pod adresem domyślnym. Przywróć adres w Ustawieniach, w sekcji Dostawcy, i uruchom sesję ponownie.]",
   "terminal.localGone":
     "[{program} nie może już korzystać z {server}. Zamknij tę sesję i uruchom {program} ponownie z innym modelem.]",
+  "providers.unslothPlainHttp":
+    "Prompty i twój klucz Unsloth przechodzą przez sieć bez szyfrowania. Użyj https, jeśli serwer to oferuje.",
   "providers.plainHttp":
     "Prompty idą przez sieć bez szyfrowania. Użyj https, jeśli serwer je oferuje.",
   "providers.address.invalid": "Wpisz adres taki jak http://192.0.2.20:11434.",
@@ -25189,7 +25533,7 @@ const pl: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Nie udało się zapisać adresu.",
   "providers.matrixTitle": "Który agent może używać których modeli",
   "providers.matrixHelp":
-    "OpenRouter pojawia się w Nowej sesji, gdy tylko zapiszesz powyżej jego klucz. Ollama, LM Studio, Llama i Strata pojawiają się, dopóki działa ich serwer.",
+    "OpenRouter pojawia się w Nowej sesji, gdy tylko zapiszesz powyżej jego klucz. Ollama, LM Studio, Llama, Strata i Unsloth pojawiają się, dopóki działa ich serwer.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Tak",
   "providers.matrixNo": "Nie",
@@ -28379,9 +28723,27 @@ const pt: Record<MessageKey, string> = {
   "localLlm.noModels": "nenhum modelo",
   "localLlm.oneModel": "1 modelo",
   "localLlm.models": "{count} modelos",
+  "localLlm.hint.appOnly": "{name} está em execução, mas o servidor dele está desligado.",
+  "localLlm.hint.lmstudio":
+    "{name} está em execução, mas o servidor dele está desligado. Ative-o em {name}, em Developer.",
+  "localLlm.hint.startable":
+    "{name} está em execução, mas o servidor dele está desligado. Ative-o em {name}, em Developer, ou inicie-o aqui.",
+  "localLlm.hint.noModel": "{name} está em execução, mas ainda não há nenhum modelo iniciado.",
+  "localLlm.hint.keyMissing":
+    "{name} encontrado, mas falta a chave. Informe-a em Configurações, em Provedores.",
+  "localLlm.hint.keyRejected":
+    "{name} recusa a chave guardada. Verifique-a em Configurações, em Provedores.",
+  "localLlm.hint.keyAddress":
+    "{name} encontrado, mas o endereço foi alterado. Digite a chave do {name} novamente.",
+  "localLlm.starting": "Iniciando o servidor …",
+  "localLlm.startServer": "Iniciar servidor",
+  "localLlm.startFailed": "Não foi possível iniciar {name}. Ative o servidor no aplicativo.",
   "model.menuNamed": "Iniciar {name} com um modelo",
   "model.startWith": "Iniciar {program} com {model}",
   "model.loaded": "carregado",
+  "model.filterLabel": "Filtrar modelos",
+  "model.filterPlaceholder": "Filtrar modelos …",
+  "model.filterNone": "Nenhum modelo corresponde a “{query}”.",
   "hf.addModel": "Adicionar modelo …",
   "hf.addModelHint": "Busca modelos GGUF no Hugging Face e instala em {server}",
   "hf.title": "Adicionar um modelo ao {server}",
@@ -28458,6 +28820,27 @@ const pt: Record<MessageKey, string> = {
     "{count} variantes são feitas de vários arquivos, que o {server} não consegue carregar.",
   "hf.error.stalled":
     "O {server} não baixa nada há muito tempo. Verifique o download lá e tente de novo.",
+  "hf.by": "de {owner}",
+  "hf.legendGreen": "cabe na placa de vídeo",
+  "hf.legendYellow": "também usa a memória RAM",
+  "hf.legendRed": "mal roda",
+  "hf.summaryLabel": "Variantes por semáforo",
+  "hf.summaryCount": "{label}: {count}",
+  "hf.multiFileShort": "Não carrega (vários arquivos): {count}",
+  "hf.noPick":
+    "Nenhuma variante roda bem neste PC. Veja as variantes se quiser tentar mesmo assim.",
+  "hf.showVariants": "Ver todas as variantes ({count})",
+  "hf.hideVariants": "Ocultar variantes",
+  "hf.col.fit": "Semáforo",
+  "hf.col.variant": "Variante",
+  "hf.col.size": "Tamanho",
+  "hf.col.action": "Ação",
+  "hf.quality.best": "melhor qualidade",
+  "hf.quality.veryGood": "muito boa",
+  "hf.quality.good": "boa",
+  "hf.quality.small": "pequena, mais fraca",
+  "hf.running": "Em andamento …",
+  "hf.installShort": "Instalar",
   "fit.green": "Fluido",
   "fit.yellow": "Lento",
   "fit.red": "Grande demais",
@@ -28480,6 +28863,8 @@ const pt: Record<MessageKey, string> = {
   "settings.providers": "Provedores",
   "providers.openrouterHelp":
     "Com uma chave do OpenRouter, você inicia agentes com modelos de muitos fornecedores. Os custos vão para sua conta OpenRouter; modelos baratos costumam ser mais fracos em trabalho de agente.",
+  "providers.unslothHelp":
+    "O Unsloth exige uma chave (sk-unsloth-…) em cada pedido. Crie-a no Unsloth, em Settings > API. O Hangar a guarda apenas no chaveiro do seu sistema e a envia apenas ao endereço acima.",
   "providers.key": "Chave",
   "providers.keyStored": "Salva no chaveiro do seu sistema.",
   "providers.keyMissing": "Nenhuma chave salva ainda.",
@@ -28505,7 +28890,7 @@ const pt: Record<MessageKey, string> = {
   "providers.openKeyPage": "Abrir página",
   "providers.localTitle": "Modelos locais",
   "providers.localHelp":
-    "O Hangar procura o Ollama, o LM Studio, o Llama e o Strata neste computador. Se o seu roda em outra porta ou em outro computador da sua rede, informe aqui o endereço dele. Um campo vazio significa o padrão.",
+    "O Hangar procura o Ollama, o LM Studio, o Llama, o Strata e o Unsloth neste computador. Se o seu roda em outra porta ou em outro computador da sua rede, informe aqui o endereço dele. Um campo vazio significa o padrão.",
   "providers.reset": "Redefinir",
   "providers.addressChecking": "Verificando o endereço…",
   "providers.reachable": "Acessível",
@@ -28516,6 +28901,8 @@ const pt: Record<MessageKey, string> = {
     "[{program} só alcança o {server} no endereço padrão. Redefina o endereço nas Configurações, em Provedores, e reinicie a sessão.]",
   "terminal.localGone":
     "[{program} não pode mais usar o {server}. Feche esta sessão e inicie o {program} de novo com outro modelo.]",
+  "providers.unslothPlainHttp":
+    "Os prompts e a sua chave do Unsloth cruzam a rede sem criptografia. Use https se o servidor oferecer.",
   "providers.plainHttp":
     "Os prompts passam pela rede sem criptografia. Use https se o servidor oferecer.",
   "providers.address.invalid": "Informe um endereço como http://192.0.2.20:11434.",
@@ -28528,7 +28915,7 @@ const pt: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Não foi possível salvar o endereço.",
   "providers.matrixTitle": "Qual agente pode usar quais modelos",
   "providers.matrixHelp":
-    "O OpenRouter aparece em Nova sessão assim que a chave dele for guardada acima. O Ollama, o LM Studio, o Llama e o Strata aparecem enquanto o servidor deles estiver em execução.",
+    "O OpenRouter aparece em Nova sessão assim que a chave dele for guardada acima. O Ollama, o LM Studio, o Llama, o Strata e o Unsloth aparecem enquanto o servidor deles estiver em execução.",
   "providers.matrixAgent": "Agente",
   "providers.matrixYes": "Sim",
   "providers.matrixNo": "Não",
@@ -31715,9 +32102,26 @@ const ru: Record<MessageKey, string> = {
   "localLlm.noModels": "нет моделей",
   "localLlm.oneModel": "1 модель",
   "localLlm.models": "Модели: {count}",
+  "localLlm.hint.appOnly": "{name} запущен, но его сервер выключен.",
+  "localLlm.hint.lmstudio":
+    "{name} запущен, но его сервер выключен. Включи его в {name}, в разделе Developer.",
+  "localLlm.hint.startable":
+    "{name} запущен, но его сервер выключен. Включи его в {name}, в разделе Developer, или запусти здесь.",
+  "localLlm.hint.noModel": "{name} запущен, но ни одна модель ещё не запущена.",
+  "localLlm.hint.keyMissing":
+    "{name} найден, но ключа нет. Введи его в настройках, в разделе «Провайдеры».",
+  "localLlm.hint.keyRejected":
+    "{name} отклоняет сохранённый ключ. Проверь его в настройках, в разделе «Провайдеры».",
+  "localLlm.hint.keyAddress": "{name} найден, но его адрес изменён. Введи ключ {name} ещё раз.",
+  "localLlm.starting": "Сервер запускается …",
+  "localLlm.startServer": "Запустить сервер",
+  "localLlm.startFailed": "Не удалось запустить {name}. Включи сервер в приложении.",
   "model.menuNamed": "Запустить {name}, выбрав модель",
   "model.startWith": "Запустить {program} с {model}",
   "model.loaded": "загружена",
+  "model.filterLabel": "Фильтр моделей",
+  "model.filterPlaceholder": "Фильтровать модели …",
+  "model.filterNone": "Нет моделей, подходящих под «{query}».",
   "hf.addModel": "Добавить модель …",
   "hf.addModelHint": "Ищет модели GGUF на Hugging Face и устанавливает их в {server}",
   "hf.title": "Добавить модель в {server}",
@@ -31796,6 +32200,27 @@ const ru: Record<MessageKey, string> = {
     "{count} вариантов состоят из нескольких файлов, которые {server} не может загрузить.",
   "hf.error.stalled":
     "{server} уже давно ничего не скачивает. Проверь загрузку там и попробуй снова.",
+  "hf.by": "от {owner}",
+  "hf.legendGreen": "помещается в видеокарту",
+  "hf.legendYellow": "нужна и оперативная память",
+  "hf.legendRed": "почти не работает",
+  "hf.summaryLabel": "Варианты по светофору",
+  "hf.summaryCount": "{label}: {count}",
+  "hf.multiFileShort": "Не загрузить (несколько файлов): {count}",
+  "hf.noPick":
+    "Ни один вариант не работает хорошо на этом ПК. Посмотри варианты, если всё равно хочешь попробовать.",
+  "hf.showVariants": "Показать все варианты ({count})",
+  "hf.hideVariants": "Скрыть варианты",
+  "hf.col.fit": "Светофор",
+  "hf.col.variant": "Вариант",
+  "hf.col.size": "Размер",
+  "hf.col.action": "Действие",
+  "hf.quality.best": "лучшее качество",
+  "hf.quality.veryGood": "очень хорошо",
+  "hf.quality.good": "хорошо",
+  "hf.quality.small": "маленькая, слабее",
+  "hf.running": "Выполняется …",
+  "hf.installShort": "Установить",
   "fit.green": "Плавно",
   "fit.yellow": "Медленно",
   "fit.red": "Слишком большая",
@@ -31817,6 +32242,8 @@ const ru: Record<MessageKey, string> = {
   "settings.providers": "Провайдеры",
   "providers.openrouterHelp":
     "С ключом OpenRouter ты запускаешь агентов с моделями многих поставщиков. Расходы идут на твой аккаунт OpenRouter; дешёвые модели часто слабее в работе агентов.",
+  "providers.unslothHelp":
+    "Unsloth требует ключ (sk-unsloth-…) в каждом запросе. Создай его в Unsloth, в Settings > API. Hangar хранит его только в связке ключей твоей системы и отправляет только на адрес выше.",
   "providers.key": "Ключ",
   "providers.keyStored": "Сохранён в связке ключей твоей системы.",
   "providers.keyMissing": "Ключ ещё не сохранён.",
@@ -31842,7 +32269,7 @@ const ru: Record<MessageKey, string> = {
   "providers.openKeyPage": "Открыть страницу",
   "providers.localTitle": "Локальные модели",
   "providers.localHelp":
-    "Hangar ищет Ollama, LM Studio, Llama и Strata на этом компьютере. Если твой работает на другом порту или на другом компьютере в твоей сети, укажи здесь его адрес. Пустое поле означает адрес по умолчанию.",
+    "Hangar ищет Ollama, LM Studio, Llama, Strata и Unsloth на этом компьютере. Если твой работает на другом порту или на другом компьютере в твоей сети, укажи здесь его адрес. Пустое поле означает адрес по умолчанию.",
   "providers.reset": "Сбросить",
   "providers.addressChecking": "Проверка адреса…",
   "providers.reachable": "Доступен",
@@ -31853,6 +32280,8 @@ const ru: Record<MessageKey, string> = {
     "[{program} подключается к {server} только по адресу по умолчанию. Сбрось адрес в настройках, в разделе «Провайдеры», и перезапусти сессию.]",
   "terminal.localGone":
     "[{program} больше не может использовать {server}. Закрой этот сеанс и запусти {program} заново с другой моделью.]",
+  "providers.unslothPlainHttp":
+    "Промпты и твой ключ Unsloth идут по сети без шифрования. Используй https, если сервер его поддерживает.",
   "providers.plainHttp":
     "Промпты идут по сети без шифрования. Используй https, если сервер его поддерживает.",
   "providers.address.invalid": "Укажи адрес вроде http://192.0.2.20:11434.",
@@ -31865,7 +32294,7 @@ const ru: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Не удалось сохранить адрес.",
   "providers.matrixTitle": "Какой агент может использовать какие модели",
   "providers.matrixHelp":
-    "OpenRouter появляется в «Новом сеансе», как только выше сохранён его ключ. Ollama, LM Studio, Llama и Strata появляются, пока работает их сервер.",
+    "OpenRouter появляется в «Новом сеансе», как только выше сохранён его ключ. Ollama, LM Studio, Llama, Strata и Unsloth появляются, пока работает их сервер.",
   "providers.matrixAgent": "Агент",
   "providers.matrixYes": "Да",
   "providers.matrixNo": "Нет",
@@ -35032,9 +35461,27 @@ const tr: Record<MessageKey, string> = {
   "localLlm.noModels": "model yok",
   "localLlm.oneModel": "1 model",
   "localLlm.models": "{count} model",
+  "localLlm.hint.appOnly": "{name} çalışıyor ama sunucusu kapalı.",
+  "localLlm.hint.lmstudio":
+    "{name} çalışıyor ama sunucusu kapalı. {name} içinde Developer bölümünden aç.",
+  "localLlm.hint.startable":
+    "{name} çalışıyor ama sunucusu kapalı. {name} içinde Developer bölümünden aç ya da buradan başlat.",
+  "localLlm.hint.noModel": "{name} çalışıyor ama henüz hiçbir model başlatılmadı.",
+  "localLlm.hint.keyMissing":
+    "{name} bulundu ama anahtar eksik. Anahtarı Ayarlar içinde Sağlayıcılar bölümüne gir.",
+  "localLlm.hint.keyRejected":
+    "{name} kayıtlı anahtarı reddediyor. Anahtarı Ayarlar içinde Sağlayıcılar bölümünden kontrol et.",
+  "localLlm.hint.keyAddress":
+    "{name} bulundu, ancak adresi değiştirildi. {name} anahtarını yeniden gir.",
+  "localLlm.starting": "Sunucu başlatılıyor …",
+  "localLlm.startServer": "Sunucuyu başlat",
+  "localLlm.startFailed": "{name} başlatılamadı. Sunucuyu uygulamada aç.",
   "model.menuNamed": "{name} programını bir modelle başlat",
   "model.startWith": "{program} programını {model} ile başlat",
   "model.loaded": "yüklü",
+  "model.filterLabel": "Modelleri filtrele",
+  "model.filterPlaceholder": "Modelleri filtrele …",
+  "model.filterNone": "“{query}” ile eşleşen model yok.",
   "hf.addModel": "Model ekle …",
   "hf.addModelHint": "Hugging Face'te GGUF modellerini arar ve {server} içine kurar",
   "hf.title": "{server} için model ekle",
@@ -35110,6 +35557,27 @@ const tr: Record<MessageKey, string> = {
   "hf.multiFile": "{count} varyant, {server} tarafından yüklenemeyen birden çok dosyadan oluşuyor.",
   "hf.error.stalled":
     "{server} uzun süredir hiçbir şey indirmiyor. İndirmeyi orada kontrol et ve tekrar dene.",
+  "hf.by": "{owner} tarafından",
+  "hf.legendGreen": "ekran kartına sığar",
+  "hf.legendYellow": "ana belleği de kullanır",
+  "hf.legendRed": "zar zor çalışır",
+  "hf.summaryLabel": "Trafik ışığına göre varyantlar",
+  "hf.summaryCount": "{label}: {count}",
+  "hf.multiFileShort": "Yüklenemez (birden çok dosya): {count}",
+  "hf.noPick":
+    "Bu bilgisayarda iyi çalışan bir varyant yok. Yine de denemek istersen varyantlara bak.",
+  "hf.showVariants": "Tüm varyantları gör ({count})",
+  "hf.hideVariants": "Varyantları gizle",
+  "hf.col.fit": "Işık",
+  "hf.col.variant": "Varyant",
+  "hf.col.size": "Boyut",
+  "hf.col.action": "İşlem",
+  "hf.quality.best": "en iyi kalite",
+  "hf.quality.veryGood": "çok iyi",
+  "hf.quality.good": "iyi",
+  "hf.quality.small": "küçük, daha zayıf",
+  "hf.running": "Sürüyor …",
+  "hf.installShort": "Kur",
   "fit.green": "Akıcı",
   "fit.yellow": "Yavaş",
   "fit.red": "Çok büyük",
@@ -35131,6 +35599,8 @@ const tr: Record<MessageKey, string> = {
   "settings.providers": "Sağlayıcılar",
   "providers.openrouterHelp":
     "Bir OpenRouter anahtarıyla ajanları birçok sağlayıcının modelleriyle başlatırsın. Maliyetler OpenRouter hesabına yansır; ucuz modeller ajan işinde çoğu zaman daha zayıftır.",
+  "providers.unslothHelp":
+    "Unsloth her istekte bir anahtar (sk-unsloth-…) ister. Anahtarı Unsloth içinde Settings > API altında oluştur. Hangar anahtarı yalnızca sisteminin anahtar zincirinde saklar ve yalnızca yukarıdaki adrese gönderir.",
   "providers.key": "Anahtar",
   "providers.keyStored": "Sisteminin anahtar zincirinde kayıtlı.",
   "providers.keyMissing": "Henüz kayıtlı anahtar yok.",
@@ -35156,7 +35626,7 @@ const tr: Record<MessageKey, string> = {
   "providers.openKeyPage": "Sayfayı aç",
   "providers.localTitle": "Yerel modeller",
   "providers.localHelp":
-    "Hangar, Ollama, LM Studio, Llama ve Strata'yı bu bilgisayarda arar. Seninki başka bir portta ya da ağındaki başka bir bilgisayarda çalışıyorsa adresini buraya gir. Boş alan varsayılan adres demektir.",
+    "Hangar, Ollama, LM Studio, Llama, Strata ve Unsloth'yı bu bilgisayarda arar. Seninki başka bir portta ya da ağındaki başka bir bilgisayarda çalışıyorsa adresini buraya gir. Boş alan varsayılan adres demektir.",
   "providers.reset": "Sıfırla",
   "providers.addressChecking": "Adres kontrol ediliyor…",
   "providers.reachable": "Erişilebilir",
@@ -35167,6 +35637,8 @@ const tr: Record<MessageKey, string> = {
     "[{program}, {server} sunucusuna yalnızca varsayılan adresinden ulaşır. Ayarlar'da Sağlayıcılar altında adresi sıfırla, ardından oturumu yeniden başlat.]",
   "terminal.localGone":
     "[{program} artık {server} kullanamıyor. Bu oturumu kapat ve {program} programını başka bir modelle yeniden başlat.]",
+  "providers.unslothPlainHttp":
+    "İstemler ve Unsloth anahtarın ağ üzerinden şifrelenmeden geçer. Sunucu sunuyorsa https kullan.",
   "providers.plainHttp": "Promptlar ağda şifrelenmeden gider. Sunucu destekliyorsa https kullan.",
   "providers.address.invalid": "http://192.0.2.20:11434 gibi bir adres gir.",
   "providers.address.scheme": "Adres http:// veya https:// ile başlar.",
@@ -35178,7 +35650,7 @@ const tr: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Adres kaydedilemedi.",
   "providers.matrixTitle": "Hangi ajan hangi modelleri kullanabilir",
   "providers.matrixHelp":
-    "Anahtarı yukarıda kaydedildiği anda OpenRouter, Yeni oturum içinde görünür. Ollama, LM Studio, Llama ve Strata, sunucuları çalıştığı sürece görünür.",
+    "Anahtarı yukarıda kaydedildiği anda OpenRouter, Yeni oturum içinde görünür. Ollama, LM Studio, Llama, Strata ve Unsloth, sunucuları çalıştığı sürece görünür.",
   "providers.matrixAgent": "Ajan",
   "providers.matrixYes": "Evet",
   "providers.matrixNo": "Hayır",
@@ -38265,9 +38737,24 @@ const zh: Record<MessageKey, string> = {
   "localLlm.noModels": "没有模型",
   "localLlm.oneModel": "1 个模型",
   "localLlm.models": "{count} 个模型",
+  "localLlm.hint.appOnly": "{name} 正在运行，但它的服务器是关闭的。",
+  "localLlm.hint.lmstudio":
+    "{name} 正在运行，但它的服务器是关闭的。请在 {name} 的 Developer 中打开它。",
+  "localLlm.hint.startable":
+    "{name} 正在运行，但它的服务器是关闭的。请在 {name} 的 Developer 中打开它，或在此启动。",
+  "localLlm.hint.noModel": "{name} 正在运行，但还没有启动任何模型。",
+  "localLlm.hint.keyMissing": "已找到 {name}，但缺少密钥。请在设置的“提供商”中填写。",
+  "localLlm.hint.keyRejected": "{name} 拒绝了已保存的密钥。请在设置的“提供商”中检查。",
+  "localLlm.hint.keyAddress": "找到 {name}，但其地址已更改。请重新输入 {name} 的密钥。",
+  "localLlm.starting": "正在启动服务器 …",
+  "localLlm.startServer": "启动服务器",
+  "localLlm.startFailed": "无法启动 {name}。请在应用中打开服务器。",
   "model.menuNamed": "选择模型启动 {name}",
   "model.startWith": "用 {model} 启动 {program}",
   "model.loaded": "已加载",
+  "model.filterLabel": "筛选模型",
+  "model.filterPlaceholder": "筛选模型 …",
+  "model.filterNone": "没有与“{query}”匹配的模型。",
   "hf.addModel": "添加模型 …",
   "hf.addModelHint": "在 Hugging Face 上搜索 GGUF 模型并安装到 {server}",
   "hf.title": "向 {server} 添加模型",
@@ -38335,6 +38822,26 @@ const zh: Record<MessageKey, string> = {
   "hf.multiFileOne": "有 1 个版本由多个文件组成，{server} 无法加载。",
   "hf.multiFile": "有 {count} 个版本由多个文件组成，{server} 无法加载。",
   "hf.error.stalled": "{server} 已经很久没有下载任何内容了。请在其中检查下载，然后重试。",
+  "hf.by": "来自 {owner}",
+  "hf.legendGreen": "可放入显卡",
+  "hf.legendYellow": "还需要内存",
+  "hf.legendRed": "几乎无法运行",
+  "hf.summaryLabel": "按指示灯分类的版本",
+  "hf.summaryCount": "{label}：{count}",
+  "hf.multiFileShort": "无法加载（多文件）：{count}",
+  "hf.noPick": "没有能在这台电脑上流畅运行的版本。如果仍想尝试，请查看各个版本。",
+  "hf.showVariants": "查看全部版本（{count}）",
+  "hf.hideVariants": "隐藏版本",
+  "hf.col.fit": "指示灯",
+  "hf.col.variant": "版本",
+  "hf.col.size": "大小",
+  "hf.col.action": "操作",
+  "hf.quality.best": "最佳质量",
+  "hf.quality.veryGood": "很好",
+  "hf.quality.good": "良好",
+  "hf.quality.small": "较小，较弱",
+  "hf.running": "进行中 …",
+  "hf.installShort": "安装",
   "fit.green": "流畅",
   "fit.yellow": "较慢",
   "fit.red": "过大",
@@ -38351,6 +38858,8 @@ const zh: Record<MessageKey, string> = {
   "settings.providers": "提供商",
   "providers.openrouterHelp":
     "有了 OpenRouter 密钥，你就能用众多厂商的模型启动智能体。费用记入你的 OpenRouter 账户；便宜的模型在智能体工作中往往较弱。",
+  "providers.unslothHelp":
+    "Unsloth 的每个请求都需要密钥（sk-unsloth-…）。请在 Unsloth 的 Settings > API 中创建。Hangar 只把它保存在系统钥匙串中，并且只发送到上方的地址。",
   "providers.key": "密钥",
   "providers.keyStored": "已保存在系统钥匙串中。",
   "providers.keyMissing": "尚未保存密钥。",
@@ -38375,7 +38884,7 @@ const zh: Record<MessageKey, string> = {
   "providers.openKeyPage": "打开页面",
   "providers.localTitle": "本地模型",
   "providers.localHelp":
-    "Hangar 会在这台电脑上查找 Ollama、LM Studio、Llama 和 Strata。如果你的服务运行在其他端口或网络中的另一台电脑上，请在此输入它的地址。留空表示使用默认地址。",
+    "Hangar 会在这台电脑上查找 Ollama、LM Studio、Llama、Strata 和 Unsloth。如果你的服务运行在其他端口或网络中的另一台电脑上，请在此输入它的地址。留空表示使用默认地址。",
   "providers.reset": "重置",
   "providers.addressChecking": "正在检查地址…",
   "providers.reachable": "可以连接",
@@ -38385,6 +38894,8 @@ const zh: Record<MessageKey, string> = {
     "[{program} 只能通过默认地址访问 {server}。请在设置的“提供商”中重置地址，然后重新启动会话。]",
   "terminal.localGone":
     "[{program} 无法再使用 {server}。请关闭此会话，然后用其他模型重新启动 {program}。]",
+  "providers.unslothPlainHttp":
+    "提示词和你的 Unsloth 密钥将以未加密方式通过网络传输。如果服务器支持，请使用 https。",
   "providers.plainHttp": "提示词会以未加密的方式经过网络。如果服务器支持，请使用 https。",
   "providers.address.invalid": "请输入类似 http://192.0.2.20:11434 的地址。",
   "providers.address.scheme": "地址以 http:// 或 https:// 开头。",
@@ -38396,7 +38907,7 @@ const zh: Record<MessageKey, string> = {
   "providers.address.saveFailed": "无法保存地址。",
   "providers.matrixTitle": "哪个智能体可以使用哪些模型",
   "providers.matrixHelp":
-    "在上方保存密钥后，OpenRouter 会出现在「新建会话」中。Ollama、LM Studio、Llama 和 Strata 在其服务器运行期间出现。",
+    "在上方保存密钥后，OpenRouter 会出现在「新建会话」中。Ollama、LM Studio、Llama、Strata 和 Unsloth 在其服务器运行期间出现。",
   "providers.matrixAgent": "智能体",
   "providers.matrixYes": "是",
   "providers.matrixNo": "否",

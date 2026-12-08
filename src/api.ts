@@ -121,7 +121,7 @@ export interface Profile {
    */
   remoteEfforts?: string[];
   /**
-   * Which of OpenRouter, Ollama, LM Studio, Llama and Strata the program can use, with the catalog's reason when
+   * Which of OpenRouter, Ollama, LM Studio, Llama, Strata and Unsloth the program can use, with the catalog's reason when
    * it cannot (Rust `ModelSupport`); `null` for a program the catalog does not know, missing from
    * older backends. Read it with `profileModelSupport` (modelSupport.ts).
    */
@@ -142,13 +142,14 @@ export type NoReason =
 export type SourceSupport =
   { state: "yes" } | { state: "no"; reason: NoReason } | { state: "unchecked" };
 
-/** Rust `ModelSupport`: the five model sources of one program. */
+/** Rust `ModelSupport`: the six model sources of one program. */
 export interface ModelSupport {
   openrouter: SourceSupport;
   ollama: SourceSupport;
   lmstudio: SourceSupport;
   llamaapp: SourceSupport;
   strata: SourceSupport;
+  unsloth: SourceSupport;
 }
 
 /** Rust `ModelOption`: a vendor model of a program; `id` goes into the start, `label` is shown. */
@@ -162,7 +163,7 @@ export interface ProfileModel {
 }
 
 /** A local model server Hangar watches (Rust `local_llm.rs`). */
-export type LocalServerId = "ollama" | "lmstudio" | "llamaapp" | "strata";
+export type LocalServerId = "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth";
 
 /** A cloud provider Hangar can start programs against (Rust `CloudProvider`, ADR 0038). */
 export type CloudProviderId = "openrouter";
@@ -945,6 +946,20 @@ export const api = {
    */
   setLocalServerAddress: (server: LocalServerId, address: string | null) =>
     invoke<unknown>("set_local_server_address", { server, address }),
+  /**
+   * Stores a local server's key (Unsloth) in the OS keychain and probes at once; answers the new
+   * state as `localLlmStatus`. The key never comes back: the state only says `keyStored`.
+   */
+  setLocalServerKey: (server: LocalServerId, value: string) =>
+    invoke<unknown>("set_local_server_key", { server, value }),
+  /** Deletes a local server's key from the keychain; answers as `setLocalServerKey`. */
+  deleteLocalServerKey: (server: LocalServerId) =>
+    invoke<unknown>("delete_local_server_key", { server }),
+  /**
+   * Starts a server whose program runs without it, where that is safe (LM Studio's `lms server
+   * start`); answers the new state as `localLlmStatus`. Refused with a short code.
+   */
+  startLocalServer: (server: LocalServerId) => invoke<unknown>("start_local_server", { server }),
   /** Whether a key is stored per cloud provider, never the key; check with `parseProviderKeys`. */
   providerKeys: () => invoke<unknown>("provider_keys"),
   /** Stores a cloud provider's key in the OS keychain; answers as `providerKeys`. */

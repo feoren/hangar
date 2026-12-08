@@ -1,14 +1,23 @@
 //! Whether a local LLM server answers and which models it has (ADR 0022): Ollama, LM Studio,
-//! Llama (llama.app) and Strata at their addresses ([`crate::local_address`]), by default `127.0.0.1:11434`,
-//! `127.0.0.1:1234`, `127.0.0.1:9931` and `127.0.0.1:8080` on this machine, or another computer in the network set
-//! in Settings.
+//! Llama (llama.app), Strata and Unsloth at their addresses ([`crate::local_address`]), by default
+//! `127.0.0.1:11434`, `127.0.0.1:1234`, `127.0.0.1:9931`, `127.0.0.1:8080` and `127.0.0.1:8888` on
+//! this machine, or another computer in the network set in Settings. The servers are probed side
+//! by side, so one that accepts a connection and never answers costs one time limit, not five.
+//!
+//! A server that does not answer may still have its program running ([`Hint::AppOnly`]: "LM
+//! Studio runs, but its server is off"); that is read from the process names only, and only for
+//! an address on this machine ([`crate::local_apps`]). Unsloth is the one server that needs a key:
+//! it is found by its own `/api/liveness` answer, which asks for no key, and its model list is
+//! read with the key from the keychain ([`crate::local_keys`]); without one it shows as found
+//! with the key missing ([`Hint::KeyMissing`]).
 //!
 //! One thread probes the servers every [`POLL_INTERVAL`] ([`SAVING_INTERVAL`] while the machine
 //! runs on battery) and emits [`EVENT`] only when the state changed; `local_llm_status` returns
 //! the last state, `local_llm_refresh` probes at once (the window calls it when it gains focus,
 //! Settings after a new address). A probe that ran while the address changed is dropped.
 //!
-//! The requests carry no credentials and no cookies, use no proxy, follow no redirects (not to
+//! The requests carry no credentials and no cookies (except Unsloth's bearer key, sent only to
+//! Unsloth's own address), use no proxy, follow no redirects (not to
 //! another host, not on the same one), have a short time limit and a bounded body. The answers
 //! are untrusted input: parsed into a fixed shape, at most [`MAX_MODELS`] models per server, ids
 //! that fail [`crate::start_model::valid_id`] dropped. The frontend never talks to the servers
@@ -25,6 +34,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::local_address::LocalAddressBook;
+use crate::local_keys::LocalKeys;
 use crate::lock;
 use crate::model_fit::{self, Fit, Hardware};
 use crate::start_model::{valid_id, LocalServer};
@@ -39,6 +49,9 @@ pub const SAVING_INTERVAL: Duration = Duration::from_secs(30);
 pub const REQUEST_LIMIT: Duration = Duration::from_millis(800);
 /// Largest answer read; a longer one counts as no answer.
 pub const BODY_LIMIT: usize = 1024 * 1024;
+/// Time limit of Unsloth's model list: the server scans its disk catalog for it and can take longer
+/// than a plain list.
+pub const SLOW_LIMIT: Duration = Duration::from_secs(3);
 /// Most models kept per server.
 pub const MAX_MODELS: usize = 200;
 /// Longest label kept, in characters.
@@ -73,6 +86,20 @@ impl LocalModel {
     }
 }
 
+/// Why a server that is not running is more than "off".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Hint {
+    /// The server's program runs on this computer, but the server does not answer.
+    AppOnly,
+    /// Found, but it demands a key and none is stored (Unsloth).
+    KeyMissing,
+    /// Found, but it refused the stored key (Unsloth).
+    KeyRejected,
+    /// Found with a stored key that was entered for another address: it is not sent (Unsloth).
+    KeyAddress,
+}
+
 /// One server: whether it answers, and its models.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,9 +109,18 @@ pub struct ServerState {
     /// Settings name another address than the default; programs that reach the server only at
     /// its default ([`crate::start_model::LocalSpecs::default_only`]) are not offered then.
     pub custom: bool,
+    /// Set only while the server is not running: what the window says instead of "off".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<Hint>,
+    /// With [`Hint::AppOnly`]: Hangar can start the server safely (LM Studio's `lms`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub startable: bool,
+    /// The server's key is stored in the keychain; only Unsloth has one. Never the key itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub key_stored: bool,
 }
 
-/// What the window gets: `{ ollama: Server, lmstudio: Server, llamaapp: Server, strata: Server }`.
+/// What the window gets: `{ ollama, lmstudio, llamaapp, strata, unsloth }`, each a [`ServerState`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalLlmState {
@@ -92,6 +128,29 @@ pub struct LocalLlmState {
     pub lmstudio: ServerState,
     pub llamaapp: ServerState,
     pub strata: ServerState,
+    pub unsloth: ServerState,
+}
+
+impl LocalLlmState {
+    pub fn server(&self, server: LocalServer) -> &ServerState {
+        match server {
+            LocalServer::Ollama => &self.ollama,
+            LocalServer::Lmstudio => &self.lmstudio,
+            LocalServer::Llamaapp => &self.llamaapp,
+            LocalServer::Strata => &self.strata,
+            LocalServer::Unsloth => &self.unsloth,
+        }
+    }
+
+    fn server_mut(&mut self, server: LocalServer) -> &mut ServerState {
+        match server {
+            LocalServer::Ollama => &mut self.ollama,
+            LocalServer::Lmstudio => &mut self.lmstudio,
+            LocalServer::Llamaapp => &mut self.llamaapp,
+            LocalServer::Strata => &mut self.strata,
+            LocalServer::Unsloth => &mut self.unsloth,
+        }
+    }
 }
 
 /// The answer to one GET.
@@ -127,6 +186,36 @@ pub trait Fetch: Send + Sync {
 
     /// Whether the server is set to another address than its default.
     fn custom(&self, _server: LocalServer) -> bool {
+        false
+    }
+
+    /// Whether the server's address is on this machine, so that a program of its name running
+    /// here says something about it.
+    fn is_local(&self, _server: LocalServer) -> bool {
+        true
+    }
+
+    /// Whether a key is stored for the server (only Unsloth has one); the probe sends it only
+    /// where the server demands it.
+    fn key_stored(&self, _server: LocalServer) -> bool {
+        false
+    }
+
+    /// Whether the stored key was entered for the address the server has now; a key that was not
+    /// is never sent. The real [`HttpFetch`] checks this per request, against the very address
+    /// the request goes to; this is for the state shown.
+    fn key_bound(&self, _server: LocalServer) -> bool {
+        true
+    }
+
+    /// The names of the running processes ([`crate::local_apps::running_names`]); empty when
+    /// unknown.
+    fn process_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Whether Hangar can start the server by itself, safely ([`crate::local_apps`]).
+    fn can_start(&self, _server: LocalServer) -> bool {
         false
     }
 
@@ -295,7 +384,7 @@ pub fn probe_ollama(fetch: &dyn Fetch) -> ServerState {
     ServerState {
         running: true,
         models,
-        custom: false,
+        ..ServerState::default()
     }
 }
 
@@ -307,7 +396,7 @@ pub fn probe_lmstudio(fetch: &dyn Fetch) -> ServerState {
         return ServerState {
             running: true,
             models,
-            custom: false,
+            ..ServerState::default()
         };
     }
     if !current.answered() {
@@ -321,7 +410,7 @@ pub fn probe_lmstudio(fetch: &dyn Fetch) -> ServerState {
         Some(models) => ServerState {
             running: true,
             models,
-            custom: false,
+            ..ServerState::default()
         },
         None => ServerState::default(),
     }
@@ -339,7 +428,7 @@ pub fn probe_llamaapp(fetch: &dyn Fetch) -> ServerState {
         Some(models) => ServerState {
             running: true,
             models,
-            custom: false,
+            ..ServerState::default()
         },
         None => ServerState::default(),
     }
@@ -377,56 +466,179 @@ pub fn probe_strata(fetch: &dyn Fetch) -> ServerState {
     ServerState {
         running: true,
         models,
-        custom: false,
+        ..ServerState::default()
     }
 }
 
-/// The servers, one after the other, each marked with whether its address is the default.
-pub fn probe(fetch: &dyn Fetch) -> LocalLlmState {
-    let mut state = LocalLlmState {
-        ollama: probe_ollama(fetch),
-        lmstudio: probe_lmstudio(fetch),
-        llamaapp: probe_llamaapp(fetch),
-        strata: probe_strata(fetch),
+/// What Unsloth's backend answers at `GET /api/liveness`, which asks for no key: `{ "service":
+/// "Unsloth UI Backend", ... }` (`studio/backend/main.py` in github.com/unslothai/unsloth, read
+/// 2026-12-08). Port 8888 is also Jupyter's and 8000 is common, so only this answer counts.
+pub const UNSLOTH_SERVICE: &str = "Unsloth UI Backend";
+
+/// Whether an `/api/liveness` body is Unsloth's.
+pub fn is_unsloth_liveness(body: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("service")?
+                .as_str()
+                .map(|name| name == UNSLOTH_SERVICE)
+        })
+        .unwrap_or(false)
+}
+
+/// Unsloth `GET /v1/models`: `{ "object": "list", "data": [{ "id": ..., "loaded": bool,
+/// "display_name"?: ..., "task"?: ... }] }`. Only chat models (an entry with a `task` is an audio,
+/// image or video model); no size, the server reports none, so the traffic light stays grey.
+pub fn parse_unsloth_models(body: &[u8]) -> Option<Vec<LocalModel>> {
+    let mut keep = None;
+    let models = array(body, "data", &mut keep)?;
+    Some(collect(models.iter().filter_map(|entry| {
+        if entry.get("task").is_some_and(|task| !task.is_null()) {
+            return None;
+        }
+        let id = entry.get("id")?.as_str()?;
+        let label = entry
+            .get("display_name")
+            .and_then(Value::as_str)
+            .map(clean_label)
+            .filter(|label| !label.is_empty())
+            .unwrap_or_else(|| clean_label(id));
+        let loaded = entry.get("loaded").and_then(Value::as_bool) == Some(true);
+        Some(LocalModel::new(id, label, loaded, None))
+    })))
+}
+
+/// Unsloth: found only by its own `/api/liveness` ([`is_unsloth_liveness`]), which needs no key.
+/// Found without a stored key: [`Hint::KeyMissing`], not running, since no program could start
+/// against it. With a key, `/v1/models` lists the models; a refused key is [`Hint::KeyRejected`].
+/// A list that is slow or unreadable leaves the server running with no models.
+pub fn probe_unsloth(fetch: &dyn Fetch) -> ServerState {
+    let key_stored = fetch.key_stored(LocalServer::Unsloth);
+    let off = ServerState {
+        key_stored,
+        ..ServerState::default()
     };
-    state.ollama.custom = fetch.custom(LocalServer::Ollama);
-    state.lmstudio.custom = fetch.custom(LocalServer::Lmstudio);
-    state.llamaapp.custom = fetch.custom(LocalServer::Llamaapp);
-    state.strata.custom = fetch.custom(LocalServer::Strata);
+    let proof = fetch.get(LocalServer::Unsloth, "/api/liveness");
+    if !proof.ok_body().is_some_and(is_unsloth_liveness) {
+        return off;
+    }
+    if !key_stored {
+        return ServerState {
+            hint: Some(Hint::KeyMissing),
+            ..off
+        };
+    }
+    // The key was entered for another address (the server's address changed since): not sent.
+    if !fetch.key_bound(LocalServer::Unsloth) {
+        return ServerState {
+            hint: Some(Hint::KeyAddress),
+            ..off
+        };
+    }
+    let list = fetch.get(LocalServer::Unsloth, "/v1/models");
+    if matches!(
+        list,
+        Fetched::Answer {
+            status: 401 | 403,
+            ..
+        }
+    ) {
+        return ServerState {
+            hint: Some(Hint::KeyRejected),
+            ..off
+        };
+    }
+    ServerState {
+        running: true,
+        models: list
+            .ok_body()
+            .and_then(parse_unsloth_models)
+            .unwrap_or_default(),
+        ..off
+    }
+}
+
+/// The servers, side by side (one that accepts a connection and never answers must not hold up the
+/// others), each marked with whether its address is the default; then the hint for a server that
+/// does not answer while its program runs here.
+pub fn probe(fetch: &dyn Fetch) -> LocalLlmState {
+    let mut state = thread::scope(|scope| {
+        let ollama = scope.spawn(|| probe_ollama(fetch));
+        let lmstudio = scope.spawn(|| probe_lmstudio(fetch));
+        let llamaapp = scope.spawn(|| probe_llamaapp(fetch));
+        let strata = scope.spawn(|| probe_strata(fetch));
+        let unsloth = scope.spawn(|| probe_unsloth(fetch));
+        // A probe that panicked counts as a server that does not answer.
+        LocalLlmState {
+            ollama: ollama.join().unwrap_or_default(),
+            lmstudio: lmstudio.join().unwrap_or_default(),
+            llamaapp: llamaapp.join().unwrap_or_default(),
+            strata: strata.join().unwrap_or_default(),
+            unsloth: unsloth.join().unwrap_or_default(),
+        }
+    });
+    for server in LocalServer::ALL {
+        state.server_mut(server).custom = fetch.custom(server);
+    }
+    mark_apps(&mut state, fetch);
     rate_models(&mut state, fetch.hardware());
     state
 }
 
+/// Sets [`Hint::AppOnly`] on every server that does not answer, has no hint yet and whose program
+/// runs on this machine. The process list is read once, and only when a server could use it.
+fn mark_apps(state: &mut LocalLlmState, fetch: &dyn Fetch) {
+    let asked: Vec<LocalServer> = LocalServer::ALL
+        .into_iter()
+        .filter(|server| {
+            let found = state.server(*server);
+            !found.running && found.hint.is_none() && fetch.is_local(*server)
+        })
+        .collect();
+    if asked.is_empty() {
+        return;
+    }
+    let names = fetch.process_names();
+    for server in asked {
+        if crate::local_apps::is_running(server, &names) {
+            let found = state.server_mut(server);
+            found.hint = Some(Hint::AppOnly);
+            found.startable = fetch.can_start(server);
+        }
+    }
+}
+
 /// Sets every model's traffic light for `hardware` ([`crate::model_fit::assess`]).
 pub fn rate_models(state: &mut LocalLlmState, hardware: Option<Hardware>) {
-    for server in [
-        &mut state.ollama,
-        &mut state.lmstudio,
-        &mut state.llamaapp,
-        &mut state.strata,
-    ] {
-        for model in &mut server.models {
+    for server in LocalServer::ALL {
+        for model in &mut state.server_mut(server).models {
             model.fit = model_fit::assess(hardware, model.size);
         }
     }
 }
 
 /// The app's [`Fetch`]: reqwest at the servers' addresses ([`LocalAddressBook`], read at every
-/// request), no proxy, no redirects, no credentials, [`REQUEST_LIMIT`], [`BODY_LIMIT`]. Blocks
-/// the calling thread, which must not be an async task.
+/// request), no proxy, no redirects, no credentials but the key of a server that demands one,
+/// [`REQUEST_LIMIT`], [`BODY_LIMIT`]. The whole request is bounded, connecting and reading the
+/// answer: a port that accepts and never answers ends as [`Fetched::Unreachable`]. Blocks the
+/// calling thread, which must not be an async task.
 pub struct HttpFetch {
     client: Option<reqwest::Client>,
     addresses: Arc<LocalAddressBook>,
+    keys: Option<Arc<LocalKeys>>,
 }
 
 impl Default for HttpFetch {
     fn default() -> Self {
-        Self::new(Arc::default())
+        Self::new(Arc::default(), None)
     }
 }
 
 impl HttpFetch {
-    pub fn new(addresses: Arc<LocalAddressBook>) -> Self {
+    /// `keys`: the stored keys of the servers that demand one; `None` sends none.
+    pub fn new(addresses: Arc<LocalAddressBook>, keys: Option<Arc<LocalKeys>>) -> Self {
         crate::updates::ensure_crypto_provider();
         let client = reqwest::Client::builder()
             .user_agent(format!("Hangar/{}", env!("CARGO_PKG_VERSION")))
@@ -436,7 +648,11 @@ impl HttpFetch {
             .no_proxy()
             .build()
             .ok();
-        Self { client, addresses }
+        Self {
+            client,
+            addresses,
+            keys,
+        }
     }
 }
 
@@ -445,8 +661,53 @@ impl Fetch for HttpFetch {
         let Some(client) = &self.client else {
             return Fetched::Unreachable;
         };
-        let url = format!("{}{path}", self.addresses.current().base(server));
-        tauri::async_runtime::block_on(get(client, &url))
+        // One snapshot for the address and for the key's binding: the key goes only to the very
+        // address it was entered for, even if the address changes while this request is made.
+        let addresses = self.addresses.current();
+        let base = addresses.base(server);
+        let url = format!("{base}{path}");
+        let mut request = client.get(&url);
+        // The key goes to the server's own address and to its API paths only, never to its
+        // liveness check or another server; no redirect is followed ([`HttpFetch::new`]).
+        if path.starts_with("/v1/") {
+            let key = addresses
+                .key_bound(server, base)
+                .then(|| self.keys.as_ref().and_then(|keys| keys.get(server)))
+                .flatten();
+            if let Some(key) = key {
+                if let Ok(mut value) =
+                    reqwest::header::HeaderValue::from_str(&format!("Bearer {}", key.as_str()))
+                {
+                    value.set_sensitive(true);
+                    request = request.header(reqwest::header::AUTHORIZATION, value);
+                }
+            }
+            if server == LocalServer::Unsloth {
+                request = request.timeout(SLOW_LIMIT);
+            }
+        }
+        tauri::async_runtime::block_on(read_bounded(request, BODY_LIMIT))
+    }
+
+    fn is_local(&self, server: LocalServer) -> bool {
+        self.addresses.current().is_local(server)
+    }
+
+    fn key_stored(&self, server: LocalServer) -> bool {
+        self.keys.as_ref().is_some_and(|keys| keys.stored(server))
+    }
+
+    fn key_bound(&self, server: LocalServer) -> bool {
+        let addresses = self.addresses.current();
+        addresses.key_bound(server, addresses.base(server))
+    }
+
+    fn process_names(&self) -> Vec<String> {
+        crate::local_apps::running_names()
+    }
+
+    fn can_start(&self, server: LocalServer) -> bool {
+        server == LocalServer::Lmstudio && crate::local_apps::lms_path().is_some()
     }
 
     fn custom(&self, server: LocalServer) -> bool {
@@ -462,6 +723,7 @@ impl Fetch for HttpFetch {
     }
 }
 
+#[cfg(test)]
 async fn get(client: &reqwest::Client, url: &str) -> Fetched {
     get_bounded(client, url, BODY_LIMIT).await
 }
@@ -547,9 +809,9 @@ impl LocalLlmMonitor {
     }
 
     /// Probes at once, as `local_llm_refresh` does: the new state and whether it changed (for
-    /// the event). Before [`Self::start`] the last state, unchanged. Blocks for up to four
-    /// requests (a second round when the address changed meanwhile), so never on the main
-    /// thread.
+    /// the event). Before [`Self::start`] the last state, unchanged. Blocks for up to two rounds
+    /// (a second one when the address changed meanwhile) of at most two requests in a row per
+    /// server, so never on the main thread.
     pub fn refresh(&self) -> (LocalLlmState, bool) {
         let fetch = lock(&self.fetch).clone();
         let Some(fetch) = fetch else {
@@ -608,6 +870,30 @@ mod tests {
     use std::sync::mpsc;
 
     use super::*;
+    use crate::secrets::{SecretError, SecretStore};
+
+    /// A keychain in memory.
+    #[derive(Default)]
+    struct Keys(Mutex<std::collections::HashMap<String, String>>);
+
+    impl SecretStore for Keys {
+        fn get(&self, account: &str) -> Result<Option<zeroize::Zeroizing<String>>, SecretError> {
+            Ok(lock(&self.0)
+                .get(account)
+                .map(|value| zeroize::Zeroizing::new(value.clone())))
+        }
+        fn exists(&self, account: &str) -> Result<bool, SecretError> {
+            Ok(lock(&self.0).contains_key(account))
+        }
+        fn set(&self, account: &str, value: &str) -> Result<(), SecretError> {
+            lock(&self.0).insert(account.to_owned(), value.to_owned());
+            Ok(())
+        }
+        fn delete(&self, account: &str) -> Result<(), SecretError> {
+            lock(&self.0).remove(account);
+            Ok(())
+        }
+    }
 
     const TAGS: &str = r#"{"models":[
         {"name":"qwen3:8b","model":"qwen3:8b","size":5200000000,"details":{"family":"qwen3"}},
@@ -701,8 +987,7 @@ mod tests {
             state,
             ServerState {
                 running: true,
-                models: Vec::new(),
-                custom: false,
+                ..ServerState::default()
             }
         );
         // No /api/ps for an empty list.
@@ -888,13 +1173,17 @@ mod tests {
     fn nothing_listening_is_off_without_a_second_request() {
         let fixtures = Fixtures::default();
         assert_eq!(probe(&fixtures), LocalLlmState::default());
+        // The servers are asked side by side, so the order is not fixed.
+        let mut asked = lock(&fixtures.asked).clone();
+        asked.sort();
         assert_eq!(
-            *lock(&fixtures.asked),
+            asked,
             [
-                "Ollama/api/tags",
-                "Lmstudio/api/v1/models",
                 "Llamaapp/v1/models",
-                "Strata/metrics?format=prometheus"
+                "Lmstudio/api/v1/models",
+                "Ollama/api/tags",
+                "Strata/metrics?format=prometheus",
+                "Unsloth/api/liveness"
             ]
         );
     }
@@ -1089,7 +1378,8 @@ mod tests {
                 ] },
                 "lmstudio": { "running": false, "custom": false, "models": [] },
                 "llamaapp": { "running": false, "custom": false, "models": [] },
-                "strata": { "running": false, "custom": false, "models": [] }
+                "strata": { "running": false, "custom": false, "models": [] },
+                "unsloth": { "running": false, "custom": false, "models": [] }
             })
         );
     }
@@ -1130,6 +1420,7 @@ mod tests {
         let state = LocalLlmMonitor::probe_unchanged(&fetch).unwrap();
         assert!(state.ollama.running && state.ollama.custom);
         assert!(!state.lmstudio.custom && !state.llamaapp.custom && !state.strata.custom);
+        assert!(!state.unsloth.custom);
     }
 
     #[test]
@@ -1184,6 +1475,413 @@ mod tests {
         assert_eq!(interval_for(PowerState::Saver), SAVING_INTERVAL);
     }
 
+    const UNSLOTH_LIVE: &str = r#"{"status":"alive","service":"Unsloth UI Backend",
+        "desktop_protocol_version":1,"studio_root_id":"abc"}"#;
+    const UNSLOTH_MODELS: &str = r#"{"object":"list","data":[
+        {"id":"unsloth/gemma-4-26B-A4B-it-GGUF","object":"model","loaded":true,"display_name":"Gemma 4 26B"},
+        {"id":"unsloth/Qwen3-8B-GGUF:Q4_K_M","object":"model","loaded":false},
+        {"id":"whisper-large","object":"model","task":"transcribe"},
+        {"id":"bad id"},
+        {"object":"model"},
+        {"id":"unsloth/Qwen3-8B-GGUF:Q4_K_M"}
+    ]}"#;
+
+    /// Fixtures plus a key flag, process names and what can be started.
+    struct Machine {
+        fixtures: Fixtures,
+        key: bool,
+        /// The key was entered for the address the server has now.
+        bound: bool,
+        names: Vec<String>,
+        local: bool,
+        start: bool,
+    }
+
+    impl Machine {
+        fn new(fixtures: Fixtures) -> Self {
+            Self {
+                fixtures,
+                key: false,
+                bound: true,
+                names: Vec::new(),
+                local: true,
+                start: false,
+            }
+        }
+    }
+
+    impl Fetch for Machine {
+        fn get(&self, server: LocalServer, path: &str) -> Fetched {
+            self.fixtures.get(server, path)
+        }
+        fn key_stored(&self, server: LocalServer) -> bool {
+            self.key && server == LocalServer::Unsloth
+        }
+        fn key_bound(&self, _: LocalServer) -> bool {
+            self.bound
+        }
+        fn is_local(&self, _: LocalServer) -> bool {
+            self.local
+        }
+        fn process_names(&self) -> Vec<String> {
+            self.names.clone()
+        }
+        fn can_start(&self, server: LocalServer) -> bool {
+            self.start && server == LocalServer::Lmstudio
+        }
+    }
+
+    fn unsloth_machine(key: bool) -> Machine {
+        let mut machine = Machine::new(
+            Fixtures::default()
+                .json(LocalServer::Unsloth, "/api/liveness", UNSLOTH_LIVE)
+                .json(LocalServer::Unsloth, "/v1/models", UNSLOTH_MODELS),
+        );
+        machine.key = key;
+        machine
+    }
+
+    #[test]
+    fn unsloth_lists_its_chat_models_with_the_key() {
+        let state = probe_unsloth(&unsloth_machine(true));
+        assert!(state.running && state.key_stored && state.hint.is_none());
+        assert_eq!(
+            ids(&state),
+            [
+                "unsloth/gemma-4-26B-A4B-it-GGUF",
+                "unsloth/Qwen3-8B-GGUF:Q4_K_M"
+            ]
+        );
+        assert_eq!(state.models[0].label, "Gemma 4 26B");
+        assert!(state.models[0].loaded && !state.models[1].loaded);
+        // The server reports no size: the light stays grey.
+        assert!(state.models.iter().all(|model| model.size.is_none()));
+    }
+
+    #[test]
+    fn unsloth_with_a_key_for_another_address_is_found_but_not_asked() {
+        let mut machine = unsloth_machine(true);
+        machine.bound = false;
+        let state = probe_unsloth(&machine);
+        assert!(!state.running && state.key_stored && state.models.is_empty());
+        assert_eq!(state.hint, Some(Hint::KeyAddress));
+        assert_eq!(serde_json::to_value(&state).unwrap()["hint"], "keyAddress");
+        // No request for the model list: the key would have gone with it.
+        assert!(lock(&machine.fixtures.asked)
+            .iter()
+            .all(|asked| !asked.ends_with("/v1/models")));
+    }
+
+    #[test]
+    fn unsloth_without_a_key_is_found_but_not_offered() {
+        let state = probe_unsloth(&unsloth_machine(false));
+        assert!(!state.running && !state.key_stored && state.models.is_empty());
+        assert_eq!(state.hint, Some(Hint::KeyMissing));
+        // Not even the model list is asked for without a key.
+        let machine = unsloth_machine(false);
+        probe_unsloth(&machine);
+        assert_eq!(*lock(&machine.fixtures.asked), ["Unsloth/api/liveness"]);
+    }
+
+    #[test]
+    fn unsloth_refusing_the_key_is_named() {
+        let machine = Machine {
+            key: true,
+            ..Machine::new(
+                Fixtures::default()
+                    .json(LocalServer::Unsloth, "/api/liveness", UNSLOTH_LIVE)
+                    .with(
+                        LocalServer::Unsloth,
+                        "/v1/models",
+                        Fetched::Answer {
+                            status: 401,
+                            body: br#"{"error":{"message":"Invalid API key"}}"#.to_vec(),
+                        },
+                    ),
+            )
+        };
+        let state = probe_unsloth(&machine);
+        assert!(!state.running && state.key_stored);
+        assert_eq!(state.hint, Some(Hint::KeyRejected));
+        // A slow or broken list leaves the proven server running with nothing to choose.
+        for list in [
+            Fetched::Unreachable,
+            Fetched::TooLarge,
+            Fetched::Answer {
+                status: 200,
+                body: b"<html>".to_vec(),
+            },
+        ] {
+            let machine = Machine {
+                key: true,
+                ..Machine::new(
+                    Fixtures::default()
+                        .json(LocalServer::Unsloth, "/api/liveness", UNSLOTH_LIVE)
+                        .with(LocalServer::Unsloth, "/v1/models", list),
+                )
+            };
+            let state = probe_unsloth(&machine);
+            assert!(state.running && state.models.is_empty() && state.hint.is_none());
+        }
+    }
+
+    #[test]
+    fn another_service_on_port_8888_is_no_unsloth() {
+        // Jupyter, any OpenAI server and a service that merely names Unsloth in its page.
+        for (status, body) in [
+            (200, r#"{"version":"2.0","server":"jupyter"}"#),
+            (200, r#"{"service":"Unsloth"}"#),
+            (200, r#"{"service":"unsloth ui backend"}"#),
+            (200, r#"{"status":"alive"}"#),
+            (200, "<html>Unsloth UI Backend</html>"),
+            (200, ""),
+            (404, UNSLOTH_LIVE),
+            (500, UNSLOTH_LIVE),
+        ] {
+            let machine = Machine {
+                key: true,
+                ..Machine::new(
+                    Fixtures::default()
+                        .with(
+                            LocalServer::Unsloth,
+                            "/api/liveness",
+                            Fetched::Answer {
+                                status,
+                                body: body.as_bytes().to_vec(),
+                            },
+                        )
+                        .json(LocalServer::Unsloth, "/v1/models", UNSLOTH_MODELS),
+                )
+            };
+            let state = probe_unsloth(&machine);
+            assert!(!state.running && state.hint.is_none(), "{status} {body}");
+            assert_eq!(lock(&machine.fixtures.asked).len(), 1, "{status} {body}");
+        }
+        // A server that answers /v1/models only is no Unsloth either.
+        let only_models =
+            Fixtures::default().json(LocalServer::Unsloth, "/v1/models", UNSLOTH_MODELS);
+        assert!(!probe_unsloth(&Machine::new(only_models)).running);
+    }
+
+    #[test]
+    fn a_program_that_runs_without_its_server_gets_a_hint() {
+        let mut machine = Machine::new(Fixtures::default());
+        machine.names = ["System", "lm studio", "strata-desktop", "ollama app"]
+            .map(str::to_owned)
+            .to_vec();
+        machine.start = true;
+        let state = probe(&machine);
+        for server in [
+            LocalServer::Lmstudio,
+            LocalServer::Strata,
+            LocalServer::Ollama,
+        ] {
+            assert!(!state.server(server).running);
+            assert_eq!(state.server(server).hint, Some(Hint::AppOnly), "{server:?}");
+        }
+        // Only LM Studio has a start, and only when the machine can do it.
+        assert!(state.lmstudio.startable);
+        assert!(!state.strata.startable && !state.ollama.startable);
+        // Programs that do not run get no hint.
+        assert_eq!(state.llamaapp.hint, None);
+        assert_eq!(state.unsloth.hint, None);
+        machine.start = false;
+        assert!(!probe(&machine).lmstudio.startable);
+    }
+
+    #[test]
+    fn a_server_that_answers_has_no_hint_and_a_remote_address_is_not_judged_by_this_machine() {
+        let mut machine = Machine::new(Fixtures::default().json(
+            LocalServer::Ollama,
+            "/api/tags",
+            r#"{"models":[]}"#,
+        ));
+        machine.names = ["ollama", "lm studio"].map(str::to_owned).to_vec();
+        let state = probe(&machine);
+        assert!(state.ollama.running && state.ollama.hint.is_none());
+        assert_eq!(state.lmstudio.hint, Some(Hint::AppOnly));
+        // A server on another computer: a program of its name here says nothing.
+        machine.local = false;
+        let state = probe(&machine);
+        assert_eq!(state.lmstudio.hint, None);
+        assert!(!state.lmstudio.startable);
+    }
+
+    #[test]
+    fn the_process_list_is_read_only_when_a_server_could_use_it() {
+        struct Counting(Mutex<u32>);
+        impl Fetch for Counting {
+            fn get(&self, _: LocalServer, _: &str) -> Fetched {
+                Fetched::Unreachable
+            }
+            fn is_local(&self, _: LocalServer) -> bool {
+                false
+            }
+            fn process_names(&self) -> Vec<String> {
+                *lock(&self.0) += 1;
+                Vec::new()
+            }
+        }
+        let counting = Counting(Mutex::new(0));
+        probe(&counting);
+        assert_eq!(*lock(&counting.0), 0);
+        let local = Machine::new(Fixtures::default());
+        assert_eq!(probe(&local), LocalLlmState::default());
+    }
+
+    /// A server that accepts the connection and never answers: the probe must come back after the
+    /// time limit with "unreachable", not hang, and the others must not wait for it.
+    #[test]
+    fn a_port_that_accepts_and_never_answers_ends_at_the_time_limit() {
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        // The held connections stay open until the test ends.
+        let held = Arc::new(Mutex::new(Vec::new()));
+        let keep = Arc::clone(&held);
+        thread::spawn(move || {
+            while let Ok((stream, _)) = listener.accept() {
+                lock(&keep).push(stream);
+            }
+        });
+        let book = Arc::new(LocalAddressBook::default());
+        book.set(
+            LocalServer::Lmstudio,
+            Some(&format!("http://127.0.0.1:{port}")),
+        )
+        .unwrap();
+        let fetch = HttpFetch::new(Arc::clone(&book), None);
+        let started = Instant::now();
+        let state = probe_lmstudio(&fetch);
+        let took = started.elapsed();
+        assert_eq!(state, ServerState::default());
+        assert!(took >= REQUEST_LIMIT / 2, "{took:?}");
+        // No second request after the first one got no answer: one limit, with room for a slow
+        // machine.
+        assert!(took < REQUEST_LIMIT * 3, "{took:?}");
+        drop(held);
+    }
+
+    /// The key goes as a bearer header to Unsloth's API paths only: not to its liveness check, and
+    /// no other server is sent one.
+    #[test]
+    fn the_key_is_sent_to_unsloth_api_paths_only() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+
+        fn serve_once(reply: &'static [u8]) -> (u16, mpsc::Receiver<String>) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let (tx, rx) = mpsc::channel();
+            thread::spawn(move || {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut buffer = [0u8; 4096];
+                    let read = stream.read(&mut buffer).unwrap_or(0);
+                    let _ = tx.send(String::from_utf8_lossy(&buffer[..read]).into_owned());
+                    let _ = stream.write_all(reply);
+                }
+            });
+            (port, rx)
+        }
+        const OK: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"data\":[]}";
+        let keychain = Arc::new(Keys::default());
+        let keys = Arc::new(LocalKeys::new(keychain));
+        keys.set(LocalServer::Unsloth, "sk-unsloth-TESTMARKER")
+            .unwrap();
+        let book = Arc::new(LocalAddressBook::default());
+        let fetch = HttpFetch::new(Arc::clone(&book), Some(keys));
+        assert!(fetch.key_stored(LocalServer::Unsloth));
+        assert!(!fetch.key_stored(LocalServer::Ollama));
+        let ask = |server: LocalServer, path: &str| {
+            let (port, asked) = serve_once(OK);
+            book.set(server, Some(&format!("http://127.0.0.1:{port}")))
+                .unwrap();
+            // The key was entered for this address.
+            book.bind_key(LocalServer::Unsloth).unwrap();
+            fetch.get(server, path);
+            asked
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap()
+                .to_ascii_lowercase()
+        };
+        let request = ask(LocalServer::Unsloth, "/v1/models");
+        assert!(request.starts_with("get /v1/models http/1.1"), "{request}");
+        assert!(
+            request.contains("authorization: bearer sk-unsloth-testmarker"),
+            "{request}"
+        );
+        let request = ask(LocalServer::Unsloth, "/api/liveness");
+        assert!(!request.contains("authorization"), "{request}");
+        assert!(!request.contains("testmarker"), "{request}");
+        let request = ask(LocalServer::Ollama, "/v1/models");
+        assert!(!request.contains("authorization"), "{request}");
+    }
+
+    /// An address changed after the key was entered (by whoever): the key is not sent to the new
+    /// one, whatever listens there; entering it again binds it to the new address.
+    #[test]
+    fn a_changed_address_gets_no_key_until_it_is_entered_again() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+
+        fn serve_once() -> (u16, mpsc::Receiver<String>) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let (tx, rx) = mpsc::channel();
+            thread::spawn(move || {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut buffer = [0u8; 4096];
+                    let read = stream.read(&mut buffer).unwrap_or(0);
+                    let _ = tx.send(String::from_utf8_lossy(&buffer[..read]).into_owned());
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 200 OK
+Content-Length: 11
+Connection: close
+
+{\"data\":[]}",
+                    );
+                }
+            });
+            (port, rx)
+        }
+        let keys = Arc::new(LocalKeys::new(Arc::new(Keys::default())));
+        keys.set(LocalServer::Unsloth, "sk-unsloth-TESTMARKER")
+            .unwrap();
+        let book = Arc::new(LocalAddressBook::default());
+        let fetch = HttpFetch::new(Arc::clone(&book), Some(keys));
+        let ask = |bind: bool| {
+            let (port, asked) = serve_once();
+            book.set(
+                LocalServer::Unsloth,
+                Some(&format!("http://127.0.0.1:{port}")),
+            )
+            .unwrap();
+            if bind {
+                book.bind_key(LocalServer::Unsloth).unwrap();
+            }
+            let bound = fetch.key_bound(LocalServer::Unsloth);
+            fetch.get(LocalServer::Unsloth, "/v1/models");
+            let request = asked
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap()
+                .to_ascii_lowercase();
+            (bound, request)
+        };
+        let (bound, request) = ask(true);
+        assert!(bound && request.contains("bearer sk-unsloth-testmarker"));
+        // The address moves (a redirect through the window, say): the key stays home.
+        let (bound, request) = ask(false);
+        assert!(!bound);
+        assert!(!request.contains("authorization"), "{request}");
+        assert!(!request.contains("testmarker"), "{request}");
+        // The key is still in the keychain, so the state says what to do.
+        assert!(fetch.key_stored(LocalServer::Unsloth));
+        // Entered again for the new address, it goes there.
+        let (bound, request) = ask(true);
+        assert!(bound && request.contains("bearer sk-unsloth-testmarker"));
+    }
+
     /// The app's fetch at an address set in Settings: the request goes there, carries no
     /// credentials or cookies, and a redirect to another host is not followed. The test server
     /// is this test's own, on 127.0.0.1 with a free port (another address than the default).
@@ -1207,7 +1905,7 @@ mod tests {
             (port, rx)
         }
         let book = Arc::new(LocalAddressBook::default());
-        let fetch = HttpFetch::new(Arc::clone(&book));
+        let fetch = HttpFetch::new(Arc::clone(&book), None);
         assert!(!fetch.custom(LocalServer::Ollama));
         let (port, asked) = serve(
             b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 13\r\nConnection: close\r\n\r\n{\"models\":[]}",

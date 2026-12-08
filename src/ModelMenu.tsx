@@ -10,16 +10,75 @@
 // of the data asks for), and "Search model …", which opens the search over its whole list
 // (CloudModelPicker.tsx). The flyout is fixed to the window (PopupMenu), since the group's body
 // scrolls.
+//
+// Each source has a heading with its mark. A local model's row reads at a glance: its name (cut
+// in the middle when long, whole in the tooltip), "loaded" as a tag of its own, its size and the
+// traffic light as colored dots plus a word. Models that fit come first, then by name
+// (modelMenuRows.ts); from ten models on a filter field sits at the top.
 
-import { useEffect, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 
-import type { CloudProviderId, SessionModel } from "./api";
+import type { CloudProviderId, LocalServerId, ModelSource, SessionModel } from "./api";
 import { isCloudProvider, RANKING_PAGES, topSourceText } from "./cloudModels";
 import { getCurrentLanguage, useT, type Translate } from "./i18n";
-import { effortLabel, type InstallServer, type ModelEntry, type ModelSection } from "./localLlm";
+import { GlobeIcon, PlusIcon } from "./icons";
+import { ServerMark } from "./LocalLlmBadges";
+import {
+  effortLabel,
+  hintText,
+  LOCAL_SERVERS,
+  SERVER_NAMES,
+  type InstallServer,
+  type ModelEntry,
+  type ModelSection,
+} from "./localLlm";
 import { fitDots, fitLabel, fitTooltip } from "./modelFit";
+import { formatSize } from "./modelHub";
+import {
+  filterSections,
+  MODEL_FILTER_FROM,
+  modelCount,
+  shortModelName,
+  sortModelEntries,
+} from "./modelMenuRows";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import type { ModelPreset } from "./modelPresets";
+
+function isLocalSource(source: ModelSource): source is LocalServerId {
+  return LOCAL_SERVERS.some((id) => id === source);
+}
+
+/** A section's mark: the server's own for a local one, a globe for the cloud. */
+function sourceMark(source: ModelSource): ReactNode {
+  return (
+    <span className="menu-heading-mark" aria-hidden="true">
+      {isLocalSource(source) ? <ServerMark id={source} size={12} /> : <GlobeIcon size={12} />}
+    </span>
+  );
+}
+
+/**
+ * The end of a local model's row: "loaded" as a tag, the size, and the light as dots in its
+ * color plus its word, so it never relies on color alone.
+ */
+function localMeta(entry: ModelEntry, t: Translate, language: string): ReactNode {
+  const fit = entry.fit;
+  if (fit === undefined) return undefined;
+  return (
+    <span className="model-meta">
+      {entry.loaded && <span className="model-loaded">{t("model.loaded")}</span>}
+      <span className="model-size">
+        {entry.size === undefined ? "" : formatSize(entry.size, language)}
+      </span>
+      <span className={`model-fit fit-${fit.level}`}>
+        <span className="model-fit-dots" aria-hidden="true">
+          {fitDots(fit.level)}
+        </span>
+        <span className="model-fit-word">{fitLabel(fit.level, t)}</span>
+      </span>
+    </span>
+  );
+}
 
 /**
  * A model's efforts as submenu rows; the program's own one says "Default" quietly. Without
@@ -59,6 +118,10 @@ export interface CloudActions {
   onAddModel?: (server: InstallServer) => void;
   /** "Remove …" of an Ollama model installed from Hugging Face: opens the confirmation. */
   onRemoveModel?: (model: { id: string; label: string }) => void;
+  /** "Start server" under a hint: starts a server whose program runs without it (LM Studio). */
+  onStartServer?: (server: LocalServerId) => void;
+  /** Whether a server is being started or its last start failed ([`useStartStatus`]). */
+  startStatus?: (server: LocalServerId) => "starting" | "failed" | undefined;
 }
 
 /**
@@ -92,17 +155,18 @@ function modelItem(
       : [];
   const effort = entry.model.effort;
   const fit = entry.fit;
-  // A local model: dots before the name (colored, in the menu's icon place), the word after it.
-  const lamp =
-    fit === undefined ? undefined : (
-      <span className={`fit-lamp fit-${fit.level}`} aria-hidden="true">
-        {fitDots(fit.level)}
-      </span>
-    );
-  const details = [
-    entry.loaded ? t("model.loaded") : effort !== undefined ? effortLabel(effort, t) : "",
-    fit === undefined ? "" : fitLabel(fit.level, t),
-  ].filter((text) => text !== "");
+  const language = getCurrentLanguage();
+  // A local model carries its tags at the row's end; a cloud model names its effort quietly.
+  const meta = localMeta(entry, t, language);
+  const detail =
+    fit === undefined
+      ? entry.loaded
+        ? t("model.loaded")
+        : effort !== undefined
+          ? effortLabel(effort, t)
+          : ""
+      : "";
+  const short = shortModelName(entry.label);
   const start =
     effort === undefined
       ? t("model.startWith", { program, model: entry.label })
@@ -115,13 +179,15 @@ function modelItem(
     type: "action",
     key,
     label: entry.label,
-    ...(icon === undefined && lamp === undefined ? {} : { icon: icon ?? lamp }),
-    ...(details.length > 0 ? { detail: details.join(" · ") } : {}),
+    ...(short === null ? {} : { shortLabel: short }),
+    ...(icon === undefined ? {} : { icon }),
+    ...(detail === "" ? {} : { detail }),
+    ...(meta === undefined ? {} : { meta }),
     title:
       fit === undefined
         ? start
         : `${start}
-${fitTooltip(fit, t, getCurrentLanguage())}`,
+${fitTooltip(fit, t, language)}`,
     ...(efforts.length > 0
       ? { submenu: { label: t("model.effortMenu", { model: entry.label }), items: efforts } }
       : removal.length > 0
@@ -231,11 +297,62 @@ function addItems(
       type: "action",
       key: `${server}:add`,
       label: t("hf.addModel"),
+      icon: (
+        <span className="menu-add-icon" aria-hidden="true">
+          <PlusIcon size={13} />
+        </span>
+      ),
+      accent: true,
       title: t("hf.addModelHint", { server: section.heading }),
       run: () => {
         onAdd(server);
       },
     },
+  ];
+}
+
+/**
+ * A server that does not run but has a hint: the sentence ("LM Studio runs, but its server is
+ * off ...") as a note under its heading, and, where Hangar can start the server safely, a button.
+ */
+function hintItems(
+  section: ModelSection,
+  cloud: CloudActions | undefined,
+  t: Translate,
+): PopupItem[] {
+  const hint = section.hint;
+  if (hint === undefined) return [];
+  const onStart = cloud?.onStartServer;
+  const text = hintText(hint.server, hint.state, t, onStart !== undefined);
+  if (text === null) return [];
+  const status = cloud?.startStatus?.(hint.server);
+  const starting = status === "starting";
+  return [
+    { type: "note", key: `${hint.server}:hint`, label: text },
+    ...(status === "failed"
+      ? [
+          {
+            type: "note",
+            key: `${hint.server}:failed`,
+            label: t("localLlm.startFailed", { name: SERVER_NAMES[hint.server] }),
+          } satisfies PopupItem,
+        ]
+      : []),
+    ...(hint.state.startable === true && onStart !== undefined
+      ? [
+          {
+            type: "action",
+            key: `${hint.server}:start`,
+            // The visible state of a start under way; the row cannot be used twice.
+            label: starting ? t("localLlm.starting") : t("localLlm.startServer"),
+            accent: !starting,
+            disabled: starting,
+            run: () => {
+              onStart(hint.server);
+            },
+          } satisfies PopupItem,
+        ]
+      : []),
   ];
 }
 
@@ -290,11 +407,17 @@ export function modelMenuItems(
     const extra = [
       ...(cloud === undefined ? [] : cloudItems(program, section, onPick, cloud, t)),
       ...addItems(section, cloud, t),
+      ...hintItems(section, cloud, t),
     ];
     if (section.entries.length === 0 && extra.length === 0) return [];
     return [
-      { type: "heading", key: `heading:${section.source}`, label: section.heading },
-      ...section.entries.map((entry): PopupItem =>
+      {
+        type: "heading",
+        key: `heading:${section.source}`,
+        label: section.heading,
+        icon: sourceMark(section.source),
+      },
+      ...sortModelEntries(section.entries, getCurrentLanguage()).map((entry): PopupItem =>
         modelItem(
           program,
           `${section.source}:${entry.model.id}`,
@@ -348,22 +471,46 @@ export function ModelFlyout(props: {
   onClose: (reason: "action" | "dismiss") => void;
 }) {
   const t = useT();
+  const [query, setQuery] = useState("");
   const onShown = props.cloud?.onShown;
   useEffect(() => {
     onShown?.();
     // Once per opening; a new callback while open asks nothing new.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const filtering = query.trim() !== "";
+  const items = modelMenuItems(
+    props.program,
+    filterSections(props.sections, query),
+    props.onPick,
+    t,
+    props.cloud,
+    // While filtering only models count; the quick picks come back with an empty field.
+    filtering ? [] : props.presets,
+  );
+  const shownItems: PopupItem[] =
+    filtering && items.length === 0
+      ? [
+          {
+            type: "note",
+            key: "filter:none",
+            label: t("model.filterNone", { query: query.trim() }),
+          },
+        ]
+      : items;
   return (
     <PopupMenu
-      items={modelMenuItems(
-        props.program,
-        props.sections,
-        props.onPick,
-        t,
-        props.cloud,
-        props.presets,
-      )}
+      items={shownItems}
+      filter={
+        modelCount(props.sections) >= MODEL_FILTER_FROM
+          ? {
+              value: query,
+              label: t("model.filterLabel"),
+              placeholder: t("model.filterPlaceholder"),
+              onChange: setQuery,
+            }
+          : undefined
+      }
       label={t("model.menuNamed", { name: props.program })}
       position={props.place}
       flipAbove={props.place.flipAbove}

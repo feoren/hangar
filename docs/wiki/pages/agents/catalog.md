@@ -55,11 +55,13 @@ and program inherits each of them it does not set itself; its own value replaces
 - `model_args`: how a vendor model goes into the start, with the placeholder `{model}`; required
   with `models`. Placed after the start arguments (on a resume after `resume_args`; the CLIs
   accept the model flag there, evidence in the decision).
-- `local`: how the program runs against Ollama, LM Studio, Llama (llama.app) or Strata on this
+- `local`: how the program runs against Ollama, LM Studio, Llama (llama.app), Strata or Unsloth on this
   machine, `args` and `env` with `{model}` and `{base}`; `{model}` in the args or in at least one
   env value. Claude Code, Codex CLI, Aider, Hermes Agent, Qwen Code and Oh My Pi run against both
   Ollama and LM Studio, GitHub Copilot CLI and Goose against Ollama only; Claude Code, Codex CLI,
-  Aider, Copilot CLI, Kimi Code CLI and Qwen Code also against Llama and Strata. Every other
+  Aider, Copilot CLI, Kimi Code CLI and Qwen Code also against Llama and Strata; Claude Code and Codex CLI
+  also against Unsloth (key in the keychain, `{key}` in `env`; not Aider, whose own config and
+  `.env` would override the key). Every other
   catalog agent, why it is not offered, the exact argv and env and the sources:
   [[local-models-per-agent]].
 

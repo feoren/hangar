@@ -2491,6 +2491,7 @@ fn model_profile() -> Profile {
         lmstudio: None,
         llamaapp: None,
         strata: None,
+        unsloth: None,
     });
     p
 }

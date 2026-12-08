@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clampDialogSize,
   DIALOG_KEY_STEP,
+  dialogSizeKey,
   dragDialogSize,
   edgeAxes,
   loadDialogSize,
@@ -10,6 +11,7 @@ import {
   parseDialogSize,
   parseStoredDialogSize,
   RESIZE_EDGES,
+  resizeEdges,
   saveDialogSize,
   snapDialogSize,
   stepDialogSize,
@@ -182,5 +184,35 @@ describe("stored size", () => {
     expect(() => {
       saveDialogSize("size", { width: 800, height: 500 });
     }).not.toThrow();
+  });
+});
+
+describe("dialogSizeKey", () => {
+  it("names a kind of dialog by its classes", () => {
+    expect(dialogSizeKey("launcher hf-dialog", "x")).toBe("hangar.dialogSize.launcher.hf-dialog");
+    expect(dialogSizeKey("  template-dialog   small ", "x")).toBe(
+      "hangar.dialogSize.template-dialog.small",
+    );
+  });
+
+  it("falls back to a fixed title id, never to one React made up", () => {
+    expect(dialogSizeKey(undefined, "close-title")).toBe("hangar.dialogSize.close-title");
+    expect(dialogSizeKey("", "«r3»-title")).toBe("hangar.dialogSize.dialog");
+    expect(dialogSizeKey(undefined, ":r1:-title")).toBe("hangar.dialogSize.dialog");
+  });
+});
+
+describe("a dialog held at its top", () => {
+  it("has no grips on its top edge and grows downward by the pointer's way once", () => {
+    expect(resizeEdges("top")).toEqual(["s", "e", "w", "se", "sw"]);
+    expect(resizeEdges("center")).toEqual(RESIZE_EDGES);
+    expect(dragDialogSize(start, "s", { x: 0, y: 30 }, viewport, min, "top")).toEqual({
+      width: 936,
+      height: 702,
+    });
+    expect(dragDialogSize(start, "s", { x: 0, y: 30 }, viewport, min)).toEqual({
+      width: 936,
+      height: 732,
+    });
   });
 });

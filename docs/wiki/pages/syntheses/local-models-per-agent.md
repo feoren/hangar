@@ -1,13 +1,13 @@
 ---
-title: Local models per agent (Ollama, LM Studio, Llama, Strata)
+title: Local models per agent (Ollama, LM Studio, Llama, Strata, Unsloth)
 type: synthesis
-tags: [agents, catalog, models, ollama, lm-studio, llama-app, strata, local-llm]
+tags: [agents, catalog, models, ollama, lm-studio, llama-app, strata, unsloth, local-llm]
 sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]"]
 created: 2026-11-27
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
-# Local models per agent (Ollama, LM Studio, Llama, Strata)
+# Local models per agent (Ollama, LM Studio, Llama, Strata, Unsloth)
 
 Cloud providers (OpenRouter) are in [[cloud-models-per-agent]].
 
@@ -175,6 +175,25 @@ How the servers are found is in [[0022-models-and-local-llm-servers]] (amendment
 by `GET /v1/models`, Strata by its own `strata:` metrics, so that another service on port 8080 is
 never taken for it. Whether `/metrics` needs the API key is [UNVERIFIED]; with a key set, Hangar
 shows Strata and Llama as not running.
+
+## Unsloth (2026-12-08)
+The fifth local server, read from Unsloth's documentation and source (nothing was run here).
+Unsloth Studio listens on `http://127.0.0.1:8888` (Jupyter's default port too, so the port alone
+proves nothing). Facts:
+- `GET /api/liveness` answers `{"service": "Unsloth UI Backend", ...}` without a key: Hangar's only
+  marker. `/v1/models` and the inference routes need `Authorization: Bearer sk-unsloth-...`; the key
+  is created in Studio under Settings > API.
+- OpenAI Chat Completions and Responses under `/v1`, Anthropic Messages at `POST /v1/messages`.
+- Offered: Claude Code (`ANTHROPIC_BASE_URL={base}`, `ANTHROPIC_AUTH_TOKEN={key}`) and Codex CLI
+  (`model_provider=unsloth`, `wire_api=responses`, `env_key=UNSLOTH_API_KEY`). Every other agent has
+  a `model_sources_not` reason. Aider is left out on purpose (2026-12-08 follow-up): its environment
+  loses to `.aider.conf.yml` and the project's `.env` (measured for the other servers, see the
+  catalog), so a real OpenAI key from there would be sent to Unsloth; reason `config_file_only`.
+- The key is bound to the address it was entered for and sent only there ([[0022-models-and-local-llm-servers]]).
+- [UNVERIFIED] That Unsloth accepts the Bearer key on `/v1/messages` and on the Responses route as
+  it does on Chat Completions; the process names `unsloth-studio` and `unsloth` for the
+  "program runs, server off" hint.
+- Not tested against a running Unsloth; the server is not installed on the development machine.
 
 ## Reasons shown in Settings
 Settings > Providers lists every catalog agent against OpenRouter, Ollama, LM Studio, Llama and Strata: "Yes" where

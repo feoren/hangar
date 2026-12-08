@@ -1,12 +1,34 @@
+// @vitest-environment happy-dom
+
 // The model flyout of a program row (ADR 0022): its rows and where it goes. Opening it on hover
 // and with the keyboard is tested with the row (ProgramRow.test.tsx).
 
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { SessionModel } from "./api";
 import { createTranslator, getCurrentLanguage, setCurrentLanguage } from "./i18n";
 import { modelSections, type LocalLlmState } from "./localLlm";
 import { flyoutPlace, modelMenuItems } from "./ModelMenu";
+import type { PopupItem } from "./PopupMenu";
+
+/** The text a row's end shows: tags, size and the light's word (the dots are hidden from it). */
+function metaText(item: PopupItem | undefined): string {
+  if (item?.type !== "action" || item.meta === undefined) return "";
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(<>{item.meta}</>);
+  return Array.from(host.querySelectorAll("span:not([aria-hidden])"))
+    .filter((span) => span.children.length === 0)
+    .map((span) => span.textContent)
+    .filter((text) => text !== "")
+    .join(" | ");
+}
+
+function metaMarkup(item: PopupItem | undefined): string {
+  return item?.type === "action" && item.meta !== undefined
+    ? renderToStaticMarkup(<>{item.meta}</>)
+    : "";
+}
 
 const t = createTranslator("en");
 const GIB = 1024 ** 3;
@@ -19,6 +41,7 @@ const LOCAL: LocalLlmState = {
         id: "qwen3:8b",
         label: "qwen3:8b",
         loaded: true,
+        size: 5_200_000_000,
         fit: { level: "green", need: 10_350_000_000, vram: 12 * GIB, ram: 32 * GIB },
       },
     ],
@@ -29,6 +52,7 @@ const LOCAL: LocalLlmState = {
   },
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
+  unsloth: { running: false, models: [] },
 };
 
 const SECTIONS = modelSections(
@@ -41,24 +65,98 @@ const SECTIONS = modelSections(
 );
 
 describe("modelMenuItems", () => {
-  it("heads each section and marks loaded local models quietly", () => {
+  const before = getCurrentLanguage();
+  beforeAll(() => {
+    setCurrentLanguage("en");
+  });
+  afterAll(() => {
+    setCurrentLanguage(before);
+  });
+
+  it("heads each section with its mark and ends a local row with its tags", () => {
     const items = modelMenuItems("Claude Code", SECTIONS, vi.fn(), t);
     expect(
       items.map((item) =>
         item.type === "heading"
           ? `# ${item.label}`
           : item.type === "action"
-            ? [item.label, item.detail].filter(Boolean).join(" / ")
+            ? [item.label, item.detail, metaText(item)].filter(Boolean).join(" / ")
             : item.type,
       ),
     ).toEqual([
       "# Claude Code",
       "Opus 5.5",
       "# Ollama",
-      "qwen3:8b / loaded · Smooth",
+      // "loaded" is a tag of its own, then the size, then the light's word.
+      "qwen3:8b / loaded | 4.9 GB | Smooth",
       "# LM Studio",
       "Qwen3 8B / Size unknown",
     ]);
+    // Every source has its mark beside its name.
+    const marks = items.flatMap((item) => (item.type === "heading" ? [item.icon] : []));
+    expect(marks).toHaveLength(3);
+    expect(marks).not.toContain(undefined);
+  });
+
+  it("lists the models that fit first, then by name", () => {
+    const sections = modelSections(
+      { name: "Aider", localSources: ["ollama"] },
+      {
+        ollama: {
+          running: true,
+          models: [
+            {
+              id: "zz:70b",
+              label: "zz:70b",
+              loaded: false,
+              fit: { level: "red", need: 1, vram: 1, ram: 1 },
+            },
+            { id: "b:8b", label: "b:8b", loaded: false },
+            {
+              id: "c:8b",
+              label: "c:8b",
+              loaded: false,
+              fit: { level: "green", need: 1, vram: 1, ram: 1 },
+            },
+            {
+              id: "a:8b",
+              label: "a:8b",
+              loaded: false,
+              fit: { level: "yellow", need: 1, vram: 1, ram: 1 },
+            },
+          ],
+        },
+        lmstudio: { running: false, models: [] },
+        llamaapp: { running: false, models: [] },
+        strata: { running: false, models: [] },
+        unsloth: { running: false, models: [] },
+      },
+    );
+    const labels = modelMenuItems("Aider", sections, vi.fn(), t).flatMap((item) =>
+      item.type === "action" ? [item.label] : [],
+    );
+    expect(labels).toEqual(["c:8b", "a:8b", "b:8b", "zz:70b"]);
+  });
+
+  it("cuts a long name in its middle and keeps it whole for screen readers and the tooltip", () => {
+    const long = "hf.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M";
+    const sections = modelSections(
+      { name: "Aider", localSources: ["ollama"] },
+      {
+        ollama: { running: true, models: [{ id: long, label: long, loaded: false }] },
+        lmstudio: { running: false, models: [] },
+        llamaapp: { running: false, models: [] },
+        strata: { running: false, models: [] },
+        unsloth: { running: false, models: [] },
+      },
+    );
+    const row = modelMenuItems("Aider", sections, vi.fn(), t).find(
+      (item) => item.type === "action",
+    );
+    if (row?.type !== "action") throw new Error("no row");
+    expect(row.label).toBe(long);
+    expect(row.shortLabel).toMatch(/^hf\.co\/unsloth\/.*….*GGUF:Q4_K_M$/);
+    expect(row.title).toContain(long);
   });
 
   it("starts with the picked model", () => {
@@ -69,6 +167,69 @@ describe("modelMenuItems", () => {
     expect(onPick).toHaveBeenCalledWith({ source: "lmstudio", id: "qwen/qwen3-8b" });
     const opus = items.find((item) => item.type === "action" && item.label === "Opus 5.5");
     expect(opus?.type === "action" ? opus.title : null).toBe("Start Claude Code with Opus 5.5");
+  });
+});
+
+describe("a server that does not run but has a hint", () => {
+  const off = { running: false, models: [] };
+  const state = (lmstudio: object): LocalLlmState => ({
+    ollama: off,
+    lmstudio: { ...off, ...lmstudio },
+    llamaapp: off,
+    strata: off,
+    unsloth: off,
+  });
+  const claude = { name: "Claude Code", localSources: ["lmstudio" as const] };
+
+  it("says what to do under the server's heading and offers the start where it is safe", () => {
+    const sections = modelSections(claude, state({ hint: "appOnly", startable: true }));
+    const onStart = vi.fn();
+    const items = modelMenuItems("Claude Code", sections, vi.fn(), t, {
+      onSearch: vi.fn(),
+      onStartServer: onStart,
+    });
+    expect(items.map((item) => item.type)).toEqual(["heading", "note", "action"]);
+    const note = items[1];
+    expect(note?.type === "note" ? note.label : "").toBe(
+      "LM Studio is running, but its server is off. Turn it on in LM Studio under Developer or start it here.",
+    );
+    const start = items[2];
+    if (start?.type !== "action") throw new Error("no start row");
+    expect(start.label).toBe("Start server");
+    start.run();
+    expect(onStart).toHaveBeenCalledWith("lmstudio");
+  });
+
+  it("shows a start under way as a row that cannot be used twice, and a failed one in words", () => {
+    const sections = modelSections(claude, state({ hint: "appOnly", startable: true }));
+    const items = (status: "starting" | "failed") =>
+      modelMenuItems("Claude Code", sections, vi.fn(), t, {
+        onSearch: vi.fn(),
+        onStartServer: vi.fn(),
+        startStatus: () => status,
+      });
+    const waiting = items("starting").at(-1);
+    if (waiting?.type !== "action") throw new Error("no start row");
+    expect(waiting.label).toBe("Starting the server …");
+    expect(waiting.disabled).toBe(true);
+    const failed = items("failed");
+    expect(failed.map((item) => item.type)).toEqual(["heading", "note", "note", "action"]);
+    const notice = failed[2];
+    expect(notice?.type === "note" ? notice.label : "").toBe(
+      "LM Studio could not be started. Turn the server on in the app.",
+    );
+    const retry = failed[3];
+    expect(retry?.type === "action" ? retry.disabled : null).not.toBe(true);
+  });
+
+  it("offers no start where Hangar cannot do it, and nothing without a hint", () => {
+    const hinted = modelSections(claude, state({ hint: "appOnly" }));
+    const items = modelMenuItems("Claude Code", hinted, vi.fn(), t, {
+      onSearch: vi.fn(),
+      onStartServer: vi.fn(),
+    });
+    expect(items.map((item) => item.type)).toEqual(["heading", "note"]);
+    expect(modelMenuItems("Claude Code", modelSections(claude, state({})), vi.fn(), t)).toEqual([]);
   });
 });
 
@@ -89,21 +250,22 @@ describe("the traffic light", () => {
     return found;
   }
 
-  it("shows dots, a word and the numbers for a known size", () => {
+  it("shows dots in the light's color, a word and the numbers for a known size", () => {
     const qwen = row("qwen3:8b");
     expect(qwen.title).toBe(
       "Start Claude Code with qwen3:8b\nFits in your graphics card: needs about 9.6 GB of 12 GB. Runs smoothly. This is an estimate: model size plus room for the context, not a measurement.",
     );
-    expect(JSON.stringify(qwen.icon)).toContain("fit-green");
-    expect(JSON.stringify(qwen.icon)).toContain("●●●");
+    expect(metaMarkup(qwen)).toContain("fit-green");
+    expect(metaMarkup(qwen)).toContain("●●●");
+    expect(metaText(qwen)).toContain("Smooth");
   });
 
   it("shows a grey question mark and says why when the size is unknown", () => {
     const qwen = row("Qwen3 8B");
-    expect(JSON.stringify(qwen.icon)).toContain("fit-unknown");
+    expect(metaMarkup(qwen)).toContain("fit-unknown");
     expect(qwen.title).toContain("does not know this model's size");
     // Vendor models carry no light.
-    expect(row("Opus 5.5").icon).toBeUndefined();
+    expect(row("Opus 5.5").meta).toBeUndefined();
   });
 });
 
@@ -202,6 +364,7 @@ describe("models from Hugging Face", () => {
       lmstudio: { running: true, models: [] },
       llamaapp: { running: false, models: [] },
       strata: { running: false, models: [] },
+      unsloth: { running: false, models: [] },
     },
   );
 
@@ -218,6 +381,11 @@ describe("models from Hugging Face", () => {
       "Add model …",
     ]);
     const adds = items.filter((item) => item.type === "action" && item.label === "Add model …");
+    // It stands out from the models: an accent and a plus.
+    for (const add of adds) {
+      expect(add.type === "action" && add.accent).toBe(true);
+      expect(add.type === "action" && add.icon).toBeTruthy();
+    }
     for (const add of adds) if (add.type === "action") add.run();
     expect(onAddModel.mock.calls).toEqual([["ollama"], ["lmstudio"]]);
   });

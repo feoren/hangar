@@ -45,8 +45,17 @@ export function parseLocalAddresses(value: unknown): LocalAddresses | null {
   const lmstudio = parseAddress(field(value, "lmstudio"));
   const llamaapp = parseAddress(field(value, "llamaapp"));
   const strata = parseAddress(field(value, "strata"));
-  if (ollama === null || lmstudio === null || llamaapp === null || strata === null) return null;
-  return { ollama, lmstudio, llamaapp, strata };
+  const unsloth = parseAddress(field(value, "unsloth"));
+  if (
+    ollama === null ||
+    lmstudio === null ||
+    llamaapp === null ||
+    strata === null ||
+    unsloth === null
+  ) {
+    return null;
+  }
+  return { ollama, lmstudio, llamaapp, strata, unsloth };
 }
 
 /**
@@ -99,8 +108,9 @@ export function defaultOnlyPrograms(
 // this module through cloudModels.ts). Anchored at both ends: a cloud provider's refusal starts
 // the same way ("... cannot run against OpenRouter").
 const DEFAULT_ONLY =
-  /^(.{1,200}) reaches (Ollama|LM Studio|Llama \(llama\.app\)|Strata) only at its default address, not at the one in Settings$/;
-const NO_LOCAL = /^(.{1,200}) cannot run against (Ollama|LM Studio|Llama \(llama\.app\)|Strata)$/;
+  /^(.{1,200}) reaches (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth) only at its default address, not at the one in Settings$/;
+const NO_LOCAL =
+  /^(.{1,200}) cannot run against (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth)$/;
 
 function programAndServer(
   pattern: RegExp,

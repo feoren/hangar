@@ -10,6 +10,7 @@ const OFF: LocalLlmState = {
   lmstudio: { running: false, models: [] },
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
+  unsloth: { running: false, models: [] },
 };
 
 const RUNNING: LocalLlmState = {
@@ -23,6 +24,7 @@ const RUNNING: LocalLlmState = {
   lmstudio: { running: false, models: [] },
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
+  unsloth: { running: false, models: [] },
 };
 
 const CLAUDE = {

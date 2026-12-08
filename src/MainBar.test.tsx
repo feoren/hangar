@@ -193,6 +193,7 @@ describe("MainBar local servers", () => {
       models: [{ id: "gemma-3-12b", label: "gemma-3-12b", loaded: true }],
     },
     strata: { running: false, models: [] },
+    unsloth: { running: false, models: [] },
   };
 
   function renderWith(localLlm: typeof state | null) {
@@ -214,17 +215,20 @@ describe("MainBar local servers", () => {
       "LM Studio is off",
       "Llama (llama.app) is running · 1 model",
       "Strata is off",
+      "Unsloth is off",
     ]);
     expect(badges().map((badge) => badge.title)).toEqual([
       "Ollama is running · 2 models",
       "LM Studio is off",
       "Llama (llama.app) is running · 1 model",
       "Strata is off",
+      "Unsloth is off",
     ]);
     expect(badges().map((badge) => badge.classList.contains("running"))).toEqual([
       true,
       false,
       true,
+      false,
       false,
     ]);
     expect(badges().map((badge) => badge.dataset.server)).toEqual([
@@ -232,6 +236,7 @@ describe("MainBar local servers", () => {
       "lmstudio",
       "llamaapp",
       "strata",
+      "unsloth",
     ]);
     expect(badges()[0]?.getAttribute("role")).toBe("img");
     expect(host.querySelector(".local-llm")?.nextElementSibling).toBe(

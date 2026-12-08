@@ -3113,7 +3113,8 @@ h2 .beta-badge {
    server can hold many: the flyout stays inside the window and scrolls; a cut name is whole in
    the item's tooltip. */
 .model-menu {
-  max-width: min(380px, calc(100vw - 16px));
+  min-width: 280px;
+  max-width: min(480px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
   overflow-y: auto;
 }
@@ -3122,6 +3123,111 @@ h2 .beta-badge {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* One group per source, headed by its mark and parted from the one above by a line. */
+.model-menu .menu-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.model-menu > .menu-heading:first-child,
+.model-menu > .menu-filter + .menu-heading {
+  margin-top: 0;
+  padding-top: 6px;
+  border-top: 0;
+}
+
+.menu-heading-mark {
+  display: inline-flex;
+  flex: none;
+}
+
+/* A local model's tags at the row's end, in fixed widths so size and light line up. */
+.model-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.model-loaded {
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--accent);
+  border: 1px solid currentColor;
+  border-radius: 8px;
+}
+
+.model-size {
+  min-width: 4.6em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.model-fit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 7.5em;
+}
+
+.model-fit-dots {
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.model-fit-word {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* "Add model …": it adds rather than chooses, so it reads as an action of its own. */
+.menu-item.accent {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.menu-add-icon {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 16px;
+}
+
+/* The filter at the top of a long menu; it stays in place while the rows scroll. */
+.menu-filter {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  margin: -4px -4px 4px;
+  padding: 8px 8px 6px;
+  background: var(--panel-raised);
+  border-bottom: 1px solid var(--border);
+}
+
+.menu-filter-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.menu-filter-input:focus-visible {
+  border-color: var(--accent);
+  outline: none;
 }
 
 /* A session's commands: the built-in lists fit the smallest window, commands a profile adds
@@ -5426,8 +5532,30 @@ body.resizing-horizontal * {
   padding: 18px 20px 16px;
 }
 
-/* Resizable dialogs (DialogResize.tsx): grips straddle the border, so the hit area reaches a few
-   pixels outside the dialog like a window frame. The size comes from the inline style. */
+/* Resizable dialogs (Dialog.tsx, DialogResize.tsx): the frame around the panel carries the role,
+   the chosen size and the grips. Without a chosen size it is exactly as large as the panel, which
+   keeps the size its own rules give it. With one the panel fills the frame and its content
+   scrolls inside once the frame is smaller than the content. The Team window has no frame and
+   carries the grips itself (`.dialog.resizable`). */
+.dialog-frame {
+  position: relative;
+}
+
+.dialog-frame:focus {
+  outline: none;
+}
+
+/* The overlay in the selector lifts it above a kind's own width with three classes, such as
+   `.dialog.template-dialog.small`, which comes later in this file. */
+.overlay > .dialog-frame.sized > .dialog {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  overflow: auto;
+}
+
 .dialog.resizable {
   position: relative;
 }
@@ -7866,6 +7994,33 @@ label.setting-line:hover {
   border-radius: 50%;
 }
 
+/* Its program runs without the server, or the server wants a key: between off and running. */
+.local-llm-badge.hinted {
+  color: var(--text);
+}
+
+.local-llm-badge.hinted .local-llm-dot {
+  background: var(--warn);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 22%, transparent);
+}
+
+/* A start under way: the amber dot breathes quietly until the server answers. */
+.local-llm-badge.starting .local-llm-dot {
+  animation: local-llm-starting 1.6s ease-in-out infinite;
+}
+
+@keyframes local-llm-starting {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .local-llm-badge.starting .local-llm-dot {
+    animation: none;
+  }
+}
+
 .local-llm-badge.running .local-llm-dot,
 .main-bar-website[data-status="up"] .main-bar-website-dot {
   background: var(--ok);
@@ -9178,9 +9333,20 @@ label.setting-line:hover {
 }
 
 /* Quick access (Ctrl+Shift+P): top centered, one field, a short list. */
-.overlay:has(> .dialog.launcher) {
+.overlay:has(> .dialog-frame > .dialog.launcher) {
   place-items: start center;
   padding-top: min(14vh, 120px);
+}
+
+/* A quick access made larger: its list takes the room, and it ends above the window's bottom. */
+.overlay:has(> .dialog-frame > .dialog.launcher) > .dialog-frame.sized {
+  max-height: calc(100vh - min(14vh, 120px) - 16px);
+}
+
+.dialog-frame.sized > .dialog.launcher > .launcher-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
 }
 
 .dialog.launcher {
@@ -9642,7 +9808,7 @@ label.setting-line:hover {
   width: min(380px, calc(100vw - 32px));
 }
 
-.overlay:has(> .dialog.queue-editor.anchored) {
+.overlay:has(> .dialog-frame > .dialog.queue-editor.anchored) {
   display: block;
   background: transparent;
 }
@@ -19973,21 +20139,9 @@ button.crew-file:focus-visible {
   margin: 0 0 8px;
 }
 
-/* The traffic light of a local model in the model menu (ADR 0022): three dots in the stop's
-   color, with the word after the name, so the color never carries it alone. The state colors
-   are tokens for both themes. */
-.fit-lamp {
-  flex: none;
-  /* One fixed width for every stop, so the names line up: the filled and the hollow dot are not
-     equally wide in every font, and "?" is narrower still. */
-  width: 30px;
-  font-size: 11px;
-  letter-spacing: 1px;
-  line-height: 1;
-  text-align: center;
-  white-space: nowrap;
-}
-
+/* The traffic light's colors (ADR 0022), for the model menu and "Add model". Each place adds the
+   dots and the word, so the color never carries the meaning alone. The state colors are tokens
+   for both themes. */
 .fit-green {
   color: var(--ok);
 }
@@ -20005,68 +20159,113 @@ button.crew-file:focus-visible {
   font-weight: 600;
 }
 
-/* Add model from Hugging Face (AddModelDialog.tsx): a list of repos, each opening its variants
-   with the traffic light, the install button and its progress bar. */
+/* Add model from Hugging Face (AddModelDialog.tsx): search, a one-line legend, then one card per
+   repo. A closed card already says how many variants fit and offers the recommended one; open,
+   it shows a table of every variant. The list takes the room the dialog has, also once resized. */
 .dialog.hf-dialog {
-  width: min(700px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 32px));
+  height: min(720px, calc(100vh - 32px));
+  padding: 16px 18px 14px;
 }
 
 .dialog .hf-title {
-  margin: 4px 4px 8px;
-  font-size: 15px;
-}
-
-.hf-list {
-  max-height: min(460px, 62vh);
-}
-
-.hf-repo {
-  border-radius: 5px;
-}
-
-.hf-repo-head {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 34px;
-  padding: 4px 8px;
-  text-align: left;
-  border-radius: 5px;
-}
-
-.hf-repo-head:hover,
-.hf-repo-head[aria-expanded="true"] {
-  background: var(--hover);
-}
-
-.hf-chevron {
   flex: none;
-  width: 12px;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.hf-dialog .launcher-input {
+  flex: none;
+}
+
+.dialog .hf-legend {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 2px 0;
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--muted);
 }
 
-.hf-name {
+.hf-legend-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.hf-legend-item strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.launcher-section.hf-heading {
+  flex: none;
+  padding: 14px 2px 6px;
+}
+
+.hf-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 -6px;
+  padding: 0 6px 4px;
+  overflow-y: auto;
+}
+
+.hf-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hf-card {
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--hover) 35%, var(--panel-raised));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.hf-card.open {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.hf-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   min-width: 0;
+}
+
+.hf-card-name {
+  min-width: 0;
+  margin: 0;
   overflow: hidden;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.hf-meta {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
+.dialog .hf-card-meta {
+  margin: 2px 0 0;
   font-size: 12px;
   color: var(--muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  text-align: right;
 }
 
 .hf-badge {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 4px;
   padding: 1px 7px;
   font-size: 11px;
   font-weight: 600;
@@ -20085,12 +20284,108 @@ button.crew-file:focus-visible {
   border-color: var(--warn);
 }
 
-.hf-body {
-  padding: 2px 8px 8px 28px;
+/* The closed card's light bar: one chip per light, tinted in its color, with dots and words. */
+.dialog .hf-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+
+.hf-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  font-size: 12px;
+  line-height: 18px;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  border-radius: 10px;
+}
+
+.hf-count-text {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.hf-count-multi {
+  color: var(--muted);
+}
+
+.hf-fit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.hf-fit-dots {
+  font-size: 10px;
+  letter-spacing: 1px;
+  line-height: 1;
+}
+
+.hf-fit-word {
+  color: var(--text);
+  font-weight: 400;
+}
+
+/* The recommended variant, ready to install without opening the card. */
+.hf-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+  padding: 8px 8px 8px 12px;
+  background: color-mix(in srgb, var(--hover) 70%, transparent);
+  border-radius: 6px;
+}
+
+.hf-pick-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.hf-pick-what {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hf-pick-detail {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hf-pick-action {
+  margin-left: auto;
+}
+
+.hf-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 4px 0;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+
+.hf-toggle:hover {
+  color: var(--text);
+}
+
+.hf-chevron {
+  width: 10px;
 }
 
 .dialog .hf-note {
-  margin: 4px 0;
+  margin: 6px 0 0;
   font-size: 12px;
   color: var(--muted);
 }
@@ -20103,46 +20398,110 @@ button.crew-file:focus-visible {
   color: var(--error);
 }
 
-.hf-variant {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 34px;
+/* The opened card: light, quantization with its quality word, size, action. */
+.hf-variants {
+  margin-top: 6px;
+}
+
+.hf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.hf-table th {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-align: left;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+}
+
+.hf-table td {
+  padding: 6px 8px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border);
+}
+
+.hf-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.hf-table th:first-child,
+.hf-table td:first-child {
+  padding-left: 0;
+}
+
+.hf-table th:last-child,
+.hf-table td:last-child {
+  padding-right: 0;
+}
+
+.hf-table .hf-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .hf-quant {
-  min-width: 84px;
+  font-family: var(--mono);
+  font-size: 12.5px;
   font-weight: 600;
 }
 
+.hf-quality {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hf-table .hf-badge {
+  margin-left: 8px;
+}
+
 .hf-size {
-  min-width: 56px;
-  font-size: 12px;
   color: var(--muted);
 }
 
-.hf-fit-word {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--muted);
+.hf-table .hf-action {
+  width: 1%;
+  text-align: right;
   white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.hf-action {
-  flex: none;
-  margin-left: auto;
 }
 
 .hf-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-weight: 600;
   color: var(--ok);
 }
 
-.hf-progress {
-  padding: 2px 0 6px 40px;
+/* An installation on its card: open or closed, it stays in sight. */
+.hf-installs {
+  margin-top: 10px;
+}
+
+.hf-install + .hf-install {
+  margin-top: 10px;
+}
+
+.hf-progress-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.hf-progress-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .hf-bar {
@@ -20185,18 +20544,42 @@ button.crew-file:focus-visible {
   }
 }
 
-.hf-progress-line {
+/* Loading, empty and failed lists: one calm line in the middle, a button where it helps. */
+.dialog .hf-state {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 4px;
-  font-size: 12px;
+  gap: 12px;
+  margin: 0;
+  padding: 48px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.dialog .hf-state p {
+  margin: 0;
 }
 
 .hf-more {
-  padding: 8px;
+  padding: 12px 8px 4px;
   text-align: center;
+}
+
+.hf-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.dialog .hf-footer-hint {
+  flex: 1;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
 .dialog.hf-remove {
