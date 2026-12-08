@@ -158,6 +158,12 @@ const CATALOG = {
     help: "settings.brainShapeHelp",
     parent: "secondBrain",
   },
+  brainDesign: {
+    section: "appearance",
+    label: "settings.brainDesign",
+    help: "settings.brainDesignHelp",
+    parent: "secondBrain",
+  },
   terminalScheme: {
     section: "appearance",
     label: "settings.colorScheme",

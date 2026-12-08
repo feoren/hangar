@@ -6,6 +6,7 @@
 
 import { lazy, Suspense, useId } from "react";
 
+import type { BrainDesign } from "./brainDesign";
 import type { BrainPlace } from "./brainDock";
 import type { BrainShape } from "./brainShape";
 import type { BrainViewSession } from "./BrainView";
@@ -35,6 +36,7 @@ export interface BrainDockSectionProps {
   finished: ReadonlyMap<number, number>;
   theme: Theme;
   shape: BrainShape;
+  design: BrainDesign;
 }
 
 export function BrainDockSection(props: BrainDockSectionProps) {
@@ -86,6 +88,7 @@ export function BrainDockSection(props: BrainDockSectionProps) {
                 finished={props.finished}
                 theme={props.theme}
                 shape={props.shape}
+                design={props.design}
                 onOpen={props.onOpen}
               />
             </Suspense>

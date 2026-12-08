@@ -7,6 +7,7 @@
 // it into buffers and draw calls.
 
 import type { BrainGraph } from "./brain";
+import { rampColor } from "./brainDesigns";
 import { bendOf, CURVE_SEGMENTS, curvePoint, positionOf, type Vec3 } from "./brainLayout";
 import type { PulseState, Wiring } from "./brainPulse";
 import type { BendRule } from "./brainShapes";
@@ -15,6 +16,10 @@ import type { BendRule } from "./brainShapes";
 export type Rgb = readonly [number, number, number];
 
 export interface BrainPalette {
+  /**
+   * The brain glows like light on a dark ground (additive); otherwise it is laid down like ink on
+   * a light one. The theme decides for the standard design, the design itself for the others.
+   */
   dark: boolean;
   file: Rgb;
   note: Rgb;
@@ -26,7 +31,26 @@ export interface BrainPalette {
   together: Rgb;
   /** By tint index (brainPulse.ts TINTS): ambient, working, done, asks, idle, failed. */
   tints: readonly Rgb[];
+  /** How strongly the soft halo round each point shows. */
+  halo: number;
+  /**
+   * Colors the neurons by age instead of kind (the thermal design): the ramp from cold to hot and
+   * each neuron's level from 0 to 1 (brainDesigns.ts `heatLevels`); `null` for kind colors.
+   */
+  heat: { ramp: readonly Rgb[]; levels: Float32Array } | null;
 }
+
+/** The dust's own movement (the swarm): a slow drift, and the places it keeps away from. */
+export interface DustMotion {
+  /** How far a speck drifts, in brain units; 0 holds it still. */
+  drift: number;
+  /** Up to `MAX_AVOID` places the dust makes room round, within `radius`. */
+  avoid: readonly Vec3[];
+  radius: number;
+}
+
+/** Places the dust keeps away from at most (the shader's array). */
+export const MAX_AVOID = 8;
 
 /** One sprite drawn per frame beside the neurons: a core, a sub-agent or an impulse. */
 export interface Sprite {
@@ -46,12 +70,14 @@ export interface Camera {
   yaw: number;
   pitch: number;
   distance: number;
+  /** Where the camera's middle is shifted to (brainCamera.ts `panCamera`); the brain's middle when left out. */
+  pan?: Vec3;
   /** The depth that stays sharp; the brain's middle (`distance`) when left out. */
   focus?: number;
 }
 
 /** Vertical field of view. */
-const FOV = (38 * Math.PI) / 180;
+export const FOV = (38 * Math.PI) / 180;
 /** Floats per point vertex: position 3, size 1, color 3, glow 1, dim 1, tint 3. */
 const POINT_FLOATS = 12;
 /** Floats per line vertex: position 3, color 3, alpha 1. */
@@ -82,14 +108,35 @@ uniform float uDimAll;
 uniform float uBreath;
 // 1 in a light theme: the brain is drawn like ink, so a glow deepens a color instead of lighting it.
 uniform float uInk;
+// The swarm's dust: a slow drift (0 holds still) and the places it makes room round.
+uniform float uDrift;
+uniform int uAvoidCount;
+uniform vec3 uAvoid[${String(MAX_AVOID)}];
+uniform float uAvoidRadius;
 out vec3 vColor;
 out float vAlpha;
 out float vSoft;
 void main() {
-  vec4 clip = uMvp * vec4(aPos, 1.0);
+  float seed = fract(sin(dot(aPos, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  vec3 p = aPos;
+  if (uDrift > 0.0) {
+    // Waves that run through the flock: neighbors move alike, so it flows instead of jittering.
+    p += uDrift * vec3(
+      sin(uTime * 0.9 + aPos.z * 6.0 + seed * 1.5),
+      0.6 * sin(uTime * 0.7 + aPos.x * 5.0 + seed * 2.0),
+      cos(uTime * 0.8 + aPos.x * 4.0 + aPos.y * 6.0));
+  }
+  for (int i = 0; i < ${String(MAX_AVOID)}; i++) {
+    if (i >= uAvoidCount) break;
+    vec3 d = p - uAvoid[i];
+    float dist = length(d);
+    if (dist < uAvoidRadius && dist > 0.0001) {
+      p = uAvoid[i] + d / dist * (dist + (uAvoidRadius - dist) * 0.8);
+    }
+  }
+  vec4 clip = uMvp * vec4(p, 1.0);
   gl_Position = clip;
   float depth = clip.w;
-  float seed = fract(sin(dot(aPos, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
   float twinkle = 1.0 - uBreath * (0.22 + 0.22 * sin(uTime * (0.45 + seed * 0.9) + seed * 6.2831));
   // Ink keeps its edge: in a light theme far points blur and grow far less, so they read as
   // fine dots of a drawing, not as grey blots.
@@ -213,7 +260,12 @@ export function viewMatrix(camera: Camera): Float32Array {
   const sy = Math.sin(camera.yaw);
   const cp = Math.cos(camera.pitch);
   const sp = Math.sin(camera.pitch);
-  // Rotation about y (yaw), then about x (pitch), then back by the distance.
+  // The shifted middle moves to the origin first; its place in the view is the rotation of it.
+  const [px, py, pz] = camera.pan ?? [0, 0, 0];
+  const tx = -(cy * px + sy * pz);
+  const ty = -(sp * sy * px + cp * py - sp * cy * pz);
+  const tz = -(-cp * sy * px + sp * py + cp * cy * pz) - camera.distance;
+  // Shift, rotation about y (yaw), then about x (pitch), then back by the distance.
   return new Float32Array([
     cy,
     sp * sy,
@@ -227,9 +279,9 @@ export function viewMatrix(camera: Camera): Float32Array {
     -sp * cy,
     cp * cy,
     0,
-    0,
-    0,
-    -camera.distance,
+    tx,
+    ty,
+    tz,
     1,
   ]);
 }
@@ -285,6 +337,7 @@ export class BrainScene {
   private graph: BrainGraph | null = null;
   private positions: Float32Array = new Float32Array(0);
   private bend: BendRule = bendOf;
+  private dustMotion: DustMotion = { drift: 0, avoid: [], radius: 0 };
   private width = 1;
   private height = 1;
   private pixelRatio = 1;
@@ -418,8 +471,14 @@ export class BrainScene {
     const count = graph.neurons.length;
     this.neuronCount = count;
     const statics = new Float32Array(count * 7);
+    const heat = palette.heat;
     for (const [index, neuron] of graph.neurons.entries()) {
-      const color = index === 0 ? palette.root : palette[neuron.kind];
+      const color =
+        index === 0
+          ? palette.root
+          : heat === null
+            ? palette[neuron.kind]
+            : rampColor(heat.ramp, heat.levels[index] ?? 0);
       const size = index === 0 ? SIZES.root : SIZES[neuron.kind];
       statics.set([...positionOf(positions, index), size, ...color], index * 7);
     }
@@ -474,6 +533,11 @@ export class BrainScene {
     this.lineVertices = at / LINE_FLOATS;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers.lines);
     gl.bufferData(gl.ARRAY_BUFFER, lines, gl.STATIC_DRAW);
+  }
+
+  /** The dust's own movement from the next frame on (the swarm); still for every other shape. */
+  setDustMotion(motion: DustMotion): void {
+    this.dustMotion = motion;
   }
 
   /** The synapses of the neuron under the pointer, drawn brighter; empty for none. */
@@ -579,15 +643,29 @@ export class BrainScene {
     gl.uniform1f(pointUniform("uNear"), near);
     gl.uniform1f(pointUniform("uFar"), far);
     gl.uniform1f(pointUniform("uBreath"), breath);
-    gl.uniform1f(pointUniform("uHalo"), palette.dark ? 0.55 : 0.14);
+    gl.uniform1f(pointUniform("uHalo"), palette.halo);
     gl.uniform1f(pointUniform("uInk"), palette.dark ? 0 : 1);
 
     gl.uniform1f(
       pointUniform("uDimAll"),
       searching ? 0.75 : palette.dark ? DUST_DIM : DUST_DIM_INK,
     );
+    const motion = this.dustMotion;
+    const avoid = motion.avoid.slice(0, MAX_AVOID);
+    gl.uniform1f(pointUniform("uDrift"), motion.drift * breath);
+    gl.uniform1i(pointUniform("uAvoidCount"), avoid.length);
+    gl.uniform1f(pointUniform("uAvoidRadius"), motion.radius);
+    if (avoid.length > 0) {
+      gl.uniform3fv(
+        pointUniform("uAvoid"),
+        avoid.flatMap((point) => [...point]),
+      );
+    }
     gl.bindVertexArray(this.buffers.dustVao);
     gl.drawArrays(gl.POINTS, 0, this.dustCount);
+    // The neurons and sprites keep their places: the controller moves the neurons itself.
+    gl.uniform1f(pointUniform("uDrift"), 0);
+    gl.uniform1i(pointUniform("uAvoidCount"), 0);
 
     gl.uniform1f(pointUniform("uDimAll"), 0);
     const dynamic = this.dynamic;

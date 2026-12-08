@@ -100,6 +100,7 @@ describe("parseSettings", () => {
       showResources: false,
       secondBrain: false,
       brainShape: "nebula",
+      brainDesign: "thermal",
       sessionCostLimit: 12.5,
       powerSaving: false,
       keepInTray: true,
@@ -518,11 +519,26 @@ describe("parseSettings", () => {
   it("shapes the second brain as a brain by default and keeps a known shape", () => {
     expect(defaultSettings("de").brainShape).toBe("brain");
     expect(parseSettings(JSON.stringify({ language: "en" }), "de").brainShape).toBe("brain");
-    for (const shape of ["galaxy", "tree", "sphere", "helix", "nebula"]) {
+    for (const shape of ["galaxy", "tree", "sphere", "helix", "nebula", "city", "swarm"]) {
       expect(parseSettings(JSON.stringify({ brainShape: shape }), "de").brainShape).toBe(shape);
     }
     for (const value of ["cube", "", 4, null, ["galaxy"]]) {
       expect(parseSettings(JSON.stringify({ brainShape: value }), "de").brainShape).toBe("brain");
+    }
+  });
+
+  it("keeps the standard design for older settings and a known design once picked", () => {
+    expect(defaultSettings("de").brainDesign).toBe("standard");
+    expect(parseSettings(JSON.stringify({ brainShape: "tree" }), "de").brainDesign).toBe(
+      "standard",
+    );
+    for (const design of ["blueprint", "neon", "ink", "biolume", "terminal", "thermal"]) {
+      expect(parseSettings(JSON.stringify({ brainDesign: design }), "de").brainDesign).toBe(design);
+    }
+    for (const value of ["sepia", "", 3, null, ["neon"], "Neon"]) {
+      expect(parseSettings(JSON.stringify({ brainDesign: value }), "de").brainDesign).toBe(
+        "standard",
+      );
     }
   });
 

@@ -11,6 +11,7 @@ import {
 import { AccountSettings } from "./AccountSettings";
 import type { Appearance } from "./appearance";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { BrainDesignPicker } from "./BrainDesignPicker";
 import { BrainShapePicker } from "./BrainShapePicker";
 import { ProviderSettings } from "./ProviderSettings";
 import type { Profile } from "./api";
@@ -689,12 +690,21 @@ function AppearanceSection(props: Props) {
           }}
         />
         {settings.secondBrain && (
-          <BrainShapePicker
-            value={settings.brainShape}
-            onChange={(brainShape) => {
-              onChange({ brainShape });
-            }}
-          />
+          <>
+            <BrainShapePicker
+              value={settings.brainShape}
+              onChange={(brainShape) => {
+                onChange({ brainShape });
+              }}
+            />
+            <BrainDesignPicker
+              value={settings.brainDesign}
+              dark={props.theme === "dark"}
+              onChange={(brainDesign) => {
+                onChange({ brainDesign });
+              }}
+            />
+          </>
         )}
       </SettingsGroup>
       <TerminalLookGroup {...props} />

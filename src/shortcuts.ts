@@ -93,6 +93,17 @@ export function rowMoveStep(event: KeyInfo): -1 | 1 | null {
   return null;
 }
 
+/**
+ * A key on the focused second brain (ADR 0040): Home or 0 bring the camera back to the first view,
+ * as a double click on empty space does. Only while the brain's canvas has the focus, never as a
+ * global shortcut, and only without Ctrl, Shift, Alt or Meta: Ctrl+0 stays the font size's reset.
+ */
+export function brainViewKey(event: KeyInfo): "reset" | null {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return null;
+  if (event.key === "Home" || event.key === "0" || event.code === "Numpad0") return "reset";
+  return null;
+}
+
 /** What a key on a focused note row in the notes list does (ADR 0037). */
 export type NoteRowKey = "up" | "down" | "first" | "last" | "primary" | "secondary" | "menu";
 

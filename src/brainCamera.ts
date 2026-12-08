@@ -1,11 +1,14 @@
-// The second brain's camera flight (ADR 0040): the search turns the camera toward the best match
-// and comes a little closer, so the neuron sits in the middle of the view in front of the rest.
-// The camera orbits the brain's middle (brainRender.ts `viewMatrix`), so "toward" means a yaw and
-// a pitch that put the neuron on the line between the middle and the eye. Pure, tested in
+// The second brain's camera (ADR 0040): the search's flight toward the best match, which turns
+// the camera and comes a little closer so the neuron sits in the middle of the view in front of
+// the rest; the wheel's zoom; the shift of the whole brain with the right button or two fingers
+// (`panCamera`, within `PAN_LIMIT` so the brain never leaves the view); and the way back to the
+// first view (`homeCamera`). The camera orbits the brain's middle moved by its `pan`
+// (brainRender.ts `viewMatrix`), so "toward" means a yaw and a pitch that put the neuron on the
+// line between the middle and the eye, with the shift undone on the way. Pure, tested in
 // brainCamera.test.ts.
 
 import type { Vec3 } from "./brainLayout";
-import type { Camera } from "./brainRender";
+import { FOV, type Camera } from "./brainRender";
 
 /** Seconds a flight takes: long enough to follow, short enough not to wait for. */
 export const FLY_SECONDS = 0.8;
@@ -29,11 +32,93 @@ export function aimAt(point: Vec3, from: Camera, limits: { pitch: number; min: n
   const [x, y, z] = point;
   const reach = Math.hypot(x, y, z);
   const distance = Math.max(limits.min, Math.min(from.distance, APPROACH));
-  if (reach < NEAR_MIDDLE) return { ...from, distance };
+  // A shifted view comes back to the middle on the way, so the neuron lands in front.
+  const centered = from.pan === undefined ? {} : { pan: ORIGIN };
+  if (reach < NEAR_MIDDLE) return { ...from, distance, ...centered };
   const flat = Math.hypot(x, z);
   const yaw = atan2Near(-x, z, from.yaw);
   const pitch = Math.max(-limits.pitch, Math.min(limits.pitch, Math.atan2(y, flat)));
-  return { yaw, pitch, distance };
+  return { yaw, pitch, distance, ...centered };
+}
+
+const ORIGIN: Vec3 = [0, 0, 0];
+
+/** The first view: from the side and a little above, the view that reads as a brain at once. */
+export const HOME_YAW = 1.2;
+export const HOME_PITCH = 0.16;
+
+/**
+ * The way back to the first view at `distance` (the one that fits the shape): the same side, the
+ * nearest turn to the current yaw (no lap round the brain), the middle unshifted.
+ */
+export function homeCamera(from: Camera, distance: number): Camera {
+  return {
+    yaw: HOME_YAW + TURN * Math.round((from.yaw - HOME_YAW) / TURN),
+    pitch: HOME_PITCH,
+    distance,
+    pan: ORIGIN,
+  };
+}
+
+/**
+ * How far the middle may be shifted, in brain units: every shape reaches about 0.95 from its
+ * middle, so at this distance part of it always stays in the view.
+ */
+export const PAN_LIMIT = 0.75;
+
+/**
+ * The camera after the brain was dragged `dx`, `dy` CSS pixels on a view `height` pixels tall:
+ * the brain follows the pointer (the part under it stays under it at the middle's depth), and the
+ * shift stays within `PAN_LIMIT`, so the brain never leaves the view.
+ */
+export function panCamera(camera: Camera, dx: number, dy: number, height: number): Camera {
+  const perPixel = (2 * camera.distance * Math.tan(FOV / 2)) / Math.max(1, height);
+  const cy = Math.cos(camera.yaw);
+  const sy = Math.sin(camera.yaw);
+  const cp = Math.cos(camera.pitch);
+  const sp = Math.sin(camera.pitch);
+  // The view's right and up in the brain's space: the first two rows of `viewMatrix`.
+  const right: Vec3 = [cy, 0, sy];
+  const up: Vec3 = [sp * sy, cp, -sp * cy];
+  const [px, py, pz] = camera.pan ?? ORIGIN;
+  // Dragging right moves the brain right: the point the camera orbits moves left.
+  const next: Vec3 = [
+    px - (right[0] * dx - up[0] * dy) * perPixel,
+    py - (right[1] * dx - up[1] * dy) * perPixel,
+    pz - (right[2] * dx - up[2] * dy) * perPixel,
+  ];
+  return { ...camera, pan: clampPan(next) };
+}
+
+/** A shift brought back within `PAN_LIMIT` of the middle. */
+export function clampPan(pan: Vec3): Vec3 {
+  const length = Math.hypot(pan[0], pan[1], pan[2]);
+  if (length <= PAN_LIMIT) return pan;
+  const scale = PAN_LIMIT / length;
+  return [pan[0] * scale, pan[1] * scale, pan[2] * scale];
+}
+
+/** What a wheel event asks for: zoom (the mouse wheel, a pinch) or shift (two fingers). */
+export type WheelIntent = "zoom" | "pan";
+
+/** Events closer than this belong to one gesture, which keeps the intent it started with. */
+const GESTURE_GAP_MS = 160;
+
+/**
+ * Whether a wheel event zooms or shifts the brain. A pinch on a touchpad arrives with Ctrl held
+ * and always zooms. Two fingers on a touchpad scroll sideways as well as up and down, which a
+ * mouse wheel never does: a gesture that starts with a sideways part shifts the brain; a mouse
+ * wheel, or two fingers straight up and down, zoom as before. Within one gesture the intent stays,
+ * so a shift does not turn into a zoom half way.
+ */
+export function wheelIntent(
+  event: { ctrlKey: boolean; deltaX: number; deltaMode: number },
+  last: { intent: WheelIntent; at: number } | null,
+  now: number,
+): WheelIntent {
+  if (event.ctrlKey) return "zoom";
+  if (last !== null && now - last.at < GESTURE_GAP_MS) return last.intent;
+  return event.deltaMode === 0 && event.deltaX !== 0 ? "pan" : "zoom";
 }
 
 /** `atan2(y, x)` moved by whole turns to lie within half a turn of `near`. */
@@ -69,9 +154,16 @@ export function flyCamera(from: Camera, to: Camera, t: number): Camera {
   // The landing is exact, not a float's breadth off the aim.
   if (t >= 1) return { ...to };
   const k = ease(t);
-  return {
+  const turned = {
     yaw: from.yaw + (to.yaw - from.yaw) * k,
     pitch: from.pitch + (to.pitch - from.pitch) * k,
     distance: from.distance + (to.distance - from.distance) * k,
+  };
+  if (from.pan === undefined && to.pan === undefined) return turned;
+  const a = from.pan ?? ORIGIN;
+  const b = to.pan ?? ORIGIN;
+  return {
+    ...turned,
+    pan: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k],
   };
 }

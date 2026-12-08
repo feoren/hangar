@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { parseBrainGraph, type BrainGraph } from "./brain";
 import { FIT_MAX, fitDistance, positionOf, type Vec3 } from "./brainLayout";
+import { cutLots } from "./brainFormsBuilt";
+import { dodgeSwarm, SWARM_CLEARING } from "./brainFormsLiving";
 import { viewMatrix } from "./brainRender";
 import {
   advanceMorph,
@@ -81,8 +83,23 @@ function reach(point: Vec3, yaw: number, distance: number, aspect: number): numb
 }
 
 describe("shape names", () => {
-  it("know six shapes and fall back to the brain for anything else", () => {
-    expect(BRAIN_SHAPES).toEqual(["brain", "galaxy", "tree", "sphere", "helix", "nebula"]);
+  it("know fourteen shapes and fall back to the brain for anything else", () => {
+    expect(BRAIN_SHAPES).toEqual([
+      "brain",
+      "galaxy",
+      "tree",
+      "sphere",
+      "helix",
+      "nebula",
+      "city",
+      "solar",
+      "coral",
+      "mycelium",
+      "crystal",
+      "constellations",
+      "atom",
+      "swarm",
+    ]);
     for (const shape of BRAIN_SHAPES) expect(parseBrainShape(shape)).toBe(shape);
     for (const value of ["", "cube", 3, null, undefined, {}, "Galaxy"]) {
       expect(parseBrainShape(value)).toBe("brain");
@@ -207,6 +224,38 @@ describe.each(BRAIN_SHAPES)("the %s shape", (shape) => {
     }
   });
 
+  it("draws its own dust from the project, if any, inside the frame and the view", () => {
+    for (const graph of [project(1), project(60), project(900)]) {
+      const { dust } = layout(shape, graph);
+      if (dust === undefined) continue;
+      expect(dust).toHaveLength(DUST_COUNT * 4);
+      const haze: Vec3[] = [];
+      for (let index = 0; index < DUST_COUNT; index += 1) {
+        const point: Vec3 = [
+          dust[index * 4] ?? NaN,
+          dust[index * 4 + 1] ?? NaN,
+          dust[index * 4 + 2] ?? NaN,
+        ];
+        expect(
+          [...point, dust[index * 4 + 3] ?? NaN].every((value) => Number.isFinite(value)),
+        ).toBe(true);
+        expect(dust[index * 4 + 3] ?? 0).toBeGreaterThan(0);
+        expect(Math.hypot(point[0], point[2])).toBeLessThanOrEqual(SHAPE_RADIUS + 1e-3);
+        expect(Math.abs(point[1])).toBeLessThanOrEqual(SHAPE_HEIGHT + 1e-3);
+        if (index % 3 === 0) haze.push(point);
+      }
+      let most = 0;
+      for (const aspect of [0.5, 1, 1.45, 2]) {
+        const distance = fitDistance(2.45, aspect, FIT_MAX);
+        for (let step = 0; step < 12; step += 1) {
+          const yaw = (step / 12) * Math.PI * 2;
+          for (const point of haze) most = Math.max(most, reach(point, yaw, distance, aspect));
+        }
+      }
+      expect(most).toBeLessThanOrEqual(1);
+    }
+  });
+
   it("bends every kind of synapse by a finite amount that keeps arcs in the frame", () => {
     const rule = bendFor(shape);
     for (const kind of ["tree", "link", "together", "thought"] as const) {
@@ -289,6 +338,61 @@ describe("what each shape shows", () => {
     expect(shapeCores("helix", 1)[0]?.[1]).toBeGreaterThan(0.5);
   });
 
+  it("keeps a nebula finite and quick for many files in one deep folder", () => {
+    // Found in review: 1480 files in one folder below a chain of 11 folders, no synapses. The
+    // folder's 1480 tree springs pushed it past its files every round until the coordinates
+    // overflowed (4476 of them NaN or Infinity) and the grid put everything in one cell (13 s).
+    const chain = Array.from({ length: 11 }, (_, level) =>
+      Array.from({ length: level + 1 }, (_, part) => `d${String(part)}`).join("/"),
+    );
+    for (const folder of ["d0", chain[chain.length - 1] ?? "d0"]) {
+      const nodes = [
+        { path: "", kind: "dir" },
+        ...chain.map((path) => ({ path, kind: "dir" })),
+        ...Array.from({ length: 1480 }, (_, index) => ({
+          path: `${folder}/f${String(index)}.ts`,
+          kind: "file",
+        })),
+      ];
+      const graph = parseBrainGraph({ root: "C:\\p", repoRoot: null, nodes, synapses: [] });
+      if (graph === null) throw new Error("no graph");
+      const started = performance.now();
+      const { positions } = layout("nebula", graph);
+      const took = performance.now() - started;
+      expect(Array.from(positions).filter((value) => !Number.isFinite(value))).toEqual([]);
+      for (let index = 0; index < graph.neurons.length; index += 1) {
+        const [x, y, z] = positionOf(positions, index);
+        expect(Math.hypot(x, z)).toBeLessThanOrEqual(SHAPE_RADIUS + 1e-3);
+        expect(Math.abs(y)).toBeLessThanOrEqual(SHAPE_HEIGHT + 1e-3);
+      }
+      // Generous for a slow CI machine; the broken layout took seconds.
+      expect(took).toBeLessThan(1500);
+    }
+  });
+
+  it("parts neurons that start on the same spot in a nebula", () => {
+    const nodes = [
+      { path: "", kind: "dir" },
+      { path: "a", kind: "dir" },
+      ...Array.from({ length: 40 }, (_, index) => ({
+        path: `a/f${String(index)}.ts`,
+        kind: "file",
+      })),
+    ];
+    const graph = parseBrainGraph({ root: "C:\\p", repoRoot: null, nodes, synapses: [] });
+    if (graph === null) throw new Error("no graph");
+    const { positions } = layout("nebula", graph);
+    const spots = new Set<string>();
+    for (let index = 2; index < graph.neurons.length; index += 1) {
+      spots.add(
+        positionOf(positions, index)
+          .map((value) => value.toFixed(4))
+          .join(","),
+      );
+    }
+    expect(spots.size).toBe(graph.neurons.length - 2);
+  });
+
   it("pulls files that change together closer in a nebula", () => {
     const graph = project(240);
     const crowd = layout("nebula", graph).positions;
@@ -329,6 +433,192 @@ describe("what each shape shows", () => {
     expect(bendFor("sphere")("link", 1.2)).toBeLessThan(bendFor("sphere")("link", 0.3));
     expect(bendFor("tree")("tree", 0.2)).toBe(0);
     expect(bendFor("galaxy")("link", 0.8)).toBeGreaterThan(bendFor("galaxy")("tree", 0.8));
+  });
+});
+
+describe("what the later shapes show", () => {
+  const find = (graph: BrainGraph, path: string) =>
+    graph.neurons.findIndex((neuron) => neuron.path === path);
+
+  it("builds a city: folders on the ground, files as buildings, the most active the tallest", () => {
+    const graph = project(200);
+    const { positions } = layout("city", graph);
+    const ground = positionOf(positions, find(graph, "src"))[1];
+    for (const [index, neuron] of graph.neurons.entries()) {
+      const y = positionOf(positions, index)[1];
+      if (neuron.kind === "dir") expect(y).toBeCloseTo(ground, 5);
+      else expect(y).toBeGreaterThan(ground + 0.01);
+    }
+    // The newest file of the project stands taller than the oldest.
+    const files = graph.neurons
+      .map((neuron, index) => ({ index, time: neuron.time }))
+      .filter((entry): entry is { index: number; time: number } => entry.time !== null)
+      .sort((a, b) => a.time - b.time);
+    const oldest = positionOf(positions, files[0]?.index ?? 0)[1];
+    const newest = positionOf(positions, files[files.length - 1]?.index ?? 0)[1];
+    expect(newest).toBeGreaterThan(oldest);
+  });
+
+  it("cuts the city's ground into lots as large as their share, without overlaps", () => {
+    const rect = { x: -1, z: -1, w: 2, d: 2 };
+    const weights = [9, 5, 3, 3, 1, 1];
+    const lots = cutLots(weights, rect);
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    for (const [index, lot] of lots.entries()) {
+      expect((lot.w * lot.d) / 4).toBeCloseTo((weights[index] ?? 0) / total, 6);
+      expect(lot.x).toBeGreaterThanOrEqual(-1 - 1e-9);
+      expect(lot.x + lot.w).toBeLessThanOrEqual(1 + 1e-9);
+      for (const other of lots.slice(index + 1)) {
+        const apart =
+          lot.x + lot.w <= other.x + 1e-9 ||
+          other.x + other.w <= lot.x + 1e-9 ||
+          lot.z + lot.d <= other.z + 1e-9 ||
+          other.z + other.d <= lot.z + 1e-9;
+        expect(apart).toBe(true);
+      }
+    }
+    expect(cutLots([], rect)).toEqual([]);
+  });
+
+  it("puts the most active folder of a solar system on the innermost orbit", () => {
+    const nodes = [
+      { path: "", kind: "dir" },
+      { path: "old", kind: "dir" },
+      { path: "old/a.ts", kind: "file", time: 1_000 },
+      { path: "new", kind: "dir" },
+      { path: "new/b.ts", kind: "file", time: 9_000 },
+      { path: "mid", kind: "dir" },
+      { path: "mid/c.ts", kind: "file", time: 5_000 },
+    ];
+    const graph = parseBrainGraph({ root: "/s", repoRoot: null, nodes, synapses: [] });
+    if (graph === null) throw new Error("no graph");
+    const { positions } = layout("solar", graph, "/s");
+    const radius = (path: string) => Math.hypot(...positionOf(positions, find(graph, path)));
+    expect(radius("new")).toBeLessThan(radius("mid"));
+    expect(radius("mid")).toBeLessThan(radius("old"));
+  });
+
+  it("grows coral up from the floor, deeper folders higher", () => {
+    const graph = project(300);
+    const { positions } = layout("coral", graph);
+    const floor = positionOf(positions, 0)[1];
+    for (let index = 1; index < graph.neurons.length; index += 1) {
+      expect(positionOf(positions, index)[1]).toBeGreaterThanOrEqual(floor - 1e-6);
+    }
+    expect(positionOf(positions, find(graph, "src/ui/forms"))[1]).toBeGreaterThan(
+      positionOf(positions, find(graph, "src"))[1],
+    );
+  });
+
+  it.each(["mycelium", "constellations"] as const)("keeps the %s flat", (shape) => {
+    const graph = project(400);
+    const { positions } = layout(shape, graph);
+    // The plane leans about the z axis: measure the spread along its normal.
+    let low = Infinity;
+    let high = -Infinity;
+    for (const tilt of [0.6, 0.62]) {
+      const normal: Vec3 = [-Math.sin(tilt), Math.cos(tilt), 0];
+      low = Infinity;
+      high = -Infinity;
+      for (let index = 0; index < graph.neurons.length; index += 1) {
+        const [x, y, z] = positionOf(positions, index);
+        const along = x * normal[0] + y * normal[1] + z * normal[2];
+        low = Math.min(low, along);
+        high = Math.max(high, along);
+      }
+      if (high - low < 0.25) break;
+    }
+    expect(high - low).toBeLessThan(0.25);
+  });
+
+  it("puts a crystal's files further out than their folder, at its column's tip", () => {
+    const graph = project(200);
+    const { positions } = layout("crystal", graph);
+    for (const [index, neuron] of graph.neurons.entries()) {
+      if (neuron.kind === "dir" || neuron.parent === 0) continue;
+      const file = Math.hypot(...positionOf(positions, index));
+      const folder = Math.hypot(...positionOf(positions, neuron.parent));
+      expect(file).toBeGreaterThan(folder);
+    }
+  });
+
+  it("keeps a constellation's stars closer together than to other figures", () => {
+    const graph = project(160);
+    const { positions } = layout("constellations", graph);
+    const stars = (folder: string) =>
+      graph.neurons
+        .map((neuron, index) => ({ neuron, index }))
+        .filter(
+          ({ neuron }) =>
+            neuron.kind !== "dir" && neuron.path.startsWith(`${folder}/`) && neuron.depth === 2,
+        )
+        .map(({ index }) => positionOf(positions, index));
+    const middle = (points: Vec3[]): Vec3 => {
+      const sum = points.reduce<[number, number, number]>(
+        (acc, p) => [acc[0] + p[0], acc[1] + p[1], acc[2] + p[2]],
+        [0, 0, 0],
+      );
+      return [sum[0] / points.length, sum[1] / points.length, sum[2] / points.length];
+    };
+    const a = stars("src");
+    const b = stars("tests");
+    const ca = middle(a);
+    const cb = middle(b);
+    const spread = Math.max(...a.map((p) => Math.hypot(p[0] - ca[0], p[1] - ca[1], p[2] - ca[2])));
+    expect(Math.hypot(ca[0] - cb[0], ca[1] - cb[1], ca[2] - cb[2])).toBeGreaterThan(spread * 0.5);
+  });
+
+  it("puts an atom's own files in the nucleus and deeper neurons on outer shells", () => {
+    const graph = project(200);
+    const { positions } = layout("atom", graph);
+    expect(Math.hypot(...positionOf(positions, find(graph, "package.json")))).toBeLessThan(0.12);
+    const shell = (path: string) => Math.hypot(...positionOf(positions, find(graph, path)));
+    expect(shell("src")).toBeLessThan(shell("src/ui"));
+    expect(shell("src/ui")).toBeLessThan(shell("src/ui/forms"));
+  });
+});
+
+describe("the swarm making room", () => {
+  const points = Float32Array.from([0, 0, 0, 0.05, 0, 0, 0.5, 0.5, 0.5, 0.19, 0, 0]);
+
+  it("opens a clearing round each working agent and leaves the rest", () => {
+    const moved = dodgeSwarm(points, [[0, 0, 0]], SWARM_CLEARING);
+    for (let index = 0; index < 4; index += 1) {
+      const [x, y, z] = positionOf(moved, index);
+      const distance = Math.hypot(x, y, z);
+      if (index === 2) expect([x, y, z]).toEqual(positionOf(points, 2));
+      else expect(distance).toBeGreaterThanOrEqual(SWARM_CLEARING * 0.8 - 1e-6);
+    }
+    // The nearest moves the most: the order outward stays.
+    expect(positionOf(moved, 3)[0]).toBeGreaterThan(positionOf(moved, 1)[0]);
+  });
+
+  it("is the same every time, a new array, and a plain copy without agents", () => {
+    const once = dodgeSwarm(points, [[0.1, 0, 0]]);
+    expect(Array.from(dodgeSwarm(points, [[0.1, 0, 0]]))).toEqual(Array.from(once));
+    const copy = dodgeSwarm(points, []);
+    expect(copy).not.toBe(points);
+    expect(Array.from(copy)).toEqual(Array.from(points));
+  });
+
+  it("floats its cores inside the flock, so the flock parts round them", () => {
+    const graph = project(400);
+    const { positions } = layout("swarm", graph);
+    const [core] = shapeCores("swarm", 1);
+    if (core === undefined) throw new Error("no core");
+    let near = 0;
+    for (let index = 0; index < graph.neurons.length; index += 1) {
+      const [x, y, z] = positionOf(positions, index);
+      if (Math.hypot(x - core[0], y - core[1], z - core[2]) < SWARM_CLEARING) near += 1;
+    }
+    expect(near).toBeGreaterThan(0);
+    const cleared = dodgeSwarm(positions, [core]);
+    for (let index = 0; index < graph.neurons.length; index += 1) {
+      const [x, y, z] = positionOf(cleared, index);
+      expect(Math.hypot(x - core[0], y - core[1], z - core[2])).toBeGreaterThanOrEqual(
+        SWARM_CLEARING * 0.8 - 1e-6,
+      );
+    }
   });
 });
 

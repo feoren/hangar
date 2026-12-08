@@ -102,12 +102,19 @@ describe("firing and impulses", () => {
 });
 
 describe("when the brain may move", () => {
-  const free = { reducedMotion: false, powerSaving: false, windowVisible: true, onScreen: true };
+  const free = {
+    reducedMotion: false,
+    powerSaving: false,
+    calm: false,
+    windowVisible: true,
+    onScreen: true,
+  };
 
   it("moves only when nothing asks for rest", () => {
     expect(brainMayMove(free)).toBe(true);
     expect(brainMayMove({ ...free, reducedMotion: true })).toBe(false);
     expect(brainMayMove({ ...free, powerSaving: true })).toBe(false);
+    expect(brainMayMove({ ...free, calm: true })).toBe(false);
     expect(brainMayMove({ ...free, windowVisible: false })).toBe(false);
     expect(brainMayMove({ ...free, onScreen: false })).toBe(false);
   });
@@ -118,6 +125,11 @@ describe("when the brain may move", () => {
     expect(brainStillReason({ ...free, powerSaving: true, reducedMotion: true })).toBe(
       "reducedMotion",
     );
+  });
+
+  it("stands still in calm mode and says so after the other reasons", () => {
+    expect(brainStillReason({ ...free, calm: true })).toBe("calm");
+    expect(brainStillReason({ ...free, calm: true, powerSaving: true })).toBe("powerSaving");
   });
 
   it("draws 60 frames while busy and 30 at rest, the minimap always 10", () => {

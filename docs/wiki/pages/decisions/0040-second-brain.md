@@ -3,10 +3,10 @@ title: "ADR 0040: The second brain"
 type: decision
 status: accepted
 superseded_by:
-tags: [second-brain, webgl, notes, git, claims, sidebar, minimap, performance, power-saving, search, context]
+tags: [second-brain, webgl, notes, git, claims, sidebar, minimap, performance, power-saving, search, context, shapes, designs]
 sources: []
 created: 2026-12-05
-updated: 2026-12-06
+updated: 2026-12-08
 ---
 
 # ADR 0040: The second brain
@@ -146,7 +146,7 @@ context back.
 limit the page scrolls on), hover shows the name, kind, folder and number of connections and
 lights the synapses, a click opens the card at the neuron or core (below), the search dims
 everything but the matches and flies to the best one. No new shortcut: the two buttons are
-enough, and a shortcut must not be a plain Ctrl+letter.
+enough, and a shortcut must not be a plain Ctrl+letter. Moving the view came later (below).
 
 ## Shapes
 The owner asked for more forms than the brain. A shape decides only where the neurons, the cores
@@ -168,11 +168,73 @@ power saving, a hidden window or an off screen canvas it jumps (`setShape` in
 | Sphere | every file on one shell (a kd-halving of a golden spiral hands compact patches to depth first runs of files), a folder inside, below the mean of its files; a ring of dust | a cluster in the middle | over the surface, computed from the chord length |
 | Double helix | time line: files by last change, strands alternate, folders on the axis at the median of their files' times, the root at the bottom | the top of the axis, the present | across the axis, like rungs |
 | Nebula | force layout: files changed together pull hardest, links less, the folder tree a little, grid repulsion, then twisted and leaning | a loose ring in the densest part | gentle |
+| City | folders are quarters: a weight-split treemap of the ground (`cutLots`), files buildings on a grid in their lot, the height from activity (recency rank and link count, the data has no file size); the dust draws streets and building edges | above the skyline | low, like cables |
+| Solar system | top folders are planets on orbits, the one with the newest file innermost, files moons in a disc round their planet; the project's own files the sun | round the sun | across the orbits |
+| Coral reef | folders branch up from a sea floor as colonies in a sunflower, files polyps along the branches, relaxed apart | above the reef | moderate |
+| Mycelium | a flat, slightly bowled network: folders on radial sectors, files at the tips of the hyphae; the disc leans | a ring round the middle | flat |
+| Crystal | a column per folder with files, out of one core in an upward biased golden spiral, files a hexagonal tip | in the core | short |
+| Constellations | a flat, tilted sky; each folder with files one figure of random-walk stars joined by its folder synapses, faint background stars as dust | between the figures | flat |
+| Atom | the project's own files a packed nucleus, every top folder an orbit, deeper folders on outer shells (up to five) | in the nucleus | across the shells |
+| Swarm | files a flock along a figure-eight path; neurons near a working core glide out of a clearing (`dodgeSwarm`), the dust drifts and parts in the vertex shader | on the path, inside the flock | gentle |
 
 Every shape stays in one frame (radius 0.95 around the vertical axis, height 0.75), so the camera
 distance (`fitDistance`) and the picking need no shape knowledge; a test projects neurons, cores
 and dust from 24 sides at several aspect ratios and holds them in the view. The minimap looks a
 little closer than the big view on purpose; wide shapes stand back by `MINI_SCALE`.
+
+The eight shapes from the city on (2026-12-08) bring their own dust from the project
+(`BrainLayout.dust`: streets, orbits, columns, figure lines), so the haze shows the structure;
+the older shapes keep their generic dust. Their layouts are linear or near linear in the number
+of neurons (see Evidence) and live in `src/brainFormsBuilt.ts` (city, crystal, atom),
+`src/brainFormsLiving.ts` (coral, mycelium, swarm) and `src/brainFormsSky.ts` (solar system,
+constellations), with shared parts in `src/brainFormParts.ts`. The swarm moves only while the
+brain moves: its drift is scaled by the breath, which is zero in calm mode, with reduced motion,
+power saving or a hidden window, and its clearing changes by a glide when the set of working
+sessions changes, not per frame. Calm mode is now a still reason of its own (`calm` in
+`src/brainPulse.ts`), named in the caption.
+
+## Designs
+A design is the look, free to combine with any shape: background, the colors of files, notes,
+folders, the root, dust, tree synapses, links, shared commits and impulses, and the glow. The
+choice is `brainDesign` in the settings (unknown values fall back to `standard`, so older settings
+read as before), picked in Settings beside the shape with a small swatch per design and switched in
+the big view's head beside the shape. The table is data (`DESIGN_LOOKS` in
+`src/brainDesigns.ts`, names in `src/brainDesign.ts`), one look per theme:
+
+| Design | Dark theme | Light theme |
+| --- | --- | --- |
+| Standard | the theme's tokens, as before | the theme's tokens, as before |
+| Blueprint | light lines on deep blue drafting paper | dark blue ink on pale gridded paper |
+| Neon | pink and cyan on a synthwave sky | the same dark stage |
+| Ink and paper | warm ink on dark paper | black and red ink on warm paper, drawn without additive glow |
+| Bioluminescence | soft cyan glow in the deep sea | the same dark stage |
+| Terminal | green phosphor on black with scan lines | the same dark stage |
+| Thermal | colors by age: a ramp from cold blue (a year or older, or no time) to white hot (today), on a log scale of days; a folder takes its warmest file | the same dark stage |
+
+Dark designs keep their dark stage in the light theme on purpose: their colors only work as light
+on dark, and the stage is a framed picture inside the light page. The agents' state colors
+(working, waiting, failed) stay the theme's in every design, so a state reads the same
+everywhere. The stage's background and text go through `--brain-bg` and `--brain-text`; the
+minimap takes the same background. A test holds the text of every look at 4.5:1 or more on its
+base and the files and notes at 3:1.
+
+## Moving the view
+The owner asked to pan. The camera got an optional `pan` (the point the camera looks at), moved
+in the view plane by a right drag or two fingers on a touchpad, and clamped to 0.75 from the
+middle (`PAN_LIMIT`), so part of the frame always stays in view. A double-click on empty space,
+Home or 0 (while the canvas has the focus; Ctrl+0 stays the font reset) flies back to the first
+view without a shift (`homeCamera`). A flight to a neuron (`aimAt`) centers it from any shift.
+The context menu is suppressed only during and just after a right drag; elsewhere the app's
+existing rule applies.
+
+A wheel event cannot say whether it came from a mouse or a touchpad. Hangar decides per gesture
+(`wheelIntent`): Ctrl (a pinch on a touchpad) zooms, a gesture that starts with a sideways delta in
+pixels pans, anything else zooms; a gesture keeps its intent until a pause of 160 ms. Pinch steps
+are small, so they count four times.
+
+> [!question] Unverified
+> The gesture rule and the pinch gain were checked with synthetic events only, not on real
+> touchpads (Windows precision touchpad, macOS, Linux).
 
 **Time of a file.** `project_brain` now sends `time` per file (seconds since the epoch, left out
 when unknown). In a repository it is the newest commit among the last 400 that touched the file
@@ -288,3 +350,22 @@ No new backend command: the paste path, the session start and the viewer all exi
   lazy chunks are the views at 51.2 kB (17.3 kB gzip) and the shapes at 23.2 kB (8.8 kB gzip);
   the main chunk holds only the buttons, the dock section, the dock rules, the WebGL2 probe and
   the rule that picks the program for a new session from the card (`newSessionProgram`).
+- Shapes, designs and panning (2026-12-08), measured in Node (vitest), layout of 1491 neurons
+  and 2960 synapses, best of five: city 2.2 ms, solar system 1.5, coral 34.3, mycelium 1.3,
+  crystal 0.8, constellations 1.4, atom 1.1, swarm 0.8 (brain 41.8 and nebula 159.5 in the same
+  run). Tests: `src/brainShapes.test.ts` (every shape in the frame from 24 sides, its own dust in
+  the frame and the view, city heights, solar orbits by activity, coral above the floor, flat
+  mycelium and sky, crystal tips, constellation groups, atom shells, the swarm's clearing),
+  `src/brainFormParts.test.ts`, `src/brainDesigns.test.ts` (the table, contrast per look, the
+  palette keeps the state colors, heat by age), `src/brainCamera.test.ts` (pan under the pointer
+  from several sides, the limit, home the short way, a flight from a shifted view, the wheel
+  intent), `src/shortcuts.test.ts` (Home and 0, not Ctrl+0), `src/settings.test.ts`. Looked at in
+  headless Chrome on the README mock: all fourteen shapes and all seven designs, dark and light,
+  the settings tiles and a narrow pane; the console stayed clean.
+- Nebula fix (2026-12-08, found in review): 1480 files in one folder below a chain of 11
+  folders, without synapses, gave 4476 coordinates NaN or Infinity after 13 s, because the
+  folder's 1480 tree springs threw it past its files further every round. Each neuron's step per
+  round is now held to 0.12 and neurons on the same spot part along a direction of their own;
+  the same graph lays out finite in about 0.2 s (`src/brainShapes.test.ts`). A design lifts a
+  state color that would fade into its ground to 3 : 1 (`readableOn`); the theme's colors stay
+  wherever they already show.

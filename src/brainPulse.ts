@@ -225,6 +225,8 @@ export interface BrainMotion {
   reducedMotion: boolean;
   /** Hangar saves energy on battery right now (power.ts `savingActive`). */
   powerSaving: boolean;
+  /** Calm mode is on (calm.ts, ADR 0042): animations step aside, the brain included. */
+  calm: boolean;
   /** The window is not hidden or minimized. */
   windowVisible: boolean;
   /** The canvas is in view (the sidebar or the view may hide it). */
@@ -232,11 +234,12 @@ export interface BrainMotion {
 }
 
 /** Why the brain stands still though it is in view; `null` when it may move. */
-export type BrainStillReason = "reducedMotion" | "powerSaving";
+export type BrainStillReason = "reducedMotion" | "powerSaving" | "calm";
 
 export function brainStillReason(motion: BrainMotion): BrainStillReason | null {
   if (motion.reducedMotion) return "reducedMotion";
   if (motion.powerSaving) return "powerSaving";
+  if (motion.calm) return "calm";
   return null;
 }
 

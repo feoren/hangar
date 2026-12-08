@@ -42,6 +42,7 @@ import {
   type Appearance,
   type AppearanceSetting,
 } from "./appearance";
+import { DEFAULT_DESIGN, parseBrainDesign, type BrainDesign } from "./brainDesign";
 import { DEFAULT_SHAPE, parseBrainShape, type BrainShape } from "./brainShape";
 import { DEFAULT_TREE_FLOW, parseTreeFlow, type TreeFlowPrefs } from "./treeFlow";
 import { defaultSnippets, parseSnippets, type Snippet } from "./snippets";
@@ -203,6 +204,8 @@ export interface Settings {
   secondBrain: boolean;
   /** The shape the second brain takes (brainShape.ts); an unknown value is the brain. */
   brainShape: BrainShape;
+  /** How the second brain looks (brainDesign.ts); an unknown value is the standard look. */
+  brainDesign: BrainDesign;
   /**
    * A session whose estimated cost reaches this many dollars gets a quiet mark on its row and a
    * line in its peek; the agent is never interrupted (costs.ts `overCostLimit`). `null`: off, as
@@ -418,6 +421,7 @@ export function defaultSettings(language: Language): Settings {
     showResources: true,
     secondBrain: true,
     brainShape: DEFAULT_SHAPE,
+    brainDesign: DEFAULT_DESIGN,
     sessionCostLimit: null,
     powerSaving: true,
     keepInTray: false,
@@ -556,6 +560,7 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     showResources: flag("showResources"),
     secondBrain: flag("secondBrain"),
     brainShape: parseBrainShape(get("brainShape")),
+    brainDesign: parseBrainDesign(get("brainDesign")),
     sessionCostLimit: parseBudget(get("sessionCostLimit")),
     powerSaving: flag("powerSaving"),
     keepInTray: flag("keepInTray"),

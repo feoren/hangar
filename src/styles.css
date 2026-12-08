@@ -14613,7 +14613,8 @@ body.session-dragging .session-actions {
   font-size: 12px;
 }
 
-.brain-shape {
+.brain-shape,
+.brain-design {
   max-width: 160px;
   font-size: 12px;
 }
@@ -14686,6 +14687,16 @@ body.session-dragging .session-actions {
   color: var(--text);
 }
 
+/* A design's tile (BrainDesignPicker.tsx): its ground and four of its colors, as the brain will
+   look in the theme shown now. */
+.design-swatch {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 94 / 44;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
 .shape-shows {
   margin: 8px 0 0;
   font-size: 12px;
@@ -14718,6 +14729,13 @@ body.session-dragging .session-actions {
   flex: 1;
   min-height: 0;
   margin-top: 6px;
+  background: var(--brain-bg, transparent);
+}
+
+/* A design brings its own ground (brainDesigns.ts): framed, so it reads as one picture. */
+.brain-stage[data-design] {
+  overflow: hidden;
+  border-radius: 8px;
 }
 
 .brain-canvas {
@@ -14739,6 +14757,21 @@ body.session-dragging .session-actions {
 
 .brain-canvas.dragging {
   cursor: grabbing;
+}
+
+.brain-canvas.panning {
+  cursor: move;
+}
+
+/* Focusable for Home and 0 (back to the first view); the ring shows for the keyboard only. */
+.brain-canvas:focus {
+  outline: none;
+}
+
+.brain-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 8px;
 }
 
 /* What the pointer rests on: a small card above the neuron, moved by the loop (transform only). */
@@ -14937,7 +14970,7 @@ body.session-dragging .session-actions {
   justify-content: center;
   margin: 0;
   padding: 0 24px;
-  color: var(--muted);
+  color: var(--brain-text, var(--muted));
   text-align: center;
   pointer-events: none;
 }
@@ -14978,6 +15011,7 @@ body.session-dragging .session-actions {
 
 @container (max-width: 560px) {
   .brain-page.in-pane .brain-shape,
+  .brain-page.in-pane .brain-design,
   .brain-page.in-pane .brain-hint {
     display: none;
   }
@@ -15047,8 +15081,19 @@ body.session-dragging .session-actions {
   border-radius: 6px;
 }
 
+.brain-minimap[data-design] {
+  overflow: hidden;
+  background: var(--brain-bg);
+}
+
 .brain-minimap:hover {
   background: var(--hover);
+}
+
+/* A design keeps its ground on hover; a faint ring says the minimap is one button. */
+.brain-minimap[data-design]:hover {
+  background: var(--brain-bg);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .brain-minimap-canvas {
@@ -15069,7 +15114,7 @@ body.session-dragging .session-actions {
   align-items: center;
   justify-content: center;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--brain-text, var(--muted));
 }
 
 /* In the middle of the group's height while the big view is open. */

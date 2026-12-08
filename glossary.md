@@ -248,12 +248,24 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Synapse                                         | synapse                           | a link between two neurons: folder, note link or files changed together                               |
 | Impuls                                          | impulse                           | light that runs along a synapse when a neuron fires (`brainPulse.ts`)                                 |
 | Kern (einer Session)                            | core                              | a session's glowing point in the second brain's middle                                                |
-| Form (Second Brain)                             | shape                             | `brainShape.ts`, ADR 0040; brain, galaxy, tree, sphere, double helix or nebula: where the neurons sit |
+| Form (Second Brain)                             | shape                             | `brainShape.ts`, ADR 0040; one of fourteen layouts (brain to swarm): where the neurons sit            |
 | Doppelhelix (Form)                              | double helix                      | the shape that orders files by their last change, old below, new above                                |
 | Karte (am Neuron)                               | card                              | `BrainNeuronCard.tsx`, ADR 0040; opens at a clicked neuron or core, with what to do with it           |
 | als Kontext weitergeben                         | pass on as context                | type a file's path into a running agent session (`@path`), without Enter                              |
 | heute geändert (Second Brain)                   | changed today                     | a file whose time is on the local day; its neuron glows softly (`brainToday.ts`)                      |
 | Nebel (Form)                                    | nebula                            | the shape where files changed together pull each other in                                             |
+| Stadt (Form)                                    | city                              | folders as quarters on a ground, files as buildings, taller the more active (`brainFormsBuilt.ts`)    |
+| Sonnensystem (Form)                             | solar system                      | folders as planets on orbits, the most active inside, files as their moons                            |
+| Korallenriff (Form)                             | coral reef                        | folders branch up from a sea floor as corals, files as polyps on the branches                         |
+| Myzel (Form)                                    | mycelium                          | a flat, branching network of folders, files at the hyphae's tips                                      |
+| Kristall (Form)                                 | crystal                           | folders as columns out of one core, files at the columns' tips                                        |
+| Sternbilder (Form)                              | constellations                    | a flat sky; each folder one constellation, its files stars joined by lines                            |
+| Atom (Form)                                     | atom                              | the project's own files in the nucleus, the rest on shells by folder depth                            |
+| Schwarm (Form)                                  | swarm                             | files as a flock that makes room round a working agent (`dodgeSwarm`)                                 |
+| Design (Second Brain)                           | design                            | `brainDesign.ts`, `brainDesigns.ts`; colors, ground and glow, free to combine with any shape          |
+| Wärmebild (Design)                              | thermal                           | the design that colors by age: cold is old, hot is changed today (`heatLevels`)                       |
+| Verschieben (Second Brain)                      | pan                               | right drag or two fingers move the view's middle, within `PAN_LIMIT` (`panCamera`)                    |
+| Zurück (Ansicht, Second Brain)                  | reset view                        | double-click on empty space, Home or 0: first view, no shift (`homeCamera`)                           |
 | Projektkarte                                    | project card                      | `projectCards.ts`; a repository with its worktrees, or a plain folder                                 |
 | Checkout (einer Projektkarte)                   | checkout                          | a work tree of the project with sessions; `RepoPlace.workTree`                                        |
 | Hover-Vorschau (Session)                        | session peek                      | `peek.ts`, `SessionPeek.tsx`; last lines beside a sidebar row while the mouse rests                   |

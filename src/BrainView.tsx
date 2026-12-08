@@ -44,6 +44,8 @@ import {
 } from "./brainActivity";
 import { contextTargets, placeCard } from "./brainCard";
 import { BrainController, MAX_CORES, readPalette, type Hit } from "./brainController";
+import { BRAIN_DESIGNS, DESIGN_NAMES, type BrainDesign } from "./brainDesign";
+import { designLook, designPalette, heatLevels, type DesignLook } from "./brainDesigns";
 import { focusQuery, type BrainFocus, type BrainPlace } from "./brainDock";
 import type { BrainLayout } from "./brainLayout";
 import {
@@ -61,6 +63,7 @@ import { BRAIN_SHAPES, SHAPE_NAMES, type BrainShape } from "./brainShape";
 import { layoutShape } from "./brainShapes";
 import { msUntilNextDay, todayNeurons } from "./brainToday";
 import { BrainNeuronCard } from "./BrainNeuronCard";
+import { useCalm } from "./calm";
 import { Pacer } from "./pacer";
 import type { ClaimsSnapshot } from "./claims";
 import { folderKeyOf } from "./fileTree";
@@ -94,6 +97,8 @@ interface Shared {
   theme: Theme;
   /** The shape the neurons take (brainShape.ts). */
   shape: BrainShape;
+  /** How the brain looks (brainDesign.ts), free to combine with any shape. */
+  design: BrainDesign;
 }
 
 type Loaded =
@@ -191,6 +196,13 @@ function useBrainGraph(folder: string, token: number): Loaded {
 // ---------------------------------------------------------------------------------------------
 // The scene on a canvas, for either view
 
+/** The stage's style for a design: its background and the color of text on it. */
+type StageStyle = CSSProperties & { "--brain-bg"?: string; "--brain-text"?: string };
+
+function stageStyle(look: DesignLook | null): StageStyle | undefined {
+  return look === null ? undefined : { "--brain-bg": look.background, "--brain-text": look.text };
+}
+
 const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
 
 function subscribeReduced(listener: () => void): () => void {
@@ -245,6 +257,8 @@ interface Scene {
   controller: RefObject<BrainController | null>;
   /** Grows when the GPU gave a lost context back and the scene was built anew. */
   restored: number;
+  /** The design's look in this theme; `null` for the standard one. */
+  look: DesignLook | null;
 }
 
 const NO_EVENTS: SceneEvents = {
@@ -259,7 +273,7 @@ function useBrainScene(
   refs: { host: RefObject<HTMLElement | null>; canvas: RefObject<HTMLCanvasElement | null> },
   options: { mini: boolean; events: SceneEvents },
 ): Scene {
-  const { place, sessions, claims, finished, theme, shape } = shared;
+  const { place, sessions, claims, finished, theme, shape, design } = shared;
   const controllerRef = useRef<BrainController | null>(null);
   const eventsRef = useRef(options.events);
   const [unavailable, setUnavailable] = useState(false);
@@ -267,6 +281,7 @@ function useBrainScene(
   const [onScreen, setOnScreen] = useState(true);
   const subAgents = useSubAgentCounts();
   const powerSaving = usePowerSaving();
+  const calm = useCalm();
   const reducedMotion = useSyncExternalStore(
     subscribeReduced,
     () => window.matchMedia(REDUCED_QUERY).matches,
@@ -348,10 +363,20 @@ function useBrainScene(
     };
   }, [refs.canvas, refs.host, mini, restored]);
 
-  // The graph and the theme's colors; the colors are read again when the theme switches. A new
-  // graph or theme takes the shape at once; only a change of shape glides (the next effect). They
-  // follow the graph itself, not the object around it, which is new on every render.
+  // The graph and its colors: the theme's, or the design's over them; they are read again when
+  // the theme or the design switches. A new graph, theme or design takes the shape at once; only a
+  // change of shape glides (the next effect). They follow the graph itself, not the object around
+  // it, which is new on every render. The thermal design colors by age, so it follows the day.
   const readyGraph = ready === null ? null : ready.graph;
+  const look = designLook(design, theme === "dark");
+  const today = useToday();
+  const levels = useMemo(
+    () =>
+      readyGraph === null || look?.heat === undefined
+        ? null
+        : heatLevels(readyGraph.neurons, today),
+    [readyGraph, look, today],
+  );
   const shapeRef = useRef(shape);
   useEffect(() => {
     shapeRef.current = shape;
@@ -360,20 +385,21 @@ function useBrainScene(
     const controller = controllerRef.current;
     const host = refs.host.current;
     if (controller === null || host === null || readyGraph === null) return;
+    // A design draws on its own ground: light on a dark one, ink on a light one.
+    const tokens = readPalette(host, look === null ? theme === "dark" : look.glow, parseCssColor);
     controller.setGraph(
       readyGraph,
       layoutFor(readyGraph, shapeRef.current),
-      readPalette(host, theme === "dark", parseCssColor),
+      look === null ? tokens : designPalette(tokens, look, levels),
       shapeRef.current,
     );
-  }, [refs.host, readyGraph, theme, restored]);
+  }, [refs.host, readyGraph, theme, look, levels, restored]);
   useEffect(() => {
     if (readyGraph === null) return;
     controllerRef.current?.setShape(shape, layoutFor(readyGraph, shape));
   }, [readyGraph, shape, restored]);
 
   // The neurons whose file changed today glow softly after; the day turns at local midnight.
-  const today = useToday();
   const recent = useMemo(
     () => (readyGraph === null ? [] : todayNeurons(readyGraph.neurons, today)),
     [readyGraph, today],
@@ -411,7 +437,7 @@ function useBrainScene(
     stampsRef.current = { graph: readyGraph, stamps };
   }, [readyGraph, keys, working, cores, claims, restored]);
 
-  const motion: BrainMotion = { reducedMotion, powerSaving, windowVisible, onScreen };
+  const motion: BrainMotion = { reducedMotion, powerSaving, calm, windowVisible, onScreen };
   const moving = brainMayMove(motion);
   useEffect(() => {
     controllerRef.current?.setMoving(moving);
@@ -427,6 +453,7 @@ function useBrainScene(
     today: recent.length,
     controller: controllerRef,
     restored,
+    look,
   };
 }
 
@@ -439,6 +466,8 @@ export interface BrainPageProps extends Shared {
   onPlace: (cwd: string) => void;
   /** The quick switch of the shape; the choice lives in the settings. */
   onShape: (shape: BrainShape) => void;
+  /** The quick switch of the design, beside the shape's. */
+  onDesign: (design: BrainDesign) => void;
   docked: boolean;
   /** Docks the minimap in the sidebar, or takes it out again. */
   onDock: () => void;
@@ -714,6 +743,22 @@ export function BrainPage(props: BrainPageProps) {
             </option>
           ))}
         </select>
+        <select
+          className="select brain-design"
+          aria-label={t("brain.design")}
+          title={t("brain.design")}
+          value={props.design}
+          onChange={(event) => {
+            const picked = BRAIN_DESIGNS.find((entry) => entry === event.currentTarget.value);
+            if (picked !== undefined) props.onDesign(picked);
+          }}
+        >
+          {BRAIN_DESIGNS.map((entry) => (
+            <option key={entry} value={entry}>
+              {t(DESIGN_NAMES[entry])}
+            </option>
+          ))}
+        </select>
         <div className="brain-tools">
           {current !== null && currentNeuron !== undefined && (
             <button
@@ -798,11 +843,19 @@ export function BrainPage(props: BrainPageProps) {
           </button>
         </div>
       </div>
-      <div className="brain-stage" ref={hostRef}>
+      <div
+        className="brain-stage"
+        ref={hostRef}
+        style={stageStyle(scene.look)}
+        data-design={scene.look === null ? undefined : props.design}
+      >
         <canvas
           ref={canvasRef}
           className="brain-canvas"
           role="img"
+          // Focusable, so Home and 0 bring the first view back (shortcuts.ts `brainViewKey`).
+          tabIndex={0}
+          aria-keyshortcuts="Home 0"
           aria-label={
             counts === null
               ? t("brain.title")
@@ -872,11 +925,13 @@ export function BrainPage(props: BrainPageProps) {
               ? t("brain.stillReduced")
               : scene.still === "powerSaving"
                 ? t("brain.stillPower")
-                : matches !== null && matches.length > 1
-                  ? t("brain.searchKeys")
-                  : place.sessionId === null
-                    ? t("brain.hintNoSession")
-                    : t("brain.hint")}
+                : scene.still === "calm"
+                  ? t("brain.stillCalm")
+                  : matches !== null && matches.length > 1
+                    ? t("brain.searchKeys")
+                    : place.sessionId === null
+                      ? t("brain.hintNoSession")
+                      : t("brain.hint")}
           </span>
         </p>
       )}
@@ -932,6 +987,8 @@ export function BrainMinimap(props: BrainMinimapProps) {
       aria-label={label}
       title={label}
       onClick={props.onOpen}
+      style={stageStyle(scene.look)}
+      data-design={scene.look === null ? undefined : props.design}
     >
       {/* The canvas stays while the GPU has the context, so it can come back and draw again. */}
       <canvas

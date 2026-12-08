@@ -1,8 +1,10 @@
 // The shapes the second brain can take (ADR 0040, "Shapes"). A shape decides only where the
 // neurons, the cores and the dust sit and how the synapses arc; the synapses themselves, the
 // impulses, the minimap and the live activity are the same in every shape. The brain keeps its
-// own layout (brainLayout.ts); the other five live in brainForms.ts. Pure, tested in
-// brainShapes.test.ts.
+// own layout (brainLayout.ts); the galaxy, tree, sphere, helix and nebula live in brainForms.ts,
+// the city, crystal and atom in brainFormsBuilt.ts, the coral reef, mycelium and swarm in
+// brainFormsLiving.ts, the solar system and the constellations in brainFormsSky.ts. Pure, tested
+// in brainShapes.test.ts.
 
 import type { Neuron, Synapse } from "./brain";
 import { BRAIN_SHAPES, DEFAULT_SHAPE, parseBrainShape, type BrainShape } from "./brainShape";
@@ -15,6 +17,7 @@ import {
   type Vec3,
 } from "./brainLayout";
 import {
+  DUST_COUNT,
   galaxyCores,
   galaxyDust,
   helixCores,
@@ -33,8 +36,38 @@ import {
   treeDust,
   type Dust,
 } from "./brainForms";
+import {
+  atomCores,
+  atomDust,
+  cityCores,
+  cityDust,
+  crystalCores,
+  crystalDust,
+  layoutAtom,
+  layoutCity,
+  layoutCrystal,
+} from "./brainFormsBuilt";
+import {
+  coralCores,
+  coralDust,
+  layoutCoral,
+  layoutMycelium,
+  layoutSwarm,
+  myceliumCores,
+  myceliumDust,
+  swarmCores,
+  swarmDust,
+} from "./brainFormsLiving";
+import {
+  constellationsCores,
+  constellationsDust,
+  layoutConstellations,
+  layoutSolar,
+  solarCores,
+  solarDust,
+} from "./brainFormsSky";
 
-export { BRAIN_SHAPES, DEFAULT_SHAPE, parseBrainShape, type BrainShape };
+export { BRAIN_SHAPES, DEFAULT_SHAPE, DUST_COUNT, parseBrainShape, type BrainShape };
 
 /**
  * The frame every shape stays inside, so the camera's distance (fitDistance) and the minimap need
@@ -56,28 +89,68 @@ export const MINI_SCALE: Record<BrainShape, number> = {
   sphere: 1.2,
   helix: 1.12,
   nebula: 1.04,
+  city: 1.1,
+  solar: 1.15,
+  coral: 1.14,
+  mycelium: 1.15,
+  crystal: 1.08,
+  constellations: 1.15,
+  atom: 1.1,
+  swarm: 1.08,
 };
-
-/** Dust specks a scene draws; the same count in every shape lets two shapes blend index by index. */
-export const DUST_COUNT = 2200;
 
 /** How long the neurons glide from one shape into the next. */
 export const MORPH_SECONDS = 0.9;
 
-/** Brings every position back into the frame, scaled about the middle; never enlarges. */
-function keepInside(positions: Float32Array): void {
+/**
+ * Brings every position (and the layout's own dust) back into the frame, scaled about the middle
+ * by one factor so the dust stays with its neurons; never enlarges.
+ */
+function keepInside(layout: BrainLayout): void {
   let wide = 0;
   let tall = 0;
-  for (let index = 0; index < positions.length; index += 3) {
-    wide = Math.max(wide, Math.hypot(positions[index] ?? 0, positions[index + 2] ?? 0));
-    tall = Math.max(tall, Math.abs(positions[index + 1] ?? 0));
-  }
+  const measure = (values: Float32Array, stride: number) => {
+    for (let index = 0; index + 2 < values.length; index += stride) {
+      wide = Math.max(wide, Math.hypot(values[index] ?? 0, values[index + 2] ?? 0));
+      tall = Math.max(tall, Math.abs(values[index + 1] ?? 0));
+    }
+  };
+  measure(layout.positions, 3);
+  if (layout.dust !== undefined) measure(layout.dust, 4);
   const scale = Math.min(1, wide > 0 ? SHAPE_RADIUS / wide : 1, tall > 0 ? SHAPE_HEIGHT / tall : 1);
   if (scale >= 1) return;
-  for (let index = 0; index < positions.length; index += 1) {
-    positions[index] = (positions[index] ?? 0) * scale;
+  for (let index = 0; index < layout.positions.length; index += 1) {
+    layout.positions[index] = (layout.positions[index] ?? 0) * scale;
+  }
+  const dust = layout.dust;
+  if (dust === undefined) return;
+  for (let index = 0; index < dust.length; index += 1) {
+    // Every fourth value is a speck's size, not a place.
+    if (index % 4 !== 3) dust[index] = (dust[index] ?? 0) * scale;
   }
 }
+
+type Layouter = (
+  neurons: readonly Neuron[],
+  synapses: readonly Synapse[],
+  seed: string,
+) => BrainLayout;
+
+const LAYOUTS: Record<Exclude<BrainShape, "brain">, Layouter> = {
+  galaxy: layoutGalaxy,
+  tree: layoutTree,
+  sphere: (neurons) => layoutSphere(neurons),
+  helix: layoutHelix,
+  nebula: layoutNebula,
+  city: layoutCity,
+  solar: layoutSolar,
+  coral: layoutCoral,
+  mycelium: layoutMycelium,
+  crystal: layoutCrystal,
+  constellations: layoutConstellations,
+  atom: layoutAtom,
+  swarm: layoutSwarm,
+};
 
 /**
  * Lays out the neurons (in the order brain.ts keeps) in `shape`; `seed` (the project's folder)
@@ -90,36 +163,31 @@ export function layoutShape(
   seed: string,
 ): BrainLayout {
   if (shape === "brain") return layoutBrain(neurons, synapses, seed);
-  const layout =
-    shape === "galaxy"
-      ? layoutGalaxy(neurons, synapses, seed)
-      : shape === "tree"
-        ? layoutTree(neurons, synapses, seed)
-        : shape === "sphere"
-          ? layoutSphere(neurons)
-          : shape === "helix"
-            ? layoutHelix(neurons, synapses, seed)
-            : layoutNebula(neurons, synapses, seed);
-  keepInside(layout.positions);
+  const layout = LAYOUTS[shape](neurons, synapses, seed);
+  keepInside(layout);
   return layout;
 }
 
+const CORES: Record<BrainShape, (count: number) => Vec3[]> = {
+  brain: corePositions,
+  galaxy: galaxyCores,
+  tree: treeCores,
+  sphere: sphereCores,
+  helix: helixCores,
+  nebula: nebulaCores,
+  city: cityCores,
+  solar: solarCores,
+  coral: coralCores,
+  mycelium: myceliumCores,
+  crystal: crystalCores,
+  constellations: constellationsCores,
+  atom: atomCores,
+  swarm: swarmCores,
+};
+
 /** Where the cores of `count` sessions float in `shape`. */
 export function shapeCores(shape: BrainShape, count: number): Vec3[] {
-  switch (shape) {
-    case "brain":
-      return corePositions(count);
-    case "galaxy":
-      return galaxyCores(count);
-    case "tree":
-      return treeCores(count);
-    case "sphere":
-      return sphereCores(count);
-    case "helix":
-      return helixCores(count);
-    case "nebula":
-      return nebulaCores(count);
-  }
+  return CORES[shape](count);
 }
 
 const DUSTS: Record<Exclude<BrainShape, "brain">, Dust> = {
@@ -128,13 +196,22 @@ const DUSTS: Record<Exclude<BrainShape, "brain">, Dust> = {
   sphere: sphereDust,
   helix: helixDust,
   nebula: nebulaDust,
+  city: cityDust,
+  solar: solarDust,
+  coral: coralDust,
+  mycelium: myceliumDust,
+  crystal: crystalDust,
+  constellations: constellationsDust,
+  atom: atomDust,
+  swarm: swarmDust,
 };
 
 const dustCache = new Map<string, Float32Array>();
 
 /**
  * The dust of `shape`: x, y, z and the size factor of `count` specks, the same for every project
- * (so even a small one reads as its shape). Cached; do not change the result.
+ * (so even a small one reads as its shape). Cached; do not change the result. Shapes that draw
+ * their dust from the project (`BrainLayout.dust`) use this one for the still picture only.
  */
 export function shapeDust(shape: BrainShape, count: number = DUST_COUNT): Float32Array {
   const key = `${shape}:${String(count)}`;
@@ -158,7 +235,8 @@ export type BendRule = (kind: Synapse["kind"] | "thought", length: number) => nu
 /**
  * The arc of a synapse for `shape`: through the brain like fibres, along the arms and through the
  * bulge of a galaxy, straight along the branches of a tree, over the surface of a sphere, across
- * the axis like the rungs of a helix, loosely in a nebula.
+ * the axis like the rungs of a helix, loosely in a nebula, over the roofs of a city, straight in a
+ * sky of constellations.
  */
 export function bendFor(shape: BrainShape): BendRule {
   switch (shape) {
@@ -191,6 +269,28 @@ export function bendFor(shape: BrainShape): BendRule {
             : kind === "together"
               ? 0.08 + length * 0.2
               : 0.14 + length * 0.2;
+    case "city":
+      // Links bow over the roofs like bridges; a quarter's lines run straight to its buildings.
+      return (kind, length) =>
+        kind === "tree" ? 0 : kind === "thought" ? -0.06 : Math.min(0.5, 0.22 + length * 0.3);
+    case "solar":
+    case "atom":
+      return (kind, length) =>
+        kind === "tree" ? 0 : kind === "thought" ? -0.06 : Math.min(0.45, 0.15 + length * 0.25);
+    case "coral":
+    case "mycelium":
+      return (kind, length) =>
+        kind === "tree" ? 0.02 : kind === "thought" ? -0.08 : Math.min(0.4, 0.12 + length * 0.22);
+    case "crystal":
+      return (kind, length) =>
+        kind === "tree" ? 0 : kind === "thought" ? -0.05 : Math.min(0.5, 0.2 + length * 0.3);
+    case "constellations":
+      // Flat in the sky: straight lines, as a star chart draws them.
+      return (kind, length) =>
+        kind === "thought" ? -0.04 : kind === "tree" ? 0 : Math.min(0.2, 0.05 + length * 0.1);
+    case "swarm":
+      return (kind, length) =>
+        kind === "tree" ? 0.03 : kind === "thought" ? -0.1 : Math.min(0.45, 0.12 + length * 0.25);
   }
 }
 

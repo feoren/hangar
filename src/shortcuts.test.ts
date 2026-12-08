@@ -23,6 +23,7 @@ import {
   selectClickLabel,
   matchShortcut,
   noteRowKey,
+  brainViewKey,
   rowMoveStep,
   isShortcutHelpKey,
   opensShortcutHelp,
@@ -250,6 +251,26 @@ describe("rowMoveStep", () => {
 
   it("is never also an app shortcut", () => {
     expect(matchShortcut(key("ArrowUp", "ArrowUp", alt))).toBeNull();
+  });
+});
+
+describe("brainViewKey", () => {
+  it("brings the first view back with Home or 0, also on the number pad", () => {
+    expect(brainViewKey(key("Home", "Home", { ctrl: false }))).toBe("reset");
+    expect(brainViewKey(key("0", "Digit0", { ctrl: false }))).toBe("reset");
+    expect(brainViewKey(key("0", "Numpad0", { ctrl: false }))).toBe("reset");
+    // Num Lock off: the pad's 0 says Insert, but its place is still the 0.
+    expect(brainViewKey(key("Insert", "Numpad0", { ctrl: false }))).toBe("reset");
+  });
+
+  it("leaves Ctrl+0 to the font size and every other key alone", () => {
+    expect(brainViewKey(key("0", "Digit0"))).toBeNull();
+    expect(matchShortcut(key("0", "Digit0"))).toBe("fontReset");
+    expect(brainViewKey(key("Home", "Home", { ctrl: false, shift: true }))).toBeNull();
+    expect(brainViewKey(key("Home", "Home", { ctrl: false, alt: true }))).toBeNull();
+    expect(brainViewKey(key("Home", "Home", { ctrl: false, meta: true }))).toBeNull();
+    expect(brainViewKey(key("End", "End", { ctrl: false }))).toBeNull();
+    expect(brainViewKey(key("1", "Digit1", { ctrl: false }))).toBeNull();
   });
 });
 

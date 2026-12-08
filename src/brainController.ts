@@ -1,13 +1,27 @@
-// The second brain's loop and input on one canvas (ADR 0040): the camera (drag turns, the wheel
-// zooms, a spin that coasts after a drag), picking the neuron under the pointer, the agents'
-// cores with their thoughts and sub-agents, the search's flight to a match, the neuron whose card
-// is open, the afterglow of the files changed today, and the frames: 60 per second while something
-// moves, 30 while it only breathes, none at all while it must stand still (then one calm frame on
-// each change). The rules live in the pure modules; this class wires them to the DOM.
+// The second brain's loop and input on one canvas (ADR 0040): the camera (a left drag turns, a
+// right drag or two fingers shift, the wheel or a pinch zooms, a double click on empty space or
+// Home or 0 go back to the first view, a spin that coasts after a drag), picking the neuron under
+// the pointer, the agents' cores with their thoughts and sub-agents, the search's flight to a
+// match, the neuron whose card is open, the afterglow of the files changed today, the swarm that
+// makes room round a working agent, and the frames: 60 per second while something moves, 30
+// while it only breathes, none at all while it must stand still (then one calm frame on each
+// change). The rules live in the pure modules; this class wires them to the DOM.
 
 import { otherEnd, synapsesByNeuron, type BrainGraph, type Synapse } from "./brain";
 import { MAX_HELD, type Core } from "./brainActivity";
-import { aimAt, FLY_SECONDS, flyCamera, wheelDistance } from "./brainCamera";
+import {
+  aimAt,
+  FLY_SECONDS,
+  flyCamera,
+  HOME_PITCH,
+  HOME_YAW,
+  homeCamera,
+  panCamera,
+  wheelDistance,
+  wheelIntent,
+  type WheelIntent,
+} from "./brainCamera";
+import { dodgeSwarm, SWARM_CLEARING } from "./brainFormsLiving";
 import {
   FIT_MAX,
   fitDistance,
@@ -55,6 +69,7 @@ import {
   type BrainShape,
 } from "./brainShapes";
 import { todayGlow } from "./brainToday";
+import { brainViewKey } from "./shortcuts";
 import type { LookState } from "./stateLook";
 
 /** Session cores shown at most; more sessions in one folder share the brain's middle poorly. */
@@ -69,6 +84,10 @@ const ZOOM = { min: 1.5, max: 4.6, start: 2.45 } as const;
 const PITCH_LIMIT = 1.15;
 /** The minimap looks a little closer: the brain fills its small frame. */
 const MINI_DISTANCE = 1.95;
+/** How much more a pinch's wheel step counts than a mouse wheel's. */
+const PINCH_GAIN = 4;
+/** How far the swarm's dust drifts while the brain breathes, in brain units. */
+const SWARM_DRIFT = 0.012;
 /** Steady glows that sit under the impulses: a search match, the match flown to, an open card. */
 const MATCH_GLOW = 0.45;
 const CURRENT_GLOW = 0.85;
@@ -114,6 +133,8 @@ export class BrainController {
   private shape: BrainShape = DEFAULT_SHAPE;
   /** The layout of `shape`; `layout` is a blend of two while the neurons glide. */
   private target: BrainLayout | null = null;
+  /** The layout as it was handed in; `target` differs where the swarm makes room for an agent. */
+  private given: BrainLayout | null = null;
   private morph: {
     t: number;
     from: Float32Array;
@@ -131,7 +152,9 @@ export class BrainController {
   private pulses: PulseState;
   private readonly random = seededRandom(hashText(String(Date.now())));
   /** From the side and a little above, the view that reads as a brain at once. */
-  private camera: Camera = { yaw: 1.2, pitch: 0.16, distance: ZOOM.start };
+  private camera: Camera = { yaw: HOME_YAW, pitch: HOME_PITCH, distance: ZOOM.start };
+  /** The last wheel event's intent, so one touchpad gesture keeps shifting or zooming. */
+  private lastWheel: { intent: WheelIntent; at: number } | null = null;
   private spin = IDLE_SPIN;
   /** The person zoomed: a resize keeps their distance. */
   private zoomed = false;
@@ -168,6 +191,8 @@ export class BrainController {
   private pointer: { x: number; y: number } | null = null;
   private drag: {
     id: number;
+    /** A left drag turns, a right drag shifts the brain. */
+    mode: "turn" | "pan";
     x: number;
     y: number;
     startX: number;
@@ -176,6 +201,8 @@ export class BrainController {
     velocity: number;
   } | null = null;
   private redraw = false;
+  /** A right drag shifted the brain just now; the menu that may follow its release stays away. */
+  private panned = false;
   private readonly cleanups: (() => void)[] = [];
 
   static create(
@@ -232,7 +259,23 @@ export class BrainController {
     });
     on("pointercancel", () => {
       this.drag = null;
-      canvas.classList.remove("dragging");
+      canvas.classList.remove("dragging", "panning");
+    });
+    on("dblclick", (event) => {
+      // On empty space only: a double click on a neuron is two clicks that open its card.
+      const { x, y } = this.local(event);
+      if (this.pick(x, y) === null) this.resetView();
+    });
+    on("keydown", (event) => {
+      if (brainViewKey(event) !== "reset") return;
+      event.preventDefault();
+      this.resetView();
+    });
+    // The window keeps the WebView's own menu away already (App.tsx); here only a right drag
+    // that shifted the brain must never end in a menu, whatever the window does.
+    on("contextmenu", (event) => {
+      if (this.drag?.mode === "pan" || this.panned) event.preventDefault();
+      this.panned = false;
     });
     on("pointerleave", () => {
       this.pointer = null;
@@ -266,7 +309,41 @@ export class BrainController {
 
   /** What the scene draws besides the neurons: the shape's dust and the arcs of its synapses. */
   private look(dust?: Float32Array, bend?: BendRule): { dust: Float32Array; bend: BendRule } {
-    return { dust: dust ?? shapeDust(this.shape), bend: bend ?? bendFor(this.shape) };
+    return { dust: dust ?? this.targetDust(), bend: bend ?? bendFor(this.shape) };
+  }
+
+  /** The dust of the shape the neurons have or glide into: the project's own where it has one. */
+  private targetDust(): Float32Array {
+    return this.target?.dust ?? shapeDust(this.shape);
+  }
+
+  /**
+   * The layout to draw for `layout` as handed in: in the swarm, the flock makes room round every
+   * agent at work (brainFormsLiving.ts `dodgeSwarm`); every other shape takes it as it is.
+   */
+  private shaped(layout: BrainLayout, shape: BrainShape): BrainLayout {
+    const avoid = shape === "swarm" ? this.workingCores(shape) : [];
+    if (avoid.length === 0) return layout;
+    return { ...layout, positions: dodgeSwarm(layout.positions, avoid) };
+  }
+
+  /** Where the cores of the agents at work float in `shape`. */
+  private workingCores(shape: BrainShape): Vec3[] {
+    const places = shapeCores(shape, this.cores.length);
+    return this.cores.flatMap((core, index) => {
+      const place = places[index];
+      return core.look === "working" && place !== undefined ? [place] : [];
+    });
+  }
+
+  /** The swarm's dust drifts and makes room as its neurons do; every other dust holds still. */
+  private moveDust(): void {
+    const swarm = this.shape === "swarm";
+    this.scene.setDustMotion({
+      drift: swarm ? SWARM_DRIFT : 0,
+      avoid: swarm ? this.workingCores("swarm") : [],
+      radius: SWARM_CLEARING,
+    });
   }
 
   /** A new graph with its layout (or the same graph in new colors). */
@@ -278,15 +355,18 @@ export class BrainController {
   ): void {
     const same = this.graph === graph;
     this.graph = graph;
-    this.layout = layout;
-    this.target = layout;
-    this.morph = null;
     this.shape = shape;
+    this.given = layout;
+    const drawn = this.shaped(layout, shape);
+    this.layout = drawn;
+    this.target = drawn;
+    this.morph = null;
+    this.moveDust();
     this.bendRule = bendFor(shape);
     this.palette = palette;
     const { width, height } = this.scene.size();
     this.refit(width, height);
-    this.scene.setGraph(graph, layout.positions, palette, this.look());
+    this.scene.setGraph(graph, drawn.positions, palette, this.look());
     if (!same) {
       this.pulses = createPulseState(graph.neurons.length + MAX_CORES, this.random);
       this.dim = null;
@@ -306,20 +386,28 @@ export class BrainController {
    * still (reduced motion, power saving, hidden), so a still brain never moves on its own.
    */
   setShape(shape: BrainShape, layout: BrainLayout): void {
+    if (shape === this.shape && layout === this.given) return;
+    this.given = layout;
+    this.glideTo(shape, this.shaped(layout, shape));
+  }
+
+  /** The neurons glide into `layout` of `shape`, or jump there while the brain stands still. */
+  private glideTo(shape: BrainShape, layout: BrainLayout): void {
     const palette = this.palette;
     const graph = this.graph;
     const from = this.layout;
     if (graph === null || palette === null || from === null) return;
-    if (shape === this.shape && layout === this.target) return;
     // The neurons start where they are drawn now, also when a glide is still under way.
     const fromPositions = Float32Array.from(from.positions);
-    const fromDust = this.morph === null ? shapeDust(this.shape) : this.currentDust();
+    const fromDust = this.morph === null ? this.targetDust() : this.currentDust();
     const fromCores = this.corePoints.slice();
     const fromBend = this.bendRule;
+    const reshaped = shape !== this.shape;
     this.shape = shape;
     this.target = layout;
+    this.moveDust();
     this.refit(this.scene.size().width, this.scene.size().height);
-    this.setHovered(null);
+    if (reshaped) this.setHovered(null);
     if (!this.moving || from.positions.length !== layout.positions.length) {
       this.morph = null;
       this.layout = layout;
@@ -337,7 +425,7 @@ export class BrainController {
   /** The dust as drawn now, mid glide. */
   private currentDust(): Float32Array {
     const morph = this.morph;
-    const to = shapeDust(this.shape);
+    const to = this.targetDust();
     if (morph === null) return to;
     const out = new Float32Array(to.length);
     blendDust(morph.fromDust, to, morph.t, out);
@@ -375,8 +463,37 @@ export class BrainController {
 
   /** The sessions in this folder; thoughts and wiring follow. */
   setCores(cores: readonly Core[]): void {
+    const before = this.shape === "swarm" ? this.workingCores("swarm") : [];
     this.cores = cores.slice(0, MAX_CORES);
+    // The swarm makes room where an agent starts to work and closes again where it stops.
+    const given = this.given;
+    if (this.shape === "swarm" && given !== null) {
+      const after = this.workingCores("swarm");
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        this.glideTo("swarm", this.shaped(given, "swarm"));
+      }
+    }
+    this.moveDust();
     this.rewire();
+    this.requestDraw();
+  }
+
+  /**
+   * Back to the first view: the same side, the distance that fits the shape, the middle unshifted;
+   * a short flight while the brain may move, else at once.
+   */
+  resetView(): void {
+    if (this.mini) return;
+    const to = homeCamera(this.camera, this.fitted);
+    this.zoomed = false;
+    this.spin = this.moving && !this.steady() ? IDLE_SPIN : 0;
+    if (!this.moving) {
+      this.flight = null;
+      this.camera = to;
+    } else {
+      this.flight = { from: { ...this.camera }, to, t: 0 };
+    }
+    if (this.hovered !== null) this.setHovered(null);
     this.requestDraw();
   }
 
@@ -918,19 +1035,21 @@ export class BrainController {
     this.scene.setFocus(focus);
   }
 
-  private local(event: PointerEvent | WheelEvent): { x: number; y: number } {
+  private local(event: MouseEvent): { x: number; y: number } {
     const box = this.canvas.getBoundingClientRect();
     return { x: event.clientX - box.left, y: event.clientY - box.top };
   }
 
   private pointerDown(event: PointerEvent): void {
-    // A second finger or button while dragging changes nothing.
-    if (this.drag !== null || event.button !== 0) return;
+    // A second finger or button while dragging changes nothing; the middle button is the page's.
+    if (this.drag !== null || (event.button !== 0 && event.button !== 2)) return;
     const { x, y } = this.local(event);
     // The person takes the camera: a flight under way stops where it is.
     this.flight = null;
+    this.panned = false;
     this.drag = {
       id: event.pointerId,
+      mode: event.button === 2 ? "pan" : "turn",
       x,
       y,
       startX: x,
@@ -956,8 +1075,14 @@ export class BrainController {
       drag.y = y;
       drag.at = now;
       if (Math.hypot(x - drag.startX, y - drag.startY) > CLICK_SLOP) {
-        this.canvas.classList.add("dragging");
+        this.canvas.classList.add(drag.mode === "pan" ? "panning" : "dragging");
         this.setHovered(null);
+        if (drag.mode === "pan") this.panned = true;
+      }
+      if (drag.mode === "pan") {
+        this.camera = panCamera(this.camera, dx, dy, this.scene.size().height);
+        this.requestDraw();
+        return;
       }
       this.camera = {
         ...this.camera,
@@ -974,10 +1099,15 @@ export class BrainController {
     const drag = this.drag;
     if (drag === null || drag.id !== event.pointerId) return;
     this.drag = null;
-    this.canvas.classList.remove("dragging");
+    this.canvas.classList.remove("dragging", "panning");
     if (this.canvas.hasPointerCapture(event.pointerId))
       this.canvas.releasePointerCapture(event.pointerId);
     const { x, y } = this.local(event);
+    // A right click without a drag does nothing here; a right drag only shifted the brain.
+    if (drag.mode === "pan") {
+      this.setHovered(this.pick(x, y));
+      return;
+    }
     if (Math.hypot(x - drag.startX, y - drag.startY) <= CLICK_SLOP) {
       this.events.onClick(this.pick(x, y));
       return;
@@ -992,8 +1122,26 @@ export class BrainController {
   }
 
   private wheel(event: WheelEvent): void {
+    const now = performance.now();
+    const intent = wheelIntent(event, this.lastWheel, now);
+    this.lastWheel = { intent, at: now };
+    if (intent === "pan") {
+      // Two fingers move the brain with them, as they move a page.
+      const before = this.camera.pan ?? [0, 0, 0];
+      this.camera = panCamera(this.camera, -event.deltaX, -event.deltaY, this.scene.size().height);
+      const after = this.camera.pan ?? [0, 0, 0];
+      // At the limit the page scrolls on, as it does for the zoom.
+      if (before.every((value, axis) => value === after[axis])) return;
+      event.preventDefault();
+      this.flight = null;
+      if (this.pointer !== null) this.setHovered(this.pick(this.pointer.x, this.pointer.y));
+      this.requestDraw();
+      return;
+    }
+    // A pinch sends small steps with Ctrl held; they count more, so it zooms as fast as a wheel.
+    const deltaY = event.ctrlKey ? event.deltaY * PINCH_GAIN : event.deltaY;
     // Out to the fitted distance at least, so a narrow pane zooms on from where it stands.
-    const next = wheelDistance(this.camera.distance, event.deltaY, {
+    const next = wheelDistance(this.camera.distance, deltaY, {
       min: ZOOM.min,
       max: ZOOM.max,
       fitted: this.fitted,
@@ -1021,7 +1169,10 @@ export class BrainController {
   }
 }
 
-/** Palette colors from the theme's tokens, read through a probe so `var()` and `color-mix` resolve. */
+/**
+ * Palette colors from the theme's tokens, read through a probe so `var()` and `color-mix` resolve.
+ * `dark`: drawn as light on a dark ground (the dark theme, or a dark design in either theme).
+ */
 export function readPalette(
   host: HTMLElement,
   dark: boolean,
@@ -1063,6 +1214,8 @@ export function readPalette(
       read(`var(--look-idle-${shade}, var(--ok))`, [0.34, 0.67, 0.35]),
       read(`var(--look-failed-${shade}, var(--error))`, [0.96, 0.44, 0.4]),
     ],
+    halo: dark ? 0.55 : 0.14,
+    heat: null,
   };
   probe.remove();
   return palette;

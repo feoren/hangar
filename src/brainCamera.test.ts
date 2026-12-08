@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { aimAt, ease, flyCamera, wheelDistance } from "./brainCamera";
+import {
+  aimAt,
+  clampPan,
+  ease,
+  flyCamera,
+  HOME_PITCH,
+  HOME_YAW,
+  homeCamera,
+  PAN_LIMIT,
+  panCamera,
+  wheelDistance,
+  wheelIntent,
+} from "./brainCamera";
 import type { Vec3 } from "./brainLayout";
 import { project, viewMatrix, type Camera } from "./brainRender";
 
@@ -117,5 +129,86 @@ describe("wheelDistance", () => {
     const closer = wheelDistance(7.5, -100, ZOOM);
     expect(closer).toBeLessThan(7.5);
     expect(closer).toBeGreaterThan(4.6);
+  });
+});
+
+describe("shifting the brain", () => {
+  it("moves the brain's middle with the pointer, from every side", () => {
+    for (const camera of [START, { ...START, yaw: -2.3, pitch: -0.6 }, { ...START, pitch: 1 }]) {
+      const before = onScreen(camera, [0, 0, 0]);
+      const shifted = panCamera(camera, 30, -20, 400);
+      const after = onScreen(shifted, [0, 0, 0]);
+      expect((after?.x ?? 0) - (before?.x ?? 0)).toBeCloseTo(30, 1);
+      expect((after?.y ?? 0) - (before?.y ?? 0)).toBeCloseTo(-20, 1);
+      // Only the middle moves: the camera keeps its turn and its distance.
+      expect(shifted.yaw).toBe(camera.yaw);
+      expect(shifted.pitch).toBe(camera.pitch);
+      expect(shifted.distance).toBe(camera.distance);
+    }
+  });
+
+  it("never shifts the middle further than the limit, so the brain stays in view", () => {
+    let camera: Camera = START;
+    for (let step = 0; step < 50; step += 1) camera = panCamera(camera, 80, 40, 400);
+    const [x, y, z] = camera.pan ?? [0, 0, 0];
+    expect(Math.hypot(x, y, z)).toBeCloseTo(PAN_LIMIT, 6);
+    expect(clampPan([0.1, 0.2, 0])).toEqual([0.1, 0.2, 0]);
+    // Part of the frame (radius 0.95 round the middle) stays in front of the camera's middle.
+    expect(PAN_LIMIT).toBeLessThan(0.95);
+  });
+
+  it("goes home the short way round, unshifted, at the distance that fits", () => {
+    const far: Camera = {
+      yaw: HOME_YAW + 4 * Math.PI + 0.4,
+      pitch: -0.9,
+      distance: 1.6,
+      pan: [0.3, 0, 0],
+    };
+    const home = homeCamera(far, 2.45);
+    expect(home.pitch).toBe(HOME_PITCH);
+    expect(home.distance).toBe(2.45);
+    expect(home.pan).toEqual([0, 0, 0]);
+    expect(home.yaw).toBeCloseTo(HOME_YAW + 4 * Math.PI, 9);
+    expect(homeCamera(START, 2.45).yaw).toBe(HOME_YAW);
+  });
+
+  it("flies to a match from a shifted view and lands it in the middle", () => {
+    const shifted = panCamera(START, 60, 30, 400);
+    const point: Vec3 = [0.5, 0.1, -0.3];
+    const aim = aimAt(point, shifted, LIMITS);
+    expect(aim.pan).toEqual([0, 0, 0]);
+    const seen = onScreen(aim, point);
+    expect(Math.abs((seen?.x ?? 0) - 200)).toBeLessThan(0.5);
+    expect(Math.abs((seen?.y ?? 0) - 200)).toBeLessThan(0.5);
+    // On the way the shift eases out with the turn; unshifted cameras stay without one.
+    const half = flyCamera(shifted, aim, 0.5).pan ?? [9, 9, 9];
+    const start = shifted.pan ?? [0, 0, 0];
+    expect(Math.hypot(...half)).toBeLessThan(Math.hypot(...start));
+    expect(aimAt(point, START, LIMITS).pan).toBeUndefined();
+    expect(flyCamera(START, aimAt(point, START, LIMITS), 0.5).pan).toBeUndefined();
+  });
+});
+
+describe("wheelIntent", () => {
+  const wheel = (deltaX: number, ctrlKey = false, deltaMode = 0) => ({
+    ctrlKey,
+    deltaX,
+    deltaMode,
+  });
+
+  it("zooms with a mouse wheel and a pinch, shifts with two fingers that move sideways", () => {
+    expect(wheelIntent(wheel(0), null, 0)).toBe("zoom");
+    expect(wheelIntent(wheel(12), null, 0)).toBe("pan");
+    expect(wheelIntent(wheel(12, true), null, 0)).toBe("zoom");
+    // Lines or pages: a mouse with a tilting wheel, never a touchpad.
+    expect(wheelIntent(wheel(3, false, 1), null, 0)).toBe("zoom");
+  });
+
+  it("keeps the intent through one gesture and decides again after a pause", () => {
+    expect(wheelIntent(wheel(0), { intent: "pan", at: 1000 }, 1100)).toBe("pan");
+    expect(wheelIntent(wheel(8), { intent: "zoom", at: 1000 }, 1100)).toBe("zoom");
+    expect(wheelIntent(wheel(0), { intent: "pan", at: 1000 }, 1400)).toBe("zoom");
+    // A pinch zooms even in the middle of a shift.
+    expect(wheelIntent(wheel(0, true), { intent: "pan", at: 1000 }, 1050)).toBe("zoom");
   });
 });

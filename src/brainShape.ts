@@ -3,7 +3,22 @@
 
 import type { MessageKey } from "./i18n";
 
-export const BRAIN_SHAPES = ["brain", "galaxy", "tree", "sphere", "helix", "nebula"] as const;
+export const BRAIN_SHAPES = [
+  "brain",
+  "galaxy",
+  "tree",
+  "sphere",
+  "helix",
+  "nebula",
+  "city",
+  "solar",
+  "coral",
+  "mycelium",
+  "crystal",
+  "constellations",
+  "atom",
+  "swarm",
+] as const;
 export type BrainShape = (typeof BRAIN_SHAPES)[number];
 
 /** The shape of a project until the person picks another. */
@@ -22,6 +37,14 @@ export const SHAPE_NAMES: Record<BrainShape, MessageKey> = {
   sphere: "brain.shape.sphere",
   helix: "brain.shape.helix",
   nebula: "brain.shape.nebula",
+  city: "brain.shape.city",
+  solar: "brain.shape.solar",
+  coral: "brain.shape.coral",
+  mycelium: "brain.shape.mycelium",
+  crystal: "brain.shape.crystal",
+  constellations: "brain.shape.constellations",
+  atom: "brain.shape.atom",
+  swarm: "brain.shape.swarm",
 };
 
 export const SHAPE_SHOWS: Record<BrainShape, MessageKey> = {
@@ -31,4 +54,12 @@ export const SHAPE_SHOWS: Record<BrainShape, MessageKey> = {
   sphere: "brain.shows.sphere",
   helix: "brain.shows.helix",
   nebula: "brain.shows.nebula",
+  city: "brain.shows.city",
+  solar: "brain.shows.solar",
+  coral: "brain.shows.coral",
+  mycelium: "brain.shows.mycelium",
+  crystal: "brain.shows.crystal",
+  constellations: "brain.shows.constellations",
+  atom: "brain.shows.atom",
+  swarm: "brain.shows.swarm",
 };

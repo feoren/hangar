@@ -72,6 +72,34 @@
         "ru": "Устанавливай модели сразу: «Добавить модель …» ищет GGUF на Hugging Face, показывает светофор для твоего ПК и ставит в Ollama или LM Studio.",
         "tr": "Modelleri hemen kur: «Model ekle …» Hugging Face'te GGUF arar, bilgisayarın için trafik ışığını gösterir ve Ollama veya LM Studio'ya kurar.",
         "zh": "直接安装模型：“添加模型 …”在 Hugging Face 上搜索 GGUF，显示适合你电脑的信号灯，并安装到 Ollama 或 LM Studio。"
+      },
+      {
+        "de": "Das Second Brain hat acht neue Formen, von Stadt bis Schwarm, und sieben Designs wie Neon, Tinte und Papier oder Wärmebild, frei kombinierbar.",
+        "en": "The Second Brain has eight new shapes, from city to swarm, and seven designs such as Neon, Ink and paper or Thermal, in any combination.",
+        "el": "Ο δεύτερος εγκέφαλος έχει οκτώ νέα σχήματα, από πόλη έως σμήνος, και επτά εμφανίσεις όπως Νέον, Μελάνι και χαρτί ή Θερμική, σε κάθε συνδυασμό.",
+        "es": "El segundo cerebro tiene ocho formas nuevas, de ciudad a enjambre, y siete diseños como Neón, Tinta y papel o Térmico, combinables a tu gusto.",
+        "fr": "Le second cerveau a huit nouvelles formes, de la ville à l'essaim, et sept designs comme Néon, Encre et papier ou Thermique, à combiner librement.",
+        "it": "Il secondo cervello ha otto nuove forme, dalla città allo sciame, e sette design come Neon, Inchiostro e carta o Termico, da combinare liberamente.",
+        "ja": "セカンドブレインに都市から群れまで 8 つの新しい形と、ネオン、墨と紙、サーモグラフィーなど 7 つのデザインが加わり、自由に組み合わせられます。",
+        "pl": "Drugi mózg ma osiem nowych kształtów, od miasta po rój, i siedem wyglądów, jak Neon, Tusz i papier czy Termowizja, w dowolnym połączeniu.",
+        "pt": "O segundo cérebro tem oito formas novas, de cidade a enxame, e sete designs como Neon, Tinta e papel ou Térmico, combinados como quiser.",
+        "ru": "У второго мозга восемь новых форм, от города до стаи, и семь оформлений, например Неон, Тушь и бумага или Тепловизор, в любом сочетании.",
+        "tr": "İkinci beyinde şehirden sürüye sekiz yeni şekil ve Neon, Mürekkep ve kâğıt ya da Termal gibi yedi tasarım var, istediğin gibi birleştir.",
+        "zh": "第二大脑新增从城市到群的八种形状，以及霓虹、墨与纸、热成像等七种设计，可自由搭配。"
+      },
+      {
+        "de": "Im Second Brain verschiebt die rechte Maustaste oder zwei Finger die Ansicht; Doppelklick, Pos1 oder 0 bringen sie zurück.",
+        "en": "In the Second Brain, the right mouse button or two fingers move the view; double-click, Home or 0 bring it back.",
+        "el": "Στον δεύτερο εγκέφαλο το δεξί κουμπί ή δύο δάχτυλα μετακινούν την προβολή· διπλό κλικ, Home ή 0 την επαναφέρουν.",
+        "es": "En el segundo cerebro, el botón derecho o dos dedos mueven la vista; doble clic, Inicio o 0 la devuelven.",
+        "fr": "Dans le second cerveau, le bouton droit ou deux doigts déplacent la vue ; double-clic, Début ou 0 la ramènent.",
+        "it": "Nel secondo cervello il tasto destro o due dita spostano la vista; doppio clic, Home o 0 la riportano indietro.",
+        "ja": "セカンドブレインでは右ボタンや 2 本指で表示を動かせます。ダブルクリック、Home、0 で元に戻ります。",
+        "pl": "W drugim mózgu prawy przycisk lub dwa palce przesuwają widok; dwuklik, Home lub 0 go przywracają.",
+        "pt": "No segundo cérebro, o botão direito ou dois dedos movem a vista; clique duplo, Home ou 0 a trazem de volta.",
+        "ru": "Во втором мозге правая кнопка или два пальца сдвигают вид; двойной щелчок, Home или 0 возвращают его.",
+        "tr": "İkinci beyinde sağ tuş ya da iki parmak görünümü kaydırır; çift tıklama, Home veya 0 geri getirir.",
+        "zh": "在第二大脑中，用右键或双指移动视图；双击、Home 或 0 即可复位。"
       }
     ]
   },

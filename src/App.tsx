@@ -8838,6 +8838,10 @@ export function App() {
         onShape={(brainShape) => {
           updateSettings({ brainShape });
         }}
+        design={settings.brainDesign}
+        onDesign={(brainDesign) => {
+          updateSettings({ brainDesign });
+        }}
         docked={layout.brain.docked}
         onDock={() => {
           setLayout((current) => ({
@@ -9000,6 +9004,7 @@ export function App() {
                     finished={finishedRuns}
                     theme={theme}
                     shape={settings.brainShape}
+                    design={settings.brainDesign}
                   />
                 )
               : null

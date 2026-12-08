@@ -14,8 +14,8 @@ import {
   type Vec3,
 } from "./brainLayout";
 
-const TAU = Math.PI * 2;
-const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+export const TAU = Math.PI * 2;
+export const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 /** One dust point: where it lies and how large it is drawn relative to the others. */
 export interface Speck {
@@ -26,25 +26,28 @@ export interface Speck {
 /** A shape's dust: `count` specks in a fixed order, so two shapes' dust can blend index by index. */
 export type Dust = (count: number) => Speck[];
 
+/** Dust specks a scene draws; the same count in every shape lets two shapes blend index by index. */
+export const DUST_COUNT = 2200;
+
 // ---------------------------------------------------------------------------------------------
 // Shared helpers
 
-function randomOf(seed: string, neurons: readonly Neuron[], index: number): () => number {
+export function randomOf(seed: string, neurons: readonly Neuron[], index: number): () => number {
   return seededRandom(hashText(`${seed}\n${neurons[index]?.path ?? ""}`));
 }
 
 /** Roughly normal in [-1.5, 1.5] with a standard deviation near 0.5. */
-function bell(random: () => number): number {
+export function bell(random: () => number): number {
   return random() + random() + random() - 1.5;
 }
 
-function unit(x: number, y: number, z: number): Vec3 {
+export function unit(x: number, y: number, z: number): Vec3 {
   const length = Math.hypot(x, y, z) || 1;
   return [x / length, y / length, z / length];
 }
 
 /** The neurons in the order the shapes walk them: folders first, then files, depth first. */
-interface TreeOrder {
+export interface TreeOrder {
   children: number[][];
   /** Files and notes in depth first order. */
   files: number[];
@@ -53,7 +56,7 @@ interface TreeOrder {
   last: number[];
 }
 
-function treeOrder(neurons: readonly Neuron[]): TreeOrder {
+export function treeOrder(neurons: readonly Neuron[]): TreeOrder {
   const count = neurons.length;
   const children: number[][] = Array.from({ length: count }, () => []);
   for (let index = 1; index < count; index += 1) {
@@ -89,39 +92,39 @@ function treeOrder(neurons: readonly Neuron[]): TreeOrder {
   return { children, files, first, last };
 }
 
-function emptyLayout(count: number): BrainLayout {
+export function emptyLayout(count: number): BrainLayout {
   return {
     positions: new Float32Array(count * 3),
     regions: new Array<Region>(count).fill(2),
   };
 }
 
-function setPoint(positions: Float32Array, index: number, point: Vec3): void {
+export function setPoint(positions: Float32Array, index: number, point: Vec3): void {
   positions[index * 3] = point[0];
   positions[index * 3 + 1] = point[1];
   positions[index * 3 + 2] = point[2];
 }
 
-function pointAt(positions: Float32Array, index: number): Vec3 {
+export function pointAt(positions: Float32Array, index: number): Vec3 {
   return [positions[index * 3] ?? 0, positions[index * 3 + 1] ?? 0, positions[index * 3 + 2] ?? 0];
 }
 
 /** The file count below each folder (a file counts itself). */
-function fileCounts(neurons: readonly Neuron[], order: TreeOrder): number[] {
+export function fileCounts(neurons: readonly Neuron[], order: TreeOrder): number[] {
   return neurons.map((neuron, index) =>
     neuron.kind === "dir" ? (order.last[index] ?? 0) - (order.first[index] ?? 0) : 1,
   );
 }
 
 /** Rotates around the z axis. */
-function turnZ(point: Vec3, angle: number): Vec3 {
+export function turnZ(point: Vec3, angle: number): Vec3 {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   return [point[0] * c - point[1] * s, point[0] * s + point[1] * c, point[2]];
 }
 
 /** Points evenly spread over the unit sphere, top to bottom along a golden spiral. */
-function fibonacciSphere(count: number): Vec3[] {
+export function fibonacciSphere(count: number): Vec3[] {
   const points: Vec3[] = [];
   for (let index = 0; index < count; index += 1) {
     const y = 1 - (2 * (index + 0.5)) / count;
@@ -133,7 +136,7 @@ function fibonacciSphere(count: number): Vec3[] {
 }
 
 /** An orthonormal frame around the unit vector `d`. */
-function frameOf(d: Vec3): [Vec3, Vec3] {
+export function frameOf(d: Vec3): [Vec3, Vec3] {
   const helper: Vec3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const a = unit(
     helper[1] * d[2] - helper[2] * d[1],
@@ -145,7 +148,11 @@ function frameOf(d: Vec3): [Vec3, Vec3] {
 }
 
 /** Specks of a sampler, topped up by repeating when a sampler gives fewer than asked. */
-function specksOf(count: number, sample: (random: () => number) => Speck | null, seed: string) {
+export function specksOf(
+  count: number,
+  sample: (random: () => number) => Speck | null,
+  seed: string,
+): Speck[] {
   const random = seededRandom(hashText(seed));
   const specks: Speck[] = [];
   for (let attempt = 0; attempt < count * 40 && specks.length < count; attempt += 1) {
@@ -296,7 +303,7 @@ export function layoutGalaxy(
 }
 
 /** The folder just below the root that holds `index` (the neuron itself for a top level one). */
-function ancestorBelowRoot(neurons: readonly Neuron[], index: number): number {
+export function ancestorBelowRoot(neurons: readonly Neuron[], index: number): number {
   let at = index;
   for (let guard = 0; guard < 64; guard += 1) {
     const parent = neurons[at]?.parent ?? -1;
@@ -367,7 +374,7 @@ const RING_TILT = 0.4;
  * Hands the shell's points to the files in their depth first order by halving both: the files by
  * count, the points by their longest extent, so a folder's files fill one compact patch.
  */
-function assignPatches(points: readonly Vec3[]): number[] {
+export function assignPatches(points: readonly Vec3[]): number[] {
   const count = points.length;
   const ids = Array.from({ length: count }, (_, index) => index);
   const split = (lo: number, hi: number) => {
@@ -908,6 +915,12 @@ const NEBULA_CORE = 0.62;
 const NEBULA_TILT = -0.5;
 const NEBULA_HEIGHT = 0.6;
 const NEBULA_ROUNDS = 34;
+/**
+ * The longest step a neuron takes in one round. A folder with many files gets one tree spring per
+ * file; summed, they would throw it past its files further every round until the coordinates
+ * overflow. With the step held, the forces settle the same way in every project.
+ */
+const NEBULA_STEP = 0.12;
 
 export function layoutNebula(
   neurons: readonly Neuron[],
@@ -975,16 +988,17 @@ export function layoutNebula(
               const dz = (positions[other * 3 + 2] ?? 0) - z;
               const distance = Math.hypot(dx, dy, dz);
               if (distance >= cutoff) continue;
-              // Two neurons on the same spot part along an axis the pair decides.
-              const push =
-                distance < 1e-6 ? 0.02 : ((cutoff - distance) / cutoff / distance) * 0.02;
-              const px = distance < 1e-6 ? 1 : dx;
-              force[index * 3] = (force[index * 3] ?? 0) - px * push;
-              force[index * 3 + 1] = (force[index * 3 + 1] ?? 0) - dy * push;
-              force[index * 3 + 2] = (force[index * 3 + 2] ?? 0) - dz * push;
-              force[other * 3] = (force[other * 3] ?? 0) + px * push;
-              force[other * 3 + 1] = (force[other * 3 + 1] ?? 0) + dy * push;
-              force[other * 3 + 2] = (force[other * 3 + 2] ?? 0) + dz * push;
+              // Two neurons on the same spot part along a direction the pair decides, so a stack
+              // of them fans out instead of sliding along one axis together.
+              const same = distance < 1e-6;
+              const [ux, uy, uz] = same ? pairDirection(index, other) : [dx, dy, dz];
+              const push = same ? 0.02 : ((cutoff - distance) / cutoff / distance) * 0.02;
+              force[index * 3] = (force[index * 3] ?? 0) - ux * push;
+              force[index * 3 + 1] = (force[index * 3 + 1] ?? 0) - uy * push;
+              force[index * 3 + 2] = (force[index * 3 + 2] ?? 0) - uz * push;
+              force[other * 3] = (force[other * 3] ?? 0) + ux * push;
+              force[other * 3 + 1] = (force[other * 3 + 1] ?? 0) + uy * push;
+              force[other * 3 + 2] = (force[other * 3 + 2] ?? 0) + uz * push;
             }
           }
         }
@@ -1013,18 +1027,41 @@ export function layoutNebula(
       force[to * 3 + 1] = (force[to * 3 + 1] ?? 0) - dy * pull;
       force[to * 3 + 2] = (force[to * 3 + 2] ?? 0) - dz * pull;
     }
-    // A soft pull to the middle keeps the cloud one cloud, a little stronger up and down.
+    // A soft pull to the middle keeps the cloud one cloud, a little stronger up and down. No
+    // step is longer than NEBULA_STEP.
     for (let index = 1; index < count; index += 1) {
       const x = positions[index * 3] ?? 0;
       const y = positions[index * 3 + 1] ?? 0;
       const z = positions[index * 3 + 2] ?? 0;
-      positions[index * 3] = x + (force[index * 3] ?? 0) * 0.8 * cooling - x * 0.012;
-      positions[index * 3 + 1] = y + (force[index * 3 + 1] ?? 0) * 0.8 * cooling - y * 0.03;
-      positions[index * 3 + 2] = z + (force[index * 3 + 2] ?? 0) * 0.8 * cooling - z * 0.012;
+      let sx = (force[index * 3] ?? 0) * 0.8 * cooling;
+      let sy = (force[index * 3 + 1] ?? 0) * 0.8 * cooling;
+      let sz = (force[index * 3 + 2] ?? 0) * 0.8 * cooling;
+      const step = Math.hypot(sx, sy, sz);
+      if (!Number.isFinite(step)) {
+        sx = 0;
+        sy = 0;
+        sz = 0;
+      } else if (step > NEBULA_STEP) {
+        const hold = NEBULA_STEP / step;
+        sx *= hold;
+        sy *= hold;
+        sz *= hold;
+      }
+      positions[index * 3] = x + sx - x * 0.012;
+      positions[index * 3 + 1] = y + sy - y * 0.03;
+      positions[index * 3 + 2] = z + sz - z * 0.012;
     }
   }
   fillCloud(positions, count);
   return layout;
+}
+
+/** A fixed direction for a pair of neurons on the same spot: the same pair always parts the same way. */
+function pairDirection(a: number, b: number): Vec3 {
+  const turn = ((a * 0.618034 + b * 0.414214) % 1) * TAU;
+  const lift = ((a * 0.381966 + b * 0.732051) % 1) * 2 - 1;
+  const flat = Math.sqrt(1 - lift * lift);
+  return [Math.cos(turn) * flat, lift, Math.sin(turn) * flat];
 }
 
 /**

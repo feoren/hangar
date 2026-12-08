@@ -2614,3 +2614,10 @@ setting). File chips open the second brain at the session's folder and search th
 (`focusPath` on `BrainPage`). The sub-agent snapshot carries `cost` per agent, summed per
 transcript file by the cost overview and left out while a response has no price. Pages changed:
 [[crew-column]].
+
+## [2026-12-08] query | Second brain: eight shapes, seven designs, panning
+Eight new shapes (city, solar system, coral reef, mycelium, crystal, constellations, atom,
+swarm), each with its own dust from the project, all in the shared frame. Designs as a data
+table, free to combine with any shape, stored as `brainDesign`; Thermal colors by age. A right
+drag or two fingers pan within a limit; double-click, Home or 0 bring the first view back. Calm
+mode stills the brain. Pages changed: [[0040-second-brain]].

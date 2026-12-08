@@ -221,6 +221,12 @@ export interface BrainLayout {
   /** x, y, z per neuron. */
   positions: Float32Array;
   regions: Region[];
+  /**
+   * The shape's dust drawn from this very project (x, y, z, size per speck, `DUST_COUNT` specks),
+   * for shapes whose silhouette follows the project, such as a city's buildings; without it the
+   * shape's own dust (brainShapes.ts `shapeDust`) is drawn.
+   */
+  dust?: Float32Array;
 }
 
 /** Files below each neuron, itself counted for a file. */
