@@ -4,7 +4,7 @@ type: synthesis
 tags: [models, local-llm, ollama, lm-studio, llama-app, strata, gpu, vram, hardware]
 sources: ["[[0022-models-and-local-llm-servers]]", "[[gpu-readings]]"]
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # Traffic light for local models
@@ -13,7 +13,23 @@ Next to each local model in the model menu ("New session" > program > models) a 
 the model runs on this computer. Always three things together, so it reads without colors: dots,
 color and a word. Code: `src-tauri/src/model_fit.rs` (the arithmetic), `src-tauri/src/hardware.rs`
 (the memory of the machine), `src-tauri/src/local_llm.rs` (sizes and `rate_models`),
-`src/modelFit.ts` (words and tooltip), `src/ModelMenu.tsx` (the row).
+`src/modelFit.ts` (words and tooltip), `src/ModelMenu.tsx` (the row), `src/modelMenuRows.ts`
+(order, filter, short names).
+
+## The menu row (since 2026-12-08)
+
+Each source is a group with its mark (the server's logo, a globe for cloud models) and a line
+above it. A local model's row: its name, "loaded" as an outlined tag of its own, the size on disk
+(`size` of `local_llm_status`, written like the download sizes: MB below 1 GiB, else GB rounded
+up), then the colored dots plus the word in fixed widths, so sizes and lights line up. A name
+longer than 38 characters is cut in the middle (`hf.co/unsloth/Qwen…GGUF:Q4_K_M`); screen readers
+and the tooltip get the whole name. Order inside a local group: smooth, slow, unknown, too big,
+then by name with numeric collation (`qwen3:8b` before `qwen3:14b`). The program's own and cloud
+models keep their source's order. From ten models in the flyout on, a filter field sits at the
+top: typing on a row goes into it, Down arrow moves to the first row, Up arrow on the first row
+back, Escape empties it before it leaves; a group without a match disappears with its own rows,
+the quick picks hide while filtering. "Add model …" ends each group that can take one, with a
+plus and in the accent color.
 
 | Stop | Dots | Word (en) | Meaning |
 | --- | --- | --- | --- |

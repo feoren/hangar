@@ -19,7 +19,30 @@ Code: `src-tauri/src/hf_hub.rs` (checks, parsers, variants, client with cache),
 `src-tauri/src/model_install.rs` (parsers of the two programs' answers, the installation state,
 progress bookkeeping, runners), `src-tauri/src/model_hub_commands.rs` (thin commands, main window
 only), `src/modelHub.ts`, `src/useModelInstalls.ts`, `src/AddModelDialog.tsx`,
-`src/RemoveModelDialog.tsx`, rows in `src/ModelMenu.tsx`.
+`src/RemoveModelDialog.tsx`, rows in `src/ModelMenu.tsx`, `src/modelVariants.ts` (quality words,
+summary, installs per repo).
+
+## The dialog (since 2026-12-08)
+
+A one-line legend under the search says what the three lights mean. Each repo is a card: its name
+(the full id in the tooltip), "by <owner>", downloads and license. Closed, a card already shows
+its variants counted per light as tinted chips with dots and words, a chip for variants Ollama
+cannot load ("Cannot load (several files): N", the full sentence as tooltip and for screen
+readers), and the recommended variant with quality word, size, light and the one strong install
+button. A gated repo shows its badge and the reason at once and has no button. Opened, a table
+lists every variant: light (dots and word), quantization with a quality word, size, action; the
+recommended row has the strong button naming the program, the others a quiet "Install" whose
+accessible name names program and variant. Installations show on the card, opened or closed.
+
+The quality word comes from the nominal bits in the quantization's name (`quantBits`: the digit
+after `Q`, `IQ`, `TQ`; `F32`, `F16`, `BF16`, `FP8`, `MXFP4`, `NVFP4` by name; `UD-` ignored): 8 and
+more "best quality", 5 to 7 "very good", 4 "good", below 4 "small, weaker". The steps are
+judgment following the common guidance (Q8 near lossless, Q4_K_M the default), not a measurement
+of a particular model.
+
+A card asks for its variants once it comes into view (`IntersectionObserver`; without one, at
+once), so a page of 20 repos does not cost 40 Hugging Face calls up front; each call is cached
+for 5 minutes by the backend.
 
 ## What is offered, and what is not
 
@@ -174,3 +197,7 @@ again whether the repo is open and has that variant. A removal accepts only a na
   goes on, and an option that does not do what it says is not offered. A stalled job ends with its
   own message instead.
 - An error body from a program is read for 30 seconds at most and 16 KiB at most.
+- The names and sizes of the variants Ollama cannot load are not sent by the backend
+  (`hf_variants` counts them in `multiFile` only), so the table cannot list them as rows.
+- The closed card's summary needs one variants call per visible repo; a search endpoint that
+  carries a per-repo summary would make it free.

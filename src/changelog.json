@@ -44,6 +44,20 @@
         "ru": "Устанавливай модели сразу: «Добавить модель …» ищет GGUF на Hugging Face, показывает светофор для твоего ПК и ставит в Ollama или LM Studio.",
         "tr": "Modelleri hemen kur: «Model ekle …» Hugging Face'te GGUF arar, bilgisayarın için trafik ışığını gösterir ve Ollama veya LM Studio'ya kurar.",
         "zh": "直接安装模型：“添加模型 …”在 Hugging Face 上搜索 GGUF，显示适合你电脑的信号灯，并安装到 Ollama 或 LM Studio。"
+      },
+      {
+        "de": "Jeder Dialog lässt sich jetzt an Rand und Ecke größer oder kleiner ziehen; die Größe bleibt gemerkt, ein Doppelklick auf den Rand setzt sie zurück.",
+        "en": "Every dialog can now be resized by its edges and corners; the size is remembered, and a double click on the edge resets it.",
+        "el": "Κάθε παράθυρο διαλόγου αλλάζει πλέον μέγεθος από τις άκρες και τις γωνίες του· το μέγεθος διατηρείται και ένα διπλό κλικ στην άκρη το επαναφέρει.",
+        "es": "Ahora puedes cambiar el tamaño de cada diálogo desde sus bordes y esquinas; el tamaño se recuerda y un doble clic en el borde lo restablece.",
+        "fr": "Chaque boîte de dialogue se redimensionne désormais par ses bords et ses coins ; la taille est mémorisée, un double clic sur le bord la rétablit.",
+        "it": "Ogni finestra di dialogo ora si ridimensiona da bordi e angoli; la dimensione viene ricordata e un doppio clic sul bordo la ripristina.",
+        "ja": "すべてのダイアログを端や角から拡大縮小できるようになりました。サイズは記憶され、端をダブルクリックすると元に戻ります。",
+        "pl": "Każde okno dialogowe można teraz powiększać i zmniejszać za krawędzie i rogi; rozmiar jest zapamiętywany, a dwuklik na krawędzi go przywraca.",
+        "pt": "Agora cada diálogo pode ser redimensionado pelas bordas e cantos; o tamanho fica salvo, e um clique duplo na borda o restaura.",
+        "ru": "Любое диалоговое окно теперь можно растянуть или сузить за края и углы; размер запоминается, двойной щелчок по краю его сбрасывает.",
+        "tr": "Artık her iletişim penceresi kenarlarından ve köşelerinden boyutlandırılabiliyor; boyut hatırlanır, kenara çift tıklamak onu sıfırlar.",
+        "zh": "现在每个对话框都可以拖动边缘和角落来调整大小；大小会被记住，双击边缘即可恢复。"
       }
     ]
   },

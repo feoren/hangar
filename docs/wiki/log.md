@@ -2597,3 +2597,10 @@ Test models removed again. Pages changed: [[model-install]].
 Ollama is offered no sharded variants and told how many were left out; LM Studio gets `UD-` names
 without the prefix (and only the plain name where both exist); an LM Studio job that stalls ends
 with its own error; the variant cache keeps parsed results. Pages changed: [[model-install]].
+
+## [2026-12-08] update | Resizable dialogs, model menu rows, Add model cards
+Every `Dialog` is now resizable through a frame around its panel; the model menu got grouped rows
+with size, a "loaded" tag, dots plus word, an order by fit and a filter; "Add model" shows one card
+per repo with a light summary and the recommended variant, and a variant table with quality words.
+Pages changed: [[local-model-fit]], [[model-install]], [[resizable-dialogs]] (from the settings
+dialog to every dialog).

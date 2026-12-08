@@ -63,6 +63,8 @@ export function QueueDialog({
           ? undefined
           : { left: `${String(place.left)}px`, top: `${String(place.top)}px` }
       }
+      // Beside its row it is not centered, and the grips grow a dialog to both sides.
+      resize={place === null ? undefined : false}
       onClose={onClose}
     >
       <div className="dialog-header">

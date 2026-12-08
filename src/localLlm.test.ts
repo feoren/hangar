@@ -116,6 +116,31 @@ describe("parseLocalLlmState", () => {
     );
   });
 
+  it("reads a model's size on disk and leaves out what is no size", () => {
+    const state = parseLocalLlmState({
+      ollama: {
+        running: true,
+        models: [
+          { id: "a", size: 4_920_000_000 },
+          { id: "b", size: 0 },
+          { id: "c", size: "4 GB" },
+          { id: "d", size: 1.5 },
+        ],
+      },
+    });
+    expect(state?.ollama.models.map((model) => model.size)).toEqual([
+      4_920_000_000,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    // A changed size is a change.
+    const other = structuredClone(state);
+    if (other === null) throw new Error("no state");
+    other.ollama.models[0] = { id: "a", label: "a", loaded: false, size: 5_000_000_000 };
+    expect(sameLocalLlmState(state, other)).toBe(false);
+  });
+
   it("keeps whether a server is set to another address, and only a real true", () => {
     const state = parseLocalLlmState({
       ollama: { running: false, models: [], custom: true },

@@ -31,6 +31,24 @@ const MARKS: Readonly<Record<LocalServerId, Mark>> = {
   strata: markOf(strataSvg),
 };
 
+/** A server's mark alone, in the text color: beside its name in the model menu and dialogs. */
+export function ServerMark({ id, size = 13 }: { id: LocalServerId; size?: number }) {
+  return (
+    <svg
+      className="server-mark"
+      viewBox={MARKS[id].viewBox}
+      width={size}
+      height={size}
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      {MARKS[id].paths.map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
+
 export function LocalLlmBadges({ state }: { state: LocalLlmState | null }) {
   const t = useT();
   if (state === null) return null;
@@ -49,17 +67,7 @@ export function LocalLlmBadges({ state }: { state: LocalLlmState | null }) {
             data-server={id}
           >
             <span className="local-llm-dot" aria-hidden="true" />
-            <svg
-              viewBox={MARKS[id].viewBox}
-              width="13"
-              height="13"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              {MARKS[id].paths.map((d) => (
-                <path key={d} d={d} />
-              ))}
-            </svg>
+            <ServerMark id={id} />
             {server.running && (
               <span className="local-llm-count" aria-hidden="true">
                 {server.models.length}

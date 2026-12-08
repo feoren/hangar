@@ -1,15 +1,23 @@
 // "Add model ..." in the model menu of Ollama and LM Studio (wiki page `model-install`): search
-// GGUF models on Hugging Face, open one to see its variants with the traffic light of this
-// computer and install one with a click. The program downloads the model itself; Hangar only asks
-// and shows how far it is. Without a search text the most downloaded models are listed. Every
-// request goes through the backend, which alone talks to Hugging Face.
+// GGUF models on Hugging Face, see at once which of their variants run on this computer, and
+// install one with a click. The program downloads the model itself; Hangar only asks and shows how
+// far it is. Without a search text the most downloaded models are listed. Every request goes
+// through the backend, which alone talks to Hugging Face.
+//
+// Each repo is a card. Closed it already answers the question that matters: its variants counted
+// per traffic light and the recommended one with its size and an install button. Its variants
+// load once the card comes into view, so a page of twenty does not ask for twenty trees at once.
+// Opened it lists every variant in a table: light, quantization with a quality word, size,
+// action. An installation's progress stays on the card, opened or closed.
 
 import { useEffect, useId, useRef, useState } from "react";
 
 import { api } from "./api";
 import { Dialog } from "./Dialog";
 import { getCurrentLanguage, useT, type Translate } from "./i18n";
-import { SERVER_NAMES, type InstallServer } from "./localLlm";
+import { CheckIcon, LockIcon } from "./icons";
+import { ServerMark } from "./LocalLlmBadges";
+import { SERVER_NAMES, type FitLevel, type InstallServer, type ModelFit } from "./localLlm";
 import { fitDots, fitLabel, fitTooltip } from "./modelFit";
 import {
   formatDownloads,
@@ -30,6 +38,13 @@ import {
   type HubError,
   type InstallView,
 } from "./modelHub";
+import {
+  qualityLabel,
+  repoInstalls,
+  repoParts,
+  summarizeVariants,
+  SUMMARY_LEVELS,
+} from "./modelVariants";
 import { acceptInstall, useModelInstalls } from "./useModelInstalls";
 
 /** What the dialog asks the backend; the tests answer it from fixtures. */
@@ -179,13 +194,15 @@ export function AddModelDialog(props: {
       });
   };
 
+  /** A card came into view: its variants load once, for the summary. */
+  const want = (repo: HfRepo) => {
+    if (repo.gated || variants[repo.id] !== undefined) return;
+    loadVariants(repo.id);
+  };
+
   const toggle = (repo: HfRepo) => {
-    if (open === repo.id) {
-      setOpen(null);
-      return;
-    }
-    setOpen(repo.id);
-    if (!repo.gated && variants[repo.id]?.kind !== "done") loadVariants(repo.id);
+    setOpen(open === repo.id ? null : repo.id);
+    if (!repo.gated && variants[repo.id]?.kind === "error") loadVariants(repo.id);
   };
 
   const install = (repo: string, quant: string) => {
@@ -219,8 +236,9 @@ export function AddModelDialog(props: {
   const heading = applied === "" ? t("hf.popular") : t("hf.resultsFor", { query: applied });
 
   return (
-    <Dialog labelledBy={`${id}-title`} className="launcher hf-dialog" onClose={props.onClose}>
+    <Dialog labelledBy={`${id}-title`} className="hf-dialog" onClose={props.onClose}>
       <h2 id={`${id}-title`} className="hf-title">
+        <ServerMark id={props.server} size={16} />
         {t("hf.title", { server })}
       </h2>
       <input
@@ -242,19 +260,22 @@ export function AddModelDialog(props: {
           }
         }}
       />
-      <div className="launcher-section hf-heading">{heading}</div>
-      <div className="launcher-list hf-list" aria-busy={page.kind === "loading"}>
+      <Legend t={t} />
+      <div className="launcher-section hf-heading" id={`${id}-heading`}>
+        {heading}
+      </div>
+      <div className="hf-list" aria-busy={page.kind === "loading"}>
         {page.kind === "loading" && (
-          <p className="launcher-none" role="status">
+          <p className="hf-state" role="status">
             {t("hf.loading")}
           </p>
         )}
         {page.kind === "error" && (
-          <p className="launcher-none error-text" role="alert">
-            {hubErrorText(page.error, server, t)}{" "}
+          <div className="hf-state" role="alert">
+            <p className="error-text">{hubErrorText(page.error, server, t)}</p>
             <button
               type="button"
-              className="link-button"
+              className="secondary-button"
               onClick={() => {
                 setPage({ kind: "loading" });
                 setAttempt((count) => count + 1);
@@ -262,67 +283,46 @@ export function AddModelDialog(props: {
             >
               {t("hf.retry")}
             </button>
-          </p>
+          </div>
         )}
         {page.kind === "done" && page.items.length === 0 && (
-          <p className="launcher-none" role="status">
+          <p className="hf-state" role="status">
             {t("hf.none")}
           </p>
         )}
-        {page.kind === "done" &&
-          page.items.map((repo) => (
-            <div key={repo.id} className="hf-repo">
-              <button
-                type="button"
-                className="hf-repo-head"
-                aria-expanded={open === repo.id}
-                onClick={() => {
+        {page.kind === "done" && page.items.length > 0 && (
+          <ul className="hf-cards" aria-labelledby={`${id}-heading`}>
+            {page.items.map((repo) => (
+              <RepoCard
+                key={repo.id}
+                repo={repo}
+                server={props.server}
+                open={open === repo.id}
+                load={variants[repo.id]}
+                installs={installs}
+                starting={starting}
+                startErrors={startErrors}
+                showBig={bigShown.has(repo.id)}
+                onSeen={() => {
+                  want(repo);
+                }}
+                onToggle={() => {
                   toggle(repo);
                 }}
-              >
-                <span className="hf-chevron" aria-hidden="true">
-                  {open === repo.id ? "▾" : "▸"}
-                </span>
-                <span className="hf-name">{repo.id}</span>
-                <span className="hf-meta">
-                  {[
-                    t("hf.downloads", { count: formatDownloads(repo.downloads, language) }),
-                    repo.license === undefined
-                      ? t("hf.licenseUnknown")
-                      : t("hf.license", { license: repo.license }),
-                  ].join(" · ")}
-                </span>
-                {repo.gated && <span className="hf-badge warn">{t("hf.gated")}</span>}
-              </button>
-              {open === repo.id && (
-                <div className="hf-body">
-                  {repo.gated ? (
-                    <p className="hf-note">{t("hf.gatedHint", { server })}</p>
-                  ) : (
-                    <VariantList
-                      repo={repo.id}
-                      server={props.server}
-                      load={variants[repo.id]}
-                      installs={installs}
-                      starting={starting}
-                      startErrors={startErrors}
-                      showBig={bigShown.has(repo.id)}
-                      onShowBig={() => {
-                        setBigShown((current) => new Set(current).add(repo.id));
-                      }}
-                      onInstall={install}
-                      onCancel={cancel}
-                      onRetryLoad={() => {
-                        loadVariants(repo.id);
-                      }}
-                      t={t}
-                      language={language}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
+                onShowBig={() => {
+                  setBigShown((current) => new Set(current).add(repo.id));
+                }}
+                onInstall={install}
+                onCancel={cancel}
+                onRetryLoad={() => {
+                  loadVariants(repo.id);
+                }}
+                t={t}
+                language={language}
+              />
+            ))}
+          </ul>
+        )}
         {page.kind === "done" && page.next !== undefined && (
           <div className="hf-more">
             <button
@@ -342,8 +342,8 @@ export function AddModelDialog(props: {
           </div>
         )}
       </div>
-      <p className="launcher-hint">{t("hf.footer", { server })}</p>
-      <div className="dialog-actions">
+      <div className="hf-footer">
+        <p className="hf-footer-hint">{t("hf.footer", { server })}</p>
         <button type="button" className="secondary-button" onClick={props.onClose}>
           {t("common.close")}
         </button>
@@ -352,22 +352,158 @@ export function AddModelDialog(props: {
   );
 }
 
-function VariantList(props: {
-  repo: string;
+/** The light as dots in its color plus its word: never color alone. */
+function FitTag(props: { fit: ModelFit; t: Translate; language: string; word?: string }) {
+  const { fit, t } = props;
+  return (
+    <span className={`hf-fit fit-${fit.level}`} title={fitTooltip(fit, t, props.language)}>
+      <span className="hf-fit-dots" aria-hidden="true">
+        {fitDots(fit.level)}
+      </span>
+      <span className="hf-fit-word">{props.word ?? fitLabel(fit.level, t)}</span>
+    </span>
+  );
+}
+
+/** One line above the list that says what the three lights mean. */
+function Legend({ t }: { t: Translate }) {
+  const entries: { level: FitLevel; text: string }[] = [
+    { level: "green", text: t("hf.legendGreen") },
+    { level: "yellow", text: t("hf.legendYellow") },
+    { level: "red", text: t("hf.legendRed") },
+  ];
+  return (
+    <p className="hf-legend">
+      {entries.map((entry) => (
+        <span key={entry.level} className="hf-legend-item">
+          <span className={`hf-fit-dots fit-${entry.level}`} aria-hidden="true">
+            {fitDots(entry.level)}
+          </span>
+          <strong>{fitLabel(entry.level, t)}</strong> {entry.text}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** Whether the element has come into view once; without IntersectionObserver at once. */
+function useSeen(element: React.RefObject<HTMLElement | null>): boolean {
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    const target = element.current;
+    if (seen || target === null) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
+    });
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+    };
+  }, [element, seen]);
+  return seen;
+}
+
+/** What a card needs to start, follow and cancel installations of its repo's variants. */
+interface InstallProps {
   server: InstallServer;
-  load: VariantLoad | undefined;
   installs: readonly InstallView[];
   starting: ReadonlySet<string>;
   startErrors: Readonly<Record<string, HubError>>;
-  showBig: boolean;
-  onShowBig: () => void;
   onInstall: (repo: string, quant: string) => void;
   onCancel: (job: number) => void;
-  onRetryLoad: () => void;
   t: Translate;
   language: string;
-}) {
-  const { t, load } = props;
+}
+
+function RepoCard(
+  props: InstallProps & {
+    repo: HfRepo;
+    open: boolean;
+    load: VariantLoad | undefined;
+    showBig: boolean;
+    onSeen: () => void;
+    onToggle: () => void;
+    onShowBig: () => void;
+    onRetryLoad: () => void;
+  },
+) {
+  const { repo, load, t, language } = props;
+  const server = SERVER_NAMES[props.server];
+  const card = useRef<HTMLLIElement>(null);
+  const seen = useSeen(card);
+  const tableId = useId();
+  const nameId = useId();
+  const { onSeen } = props;
+  useEffect(() => {
+    if (seen) onSeen();
+    // Once it is in view; the callback is new on every render of the dialog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seen]);
+
+  const { owner, name } = repoParts(repo.id);
+  const meta = [
+    owner === "" ? "" : t("hf.by", { owner }),
+    t("hf.downloads", { count: formatDownloads(repo.downloads, language) }),
+    repo.license === undefined
+      ? t("hf.licenseUnknown")
+      : t("hf.license", { license: repo.license }),
+  ].filter((part) => part !== "");
+  const data = load?.kind === "done" ? load.data : null;
+  const gated = repo.gated || data?.gated === true;
+  const variants = data === null || gated ? [] : data.variants;
+
+  return (
+    <li ref={card} className={props.open ? "hf-card open" : "hf-card"} aria-labelledby={nameId}>
+      <div className="hf-card-head">
+        <h3 id={nameId} className="hf-card-name" title={repo.id}>
+          {name}
+        </h3>
+        {gated && (
+          <span className="hf-badge warn">
+            <LockIcon size={12} />
+            {t("hf.gated")}
+          </span>
+        )}
+      </div>
+      <p className="hf-card-meta">{meta.join(" · ")}</p>
+      {gated ? <p className="hf-note">{t("hf.gatedHint", { server })}</p> : <Summary {...props} />}
+      <RepoProgress {...props} repo={repo.id} />
+      {variants.length > 0 && (
+        <button
+          type="button"
+          className="link-button hf-toggle"
+          aria-expanded={props.open}
+          aria-controls={tableId}
+          onClick={props.onToggle}
+        >
+          <span className="hf-chevron" aria-hidden="true">
+            {props.open ? "▾" : "▸"}
+          </span>
+          {props.open ? t("hf.hideVariants") : t("hf.showVariants", { count: variants.length })}
+        </button>
+      )}
+      {props.open && data !== null && !gated && (
+        <div id={tableId}>
+          <VariantTable {...props} repo={repo.id} variants={variants} multiFile={data.multiFile} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The closed card's answer: the variants counted per light, the recommended one with its size
+ * and the button that installs it. While the variants load, one calm line.
+ */
+function Summary(
+  props: InstallProps & {
+    repo: HfRepo;
+    open: boolean;
+    load: VariantLoad | undefined;
+    onRetryLoad: () => void;
+  },
+) {
+  const { load, t, language } = props;
   const server = SERVER_NAMES[props.server];
   if (load === undefined || load.kind === "loading") {
     return <p className="hf-note">{t("hf.variantsLoading")}</p>;
@@ -382,27 +518,243 @@ function VariantList(props: {
       </p>
     );
   }
-  if (load.data.gated) return <p className="hf-note">{t("hf.gatedHint", { server })}</p>;
-  const multiFile = load.data.multiFile;
-  const multiNote =
-    multiFile === 0 ? null : (
-      <p className="hf-note">
-        {multiFile === 1
-          ? t("hf.multiFileOne", { server })
-          : t("hf.multiFile", { count: multiFile, server })}
-      </p>
-    );
-  if (load.data.variants.length === 0) {
-    return multiNote ?? <p className="hf-note">{t("hf.noVariants")}</p>;
+  const { variants, multiFile } = load.data;
+  const multiText =
+    multiFile === 1
+      ? t("hf.multiFileOne", { server })
+      : t("hf.multiFile", { count: multiFile, server });
+  if (variants.length === 0) {
+    return <p className="hf-note">{multiFile > 0 ? multiText : t("hf.noVariants")}</p>;
   }
-  const { shown, tooBig, allTooBig } = splitVariants(load.data.variants);
-  const rows = props.showBig ? [...shown, ...tooBig] : shown;
+  const summary = summarizeVariants(variants);
+  const pick = summary.recommended;
   return (
     <>
-      {allTooBig && <p className="hf-note">{t("hf.allTooBig")}</p>}
-      {rows.map((variant) => (
-        <VariantRow key={variant.quant} variant={variant} {...props} />
+      <p className="hf-summary">
+        <span className="sr-only">{t("hf.summaryLabel")}: </span>
+        {SUMMARY_LEVELS.filter((level) => summary.counts[level] > 0).map((level) => (
+          <span key={level} className={`hf-count fit-${level}`}>
+            <span className="hf-fit-dots" aria-hidden="true">
+              {fitDots(level)}
+            </span>
+            <span className="hf-count-text">
+              {t("hf.summaryCount", { label: fitLabel(level, t), count: summary.counts[level] })}
+            </span>
+          </span>
+        ))}
+        {multiFile > 0 && (
+          <span className="hf-count hf-count-multi" title={multiText}>
+            {t("hf.multiFileShort", { count: multiFile })}
+            <span className="sr-only"> ({multiText})</span>
+          </span>
+        )}
+      </p>
+      {/* Opened, the table shows the recommended variant with its strong button. */}
+      {props.open ? null : pick === null ? (
+        <p className="hf-note">{t("hf.noPick")}</p>
+      ) : (
+        <div className="hf-pick">
+          <span className="hf-pick-label">{t("hf.recommended")}</span>
+          <span className="hf-pick-what">
+            <span className="hf-quant">{pick.quant}</span>
+            <span className="hf-pick-detail">
+              {[qualityLabel(pick.quant, t), formatSize(pick.size, language)]
+                .filter((part) => part !== "")
+                .join(" · ")}
+            </span>
+          </span>
+          <FitTag fit={pick.fit} t={t} language={language} />
+          <span className="hf-pick-action">
+            <InstallAction {...props} repo={props.repo.id} quant={pick.quant} strong />
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The button of one variant, or what stands in its place while it runs or once it is in. */
+function InstallAction(props: InstallProps & { repo: string; quant: string; strong: boolean }) {
+  const { t } = props;
+  const server = SERVER_NAMES[props.server];
+  const key = `${props.repo}:${props.quant}`;
+  const view = installFor(props.installs, props.server, props.repo, props.quant);
+  if (view?.phase === "done") {
+    return (
+      <span className="hf-done">
+        <CheckIcon size={13} />
+        {t("hf.installed")}
+      </span>
+    );
+  }
+  const active = view !== undefined && isActive(view);
+  const busy = active || props.starting.has(key);
+  const failed = view?.phase === "failed" ? view.error : undefined;
+  const full = t("hf.install", { server });
+  // The strong button names the program; the quiet ones in the table say only "Install", the
+  // column and the row say the rest (and the accessible name says all of it).
+  const label = busy
+    ? t("hf.running")
+    : failed === undefined
+      ? props.strong
+        ? full
+        : t("hf.installShort")
+      : failed.code === "cancelled"
+        ? t("hf.installAgain", { server })
+        : t("hf.retry");
+  return (
+    <button
+      type="button"
+      // One strong button per card: the recommended variant; the others stay quiet.
+      className={props.strong ? "primary-button" : "secondary-button"}
+      disabled={busy}
+      aria-label={busy ? undefined : `${failed === undefined ? full : label}: ${props.quant}`}
+      onClick={() => {
+        props.onInstall(props.repo, props.quant);
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
+/**
+ * The installations of this repo, on the card itself, so they stay in sight whether the card is
+ * open or not: a bar with its line while one runs, then what came of it.
+ */
+function RepoProgress(props: InstallProps & { repo: string }) {
+  const { t, language } = props;
+  const server = SERVER_NAMES[props.server];
+  const views = repoInstalls(props.installs, props.server, props.repo);
+  const startErrors = Object.entries(props.startErrors).filter(([key]) =>
+    key.startsWith(`${props.repo}:`),
+  );
+  if (views.length === 0 && startErrors.length === 0) return null;
+  return (
+    <div className="hf-installs">
+      {views.map((view) => {
+        const percent = percentDone(view);
+        const failed = view.phase === "failed" ? view.error : undefined;
+        const cancelled = failed?.code === "cancelled";
+        return (
+          <div key={view.job} className="hf-install">
+            {isActive(view) && (
+              <>
+                <div className="hf-progress-line">
+                  <span className="hf-quant">{view.quant}</span>
+                  {/* No live region: the line changes four times a second; the bar has the value. */}
+                  <span className="hf-progress-text">{progressText(view, t, language)}</span>
+                  {props.server === "ollama" && (
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => {
+                        props.onCancel(view.job);
+                      }}
+                    >
+                      {t("hf.cancel")}
+                    </button>
+                  )}
+                </div>
+                <div
+                  className={percent === null ? "hf-bar indeterminate" : "hf-bar"}
+                  role="progressbar"
+                  aria-label={t("hf.progressLabel", { model: `${props.repo} ${view.quant}` })}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  {...(percent === null ? {} : { "aria-valuenow": percent })}
+                >
+                  <span style={{ width: `${String(percent ?? 100)}%` }} />
+                </div>
+                <p className="hf-note">
+                  {props.server === "ollama"
+                    ? t("hf.continuesOllama")
+                    : t("hf.continues", { server })}
+                </p>
+              </>
+            )}
+            {view.phase === "done" && (
+              <p className="hf-note ok" role="status">
+                {view.already ? t("hf.alreadyInstalled", { server }) : t("hf.done", { server })}
+              </p>
+            )}
+            {failed !== undefined && (
+              <p
+                className={cancelled ? "hf-note" : "hf-note error-text"}
+                role={cancelled ? "status" : "alert"}
+              >
+                {cancelled ? t("hf.cancelled") : hubErrorText(failed, server, t)}
+              </p>
+            )}
+          </div>
+        );
+      })}
+      {startErrors.map(([key, error]) => (
+        <p key={key} className="hf-note error-text" role="alert">
+          {hubErrorText(error, server, t)}
+        </p>
       ))}
+    </div>
+  );
+}
+
+/**
+ * The opened card: every variant in a table, light, quantization with its quality word, size and
+ * action. Those too big for this computer wait behind one line, unless nothing else is left.
+ */
+function VariantTable(
+  props: InstallProps & {
+    repo: string;
+    variants: readonly HfVariant[];
+    multiFile: number;
+    showBig: boolean;
+    onShowBig: () => void;
+  },
+) {
+  const { t, language } = props;
+  const server = SERVER_NAMES[props.server];
+  const { shown, tooBig, allTooBig } = splitVariants(props.variants);
+  const rows = props.showBig ? [...shown, ...tooBig] : shown;
+  return (
+    <div className="hf-variants">
+      {allTooBig && <p className="hf-note">{t("hf.allTooBig")}</p>}
+      <table className="hf-table">
+        <thead>
+          <tr>
+            <th scope="col">{t("hf.col.fit")}</th>
+            <th scope="col">{t("hf.col.variant")}</th>
+            <th scope="col" className="hf-num">
+              {t("hf.col.size")}
+            </th>
+            <th scope="col">
+              <span className="sr-only">{t("hf.col.action")}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((variant) => (
+            <tr key={variant.quant} className="hf-variant">
+              <td>
+                <FitTag
+                  fit={variant.fit}
+                  t={t}
+                  language={language}
+                  {...(variant.fit.level === "red" ? { word: t("hf.tooBigForPc") } : {})}
+                />
+              </td>
+              <td>
+                <span className="hf-quant">{variant.quant}</span>
+                <span className="hf-quality">{qualityLabel(variant.quant, t)}</span>
+                {variant.recommended && <span className="hf-badge ok">{t("hf.recommended")}</span>}
+              </td>
+              <td className="hf-num hf-size">{formatSize(variant.size, language)}</td>
+              <td className="hf-action">
+                <InstallAction {...props} quant={variant.quant} strong={variant.recommended} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {!props.showBig && tooBig.length > 0 && (
         <p className="hf-note">
           {tooBig.length === 1
@@ -413,119 +765,11 @@ function VariantList(props: {
           </button>
         </p>
       )}
-      {multiNote}
-    </>
-  );
-}
-
-function VariantRow(props: {
-  variant: HfVariant;
-  repo: string;
-  server: InstallServer;
-  installs: readonly InstallView[];
-  starting: ReadonlySet<string>;
-  startErrors: Readonly<Record<string, HubError>>;
-  onInstall: (repo: string, quant: string) => void;
-  onCancel: (job: number) => void;
-  t: Translate;
-  language: string;
-}) {
-  const { variant, t, language } = props;
-  const server = SERVER_NAMES[props.server];
-  const key = `${props.repo}:${variant.quant}`;
-  const view = installFor(props.installs, props.server, props.repo, variant.quant);
-  const active = view !== undefined && isActive(view);
-  const busy = active || props.starting.has(key);
-  const startError = props.startErrors[key];
-  const percent = view === undefined ? null : percentDone(view);
-  const failed = view?.phase === "failed" ? view.error : undefined;
-  const cancelled = failed?.code === "cancelled";
-  return (
-    <div className="hf-variant-block">
-      <div className="hf-variant">
-        <span
-          className={`fit-lamp fit-${variant.fit.level}`}
-          title={fitTooltip(variant.fit, t, language)}
-        >
-          <span aria-hidden="true">{fitDots(variant.fit.level)}</span>
-          <span className="sr-only">{fitLabel(variant.fit.level, t)}</span>
-        </span>
-        <span className="hf-quant">{variant.quant}</span>
-        <span className="hf-size">{formatSize(variant.size, language)}</span>
-        <span className="hf-fit-word" title={fitTooltip(variant.fit, t, language)}>
-          {variant.fit.level === "red" ? t("hf.tooBigForPc") : fitLabel(variant.fit.level, t)}
-        </span>
-        {variant.recommended && <span className="hf-badge ok">{t("hf.recommended")}</span>}
-        <span className="hf-action">
-          {view?.phase === "done" ? (
-            <span className="hf-done">{t("hf.installed")}</span>
-          ) : (
-            <button
-              type="button"
-              // One strong button per list: the recommended variant; the others stay quiet.
-              className={variant.recommended ? "primary-button" : "secondary-button"}
-              disabled={busy}
-              onClick={() => {
-                props.onInstall(props.repo, variant.quant);
-              }}
-            >
-              {failed === undefined
-                ? t("hf.install", { server })
-                : cancelled
-                  ? t("hf.installAgain", { server })
-                  : t("hf.retry")}
-            </button>
-          )}
-        </span>
-      </div>
-      {view !== undefined && active && (
-        <div className="hf-progress">
-          <div
-            className={percent === null ? "hf-bar indeterminate" : "hf-bar"}
-            role="progressbar"
-            aria-label={t("hf.progressLabel", { model: `${props.repo} ${variant.quant}` })}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            {...(percent === null ? {} : { "aria-valuenow": percent })}
-          >
-            <span style={{ width: `${String(percent ?? 100)}%` }} />
-          </div>
-          <div className="hf-progress-line">
-            {/* No live region: the line changes four times a second; the bar carries the value. */}
-            <span>{progressText(view, t, language)}</span>
-            {props.server === "ollama" && (
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => {
-                  props.onCancel(view.job);
-                }}
-              >
-                {t("hf.cancel")}
-              </button>
-            )}
-          </div>
-          <p className="hf-note">
-            {props.server === "ollama" ? t("hf.continuesOllama") : t("hf.continues", { server })}
-          </p>
-        </div>
-      )}
-      {view?.phase === "done" && (
-        <p className="hf-note ok" role="status">
-          {view.already ? t("hf.alreadyInstalled", { server }) : t("hf.done", { server })}
-        </p>
-      )}
-      {failed !== undefined && (
-        <p
-          className={cancelled ? "hf-note" : "hf-note error-text"}
-          role={cancelled ? "status" : "alert"}
-        >
-          {cancelled ? t("hf.cancelled") : hubErrorText(failed, server, t)}
-        </p>
-      )}
-      {startError !== undefined && (
-        <p className="hf-note error-text" role="alert">
-          {hubErrorText(startError, server, t)}
+      {props.multiFile > 0 && (
+        <p className="hf-note">
+          {props.multiFile === 1
+            ? t("hf.multiFileOne", { server })
+            : t("hf.multiFile", { count: props.multiFile, server })}
         </p>
       )}
     </div>

@@ -76,6 +76,8 @@ export interface LocalModel {
   label: string;
   /** In memory right now, so it answers without a wait. */
   loaded: boolean;
+  /** The size on disk in bytes, as the server reports it; missing when it does not. */
+  size?: number;
   /** Missing: no statement (an older backend, or no size and hardware known). */
   fit?: ModelFit;
 }
@@ -221,10 +223,12 @@ function parseServer(value: unknown): LocalServer | null {
       if (!validModelId(id) || seen.has(id)) continue;
       seen.add(id);
       const fit = parseFit(field(item, "fit"));
+      const size = bytes(field(item, "size"));
       models.push({
         id,
         label: labelOf(field(item, "label"), id),
         loaded: field(item, "loaded") === true,
+        ...(size === undefined ? {} : { size }),
         // No stop is the same as none sent: the model then reads as "size unknown".
         ...(fit.level === "unknown" ? {} : { fit }),
       });
@@ -279,6 +283,7 @@ function sameServer(a: LocalServer, b: LocalServer): boolean {
         model.id === other.id &&
         model.label === other.label &&
         model.loaded === other.loaded &&
+        model.size === other.size &&
         sameFit(model.fit, other.fit)
       );
     })
@@ -396,6 +401,8 @@ export interface ModelEntry {
   model: SessionModel;
   label: string;
   loaded: boolean;
+  /** A local model's size on disk in bytes, when its server reports it. */
+  size?: number;
   /** A local model's traffic light; only local models have one. */
   fit?: ModelFit;
   /** An Ollama model installed from Hugging Face: the menu offers to remove it. */
@@ -479,6 +486,7 @@ export function modelSections(
         model: { source: id, id: model.id },
         label: model.label,
         loaded: model.loaded,
+        ...(model.size === undefined ? {} : { size: model.size }),
         fit: model.fit ?? UNKNOWN_FIT,
         ...(removableModel(id, model.id) ? { removable: true as const } : {}),
         efforts: [],
