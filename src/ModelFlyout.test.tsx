@@ -28,6 +28,7 @@ function state(count: number): LocalLlmState {
     lmstudio: { running: false, models: [] },
     llamaapp: { running: false, models: [] },
     strata: { running: false, models: [] },
+    unsloth: { running: false, models: [] },
   };
 }
 

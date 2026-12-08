@@ -2432,7 +2432,14 @@ commands=['x']
                 effort: None,
             };
             let started = launch(spec, &choice, &Default::default()).unwrap();
-            assert_eq!(started.key, Some(CloudProvider::Openrouter), "{}", agent.id);
+            assert_eq!(
+                started.key,
+                Some(crate::start_model::KeyOwner::Cloud(
+                    CloudProvider::Openrouter
+                )),
+                "{}",
+                agent.id
+            );
             assert!(
                 started.args.iter().all(|arg| !arg.contains(KEY)),
                 "{}",
@@ -2638,6 +2645,22 @@ commands=['x']
         }
         assert_eq!(support("hermes").llamaapp, SourceSupport::Unchecked);
         assert_eq!(support("goose").strata, SourceSupport::Unchecked);
+        assert_eq!(claude.unsloth, SourceSupport::Yes);
+        assert_eq!(support("qwen").unsloth, SourceSupport::Unchecked);
+        // Aider takes the others but not Unsloth: its own config and .env override the key.
+        assert_eq!(support("aider").strata, SourceSupport::Yes);
+        assert_eq!(
+            support("aider").unsloth,
+            SourceSupport::No {
+                reason: NoReason::ConfigFileOnly
+            }
+        );
+        assert_eq!(
+            gemini.unsloth,
+            SourceSupport::No {
+                reason: NoReason::OtherProtocol
+            }
+        );
         let pi = support("pi");
         assert_eq!(pi.openrouter, SourceSupport::Yes);
         assert_eq!(
@@ -2732,8 +2755,13 @@ commands=['x']
             LocalServer::Llamaapp,
             LocalServer::Strata,
         ];
-        assert_eq!(servers("claude"), all);
-        assert_eq!(servers("codex"), all);
+        // Unsloth only where the program takes a bearer key from a variable that nothing in the
+        // project can override: Claude Code and Codex CLI. Aider's environment loses to the user's
+        // .aider.conf.yml and a project's .env, so a real OpenAI key could end up at Unsloth.
+        let mut with_unsloth = all.clone();
+        with_unsloth.push(LocalServer::Unsloth);
+        assert_eq!(servers("claude"), with_unsloth);
+        assert_eq!(servers("codex"), with_unsloth);
         assert_eq!(servers("aider"), all);
         assert!(servers("gemini").is_empty());
         assert_eq!(servers("hermes"), both);
@@ -2926,6 +2954,53 @@ commands=['x']
             assert_eq!(launch.args[4], "--openai-api-key");
             assert!(launch.env.is_empty());
         }
+        // Unsloth: the key never goes into an argument; it is `{key}` in a variable, filled from
+        // the keychain at the start, and the launch names the server as the key's owner.
+        let unsloth = |agent: &Agent| {
+            crate::start_model::launch(
+                agent.profile.model_spec(),
+                &crate::start_model::StartModel {
+                    source: crate::start_model::ModelSource::Unsloth,
+                    id: "m".into(),
+                    effort: None,
+                },
+                &Default::default(),
+            )
+            .unwrap()
+        };
+        for id in ["claude", "codex"] {
+            let launch = unsloth(&Agent::from_catalog(get(id).clone()));
+            assert_eq!(
+                launch.key,
+                Some(crate::start_model::KeyOwner::Local(LocalServer::Unsloth)),
+                "{id}"
+            );
+            assert!(launch.args.iter().all(|arg| !arg.contains("{key}")), "{id}");
+            assert!(launch.env.iter().any(|(_, value)| value == "{key}"), "{id}");
+        }
+        let launch = unsloth(&claude);
+        assert_eq!(launch.args, strings(&["--model", "m"]));
+        assert!(launch.env.contains(&(
+            "ANTHROPIC_BASE_URL".to_owned(),
+            "http://127.0.0.1:8888".to_owned()
+        )));
+        assert!(launch
+            .env
+            .contains(&("ANTHROPIC_AUTH_TOKEN".to_owned(), "{key}".to_owned())));
+        assert!(launch
+            .env
+            .contains(&("ANTHROPIC_API_KEY".to_owned(), String::new())));
+        let launch = unsloth(&Agent::from_catalog(get("codex").clone()));
+        assert!(launch
+            .args
+            .contains(&"model_providers.unsloth.base_url=http://127.0.0.1:8888/v1".to_owned()));
+        assert!(launch
+            .args
+            .contains(&"model_providers.unsloth.env_key=UNSLOTH_API_KEY".to_owned()));
+        assert_eq!(
+            launch.env,
+            vec![("UNSLOTH_API_KEY".to_owned(), "{key}".to_owned())]
+        );
         // Aider's LM Studio base carries /v1.
         let aider = Agent::from_catalog(get("aider").clone());
         let launch = crate::start_model::launch(
@@ -3113,6 +3188,7 @@ commands=['x']
             lmstudio: None,
             llamaapp: None,
             strata: None,
+            unsloth: None,
         });
         // Same program, nothing of its own: the catalog's fields.
         let merged = merge(vec![user("claude", "claude")], vec![entry.clone()]);

@@ -34,8 +34,10 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Programm der Definition                         | definition program                | whose definitions: `agent_program`, `DefProgram` (`claude`, `codex`)                                  |
 | Standardmodell (Sub-Agenten)                    | default model                     | per program for every session Hangar starts; `agent_models.rs`                                        |
 | Denkaufwand                                     | reasoning effort                  | Codex CLI's `model_reasoning_effort`                                                                  |
-| Lokaler Server (Modelle)                        | local server                      | Ollama, LM Studio, Llama (llama.app) or Strata, here or in the network; `local_llm.rs`, ADR 0022      |
+| Lokaler Server (Modelle)                        | local server                      | Ollama, LM Studio, Llama, Strata or Unsloth, here or in the network; `local_llm.rs`, ADR 0022         |
 | Llama (llama.app)                               | Llama (llama.app)                 | Llama desktop app of the llama.cpp team, a local server, id `llamaapp`; not a Llama model             |
+| Server-Hinweis                                  | server hint                       | shown for an off server: program runs without it, key missing or refused; `local_apps.rs`             |
+| Schlüssel eines lokalen Servers                 | local server key                  | Unsloth API key, only in the OS keychain (`local_unsloth`); `local_keys.rs`                           |
 | Modell-Ampel                                    | model fit light                   | three dots next to a local model: green fits the VRAM, yellow needs RAM, red is too big               |
 | Grafikspeicher (VRAM)                           | video memory (VRAM)               | dedicated memory of a graphics card, the largest of any adapter; `hardware.rs`                        |
 | Serveradresse (lokaler Server)                  | server address                    | `http(s)://host[:port]` set in Settings > Providers, else the default; `local_address.rs`             |

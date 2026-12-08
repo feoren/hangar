@@ -28,6 +28,7 @@ const DEFAULTS = {
     defaultAddress: "http://127.0.0.1:8080",
     plainRemote: false,
   },
+  unsloth: { address: null, defaultAddress: "http://127.0.0.1:8888", plainRemote: false },
 };
 
 describe("parseLocalAddresses", () => {
@@ -44,6 +45,7 @@ describe("parseLocalAddresses", () => {
       parseLocalAddresses({ ollama: DEFAULTS.ollama, lmstudio: DEFAULTS.lmstudio }),
     ).toBeNull();
     expect(parseLocalAddresses({ ...DEFAULTS, strata: undefined })).toBeNull();
+    expect(parseLocalAddresses({ ...DEFAULTS, unsloth: undefined })).toBeNull();
     expect(
       parseLocalAddresses({ ...DEFAULTS, ollama: { ...DEFAULTS.ollama, address: 7 } }),
     ).toBeNull();

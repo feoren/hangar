@@ -772,7 +772,7 @@ pub fn list_sessions(manager: Manager<'_>) -> Vec<SessionInfo> {
 /// (Settings); `start_prompt`: a first prompt by name, whose text comes from the catalog, never
 /// from the window. Both apply only where the program takes them ([`crate::instructions`]).
 /// `skill`: the skill a skill prompt is about (ADR 0039), checked against the catalog.
-/// `model`: `{ source: "provider" | "ollama" | "lmstudio" | "llamaapp" | "strata", id }`, one of the program's vendor
+/// `model`: `{ source: "provider" | "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth", id }`, one of the program's vendor
 /// models or a model of a local server it can run against (ADR 0022); checked before anything
 /// starts, an error rather than the program's default when it does not fit.
 ///
@@ -2843,6 +2843,93 @@ pub async fn local_llm_refresh(app: tauri::AppHandle) -> crate::local_llm::Local
     })
     .await
     .unwrap_or_default()
+}
+
+/// Stores a local server's API key (Unsloth) in the OS keychain only, then probes at once with
+/// it. Main window only. Answers the new state of the servers, never the key.
+#[tauri::command]
+pub async fn set_local_server_key(
+    window: tauri::Window,
+    app: tauri::AppHandle,
+    server: crate::start_model::LocalServer,
+    value: String,
+) -> Result<crate::local_llm::LocalLlmState, crate::cloud_models::KeyError> {
+    main_store::check_main(window.label()).map_err(|_| SecretError::Denied("window".into()))?;
+    let value = zeroize::Zeroizing::new(value);
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<std::sync::Arc<crate::local_keys::LocalKeys>>()
+            .set(server, &value)?;
+        // The key is bound to the address in effect now; at another address it is not sent.
+        let book = app.state::<std::sync::Arc<crate::local_address::LocalAddressBook>>();
+        if let Err(error) = book.bind_key(server) {
+            // Not bound means not usable: do not leave a key behind that nothing can place.
+            let _ = app
+                .state::<std::sync::Arc<crate::local_keys::LocalKeys>>()
+                .delete(server);
+            eprintln!("hangar: the {} key was not bound: {error}", server.name());
+            return Err(crate::cloud_models::KeyError::Secret(SecretError::Task(
+                "binding".into(),
+            )));
+        }
+        Ok::<_, crate::cloud_models::KeyError>(refreshed(&app))
+    })
+    .await
+    .map_err(|error| SecretError::Task(error.to_string()))?
+}
+
+/// Deletes a local server's API key from the keychain, then probes at once.
+#[tauri::command]
+pub async fn delete_local_server_key(
+    window: tauri::Window,
+    app: tauri::AppHandle,
+    server: crate::start_model::LocalServer,
+) -> Result<crate::local_llm::LocalLlmState, crate::cloud_models::KeyError> {
+    main_store::check_main(window.label()).map_err(|_| SecretError::Denied("window".into()))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<std::sync::Arc<crate::local_keys::LocalKeys>>()
+            .delete(server)?;
+        // Nothing to bind any more; a failed write here only leaves a binding without a key.
+        let _ = app
+            .state::<std::sync::Arc<crate::local_address::LocalAddressBook>>()
+            .unbind_key(server);
+        Ok::<_, crate::cloud_models::KeyError>(refreshed(&app))
+    })
+    .await
+    .map_err(|error| SecretError::Task(error.to_string()))?
+}
+
+/// Starts a local server's own server where that is safe and documented: LM Studio's `lms server
+/// start` (local_apps.rs). Main window only. Probes again afterwards and answers the new state.
+#[tauri::command]
+pub async fn start_local_server(
+    window: tauri::Window,
+    app: tauri::AppHandle,
+    gate: State<'_, std::sync::Arc<crate::local_apps::StartGate>>,
+    server: crate::start_model::LocalServer,
+) -> Result<crate::local_llm::LocalLlmState, crate::local_apps::StartError> {
+    main_store::check_main(window.label())
+        .map_err(|_| crate::local_apps::StartError::Unsupported)?;
+    let gate = std::sync::Arc::clone(&gate);
+    tauri::async_runtime::spawn_blocking(move || {
+        // One start at a time: a second one answers `busy` at once.
+        gate.run(|| crate::local_apps::start_lmstudio_server(server))?;
+        Ok::<_, crate::local_apps::StartError>(refreshed(&app))
+    })
+    .await
+    .map_err(|_| crate::local_apps::StartError::Failed)?
+}
+
+/// Probes the local servers and sends the new state when it changed.
+fn refreshed(app: &tauri::AppHandle) -> crate::local_llm::LocalLlmState {
+    let (state, changed) = app.state::<crate::local_llm::LocalLlmMonitor>().refresh();
+    if changed {
+        let _ = app.emit_to(
+            crate::panel_window::MAIN_LABEL,
+            crate::local_llm::EVENT,
+            &state,
+        );
+    }
+    state
 }
 
 /// The local servers' addresses for Settings (local_address.rs): the one set or the default.

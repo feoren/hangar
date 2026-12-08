@@ -73,14 +73,10 @@ impl Serialize for KeyError {
     }
 }
 
-/// Stores the provider's key. Leading and trailing whitespace (from a copy) goes; a key with a
+/// The key as it is stored: leading and trailing whitespace (from a copy) goes; a key with a
 /// space, a line break or another control character inside is refused, since no provider issues
 /// one and it would break the variable it goes into.
-pub fn set_key(
-    store: &dyn SecretStore,
-    provider: CloudProvider,
-    value: &str,
-) -> Result<(), KeyError> {
+pub fn checked_key(value: &str) -> Result<&str, KeyError> {
     let value = value.trim();
     if value.is_empty() {
         return Err(KeyError::Empty);
@@ -91,7 +87,16 @@ pub fn set_key(
     if value.encode_utf16().count() > MAX_VALUE_UNITS {
         return Err(KeyError::TooLong);
     }
-    store.set(provider.account(), value)?;
+    Ok(value)
+}
+
+/// Stores the provider's key ([`checked_key`]).
+pub fn set_key(
+    store: &dyn SecretStore,
+    provider: CloudProvider,
+    value: &str,
+) -> Result<(), KeyError> {
+    store.set(provider.account(), checked_key(value)?)?;
     Ok(())
 }
 

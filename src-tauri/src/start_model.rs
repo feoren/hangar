@@ -85,7 +85,8 @@ impl LocalLaunch {
     }
 }
 
-/// `local = { ollama = {...}, lmstudio = {...}, llamaapp = {...}, strata = {...} }` of a catalog entry or profile.
+/// `local = { ollama = {...}, lmstudio = {...}, llamaapp = {...}, strata = {...}, unsloth = {...} }`
+/// of a catalog entry or profile.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocalSpecs {
@@ -97,6 +98,8 @@ pub struct LocalSpecs {
     pub llamaapp: Option<LocalLaunch>,
     #[serde(default)]
     pub strata: Option<LocalLaunch>,
+    #[serde(default)]
+    pub unsloth: Option<LocalLaunch>,
 }
 
 impl LocalSpecs {
@@ -106,6 +109,7 @@ impl LocalSpecs {
             LocalServer::Lmstudio => self.lmstudio.as_ref(),
             LocalServer::Llamaapp => self.llamaapp.as_ref(),
             LocalServer::Strata => self.strata.as_ref(),
+            LocalServer::Unsloth => self.unsloth.as_ref(),
         }
     }
 
@@ -138,10 +142,18 @@ pub enum LocalServer {
     Llamaapp,
     /// Strata, the local inference server of github.com/Niko1221/Strata.
     Strata,
+    /// Unsloth (Studio and Desktop), whose API takes a key in every request.
+    Unsloth,
 }
 
 impl LocalServer {
-    pub const ALL: [Self; 4] = [Self::Ollama, Self::Lmstudio, Self::Llamaapp, Self::Strata];
+    pub const ALL: [Self; 5] = [
+        Self::Ollama,
+        Self::Lmstudio,
+        Self::Llamaapp,
+        Self::Strata,
+        Self::Unsloth,
+    ];
 
     /// The server's default base URL on this machine, the value of `{base}` while Settings name
     /// no other address ([`crate::local_address::LocalAddresses::base`]).
@@ -151,6 +163,18 @@ impl LocalServer {
             Self::Lmstudio => "http://127.0.0.1:1234",
             Self::Llamaapp => "http://127.0.0.1:9931",
             Self::Strata => "http://127.0.0.1:8080",
+            // The port of Unsloth Studio and Desktop; port 8888 is also Jupyter's, so the probe
+            // asks for Unsloth's own marker ([`crate::local_llm::probe_unsloth`]).
+            Self::Unsloth => "http://127.0.0.1:8888",
+        }
+    }
+
+    /// The keychain account of the server's API key, for the servers that demand one. The name
+    /// holds no `/` ([`CloudProvider::account`]), so it never meets a profile's secret.
+    pub fn key_account(self) -> Option<&'static str> {
+        match self {
+            Self::Unsloth => Some("local_unsloth"),
+            Self::Ollama | Self::Lmstudio | Self::Llamaapp | Self::Strata => None,
         }
     }
 
@@ -160,6 +184,32 @@ impl LocalServer {
             Self::Lmstudio => "LM Studio",
             Self::Llamaapp => "Llama (llama.app)",
             Self::Strata => "Strata",
+            Self::Unsloth => "Unsloth",
+        }
+    }
+}
+
+/// Whose key fills `{key}` of a model's variables: a cloud provider's or a local server's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyOwner {
+    Cloud(CloudProvider),
+    Local(LocalServer),
+}
+
+impl KeyOwner {
+    /// The keychain account of the key.
+    pub fn account(self) -> &'static str {
+        match self {
+            Self::Cloud(provider) => provider.account(),
+            // A server without a key never becomes an owner ([`launch`]).
+            Self::Local(server) => server.key_account().unwrap_or_default(),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Cloud(provider) => provider.name(),
+            Self::Local(server) => server.name(),
         }
     }
 }
@@ -265,6 +315,7 @@ pub enum ModelSource {
     Lmstudio,
     Llamaapp,
     Strata,
+    Unsloth,
     /// A model of OpenRouter (ADR 0038).
     Openrouter,
 }
@@ -276,6 +327,7 @@ impl ModelSource {
             Self::Lmstudio => Some(LocalServer::Lmstudio),
             Self::Llamaapp => Some(LocalServer::Llamaapp),
             Self::Strata => Some(LocalServer::Strata),
+            Self::Unsloth => Some(LocalServer::Unsloth),
             Self::Provider | Self::Openrouter => None,
         }
     }
@@ -283,7 +335,12 @@ impl ModelSource {
     pub fn cloud(self) -> Option<CloudProvider> {
         match self {
             Self::Openrouter => Some(CloudProvider::Openrouter),
-            Self::Provider | Self::Ollama | Self::Lmstudio | Self::Llamaapp | Self::Strata => None,
+            Self::Provider
+            | Self::Ollama
+            | Self::Lmstudio
+            | Self::Llamaapp
+            | Self::Strata
+            | Self::Unsloth => None,
         }
     }
 }
@@ -305,11 +362,15 @@ pub struct StartModel {
 pub struct ModelLaunch {
     /// Placed after the start arguments, before the sub-agent and first prompt arguments.
     pub args: Vec<String>,
-    /// Applied after the profile's variables and its secrets. A cloud provider's values may
+    /// Applied after the profile's variables and its secrets. A key owner's values may
     /// still hold `{key}`: [`fill_key`] puts the key in at each process start.
     pub env: Vec<(String, String)>,
-    /// The cloud provider whose key fills `{key}` in `env`; `None` for every other source.
-    pub key: Option<CloudProvider>,
+    /// Whose key fills `{key}` in `env`: a cloud provider's, or the local server's that demands
+    /// one (Unsloth); `None` for every other source.
+    pub key: Option<KeyOwner>,
+    /// For a local server's key: the address this launch goes to. The key is filled in only
+    /// while it is still the address the key was entered for ([`ModelError::KeyAddress`]).
+    pub key_base: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -338,6 +399,10 @@ pub enum ModelError {
     },
     #[error("No {0} key is stored; enter it in Settings under Providers")]
     NoKey(&'static str),
+    #[error(
+        "The {0} key was entered for another address; enter it again in Settings under Providers"
+    )]
+    KeyAddress(&'static str),
     #[error("The {0} key could not be read from the keychain")]
     KeyUnreadable(&'static str),
     #[error("The model's arguments for {0} would not pass its cmd.exe launcher")]
@@ -506,16 +571,10 @@ pub fn check(fields: ModelFields<'_>, need_args: bool) -> Result<(), &'static st
         }
     }
     if let Some(local) = local {
-        for launch in [
-            &local.ollama,
-            &local.lmstudio,
-            &local.llamaapp,
-            &local.strata,
-        ]
-        .into_iter()
-        .flatten()
-        {
-            check_local(launch)?;
+        for server in LocalServer::ALL {
+            if let Some(launch) = local.get(server) {
+                check_local(launch, server)?;
+            }
         }
     }
     if let Some(remote) = remote {
@@ -526,8 +585,9 @@ pub fn check(fields: ModelFields<'_>, need_args: bool) -> Result<(), &'static st
     Ok(())
 }
 
-/// One `local.*` entry: `{model}` somewhere, only `{model}` and `{base}`.
-fn check_local(launch: &LocalLaunch) -> Result<(), &'static str> {
+/// One `local.*` entry: `{model}` somewhere, only `{model}` and `{base}`; `{key}` only in env
+/// values of a server that takes a key (an argument shows in every process list).
+fn check_local(launch: &LocalLaunch, server: LocalServer) -> Result<(), &'static str> {
     if !launch
         .args
         .iter()
@@ -536,12 +596,26 @@ fn check_local(launch: &LocalLaunch) -> Result<(), &'static str> {
     {
         return Err("local: args or an env value need the placeholder {model}");
     }
-    let texts = launch.args.iter().chain(launch.env.values());
-    if !texts
-        .into_iter()
+    if !launch
+        .args
+        .iter()
         .all(|text| placeholders_ok(text, &[MODEL, BASE]))
     {
-        return Err("local: args and env values may only use the placeholders {model} and {base}");
+        return Err("local: args may only use the placeholders {model} and {base}");
+    }
+    let env_allowed: &[&str] = if server.key_account().is_some() {
+        &[MODEL, BASE, KEY]
+    } else {
+        &[MODEL, BASE]
+    };
+    if !launch
+        .env
+        .values()
+        .all(|text| placeholders_ok(text, env_allowed))
+    {
+        return Err(
+            "local: env values may only use the placeholders {model} and {base}, and {key} for a server with a key",
+        );
     }
     if !launch
         .env
@@ -718,6 +792,7 @@ pub fn launch(
                 args,
                 env: Vec::new(),
                 key: None,
+                key_base: None,
             }
         }
         // A local server's models take no effort from Hangar.
@@ -750,7 +825,12 @@ pub fn launch(
                     .iter()
                     .map(|(name, value)| (name.clone(), expand(value, &choice.id, base)))
                     .collect(),
-                key: None,
+                // `{key}` stays in the variables until the process starts ([`fill_key`]).
+                key: server
+                    .key_account()
+                    .filter(|_| local.env.values().any(|value| value.contains(KEY)))
+                    .map(|_| KeyOwner::Local(server)),
+                key_base: Some(base.to_owned()),
             }
         }
     };
@@ -784,7 +864,8 @@ fn remote_launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch
             .iter()
             .map(|(name, value)| (name.clone(), expand(value, &choice.id, base)))
             .collect(),
-        key: Some(provider),
+        key: Some(KeyOwner::Cloud(provider)),
+        key_base: None,
     })
 }
 
@@ -899,6 +980,7 @@ mod tests {
             lmstudio: None,
             llamaapp: None,
             strata: None,
+            unsloth: None,
         }
     }
 
@@ -1154,6 +1236,7 @@ mod tests {
             lmstudio: None,
             llamaapp: None,
             strata: None,
+            unsloth: None,
         };
         assert_eq!(check_old(None, None, Some(&env_only), true), Ok(()));
         let neither = LocalSpecs {
@@ -1164,6 +1247,7 @@ mod tests {
             lmstudio: None,
             llamaapp: None,
             strata: None,
+            unsloth: None,
         };
         assert!(check_old(None, None, Some(&neither), true).is_err());
         let mut bad = local();
@@ -1406,13 +1490,73 @@ mod tests {
     }
 
     #[test]
+    fn unsloth_takes_its_key_from_the_keychain_and_never_from_an_argument() {
+        assert_eq!(LocalServer::Unsloth.default_base(), "http://127.0.0.1:8888");
+        assert_eq!(LocalServer::Unsloth.key_account(), Some("local_unsloth"));
+        assert!(LocalServer::ALL
+            .into_iter()
+            .filter(|server| *server != LocalServer::Unsloth)
+            .all(|server| server.key_account().is_none()));
+        assert_eq!(
+            serde_json::to_value(LocalServer::Unsloth).unwrap(),
+            "unsloth"
+        );
+        let source = serde_json::from_value::<ModelSource>(serde_json::json!("unsloth")).unwrap();
+        assert_eq!(source.server(), Some(LocalServer::Unsloth));
+        let entry = |args: &[&str], env: &[(&str, &str)]| LocalSpecs {
+            unsloth: Some(LocalLaunch {
+                args: strings(args),
+                env: env
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                    .collect(),
+            }),
+            ..LocalSpecs::default()
+        };
+        // `{key}` is allowed in an env value of Unsloth, never in an argument, and not for a
+        // server that takes no key.
+        let good = entry(
+            &["--model", "{model}"],
+            &[
+                ("ANTHROPIC_AUTH_TOKEN", "{key}"),
+                ("ANTHROPIC_BASE_URL", "{base}"),
+            ],
+        );
+        assert_eq!(check_old(None, None, Some(&good), true), Ok(()));
+        let in_args = entry(&["--model", "{model}", "--api-key", "{key}"], &[]);
+        assert!(check_old(None, None, Some(&in_args), true).is_err());
+        let other = LocalSpecs {
+            ollama: good.unsloth.clone(),
+            ..LocalSpecs::default()
+        };
+        assert!(check_old(None, None, Some(&other), true).is_err());
+        // The launch names the owner of the key and leaves `{key}` for the process start.
+        let spec = make_spec(&[], None, Some(&good));
+        let started = start(spec, &choice(ModelSource::Unsloth, "m")).unwrap();
+        assert_eq!(started.key, Some(KeyOwner::Local(LocalServer::Unsloth)));
+        assert_eq!(started.key.map(KeyOwner::account), Some("local_unsloth"));
+        assert!(started.args.iter().all(|arg| !arg.contains("{key}")));
+        assert!(started
+            .env
+            .contains(&("ANTHROPIC_AUTH_TOKEN".to_owned(), "{key}".to_owned())));
+        // An entry without `{key}` needs no key.
+        let keyless = entry(&["--model", "{model}"], &[("ANTHROPIC_BASE_URL", "{base}")]);
+        let started = start(
+            make_spec(&[], None, Some(&keyless)),
+            &choice(ModelSource::Unsloth, "m"),
+        )
+        .unwrap();
+        assert_eq!(started.key, None);
+    }
+
+    #[test]
     fn llama_and_strata_have_their_own_defaults_ids_and_launches() {
         assert_eq!(
             LocalServer::Llamaapp.default_base(),
             "http://127.0.0.1:9931"
         );
         assert_eq!(LocalServer::Strata.default_base(), "http://127.0.0.1:8080");
-        assert_eq!(LocalServer::ALL.len(), 4);
+        assert_eq!(LocalServer::ALL.len(), 5);
         // The ids the window and the files use.
         for (server, id) in [
             (LocalServer::Llamaapp, "llamaapp"),
@@ -1555,6 +1699,7 @@ mod tests {
             lmstudio: None,
             llamaapp: None,
             strata: None,
+            unsloth: None,
         };
         assert!(check_old(None, None, Some(&local), true).is_err());
     }
@@ -1583,7 +1728,7 @@ mod tests {
             launch.args,
             strings(&["--model", "anthropic/claude-sonnet-4.5"])
         );
-        assert_eq!(launch.key, Some(CloudProvider::Openrouter));
+        assert_eq!(launch.key, Some(KeyOwner::Cloud(CloudProvider::Openrouter)));
         assert_eq!(
             launch.env,
             vec![
@@ -1690,7 +1835,10 @@ mod tests {
             started.args,
             strings(&["--model", "qwen/qwen3-max", "--effort", "high"])
         );
-        assert_eq!(started.key, Some(CloudProvider::Openrouter));
+        assert_eq!(
+            started.key,
+            Some(KeyOwner::Cloud(CloudProvider::Openrouter))
+        );
         // Without an effort the program's default stays.
         let plain = start(spec, &choice(ModelSource::Openrouter, "qwen/qwen3-max")).unwrap();
         assert_eq!(plain.args, strings(&["--model", "qwen/qwen3-max"]));

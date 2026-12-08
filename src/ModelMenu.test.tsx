@@ -52,6 +52,7 @@ const LOCAL: LocalLlmState = {
   },
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
+  unsloth: { running: false, models: [] },
 };
 
 const SECTIONS = modelSections(
@@ -128,6 +129,7 @@ describe("modelMenuItems", () => {
         lmstudio: { running: false, models: [] },
         llamaapp: { running: false, models: [] },
         strata: { running: false, models: [] },
+        unsloth: { running: false, models: [] },
       },
     );
     const labels = modelMenuItems("Aider", sections, vi.fn(), t).flatMap((item) =>
@@ -145,6 +147,7 @@ describe("modelMenuItems", () => {
         lmstudio: { running: false, models: [] },
         llamaapp: { running: false, models: [] },
         strata: { running: false, models: [] },
+        unsloth: { running: false, models: [] },
       },
     );
     const row = modelMenuItems("Aider", sections, vi.fn(), t).find(
@@ -164,6 +167,69 @@ describe("modelMenuItems", () => {
     expect(onPick).toHaveBeenCalledWith({ source: "lmstudio", id: "qwen/qwen3-8b" });
     const opus = items.find((item) => item.type === "action" && item.label === "Opus 5.5");
     expect(opus?.type === "action" ? opus.title : null).toBe("Start Claude Code with Opus 5.5");
+  });
+});
+
+describe("a server that does not run but has a hint", () => {
+  const off = { running: false, models: [] };
+  const state = (lmstudio: object): LocalLlmState => ({
+    ollama: off,
+    lmstudio: { ...off, ...lmstudio },
+    llamaapp: off,
+    strata: off,
+    unsloth: off,
+  });
+  const claude = { name: "Claude Code", localSources: ["lmstudio" as const] };
+
+  it("says what to do under the server's heading and offers the start where it is safe", () => {
+    const sections = modelSections(claude, state({ hint: "appOnly", startable: true }));
+    const onStart = vi.fn();
+    const items = modelMenuItems("Claude Code", sections, vi.fn(), t, {
+      onSearch: vi.fn(),
+      onStartServer: onStart,
+    });
+    expect(items.map((item) => item.type)).toEqual(["heading", "note", "action"]);
+    const note = items[1];
+    expect(note?.type === "note" ? note.label : "").toBe(
+      "LM Studio is running, but its server is off. Turn it on in LM Studio under Developer or start it here.",
+    );
+    const start = items[2];
+    if (start?.type !== "action") throw new Error("no start row");
+    expect(start.label).toBe("Start server");
+    start.run();
+    expect(onStart).toHaveBeenCalledWith("lmstudio");
+  });
+
+  it("shows a start under way as a row that cannot be used twice, and a failed one in words", () => {
+    const sections = modelSections(claude, state({ hint: "appOnly", startable: true }));
+    const items = (status: "starting" | "failed") =>
+      modelMenuItems("Claude Code", sections, vi.fn(), t, {
+        onSearch: vi.fn(),
+        onStartServer: vi.fn(),
+        startStatus: () => status,
+      });
+    const waiting = items("starting").at(-1);
+    if (waiting?.type !== "action") throw new Error("no start row");
+    expect(waiting.label).toBe("Starting the server …");
+    expect(waiting.disabled).toBe(true);
+    const failed = items("failed");
+    expect(failed.map((item) => item.type)).toEqual(["heading", "note", "note", "action"]);
+    const notice = failed[2];
+    expect(notice?.type === "note" ? notice.label : "").toBe(
+      "LM Studio could not be started. Turn the server on in the app.",
+    );
+    const retry = failed[3];
+    expect(retry?.type === "action" ? retry.disabled : null).not.toBe(true);
+  });
+
+  it("offers no start where Hangar cannot do it, and nothing without a hint", () => {
+    const hinted = modelSections(claude, state({ hint: "appOnly" }));
+    const items = modelMenuItems("Claude Code", hinted, vi.fn(), t, {
+      onSearch: vi.fn(),
+      onStartServer: vi.fn(),
+    });
+    expect(items.map((item) => item.type)).toEqual(["heading", "note"]);
+    expect(modelMenuItems("Claude Code", modelSections(claude, state({})), vi.fn(), t)).toEqual([]);
   });
 });
 
@@ -298,6 +364,7 @@ describe("models from Hugging Face", () => {
       lmstudio: { running: true, models: [] },
       llamaapp: { running: false, models: [] },
       strata: { running: false, models: [] },
+      unsloth: { running: false, models: [] },
     },
   );
 

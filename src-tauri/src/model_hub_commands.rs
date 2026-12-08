@@ -43,6 +43,7 @@ fn running(state: &LocalLlmState, server: LocalServer) -> bool {
         LocalServer::Lmstudio => state.lmstudio.running,
         LocalServer::Llamaapp => state.llamaapp.running,
         LocalServer::Strata => state.strata.running,
+        LocalServer::Unsloth => state.unsloth.running,
     }
 }
 

@@ -39,7 +39,7 @@ use crate::secrets::{self, KeyringStore, SecretStore};
 use crate::session::{
     GateStatus, SessionId, SessionInfo, SessionKind, SessionMode, Status, TransitionError,
 };
-use crate::start_model::{self, CloudProvider, ModelLaunch, StartModel};
+use crate::start_model::{self, KeyOwner, ModelLaunch, StartModel};
 use crate::subagents;
 use crate::unattended;
 use crate::updates::{self, CommandError};
@@ -555,6 +555,9 @@ struct Shared {
     sub_agent_models: Mutex<BTreeMap<DefProgram, ModelChoice>>,
     /// The send client for agent sessions ([`SessionManager::set_launch_send`]).
     send: Mutex<Option<Arc<dyn LaunchSend>>>,
+    /// The local servers' addresses, for the binding of a key at a process start
+    /// ([`SessionManager::with_local_addresses`]); without them no local key is filled in.
+    local_addresses: Mutex<Option<Arc<crate::local_address::LocalAddressBook>>>,
 }
 
 impl Shared {
@@ -566,6 +569,7 @@ impl Shared {
             versions: Mutex::new(None),
             sub_agent_models: Mutex::default(),
             send: Mutex::new(None),
+            local_addresses: Mutex::new(None),
         }
     }
 
@@ -1091,6 +1095,7 @@ impl SessionManager {
         mut self,
         book: Arc<crate::local_address::LocalAddressBook>,
     ) -> Self {
+        *lock(&self.shared.local_addresses) = Some(Arc::clone(&book));
         self.local_addresses = book;
         self
     }
@@ -1560,8 +1565,10 @@ impl SessionManager {
         // that may be gone since (the catalog or the profile changed): it starts without it.
         let mut extras = extras;
         let store = Arc::clone(&self.shared.secrets);
-        let has_key =
-            |provider: CloudProvider| crate::cloud_models::key_stored(store.as_ref(), provider);
+        let has_key = |owner: KeyOwner| match owner {
+            KeyOwner::Cloud(provider) => crate::cloud_models::key_stored(store.as_ref(), provider),
+            KeyOwner::Local(server) => crate::local_keys::key_stored(store.as_ref(), server),
+        };
         let addresses = self.local_addresses.current();
         let (launch, chosen) =
             model_for_start(&profile_now, request.model, resume, &has_key, &addresses)
@@ -2372,7 +2379,11 @@ fn spawn(
     let start = with_model(args, model);
     // A cloud model's key, read from the keychain now: without it the process does not start, so
     // a session never runs with an empty key or falls back to another provider unasked.
-    let model_env = model_env(shared.secrets.as_ref(), model)?;
+    let model_env = model_env(shared.secrets.as_ref(), model, &|server, base| {
+        lock(&shared.local_addresses)
+            .as_ref()
+            .is_some_and(|book| book.current().key_bound(server, base))
+    })?;
     let parts = ArgParts {
         start,
         gate: gate.as_ref(),
@@ -2623,7 +2634,7 @@ fn model_for_start(
     profile: &crate::profile::Profile,
     choice: Option<StartModel>,
     resume: bool,
-    has_key: &dyn Fn(CloudProvider) -> bool,
+    has_key: &dyn Fn(KeyOwner) -> bool,
     addresses: &crate::local_address::LocalAddresses,
 ) -> Result<(Option<ModelLaunch>, Option<StartModel>), start_model::ModelError> {
     let Some(choice) = choice else {
@@ -2632,8 +2643,12 @@ fn model_for_start(
     let spec = profile.model_spec();
     let checked = |choice: &StartModel| {
         start_model::launch(spec, choice, addresses).and_then(|launch| match launch.key {
-            Some(provider) if !has_key(provider) => {
-                Err(start_model::ModelError::NoKey(provider.name()))
+            Some(owner) if !has_key(owner) => Err(start_model::ModelError::NoKey(owner.name())),
+            // A key goes only to the address it was entered for ([`crate::local_address`]).
+            Some(KeyOwner::Local(server))
+                if !addresses.key_bound(server, addresses.base(server)) =>
+            {
+                Err(start_model::ModelError::KeyAddress(server.name()))
             }
             _ => Ok(launch),
         })
@@ -2645,7 +2660,9 @@ fn model_for_start(
     let stays = |error: &start_model::ModelError| {
         matches!(
             error,
-            start_model::ModelError::NoKey(_) | start_model::ModelError::DefaultAddressOnly { .. }
+            start_model::ModelError::NoKey(_)
+                | start_model::ModelError::KeyAddress(_)
+                | start_model::ModelError::DefaultAddressOnly { .. }
         )
     };
     let error = match checked(&choice) {
@@ -2713,20 +2730,32 @@ fn live_models(agent: &Agent) -> Option<Vec<crate::start_model::ModelOption>> {
 fn model_env(
     store: &dyn SecretStore,
     model: Option<&ModelLaunch>,
+    key_bound: &dyn Fn(start_model::LocalServer, &str) -> bool,
 ) -> Result<Vec<(String, zeroize::Zeroizing<String>)>, start_model::ModelError> {
     let Some(model) = model else {
         return Ok(Vec::new());
     };
-    // Vendor and local models hold no `{key}` (`start_model::check`).
-    let Some(provider) = model.key else {
+    // Vendor models and local servers without a key hold no `{key}` (`start_model::check`).
+    let Some(owner) = model.key else {
         return Ok(start_model::fill_key(&model.env, ""));
     };
-    match store.get(provider.account()) {
+    // A local server's key goes only to the address it was entered for, checked against the
+    // address this launch carries, at the moment the process starts.
+    if let KeyOwner::Local(server) = owner {
+        let bound = model
+            .key_base
+            .as_deref()
+            .is_some_and(|base| key_bound(server, base));
+        if !bound {
+            return Err(start_model::ModelError::KeyAddress(owner.name()));
+        }
+    }
+    match store.get(owner.account()) {
         Ok(Some(key)) => Ok(start_model::fill_key(&model.env, &key)),
-        Ok(None) => Err(start_model::ModelError::NoKey(provider.name())),
+        Ok(None) => Err(start_model::ModelError::NoKey(owner.name())),
         Err(error) => {
-            eprintln!("hangar: the {} key was not read: {error}", provider.name());
-            Err(start_model::ModelError::KeyUnreadable(provider.name()))
+            eprintln!("hangar: the {} key was not read: {error}", owner.name());
+            Err(start_model::ModelError::KeyUnreadable(owner.name()))
         }
     }
 }
@@ -2868,8 +2897,8 @@ remote = { openrouter = { protocol = "anthropic", args = ["--model", "{model}"],
             id: "anthropic/claude-sonnet-4.5".into(),
             effort: None,
         };
-        let with = |_: CloudProvider| true;
-        let without = |_: CloudProvider| false;
+        let with = |_: KeyOwner| true;
+        let without = |_: KeyOwner| false;
         let (launch, chosen) = model_for_start(
             &profile,
             Some(choice.clone()),
@@ -2879,7 +2908,10 @@ remote = { openrouter = { protocol = "anthropic", args = ["--model", "{model}"],
         )
         .unwrap();
         assert_eq!(chosen, Some(choice.clone()));
-        assert_eq!(launch.unwrap().key, Some(CloudProvider::Openrouter));
+        assert_eq!(
+            launch.unwrap().key,
+            Some(KeyOwner::Cloud(start_model::CloudProvider::Openrouter))
+        );
         assert_eq!(
             model_for_start(
                 &profile,
@@ -2938,8 +2970,134 @@ remote = { openrouter = { protocol = "anthropic", args = ["--model", "{model}"],
         )
         .unwrap();
         assert_eq!(
-            model_env(&Broken, Some(&launch)),
+            model_env(&Broken, Some(&launch), &|_, _| true),
             Err(start_model::ModelError::KeyUnreadable("OpenRouter"))
+        );
+    }
+
+    /// A keychain holding one account's value.
+    struct AccountKey(&'static str, Option<&'static str>);
+
+    impl SecretStore for AccountKey {
+        fn get(
+            &self,
+            account: &str,
+        ) -> Result<Option<zeroize::Zeroizing<String>>, secrets::SecretError> {
+            assert_eq!(account, self.0);
+            Ok(self
+                .1
+                .map(|value| zeroize::Zeroizing::new(value.to_owned())))
+        }
+        fn exists(&self, account: &str) -> Result<bool, secrets::SecretError> {
+            Ok(account == self.0 && self.1.is_some())
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), secrets::SecretError> {
+            Ok(())
+        }
+        fn delete(&self, _: &str) -> Result<(), secrets::SecretError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn unsloth_starts_only_with_its_key_and_the_key_goes_into_the_environment_alone() {
+        let source = r#"
+[[profile]]
+id = "claude-u"
+name = "Claude Code"
+command = "claude"
+local = { unsloth = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key}", ANTHROPIC_API_KEY = "" } } }
+"#;
+        let profile = crate::profile::parse(source).unwrap().remove(0);
+        let choice = StartModel {
+            source: start_model::ModelSource::Unsloth,
+            id: "unsloth/gemma-GGUF".into(),
+            effort: None,
+        };
+        let with = |_: KeyOwner| true;
+        let without = |owner: KeyOwner| owner != KeyOwner::Local(start_model::LocalServer::Unsloth);
+        // The key was entered for the address in effect.
+        let mut addresses = crate::local_address::LocalAddresses::default();
+        addresses.bind_key(start_model::LocalServer::Unsloth);
+        let (launch, chosen) =
+            model_for_start(&profile, Some(choice.clone()), false, &with, &addresses).unwrap();
+        let launch = launch.unwrap();
+        assert_eq!(chosen, Some(choice.clone()));
+        assert_eq!(
+            launch.key,
+            Some(KeyOwner::Local(start_model::LocalServer::Unsloth))
+        );
+        // No key: a new start and a restore both refuse, never falling back to another model.
+        for resume in [false, true] {
+            assert_eq!(
+                model_for_start(&profile, Some(choice.clone()), resume, &without, &addresses),
+                Err(start_model::ModelError::NoKey("Unsloth"))
+            );
+        }
+        // A key entered for another address, or for none yet, is not used: a new start and a
+        // restore both refuse, never falling back to another model.
+        let mut moved = addresses.clone();
+        moved.set(
+            start_model::LocalServer::Unsloth,
+            Some(crate::local_address::LocalAddress::parse("http://192.0.2.9:8888").unwrap()),
+        );
+        for (other, resume) in [
+            (&moved, false),
+            (&moved, true),
+            (&Default::default(), false),
+        ] {
+            assert_eq!(
+                model_for_start(&profile, Some(choice.clone()), resume, &with, other),
+                Err(start_model::ModelError::KeyAddress("Unsloth"))
+            );
+        }
+        // Bound again at the new address, it starts there.
+        moved.bind_key(start_model::LocalServer::Unsloth);
+        let (there, _) =
+            model_for_start(&profile, Some(choice.clone()), false, &with, &moved).unwrap();
+        assert_eq!(
+            there.and_then(|launch| launch.key_base).as_deref(),
+            Some("http://192.0.2.9:8888")
+        );
+        // The key is read from the server's own account and put in at the start only, and only
+        // while the launch's address is still the one it was entered for.
+        let bound_here =
+            |server: start_model::LocalServer, base: &str| addresses.key_bound(server, base);
+        let env = model_env(
+            &AccountKey("local_unsloth", Some("sk-unsloth-MARKER")),
+            Some(&launch),
+            &bound_here,
+        )
+        .unwrap();
+        assert_eq!(
+            model_env(
+                &AccountKey("local_unsloth", Some("sk-unsloth-MARKER")),
+                Some(&launch),
+                &|_, _| false
+            ),
+            Err(start_model::ModelError::KeyAddress("Unsloth"))
+        );
+        let token = env
+            .iter()
+            .find(|(name, _)| name == "ANTHROPIC_AUTH_TOKEN")
+            .map(|(_, value)| value.as_str());
+        assert_eq!(token, Some("sk-unsloth-MARKER"));
+        assert!(launch.args.iter().all(|arg| !arg.contains("MARKER")));
+        assert!(launch
+            .env
+            .iter()
+            .all(|(_, value)| !value.contains("MARKER")));
+        assert_eq!(
+            model_env(
+                &AccountKey("local_unsloth", None),
+                Some(&launch),
+                &bound_here
+            ),
+            Err(start_model::ModelError::NoKey("Unsloth"))
+        );
+        assert_eq!(
+            model_env(&Broken, Some(&launch), &bound_here),
+            Err(start_model::ModelError::KeyUnreadable("Unsloth"))
         );
     }
 
@@ -2964,7 +3122,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         )
         .unwrap();
         let addresses = book.current();
-        let no_key = |_: CloudProvider| false;
+        let no_key = |_: KeyOwner| false;
         let ollama = StartModel {
             source: start_model::ModelSource::Ollama,
             id: "qwen3:8b".into(),
@@ -3038,7 +3196,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         // The launch the session keeps holds the placeholder, never the key.
         assert!(!format!("{launch:?}").contains("OR-KEY-MARKER"));
         let store = OneKey(Some("OR-KEY-MARKER"));
-        let env = model_env(&store, Some(&launch)).unwrap();
+        let env = model_env(&store, Some(&launch), &|_, _| true).unwrap();
         // The profile's real Anthropic key must not reach OpenRouter.
         let secrets = vec![(
             "ANTHROPIC_API_KEY".to_owned(),
@@ -3054,10 +3212,10 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         assert!(launch.args.iter().all(|arg| !arg.contains("OR-KEY-MARKER")));
         // Without a stored key there are no variables to start with, so no process starts.
         assert_eq!(
-            model_env(&OneKey(None), Some(&launch)),
+            model_env(&OneKey(None), Some(&launch), &|_, _| true),
             Err(start_model::ModelError::NoKey("OpenRouter"))
         );
-        assert!(model_env(&store, None).unwrap().is_empty());
+        assert!(model_env(&store, None, &|_, _| true).unwrap().is_empty());
     }
 
     #[test]

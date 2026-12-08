@@ -7994,6 +7994,33 @@ label.setting-line:hover {
   border-radius: 50%;
 }
 
+/* Its program runs without the server, or the server wants a key: between off and running. */
+.local-llm-badge.hinted {
+  color: var(--text);
+}
+
+.local-llm-badge.hinted .local-llm-dot {
+  background: var(--warn);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 22%, transparent);
+}
+
+/* A start under way: the amber dot breathes quietly until the server answers. */
+.local-llm-badge.starting .local-llm-dot {
+  animation: local-llm-starting 1.6s ease-in-out infinite;
+}
+
+@keyframes local-llm-starting {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .local-llm-badge.starting .local-llm-dot {
+    animation: none;
+  }
+}
+
 .local-llm-badge.running .local-llm-dot,
 .main-bar-website[data-status="up"] .main-bar-website-dot {
   background: var(--ok);

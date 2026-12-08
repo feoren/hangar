@@ -25,7 +25,9 @@ import { GlobeIcon, PlusIcon } from "./icons";
 import { ServerMark } from "./LocalLlmBadges";
 import {
   effortLabel,
+  hintText,
   LOCAL_SERVERS,
+  SERVER_NAMES,
   type InstallServer,
   type ModelEntry,
   type ModelSection,
@@ -116,6 +118,10 @@ export interface CloudActions {
   onAddModel?: (server: InstallServer) => void;
   /** "Remove …" of an Ollama model installed from Hugging Face: opens the confirmation. */
   onRemoveModel?: (model: { id: string; label: string }) => void;
+  /** "Start server" under a hint: starts a server whose program runs without it (LM Studio). */
+  onStartServer?: (server: LocalServerId) => void;
+  /** Whether a server is being started or its last start failed ([`useStartStatus`]). */
+  startStatus?: (server: LocalServerId) => "starting" | "failed" | undefined;
 }
 
 /**
@@ -306,6 +312,51 @@ function addItems(
 }
 
 /**
+ * A server that does not run but has a hint: the sentence ("LM Studio runs, but its server is
+ * off ...") as a note under its heading, and, where Hangar can start the server safely, a button.
+ */
+function hintItems(
+  section: ModelSection,
+  cloud: CloudActions | undefined,
+  t: Translate,
+): PopupItem[] {
+  const hint = section.hint;
+  if (hint === undefined) return [];
+  const onStart = cloud?.onStartServer;
+  const text = hintText(hint.server, hint.state, t, onStart !== undefined);
+  if (text === null) return [];
+  const status = cloud?.startStatus?.(hint.server);
+  const starting = status === "starting";
+  return [
+    { type: "note", key: `${hint.server}:hint`, label: text },
+    ...(status === "failed"
+      ? [
+          {
+            type: "note",
+            key: `${hint.server}:failed`,
+            label: t("localLlm.startFailed", { name: SERVER_NAMES[hint.server] }),
+          } satisfies PopupItem,
+        ]
+      : []),
+    ...(hint.state.startable === true && onStart !== undefined
+      ? [
+          {
+            type: "action",
+            key: `${hint.server}:start`,
+            // The visible state of a start under way; the row cannot be used twice.
+            label: starting ? t("localLlm.starting") : t("localLlm.startServer"),
+            accent: !starting,
+            disabled: starting,
+            run: () => {
+              onStart(hint.server);
+            },
+          } satisfies PopupItem,
+        ]
+      : []),
+  ];
+}
+
+/**
  * The presets at the top ("Fast and cheap", ...): one click starts with the model and effort
  * the preset names, which the quiet detail shows.
  */
@@ -356,6 +407,7 @@ export function modelMenuItems(
     const extra = [
       ...(cloud === undefined ? [] : cloudItems(program, section, onPick, cloud, t)),
       ...addItems(section, cloud, t),
+      ...hintItems(section, cloud, t),
     ];
     if (section.entries.length === 0 && extra.length === 0) return [];
     return [

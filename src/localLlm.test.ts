@@ -16,6 +16,7 @@ import {
   profileModels,
   sameLocalLlmState,
   SERVER_NAMES,
+  hintText,
   serverText,
   validModelId,
   withModel,
@@ -36,6 +37,7 @@ const RUNNING: LocalLlmState = {
   lmstudio: { running: false, models: [] },
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
+  unsloth: { running: false, models: [] },
 };
 
 const CLAUDE: Pick<Profile, "name" | "models" | "localSources"> = {
@@ -99,6 +101,7 @@ describe("parseLocalLlmState", () => {
         models: [{ id: "unsloth/Qwen3-8B-GGUF:Q4_K_M", label: "Qwen3 8B", loaded: true }],
       },
       strata: { running: true, models: [{ id: "qwen3.6-35b-a3b", label: "x", loaded: false }] },
+      unsloth: { running: false, models: [], hint: "keyMissing", keyStored: true },
     };
     expect(parseLocalLlmState(value)).toEqual(value);
   });
@@ -268,7 +271,8 @@ describe("server names", () => {
   it("name Llama with its address so it is not read as a model family", () => {
     expect(SERVER_NAMES.llamaapp).toBe("Llama (llama.app)");
     expect(SERVER_NAMES.strata).toBe("Strata");
-    expect(LOCAL_SERVERS).toEqual(["ollama", "lmstudio", "llamaapp", "strata"]);
+    expect(SERVER_NAMES.unsloth).toBe("Unsloth");
+    expect(LOCAL_SERVERS).toEqual(["ollama", "lmstudio", "llamaapp", "strata", "unsloth"]);
   });
 });
 
@@ -283,6 +287,112 @@ describe("serverText", () => {
     expect(serverText("lmstudio", { running: true, models: [] }, en)).toBe(
       "LM Studio is running · no models",
     );
+  });
+});
+
+describe("hints for a server that is not running", () => {
+  const off = { running: false, models: [] };
+
+  it("says what to do where the program runs without its server", () => {
+    const lmstudio = { ...off, hint: "appOnly" as const };
+    expect(serverText("lmstudio", lmstudio, en)).toBe(
+      "LM Studio is running, but its server is off. Turn it on in LM Studio under Developer.",
+    );
+    // A tooltip has no button: it never says the server can be started there.
+    expect(serverText("lmstudio", { ...lmstudio, startable: true }, de)).toBe(
+      "LM Studio läuft, aber sein Server ist aus. Schalte ihn in LM Studio unter Developer ein.",
+    );
+    // Where a button is (the menu, Settings), the sentence names it.
+    expect(hintText("lmstudio", { ...lmstudio, startable: true }, de, true)).toBe(
+      "LM Studio läuft, aber sein Server ist aus. Schalte ihn in LM Studio unter Developer ein oder starte ihn hier.",
+    );
+    expect(hintText("lmstudio", lmstudio, en, true)).toBe(
+      "LM Studio is running, but its server is off. Turn it on in LM Studio under Developer.",
+    );
+    expect(serverText("strata", { ...off, hint: "appOnly" }, de)).toBe(
+      "Strata läuft, aber es ist noch kein Modell gestartet.",
+    );
+    expect(hintText("ollama", { ...off, hint: "appOnly" }, en)).toBe(
+      "Ollama is running, but its server is off.",
+    );
+    expect(hintText("unsloth", { ...off, hint: "appOnly" }, en)).toBe(
+      "Unsloth is running, but its server is off.",
+    );
+  });
+
+  it("names a missing or refused key and says nothing without a hint", () => {
+    expect(serverText("unsloth", { ...off, hint: "keyMissing" }, de)).toBe(
+      "Unsloth gefunden, aber der Schlüssel fehlt. Trag ihn in den Einstellungen unter Anbieter ein.",
+    );
+    expect(serverText("unsloth", { ...off, hint: "keyRejected" }, en)).toBe(
+      "Unsloth refuses the stored key. Check it in Settings under Providers.",
+    );
+    expect(serverText("unsloth", { ...off, hint: "keyAddress", keyStored: true }, de)).toBe(
+      "Unsloth gefunden, aber die Adresse wurde geändert. Gib deinen Unsloth-Schlüssel noch einmal ein.",
+    );
+    expect(hintText("lmstudio", off, en)).toBeNull();
+    expect(serverText("lmstudio", off, en)).toBe("LM Studio is off");
+  });
+
+  it("reads hint, start and key only where they make sense", () => {
+    const state = parseLocalLlmState({
+      ollama: { running: true, models: [], hint: "appOnly", startable: true },
+      lmstudio: { running: false, models: [], hint: "appOnly", startable: true },
+      llamaapp: { running: false, models: [], hint: "nonsense", startable: true },
+      strata: { running: false, models: [], startable: true },
+      unsloth: { running: false, models: [], hint: "keyMissing", startable: true, keyStored: true },
+    });
+    expect(
+      parseLocalLlmState({ unsloth: { running: false, models: [], hint: "keyAddress" } })?.unsloth
+        .hint,
+    ).toBe("keyAddress");
+    // A running server has no hint; a start belongs to "appOnly" alone; junk is dropped.
+    expect(state?.ollama).toEqual({ running: true, models: [] });
+    expect(state?.lmstudio).toEqual({
+      running: false,
+      models: [],
+      hint: "appOnly",
+      startable: true,
+    });
+    expect(state?.llamaapp).toEqual({ running: false, models: [] });
+    expect(state?.strata).toEqual({ running: false, models: [] });
+    expect(state?.unsloth).toEqual({
+      running: false,
+      models: [],
+      hint: "keyMissing",
+      keyStored: true,
+    });
+  });
+
+  it("compares hints, so a new one reaches the window", () => {
+    const base = { ...RUNNING, lmstudio: { running: false, models: [] } };
+    const hinted = {
+      ...RUNNING,
+      lmstudio: { running: false, models: [], hint: "appOnly" as const },
+    };
+    expect(sameLocalLlmState(base, hinted)).toBe(false);
+    expect(sameLocalLlmState(hinted, { ...hinted })).toBe(true);
+  });
+
+  it("puts the hint into the menu of a program that can use that server", () => {
+    const state: LocalLlmState = {
+      ...RUNNING,
+      lmstudio: { running: false, models: [], hint: "appOnly", startable: true },
+    };
+    const sections = modelSections(CLAUDE, state);
+    expect(sections.map((section) => section.source)).toEqual(["provider", "ollama", "lmstudio"]);
+    const hinted = sections[2];
+    expect(hinted?.entries).toEqual([]);
+    expect(hinted?.hint?.server).toBe("lmstudio");
+    // A program that cannot use the server is not told about it.
+    expect(
+      modelSections({ name: "Aider", localSources: ["ollama"] }, state).map((s) => s.source),
+    ).toEqual(["ollama"]);
+    // A server without any hint stays out of the menu, as before.
+    expect(modelSections(CLAUDE, RUNNING).map((section) => section.source)).toEqual([
+      "provider",
+      "ollama",
+    ]);
   });
 });
 
@@ -374,6 +484,7 @@ describe("modelSections", () => {
       lmstudio: { running: false, models: [] },
       llamaapp: { running: true, models: [] },
       strata: { running: false, models: [] },
+      unsloth: { running: false, models: [] },
     };
     // A running Ollama without models still offers "Add model" (the way to its first one); Llama
     // (llama.app) cannot download, so it offers nothing.
@@ -388,6 +499,7 @@ describe("modelSections", () => {
       lmstudio: { running: true, models: [], custom: true },
       llamaapp: { running: true, models: [{ id: "m", label: "m", loaded: false }] },
       strata: { running: false, models: [] },
+      unsloth: { running: false, models: [] },
     };
     const sections = modelSections(
       { name: "Aider", localSources: ["ollama", "lmstudio", "llamaapp"] },
@@ -414,6 +526,7 @@ describe("modelSections", () => {
       },
       llamaapp: { running: false, models: [] },
       strata: { running: false, models: [] },
+      unsloth: { running: false, models: [] },
     };
     const sections = modelSections(
       { name: "Aider", localSources: ["ollama", "lmstudio"] },

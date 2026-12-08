@@ -2,13 +2,16 @@
 // its default as the placeholder; empty means the default. Saving hands the text to the backend,
 // which checks it, keeps it and probes the server at once; the line below the field then says
 // whether the server answers there and how many models it has, from the same live state as the
-// top bar's badges.
+// top bar's badges. A server whose program runs without it says so, with a button where Hangar can
+// start it (LM Studio). Unsloth demands a key: its field goes to the OS keychain through the
+// backend, and the window only ever learns whether one is stored.
 
 import { useEffect, useState } from "react";
 
 import { api, type LocalServerId, type Profile } from "./api";
+import { keyProblem } from "./cloudModels";
 import { useT, type MessageKey, type Translate } from "./i18n";
-import { LOCAL_SERVERS, SERVER_NAMES, type LocalServer } from "./localLlm";
+import { hintText, LOCAL_SERVERS, SERVER_NAMES, type LocalServer } from "./localLlm";
 import {
   addressErrorText,
   addressToSend,
@@ -19,15 +22,18 @@ import {
   type LocalAddresses,
 } from "./localServers";
 import { SettingRow, SettingsGroup } from "./SettingsParts";
-import { acceptLocalLlm, useLocalLlm } from "./useLocalLlm";
+import { acceptLocalLlm, startLocalServer, useLocalLlm, useStartStatus } from "./useLocalLlm";
 
 /** What Settings need of a program: whether it is installed and which servers it cannot follow. */
 type ProgramView = Pick<Profile, "name" | "installed" | "localDefaultOnly">;
 
-/** "Reachable · 4 models" or "Not reachable at this address."; nothing before the first probe. */
-function reachText(server: LocalServer | undefined, t: Translate): string {
+/**
+ * "Reachable · 4 models" or "Not reachable at this address."; where the program runs without its
+ * server (or the key is missing) the friendly sentence instead; nothing before the first probe.
+ */
+function reachText(id: LocalServerId, server: LocalServer | undefined, t: Translate): string {
   if (server === undefined) return "";
-  if (!server.running) return t("providers.unreachable");
+  if (!server.running) return hintText(id, server, t, true) ?? t("providers.unreachable");
   const count = server.models.length;
   const models =
     count === 0
@@ -57,7 +63,15 @@ function ServerAddress({
   const [value, setValue] = useState(stored);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  const startStatus = useStartStatus()[id];
+  const starting = startStatus === "starting";
   const changed = value.trim() !== stored;
+  const startable = local?.[id].running !== true && local?.[id].startable === true;
+
+  const start = () => {
+    if (starting) return;
+    void startLocalServer(id);
+  };
 
   const send = (address: string | null) => {
     if (busy) return;
@@ -85,7 +99,13 @@ function ServerAddress({
   };
 
   const status =
-    error !== null ? t(error) : busy ? t("providers.addressChecking") : reachText(local?.[id], t);
+    error !== null
+      ? t(error)
+      : busy
+        ? t("providers.addressChecking")
+        : startStatus === "failed"
+          ? t("localLlm.startFailed", { name: SERVER_NAMES[id] })
+          : reachText(id, local?.[id], t);
   // While another address is set: what that costs, and a word on plain http over the network.
   // One line each: the status ends without a full stop, so run on it would read as one sentence.
   const lines = [
@@ -97,7 +117,14 @@ function ServerAddress({
           ? t("providers.defaultOnly", { programs: blocked.join(", ") })
           : "",
     },
-    { key: "plainHttp", text: view.plainRemote && error === null ? t("providers.plainHttp") : "" },
+    {
+      key: "plainHttp",
+      // Unsloth's key goes with every request: the warning says so.
+      text:
+        view.plainRemote && error === null
+          ? t(id === "unsloth" ? "providers.unslothPlainHttp" : "providers.plainHttp")
+          : "",
+    },
   ].filter((line) => line.text !== "");
   const help = lines.map((line) => (
     <span key={line.key} className="setting-help-line">
@@ -153,6 +180,133 @@ function ServerAddress({
               {t("providers.reset")}
             </button>
           )}
+          {startable && (
+            <button
+              type="button"
+              className="secondary-button"
+              aria-disabled={starting || undefined}
+              onClick={start}
+            >
+              {starting ? t("localLlm.starting") : t("localLlm.startServer")}
+            </button>
+          )}
+        </form>
+      )}
+    />
+  );
+}
+
+type KeyStatus = { kind: "saved" | "removed" } | { kind: "error"; text: MessageKey };
+
+/** The key of a server that demands one (Unsloth); the field stays empty after saving. */
+function ServerKey({ id, placeholder }: { id: LocalServerId; placeholder: string }) {
+  const t = useT();
+  const local = useLocalLlm();
+  const stored = local?.[id].keyStored === true;
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<KeyStatus | null>(null);
+
+  const run = (work: () => Promise<unknown>, done: "saved" | "removed", failed: MessageKey) => {
+    if (busy) return;
+    setBusy(true);
+    setStatus(null);
+    work()
+      .then((answer) => {
+        acceptLocalLlm(answer);
+        setValue("");
+        setStatus({ kind: done });
+      })
+      .catch(() => {
+        setStatus({ kind: "error", text: failed });
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
+
+  const save = () => {
+    const problem = keyProblem(value);
+    if (problem !== null) {
+      const texts: Record<typeof problem, MessageKey> = {
+        empty: "providers.keyEmpty",
+        spaces: "providers.keySpaces",
+        long: "providers.keyTooLong",
+      };
+      setStatus({ kind: "error", text: texts[problem] });
+      return;
+    }
+    run(() => api.setLocalServerKey(id, value.trim()), "saved", "providers.saveFailed");
+  };
+
+  const state =
+    status?.kind === "error"
+      ? t(status.text)
+      : status?.kind === "removed"
+        ? t("providers.removed")
+        : local?.[id].hint === "keyAddress"
+          ? // The address changed since the key was entered: it is kept but not sent.
+            t("localLlm.hint.keyAddress", { name: SERVER_NAMES[id] })
+          : stored
+            ? t(status?.kind === "saved" ? "providers.saved" : "providers.keyStored")
+            : local === null
+              ? // Not known yet: say nothing rather than "none".
+                ""
+              : t("providers.keyMissing");
+
+  return (
+    <SettingRow
+      label={`${SERVER_NAMES[id]} · ${t("providers.key")}`}
+      help={[t("providers.unslothHelp"), state]
+        .filter((line) => line !== "")
+        .map((line) => (
+          <span key={line} className="setting-help-line">
+            {line}
+          </span>
+        ))}
+      helpIsStatus
+      helpIsError={status?.kind === "error"}
+      control={({ labelId, helpId }) => (
+        <form
+          className="push-field"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <input
+            type="password"
+            className="text-input push-input"
+            autoComplete="off"
+            spellCheck={false}
+            value={value}
+            placeholder={stored ? t("providers.replacePlaceholder") : placeholder}
+            aria-labelledby={labelId}
+            aria-describedby={helpId}
+            aria-invalid={status?.kind === "error" || undefined}
+            onChange={(event) => {
+              setValue(event.currentTarget.value);
+              if (status?.kind === "error") setStatus(null);
+            }}
+          />
+          <button
+            type="submit"
+            className="secondary-button"
+            aria-disabled={busy || value.trim() === "" || undefined}
+          >
+            {t("providers.save")}
+          </button>
+          {stored && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                run(() => api.deleteLocalServerKey(id), "removed", "providers.removeFailed");
+              }}
+            >
+              {t("providers.remove")}
+            </button>
+          )}
         </form>
       )}
     />
@@ -193,6 +347,7 @@ export function LocalServerSettings({ profiles }: { profiles: readonly ProgramVi
           onSaved={setAddresses}
         />
       ))}
+      <ServerKey id="unsloth" placeholder="sk-unsloth-…" />
     </SettingsGroup>
   );
 }

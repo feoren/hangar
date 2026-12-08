@@ -78,6 +78,8 @@ pub mod link_memory;
 pub mod link_service;
 pub mod links;
 pub mod local_address;
+pub mod local_apps;
+pub mod local_keys;
 pub mod local_llm;
 pub mod login_path;
 pub mod main_store;
@@ -384,15 +386,19 @@ pub fn run() -> tauri::Result<()> {
                 eprintln!("hangar: power state not watched: {error}");
             }
             app.manage(power);
-            // Local LLM servers (ADR 0022): two probes at their addresses every 10 s, 30 s on
-            // battery, events only on a change.
+            // Local LLM servers (ADR 0022): a probe of each at its address every 10 s, 30 s on
+            // battery, events only on a change. Unsloth's key comes from the keychain.
+            let local_keys = std::sync::Arc::new(local_keys::LocalKeys::new(
+                app.state::<SessionManager>().secret_store(),
+            ));
             let local_llm = local_llm::LocalLlmMonitor::default();
             let events = app.handle().clone();
             let power_state = app.handle().clone();
             let started = local_llm.start(
-                std::sync::Arc::new(local_llm::HttpFetch::new(std::sync::Arc::clone(
-                    &local_addresses,
-                ))),
+                std::sync::Arc::new(local_llm::HttpFetch::new(
+                    std::sync::Arc::clone(&local_addresses),
+                    Some(std::sync::Arc::clone(&local_keys)),
+                )),
                 move || {
                     local_llm::interval_for(power_state.state::<power::PowerMonitor>().current())
                 },
@@ -404,6 +410,8 @@ pub fn run() -> tauri::Result<()> {
                 eprintln!("hangar: local LLM servers not watched: {error}");
             }
             app.manage(local_llm);
+            app.manage(local_keys);
+            app.manage(std::sync::Arc::new(local_apps::StartGate::default()));
             app.manage(model_hub_commands::ModelHub::default());
             app.manage(local_addresses);
             // Cloud providers' model lists (ADR 0038): fetched only when the window asks. The top
@@ -986,6 +994,9 @@ pub fn run() -> tauri::Result<()> {
             commands::power_state,
             commands::local_llm_status,
             commands::local_llm_refresh,
+            commands::set_local_server_key,
+            commands::delete_local_server_key,
+            commands::start_local_server,
             commands::local_servers,
             commands::set_local_server_address,
             model_hub_commands::hf_search,

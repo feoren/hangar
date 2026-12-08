@@ -61,8 +61,18 @@ For the two marks above, the notice is:
 > DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
 > OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## Unsloth: a letter, not the logo
+
+Unsloth's own logo is not used. The Unsloth repository (<https://github.com/unslothai/unsloth>)
+is licensed Apache-2.0 for its core and AGPL-3.0 for Studio, and no page that was read on
+2026-12-08 grants the use of its logo or says it may be shown in other products. Instead of
+guessing, `unsloth.svg` is a plain letter "U" drawn by Hangar for this purpose (one path, 24 by 24,
+`fill="currentColor"`, in the style of the other marks), so it carries no third-party rights and
+no entry in the table above. It stands in for a logo until Unsloth's brand terms allow one;
+replacing the file is all it takes.
+
 ## Trademarks
 
-Ollama, LM Studio, Llama (llama.app) and Strata and their marks are trademarks of their owners.
+Ollama, LM Studio, Llama (llama.app), Strata and Unsloth and their marks are trademarks of their owners.
 Hangar uses them only to show whether that server runs on this computer (nominative use). Their use does not imply that any owner
 endorses or is affiliated with Hangar. A license on the SVG data does not grant any trademark right.

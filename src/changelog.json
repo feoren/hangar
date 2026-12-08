@@ -58,6 +58,34 @@
         "ru": "Любое диалоговое окно теперь можно растянуть или сузить за края и углы; размер запоминается, двойной щелчок по краю его сбрасывает.",
         "tr": "Artık her iletişim penceresi kenarlarından ve köşelerinden boyutlandırılabiliyor; boyut hatırlanır, kenara çift tıklamak onu sıfırlar.",
         "zh": "现在每个对话框都可以拖动边缘和角落来调整大小；大小会被记住，双击边缘即可恢复。"
+      },
+      {
+        "de": "Unsloth als fünfter lokaler Modellserver, mit Anzeige oben und Schlüsselfeld in den Einstellungen. Der Schlüssel liegt nur im Schlüsselbund deines Systems.",
+        "en": "Unsloth as a fifth local model server, with a pill at the top and a key field in Settings. The key stays in your system's keychain only.",
+        "el": "Το Unsloth ως πέμπτος τοπικός διακομιστής μοντέλων, με ένδειξη πάνω και πεδίο κλειδιού στις Ρυθμίσεις. Το κλειδί μένει μόνο στην κλειδοθήκη του συστήματός σου.",
+        "es": "Unsloth como quinto servidor de modelos local, con indicador arriba y campo de clave en Ajustes. La clave queda solo en el llavero de tu sistema.",
+        "fr": "Unsloth comme cinquième serveur de modèles local, avec indicateur en haut et champ de clé dans les réglages. La clé reste dans le trousseau du système.",
+        "it": "Unsloth come quinto server di modelli locale, con indicatore in alto e campo chiave nelle impostazioni. La chiave resta nel portachiavi del sistema.",
+        "ja": "5 つ目のローカルモデルサーバーとして Unsloth に対応しました。上部の表示と、設定のキー欄があります。キーは OS のキーチェーンにのみ保存されます。",
+        "pl": "Unsloth jako piąty lokalny serwer modeli, ze wskaźnikiem u góry i polem klucza w ustawieniach. Klucz zostaje tylko w pęku kluczy twojego systemu.",
+        "pt": "Unsloth como quinto servidor de modelos local, com indicador no topo e campo de chave nas configurações. A chave fica apenas no chaveiro do seu sistema.",
+        "ru": "Unsloth как пятый локальный сервер моделей, с индикатором сверху и полем ключа в настройках. Ключ хранится только в связке ключей твоей системы.",
+        "tr": "Beşinci yerel model sunucusu olarak Unsloth, üstte göstergeyle ve Ayarlarda anahtar alanıyla. Anahtar yalnızca sisteminin anahtar zincirinde kalır.",
+        "zh": "新增第五个本地模型服务器 Unsloth，顶部有状态标记，设置中有密钥栏。密钥只保存在系统钥匙串中。"
+      },
+      {
+        "de": "Läuft ein Programm, aber sein Server nicht, nennt Hangar jetzt den nächsten Schritt statt nur „aus“. LM Studio startest du gleich von dort.",
+        "en": "When a program runs but its server does not, Hangar now says so with the next step instead of just showing \"off\". LM Studio can be started right from there.",
+        "el": "Όταν ένα πρόγραμμα τρέχει αλλά ο διακομιστής του όχι, το Hangar δίνει το επόμενο βήμα αντί για «κλειστό». Το LM Studio ξεκινά από εκεί.",
+        "es": "Si un programa está en marcha pero su servidor no, Hangar indica el siguiente paso en lugar de solo «apagado». LM Studio se inicia desde ahí.",
+        "fr": "Quand un programme tourne sans son serveur, Hangar indique la marche à suivre au lieu d'afficher « arrêté ». LM Studio se lance de là.",
+        "it": "Se un programma è attivo ma il suo server no, Hangar indica il passo successivo invece di «spento». LM Studio si avvia da lì.",
+        "ja": "プログラムは動いているのにサーバーが動いていないとき、Hangar は「停止中」だけでなく次の手順も表示します。LM Studio はそこから起動できます。",
+        "pl": "Gdy program działa, a jego serwer nie, Hangar mówi teraz o tym i podaje następny krok, zamiast tylko pokazywać „wyłączony”. LM Studio można uruchomić stamtąd.",
+        "pt": "Se um programa está em execução mas o servidor dele não, o Hangar indica o próximo passo em vez de só «desligado». O LM Studio inicia dali.",
+        "ru": "Если программа запущена, а её сервер нет, Hangar подскажет следующий шаг, а не просто «выключен». LM Studio можно запустить оттуда.",
+        "tr": "Program çalışıyor ama sunucusu çalışmıyorsa Hangar yalnızca «kapalı» demek yerine sonraki adımı söyler. LM Studio oradan başlatılır.",
+        "zh": "程序在运行但服务器没有运行时，Hangar 现在会说明情况并给出下一步，而不只是显示“已关闭”。LM Studio 可以直接从那里启动。"
       }
     ]
   },

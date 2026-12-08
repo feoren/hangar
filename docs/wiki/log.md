@@ -2604,3 +2604,13 @@ with size, a "loaded" tag, dots plus word, an order by fit and a filter; "Add mo
 per repo with a light summary and the recommended variant, and a variant table with quality words.
 Pages changed: [[local-model-fit]], [[model-install]], [[resizable-dialogs]] (from the settings
 dialog to every dialog).
+
+## [2026-12-08] ingest | Unsloth and hints for an off server
+Unsloth is the fifth local server (marker `/api/liveness`, key in the OS keychain, three agents), and
+an off server now says when its program runs without it (process list, LM Studio startable). Pages
+changed: [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[catalog]].
+
+## [2026-12-08] ingest | Unsloth: key bound to its address
+The Unsloth key is sent only to the address it was entered for, Aider is not offered for Unsloth,
+and a start of LM Studio's server runs one at a time. Pages changed:
+[[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[catalog]].
