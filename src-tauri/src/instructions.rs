@@ -680,11 +680,12 @@ mod tests {
         let global = tmp.path().join("config").join(FILE_NAME);
         assert_eq!(project_levels(&deep), vec![deep.clone(), repo.clone()]);
         assert_eq!(project_file(&deep, &global), Some(repo.join(FILE_NAME)));
-        crate::no_links::tests::pretend_remote(&repo.join(".git"));
-        // The walk goes on past the folder whose `.git` is refused.
-        assert_ne!(project_levels(&deep), vec![deep.clone(), repo.clone()]);
         crate::no_links::tests::pretend_remote(&repo.join(FILE_NAME));
-        assert_eq!(project_file(&repo, &global), None);
+        assert_eq!(project_file(&deep, &global), None);
+        // Last, as the walk then goes on past the folder whose `.git` is refused, up to whatever
+        // repository these test folders lie in.
+        crate::no_links::tests::pretend_remote(&repo.join(".git"));
+        assert_ne!(project_levels(&deep), vec![deep.clone(), repo.clone()]);
     }
 
     #[test]
