@@ -165,6 +165,7 @@ pub mod website_status;
 #[cfg(windows)]
 pub mod winsec;
 pub mod work_log;
+pub mod work_states;
 pub mod worktree;
 pub mod worktree_cleanup;
 pub mod wsl;
@@ -1135,6 +1136,8 @@ pub fn run() -> tauri::Result<()> {
             commands::save_templates,
             commands::load_recently_closed,
             commands::save_recently_closed,
+            commands::load_work_states,
+            commands::save_work_states,
             commands::partner_projects,
             commands::link_partner,
             commands::unlink_partner,

@@ -220,6 +220,8 @@ const COMMANDS: &[&str] = &[
     "save_templates",
     "load_recently_closed",
     "save_recently_closed",
+    "load_work_states",
+    "save_work_states",
     "partner_projects",
     "link_partner",
     "unlink_partner",

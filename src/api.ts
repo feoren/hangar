@@ -12,6 +12,7 @@ import type { MainPrefs } from "./mainStore";
 import type { PanelBounds, PanelMessage } from "./panelBridge";
 import type { PushEvent, PushInput } from "./phonePush";
 import type { RecentSession } from "./recentlyOpened";
+import type { WorkState } from "./workStates";
 import type { ProtectedSettings, SecuritySwitches } from "./settings";
 import { backendErrorText } from "./backendError";
 import { InputStalled, inputQueue } from "./sessionInput";
@@ -728,6 +729,9 @@ export const api = {
   loadRecentlyClosed: () => invoke<unknown>("load_recently_closed"),
   saveRecentlyClosed: (entries: readonly RecentSession[]) =>
     invoke<null>("save_recently_closed", { entries }),
+  /** The work states (ADR 0046), most recent first; check with `parseWorkStates`. */
+  loadWorkStates: () => invoke<unknown>("load_work_states"),
+  saveWorkStates: (entries: readonly WorkState[]) => invoke<null>("save_work_states", { entries }),
   /** The partner projects (ADR 0012); check with `parsePartnerBook`. */
   partnerProjects: () => invoke<unknown>("partner_projects"),
   /**

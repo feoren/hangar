@@ -27,6 +27,8 @@ import { RelinkOfferBar, type RelinkOfferView } from "./RelinkOfferBar";
 import { queuedPreview, type QueuedMessage } from "./messageQueue";
 import type { RecentSession } from "./recentlyOpened";
 import { RecentSessionList } from "./RecentSessionList";
+import { WorkStateList } from "./WorkStateList";
+import type { WorkState } from "./workStates";
 import type { CardSend } from "./messageCard";
 import type { WaitingMessage } from "./partnerInbox";
 import { WaitingMessages } from "./WaitingMessages";
@@ -335,6 +337,12 @@ interface Props {
   onReopenRecent: (entry: RecentSession) => void;
   /** Takes the entry off the "Recently opened" list. */
   onRemoveRecent: (entry: RecentSession) => void;
+  /** Work states not open now, most recent first (workStates.ts `shownWorkStates`). */
+  workStates: readonly WorkState[];
+  /** Opens that work state again: its sessions, panes and link group. */
+  onOpenWorkState: (state: WorkState) => void;
+  onRenameWorkState: (state: WorkState) => void;
+  onRemoveWorkState: (state: WorkState) => void;
   /** Profile IDs whose update session runs right now. */
   updatingPrograms: ReadonlySet<string>;
   /** Program whose update waits for "Update anyway" (it is running), otherwise `null`. */
@@ -1323,7 +1331,8 @@ export function Sidebar(props: Props) {
   if (props.brainDock != null && open("secondBrain")) {
     wantedHeights.secondBrain = props.groupHeights.secondBrain;
   }
-  if (props.recentSessions.length > 0 && open("recentlyOpened")) {
+  const recentCount = props.recentSessions.length + props.workStates.length;
+  if (recentCount > 0 && open("recentlyOpened")) {
     wantedHeights.recentlyOpened = props.groupHeights.recentlyOpened;
   }
   if (newSessionOpen) wantedHeights.newSession = props.groupHeights.newSession;
@@ -1790,7 +1799,7 @@ export function Sidebar(props: Props) {
         </>
       )}
 
-      {props.recentSessions.length > 0 && (
+      {recentCount > 0 && (
         <>
           {groupSplitter("recentlyOpened", t("sidebar.recentHeight"))}
           <GroupSection
@@ -1802,6 +1811,19 @@ export function Sidebar(props: Props) {
             height={shownHeights.recentlyOpened}
             onToggle={props.onToggleGroup}
           >
+            <WorkStateList
+              entries={props.workStates}
+              badgeFor={badgeFor}
+              programName={(id) => profileById.get(id)?.name ?? id}
+              language={props.language}
+              now={now}
+              onOpen={props.onOpenWorkState}
+              onRename={props.onRenameWorkState}
+              onRemove={(state) => {
+                if (recentCount === 1) props.onMenuClose();
+                props.onRemoveWorkState(state);
+              }}
+            />
             <RecentSessionList
               entries={props.recentSessions}
               badgeFor={badgeFor}
@@ -1812,7 +1834,7 @@ export function Sidebar(props: Props) {
               onReopen={props.onReopenRecent}
               onRemove={(entry) => {
                 // The last one takes the group with it: the focus goes back to the terminal.
-                if (props.recentSessions.length === 1) props.onMenuClose();
+                if (recentCount === 1) props.onMenuClose();
                 props.onRemoveRecent(entry);
               }}
             />

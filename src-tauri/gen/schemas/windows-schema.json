@@ -963,6 +963,12 @@
           "markdownDescription": "Enables the load_templates command without any pre-configured scope."
         },
         {
+          "description": "Enables the load_work_states command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-load-work-states",
+          "markdownDescription": "Enables the load_work_states command without any pre-configured scope."
+        },
+        {
           "description": "Enables the load_workspace command without any pre-configured scope.",
           "type": "string",
           "const": "allow-load-workspace",
@@ -1423,6 +1429,12 @@
           "type": "string",
           "const": "allow-save-templates",
           "markdownDescription": "Enables the save_templates command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_work_states command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-work-states",
+          "markdownDescription": "Enables the save_work_states command without any pre-configured scope."
         },
         {
           "description": "Enables the save_workspace command without any pre-configured scope.",
@@ -2673,6 +2685,12 @@
           "markdownDescription": "Denies the load_templates command without any pre-configured scope."
         },
         {
+          "description": "Denies the load_work_states command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-load-work-states",
+          "markdownDescription": "Denies the load_work_states command without any pre-configured scope."
+        },
+        {
           "description": "Denies the load_workspace command without any pre-configured scope.",
           "type": "string",
           "const": "deny-load-workspace",
@@ -3133,6 +3151,12 @@
           "type": "string",
           "const": "deny-save-templates",
           "markdownDescription": "Denies the save_templates command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_work_states command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-work-states",
+          "markdownDescription": "Denies the save_work_states command without any pre-configured scope."
         },
         {
           "description": "Denies the save_workspace command without any pre-configured scope.",

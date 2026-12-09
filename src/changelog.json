@@ -142,6 +142,20 @@
         "ru": "Если программа запущена, а её сервер нет, Hangar подскажет следующий шаг, а не просто «выключен». LM Studio можно запустить оттуда.",
         "tr": "Program çalışıyor ama sunucusu çalışmıyorsa Hangar yalnızca «kapalı» demek yerine sonraki adımı söyler. LM Studio oradan başlatılır.",
         "zh": "程序在运行但服务器没有运行时，Hangar 现在会说明情况并给出下一步，而不只是显示“已关闭”。LM Studio 可以直接从那里启动。"
+      },
+      {
+        "de": "Arbeitsstände: Zuletzt geöffnet merkt Sessions mit Anordnung und Verbund; ein Klick öffnet alles wieder, Gespräche laufen weiter.",
+        "en": "Work states: Recently opened remembers sessions with their panes and link group; one click opens everything again, conversations go on.",
+        "el": "Καταστάσεις εργασίας: τα Πρόσφατα θυμούνται συνεδρίες με διάταξη και σύνδεση· ένα κλικ τα ανοίγει όλα, οι συνομιλίες συνεχίζονται.",
+        "es": "Estados de trabajo: Abiertas hace poco recuerda sesiones con paneles y vínculo; un clic lo abre todo y las conversaciones siguen.",
+        "fr": "États de travail : Ouvertes récemment retient sessions, volets et liaison ; un clic rouvre tout, les conversations continuent.",
+        "it": "Stati di lavoro: Aperte di recente ricorda sessioni, riquadri e collegamento; un clic riapre tutto e le conversazioni proseguono.",
+        "ja": "作業状態：「最近開いたセッション」がセッション・ペイン配置・連携を記憶。1 クリックで元通りに開き、会話も再開します。",
+        "pl": "Stany pracy: Ostatnio otwarte pamiętają sesje, panele i połączenie; jedno kliknięcie otwiera wszystko, rozmowy trwają dalej.",
+        "pt": "Estados de trabalho: Abertas há pouco lembra sessões com painéis e vínculo; um clique abre tudo e as conversas continuam.",
+        "ru": "Рабочие состояния: «Недавно открытые» помнят сессии, панели и связь; один клик открывает всё, разговоры продолжаются.",
+        "tr": "Çalışma durumları: Son açılanlar oturumları, bölmeleri ve bağlantıyı hatırlar; tek tıkla her şey açılır, konuşmalar sürer.",
+        "zh": "工作状态：“最近打开”会记住会话、窗格布局和关联；一键全部恢复，对话继续。"
       }
     ]
   },

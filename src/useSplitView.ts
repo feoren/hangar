@@ -70,6 +70,11 @@ export interface SplitView {
   place: (id: number, layout: LayoutId, zone: number) => void;
   /** Double click on a pane header: show only this session (View menu brings the split back). */
   maximize: (id: number) => void;
+  /**
+   * Shows a remembered arrangement (a work state): this layout with `slots` as its panes (as many
+   * as the layout has), the pane `focus` active. Panes that showed a view show sessions again.
+   */
+  arrange: (layout: LayoutId, slots: readonly (number | null)[], focus: number) => void;
   /** Shows exactly these sessions (after "Send to several"), the first one focused. */
   showOnly: (ids: readonly number[]) => void;
   /**
@@ -156,6 +161,19 @@ export function useSplitView(options: Options): SplitView {
     focusTerminal();
   };
 
+  const arrange = (next: LayoutId, ids: readonly (number | null)[], focus: number) => {
+    onArrange();
+    setLayout((current) => ({
+      ...current,
+      snapLayout: next,
+      paneViews: withViews(current.paneViews, next, {}),
+    }));
+    setSlots({ slots: ids, focus });
+    const active = ids[focus];
+    if (active !== null && active !== undefined) activate(active);
+    focusTerminal();
+  };
+
   const setView = (zone: number, view: PaneView | null) => {
     // From the views shown: one that cannot show now is dropped with the change.
     const after = setPaneView(views, layout, zone, view);
@@ -188,6 +206,7 @@ export function useSplitView(options: Options): SplitView {
     setSnapLayout,
     place,
     maximize,
+    arrange,
     showOnly,
     setView,
     paneSplit,

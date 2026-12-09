@@ -46,6 +46,7 @@ import {
 import type { Language } from "./i18n";
 import { parseQuietHours } from "./quietHours";
 import { parseRecentSessions, type RecentSession } from "./recentlyOpened";
+import { parseWorkStates, type WorkState } from "./workStates";
 import {
   defaultSettings,
   legacyNotices,
@@ -551,4 +552,30 @@ export function saveRecentSessions(
   backend: RecentBackend = api,
 ): Promise<unknown> {
   return backend.saveRecentlyClosed(parseRecentSessions(entries));
+}
+
+/** The backend commands of the work states; replaced in tests. */
+export interface WorkStateBackend {
+  loadWorkStates: () => Promise<unknown>;
+  saveWorkStates: (entries: readonly WorkState[]) => Promise<unknown>;
+}
+
+/**
+ * The work states, most recent first. Without a backend (browser preview), on an error or for
+ * anything malformed: none.
+ */
+export async function loadStoredWorkStates(backend: WorkStateBackend = api): Promise<WorkState[]> {
+  try {
+    return parseWorkStates(await backend.loadWorkStates());
+  } catch {
+    return [];
+  }
+}
+
+/** Stores the work states as the backend takes them. */
+export function saveStoredWorkStates(
+  entries: readonly WorkState[],
+  backend: WorkStateBackend = api,
+): Promise<unknown> {
+  return backend.saveWorkStates(parseWorkStates(entries));
 }

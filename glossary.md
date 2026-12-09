@@ -96,6 +96,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Weitermachen (Bremse)                           | go on (brake)                     | the person releases rate and budget of a link group; `resume_link_group`                              |
 | Gemerkte Gruppe                                 | remembered group                  | a link group's composition by workspace key, offered again after a restart                            |
 | Angebot (Link-Gruppe)                           | offer (link group)                | a remembered group the person may link again ("Link again?"); `link_offers`                           |
+| Arbeitsstand                                    | work state                        | a group of sessions with panes and link group, kept in "Recently opened"; `workStates.ts`, ADR 0046   |
 | Sammelfenster                                   | settle window                     | 3 s an introduction waits so a further join replaces it; `INTRO_SETTLE_MS`                            |
 | Leitung (Link-Gruppe)                           | lead                              | member that hands out tasks and collects results; `hangar-send lead`                                  |
 | Verlauf (Link-Gruppe)                           | link history                      | last 200 messages of a link group, in memory until it ends; `History`                                 |

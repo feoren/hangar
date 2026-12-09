@@ -5076,6 +5076,33 @@ pub async fn save_recently_closed(
         .map_err(|error| MainStoreError::Task(error.to_string()))?
 }
 
+/// The remembered work states (ADR 0046), most recent first; none when nothing valid is stored.
+#[tauri::command]
+pub async fn load_work_states(
+    window: tauri::Window,
+    store: State<'_, MainStore>,
+) -> Result<Vec<crate::work_states::WorkState>, MainStoreError> {
+    main_store::check_main(window.label())?;
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.load_work_states())
+        .await
+        .map_err(|error| MainStoreError::Task(error.to_string()))
+}
+
+/// Replaces the stored work states; an empty list forgets them all.
+#[tauri::command]
+pub async fn save_work_states(
+    window: tauri::Window,
+    store: State<'_, MainStore>,
+    entries: Vec<crate::work_states::WorkState>,
+) -> Result<(), MainStoreError> {
+    main_store::check_main(window.label())?;
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.save_work_states(entries))
+        .await
+        .map_err(|error| MainStoreError::Task(error.to_string()))?
+}
+
 /// The partner projects (ADR 0012); none when nothing valid is stored.
 #[tauri::command]
 pub async fn partner_projects(

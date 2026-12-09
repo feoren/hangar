@@ -281,7 +281,8 @@ function modelField(value: unknown): { model?: SessionModel } {
   return model === null ? {} : { model };
 }
 
-function parseEntry(value: unknown): RecentSession | null {
+/** One stored entry as `parseRecentSessions` reads it; the work states reuse it per session. */
+export function parseRecentEntry(value: unknown): RecentSession | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const text = (key: string): string | null => {
     const field: unknown = Reflect.get(value, key);
@@ -327,7 +328,7 @@ export function parseRecentSessions(value: unknown): RecentSession[] {
   const entries: RecentSession[] = [];
   const ids = new Set<string>();
   for (const item of value) {
-    const entry = parseEntry(item);
+    const entry = parseRecentEntry(item);
     if (entry === null) return [];
     if (entry.cliSessionId !== null) {
       if (ids.has(entry.cliSessionId)) return [];

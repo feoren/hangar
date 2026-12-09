@@ -470,11 +470,13 @@ import {
   loadSecuritySwitches,
   loadRecentSessions,
   loadStoredTemplates,
+  loadStoredWorkStates,
   migrateQueuedMessages,
   saveMainPrefs,
   saveProtectedSettings,
   saveRecentSessions,
   saveStoredTemplates,
+  saveStoredWorkStates,
   type MainPrefs,
 } from "./mainStore";
 import {
@@ -724,6 +726,22 @@ import {
   SaveTemplateDialog,
   type TemplateCandidate,
 } from "./TemplateDialogs";
+import {
+  captureWorkState,
+  MANUAL_LIMIT,
+  linkMembersOf,
+  planLink,
+  planRestore,
+  rememberable,
+  rememberWorkState,
+  removeWorkState,
+  renameWorkState,
+  restoredArrangement,
+  shownWorkStates,
+  workStateName,
+  type WorkState,
+} from "./workStates";
+import { RenameWorkStateDialog } from "./WorkStateList";
 import { ClaimNoticeView, TeammateNoticeView } from "./ClaimsView";
 import { revealInvisible } from "./invisible";
 import {
@@ -1169,6 +1187,28 @@ export function App() {
     savedRecent.current = recentSessions;
     saveRecentSessions(recentSessions).catch(() => undefined);
   }, [recentSessions]);
+  /** Work states (workStates.ts), kept by the backend for this window. */
+  const [workStates, setWorkStates] = useState<WorkState[]>([]);
+  /** The list the backend holds; saved only once it was read, and changed. */
+  const savedWorkStates = useRef<WorkState[] | null>(null);
+  useEffect(() => {
+    void loadStoredWorkStates().then((stored) => {
+      savedWorkStates.current = stored;
+      // Entries made before the answer came go in front.
+      setWorkStates((current) =>
+        current.reduceRight((list, entry) => rememberWorkState(list, entry).list, stored),
+      );
+    });
+  }, []);
+  useEffect(() => {
+    if (savedWorkStates.current === null || savedWorkStates.current === workStates) return;
+    savedWorkStates.current = workStates;
+    saveStoredWorkStates(workStates).catch(() => undefined);
+  }, [workStates]);
+  /** The work state being renamed (its id). */
+  const [renamingWorkState, setRenamingWorkState] = useState<string | null>(null);
+  /** Remembers the link group of a session that is about to close (set further down). */
+  const rememberClosingRef = useRef<(id: number) => void>(() => undefined);
   /** A recently opened session is starting again; a second click waits until it runs. */
   const reopening = useRef(false);
   /** A template is starting its sessions; another start waits until it is done. */
@@ -4014,6 +4054,8 @@ export function App() {
       const worktree = session?.worktree;
       let closed = true;
       if (!isPlaceholder(id)) {
+        // Closing a member may end its link group: remember the group while it is whole.
+        rememberClosingRef.current(id);
         try {
           await api.close(id);
         } catch (e) {
@@ -5843,6 +5885,8 @@ export function App() {
   );
   /** What the sidebar and Ctrl+Shift+O offer to reopen: nothing that is open already. */
   const recentShown = shownRecent(recentSessions, state.sessions);
+  /** The work states the sidebar offers: none that runs completely already. */
+  const workStatesShown = shownWorkStates(workStates, state.sessions);
   /** The program the next start would use, once the preferences and programs are read. */
   const recentReadable = seedReady({ prefsReady, profilesReady, protectedReady });
   const seedProgram = recentReadable ? nextProgram?.id : undefined;
@@ -6296,12 +6340,175 @@ export function App() {
       templateStarting.current = false;
     }
   };
+  /**
+   * Remembers sessions as a work state (workStates.ts): `ids` (tab order) with the link group
+   * they form and the panes as they are now. Answers the entry's name, `null` when fewer than two
+   * sessions can be kept, `"full"` when the person's own entries are at the limit.
+   */
+  const rememberSessions = (
+    ids: readonly number[],
+    group: LinkGroup | undefined,
+    origin: "auto" | "manual",
+  ): { name: string } | "full" | null => {
+    const sessions = stateRef.current.sessions.filter((session) => ids.includes(session.id));
+    const draft = captureWorkState({
+      sessions,
+      group: group === undefined ? null : { askFirst: group.askFirst, members: group.members },
+      arrangement: {
+        layout: splitView.layout,
+        slots: splitView.split.slots,
+        focus: splitView.split.focus,
+      },
+      origin,
+      at: Date.now(),
+    });
+    if (draft === null) return null;
+    const result = rememberWorkState(workStatesRef.current, draft);
+    if (result.full) return "full";
+    workStatesRef.current = result.list;
+    setWorkStates(result.list);
+    return { name: workStateName(result.list[0] ?? { ...draft, id: "" }) };
+  };
+  const workStatesRef = useRef(workStates);
+  useEffect(() => {
+    workStatesRef.current = workStates;
+    rememberClosingRef.current = (id) => {
+      const group = groupOf(linkStateRef.current, id);
+      if (group === undefined) return;
+      rememberSessions(
+        group.members.map((member) => member.session),
+        group,
+        "auto",
+      );
+    };
+  });
+  /** "Remember work state": every open session with the link group of most of them. */
+  const rememberNow = () => {
+    const ids = state.sessions.map((session) => session.id);
+    const result = rememberSessions(ids, templateGroup(linkState, ids), "manual");
+    if (result === "full") setError(t("workState.full", { count: MANUAL_LIMIT }));
+    else if (result !== null) setStartHint(t("workState.saved", { name: result.name }));
+  };
+  const canRemember = rememberable(state.sessions);
+  /**
+   * Opens a work state again: its sessions one after another in their folders, resuming the
+   * conversation where the program can, one that already runs is used instead of a second; then
+   * the panes as they were and the link group with its names, lead and introduction. A program
+   * that is gone is skipped. One message once all were tried. A second click waits.
+   */
+  const openWorkState = async (entry: WorkState) => {
+    if (templateStarting.current || reopening.current || profiles.length === 0) return;
+    templateStarting.current = true;
+    const name = workStateName(entry);
+    try {
+      const steps = planRestore(
+        entry,
+        stateRef.current.sessions.map((session) => ({
+          id: session.id,
+          profileId: session.profileId,
+          cwd: session.cwd,
+          cliSessionId: session.cliSessionId,
+        })),
+      );
+      const ids: (number | null)[] = [];
+      const skipped: string[] = [];
+      let running = 0;
+      let lastError: string | null = null;
+      for (const step of steps) {
+        if (step.reuse !== null) {
+          ids.push(step.reuse);
+          running += 1;
+          continue;
+        }
+        const { session } = step;
+        const profile = profiles.find((candidate) => candidate.id === session.profileId);
+        if (profile?.installed !== true) {
+          skipped.push(profile?.name ?? session.profileId);
+          ids.push(null);
+          continue;
+        }
+        const id = await start(
+          profile,
+          session.cwd,
+          "private",
+          session.title,
+          (text) => {
+            lastError = text;
+          },
+          undefined,
+          null,
+          step.resume,
+          session.model ?? null,
+        );
+        ids.push(id);
+        if (id === null) continue;
+        running += 1;
+        if (session.color !== null || session.emoji !== null || session.icon !== undefined) {
+          dispatch({
+            type: "marked",
+            id,
+            marker: {
+              color: session.color,
+              emoji: session.emoji,
+              ...(session.icon === undefined ? {} : { icon: session.icon }),
+            },
+          });
+        }
+      }
+      let linkProblem: string | null = null;
+      if (entry.link === true) {
+        const live = parseLinkState(await api.linkState().catch(() => null));
+        const plan = planLink(linkMembersOf(entry, ids), live);
+        if (plan.kind === "failed") {
+          linkProblem = t("workState.linkFailed", { name });
+        } else if (plan.kind !== "none") {
+          try {
+            if (plan.kind === "join") {
+              await api.addToLinkGroup(plan.group, plan.ids, plan.names, plan.lead);
+            } else {
+              await api.linkSessions(plan.ids, {
+                names: plan.names,
+                lead: plan.lead,
+                askFirst: entry.askFirst === true,
+              });
+            }
+            loadLinksRef.current();
+          } catch (e) {
+            linkProblem = errorText(e);
+          }
+        }
+      }
+      const panes = restoredArrangement(entry, ids);
+      if (panes !== null) splitView.arrange(panes.layout, panes.slots, panes.focus);
+      if (running >= steps.length && linkProblem === null) {
+        setStartHint(
+          t(entry.link === true ? "workState.restoredLinked" : "workState.restored", { name }),
+        );
+        return;
+      }
+      setError(
+        [
+          running >= steps.length
+            ? null
+            : t("workState.partial", { name, started: running, total: steps.length }),
+          lastError,
+          skipped.length > 0 ? t("workState.skipped", { names: skipped.join(", ") }) : null,
+          linkProblem,
+        ]
+          .filter((part): part is string => part !== null)
+          .join(" "),
+      );
+    } finally {
+      templateStarting.current = false;
+    }
+  };
   const saveTemplate = (name: string, sessions: TemplateSession[], link: TemplateLink) => {
     setTemplates((current) => storeTemplate(current, name, sessions, link));
     setTemplateDialog(null);
     setStartHint(t("templates.saved", { name: name.trim() }));
     focusTerminal();
   };
+  const renamingState = workStates.find((entry) => entry.id === renamingWorkState);
   const renamingTemplate =
     templateDialog?.kind === "rename"
       ? templates.find((entry) => entry.id === templateDialog.id)
@@ -6813,6 +7020,12 @@ export function App() {
         ...(openIssueDialog !== null
           ? [{ type: "action" as const, label: t("github.issueMenu"), run: openIssueDialog }]
           : []),
+        {
+          type: "action",
+          label: t("workState.save"),
+          disabled: !canRemember,
+          run: rememberNow,
+        },
         {
           type: "action",
           label: t("templates.save"),
@@ -9030,6 +9243,16 @@ export function App() {
           onRemoveRecent={(entry) => {
             setRecentSessions((current) => withoutRecent(current, entry));
           }}
+          workStates={workStatesShown}
+          onOpenWorkState={(entry) => {
+            void openWorkState(entry);
+          }}
+          onRenameWorkState={(entry) => {
+            setRenamingWorkState(entry.id);
+          }}
+          onRemoveWorkState={(entry) => {
+            setWorkStates((current) => removeWorkState(current, entry.id));
+          }}
           updatingPrograms={updatingPrograms}
           confirmUpdate={confirmUpdate}
           onRequestUpdate={updateActions.request}
@@ -10636,6 +10859,20 @@ export function App() {
             }
             onSave={saveTemplate}
             onClose={closeTemplateDialog}
+          />
+        )}
+        {renamingState !== undefined && (
+          <RenameWorkStateDialog
+            state={renamingState}
+            onRename={(name) => {
+              setWorkStates((current) => renameWorkState(current, renamingState.id, name));
+              setRenamingWorkState(null);
+              focusTerminal();
+            }}
+            onClose={() => {
+              setRenamingWorkState(null);
+              focusTerminal();
+            }}
           />
         )}
         {renamingTemplate !== undefined && (

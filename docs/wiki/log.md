@@ -2638,3 +2638,7 @@ changed: [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[ca
 The Unsloth key is sent only to the address it was entered for, Aider is not offered for Unsloth,
 and a start of LM Studio's server runs one at a time. Pages changed:
 [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[catalog]].
+
+## [2026-12-09] decision | Work states
+"Recently opened" also keeps groups of sessions with their panes and link group and opens them
+again with one click. Pages changed: [[0046-work-states]], [[0014-session-links]] (unchanged, used).

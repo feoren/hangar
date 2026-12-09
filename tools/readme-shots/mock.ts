@@ -423,6 +423,40 @@ const recentlyOpened = [
   recent("claude", MOBILE, "Push notifications", 6 * DAY, 4),
 ].slice(0, WELCOME ? 0 : SCENE === "overview" ? 2 : 3);
 
+// A work state in the same list: two agents, linked, with their panes (workStates.ts).
+const workStateSession = (
+  profileId: string,
+  cwd: string,
+  title: string,
+  conversation: number,
+  memberName: string,
+  lead: boolean,
+) => ({
+  profileId,
+  cwd,
+  title,
+  color: null,
+  emoji: null,
+  cliSessionId: `dddddddd-0000-4000-8000-${String(conversation).padStart(12, "0")}`,
+  memberName,
+  ...(lead ? { lead: true } : {}),
+});
+const workStates = WELCOME
+  ? []
+  : [
+      {
+        id: "state-1",
+        origin: "manual",
+        savedAt: FIXED_START - 3 * HOUR,
+        sessions: [
+          workStateSession("claude", BILLING, "Invoice PDFs", 11, "billing", true),
+          workStateSession("codex", WEB, "Checkout tests", 12, "web", false),
+        ],
+        link: true,
+        arrangement: { layout: "pair", zones: [0, 1], focus: 0 },
+      },
+    ];
+
 // ANSI helpers
 const E = "\x1b[";
 const dim = (s: string) => `${E}2m${s}${E}22m`;
@@ -2028,6 +2062,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
   load_message_queue: () => ({}),
   // "Recently opened" in the sidebar; reopening is not part of any scene.
   load_recently_closed: () => recentlyOpened,
+  load_work_states: () => workStates,
+  save_work_states: () => null,
   save_recently_closed: () => null,
   save_message_queue: () => null,
   log_work_phase: () => null,

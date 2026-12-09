@@ -12,7 +12,8 @@
 //! projects may send each other messages), the recently opened sessions
 //! ([`ClosedSession`]: program and folder to start again with one click) and the remembered
 //! link groups ([`crate::link_memory`]: which sessions formed a group, offered again after a
-//! restart and linked only once the person confirms).
+//! restart and linked only once the person confirms) and the work states ([`crate::work_states`]:
+//! groups of sessions with their arrangement and link group, opened again with one click).
 //!
 //! The panel and file viewer windows share the main window's origin and with it its
 //! `localStorage`. A compromised viewer (a crafted Markdown file) could otherwise turn the gate
@@ -124,6 +125,8 @@ pub enum MainStoreError {
     InvalidPrefs(&'static str),
     #[error("Invalid recently opened session: {0}")]
     InvalidClosed(&'static str),
+    #[error("Invalid work state: {0}")]
+    InvalidWorkState(&'static str),
     #[error(transparent)]
     Partners(#[from] crate::partners::PartnerError),
     #[error(transparent)]
@@ -284,7 +287,7 @@ fn drop_retired_efforts(mut settings: SubAgentSettings) -> SubAgentSettings {
 }
 
 /// `^[a-z0-9-]{1,40}$`
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_ID_LEN
         && id
@@ -293,7 +296,7 @@ fn valid_id(id: &str) -> bool {
 }
 
 /// C0 controls and DEL, as the window's `CONTROL` pattern.
-fn has_control(text: &str) -> bool {
+pub(crate) fn has_control(text: &str) -> bool {
     text.chars().any(|c| c <= '\u{1f}' || c == '\u{7f}')
 }
 
@@ -366,7 +369,7 @@ pub struct WorkspaceTemplate {
 }
 
 /// A name or title as the window cleans it: not blank, no control characters, not too long.
-fn valid_label(text: &str, max_chars: usize) -> bool {
+pub(crate) fn valid_label(text: &str, max_chars: usize) -> bool {
     !text.trim().is_empty() && !has_control(text) && text.chars().count() <= max_chars
 }
 
@@ -600,7 +603,7 @@ fn valid_day(day: &str) -> bool {
 
 /// A folder as the window keeps it (`folders.ts` `validPath`): not blank, no control
 /// characters, not too long.
-fn valid_folder(folder: &str) -> bool {
+pub(crate) fn valid_folder(folder: &str) -> bool {
     !folder.trim().is_empty()
         && !folder.chars().any(|c| c <= '\u{1f}')
         && folder.encode_utf16().count() <= MAX_FOLDER_UNITS
@@ -758,7 +761,7 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> MainStoreError + '_ {
 /// `None` when the file does not exist. A file that is too large, no regular file, cannot be
 /// parsed or fails the checks counts as stored, with the safe defaults: switches on, no
 /// messages (`Some(None)`).
-fn load<T: serde::de::DeserializeOwned>(path: &Path, max: usize) -> Option<Option<T>> {
+pub(crate) fn load<T: serde::de::DeserializeOwned>(path: &Path, max: usize) -> Option<Option<T>> {
     match read_limited(path, max) {
         Ok(Some(bytes)) => Some(serde_json::from_slice(&bytes).ok()),
         Ok(None) => None,
@@ -766,7 +769,7 @@ fn load<T: serde::de::DeserializeOwned>(path: &Path, max: usize) -> Option<Optio
     }
 }
 
-fn save<T: Serialize>(path: &Path, value: &T) -> Result<(), MainStoreError> {
+pub(crate) fn save<T: Serialize>(path: &Path, value: &T) -> Result<(), MainStoreError> {
     let json = serde_json::to_vec(value)
         .map_err(|error| io_error(path)(io::Error::new(io::ErrorKind::InvalidData, error)))?;
     write_atomic(path, &json).map_err(io_error(path))

@@ -3375,6 +3375,50 @@ h2 .beta-badge {
   opacity: 1;
 }
 
+/* Work states in Recently opened (WorkStateList.tsx): rows like the single sessions, set apart by
+   a tinted background. Several programs show as a 2x2 mosaic of small icons in the badge's place. */
+.work-state-list {
+  margin-bottom: 4px;
+}
+
+.work-state-row {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.work-state-row:hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--hover));
+}
+
+.work-state-mosaic {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(2, 12px);
+  grid-auto-rows: 12px;
+  gap: 2px;
+  align-content: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+}
+
+.work-state-mosaic .badge,
+.work-state-mosaic .badge-icon img {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  font-size: 0;
+}
+
+.work-state-link {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent);
+}
+
+.work-state-rename {
+  margin-right: 0;
+}
+
 /* The version gives way first when space is short; the name stays readable. */
 /* The arrow at the end of a row that has models: quiet until the row is hovered or open. */
 .profile-more {
