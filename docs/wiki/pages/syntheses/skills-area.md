@@ -4,7 +4,7 @@ type: synthesis
 tags: [skills, agents, settings, claude-code, codex]
 sources: [[skills-research]]
 created: 2026-12-05
-updated: 2026-12-06
+updated: 2026-12-09
 ---
 
 # Skills area
@@ -68,6 +68,20 @@ usage, task prompts), `skill_switch.rs` (switches), `skill_groups.rs` (groups), 
 - Groups: `skill-groups.json`. A damaged file (unreadable, too large, invalid) gives no groups,
   the window says so, and the next save copies it to `skill-groups.json.broken` (`.broken.2`, ...,
   never replacing an earlier backup) before the new file is written; the window names the copy.
+
+## The window
+Code: `src/SkillSettings.tsx` (list), `SkillRow.tsx` (one skill), `SkillParts.tsx`, `skills.ts`.
+- One sentence and "New skill" (opens the choice of agent and place), then a bar that stays in
+  view: search, one filter (all, switched off, per agent that reads a skill), new group, reload.
+- One card per group, foldable; plugins' skills without a group come last, folded while there are
+  others. A search or filter unfolds every block with hits.
+- A closed row: name, one line, the badges of the installed agents that read it (dimmed where it
+  is off) and one switch for every program with a switch. Without a switch a word says why
+  (`skillControl`: unread, plugin, managed, none). "Note" marks differing copies and a name that
+  does not match the folder; a skill only in projects names them.
+- An open row: switches per agent (with more than one agent), hints, folder, source, usage, the
+  group (menu, with "New group"), the agent tasks.
+- A switch that failed says so at its row or group.
 
 ## Tasks for agents
 `create_session` takes `skill` (`name`, `dir`, `project`). The name must be a plain skill name and

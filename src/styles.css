@@ -15155,7 +15155,6 @@ body.session-dragging .session-actions {
 .shape-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
 }
 
 @media (max-width: 520px) {
@@ -20050,99 +20049,282 @@ button.crew-file:focus-visible {
   max-height: none;
 }
 
-/* Settings > Skills (ADR 0039) */
+/* Settings > Skills (ADR 0039). One sentence and "New skill" on top, the bar with search and
+   filter below it, then one card per group with one line per skill. Every switch, a group's and
+   a skill's, stands in the same column at the right edge. */
+.skills-top-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+
+.dialog .skills-top-line > p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.skills-new-button {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+}
+
 .skills-new {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  justify-content: flex-end;
+  margin-top: var(--space-1);
+  padding: calc(var(--space-1) * 1.5) var(--space-2);
 }
 
+.dialog .skills-new > p {
+  margin: 0 0 var(--space-1);
+}
+
+.skills-new-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.skills-new-line > .select {
+  flex: 0 1 220px;
+  min-width: 0;
+}
+
+/* The bar stays in view while the list scrolls below it. */
 .skills-bar {
+  position: sticky;
+  top: -2px;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-1);
   align-items: center;
-  margin: 12px 0;
+  margin-top: var(--space-1);
+  padding: var(--space-1) 0;
+  background: var(--panel-raised);
 }
 
-.skills-scope {
-  margin: 0 0 12px;
-  font-size: 12px;
+.skills-bar > .select {
+  flex: 0 1 170px;
+  min-width: 0;
+}
+
+.skills-bar > .icon-button {
+  flex: none;
+  margin-left: auto;
 }
 
 .skills-search {
+  position: relative;
   display: flex;
-  flex: 1 1 220px;
-  gap: 6px;
+  flex: 1 1 200px;
   align-items: center;
+  min-width: 0;
+}
+
+.skills-search > svg {
+  position: absolute;
+  left: 9px;
   color: var(--muted);
+  pointer-events: none;
 }
 
 .skills-search .text-input {
   flex: 1;
+  min-width: 0;
+  padding: 5px 8px 5px 30px;
 }
 
 .skills-name-form {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-1);
   align-items: center;
-  margin-bottom: 12px;
+  margin-top: 4px;
 }
 
-.skills-section {
-  margin: 0 0 16px;
+.skills-name-form > .text-input {
+  flex: 0 1 220px;
+  min-width: 0;
 }
 
+.skills-message {
+  display: flex;
+  gap: var(--space-1);
+  align-items: flex-start;
+  margin: var(--space-1) 0;
+  padding: var(--space-1) calc(var(--space-1) * 1.5);
+  line-height: 1.45;
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  border-radius: 8px;
+}
+
+.skills-message > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.skills-message.alert {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+}
+
+.skills-message.alert > svg {
+  color: var(--error);
+}
+
+.skills-message-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: flex-start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Nothing to list: still loading, no skills yet, or none that fits. */
+.skills-blank {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-3) var(--space-2);
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
+.dialog .skills-blank {
+  margin: var(--space-2) 0 0;
+}
+
+.dialog .skills-blank > p {
+  margin: 0;
+}
+
+.skills-blank-title {
+  font-weight: 600;
+}
+
+.skills-section + .skills-section {
+  margin-top: var(--space-1);
+}
+
+/* The card's edge is 1 px: with it the group's switch stands above the rows' switches. */
 .skills-section-head {
   display: flex;
-  gap: 12px;
+  gap: 4px;
   align-items: center;
-  justify-content: space-between;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
+  min-height: 44px;
+  padding-right: 1px;
 }
 
 .skills-section-title {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font-size: 13px;
 }
 
-.skills-section-actions {
+/* Its chevron stands above the rows' chevrons. */
+.skills-section-open {
   display: flex;
-  gap: 10px;
+  gap: var(--space-1);
   align-items: center;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-1) 0 calc(var(--space-1) * 1.5 + 1px);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  border-radius: 6px;
 }
 
-.skills-empty {
-  margin: 8px 0;
+button.skills-section-open:hover {
+  background: var(--hover);
+}
+
+.skills-section-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.skills-section-open > .skills-chip {
+  flex: none;
+}
+
+.skills-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.skills-card.empty {
+  padding: calc(var(--space-1) * 1.5);
+  border-style: dashed;
+}
+
+.dialog .skills-card.empty > p {
+  margin: 0;
 }
 
 .skills-list,
-.skills-problems {
+.skills-problems,
+.skills-agents,
+.skills-hints {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.skills-row {
-  display: flex;
-  gap: 16px;
-  justify-content: space-between;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
+.skills-row + .skills-row {
+  border-top: 1px solid var(--border);
 }
 
-.skills-row-main {
+.skills-row-line {
+  display: flex;
+  align-items: stretch;
+}
+
+.skills-row-open {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--space-1);
+  align-items: center;
   min-width: 0;
-  flex: 1;
+  min-height: 56px;
+  padding: var(--space-1) var(--space-1) var(--space-1) calc(var(--space-1) * 1.5);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.skills-row-open:hover {
+  background: var(--hover);
+}
+
+.skills-row-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 7px;
+}
+
+.skills-row-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .skills-row-title {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px var(--space-1);
   align-items: center;
 }
 
@@ -20151,7 +20333,18 @@ button.crew-file:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.skills-row.quiet .skills-name {
+  color: var(--muted);
+}
+
+.skills-chips {
+  display: contents;
+}
+
 .skills-chip {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
   padding: 1px 7px;
   font-size: 11px;
   font-weight: 400;
@@ -20160,65 +20353,248 @@ button.crew-file:focus-visible {
   border-radius: 999px;
 }
 
-.skills-desc {
-  display: -webkit-box;
-  margin: 2px 0;
-  overflow: hidden;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.skills-chip.warn {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
-.skills-meta,
-.skills-flags {
-  margin: 2px 0;
+/* Closed, a row says it in one line; open, in full. */
+.skills-desc {
+  overflow: hidden;
   font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skills-desc.open {
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.skills-flags {
-  color: var(--warn);
-}
-
-.skills-row-side {
+.skills-badges {
+  position: relative;
   display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  gap: 6px;
-  align-items: flex-end;
+  flex: none;
+  gap: 4px;
+  align-items: center;
 }
 
-.skills-switches {
+.skills-badge > .badge,
+.skills-agent > .badge {
+  width: 20px;
+  height: 20px;
+  font-size: 9px;
+  border-radius: 5px;
+}
+
+.skills-badge > .badge-icon img,
+.skills-agent > .badge-icon img {
+  width: 20px;
+  height: 20px;
+}
+
+/* Switched off for this agent: its badge steps back. */
+.skills-badge.off {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.skills-badge-more {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* The whole right end of a line is the switch's target. */
+.skills-switch {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 calc(var(--space-1) * 1.5) 0 var(--space-1);
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.skills-word {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 calc(var(--space-1) * 1.5) 0 var(--space-1);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.dialog .skills-row-error {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1) calc(var(--space-2) + 18px);
+  font-size: 12px;
+}
+
+/* Open, the description may run long: name, badges and switch stay on its first lines. */
+.skills-row.open .skills-row-open {
+  align-items: flex-start;
+}
+
+.skills-row.open .skills-row-open > .look-chevron,
+.skills-row.open .skills-badges {
+  margin-top: 10px;
+}
+
+.skills-row.open .skills-row-line > .skills-switch,
+.skills-row.open .skills-row-line > .skills-word {
+  align-self: flex-start;
+  min-height: 56px;
+}
+
+/* The sticky bar must not cover what the keyboard reaches. */
+.skills-sections button,
+.skills-sections .switch {
+  scroll-margin-top: 60px;
+}
+
+/* What a row holds on request, below its name. */
+.skills-details {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) * 1.5);
+  padding: 4px 0 var(--space-2) calc(var(--space-2) + 18px);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.skills-agent {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: 28px;
+}
+
+.skills-agent:has(.skills-switch, .skills-word) + .skills-agent {
+  border-top: 1px solid var(--border);
+}
+
+.skills-agent-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.skills-hints {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  align-items: flex-end;
+  padding-right: var(--space-2);
 }
 
-.skills-switch {
+.skills-hints > li {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 12px;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.skills-hints > li > span {
+  display: block;
+}
+
+/* The notes are written as fragments ("comes with scripts"); here each starts a line. */
+.skills-hints > li > span::first-letter {
+  text-transform: uppercase;
+}
+
+.skills-hints > li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.skills-facts {
+  padding-right: var(--space-2);
+  color: var(--muted);
+}
+
+.dialog .skills-facts > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog .skills-facts > p + p {
+  margin-top: 2px;
 }
 
 .skills-actions {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-right: var(--space-2);
+}
+
+.skills-actions > .secondary-button {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+}
+
+.skills-menu-chevron {
+  display: grid;
+  color: var(--muted);
+  transform: rotate(90deg);
+}
+
+.skills-sections + .setting-advanced {
+  margin-top: var(--space-2);
 }
 
 .skills-problems li {
   padding: 4px 0;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 640px) {
-  .skills-row {
-    flex-direction: column;
+.skills-problems li > .muted {
+  display: block;
+}
+
+@media (max-width: 620px) {
+  /* Little height: the bar scrolls with the list. */
+  .skills-bar {
+    position: static;
   }
 
-  .skills-row-side,
-  .skills-switches {
-    align-items: flex-start;
+  .skills-search {
+    flex-basis: 100%;
+  }
+
+  .skills-bar > .select {
+    flex: 1 1 100px;
+  }
+
+  /* The badges move below the description, so the name keeps the line. */
+  .skills-row-open {
+    flex-wrap: wrap;
+  }
+
+  .skills-row-text {
+    flex: 1 1 calc(100% - 22px);
+  }
+
+  .skills-badges,
+  .skills-row.open .skills-badges {
+    margin-top: 0;
+    margin-left: 22px;
+  }
+
+  .skills-details {
+    padding-left: calc(var(--space-1) * 1.5);
+  }
+
+  .skills-actions > .secondary-button {
+    min-height: 44px;
   }
 }
 

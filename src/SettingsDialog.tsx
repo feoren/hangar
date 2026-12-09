@@ -642,6 +642,7 @@ function SectionContent(props: Props & { section: SettingsSection }) {
       return (
         <SkillSettings
           profiles={props.profiles}
+          badgeFor={props.badgeFor}
           language={props.settings.language}
           onTask={props.onSkillTask}
         />

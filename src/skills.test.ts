@@ -6,12 +6,17 @@ import {
   assign,
   canUpdate,
   createTask,
+  filterValue,
   groupNameError,
+  needsCheck,
+  onlyInProjects,
   overall,
+  parseFilter,
   parseSkills,
   removeGroup,
   renameGroup,
   sections,
+  skillControl,
   skillTask,
   switchTargets,
   taskAgents,
@@ -97,6 +102,72 @@ describe("sections", () => {
   it("keeps a missing skill out of the list but in its group", () => {
     const shown = sections([skill("alpha")], [group("g1", "Work", ["gone"])], "");
     expect(shown[0]?.skills).toEqual([]);
+  });
+});
+
+describe("the filter", () => {
+  const off = skill("off", { switches: [{ program: "claude", state: "off" }] });
+  const shared = skill("shared", { readers: ["claude", "codex"] });
+  const plugin = skill("p:x", {
+    managed: false,
+    switches: [],
+    origin: { kind: "plugin", detail: "p" },
+  });
+  const groups = [group("g1", "Work", ["off"]), group("g2", "Empty", [])];
+  const names = (filter: string) =>
+    sections([off, shared, plugin], groups, "", parseFilter(filter), installed).map((section) => [
+      section.kind,
+      section.skills.map((s) => s.name),
+    ]);
+
+  it("puts plugins' skills last and narrows to what is off or one agent's", () => {
+    expect(names("all")).toEqual([
+      ["group", ["off"]],
+      ["group", []],
+      ["rest", ["shared"]],
+      ["plugins", ["p:x"]],
+    ]);
+    expect(names("off")).toEqual([["group", ["off"]]]);
+    expect(names("agent:codex")).toEqual([["rest", ["shared"]]]);
+  });
+
+  it("is kept as the value of a choice", () => {
+    for (const value of ["all", "off", "agent:codex"]) {
+      expect(filterValue(parseFilter(value))).toBe(value);
+    }
+    expect(parseFilter("?")).toEqual({ kind: "all" });
+  });
+});
+
+describe("what a row says", () => {
+  it("shows a switch or why there is none", () => {
+    const none = { switches: [] };
+    expect(skillControl(skill("a"), installed)).toBe("switch");
+    expect(skillControl(skill("a", none), installed)).toBe("none");
+    expect(skillControl(skill("a", { ...none, notes: ["managed"] }), installed)).toBe("managed");
+    expect(skillControl(skill("a", { ...none, readers: ["kimi"] }), installed)).toBe("unread");
+    const origin = { kind: "plugin", detail: "p" } as const;
+    expect(skillControl(skill("a", { ...none, managed: false, origin }), installed)).toBe("plugin");
+  });
+
+  it("asks to look at copies that differ and names that do not match", () => {
+    expect(needsCheck(skill("a", { notes: ["scripts"] }))).toBe(false);
+    expect(needsCheck(skill("a", { differs: true }))).toBe(true);
+    expect(needsCheck(skill("a", { notes: ["nameMismatch"] }))).toBe(true);
+  });
+
+  it("names the projects of a skill that applies only there", () => {
+    const project = {
+      scope: "project",
+      folder: "C:/work/app",
+      dir: ".claude/skills",
+      readers: [],
+      link: null,
+    } as const;
+    const places = [{ ...project, readers: [] }];
+    expect(onlyInProjects(skill("a", { places }))).toEqual(["C:/work/app"]);
+    expect(onlyInProjects(skill("a", { places: [...places, ...skill("a").places] }))).toEqual([]);
+    expect(onlyInProjects(skill("a"))).toEqual([]);
   });
 });
 

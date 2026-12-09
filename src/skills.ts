@@ -4,6 +4,7 @@
 // decides what the window shows. Contract: docs/wiki/pages/syntheses/skills-area.md.
 
 import type { Profile, SkillRef, StartPrompt } from "./api";
+import { folderName } from "./folders";
 
 export type SkillScope = "global" | "project" | "plugin";
 export type SkillNote =
@@ -237,10 +238,19 @@ export function parseSkills(value: unknown): SkillsData | null {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Places
+
+/** A skills folder as the person knows it: below the home folder or a project's. */
+export function placeText(folder: string | null, dir: string): string {
+  return folder === null ? `~/${dir}` : `${folderName(folder)}/${dir}`;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Groups
 
-/** One block of the list: a group (`null`: the skills without one) and its skills. */
+/** One block of the list: a group, the skills without one, or the plugins' skills without one. */
 export interface SkillSection {
+  kind: "group" | "rest" | "plugins";
   group: SkillGroup | null;
   skills: Skill[];
 }
@@ -253,17 +263,49 @@ function matches(skill: Skill, query: string): boolean {
   );
 }
 
+/** What the list shows: every skill, those switched off, or those one program reads. */
+export type SkillFilter = { kind: "all" } | { kind: "off" } | { kind: "agent"; program: string };
+
+export const ALL_SKILLS: SkillFilter = { kind: "all" };
+
+/** The filter as the value of a choice, and back; an unknown value shows every skill. */
+export function filterValue(filter: SkillFilter): string {
+  return filter.kind === "agent" ? `agent:${filter.program}` : filter.kind;
+}
+
+export function parseFilter(value: string): SkillFilter {
+  if (value === "off") return { kind: "off" };
+  return value.startsWith("agent:")
+    ? { kind: "agent", program: value.slice("agent:".length) }
+    : ALL_SKILLS;
+}
+
+function passes(skill: Skill, filter: SkillFilter, installed: ReadonlySet<string>): boolean {
+  switch (filter.kind) {
+    case "all":
+      return true;
+    case "off":
+      return overall([skill], installed) === "off";
+    case "agent":
+      return skill.readers.includes(filter.program);
+  }
+}
+
 /**
- * The list by group, in the person's order, "without group" last. Without a search every group
- * shows, also an empty one, so it can be filled or deleted; a search shows only blocks with hits.
+ * The list by group, in the person's order, then "without group", plugins last. Without a search
+ * or filter every group shows, also an empty one, so it can be filled or deleted; with one only
+ * blocks with hits.
  */
 export function sections(
   skills: readonly Skill[],
   groups: readonly SkillGroup[],
   query: string,
+  filter: SkillFilter = ALL_SKILLS,
+  installed: ReadonlySet<string> = new Set(),
 ): SkillSection[] {
   const byName = new Map(skills.map((skill) => [skill.name, skill]));
-  const searching = query.trim() !== "";
+  const searching = query.trim() !== "" || filter.kind !== "all";
+  const fits = (skill: Skill) => matches(skill, query) && passes(skill, filter, installed);
   const taken = new Set<string>();
   const out: SkillSection[] = [];
   for (const group of groups) {
@@ -271,12 +313,19 @@ export function sections(
       .map((name) => byName.get(name))
       .filter((skill): skill is Skill => skill !== undefined);
     for (const skill of members) taken.add(skill.name);
-    const shown = members.filter((skill) => matches(skill, query));
-    if (!searching || shown.length > 0) out.push({ group, skills: shown });
+    const shown = members.filter(fits);
+    if (!searching || shown.length > 0) out.push({ kind: "group", group, skills: shown });
   }
-  const rest = skills.filter((skill) => !taken.has(skill.name) && matches(skill, query));
-  if (rest.length > 0) out.push({ group: null, skills: rest });
+  const rest = skills.filter((skill) => !taken.has(skill.name) && fits(skill));
+  const own = rest.filter((skill) => !fromPlugin(skill));
+  const plugins = rest.filter(fromPlugin);
+  if (own.length > 0) out.push({ kind: "rest", group: null, skills: own });
+  if (plugins.length > 0) out.push({ kind: "plugins", group: null, skills: plugins });
   return out;
+}
+
+function fromPlugin(skill: Skill): boolean {
+  return skill.origin?.kind === "plugin";
 }
 
 export function groupOf(groups: readonly SkillGroup[], name: string): SkillGroup | null {
@@ -372,6 +421,36 @@ export function overall(
   if (states.length === 0) return null;
   if (states.every(Boolean)) return "on";
   return states.some(Boolean) ? "mixed" : "off";
+}
+
+/**
+ * What a skill shows where its switch belongs: the switch, or why there is none. `unread`: no
+ * installed program reads it; `plugin`: its plugin manages it; `managed`: the organization does;
+ * `none`: the programs that read it have no switch for it.
+ */
+export type SkillControl = "switch" | "unread" | "plugin" | "managed" | "none";
+
+export function skillControl(skill: Skill, installed: ReadonlySet<string>): SkillControl {
+  if (visibleSwitches(skill, installed).length > 0) return "switch";
+  if (installedReaders(skill, installed).length === 0) return "unread";
+  if (fromPlugin(skill)) return "plugin";
+  return skill.notes.includes("managed") ? "managed" : "none";
+}
+
+/** The installed programs that read the skill. */
+export function installedReaders(skill: Skill, installed: ReadonlySet<string>): string[] {
+  return skill.readers.filter((program) => installed.has(program));
+}
+
+/** Something about the skill the person may want to put right. */
+export function needsCheck(skill: Skill): boolean {
+  return skill.differs || skill.notes.includes("nameMismatch");
+}
+
+/** The project folders of a skill that applies only there; empty when it applies everywhere. */
+export function onlyInProjects(skill: Skill): string[] {
+  if (skill.places.some((place) => place.scope !== "project")) return [];
+  return [...new Set(skill.places.flatMap((place) => place.folder ?? []))];
 }
 
 /** The state after a click: the switch of a skill that is not off turns it off. */
