@@ -167,6 +167,14 @@ pub enum ProjectNotesError {
     Busy,
     #[error("Invalid note version")]
     InvalidVersion,
+    /// This computer knew the vault as a team's, and `vault.json` now says solo with the same id:
+    /// whoever left the team could have rewritten it, and the solo key is one that person may
+    /// hold (ADR 0006, "Back to solo").
+    #[error(
+        "[notes_downgraded] Locked: these shared notes belonged to a team here and the file now \
+         says they are private; nothing is saved or learned until the team's file is back"
+    )]
+    Downgraded,
 }
 
 impl Serialize for ProjectNotesError {
@@ -210,6 +218,8 @@ pub enum LockReason {
     OldServer,
     /// `vault.json` cannot be read; no action.
     Damaged,
+    /// A vault this computer knew as a team's now says solo; no action ([`ProjectNotesError::Downgraded`]).
+    Downgraded,
 }
 
 /// A conflict Hangar resolved: the note kept and the copy made of the other version.
@@ -1166,20 +1176,26 @@ impl ProjectNotes {
         };
         let (ring, stale, verified, by) = match &vault.mode {
             VaultMode::Team { team } => match self.open_team(&project, team) {
-                Ok((access, _)) => (
-                    access.ring.ok_or(ProjectNotesError::Locked)?,
-                    access.stale,
-                    access.verified,
-                    self.person(),
-                ),
+                Ok((access, _)) => {
+                    let ring = access.ring.ok_or(ProjectNotesError::Locked)?;
+                    // Remembered before anything is read or written, so a later solo file with
+                    // this id is refused; a failure stops here rather than going on unprotected.
+                    self.mark_team(&vault.vault)?;
+                    (ring, access.stale, access.verified, self.person())
+                }
                 Err(_) => return Err(ProjectNotesError::Locked),
             },
-            VaultMode::Solo { .. } => (
-                self.ring(&vault.vault).ok_or(ProjectNotesError::Locked)?,
-                false,
-                true,
-                String::new(),
-            ),
+            VaultMode::Solo { .. } => {
+                if self.team_marked(&vault.vault)? {
+                    return Err(ProjectNotesError::Downgraded);
+                }
+                (
+                    self.ring(&vault.vault).ok_or(ProjectNotesError::Locked)?,
+                    false,
+                    true,
+                    String::new(),
+                )
+            }
         };
         lock(&self.state).known.insert(vault.vault, project.clone());
         Ok(Open {
@@ -1247,7 +1263,10 @@ impl ProjectNotes {
         let (ring, stale, verified, by) = match &vault.mode {
             VaultMode::Team { team } => match self.open_team(&project, team) {
                 Ok((access, _)) => match access.ring {
-                    Some(ring) => (ring, access.stale, access.verified, self.person()),
+                    Some(ring) => {
+                        self.mark_team(&vault.vault)?;
+                        (ring, access.stale, access.verified, self.person())
+                    }
                     None => {
                         return Ok(SharedStatus::Locked {
                             reason: LockReason::Waiting,
@@ -1265,6 +1284,11 @@ impl ProjectNotes {
                 }
             },
             VaultMode::Solo { .. } => {
+                if self.team_marked(&vault.vault)? {
+                    return Ok(SharedStatus::Locked {
+                        reason: LockReason::Downgraded,
+                    });
+                }
                 let Some(ring) = self.ring(&vault.vault) else {
                     return Ok(SharedStatus::Locked {
                         reason: LockReason::NeedsCode,
@@ -1627,6 +1651,14 @@ impl ProjectNotes {
             match bytes {
                 None => Ok(None),
                 Some(bytes) => match parse_vault(&bytes) {
+                    // A solo file for a vault this computer knows as a team's is left to the
+                    // person, like a newer or damaged side.
+                    VaultFile::Known(vault)
+                        if matches!(vault.mode, VaultMode::Solo { .. })
+                            && self.team_marked(&vault.vault).unwrap_or(true) =>
+                    {
+                        Err(())
+                    }
                     VaultFile::Known(vault) => Ok(Some((bytes, vault))),
                     VaultFile::Newer | VaultFile::Damaged => Err(()),
                 },
@@ -1895,6 +1927,9 @@ impl ProjectNotes {
         let VaultMode::Solo { code_slot } = &vault.mode else {
             return Err(ProjectNotesError::TeamVault);
         };
+        if self.team_marked(&vault.vault)? {
+            return Err(ProjectNotesError::Downgraded);
+        }
         let ring = match crypto::open_code_slot(code_slot, &vault.vault, &code) {
             Ok(ring) => ring,
             Err(NotesCryptoError::NewerFormat(_)) => return Err(ProjectNotesError::NewerFormat),
@@ -2619,6 +2654,7 @@ impl ProjectNotes {
                     Ok((access, _)) => access.ring,
                     Err(_) => None,
                 },
+                VaultMode::Solo { .. } if self.team_marked(&vault_id).unwrap_or(true) => None,
                 VaultMode::Solo { .. } => self.ring(&vault_id),
             };
             let Some(ring) = ring else {

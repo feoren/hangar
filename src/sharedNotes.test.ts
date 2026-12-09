@@ -105,7 +105,7 @@ describe("shared notes status", () => {
   });
 
   it("reads the team states of phase 2", () => {
-    for (const reason of ["link", "waiting", "oldServer"] as const) {
+    for (const reason of ["link", "waiting", "oldServer", "downgraded"] as const) {
       expect(parseSharedStatus({ state: "locked", reason })).toEqual({ state: "locked", reason });
     }
     const renewing = parseSharedStatus({ state: "unlocked", renewing: true, resolved: [] });
@@ -264,6 +264,7 @@ describe("shared notes of a team", () => {
     expect(line("waiting")).toEqual({ text: "sharedNotes.waiting", action: null });
     expect(line("oldServer")).toEqual({ text: "sharedNotes.oldServer", action: null });
     expect(line("team")).toEqual({ text: "sharedNotes.teamLocked", action: null });
+    expect(line("downgraded")).toEqual({ text: "sharedNotes.downgraded", action: null });
   });
 
   it("offers owners and admins to share a solo vault with the team", () => {

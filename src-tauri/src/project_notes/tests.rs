@@ -1591,6 +1591,154 @@ fn a_solo_vault_becomes_the_teams_only_after_the_relay_stored_its_keys() {
     assert!(!old_key_of(&notes, &folder, &id));
 }
 
+/// A removed member can push to the repository and rewrite `vault.json` to solo with the same id.
+/// This computer knew the vault as a team's, so it stays locked: nothing is sealed with the old
+/// solo key and nothing is learned, and once the team's file is back the planted note is still
+/// marked as written under an old key.
+#[test]
+fn a_team_vault_rewritten_to_solo_stays_locked_and_learns_nothing() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("team-notes-downgrade");
+    let (repo, notes, _) = enabled(&g, dir.path());
+    let folder = shared(&repo);
+    notes.enable(&folder, LABEL, UNTITLED).unwrap();
+    let id = notes.create_note(&folder, "Old").unwrap();
+    notes.write_note(&folder, &id, "solo text").unwrap();
+    let team = FakeTeam::new(Some(manager_view(1)));
+    notes.set_team(team.clone());
+    team.link_repo(&repo);
+    notes.to_team(&folder, LABEL, UNTITLED).unwrap();
+    let vault_path = repo.join(".hangar/notes/vault.json");
+    let team_file = fs::read(&vault_path).unwrap();
+    let vault = vault_of(&repo);
+    // A member who left holds the old solo key and plants a note under it.
+    let solo = notes.ring(&vault.vault).unwrap();
+    let planted = "00000000-0000-4000-8000-0000000000e1";
+    plant(
+        &repo,
+        &solo,
+        planted,
+        &plain("Planted", 5, "Bob", "marker five"),
+    );
+    let planted_path = repo.join(".hangar/notes").join(format!("{planted}.note"));
+    let planted_file = fs::read(&planted_path).unwrap();
+    // ... and sets the file back to solo, with this vault's id.
+    let solo_file = format!(
+        "{{\n  \"format\": 1,\n  \"vault\": \"{}\",\n  \"mode\": \"solo\",\n  \"codeSlot\": \"AQID\"\n}}\n",
+        vault.vault.to_hex()
+    );
+    fs::write(&vault_path, &solo_file).unwrap();
+
+    assert_eq!(
+        notes.status(&folder, LABEL, UNTITLED).unwrap(),
+        SharedStatus::Locked {
+            reason: LockReason::Downgraded
+        }
+    );
+    // Also after a restart: the record is on disk, not in memory.
+    let (again, _) = store(dir.path());
+    again.set_team(team.clone());
+    assert_eq!(
+        again.status(&folder, LABEL, UNTITLED).unwrap(),
+        SharedStatus::Locked {
+            reason: LockReason::Downgraded
+        }
+    );
+    assert!(matches!(
+        notes.write_note(&folder, &id, "sealed with the old key"),
+        Err(ProjectNotesError::Downgraded)
+    ));
+    assert!(matches!(
+        notes.create_note(&folder, "New"),
+        Err(ProjectNotesError::Downgraded)
+    ));
+    assert!(matches!(
+        notes.list_notes(&folder),
+        Err(ProjectNotesError::Downgraded)
+    ));
+    assert_eq!(fs::read(&vault_path).unwrap(), solo_file.as_bytes());
+    assert_eq!(fs::read(&planted_path).unwrap(), planted_file);
+
+    // The team's file comes back: the planted note was never learned, so it is still marked.
+    fs::write(&vault_path, &team_file).unwrap();
+    notes.status(&folder, LABEL, UNTITLED).unwrap();
+    assert!(old_key_of(&notes, &folder, planted));
+    assert_eq!(fs::read(&planted_path).unwrap(), planted_file);
+}
+
+/// The file is written first, the record after: a switch that fails (here: the repository's lock
+/// is held) leaves the vault solo, usable and without a record, so its honest owner is not locked.
+#[test]
+fn a_team_switch_that_cannot_write_the_file_leaves_a_usable_solo_vault() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("team-notes-switch-fails");
+    let (repo, notes, _) = enabled(&g, dir.path());
+    let folder = shared(&repo);
+    notes.enable(&folder, LABEL, UNTITLED).unwrap();
+    let id = notes.create_note(&folder, "Old").unwrap();
+    let team = FakeTeam::new(Some(manager_view(1)));
+    notes.set_team(team.clone());
+    team.link_repo(&repo);
+    let vault_path = repo.join(".hangar/notes/vault.json");
+    let before = fs::read(&vault_path).unwrap();
+    let vault = vault_of(&repo);
+    let common = fs::canonicalize(repo.join(".git")).unwrap();
+    let held =
+        crate::notes_lock::ScopeLock::acquire_file(&common.join(LOCK_FILE), LOCK_TIMEOUT).unwrap();
+    assert!(matches!(
+        notes.to_team(&folder, LABEL, UNTITLED),
+        Err(ProjectNotesError::Busy)
+    ));
+    drop(held);
+    assert_eq!(fs::read(&vault_path).unwrap(), before);
+    assert!(!notes
+        .trash_root
+        .join(vault.vault.to_hex())
+        .join("team")
+        .exists());
+    notes.write_note(&folder, &id, "still solo").unwrap();
+}
+
+/// A team vault whose record is missing (the process ended after the file was written, or the
+/// record could not be written) is recorded by the next status.
+#[test]
+fn a_team_vault_without_a_record_is_recorded_by_the_next_status() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("team-notes-record-late");
+    let (repo, notes, _, _) = team_vault(&g, dir.path());
+    let folder = shared(&repo);
+    let record = notes
+        .trash_root
+        .join(vault_of(&repo).vault.to_hex())
+        .join("team");
+    assert!(record.is_file());
+    fs::remove_file(&record).unwrap();
+    assert!(matches!(
+        notes.status(&folder, LABEL, UNTITLED).unwrap(),
+        SharedStatus::Unlocked { team: true, .. }
+    ));
+    assert!(record.is_file());
+}
+
+/// The record of a team vault is written before anything depends on it: when it cannot be
+/// written, opening stops with the error instead of going on unprotected.
+#[test]
+fn a_team_record_that_cannot_be_written_stops_the_open() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("team-notes-record-fails");
+    let (repo, notes, _, team) = team_vault(&g, dir.path());
+    let folder = shared(&repo);
+    let vault = vault_of(&repo);
+    // A new run on this computer (an older Hangar wrote no record) whose folder cannot be made.
+    let record_dir = notes.trash_root.join(vault.vault.to_hex());
+    fs::remove_dir_all(&record_dir).unwrap();
+    fs::write(&record_dir, b"in the way").unwrap();
+    let (again, _) = store(dir.path());
+    again.set_team(team);
+    assert!(again.list_notes(&folder).is_err());
+    assert!(again.status(&folder, LABEL, UNTITLED).is_err());
+}
+
 #[test]
 fn the_keychain_keeps_only_the_newest_team_keys() {
     let mut ring = KeyRing::generate(&mut OsEntropy).unwrap();

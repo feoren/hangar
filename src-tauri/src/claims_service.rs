@@ -65,6 +65,9 @@ const DIFF_ARGS: &[&str] = &[
     "--no-textconv",
     "--no-renames",
     "--ignore-submodules=all",
+    // `diff.noprefix` in a config would hide the paths from the parser.
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
     "HEAD",
     "--",
 ];
@@ -1295,6 +1298,29 @@ mod tests {
 
         // Not a repository: the git folder itself has no work tree.
         assert_eq!(resolve(&git, &repo.join(".git")).unwrap(), None);
+    }
+
+    #[test]
+    fn a_configured_noprefix_still_gives_the_claimed_path_and_lines() {
+        let Some(git) = git() else { return };
+        let tmp = TempDir::new("claims-noprefix");
+        let repo = tmp.path().join("repo");
+        repo_with_commit(&git, &repo);
+        write(&repo.join("d").join("a.txt"), &numbered(10, &[], ""));
+        git_ok(&git, &repo, &["add", "-A"]);
+        git_ok(&git, &repo, &["commit", "--quiet", "-m", "second"]);
+        git_ok(&git, &repo, &["config", "diff.noprefix", "true"]);
+        write(
+            &repo.join("d").join("a.txt"),
+            &numbered(10, &[3], "changed"),
+        );
+        let info = resolve(&git, &repo).unwrap().unwrap();
+        let result = scan(&git, &info).unwrap();
+        assert_eq!(result.claims.len(), 1);
+        let claim = &result.claims[0];
+        assert_eq!(claim.path, "d/a.txt");
+        assert_eq!(claim.ranges, [LineRange { start: 3, end: 3 }]);
+        assert!(!claim.whole_file);
     }
 
     /// A repository whose config moves the work tree elsewhere is refused before Hangar

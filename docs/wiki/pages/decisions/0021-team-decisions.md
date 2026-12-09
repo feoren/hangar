@@ -6,7 +6,7 @@ superseded_by:
 tags: [collaboration, teams, protocol, relay, e2e, notes-keys, agents, context, blobs, compatibility]
 sources: []
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-12-09
 ---
 
 # ADR 0021: Team decisions as shared memory (team protocol version 4)
@@ -175,6 +175,12 @@ own version). Server side: [[relay-v4-server-spec]].
   on devices that never saw the withdrawal (new devices, or after a restart, since hidden
   decisions are kept in memory). The owner or an admin withdraws it again.
 - The relay sees how many decisions a team has, their sizes (padded), who stored them and when.
+
+## Amendment 2026-12-09: a stopped team shows no decisions
+`Team::decisions` was not cleared when sharing was turned off, a member was removed or the history
+did not match, so the decisions still reached the agents' prompts. One `Team::clear_view` now
+empties teammate files, reservations and decisions at every stop and start, and `team_decisions`,
+`team_tasks` and `teammate_files` read only teams with a running worker (`tx` present).
 
 ## Evidence
 - `crates/hangar-team-crypto/src/decision.rs` and its tests in `src/tests.rs` (rotations,

@@ -639,12 +639,19 @@ pub fn project_root(folder: &Path) -> PathBuf {
         .unwrap_or_else(|| folder.to_path_buf())
 }
 
+/// Whether `marker` (a file, or a folder with a trailing `/` that holds something) is at `level`.
+/// A project may hold a link where a marker or the folder above it should be; one that leads to
+/// a share counts as missing, because a lookup there would hand the user's credentials to its host
+/// ([`crate::no_links::reach`]).
 fn marker_found(level: &Path, marker: &str) -> bool {
+    use crate::no_links::{reach, Reach};
     match marker.strip_suffix('/') {
         Some(dir) => {
-            fs::read_dir(level.join(dir)).is_ok_and(|mut entries| entries.next().is_some())
+            let path = level.join(dir);
+            matches!(reach(&path), Reach::Present(meta) if meta.is_dir())
+                && fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some())
         }
-        None => level.join(marker).is_file(),
+        None => matches!(reach(&level.join(marker)), Reach::Present(meta) if meta.is_file()),
     }
 }
 
@@ -1561,6 +1568,21 @@ mod tests {
         assert!(status(&repo, &template)
             .found
             .contains(&"CLAUDE.md".to_owned()));
+    }
+
+    #[test]
+    fn a_marker_behind_a_link_off_this_machine_is_not_looked_up() {
+        let tmp = TempDir::new("setup-remote");
+        repo(tmp.path());
+        let repo = tmp.path().join("repo");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        write(&repo, ".claude/agents/x.md", "x");
+        write(&repo, "CLAUDE.md", "rules");
+        let template = bundled();
+        assert_eq!(status(&repo, &template).found.len(), 2);
+        crate::no_links::tests::pretend_remote(&repo.join(".claude"));
+        crate::no_links::tests::pretend_remote(&repo.join("CLAUDE.md"));
+        assert!(!status(&repo, &template).set_up);
     }
 
     #[test]

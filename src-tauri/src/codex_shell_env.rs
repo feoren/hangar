@@ -157,7 +157,17 @@ fn project_sets_policy(disk: &Disk<'_>) -> bool {
         if disk.codex_home.is_some_and(|home| home == folder) {
             return false;
         }
-        match (disk.read)(&folder.join("config.toml")) {
+        let file = folder.join("config.toml");
+        // A link in the project that leads off this machine is not opened: the lookup alone would
+        // hand the user's credentials to its host. What it holds is unknown, as for any file
+        // that cannot be read.
+        if matches!(
+            crate::no_links::reach(&file),
+            crate::no_links::Reach::Refused
+        ) {
+            return true;
+        }
+        match (disk.read)(&file) {
             ConfigFile::Missing => false,
             ConfigFile::Unreadable => true,
             ConfigFile::Text(text) => match text.parse::<toml::Table>() {
@@ -537,7 +547,16 @@ pub fn codex_home(
 /// size is bounded while reading, so a file that grows after a check cannot get through. A
 /// leading byte order mark is dropped.
 pub fn read_config(path: &Path) -> ConfigFile {
-    let file = match std::fs::File::open(path) {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    // A FIFO in the file's place would block the open until a writer shows up; with
+    // `O_NONBLOCK` it opens at once and the regular-file check below turns it down.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = match options.open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return ConfigFile::Missing,
         Err(_) => return ConfigFile::Unreadable,
@@ -955,6 +974,45 @@ mod tests {
             codex_home(&profile, &own, Some(home), cwd),
             Some(cwd.join("conf"))
         );
+    }
+
+    #[test]
+    fn a_project_config_behind_a_link_off_this_machine_is_not_read() {
+        let tmp = crate::test_support::TempDir::new("codex-shell-env-remote");
+        let folder = tmp.path().join(".codex");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("config.toml"), "model = \"x\"\n").unwrap();
+        let dirs = [tmp.path().to_path_buf()];
+        let opened = std::cell::Cell::new(false);
+        let read = |_: &Path| {
+            opened.set(true);
+            ConfigFile::Missing
+        };
+        let disk = Disk {
+            codex_home: None,
+            project_dirs: &dirs,
+            read: &read,
+        };
+        assert!(!project_sets_policy(&disk));
+        assert!(opened.get());
+        opened.set(false);
+        crate::no_links::tests::pretend_remote(&folder);
+        // Fail closed: the file cannot be told, so the plan cannot be either.
+        assert!(project_sets_policy(&disk));
+        assert!(!opened.get());
+    }
+
+    /// `mkfifo` is not there on Windows, which has no such file.
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_in_the_place_of_the_config_does_not_block() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let tmp = crate::test_support::TempDir::new("codex-shell-env-fifo");
+        let fifo = tmp.path().join("config.toml");
+        let name = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+        // SAFETY: `name` is a NUL-terminated path that outlives the call.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        assert_eq!(read_config(&fifo), ConfigFile::Unreadable);
     }
 
     #[test]

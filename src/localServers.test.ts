@@ -8,6 +8,7 @@ import {
   addressToSend,
   defaultAddressProblem,
   keyNeededProblem,
+  keyRefusedProblem,
   defaultOnlyPrograms,
   localGoneProblem,
   parseLocalAddresses,
@@ -139,6 +140,20 @@ describe("keyNeededProblem", () => {
       keyNeededProblem("Codex CLI cannot pass a key to Elsewhere, which only answers with one", en),
     ).toBeNull();
     expect(startProblem(KEY_NEEDED_ERROR, en)).toBe(keyNeededProblem(KEY_NEEDED_ERROR, en));
+  });
+});
+
+describe("keyRefusedProblem", () => {
+  // start_model.rs `ModelError::KeyRefused`, verbatim.
+  const KEY_REFUSED_ERROR = "The Llama (llama.app) server refused the stored key";
+
+  it("tells to enter the key again, in the language", () => {
+    expect(keyRefusedProblem(KEY_REFUSED_ERROR, en)).toBe(
+      "[Llama (llama.app) refused the key. Enter it again in Settings under Providers.]",
+    );
+    expect(keyRefusedProblem("The Elsewhere server refused the stored key", en)).toBeNull();
+    expect(keyRefusedProblem(DEFAULT_ONLY_ERROR, en)).toBeNull();
+    expect(startProblem(KEY_REFUSED_ERROR, en)).toBe(keyRefusedProblem(KEY_REFUSED_ERROR, en));
   });
 });
 

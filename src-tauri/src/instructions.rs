@@ -140,7 +140,13 @@ const MAX_PROJECT_LEVELS: usize = 32;
 /// root, whose `HANGAR.md` counts ([`project_file`]); setup markers count on every level
 /// (`project_setup.rs`).
 pub fn project_levels(folder: &Path) -> Vec<PathBuf> {
-    levels_until(folder, |level| level.join(".git").exists())
+    // A `.git` that is a link to a share is no root: `exists` would follow it there.
+    levels_until(folder, |level| {
+        matches!(
+            crate::no_links::reach(&level.join(".git")),
+            crate::no_links::Reach::Present(_)
+        )
+    })
 }
 
 /// [`project_levels`] with the test for a repository root passed in.
@@ -166,7 +172,11 @@ pub fn project_file(cwd: &Path, global: &Path) -> Option<PathBuf> {
     project_levels(cwd)
         .pop()
         .map(|root| root.join(FILE_NAME))
-        .filter(|path| path.is_file())
+        // `is_file` would follow a link to a share; one that leads there is no file.
+        .filter(|path| {
+            matches!(crate::no_links::reach(path),
+                crate::no_links::Reach::Present(meta) if meta.is_file())
+        })
         .filter(|path| crate::git::path_key(path) != global)
 }
 
@@ -657,6 +667,24 @@ mod tests {
         // The global file is never read a second time as a project's.
         std::fs::write(repo.join(FILE_NAME), "Repo rules.").unwrap();
         assert_eq!(project_file(&repo, &repo.join(FILE_NAME)), None);
+    }
+
+    #[test]
+    fn links_off_this_machine_are_neither_a_root_nor_a_file() {
+        let tmp = TempDir::new("instructions-remote");
+        let repo = tmp.path().join("repo");
+        let deep = repo.join("src");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::write(repo.join(FILE_NAME), "Repo rules.").unwrap();
+        let global = tmp.path().join("config").join(FILE_NAME);
+        assert_eq!(project_levels(&deep), vec![deep.clone(), repo.clone()]);
+        assert_eq!(project_file(&deep, &global), Some(repo.join(FILE_NAME)));
+        crate::no_links::tests::pretend_remote(&repo.join(".git"));
+        // The walk goes on past the folder whose `.git` is refused.
+        assert_ne!(project_levels(&deep), vec![deep.clone(), repo.clone()]);
+        crate::no_links::tests::pretend_remote(&repo.join(FILE_NAME));
+        assert_eq!(project_file(&repo, &global), None);
     }
 
     #[test]

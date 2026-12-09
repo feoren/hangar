@@ -200,23 +200,33 @@ impl serde::Serialize for StartError {
     }
 }
 
-/// Runs `tool server start` (argv, no shell, no window, no input, the output dropped) and waits up
-/// to `limit`; a run that does not end in time is killed. The server itself belongs to LM Studio,
-/// so ending the tool does not end it.
-pub fn run_server_start(tool: &std::path::Path, limit: Duration) -> Result<(), StartError> {
+/// The command of [`run_server_start`], with the environment a helper gets: without the calling
+/// agent session's markers, the gate's token and an editor's variables ([`crate::child_env::scrub`]),
+/// like every program Hangar starts for itself.
+fn server_start_command(tool: &std::path::Path) -> std::process::Command {
     let mut command = std::process::Command::new(tool);
     command
         .args(["server", "start"])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
+    crate::child_env::scrub(&mut command);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
         // CREATE_NO_WINDOW
         command.creation_flags(0x0800_0000);
     }
-    let mut child = command.spawn().map_err(StartError::Spawn)?;
+    command
+}
+
+/// Runs `tool server start` (argv, no shell, no window, no input, the output dropped) and waits up
+/// to `limit`; a run that does not end in time is killed. The server itself belongs to LM Studio,
+/// so ending the tool does not end it.
+pub fn run_server_start(tool: &std::path::Path, limit: Duration) -> Result<(), StartError> {
+    let mut child = server_start_command(tool)
+        .spawn()
+        .map_err(StartError::Spawn)?;
     let until = Instant::now() + limit;
     loop {
         match child.try_wait() {
@@ -264,6 +274,20 @@ mod tests {
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|name| normalize(name)).collect()
+    }
+
+    #[test]
+    fn the_tool_starts_without_the_gate_token() {
+        let command = server_start_command(std::path::Path::new("lms"));
+        let removed: Vec<_> = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name.to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            removed.contains(&crate::gate::TOKEN_ENV.to_owned()),
+            "{removed:?}"
+        );
     }
 
     #[test]

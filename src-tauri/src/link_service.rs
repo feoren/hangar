@@ -149,11 +149,21 @@ pub struct MemberFacts {
     /// ([`crate::repo_hooks`]), so a permission dialog may go unreported: like `unattended`, it
     /// makes the group ask before pasting, but the link dialog does not name it as such.
     pub notices_unsure: bool,
+    /// The program is no CLI Hangar knows the prompts of ([`crate::unattended::prompts_unknown`]):
+    /// it may run without asking. Turns "Ask before pasting" on for a new group and when the
+    /// first such member joins or is merged in; a choice made after that stands.
+    pub prompts_unknown: bool,
 }
 
 /// A member whose group starts with "Ask before pasting" on.
 fn asks_first(facts: &MemberFacts) -> bool {
     facts.unattended || facts.notices_unsure
+}
+
+/// A member whose new group starts with "Ask before pasting" on: [`asks_first`], or a program
+/// whose prompts are not known.
+fn starts_asking(facts: &MemberFacts) -> bool {
+    asks_first(facts) || facts.prompts_unknown
 }
 
 /// A new name for a member, as the link dialog sends it.
@@ -172,6 +182,10 @@ pub struct LinkRequest {
     pub lead: Option<SessionId>,
     /// Starts the group asking first; an agent without prompts turns it on anyway.
     pub ask_first: bool,
+    /// The person's choice of `ask_first` is already made (a restored group, a workspace
+    /// template): a program of unknown prompts does not turn it on then, an agent that is known
+    /// to run without prompts still does.
+    pub choice_made: bool,
 }
 
 /// Why a message waits for a click instead of going on its own.
@@ -421,7 +435,14 @@ impl LinkService {
             sessions
                 .iter()
                 .find(|info| info.id == *id)
-                .is_some_and(|info| asks_first(&facts(info)))
+                .is_some_and(|info| {
+                    let facts = facts(info);
+                    if request.choice_made {
+                        asks_first(&facts)
+                    } else {
+                        starts_asking(&facts)
+                    }
+                })
         });
         state
             .links
@@ -470,8 +491,11 @@ impl LinkService {
                 return Err(LinkError::NotMember.into());
             }
             let chosen = chosen_members(&state.sendable, sessions, ids, names)?;
+            let had_unknown = groups_know_unknown(&state, &[group], sessions, facts);
             let roles_changed = state.links.add_members(group, &chosen, lead)?;
-            if chosen_ask_first(&chosen, sessions, facts) {
+            if chosen_ask_first(&chosen, sessions, facts)
+                || (!had_unknown && chosen_prompts_unknown(&chosen, sessions, facts))
+            {
                 state.links.set_ask_first(group, true)?;
                 hold_group(&mut state.queue, group);
             }
@@ -517,6 +541,10 @@ impl LinkService {
                 return Err(LinkError::NotMember.into());
             }
             let chosen = chosen_members(&state.sendable, sessions, ids, names)?;
+            let all: Vec<GroupId> = std::iter::once(into)
+                .chain(absorbed.iter().copied())
+                .collect();
+            let had_unknown = groups_know_unknown(&state, &all, sessions, facts);
             let merged = state.links.merge(into, absorbed, &chosen)?;
             let staying = state
                 .links
@@ -532,7 +560,9 @@ impl LinkService {
                     }
                 }
             }
-            if chosen_ask_first(&chosen, sessions, facts) {
+            if chosen_ask_first(&chosen, sessions, facts)
+                || (!had_unknown && chosen_prompts_unknown(&chosen, sessions, facts))
+            {
                 state.links.set_ask_first(into, true)?;
             }
             let current = state
@@ -910,6 +940,7 @@ impl LinkService {
                 .find(|member| member.role == Role::Lead)
                 .map(|member| member.session),
             ask_first: offer.ask_first,
+            choice_made: true,
         };
         let view = self.link(&ids, sessions, facts, now, &request)?;
         lock(&self.inner.state)
@@ -1029,6 +1060,40 @@ fn chosen_ask_first(
             .find(|info| info.id == entry.session)
             .is_some_and(|info| asks_first(&facts(info)))
     })
+}
+
+/// Whether a newcomer runs a program whose prompts are not known ([`MemberFacts::prompts_unknown`]).
+fn chosen_prompts_unknown(
+    chosen: &[NewMember<'_>],
+    sessions: &[SessionInfo],
+    facts: &dyn Fn(&SessionInfo) -> MemberFacts,
+) -> bool {
+    chosen.iter().any(|entry| {
+        sessions
+            .iter()
+            .find(|info| info.id == entry.session)
+            .is_some_and(|info| facts(info).prompts_unknown)
+    })
+}
+
+/// Whether any member of the groups `groups` runs a program of unknown prompts. Such a member
+/// already had its say at the group's creation, so the person's choice since then stands.
+fn groups_know_unknown(
+    state: &State,
+    groups: &[GroupId],
+    sessions: &[SessionInfo],
+    facts: &dyn Fn(&SessionInfo) -> MemberFacts,
+) -> bool {
+    groups
+        .iter()
+        .filter_map(|id| state.links.group(*id))
+        .flat_map(|group| group.members.iter())
+        .any(|member| {
+            sessions
+                .iter()
+                .find(|info| info.id == member.session)
+                .is_some_and(|info| facts(info).prompts_unknown)
+        })
 }
 
 /// The members of group `group` whose full introduction still settles at `now`: they joined a
@@ -1457,6 +1522,7 @@ mod tests {
             },
             unattended: info.profile_id == "yolo",
             notices_unsure: info.profile_id == "unsure",
+            prompts_unknown: info.profile_id == "unknown",
         }
     }
 
@@ -2381,6 +2447,7 @@ mod tests {
             names: names(&[(1, "boss"), (3, "relay-x")]),
             lead: Some(1),
             ask_first: true,
+            ..LinkRequest::default()
         };
         let group = links
             .link(&[1, 2, 3], &sessions(), &facts, 0, &request)
@@ -3041,6 +3108,91 @@ mod tests {
     }
 
     #[test]
+    fn a_new_group_with_a_program_of_unknown_prompts_asks_first() {
+        let (links, _) = service();
+        let list = list_with(4, "unknown");
+        let group = links
+            .link(&[1, 4], &list, &facts, 0, &LinkRequest::default())
+            .unwrap();
+        assert!(group.ask_first);
+        // Without such a member the group starts without it, as before.
+        let (other, _) = service();
+        let plain = other
+            .link(&[2, 3], &sessions(), &facts, 0, &LinkRequest::default())
+            .unwrap();
+        assert!(!plain.ask_first);
+    }
+
+    /// A choice made already (a restored group, a template) is not turned on by a program of
+    /// unknown prompts; an agent known to run without prompts still does.
+    #[test]
+    fn a_choice_that_is_made_stands_against_a_program_of_unknown_prompts() {
+        let request = LinkRequest {
+            choice_made: true,
+            ..LinkRequest::default()
+        };
+        let (links, _) = service();
+        let group = links
+            .link(&[1, 4], &list_with(4, "unknown"), &facts, 0, &request)
+            .unwrap();
+        assert!(!group.ask_first);
+        let (links, _) = service();
+        let group = links
+            .link(&[1, 4], &list_with(4, "yolo"), &facts, 0, &request)
+            .unwrap();
+        assert!(group.ask_first);
+    }
+
+    /// A program of unknown prompts that joins later turns the question on, unless the group had
+    /// one already: then the person's choice stands.
+    #[test]
+    fn a_join_or_merge_of_unknown_prompts_asks_first_only_the_first_time() {
+        let (links, _) = service();
+        let list = list_with(3, "unknown");
+        let group = links
+            .link(&[1, 2], &list, &facts, 0, &LinkRequest::default())
+            .unwrap();
+        assert!(!group.ask_first);
+        let joined = links
+            .add(group.id, &[3], &[], None, &list, &facts, 5)
+            .unwrap();
+        assert!(joined.ask_first);
+        // The person turns it off; a second such member does not turn it back on.
+        edit(&links, group.id, &[], false).unwrap();
+        let both = list_with(4, "unknown");
+        let both: Vec<SessionInfo> = both
+            .into_iter()
+            .map(|mut info| {
+                if info.id == 3 {
+                    info.profile_id = "unknown".into();
+                }
+                info
+            })
+            .collect();
+        let again = links
+            .add(group.id, &[4], &[], None, &both, &facts, 6)
+            .unwrap();
+        assert!(!again.ask_first);
+
+        // A merge that brings one in.
+        let (links, _) = service();
+        links.sendable(5);
+        let mut list = sessions();
+        list.push(info(5, "Extra"));
+        list.last_mut().unwrap().profile_id = "unknown".into();
+        let stay = links
+            .link(&[1, 2], &list, &facts, 0, &LinkRequest::default())
+            .unwrap();
+        let other = links
+            .link(&[3, 4], &list, &facts, 0, &LinkRequest::default())
+            .unwrap();
+        let merged = links
+            .merge(stay.id, &[other.id], &[5], &[], &list, &facts, 1)
+            .unwrap();
+        assert!(merged.ask_first);
+    }
+
+    #[test]
     fn members_learn_who_is_in_their_group() {
         let (links, _) = service();
         let request = LinkRequest {
@@ -3095,6 +3247,7 @@ mod tests {
             names: names(&[(3, "relay-x")]),
             lead: Some(1),
             ask_first: true,
+            ..LinkRequest::default()
         };
         links
             .link(&[1, 2, 3], &sessions(), &facts, 0, &request)
@@ -3133,6 +3286,7 @@ mod tests {
             names: names(&[(2, "site")]),
             lead: Some(2),
             ask_first: true,
+            ..LinkRequest::default()
         };
         before
             .link(&[1, 2, 3], &sessions(), &facts, 0, &request)

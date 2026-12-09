@@ -1463,6 +1463,14 @@ impl SessionManager {
         (known, missing)
     }
 
+    /// The session's program is no CLI whose prompts Hangar knows ([`unattended::prompts_unknown`]).
+    /// Decided by the command alone, so no file is read.
+    pub fn prompts_unknown(&self, id: SessionId) -> bool {
+        lock(&self.shared.sessions)
+            .get(&id)
+            .is_some_and(|entry| unattended::prompts_unknown(&entry.agent.profile.command))
+    }
+
     /// Keeps what was read for each probe, unless its session restarted meanwhile.
     pub fn store_unattended(&self, found: &[(unattended::Probe, bool)]) {
         let mut sessions = lock(&self.shared.sessions);
@@ -2377,12 +2385,17 @@ fn spawn(
         .as_ref()
         .filter(|_| launch.kind == SessionKind::Agent);
     let start = with_model(args, model);
+    // A server that refused the stored key answers nothing else: the start says so instead of
+    // sending that key again or starting a program that fails inside.
+    if let Some(book) = lock(&shared.local_addresses).as_ref() {
+        refused_key(model, book)?;
+    }
     // A cloud model's key, read from the keychain now: without it the process does not start, so
     // a session never runs with an empty key or falls back to another provider unasked.
     let model_env = model_env(shared.secrets.as_ref(), model, &|server, base| {
         lock(&shared.local_addresses)
             .as_ref()
-            .is_some_and(|book| book.current().key_bound(server, base))
+            .is_some_and(|book| key_goes_to(book, server, base))
     })?;
     let parts = ArgParts {
         start,
@@ -2679,6 +2692,7 @@ fn model_for_start(
             start_model::ModelError::NoKey(_)
                 | start_model::ModelError::KeyAddress(_)
                 | start_model::ModelError::KeyNeeded { .. }
+                | start_model::ModelError::KeyRefused(_)
                 | start_model::ModelError::DefaultAddressOnly { .. }
         )
     };
@@ -2738,6 +2752,43 @@ fn live_models(agent: &Agent) -> Option<Vec<crate::start_model::ModelOption>> {
     }
     let home = crate::codex_models::codex_home(&agent.profile.env)?;
     crate::codex_models::from_home(&home)
+}
+
+/// The key of a local server may go to `base`: it is bound to exactly that address and the
+/// server has not refused it there ([`LocalAddressBook::key_refused`]).
+fn key_goes_to(
+    book: &crate::local_address::LocalAddressBook,
+    server: start_model::LocalServer,
+    base: &str,
+) -> bool {
+    book.current().key_bound(server, base) && !book.key_refused(server, base)
+}
+
+/// A local server that refused the key stored for the launch's address: the start stops with
+/// [`start_model::ModelError::KeyRefused`], whose text sends the person to Settings > Providers.
+/// Until [`LocalAddressBook::forget_refusals`] the same key would only be refused again. A server
+/// whose key is optional that answers without one by now is not stopped: the start goes on with
+/// no key ([`key_goes_to`] keeps it back), so a program on that port never gets the key the
+/// server refused, and a server that dropped its key setting works again.
+fn refused_key(
+    model: Option<&ModelLaunch>,
+    book: &crate::local_address::LocalAddressBook,
+) -> Result<(), start_model::ModelError> {
+    let Some(model) = model else {
+        return Ok(());
+    };
+    let Some(KeyOwner::Local(server)) = model.key else {
+        return Ok(());
+    };
+    let Some(base) = model.key_base.as_deref() else {
+        return Ok(());
+    };
+    if book.key_refused(server, base)
+        && (server.key_required() || !book.answers_without_key(server, base))
+    {
+        return Err(start_model::ModelError::KeyRefused(server.name()));
+    }
+    Ok(())
 }
 
 /// The chosen model's variables for one process start, with a cloud provider's key read from the
@@ -3187,6 +3238,79 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
             assert!(bound.env.iter().all(|(_, value)| !value.contains("MARKER")));
             addresses.unbind_key(Ollama);
         }
+    }
+
+    #[test]
+    fn a_key_the_server_refused_is_not_sent_again_and_the_start_says_why() {
+        use start_model::LocalServer::Ollama;
+        let source = r#"
+[[profile]]
+id = "local"
+name = "Local"
+command = "agent"
+local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_AUTH_TOKEN = "{key:ollama}" } } }
+"#;
+        let profile = crate::profile::parse(source).unwrap().remove(0);
+        let choice = StartModel {
+            source: start_model::ModelSource::Ollama,
+            id: "qwen3:8b".into(),
+            effort: None,
+        };
+        let book = crate::local_address::LocalAddressBook::default();
+        book.bind_key(Ollama).unwrap();
+        let (launch, _) = model_for_start(
+            &profile,
+            Some(choice),
+            false,
+            &|_: KeyOwner| true,
+            &book.current(),
+        )
+        .unwrap();
+        let launch = launch.unwrap();
+        let base = launch.key_base.clone().unwrap();
+        let stored = AccountKey("local_ollama", Some("proxy-MARKER"));
+        let token = |env: &[(String, zeroize::Zeroizing<String>)]| {
+            env.iter()
+                .find(|(name, _)| name == "ANTHROPIC_AUTH_TOKEN")
+                .map(|(_, value)| value.as_str().to_owned())
+        };
+        // Bound and not refused: the key goes along, and nothing stops the start.
+        assert!(key_goes_to(&book, Ollama, &base));
+        assert_eq!(refused_key(Some(&launch), &book), Ok(()));
+        let env = model_env(&stored, Some(&launch), &|server, base| {
+            key_goes_to(&book, server, base)
+        })
+        .unwrap();
+        assert_eq!(token(&env).as_deref(), Some("proxy-MARKER"));
+        // The server refused it: the key stays home and the start gives the reason.
+        book.note_key_refused(Ollama, &base);
+        assert!(!key_goes_to(&book, Ollama, &base));
+        let env = model_env(&stored, Some(&launch), &|server, base| {
+            key_goes_to(&book, server, base)
+        })
+        .unwrap();
+        assert_eq!(token(&env).as_deref(), Some("ollama"));
+        assert_eq!(
+            refused_key(Some(&launch), &book),
+            Err(start_model::ModelError::KeyRefused("Ollama"))
+        );
+        // The server answers without a key now: the start goes on without one, and the refused
+        // key still stays home.
+        book.note_answers_without_key(Ollama, &base, true);
+        assert_eq!(refused_key(Some(&launch), &book), Ok(()));
+        assert!(!key_goes_to(&book, Ollama, &base));
+        let env = model_env(&stored, Some(&launch), &|server, base| {
+            key_goes_to(&book, server, base)
+        })
+        .unwrap();
+        assert_eq!(token(&env).as_deref(), Some("ollama"));
+        book.note_answers_without_key(Ollama, &base, false);
+        // A model without a key, or a cloud one, is none of its business.
+        assert_eq!(refused_key(None, &book), Ok(()));
+        // A new key or address asks again.
+        book.forget_refusals();
+        assert!(key_goes_to(&book, Ollama, &base));
+        assert_eq!(refused_key(Some(&launch), &book), Ok(()));
     }
 
     #[test]

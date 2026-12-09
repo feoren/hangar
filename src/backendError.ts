@@ -54,6 +54,7 @@ const MESSAGES: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ["link_wrong_target", "linkError.wrongTarget"],
   ["link_claimed", "linkError.claimed"],
   ["notes_restore_old_key", "sharedNotes.restoreOldKey"],
+  ["notes_downgraded", "sharedNotes.downgraded"],
   ["notes_busy", "notes.busy"],
   ["notes_index_unusable", "notes.indexUnusable"],
   ["notes_lock_not_regular", "notes.lockNotRegular"],

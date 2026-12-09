@@ -1699,6 +1699,8 @@ const de = {
   "providers.addressChecking": "Adresse wird geprüft …",
   "providers.defaultOnly":
     "Seine Modelle gibt es nicht für Programme, die nur die Standardadresse erreichen: {programs}.",
+  "terminal.localKeyRefused":
+    "[{server} hat den Schlüssel abgelehnt. Gib ihn in den Einstellungen unter Anbieter neu ein.]",
   "terminal.localKeyNeeded":
     "[{program} kann {server} keinen Schlüssel mitgeben, {server} antwortet aber nur mit einem. Starte ein anderes Programm oder schalte den Schlüssel am Server ab.]",
   "terminal.localDefaultOnly":
@@ -3412,6 +3414,8 @@ const de = {
   "sharedNotes.unlock": "Code eingeben",
   "sharedNotes.teamLocked": "Geteilte Notizen eines Teams, in dem du nicht bist.",
   "sharedNotes.damaged": "Die Datei vault.json ist beschädigt. Hol sie aus dem Git-Verlauf zurück.",
+  "sharedNotes.downgraded":
+    "Diese geteilten Notizen gehörten auf diesem Rechner zu einem Team, vault.json sagt jetzt aber, sie seien privat. Hangar lässt sie gesperrt, bis die Datei des Teams wieder da ist.",
   "sharedNotes.newerFormat":
     "Mit einer neueren Hangar-Version erstellt. Aktualisiere Hangar, um sie zu öffnen.",
   "sharedNotes.empty": "Noch keine geteilten Notizen.",
@@ -5141,6 +5145,8 @@ const en: Record<MessageKey, string> = {
   "providers.addressChecking": "Checking the address…",
   "providers.defaultOnly":
     "Its models are not offered for programs that only reach the default address: {programs}.",
+  "terminal.localKeyRefused":
+    "[{server} refused the key. Enter it again in Settings under Providers.]",
   "terminal.localKeyNeeded":
     "[{program} cannot pass a key to {server}, and {server} only answers with one. Start another program or turn the key off on the server.]",
   "terminal.localDefaultOnly":
@@ -6827,6 +6833,8 @@ const en: Record<MessageKey, string> = {
   "sharedNotes.unlock": "Enter code",
   "sharedNotes.teamLocked": "Shared notes of a team you are not in.",
   "sharedNotes.damaged": "The file vault.json is damaged. Restore it from the Git history.",
+  "sharedNotes.downgraded":
+    "These shared notes belonged to a team on this computer, but vault.json now says they are private. Hangar keeps them locked until the team's file is back.",
   "sharedNotes.newerFormat": "Made with a newer Hangar. Update Hangar to open them.",
   "sharedNotes.empty": "No shared notes yet.",
   "sharedNotes.uncommittedOne": "1 note change not committed yet.",
@@ -8608,6 +8616,8 @@ const el: Record<MessageKey, string> = {
   "providers.addressChecking": "Έλεγχος διεύθυνσης…",
   "providers.defaultOnly":
     "Τα μοντέλα του δεν προσφέρονται για προγράμματα που φτάνουν μόνο στην προεπιλεγμένη διεύθυνση: {programs}.",
+  "terminal.localKeyRefused":
+    "[Το {server} απέρριψε το κλειδί. Εισήγαγέ το ξανά στις Ρυθμίσεις, στην ενότητα Πάροχοι.]",
   "terminal.localKeyNeeded":
     "[Το {program} δεν μπορεί να περάσει κλειδί στο {server}, και το {server} απαντά μόνο με κλειδί. Ξεκίνα άλλο πρόγραμμα ή κλείσε το κλειδί στον διακομιστή.]",
   "terminal.localDefaultOnly":
@@ -10337,6 +10347,8 @@ const el: Record<MessageKey, string> = {
   "sharedNotes.teamLocked": "Κοινόχρηστες σημειώσεις μιας ομάδας στην οποία δεν ανήκεις.",
   "sharedNotes.damaged":
     "Το αρχείο vault.json είναι κατεστραμμένο. Επανάφερέ το από το ιστορικό του Git.",
+  "sharedNotes.downgraded":
+    "Αυτές οι κοινόχρηστες σημειώσεις ανήκαν σε ομάδα σε αυτόν τον υπολογιστή, αλλά το vault.json λέει τώρα ότι είναι ιδιωτικές. Το Hangar τις κρατά κλειδωμένες μέχρι να επιστρέψει το αρχείο της ομάδας.",
   "sharedNotes.newerFormat":
     "Δημιουργήθηκαν με νεότερο Hangar. Ενημέρωσε το Hangar για να τις ανοίξεις.",
   "sharedNotes.empty": "Δεν υπάρχουν ακόμη κοινόχρηστες σημειώσεις.",
@@ -12105,6 +12117,8 @@ const es: Record<MessageKey, string> = {
   "providers.addressChecking": "Comprobando la dirección…",
   "providers.defaultOnly":
     "Sus modelos no se ofrecen a los programas que solo llegan a la dirección predeterminada: {programs}.",
+  "terminal.localKeyRefused":
+    "[{server} rechazó la clave. Vuelve a introducirla en Ajustes, en Proveedores.]",
   "terminal.localKeyNeeded":
     "[{program} no puede pasar una clave a {server}, y {server} solo responde con una. Inicia otro programa o desactiva la clave en el servidor.]",
   "terminal.localDefaultOnly":
@@ -13816,6 +13830,8 @@ const es: Record<MessageKey, string> = {
   "sharedNotes.unlock": "Introducir código",
   "sharedNotes.teamLocked": "Notas compartidas de un equipo del que no formas parte.",
   "sharedNotes.damaged": "El archivo vault.json está dañado. Recupéralo del historial de Git.",
+  "sharedNotes.downgraded":
+    "Estas notas compartidas pertenecían a un equipo en este ordenador, pero vault.json ahora dice que son privadas. Hangar las mantiene bloqueadas hasta que vuelva el archivo del equipo.",
   "sharedNotes.newerFormat": "Creadas con un Hangar más reciente. Actualiza Hangar para abrirlas.",
   "sharedNotes.empty": "Aún no hay notas compartidas.",
   "sharedNotes.uncommittedOne": "1 cambio de notas aún sin commit.",
@@ -15592,6 +15608,8 @@ const fr: Record<MessageKey, string> = {
   "providers.addressChecking": "Vérification de l'adresse…",
   "providers.defaultOnly":
     "Ses modèles ne sont pas proposés aux programmes qui n'atteignent que l'adresse par défaut : {programs}.",
+  "terminal.localKeyRefused":
+    "[{server} a refusé la clé. Saisis-la à nouveau dans Réglages, sous Fournisseurs.]",
   "terminal.localKeyNeeded":
     "[{program} ne peut pas transmettre de clé à {server}, et {server} ne répond qu'avec une clé. Lance un autre programme ou désactive la clé sur le serveur.]",
   "terminal.localDefaultOnly":
@@ -17322,6 +17340,8 @@ const fr: Record<MessageKey, string> = {
   "sharedNotes.teamLocked": "Notes partagées d'une équipe dont tu ne fais pas partie.",
   "sharedNotes.damaged":
     "Le fichier vault.json est endommagé. Restaure-le depuis l'historique Git.",
+  "sharedNotes.downgraded":
+    "Ces notes partagées appartenaient à une équipe sur cet ordinateur, mais vault.json les déclare maintenant privées. Hangar les garde verrouillées jusqu'au retour du fichier de l'équipe.",
   "sharedNotes.newerFormat":
     "Créées avec un Hangar plus récent. Mets Hangar à jour pour les ouvrir.",
   "sharedNotes.empty": "Pas encore de notes partagées.",
@@ -19086,6 +19106,8 @@ const it: Record<MessageKey, string> = {
   "providers.addressChecking": "Verifica dell'indirizzo…",
   "providers.defaultOnly":
     "I suoi modelli non sono offerti ai programmi che raggiungono solo l'indirizzo predefinito: {programs}.",
+  "terminal.localKeyRefused":
+    "[{server} ha rifiutato la chiave. Inseriscila di nuovo in Impostazioni, sotto Provider.]",
   "terminal.localKeyNeeded":
     "[{program} non può passare una chiave a {server}, e {server} risponde solo con una. Avvia un altro programma o disattiva la chiave sul server.]",
   "terminal.localDefaultOnly":
@@ -20800,6 +20822,8 @@ const it: Record<MessageKey, string> = {
   "sharedNotes.unlock": "Inserisci codice",
   "sharedNotes.teamLocked": "Note condivise di un team di cui non fai parte.",
   "sharedNotes.damaged": "Il file vault.json è danneggiato. Ripristinalo dalla cronologia di Git.",
+  "sharedNotes.downgraded":
+    "Queste note condivise appartenevano a un team su questo computer, ma vault.json ora dice che sono private. Hangar le tiene bloccate finché il file del team non torna.",
   "sharedNotes.newerFormat": "Create con un Hangar più recente. Aggiorna Hangar per aprirle.",
   "sharedNotes.empty": "Ancora nessuna nota condivisa.",
   "sharedNotes.uncommittedOne": "1 modifica alle note non ancora in un commit.",
@@ -22566,6 +22590,8 @@ const ja: Record<MessageKey, string> = {
   "providers.addressChecking": "アドレスを確認しています…",
   "providers.defaultOnly":
     "既定のアドレスにしか接続できないプログラムには、このサーバーのモデルは表示されません: {programs}。",
+  "terminal.localKeyRefused":
+    "[{server} がキーを拒否しました。設定のプロバイダーでもう一度入力してください。]",
   "terminal.localKeyNeeded":
     "[{program} は {server} にキーを渡せず、{server} はキーがないと応答しません。別のプログラムを起動するか、サーバー側のキーをオフにしてください。]",
   "terminal.localDefaultOnly":
@@ -24273,6 +24299,8 @@ const ja: Record<MessageKey, string> = {
   "sharedNotes.unlock": "コードを入力",
   "sharedNotes.teamLocked": "あなたが参加していないチームの共有メモです。",
   "sharedNotes.damaged": "vault.json が壊れています。Git の履歴から復元してください。",
+  "sharedNotes.downgraded":
+    "この共有メモはこのコンピューターではチームのものでしたが、vault.json は現在「非公開」と示しています。チームのファイルが戻るまで、Hangar はロックしたままにします。",
   "sharedNotes.newerFormat":
     "新しい Hangar で作成されています。開くには Hangar を更新してください。",
   "sharedNotes.empty": "共有メモはまだありません。",
@@ -26021,6 +26049,8 @@ const pl: Record<MessageKey, string> = {
   "providers.addressChecking": "Sprawdzanie adresu…",
   "providers.defaultOnly":
     "Jego modele nie są oferowane programom, które docierają tylko pod adres domyślny: {programs}.",
+  "terminal.localKeyRefused":
+    "[{server} odrzucił klucz. Wpisz go ponownie w Ustawieniach, w sekcji Dostawcy.]",
   "terminal.localKeyNeeded":
     "[{program} nie może przekazać klucza do {server}, a {server} odpowiada tylko z kluczem. Uruchom inny program albo wyłącz klucz na serwerze.]",
   "terminal.localDefaultOnly":
@@ -27717,6 +27747,8 @@ const pl: Record<MessageKey, string> = {
   "sharedNotes.unlock": "Wpisz kod",
   "sharedNotes.teamLocked": "Udostępnione notatki zespołu, do którego nie należysz.",
   "sharedNotes.damaged": "Plik vault.json jest uszkodzony. Przywróć go z historii Git.",
+  "sharedNotes.downgraded":
+    "Te udostępnione notatki należały na tym komputerze do zespołu, ale vault.json mówi teraz, że są prywatne. Hangar zostawia je zablokowane, dopóki plik zespołu nie wróci.",
   "sharedNotes.newerFormat": "Utworzone w nowszym Hangar. Zaktualizuj Hangar, aby je otworzyć.",
   "sharedNotes.empty": "Brak udostępnionych notatek.",
   "sharedNotes.uncommittedOne": "1 zmiana w notatkach nie ma jeszcze commita.",
@@ -29469,6 +29501,8 @@ const pt: Record<MessageKey, string> = {
   "providers.addressChecking": "Verificando o endereço…",
   "providers.defaultOnly":
     "Seus modelos não são oferecidos aos programas que só alcançam o endereço padrão: {programs}.",
+  "terminal.localKeyRefused":
+    "[O {server} recusou a chave. Digite-a de novo em Configurações, em Provedores.]",
   "terminal.localKeyNeeded":
     "[{program} não pode passar uma chave ao {server}, e o {server} só responde com uma. Inicie outro programa ou desative a chave no servidor.]",
   "terminal.localDefaultOnly":
@@ -31173,6 +31207,8 @@ const pt: Record<MessageKey, string> = {
   "sharedNotes.unlock": "Digitar código",
   "sharedNotes.teamLocked": "Notas compartilhadas de uma equipe da qual você não faz parte.",
   "sharedNotes.damaged": "O arquivo vault.json está danificado. Restaure-o pelo histórico do Git.",
+  "sharedNotes.downgraded":
+    "Estas notas compartilhadas pertenciam a uma equipe neste computador, mas o vault.json agora diz que são privadas. O Hangar as mantém bloqueadas até o arquivo da equipe voltar.",
   "sharedNotes.newerFormat": "Criadas com um Hangar mais novo. Atualize o Hangar para abri-las.",
   "sharedNotes.empty": "Ainda não há notas compartilhadas.",
   "sharedNotes.uncommittedOne": "1 alteração de nota ainda sem commit.",
@@ -32913,6 +32949,8 @@ const ru: Record<MessageKey, string> = {
   "providers.addressChecking": "Проверка адреса…",
   "providers.defaultOnly":
     "Его модели не предлагаются программам, которые подключаются только к адресу по умолчанию: {programs}.",
+  "terminal.localKeyRefused":
+    "[{server} отклонил ключ. Введи его заново в Настройках, в разделе Провайдеры.]",
   "terminal.localKeyNeeded":
     "[{program} не может передать ключ в {server}, а {server} отвечает только с ключом. Запусти другую программу или отключи ключ на сервере.]",
   "terminal.localDefaultOnly":
@@ -34605,6 +34643,8 @@ const ru: Record<MessageKey, string> = {
   "sharedNotes.unlock": "Ввести код",
   "sharedNotes.teamLocked": "Общие заметки команды, в которой тебя нет.",
   "sharedNotes.damaged": "Файл vault.json повреждён. Восстанови его из истории Git.",
+  "sharedNotes.downgraded":
+    "Эти общие заметки принадлежали команде на этом компьютере, но vault.json теперь говорит, что они личные. Hangar держит их заблокированными, пока файл команды не вернётся.",
   "sharedNotes.newerFormat": "Созданы в более новом Hangar. Обнови Hangar, чтобы открыть их.",
   "sharedNotes.empty": "Общих заметок пока нет.",
   "sharedNotes.uncommittedOne": "Одно изменение заметок ещё не закоммичено.",
@@ -36335,6 +36375,8 @@ const tr: Record<MessageKey, string> = {
   "providers.addressChecking": "Adres kontrol ediliyor…",
   "providers.defaultOnly":
     "Modelleri, yalnızca varsayılan adrese ulaşabilen programlara sunulmaz: {programs}.",
+  "terminal.localKeyRefused":
+    "[{server} anahtarı reddetti. Ayarlar'da Sağlayıcılar altında yeniden gir.]",
   "terminal.localKeyNeeded":
     "[{program} {server} sunucusuna anahtar iletemiyor, {server} ise yalnızca anahtarla yanıt veriyor. Başka bir program başlat ya da sunucuda anahtarı kapat.]",
   "terminal.localDefaultOnly":
@@ -38016,6 +38058,8 @@ const tr: Record<MessageKey, string> = {
   "sharedNotes.unlock": "Kodu gir",
   "sharedNotes.teamLocked": "Üyesi olmadığın bir ekibin paylaşılan notları.",
   "sharedNotes.damaged": "vault.json dosyası bozuk. Onu Git geçmişinden geri getir.",
+  "sharedNotes.downgraded":
+    "Bu paylaşılan notlar bu bilgisayarda bir ekibe aitti, ama vault.json artık özel olduklarını söylüyor. Hangar, ekibin dosyası geri gelene kadar onları kilitli tutar.",
   "sharedNotes.newerFormat": "Daha yeni bir Hangar ile oluşturulmuş. Açmak için Hangar'ı güncelle.",
   "sharedNotes.empty": "Henüz paylaşılan not yok.",
   "sharedNotes.uncommittedOne": "1 not değişikliği henüz commit edilmedi.",
@@ -39655,6 +39699,7 @@ const zh: Record<MessageKey, string> = {
     "Hangar 会自动在这台电脑上找到这些服务器。如果某个服务器运行在其他端口或电脑上，请输入它的地址；留空表示默认地址。密钥只保存在系统钥匙串中，并且只发送给对应的服务器。",
   "providers.addressChecking": "正在检查地址…",
   "providers.defaultOnly": "只能访问默认地址的程序无法使用它的模型：{programs}。",
+  "terminal.localKeyRefused": "[{server} 拒绝了该密钥。请在设置的“提供商”中重新输入。]",
   "terminal.localKeyNeeded":
     "[{program} 无法向 {server} 传递密钥，而 {server} 只在带密钥时才响应。请启动其他程序，或在服务器上关闭密钥。]",
   "terminal.localDefaultOnly":
@@ -41243,6 +41288,8 @@ const zh: Record<MessageKey, string> = {
   "sharedNotes.unlock": "输入代码",
   "sharedNotes.teamLocked": "你不在其中的团队的共享笔记。",
   "sharedNotes.damaged": "vault.json 文件已损坏。请从 Git 历史中恢复它。",
+  "sharedNotes.downgraded":
+    "这些共享笔记在这台电脑上属于某个团队，但 vault.json 现在显示它们是私有的。在团队的文件恢复之前，Hangar 会保持锁定。",
   "sharedNotes.newerFormat": "由更新版本的 Hangar 创建。请更新 Hangar 以打开它们。",
   "sharedNotes.empty": "还没有共享笔记。",
   "sharedNotes.uncommittedOne": "有 1 处笔记更改尚未提交。",

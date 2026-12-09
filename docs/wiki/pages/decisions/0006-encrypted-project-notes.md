@@ -6,7 +6,7 @@ superseded_by:
 tags: [notes, e2e, git, teams, keychain, xchacha20poly1305, hkdf]
 sources: ["[[note-gitattributes-measurement]]"]
 created: 2026-11-10
-updated: 2026-11-25
+updated: 2026-12-09
 ---
 
 # ADR 0006: Encrypted project notes in the repository
@@ -668,6 +668,41 @@ agent.
   clone, notes from before this version) stays marked until someone edits it. That is honest:
   its origin is not known.
 - **Rollback and deletion** by anyone with write access stay possible, as section 7 says.
+
+## Amendment 2026-12-09: a team vault does not go back to solo
+`vault.json` is writable by every past member, so a removed member could set a team vault back
+to `"mode": "solo"` with the same vault id. A computer that had the vault as solo would then seal
+new notes with the old solo key, which that member may hold, and planted notes would lose their
+"old key" mark once learned. Decision:
+- **A local record.** This computer keeps `<app data>/notes/shared/<vault id>/team` once it has
+  opened the vault as a team's (after `open_team` gave the ring, in `open` and `status`), and
+  right after `to_team` and `enable_team` wrote the file, never before: a process that ends in
+  between leaves a usable solo vault without a record, not an owner locked out of a vault that is
+  still solo. If only the record fails after the file changed, the call goes on (the vault is a
+  team's), logs it, and the status that follows records it again or fails loudly. In `open` and
+  `status` a record that cannot be written is an error, never a silent continue. Vaults that were
+  already a team's get the record the next time they open.
+- **Solo with a record is locked.** `status` answers `Locked { downgraded }`, `open` (and so every
+  list, read and write), the recovery-code unlock and the search refuse (`notes_downgraded`),
+  `resolve_vault` leaves such a side to the person. Nothing is written and nothing is learned
+  into the seen record. When the team's file is back, a note planted meanwhile is still marked.
+- **Not covered.**
+  - A computer that never opened the vault as a team's has no record. The owner's second computer
+    that holds the solo ring in its keychain does not ask for a code: it opens the rewritten solo
+    file and seals with the old solo key (read in `open`, `ring`). A computer without the ring asks
+    for the code.
+  - Hangar Note opens solo vaults on its own from the keychain ([[0036-team-routes-for-hangar-note]],
+    "solo vaults need no Hangar"), outside this record; only team vaults go through Hangar.
+  - Checking out a branch from before `to_team` shows the old solo file for a vault this computer
+    knows as a team's, so it shows "locked" until the branch moves on. The record has no
+    way out in the app; it is removed by hand (`notes/shared/<vault id>/team`).
+  - A deliberate return to solo (team stopped, vault kept) is not offered.
+  - The record hangs on the vault id. A removed member could write `solo` with the id of another
+    solo vault whose ring the owner keeps in the keychain and whose key that member knows. Closing
+    it needs a record per project (by root commit and folder), with ways out for a moved folder, a
+    new repository and a deliberately new solo vault; that is more state and more lockouts than the
+    case warrants, so it stays a residual risk. A `vault.json` conflict with two solo sides and the
+    unlock by code do honour the record (`resolve_vault`, `unlock`).
 
 ## Evidence
 - [[note-gitattributes-measurement]]: `.gitattributes` behaviour and conflict stages on Windows.

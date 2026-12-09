@@ -44,6 +44,11 @@ describe("backendErrorText", () => {
     }
   });
 
+  it("shows a team vault that was rewritten to solo in the window's own words", () => {
+    // `ProjectNotesError::Downgraded` (project_notes.rs, ADR 0006).
+    expect(backendErrorText("[notes_downgraded] English text")).toBe(t("sharedNotes.downgraded"));
+  });
+
   it("shows Hangar Note's errors in the window's own words", () => {
     // `HangarNoteError` (hangar_note.rs) and `ChannelError` (hangar_note_channel.rs), ADR 0026.
     const codes: [string, MessageKey][] = [

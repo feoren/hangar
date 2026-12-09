@@ -6,7 +6,12 @@
 
 import type { CloudProviderId, Profile } from "./api";
 import type { Translate } from "./i18n";
-import { defaultAddressProblem, keyNeededProblem, localGoneProblem } from "./localServers";
+import {
+  defaultAddressProblem,
+  keyNeededProblem,
+  keyRefusedProblem,
+  localGoneProblem,
+} from "./localServers";
 
 /** The providers in menu order. */
 export const CLOUD_PROVIDERS: readonly CloudProviderId[] = ["openrouter"];
@@ -377,6 +382,7 @@ export function startProblem(error: string, t: Translate): string {
   return (
     defaultAddressProblem(error, t) ??
     keyNeededProblem(error, t) ??
+    keyRefusedProblem(error, t) ??
     localGoneProblem(error, t) ??
     t("terminal.startFailed", { error })
   );

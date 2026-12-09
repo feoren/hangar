@@ -182,6 +182,18 @@ struct Team {
     run: u64,
 }
 
+impl Team {
+    /// Forgets everything the worker showed of its team, so a stopped team keeps no teammate
+    /// files, reservations or decisions that still reach the agents' prompts.
+    fn clear_view(&mut self) {
+        self.pending.clear();
+        self.activity = TeamActivity::default();
+        self.files.clear();
+        self.tasks.clear();
+        self.decisions.clear();
+    }
+}
+
 #[derive(Clone)]
 pub struct TeamService {
     inner: Arc<Inner>,
@@ -525,8 +537,9 @@ impl TeamService {
         let service = self.service_name();
         lock(&self.inner.teams)
             .iter()
-            .filter(|((b, project), _)| {
+            .filter(|((b, project), team)| {
                 *b == base
+                    && team.tx.is_some()
                     && config
                         .linked(service, &base, project)
                         .iter()
@@ -547,8 +560,9 @@ impl TeamService {
         let service = self.service_name();
         lock(&self.inner.teams)
             .iter()
-            .filter(|((b, project), _)| {
+            .filter(|((b, project), team)| {
                 *b == base
+                    && team.tx.is_some()
                     && config
                         .linked(service, &base, project)
                         .iter()
@@ -569,8 +583,9 @@ impl TeamService {
         let service = self.service_name();
         lock(&self.inner.teams)
             .iter()
-            .filter(|((b, project), _)| {
+            .filter(|((b, project), team)| {
                 *b == base
+                    && team.tx.is_some()
                     && config
                         .linked(service, &base, project)
                         .iter()
@@ -800,11 +815,7 @@ impl TeamService {
                     team.status = TeamStatus::NeedsAttention {
                         reason: AttentionReason::SignedOut,
                     };
-                    team.pending.clear();
-                    team.activity = TeamActivity::default();
-                    team.files.clear();
-                    team.tasks.clear();
-                    team.decisions.clear();
+                    team.clear_view();
                     changed = true;
                 }
             }
@@ -933,10 +944,7 @@ impl TeamService {
             let mut teams = lock(&self.inner.teams);
             teams.get_mut(&(base, project.to_owned())).and_then(|team| {
                 team.status = TeamStatus::Off;
-                team.pending.clear();
-                team.activity = TeamActivity::default();
-                team.files.clear();
-                team.tasks.clear();
+                team.clear_view();
                 if let Some(tx) = team.tx.take() {
                     let _ = tx.send(Command::Stop);
                 }
@@ -1003,10 +1011,7 @@ impl TeamService {
             }
             team.run = run;
             team.status = TeamStatus::Connecting { retrying: false };
-            team.pending.clear();
-            team.activity = TeamActivity::default();
-            team.files.clear();
-            team.tasks.clear();
+            team.clear_view();
             team.shared = None;
             team.tx = Some(tx);
         }
@@ -1144,10 +1149,7 @@ impl TeamService {
             if let Some(team) = teams.get_mut(&(base.to_owned(), project.to_owned())) {
                 if team.run == run && team.tx.is_some() {
                     team.status = status;
-                    team.pending.clear();
-                    team.activity = TeamActivity::default();
-                    team.files.clear();
-                    team.tasks.clear();
+                    team.clear_view();
                     team.tx = None;
                     team.worker = None;
                 }
@@ -2188,5 +2190,141 @@ mod fingerprint_tests {
             notes_fingerprint(&[linked])
         );
         assert_ne!(notes_fingerprint(&[]), notes_fingerprint(&[team(None)]));
+    }
+}
+
+#[cfg(test)]
+mod stopped_team_tests {
+    use super::*;
+    use crate::account::BaseUrl;
+    use crate::account_service::Options as AccountOptions;
+    use crate::secrets::SecretError;
+
+    #[derive(Default)]
+    struct MemoryStore(Mutex<std::collections::HashMap<String, Zeroizing<String>>>);
+
+    impl SecretStore for MemoryStore {
+        fn get(&self, account: &str) -> Result<Option<Zeroizing<String>>, SecretError> {
+            Ok(lock(&self.0).get(account).cloned())
+        }
+        fn exists(&self, account: &str) -> Result<bool, SecretError> {
+            Ok(lock(&self.0).contains_key(account))
+        }
+        fn set(&self, account: &str, value: &str) -> Result<(), SecretError> {
+            lock(&self.0).insert(account.to_owned(), Zeroizing::new(value.to_owned()));
+            Ok(())
+        }
+        fn delete(&self, account: &str) -> Result<(), SecretError> {
+            lock(&self.0).remove(account);
+            Ok(())
+        }
+    }
+
+    const PROJECT: &str = "p1";
+    const REPO: &str = "root-commit";
+    const FOLDER: &str = "/work/repo";
+
+    fn service() -> TeamService {
+        let store: Arc<dyn SecretStore> = Arc::new(MemoryStore::default());
+        let account = AccountService::new(
+            BaseUrl::default(),
+            Arc::clone(&store),
+            Arc::new(|_: &reqwest::Url| Ok(())),
+            Arc::new(|_: &AccountView| {}),
+            AccountOptions::default(),
+        );
+        let service = TeamService::new(account, store, Arc::new(|_| {}), Options::default());
+        let base = service.base();
+        let repo = LinkedRepo {
+            root: REPO.to_owned(),
+            folder: Some(FOLDER.to_owned()),
+            name: "repo".to_owned(),
+        };
+        lock(&service.inner.memory_config).link(
+            service.service_name(),
+            &base,
+            PROJECT,
+            &repo,
+            true,
+        );
+        service
+    }
+
+    fn decision() -> TeamDecision {
+        TeamDecision {
+            decision: "Use the planted marker".to_owned(),
+            reason: "Test".to_owned(),
+            who: "Ada #u_ada".to_owned(),
+            at: 1,
+            repo: None,
+        }
+    }
+
+    /// A running team that shows one decision; the returned receiver keeps its channel open.
+    fn running(service: &TeamService) -> mpsc::UnboundedReceiver<Command> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        lock(&service.inner.teams).insert(
+            (service.base(), PROJECT.to_owned()),
+            Team {
+                status: TeamStatus::Connecting { retrying: false },
+                pending: Vec::new(),
+                activity: TeamActivity::default(),
+                files: Vec::new(),
+                tasks: Vec::new(),
+                decisions: vec![decision()],
+                shared: None,
+                notes: None,
+                tx: Some(tx),
+                worker: None,
+                run: 1,
+            },
+        );
+        rx
+    }
+
+    #[test]
+    fn a_running_teams_decisions_reach_the_agents() {
+        let service = service();
+        let _rx = running(&service);
+        assert_eq!(service.team_decisions(REPO, FOLDER).len(), 1);
+    }
+
+    #[test]
+    fn turning_sharing_off_forgets_the_decisions() {
+        let service = service();
+        let _rx = running(&service);
+        tauri::async_runtime::block_on(service.disable(PROJECT)).unwrap();
+        assert!(service.team_decisions(REPO, FOLDER).is_empty());
+        let teams = lock(&service.inner.teams);
+        assert!(teams.values().all(|team| team.decisions.is_empty()));
+    }
+
+    #[test]
+    fn a_removed_member_and_a_history_mismatch_forget_the_decisions() {
+        for stop in [
+            StopReason::Removed,
+            StopReason::Attention(AttentionReason::HistoryMismatch),
+        ] {
+            let service = service();
+            let _rx = running(&service);
+            service.finish(&service.base(), PROJECT, 1, stop.status());
+            assert!(service.team_decisions(REPO, FOLDER).is_empty(), "{stop:?}");
+            let teams = lock(&service.inner.teams);
+            assert!(teams.values().all(|team| team.decisions.is_empty()));
+        }
+    }
+
+    #[test]
+    fn only_a_running_team_shows_decisions_files_and_tasks() {
+        let service = service();
+        let _rx = running(&service);
+        // A stopped team that still holds a view (it must not, but the readers do not trust it).
+        lock(&service.inner.teams)
+            .get_mut(&(service.base(), PROJECT.to_owned()))
+            .unwrap()
+            .tx = None;
+        assert!(service.team_decisions(REPO, FOLDER).is_empty());
+        assert!(service.team_tasks(REPO, FOLDER).is_empty());
+        assert!(service.teammate_files(REPO, FOLDER).is_empty());
     }
 }

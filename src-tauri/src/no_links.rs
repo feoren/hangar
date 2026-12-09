@@ -202,6 +202,10 @@ fn lexical(path: &Path) -> PathBuf {
 /// segment (on Windows by the text first, like Win32), so it never climbs out of a link target
 /// unchecked.
 pub fn metadata(path: &Path, links: Links) -> Result<fs::Metadata, NoLinksError> {
+    #[cfg(test)]
+    if let Some(at) = tests::pretend_remote_at(path) {
+        return Err(NoLinksError::Remote(at));
+    }
     let mut current = path.to_owned();
     let mut followed = 0;
     'walk: loop {
@@ -279,6 +283,30 @@ pub fn metadata(path: &Path, links: Links) -> Result<fs::Metadata, NoLinksError>
     }
 }
 
+/// What a bounded look at `path` found, for a caller that must not follow a link off this machine
+/// and reads or lists nothing before the answer.
+pub enum Reach {
+    /// Reached; the metadata of what is there (a link on the way or at the end followed to a local
+    /// target).
+    Present(fs::Metadata),
+    /// Nothing is there, or it cannot be looked at.
+    Absent,
+    /// A link on the way leads off this machine (or loops): nothing was looked up there. What the
+    /// path would have held is unknown, so a caller that warns treats it as present.
+    Refused,
+}
+
+/// [`metadata`] in [`Links::FollowLocal`] mode, sorted into the three answers of [`Reach`].
+pub fn reach(path: &Path) -> Reach {
+    match metadata(path, Links::FollowLocal) {
+        Ok(meta) => Reach::Present(meta),
+        Err(NoLinksError::Remote(_) | NoLinksError::TooManyLinks | NoLinksError::Link(_)) => {
+            Reach::Refused
+        }
+        Err(NoLinksError::Unreadable { .. }) => Reach::Absent,
+    }
+}
+
 /// Whether `path` is a folder reached without any link or reparse point on the way.
 pub fn plain_folder(path: &Path) -> bool {
     metadata(path, Links::Refuse).is_ok_and(|meta| meta.is_dir())
@@ -338,6 +366,36 @@ pub fn folder_place(path: &Path) -> FolderPlace {
 pub(crate) mod tests {
     use super::*;
     use crate::test_support::TempDir;
+    use std::sync::Mutex;
+
+    static PRETEND_REMOTE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+    /// Makes [`metadata`] answer `Remote` for every path at or below `folder`, as if a link on
+    /// the way led to a share, without a lookup and without the privilege a symlink to a UNC
+    /// path needs on Windows. Test folders are unique, so other tests are not affected.
+    pub(crate) fn pretend_remote(folder: &Path) {
+        if let Ok(mut list) = PRETEND_REMOTE.lock() {
+            list.push(folder.to_owned());
+        }
+    }
+
+    pub(super) fn pretend_remote_at(path: &Path) -> Option<PathBuf> {
+        let list = PRETEND_REMOTE.lock().ok()?;
+        // `..` taken out by the text, as the walk does.
+        let mut plain = PathBuf::new();
+        for part in path.components() {
+            match part {
+                Component::ParentDir => {
+                    plain.pop();
+                }
+                Component::CurDir => {}
+                other => plain.push(other),
+            }
+        }
+        list.iter()
+            .find(|folder| plain.starts_with(folder))
+            .cloned()
+    }
 
     /// A folder link to `target`: a junction on Windows (needs no privilege, unlike a symlink).
     pub(crate) fn folder_link(link: &Path, target: &Path) {

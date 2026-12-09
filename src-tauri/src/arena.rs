@@ -2213,6 +2213,28 @@ mod tests {
     }
 
     #[test]
+    fn a_configured_noprefix_never_moves_the_patch_to_another_file() {
+        let Some(git) = git() else { return };
+        let tmp = TempDir::new("arena-noprefix");
+        let base = tmp.path().join(worktree::DIR_NAME);
+        let repo = tmp.path().join("repo");
+        init_repo(&git, &repo);
+        fs::create_dir_all(repo.join("d")).unwrap();
+        fs::write(repo.join("a.txt"), "same\n").unwrap();
+        fs::write(repo.join("d").join("a.txt"), "same\n").unwrap();
+        commit_all(&git, &repo, "first");
+        git_ok(&git, &repo, &["config", "diff.noprefix", "true"]);
+        let base_commit = head(&git, &repo);
+        let arena = create(&git, &base, &repo, &labels(&["A", "B"])).unwrap();
+        let winner = &arena.worktrees[0];
+        fs::write(winner.path.join("d").join("a.txt"), "changed\n").unwrap();
+        apply_shown(&git, &base, winner, &base_commit).unwrap();
+        let text = |path: PathBuf| fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+        assert_eq!(text(repo.join("a.txt")), "same\n");
+        assert_eq!(text(repo.join("d").join("a.txt")), "changed\n");
+    }
+
+    #[test]
     fn a_file_that_became_a_folder_is_refused_before_anything_changes() {
         let Some(git) = git() else { return };
         let tmp = TempDir::new("arena-file-folder");

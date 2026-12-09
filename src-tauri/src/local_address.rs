@@ -450,6 +450,9 @@ struct AuthNotes {
     refused: HashSet<(LocalServer, String)>,
     /// The server answered only with its key at this address.
     needed: HashSet<(LocalServer, String)>,
+    /// The server answered the request without a key at this address, after which the last
+    /// answer of that kind was not a refusal. Lets a start go on without the key it refused.
+    open: HashSet<(LocalServer, String)>,
 }
 
 impl LocalAddressBook {
@@ -498,13 +501,36 @@ impl LocalAddressBook {
     }
 
     pub fn note_key_refused(&self, server: LocalServer, base: &str) {
-        lock(&self.auth).refused.insert((server, base.to_owned()));
+        let mut auth = lock(&self.auth);
+        auth.open.remove(&(server, base.to_owned()));
+        auth.refused.insert((server, base.to_owned()));
+    }
+
+    /// Notes whether the server at `base` answered a request without a key (`true`) or refused
+    /// it (`false`). The refusal of the key stays either way: the key is not sent again until
+    /// [`Self::forget_refusals`]; this only tells whether a start may go on without it.
+    pub fn note_answers_without_key(&self, server: LocalServer, base: &str, answers: bool) {
+        let mut auth = lock(&self.auth);
+        let entry = (server, base.to_owned());
+        if answers {
+            auth.open.insert(entry);
+        } else {
+            auth.open.remove(&entry);
+        }
+    }
+
+    /// The server refused the key at `base`, but answers without one now: a program that passes
+    /// no key can still use it.
+    pub fn answers_without_key(&self, server: LocalServer, base: &str) -> bool {
+        lock(&self.auth).open.contains(&(server, base.to_owned()))
     }
 
     /// Ask with the key again: a key was entered or deleted, or an address changed. A refresh
     /// (the window's focus) does not.
     pub fn forget_refusals(&self) {
-        lock(&self.auth).refused.clear();
+        let mut auth = lock(&self.auth);
+        auth.refused.clear();
+        auth.open.clear();
     }
 
     /// Notes whether the server at `base` answered only with its key (`true`) or without one.

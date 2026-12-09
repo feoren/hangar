@@ -5436,6 +5436,12 @@ async fn member_facts(
     let names = manager.profile_names();
     let unattended = unattended_sessions(manager).await?;
     let gate = gate.clone();
+    let unknown: std::collections::HashSet<SessionId> = manager
+        .list()
+        .iter()
+        .map(|info| info.id)
+        .filter(|id| manager.prompts_unknown(*id))
+        .collect();
     Ok(move |info: &SessionInfo| MemberFacts {
         program: names
             .get(&info.profile_id)
@@ -5443,6 +5449,7 @@ async fn member_facts(
             .unwrap_or_else(|| info.profile_id.clone()),
         unattended: unattended.get(&info.id).copied().unwrap_or(false),
         notices_unsure: gate.notices_unsure(info.id),
+        prompts_unknown: unknown.contains(&info.id),
     })
 }
 
@@ -5469,6 +5476,7 @@ pub async fn link_sessions(
         names: names.unwrap_or_default(),
         lead,
         ask_first: ask_first.unwrap_or(false),
+        choice_made: ask_first.is_some(),
     };
     let view = links.link(&ids, &manager.list(), &facts, work_log::now_ms(), &request)?;
     remember_links(&app).await;

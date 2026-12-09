@@ -150,6 +150,14 @@ fn fresh(old: &Stamp) -> bool {
 /// A link (symbolic link, junction) at `path` must not lead to another share or device, also
 /// through further links; the metadata and reads that follow would go there.
 pub(super) fn link_allowed(start: &Path, path: &Path) -> bool {
+    // The walk from the root first: a link in the middle of the path that leads to a share would
+    // take the lookups below there, before the text of any target was compared.
+    if matches!(
+        crate::no_links::metadata(path, crate::no_links::Links::FollowLocal),
+        Err(crate::no_links::NoLinksError::Remote(_) | crate::no_links::NoLinksError::TooManyLinks)
+    ) {
+        return false;
+    }
     let mut current = path.to_path_buf();
     for _ in 0..MAX_LINK_HOPS {
         match fs::symlink_metadata(&current) {
@@ -754,6 +762,26 @@ mod tests {
     use super::*;
     use crate::git::tests::git;
     use crate::test_support::TempDir;
+
+    #[test]
+    fn a_link_on_the_way_that_leads_off_this_machine_is_not_allowed() {
+        let tmp = TempDir::new("guard-remote-links");
+        let repo = tmp.path().join("repo");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::write(repo.join(".git").join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        assert!(link_allowed(&repo, &repo.join(".git")));
+        assert!(link_allowed(&repo, &repo.join(".git").join("HEAD")));
+        crate::no_links::tests::pretend_remote(&repo.join(".git").join("HEAD"));
+        assert!(link_allowed(&repo, &repo.join(".git")));
+        assert!(!link_allowed(&repo, &repo.join(".git").join("HEAD")));
+        crate::no_links::tests::pretend_remote(&repo.join(".git"));
+        assert!(!link_allowed(&repo, &repo.join(".git")));
+        assert!(!link_allowed(&repo, &repo.join(".git").join("objects")));
+        assert!(matches!(
+            crate::git::check_git_links(&repo),
+            Err(GitError::RemoteGitDir)
+        ));
+    }
 
     #[test]
     fn quoted_alternates() {

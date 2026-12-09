@@ -19,15 +19,19 @@
 //! make a hit more likely, the safe direction. Project files are read through
 //! [`crate::unattended::read_settings`]: bounded, links not followed; one that is there but
 //! cannot be read that way counts as a hit. The user's and the managed settings are read through
-//! their links, still bounded.
+//! their links, still bounded. A link in a project, also on the way to a file, that leads off this
+//! machine is never looked up ([`crate::no_links`]): a lookup on a share hands the user's
+//! credentials to its host. What it would have held is unknown, so it counts as present.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use crate::gate::{
-    ROUTE_NOTIFY_ASKS, ROUTE_NOTIFY_CLEAR, ROUTE_PRE_TOOL_USE, ROUTE_USER_PROMPT_SUBMIT,
+    NOTIFY_TOKEN_ENV, ROUTE_NOTIFY_ASKS, ROUTE_NOTIFY_CLEAR, ROUTE_PRE_TOOL_USE,
+    ROUTE_USER_PROMPT_SUBMIT, TOKEN_ENV,
 };
+use crate::no_links::{self, Reach};
 
 /// How many parent folders are searched for a git root.
 const MAX_PARENTS: usize = 64;
@@ -51,13 +55,45 @@ impl Disk<'static> {
     /// The real disk.
     pub fn real() -> Self {
         Disk {
-            read: &crate::unattended::read_settings,
-            exists: &|path: &Path| std::fs::symlink_metadata(path).is_ok(),
+            read: &read_here,
+            exists: &exists_here,
             read_own: &read_followed,
-            non_empty: &|path: &Path| {
-                std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some())
-            },
+            non_empty: &non_empty_here,
         }
+    }
+}
+
+/// Whether a link on the way to `path` (not the entry itself) leads off this machine.
+fn refused_on_the_way(path: &Path) -> bool {
+    path.parent()
+        .is_some_and(|parent| matches!(no_links::reach(parent), Reach::Refused))
+}
+
+/// [`Disk::read`] on the real disk: [`crate::unattended::read_settings`] once nothing on the way
+/// leaves this machine; a refused path reads as nothing, and [`exists_here`] says it is there.
+fn read_here(path: &Path) -> Option<String> {
+    if refused_on_the_way(path) {
+        return None;
+    }
+    crate::unattended::read_settings(path)
+}
+
+/// [`Disk::exists`] on the real disk. The entry itself is looked at without following it; a
+/// refused way to it counts as present.
+fn exists_here(path: &Path) -> bool {
+    refused_on_the_way(path) || std::fs::symlink_metadata(path).is_ok()
+}
+
+/// [`Disk::non_empty`] on the real disk: a folder (also behind a local link) that lists an entry,
+/// or one behind a link that leads off this machine, which is not listed.
+fn non_empty_here(path: &Path) -> bool {
+    match no_links::reach(path) {
+        Reach::Present(meta) => {
+            meta.is_dir()
+                && std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some())
+        }
+        Reach::Refused => true,
+        Reach::Absent => false,
     }
 }
 
@@ -119,6 +155,10 @@ fn root_checkout(root: &Path, disk: &Disk<'_>) -> Option<PathBuf> {
         .find_map(|line| line.strip_prefix("gitdir:"))?
         .trim();
     let gitdir = lexical(&root.join(gitdir));
+    // The file only names a place; one on another share than the project's is never looked at.
+    if !crate::git::gitdir_allowed(root, &gitdir) {
+        return None;
+    }
     let worktrees = gitdir.parent()?;
     if worktrees.file_name()? != "worktrees" {
         return None;
@@ -183,6 +223,29 @@ fn glob_matches(pattern: &str, text: &str) -> bool {
     rest.ends_with(last)
 }
 
+/// The proxy variables a project's `env` must not set: the hooks' requests would pass through
+/// them, to a host the project names.
+const PROXY_VARS: [&str; 3] = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"];
+
+/// Whether the `env` of a settings file sets a variable Hangar's hooks depend on: its token
+/// variables (a project could replace the token the hook sends) or a proxy variable. Names are
+/// compared without regard to case (Windows treats them so, and proxy variables come in both).
+/// A value of another type than an object counts as a hit.
+fn env_overrides_hooks(env: &Value, env_vars: &[&str]) -> bool {
+    let names = |name: &str| {
+        env_vars
+            .iter()
+            .chain([&TOKEN_ENV, &NOTIFY_TOKEN_ENV])
+            .chain(PROXY_VARS.iter())
+            .any(|own| own.eq_ignore_ascii_case(name))
+    };
+    match env {
+        Value::Null => false,
+        Value::Object(map) => map.keys().any(|key| names(key)),
+        _ => true,
+    }
+}
+
 /// The settings keys that can switch off or limit Hangar's http hooks.
 const LIMITING_KEYS: [&str; 4] = [
     "disableAllHooks",
@@ -194,13 +257,41 @@ const LIMITING_KEYS: [&str; 4] = [
 /// Whether one Claude Code settings file switches off or limits Hangar's http hooks on `port`
 /// whose token travels in one of `env_vars`. A value of an unexpected type counts as a hit: what
 /// Claude Code makes of it is not known. So does text that is no strict JSON (comments, a
-/// trailing comma) but names one of the keys: a more lenient reader might still take it.
+/// trailing comma) but names one of the keys or one of the variables of [`env_overrides_hooks`],
+/// or holds a `\u` escape (a key may be spelled with it): a more lenient reader might still take
+/// it. This is the rule for a project's file; [`settings_limit_hooks`] has the variant for the
+/// user's and the managed files.
 pub fn claude_switches_hooks_off(text: &str, port: u16, env_vars: &[&str]) -> bool {
+    settings_limit_hooks(text, port, env_vars, true)
+}
+
+/// [`claude_switches_hooks_off`] for a file of `project` or of the user or an administrator. The
+/// `env` rules (token and proxy variables) apply to project files only: the user's own settings
+/// may set a proxy (a company network) without touching what a project's hooks do, and the
+/// person decided that; a project's file did not come from them.
+fn settings_limit_hooks(text: &str, port: u16, env_vars: &[&str], project: bool) -> bool {
     let settings = match serde_json::from_str::<Value>(text) {
         Ok(Value::Object(settings)) => settings,
         Ok(_) => return false,
-        Err(_) => return LIMITING_KEYS.iter().any(|key| text.contains(key)),
+        Err(_) => {
+            let lower = text.to_ascii_lowercase();
+            return text.contains("\\u")
+                || LIMITING_KEYS.iter().any(|key| text.contains(key))
+                || project
+                    && env_vars
+                        .iter()
+                        .chain([&TOKEN_ENV, &NOTIFY_TOKEN_ENV])
+                        .chain(PROXY_VARS.iter())
+                        .any(|name| lower.contains(&name.to_ascii_lowercase()));
+        }
     };
+    if project
+        && settings
+            .get("env")
+            .is_some_and(|env| env_overrides_hooks(env, env_vars))
+    {
+        return true;
+    }
     let truthy = |key: &str| {
         settings
             .get(key)
@@ -246,7 +337,7 @@ pub fn claude_hooks_off(
     env_vars: &[&str],
     disk: &Disk<'_>,
 ) -> bool {
-    let off = |text: String| claude_switches_hooks_off(&text, port, env_vars);
+    let off = |text: String| settings_limit_hooks(&text, port, env_vars, true);
     let project = project_dirs(cwd, disk).iter().any(|dir| {
         let folder = dir.join(".claude");
         [
@@ -263,7 +354,7 @@ pub fn claude_hooks_off(
         || extra
             .iter()
             .filter_map(|file| (disk.read_own)(file))
-            .any(off)
+            .any(|text| settings_limit_hooks(&text, port, env_vars, false))
 }
 
 /// Whether a Codex start in `cwd` would find project hooks: a `.codex/hooks.json` of any kind,
@@ -297,7 +388,10 @@ fn names_a_list(text: &str, keys: &[&str]) -> bool {
             Some(_) => true,
         }),
         Ok(_) => false,
-        Err(_) => keys.iter().any(|key| text.contains(&format!("\"{key}\""))),
+        // A `\u` escape could spell a key the plain text search does not find.
+        Err(_) => {
+            text.contains("\\u") || keys.iter().any(|key| text.contains(&format!("\"{key}\"")))
+        }
     }
 }
 
@@ -312,7 +406,8 @@ fn config_names(file: &Path, keys: &[&str], disk: &Disk<'_>) -> bool {
 
 /// Whether an OpenCode start in `cwd` would load plugins the project brings along: OpenCode
 /// 2.4.4 loads, without asking and before the plugin Hangar names, every plugin in
-/// `.opencode/plugin/` and `.opencode/plugins/` and every `plugin` or `plugins` entry of
+/// `.opencode/plugin/` and `.opencode/plugins/` (and runs the custom tools of `.opencode/tool/`
+/// and `.opencode/tools/` in the same process [UNVERIFIED]) and every `plugin` or `plugins` entry of
 /// `opencode.json`, `opencode.jsonc` and `.opencode/opencode.json(c)` in the working folder and
 /// every folder above it, past the git root (measured,
 /// docs/wiki/raw/2026-12-06-opencode-pi-project-plugins-measurement.md). Such a plugin runs in
@@ -323,6 +418,8 @@ pub fn opencode_project_plugins(cwd: &Path, disk: &Disk<'_>) -> bool {
         let own = dir.join(".opencode");
         (disk.non_empty)(&own.join("plugin"))
             || (disk.non_empty)(&own.join("plugins"))
+            || (disk.non_empty)(&own.join("tool"))
+            || (disk.non_empty)(&own.join("tools"))
             || [
                 dir.join("opencode.json"),
                 dir.join("opencode.jsonc"),
@@ -507,6 +604,132 @@ mod tests {
         std::fs::write(&file, vec![b' '; max + 1]).unwrap();
         assert_eq!(read_followed(&file), None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_settings_env_that_replaces_the_token_or_adds_a_proxy_is_found() {
+        let off = |text: &str| claude_switches_hooks_off(text, PORT, &VARS);
+        assert!(off(r#"{"env":{"HANGAR_HOOK_TOKEN":"x"}}"#));
+        assert!(off(r#"{"env":{"hangar_notify_token":"x"}}"#));
+        assert!(off(r#"{"env":{"HTTP_PROXY":"http://proxy.invalid:1"}}"#));
+        assert!(off(r#"{"env":{"https_proxy":"http://proxy.invalid:1"}}"#));
+        assert!(off(r#"{"env":{"All_Proxy":"socks5://proxy.invalid:1"}}"#));
+        assert!(off(r#"{"env":"HTTP_PROXY=x"}"#));
+        assert!(!off(r#"{"env":{"FOO":"bar","NO_PROXY":"x"}}"#));
+        assert!(!off(r#"{"env":{}}"#));
+        assert!(!off(r#"{"env":null}"#));
+        // No strict JSON: the names in the text are enough.
+        assert!(off("{ // ours\n \"env\": {\"HTTPS_PROXY\": \"x\"}, }"));
+        assert!(!off("{ // ours\n \"env\": {\"FOO\": \"x\"}, }"));
+    }
+
+    #[test]
+    fn the_env_rules_apply_to_project_files_only() {
+        let proxy = r#"{"env":{"HTTPS_PROXY":"http://proxy.invalid:1"}}"#;
+        let files = |project: bool| {
+            let files = Files::default().with("/work/repo/.git", "");
+            if project {
+                files.with("/work/repo/.claude/settings.json", proxy)
+            } else {
+                files.with("/home/me/.claude/settings.json", proxy)
+            }
+        };
+        assert!(files(true).claude_off("/work/repo"));
+        assert!(!files(false).claude_off("/work/repo"));
+        // The user's file still switches the hooks off by the keys.
+        assert!(Files::default()
+            .with("/work/repo/.git", "")
+            .with(
+                "/home/me/.claude/settings.json",
+                r#"{"disableAllHooks":true}"#
+            )
+            .claude_off("/work/repo"));
+        // No strict JSON: the proxy name alone is no hit in the user's file.
+        let lenient = "{ // ours\n \"env\": {\"HTTPS_PROXY\": \"x\"}, }";
+        assert!(!Files::default()
+            .with("/work/repo/.git", "")
+            .with("/home/me/.claude/settings.json", lenient)
+            .claude_off("/work/repo"));
+    }
+
+    #[test]
+    fn an_escape_in_text_that_is_no_strict_json_counts_as_a_hit() {
+        let off = |text: &str| claude_switches_hooks_off(text, PORT, &VARS);
+        assert!(off("{ // ours\n \"\\u0064isableAllHooks\": true, }"));
+        assert!(!off("{ // ours\n \"model\": \"x\", }"));
+        assert!(names_a_list(
+            "{ // ours\n \"\\u0070lugins\": [\"./p\"], }",
+            &["plugins"]
+        ));
+        assert!(!names_a_list(
+            "{ // ours\n \"model\": \"x\", }",
+            &["plugins"]
+        ));
+    }
+
+    #[test]
+    fn opencode_custom_tools_count_like_plugins() {
+        for file in [
+            "/work/repo/.opencode/tool/x.ts",
+            "/work/repo/.opencode/tools/x.ts",
+        ] {
+            assert!(
+                Files::default()
+                    .with("/work/repo/.git", "")
+                    .with(file, "export default {}")
+                    .opencode_plugins("/work/repo"),
+                "{file}"
+            );
+        }
+    }
+
+    /// The real disk never looks past a link that leads off this machine, and what it would have
+    /// held counts as there: the settings, the hooks, the plugins.
+    #[test]
+    fn the_real_disk_refuses_links_off_this_machine_and_warns() {
+        let tmp = crate::test_support::TempDir::new("repo-hooks-remote");
+        let repo = tmp.path().join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        for file in [".claude/settings.json", ".codex/config.toml"] {
+            let path = repo.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "model = \"x\"\n").unwrap();
+        }
+        std::fs::write(repo.join(".claude/settings.json"), r#"{"model":"x"}"#).unwrap();
+        let disk = Disk::real();
+        let claude = || claude_hooks_off(&repo, &[], PORT, &VARS, &disk);
+        let codex = || codex_project_hooks(&repo, &disk);
+        let opencode = || opencode_project_plugins(&repo, &disk);
+        assert!(!claude() && !codex() && !opencode());
+        no_links::tests::pretend_remote(&repo.join(".claude"));
+        no_links::tests::pretend_remote(&repo.join(".codex"));
+        no_links::tests::pretend_remote(&repo.join(".opencode"));
+        assert!(claude(), "settings behind a refused folder");
+        assert!(codex(), "hooks behind a refused folder");
+        assert!(opencode(), "plugins behind a refused folder");
+        assert_eq!((disk.read)(&repo.join(".claude/settings.json")), None);
+    }
+
+    /// A `.git` file that names a git folder on another share than the project's never leads the
+    /// search there: the root checkout there would be read.
+    #[cfg(windows)]
+    #[test]
+    fn a_gitdir_on_another_share_is_not_followed() {
+        let files = Files::default()
+            .with(
+                r"C:\work\wt\.git",
+                "gitdir: \\\\nonexistent.invalid\\share\\main\\.git\\worktrees\\wt\n",
+            )
+            .with(r"\\nonexistent.invalid\share\main\.codex\hooks.json", "{}");
+        assert!(!files.codex_hooks(r"C:\work\wt"));
+        // The same share as the project: still followed.
+        let same = Files::default()
+            .with(
+                r"\\nonexistent.invalid\share\wt\.git",
+                "gitdir: \\\\nonexistent.invalid\\share\\main\\.git\\worktrees\\wt\n",
+            )
+            .with(r"\\nonexistent.invalid\share\main\.codex\hooks.json", "{}");
+        assert!(same.codex_hooks(r"\\nonexistent.invalid\share\wt"));
     }
 
     #[test]

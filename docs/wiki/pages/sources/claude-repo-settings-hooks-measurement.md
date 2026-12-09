@@ -7,7 +7,7 @@ raw: raw/2026-11-24-claude-repo-settings-hooks-measurement.md
 url:
 retrieved: 2026-11-24
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-09
 ---
 
 # Measurement: a repository's Claude Code settings switch off `--settings` hooks
@@ -32,7 +32,12 @@ http hooks passed through `--settings` as Hangar does ([[claude-http-hook-measur
   the working folder up to the git root (more than Claude Code reads, the safe direction), plus the
   user's and the managed settings file. A project file Hangar cannot read without following a
   link (or one too big) counts as a hit, and so does text that is no strict JSON but names one of
-  the keys. On a hit the hooks still go in, but a team session shows
+  the keys or holds a `\u` escape. An `env` of the file that sets Hangar's token variables
+  (`HANGAR_HOOK_TOKEN`, `HANGAR_NOTIFY_TOKEN`) or `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` (any
+  case) counts as a hit too: it could replace the token the hook sends or route the request
+  through a proxy (reasoned from the settings schema, not measured [unverified]). A link in the
+  project that leads off this machine, also in the folder on the way to a file, is never looked up
+  (`no_links`) and counts as present. On a hit the hooks still go in, but a team session shows
   `repoSettings` instead of an active gate, and the session counts as unsure for link groups:
   a group with it starts with "Ask before pasting" on ([[0014-session-links]]).
 - `allowManagedHooksOnly` is treated the same way, from the reference only.

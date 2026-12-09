@@ -111,6 +111,8 @@ const DEFAULT_ONLY =
   /^(.{1,200}) reaches (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth) only at its default address, not at the one in Settings$/;
 const KEY_NEEDED =
   /^(.{1,200}) cannot pass a key to (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth), which only answers with one$/;
+const KEY_REFUSED =
+  /^The (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth) server refused the stored key$/;
 const NO_LOCAL =
   /^(.{1,200}) cannot run against (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth)$/;
 
@@ -152,6 +154,15 @@ export function localGoneProblem(error: string, t: Translate): string | null {
 export function keyNeededProblem(error: string, t: Translate): string | null {
   const found = programAndServer(KEY_NEEDED, error);
   return found === null ? null : t("terminal.localKeyNeeded", found);
+}
+
+/**
+ * The notice for a start stopped because the server refused the stored key (start_model.rs
+ * `ModelError::KeyRefused`): what to do, in the language; `null` for any other error.
+ */
+export function keyRefusedProblem(error: string, t: Translate): string | null {
+  const server = KEY_REFUSED.exec(error)?.[1];
+  return server === undefined ? null : t("terminal.localKeyRefused", { server });
 }
 
 /** What the field sends: `null` (the default) for a blank field, else the trimmed text. */

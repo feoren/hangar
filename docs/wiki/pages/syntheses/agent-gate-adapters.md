@@ -4,7 +4,7 @@ type: synthesis
 tags: [gate, hooks, team, codex, gemini, copilot, qwen, pi, omp, opencode, droid, catalog, helper]
 sources: ["[[agent-hooks-per-session-research]]", "[[agent-hooks-remaining-agents-research]]", "[[gate-hook-helper-measurement]]", "[[codex-gate-live-measurement]]", "[[opencode-gate-live-measurement]]", "[[pi-gate-live-measurement]]", "[[copilot-gate-live-measurement]]", "[[opencode2-and-gemini-gate-findings]]", "[[opencode2-gate-live-measurement]]", "[[agent-hooks-cursor-cline-gemini-opencode2-research]]", "[[cursor-gate-live-measurement]]", "[[claude-http-hook-measurement]]", "[[mixed-team-live-measurement]]", "[[claude-repo-settings-hooks-measurement]]", "[[codex-shell-environment-measurement]]", "[[opencode-pi-project-plugins-measurement]]"]
 created: 2026-11-12
-updated: 2026-12-06
+updated: 2026-12-09
 ---
 
 # Agent gate adapters: Codex, Gemini, Copilot, Qwen, Pi, Oh My Pi, OpenCode and Droid
@@ -218,7 +218,7 @@ Two more read the working folder's own settings before a start (`src-tauri/src/r
 from the working folder up to the git root, plus the root checkout of a linked worktree):
 `repoHooks` (Codex: the folder brings `.codex/hooks.json` or a `hooks` table in
 `.codex/config.toml`; the session starts without the trust bypass and so without the gate.
-OpenCode: `.opencode/plugin/` or `.opencode/plugins/` with an entry, or a `plugin` or `plugins`
+OpenCode: `.opencode/plugin/`, `.opencode/plugins/`, `.opencode/tool/` or `.opencode/tools/` with an entry, or a `plugin` or `plugins`
 list in `opencode.json`, `opencode.jsonc` or `.opencode/opencode.json(c)`, in the working folder
 or any folder above it, past the git root. Pi: `.pi/extensions/` with an entry, or `extensions`
 or `packages` in `.pi/settings.json`, of the working folder only. Both CLIs load such plugins
@@ -228,6 +228,15 @@ the gate) and
 `repoSettings` (Claude Code: `disableAllHooks`, `allowManagedHooksOnly`, an `allowedHttpHookUrls`
 without the endpoint's URLs or an `httpHookAllowedEnvVars` without the token variables; the hooks
 still go in, but the gate never shows as active, [[claude-repo-settings-hooks-measurement]]).
+
+Links in a project are never looked up when they lead off this machine (`no_links`): the walk
+follows a link only when its target, judged by text, lies on a fixed local drive. A **relative**
+link inside a mapped (non-fixed) drive resolves to a path on that drive and so counts as leaving
+the machine too, though nothing leaves it. Consequences for a project there: no branch in the
+sidebar when `.git` is such a link, no `HANGAR.md` when it is one, and a `.codex` folder or file
+behind one counts as project hooks (Codex then starts without the trust bypass and without the
+gate; for the send plan the config counts as unreadable, so no sending). Reasoned from the code
+(`no_links::metadata`, `local_target`); not run on a mapped drive [unverified].
 
 ## Accepted risks
 

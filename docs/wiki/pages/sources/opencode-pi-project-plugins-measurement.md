@@ -7,7 +7,7 @@ raw: raw/2026-12-06-opencode-pi-project-plugins-measurement.md
 url:
 retrieved: 2026-12-06
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-09
 ---
 
 # Measurement: project plugins of OpenCode 2.4.4 and project extensions of Pi 1.8.0
@@ -33,6 +33,8 @@ probe plugins wrote a marker file when imported. Record:
   question). No search above the working folder. Hangar's `-e` extension always loads first and
   is never asked about. Same process and `process.env`.
 - Pi's own docs call project trust no security boundary.
+- Hangar also counts a non-empty `.opencode/tool/` or `.opencode/tools/` (custom tools run in the
+  same process as the plugins). Not measured [unverified]; counting more is the safe direction.
 - Not measured: an OpenCode session (`run`, TUI) beyond `debug`, Pi's interactive trust
   question, the user's real stored trust decisions.
 

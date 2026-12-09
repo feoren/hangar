@@ -4,7 +4,7 @@ type: synthesis
 tags: [arena, worktree, git, agents]
 sources: []
 created: 2026-11-13
-updated: 2026-12-05
+updated: 2026-12-09
 ---
 
 # Agent arena
@@ -149,6 +149,11 @@ Measured under `tests/.tmp/` and pinned by the tests in `arena.rs`:
 - **Submodules:** with `--ignore-submodules=all` (in `DIFF_ARGS`) a committed gitlink appears
   neither in `--raw` nor in the patch, so `git apply` never sees one; the raw check refuses 160000
   anyway should that change.
+- **Diff prefixes:** `git apply` strips one leading folder, so the patch must carry `a/` and
+  `b/`. `diff.noprefix=true` (a user or project config) made `d/a.txt` appear as `d/a.txt` on both
+  sides and the patch changed the file `a.txt` of the same content instead. `DIFF_ARGS` in
+  `git.rs` now fixes `--src-prefix=a/ --dst-prefix=b/`
+  (`a_configured_noprefix_never_moves_the_patch_to_another_file`).
 - **`git apply -R`:** with `core.autocrlf=true` (system config of Git for Windows) applying and
   reversing a patch left `one` with CRLF where the file held `one` with LF; `git status` then
   reports the file as modified although `git diff` is empty. Hence new files are copied before the

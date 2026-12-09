@@ -50,6 +50,11 @@ pub struct Places<'a> {
     pub claude_managed: Option<&'a Path>,
     /// The file's text, `None` when it is missing, unreadable or too big.
     pub read: &'a dyn Fn(&Path) -> Option<String>,
+    /// Whether a link on the way to a project file (or the file) leads off this machine
+    /// ([`crate::no_links::reach`]), so it was not looked up. What it would have said is unknown,
+    /// and unknown counts as "runs without prompts". Asked for the project's files only: the
+    /// user's own places (home, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, the managed file) may be links.
+    pub refused: &'a dyn Fn(&Path) -> bool,
     /// Whether a folder exists (for the git root).
     pub is_dir: &'a dyn Fn(&Path) -> bool,
     /// Hangar's own environment, which the child inherits below the profile's.
@@ -66,21 +71,54 @@ enum Cli {
 
 /// The CLI a command starts, from its file name (`claude`, `claude.exe`, `C:\..\codex.cmd`).
 fn cli_of(command: &str) -> Option<Cli> {
-    let file = command
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let name = [".exe", ".cmd", ".bat", ".ps1"]
-        .iter()
-        .find_map(|ext| file.strip_suffix(ext))
-        .unwrap_or(&file);
-    match name {
+    let name = program_name(command);
+    match name.as_str() {
         "claude" => Some(Cli::Claude),
         "codex" => Some(Cli::Codex),
         "aider" => Some(Cli::Aider),
         _ => None,
     }
+}
+
+/// Programs whose start arguments decide alone, or that are no agent: Gemini CLI and GitHub
+/// Copilot CLI cannot be set to run without prompts by a file (module comment), and a shell or
+/// terminal has no tool prompts to skip.
+const ARGS_ONLY_OR_SHELL: &[&str] = &[
+    "gemini",
+    "copilot",
+    "pwsh",
+    "powershell",
+    "cmd",
+    "bash",
+    "sh",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    "nu",
+    "wsl",
+];
+
+/// The program's file name without folder and launcher extension, in lower case.
+fn program_name(command: &str) -> String {
+    let file = command
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    [".exe", ".cmd", ".bat", ".ps1"]
+        .iter()
+        .find_map(|ext| file.strip_suffix(ext))
+        .map_or(file.clone(), str::to_owned)
+}
+
+/// `true` for a program whose way of asking before tools Hangar does not know: not one of the
+/// CLIs whose settings are read, not one whose start arguments decide alone, and no shell. Its
+/// agent may run without asking, which no argument or file shows, so a link group with such a
+/// member starts with "Ask before pasting" on (the person can turn it off). A wrong "yes" costs
+/// one switch; a wrong "no" would let messages run into an agent that never asks.
+pub fn prompts_unknown(command: &str) -> bool {
+    cli_of(command).is_none() && !ARGS_ONLY_OR_SHELL.contains(&program_name(command).as_str())
 }
 
 /// Claude Code's managed settings file on this platform.
@@ -175,11 +213,15 @@ fn claude_mode_unattended(text: &str) -> bool {
 fn claude(launch: &Launch, places: &Places<'_>) -> bool {
     let config = folder(launch, places, "CLAUDE_CONFIG_DIR", ".claude");
     let project = launch.cwd.join(".claude");
-    let mut files = vec![
-        config.join("settings.json"),
+    let project_files = [
         project.join("settings.json"),
         project.join("settings.local.json"),
     ];
+    let mut files = vec![config.join("settings.json")];
+    files.extend(project_files.iter().cloned());
+    if project_files.iter().any(|file| (places.refused)(file)) {
+        return true;
+    }
     files.extend(places.claude_managed.map(Path::to_path_buf));
     if let Some(value) = arg_value(&launch.args, &["--settings"]) {
         if value.trim_start().starts_with('{') {
@@ -236,10 +278,19 @@ fn codex(launch: &Launch, places: &Places<'_>) -> bool {
             return true;
         }
     }
-    let ancestors = launch.cwd.ancestors().take(MAX_PARENTS);
-    ancestors
-        .filter_map(|dir| read_table(&dir.join(".codex").join("config.toml")))
-        .any(|table| codex_never(&table))
+    let project_files: Vec<PathBuf> = launch
+        .cwd
+        .ancestors()
+        .take(MAX_PARENTS)
+        .map(|dir| dir.join(".codex").join("config.toml"))
+        // The user's own file, read above: a project below the home folder has it on its way up.
+        .filter(|file| *file != home.join("config.toml"))
+        .collect();
+    project_files.iter().any(|file| (places.refused)(file))
+        || project_files
+            .iter()
+            .filter_map(|file| read_table(file))
+            .any(|table| codex_never(&table))
 }
 
 /// A YAML or `.env` truth value as Aider's option parser takes it.
@@ -287,6 +338,12 @@ fn aider(launch: &Launch, places: &Places<'_>) -> bool {
     let mut folders = vec![places.home.to_path_buf()];
     folders.extend(git_root);
     folders.push(launch.cwd.clone());
+    // The home's own files may be links; the project's may not lead off this machine.
+    if folders[1..].iter().any(|dir| {
+        (places.refused)(&dir.join(".aider.conf.yml")) || (places.refused)(&dir.join(".env"))
+    }) {
+        return true;
+    }
     let confs: Vec<PathBuf> = match arg_value(&launch.args, &["--config", "-c"]) {
         Some(file) => vec![relative_to(&launch.cwd, file)],
         None => folders
@@ -321,10 +378,17 @@ pub fn probe(home: &Path, probes: Vec<Probe>) -> Vec<(Probe, bool)> {
     let managed = claude_managed_settings();
     let var = |name: &str| std::env::var(name).ok();
     let is_dir = |path: &Path| is_real_dir(path);
+    let refused = |path: &Path| {
+        matches!(
+            crate::no_links::reach(path),
+            crate::no_links::Reach::Refused
+        )
+    };
     let places = Places {
         home,
         claude_managed: managed.as_deref(),
         read: &read_settings,
+        refused: &refused,
         is_dir: &is_dir,
         var: &var,
     };
@@ -397,15 +461,21 @@ mod tests {
             let read = |path: &Path| self.files.get(path).cloned();
             let is_dir = |path: &Path| self.dirs.contains(path);
             let var = |name: &str| self.vars.get(name).cloned();
+            let refused = |_: &Path| false;
             let places = Places {
                 home: Path::new(HOME),
                 claude_managed: Some(Path::new(MANAGED)),
                 read: &read,
+                refused: &refused,
                 is_dir: &is_dir,
                 var: &var,
             };
             runs_unattended(launch, &places)
         }
+    }
+
+    fn probe_one(home: &Path, probe: Probe) -> bool {
+        super::probe(home, vec![probe])[0].1
     }
 
     const HOME: &str = "/home/me";
@@ -423,6 +493,98 @@ mod tests {
 
     const BYPASS: &str = r#"{"permissions":{"defaultMode":"bypassPermissions"}}"#;
     const ASKING: &str = r#"{"permissions":{"defaultMode":"acceptEdits","allow":["Read"]}}"#;
+
+    /// Project files behind a link that leads off this machine are not looked up and count as
+    /// "runs without prompts"; the user's own places are read through their links as before.
+    #[test]
+    fn project_links_off_this_machine_count_and_the_users_own_places_do_not() {
+        let tmp = crate::test_support::TempDir::new("unattended-remote");
+        let home = tmp.path().join("home");
+        let repo = tmp.path().join("repo");
+        let config = tmp.path().join("claude-config");
+        let codex_home = tmp.path().join("codex-home");
+        for dir in [
+            &home,
+            &repo.join(".claude"),
+            &repo.join(".codex"),
+            &config,
+            &codex_home,
+        ] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(repo.join(".claude/settings.json"), r#"{"model":"x"}"#).unwrap();
+        std::fs::write(config.join("settings.json"), r#"{"model":"x"}"#).unwrap();
+        std::fs::write(repo.join(".codex/config.toml"), "model = \"x\"\n").unwrap();
+        std::fs::write(codex_home.join("config.toml"), "model = \"x\"\n").unwrap();
+        let ask = |command: &str| {
+            let env = BTreeMap::from([
+                (
+                    "CLAUDE_CONFIG_DIR".to_owned(),
+                    config.to_string_lossy().into_owned(),
+                ),
+                (
+                    "CODEX_HOME".to_owned(),
+                    codex_home.to_string_lossy().into_owned(),
+                ),
+            ]);
+            let probe = Probe {
+                session: SessionId::default(),
+                generation: 1,
+                launch: Launch {
+                    command: command.to_owned(),
+                    args: Vec::new(),
+                    env,
+                    cwd: repo.clone(),
+                },
+            };
+            probe_one(&home, probe)
+        };
+        assert!(!ask("claude") && !ask("codex"));
+        // The user's places behind a link: still read, still asking.
+        crate::no_links::tests::pretend_remote(&config);
+        crate::no_links::tests::pretend_remote(&codex_home);
+        assert!(!ask("claude") && !ask("codex"));
+        std::fs::write(
+            codex_home.join("config.toml"),
+            "approval_policy = \"never\"\n",
+        )
+        .unwrap();
+        assert!(ask("codex"));
+        // The project's folders behind a link: unknown, so no prompts.
+        crate::no_links::tests::pretend_remote(&repo.join(".claude"));
+        assert!(ask("claude"));
+        crate::no_links::tests::pretend_remote(&repo.join(".codex"));
+        std::fs::write(codex_home.join("config.toml"), "model = \"x\"\n").unwrap();
+        assert!(ask("codex"));
+    }
+
+    #[test]
+    fn a_codex_home_behind_a_link_is_no_project_folder_of_the_projects_below_it() {
+        let tmp = crate::test_support::TempDir::new("unattended-home-link");
+        let home = tmp.path().join("home");
+        let repo = home.join("repo");
+        let codex_home = home.join(".codex");
+        for dir in [&repo, &codex_home] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(codex_home.join("config.toml"), "model = \"x\"\n").unwrap();
+        crate::no_links::tests::pretend_remote(&codex_home);
+        let env = BTreeMap::from([(
+            "CODEX_HOME".to_owned(),
+            codex_home.to_string_lossy().into_owned(),
+        )]);
+        let probe = Probe {
+            session: SessionId::default(),
+            generation: 1,
+            launch: Launch {
+                command: "codex".to_owned(),
+                args: Vec::new(),
+                env,
+                cwd: repo,
+            },
+        };
+        assert!(!probe_one(&home, probe));
+    }
 
     #[test]
     fn the_arguments_still_count_for_every_program() {
@@ -604,6 +766,41 @@ mod tests {
         assert_eq!(cli_of("/usr/local/bin/aider"), Some(Cli::Aider));
         assert_eq!(cli_of("claude-wrapper"), None);
         assert_eq!(cli_of("gemini"), None);
+    }
+
+    #[test]
+    fn a_program_that_is_no_known_cli_or_shell_may_run_without_prompts() {
+        // The three whose files are read, and the two whose start arguments decide alone.
+        for known in [
+            "claude",
+            "codex.cmd",
+            "/usr/local/bin/aider",
+            "gemini",
+            r"C:\tools\copilot.exe",
+        ] {
+            assert!(!prompts_unknown(known), "{known}");
+        }
+        // Shells and terminals are no agents: nothing to ask about.
+        for shell in [
+            "pwsh",
+            "powershell.exe",
+            "cmd",
+            "bash",
+            "/bin/zsh",
+            "wsl.exe",
+        ] {
+            assert!(!prompts_unknown(shell), "{shell}");
+        }
+        // Any other program (an agent CLI Hangar does not read settings of, or a wrapper) may.
+        for other in [
+            "opencode",
+            "cursor-agent",
+            "goose",
+            "claude-wrapper",
+            "node",
+        ] {
+            assert!(prompts_unknown(other), "{other}");
+        }
     }
 
     #[test]

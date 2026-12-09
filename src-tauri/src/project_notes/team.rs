@@ -13,7 +13,7 @@
 //! relay of version 1 the ring cannot be renewed, so once the log moves past it saving stays
 //! refused.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use hangar_team_crypto::notes::{self as crypto, KeyRing, VaultId};
 use hangar_team_crypto::OsEntropy;
@@ -29,9 +29,15 @@ use super::{
 use crate::git::{self, Git};
 use crate::lock;
 use crate::notes::NoteFolder;
-use crate::persist::write_atomic;
+use crate::persist::{create_private_dir, read_regular_capped, write_atomic};
 use crate::team::TeamError;
 use crate::team_service::NotesTeam;
+
+/// The record of a vault that is a team's, in the vault's folder of the app data.
+const TEAM_MARK_FILE: &str = "team";
+const TEAM_MARK: &str = "hangar-team-vault 1\n";
+/// The record is tiny; anything larger is not ours and still counts as present.
+const TEAM_MARK_MAX: usize = 64;
 
 /// `name` cut to its first [`MAX_BY_CHARS`] characters, white space at the cut's end dropped, so
 /// a cut name never ends in a blank.
@@ -403,6 +409,7 @@ impl ProjectNotes {
             },
         };
         self.write_vault_files(&project, &vault, true)?;
+        self.remember_team(&vault.vault);
         self.status(folder, label, untitled)
     }
 
@@ -444,7 +451,51 @@ impl ProjectNotes {
             },
         };
         self.write_vault_files(&open.project, &vault, false)?;
+        self.remember_team(&vault.vault);
         self.status(folder, label, untitled)
+    }
+
+    /// The record that this computer knew vault `vault` as a team's (app data, beside the seen
+    /// record): a `vault.json` in the repository is writable by every past member, so on its own
+    /// it cannot say that a team vault is not one any more.
+    fn team_mark(&self, vault: &VaultId) -> PathBuf {
+        self.trash_root.join(vault.to_hex()).join(TEAM_MARK_FILE)
+    }
+
+    /// Whether this computer knew `vault` as a team's. A record that cannot be read, or is no
+    /// small regular file, counts as present: locked is the safe answer; only an I/O error that
+    /// is not "missing" is an error.
+    pub(super) fn team_marked(&self, vault: &VaultId) -> Result<bool, ProjectNotesError> {
+        let path = self.team_mark(vault);
+        match read_regular_capped(&path, TEAM_MARK_MAX) {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => Ok(true),
+            Err(error) => Err(io_error(&path)(error)),
+        }
+    }
+
+    /// Records that `vault` is a team's, once. A record that cannot be written is an error: going
+    /// on would leave the vault open to a rewrite of `vault.json` to solo.
+    pub(super) fn mark_team(&self, vault: &VaultId) -> Result<(), ProjectNotesError> {
+        if self.team_marked(vault)? {
+            return Ok(());
+        }
+        let path = self.team_mark(vault);
+        path.parent()
+            .map_or(Ok(()), create_private_dir)
+            .and_then(|()| write_atomic(&path, TEAM_MARK.as_bytes()))
+            .map_err(io_error(&path))
+    }
+
+    /// Records a vault that just became a team's. The file is written first: a process that ends
+    /// in between leaves a solo vault without a record, which stays usable. A record that fails
+    /// here is only logged: the vault is a team's already, and the status that follows records it
+    /// again and fails loudly when it still cannot.
+    fn remember_team(&self, vault: &VaultId) {
+        if let Err(error) = self.mark_team(vault) {
+            eprintln!("hangar: the team record of a notes vault was not written yet: {error}");
+        }
     }
 
     fn team_for_project(&self, project: &str) -> Option<NotesTeam> {

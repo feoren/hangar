@@ -119,8 +119,26 @@ pub fn branch_of(start: &Path, ceiling: Option<&Path>) -> Option<String> {
         return None;
     }
     let git_dir = find_git_dir(start, ceiling)?;
-    let head = read_limited(&git_dir.join("HEAD"), MAX_HEAD_BYTES).ok()??;
+    let head = read_local(&git_dir.join("HEAD"), MAX_HEAD_BYTES)?;
     parse_head(&String::from_utf8_lossy(&head))
+}
+
+/// The metadata of `path` once the walk from the root down found no link on the way that leads
+/// off this machine ([`crate::no_links`]). `gitdir_allowed` only compares the text of the paths a
+/// `.git` file names; a `.git`, a `HEAD` or a folder on the way that is a link to a share would
+/// still be looked up there, and on Windows that hands the user's credentials to its host. A
+/// project that lies on a share itself is walked as before: only links are judged.
+fn local_metadata(path: &Path) -> Option<fs::Metadata> {
+    crate::no_links::metadata(path, crate::no_links::Links::FollowLocal).ok()
+}
+
+/// [`read_limited`] of a file [`local_metadata`] found to be a regular file; `None` for anything
+/// else, unreadable or too large.
+fn read_local(path: &Path, max: usize) -> Option<Vec<u8>> {
+    if !local_metadata(path)?.is_file() {
+        return None;
+    }
+    read_limited(path, max).ok()?
 }
 
 /// The git directory of the repository that contains `start`: a `.git` folder, or the target of
@@ -128,10 +146,10 @@ pub fn branch_of(start: &Path, ceiling: Option<&Path>) -> Option<String> {
 fn find_git_dir(start: &Path, ceiling: Option<&Path>) -> Option<PathBuf> {
     for dir in start.ancestors() {
         let dot_git = dir.join(".git");
-        match fs::metadata(&dot_git) {
-            Ok(meta) if meta.is_dir() => return Some(dot_git),
-            Ok(meta) if meta.is_file() => {
-                let content = read_limited(&dot_git, MAX_POINTER_BYTES).ok()??;
+        match local_metadata(&dot_git) {
+            Some(meta) if meta.is_dir() => return Some(dot_git),
+            Some(meta) if meta.is_file() => {
+                let content = read_local(&dot_git, MAX_POINTER_BYTES)?;
                 let target = gitdir_target(&pointer_text(&content)?)?;
                 // A relative gitdir is relative to the folder holding the `.git` file.
                 let git_dir = dir.join(target);
@@ -266,13 +284,15 @@ pub fn repo_place_of(start: &Path, ceiling: Option<&Path>) -> Option<RepoPlace> 
     }
     for dir in start.ancestors() {
         let dot_git = dir.join(".git");
-        match fs::metadata(&dot_git) {
-            Ok(meta) if meta.is_dir() => return Some(place(dir, dir)),
-            Ok(meta) if meta.is_file() => {
-                let content = read_limited(&dot_git, MAX_POINTER_BYTES).ok()??;
+        match local_metadata(&dot_git) {
+            Some(meta) if meta.is_dir() => return Some(place(dir, dir)),
+            Some(meta) if meta.is_file() => {
+                let content = read_local(&dot_git, MAX_POINTER_BYTES)?;
                 let target = gitdir_target(&pointer_text(&content)?)?;
                 let git_dir = lexical(&dir.join(target));
-                if !gitdir_allowed(start, &git_dir) || !git_dir.is_dir() {
+                if !gitdir_allowed(start, &git_dir)
+                    || !local_metadata(&git_dir).is_some_and(|meta| meta.is_dir())
+                {
                     return None;
                 }
                 let root = main_folder(start, &git_dir).unwrap_or_else(|| dir.to_path_buf());
@@ -298,11 +318,12 @@ fn place(root: &Path, work_tree: &Path) -> RepoPlace {
 /// git folder in `commondir` (git writes `../..`), and when that one is a `.git` folder, its parent
 /// is the main folder. `None` for a submodule (no `commondir`) or a bare repository.
 fn main_folder(start: &Path, git_dir: &Path) -> Option<PathBuf> {
-    let content = read_limited(&git_dir.join("commondir"), MAX_POINTER_BYTES).ok()??;
+    let content = read_local(&git_dir.join("commondir"), MAX_POINTER_BYTES)?;
     let text = pointer_text(&content)?;
     let common = Some(text.trim()).filter(|line| !line.is_empty())?;
     let common = lexical(&git_dir.join(common));
-    if !gitdir_allowed(start, &common) || !common.is_dir() {
+    if !gitdir_allowed(start, &common) || !local_metadata(&common).is_some_and(|meta| meta.is_dir())
+    {
         return None;
     }
     if common.file_name() != Some(OsStr::new(".git")) {
@@ -968,12 +989,17 @@ impl GitDiff {
     }
 }
 
+/// The prefixes are fixed: `diff.noprefix` or `diff.mnemonicPrefix` from the user's or the
+/// project's config would otherwise change what `git apply` (which strips one leading folder)
+/// takes a path for, and a patch could land on another file of the same content.
 pub(crate) const DIFF_ARGS: &[&str] = &[
     "diff",
     "--no-color",
     "--no-ext-diff",
     "--no-textconv",
     "--ignore-submodules=all",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
 ];
 
 /// Filters git must not run for Hangar. `status` and `diff` run a repository's clean filter on
@@ -1522,6 +1548,55 @@ pub(crate) mod tests {
         let place = repo_place_of(&wt, ceiling).unwrap();
         assert_eq!(place.root, wt.to_string_lossy());
         assert_eq!(place.work_tree, wt.to_string_lossy());
+    }
+
+    /// A `.git`, a `HEAD`, a git folder or a `commondir` behind a link that leads off this machine
+    /// is not looked up: the text of the paths passes `gitdir_allowed`, the links on the way do
+    /// not (`no_links`).
+    #[test]
+    fn git_files_behind_links_off_this_machine_are_not_read() {
+        let tmp = TempDir::new("git-remote-links");
+        let root = tmp.path();
+        let ceiling = Some(root);
+        let repo = root.join("repo");
+        write(&repo.join(".git/HEAD"), "ref: refs/heads/main\n");
+        write(&repo.join(".git/worktrees/w/HEAD"), "ref: refs/heads/w\n");
+        write(&repo.join(".git/worktrees/w/commondir"), "../..\n");
+        let wt = root.join("wt");
+        write(&wt.join(".git"), "gitdir: ../repo/.git/worktrees/w\n");
+        assert_eq!(branch_of(&repo, ceiling).as_deref(), Some("main"));
+        assert_eq!(branch_of(&wt, ceiling).as_deref(), Some("w"));
+        let own = repo_place_of(&wt, ceiling).unwrap();
+        assert_eq!(lexical(Path::new(&own.root)), lexical(&repo));
+
+        // The common git folder is the one behind the link: the checkout is its own root.
+        crate::no_links::tests::pretend_remote(&repo.join(".git").join("worktrees").join("w"));
+        assert_eq!(branch_of(&wt, ceiling), None);
+        assert_eq!(repo_place_of(&wt, ceiling), None);
+        crate::no_links::tests::pretend_remote(&repo.join(".git").join("HEAD"));
+        assert_eq!(branch_of(&repo, ceiling), None);
+        crate::no_links::tests::pretend_remote(&repo.join(".git"));
+        assert_eq!(repo_place_of(&repo, ceiling), None);
+    }
+
+    #[test]
+    fn a_commondir_behind_a_link_off_this_machine_leaves_the_checkout_its_own_root() {
+        let tmp = TempDir::new("git-remote-commondir");
+        let root = tmp.path();
+        let repo = root.join("repo");
+        write(&repo.join(".git/worktrees/w/HEAD"), "ref: refs/heads/w\n");
+        write(&repo.join(".git/worktrees/w/commondir"), "../..\n");
+        let wt = root.join("wt");
+        write(&wt.join(".git"), "gitdir: ../repo/.git/worktrees/w\n");
+        crate::no_links::tests::pretend_remote(
+            &repo
+                .join(".git")
+                .join("worktrees")
+                .join("w")
+                .join("commondir"),
+        );
+        let place = repo_place_of(&wt, Some(root)).unwrap();
+        assert_eq!(place.root, wt.to_string_lossy());
     }
 
     #[test]

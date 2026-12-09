@@ -448,6 +448,9 @@ pub enum ModelError {
     KeyAddress(&'static str),
     #[error("The {0} key could not be read from the keychain")]
     KeyUnreadable(&'static str),
+    /// The server refused the stored key and answers nothing without one.
+    #[error("The {0} server refused the stored key")]
+    KeyRefused(&'static str),
     #[error("{program} cannot pass a key to {server}, which only answers with one")]
     KeyNeeded {
         program: String,
@@ -1630,6 +1633,11 @@ mod tests {
             }
             .to_string(),
             "Codex CLI reaches Strata only at its default address, not at the one in Settings"
+        );
+        // `KEY_REFUSED` in src/localServers.ts reads this text.
+        assert_eq!(
+            ModelError::KeyRefused(LocalServer::Llamaapp.name()).to_string(),
+            "The Llama (llama.app) server refused the stored key"
         );
     }
 

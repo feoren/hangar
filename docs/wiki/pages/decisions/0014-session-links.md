@@ -6,7 +6,7 @@ superseded_by:
 tags: [sessions, agents, hooks, security, pty, sidebar]
 sources: ["[[0012-cross-project-messages]]", "[[cross-project-paste-measurement]]", "[[paste-opencode-gemini-measurement]]", "[[unattended-settings-reading]]"]
 created: 2026-11-19
-updated: 2026-12-05
+updated: 2026-12-09
 ---
 
 # ADR 0014: Linked sessions that work together
@@ -671,6 +671,22 @@ group's gray tree guide and got lost there. Window only; `src/linkBoxes.ts` (pur
   colored edge per run (`linkRailEdges`).
 - **Sub-agents.** The sub-agent tree and its watch rest while the active session's box is folded,
   as they do in a folded sidebar group.
+
+## Amendment 2026-12-09: programs whose prompts are not known
+`runs_unattended` knew Claude Code, Codex CLI and Aider (settings files) and the start arguments of
+Gemini CLI and GitHub Copilot CLI. Any other agent CLI counted as "asks", the wrong "no" the module
+comment warns about. Now `unattended::prompts_unknown` is true for every program that is none of
+those five and no shell (`pwsh`, `powershell`, `cmd`, `bash`, `sh`, `zsh`, `fish`, `dash`, `ksh`, `nu`,
+`wsl`): a new group with such a member starts with "Ask before pasting" on (`MemberFacts::prompts_unknown`,
+`starts_asking`). The link dialog does not call it "without prompts" (nothing shows that it is). It is
+decided at the creation of a group, and when a program of unknown prompts joins or is merged into a
+group that had none before; a group that had one already keeps the person's choice. A group that is
+restored (an offer) or set up from a template carries its stored choice and is not turned on by
+unknown prompts (`LinkRequest::choice_made`); an agent known to run without prompts still is. No catalog field: the command's file name decides, so a custom profile of an
+unlisted agent is covered too, and so is a wrapper such as `node` (the person can switch it off).
+> [!question] Unverified
+> Whether the agent CLIs of the catalog other than the five (OpenCode, Cursor CLI, Goose and others)
+> can skip prompts by a file or an argument was not researched; the rule does not depend on it.
 
 ## Evidence
 - [[cross-project-paste-measurement]]: a bracketed paste with a header line arrives as one prompt,

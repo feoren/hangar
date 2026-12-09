@@ -282,6 +282,18 @@ computer in the network (a GPU machine). Settings > Providers gets one field per
   joined. The check of every other
   catalog agent is in [[local-models-per-agent]].
 
+## Amendment 2026-12-09: a refused key is not sent again at a start
+`model_env` sent the stored key of a local server at its start even after the server refused it
+(`LocalAddressBook::key_refused`). The key now goes only while it is bound to the launch's address
+and not refused there (`key_goes_to`), and `refused_key` ends the start with its own `ModelError::KeyRefused` ("{server}
+refused the key. Enter it again in Settings under Providers"; `KeyNeeded` said the program cannot
+pass a key, which was wrong here) instead of starting a program that fails inside. It is one of the
+reasons a start stays (`stays`), also on a restore. The refusal sticks for the key only: when the
+server later answers a request without a key (`note_answers_without_key` in `HttpFetch::get`) and
+its key is optional, the start goes on without the key, so a program on that port never gets a key
+the server refused, and a server that dropped its key setting works again. Unsloth, which always
+needs a key, stays stopped. A new or deleted key or address clears everything (`forget_refusals`).
+
 ## Evidence
 Read on 2026-11-27:
 - Ollama API: https://docs.ollama.com/api/tags, https://docs.ollama.com/api/ps,

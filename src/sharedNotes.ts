@@ -7,9 +7,11 @@ import type { MessageKey } from "./i18n";
 /**
  * Why the Shared group is locked. `team`: a team vault of a team this person is not in; `link`:
  * of a team of this person, but this clone is not linked; `waiting`: linked, the key has not
- * reached this computer yet; `oldServer`: the team server is too old for team notes.
+ * reached this computer yet; `oldServer`: the team server is too old for team notes;
+ * `downgraded`: a vault this computer knew as a team's now says solo (rewritten in the repository).
  */
-export type LockReason = "needsCode" | "team" | "link" | "waiting" | "oldServer" | "damaged";
+export type LockReason =
+  "needsCode" | "team" | "link" | "waiting" | "oldServer" | "damaged" | "downgraded";
 
 const LOCK_REASONS: readonly LockReason[] = [
   "needsCode",
@@ -18,6 +20,7 @@ const LOCK_REASONS: readonly LockReason[] = [
   "waiting",
   "oldServer",
   "damaged",
+  "downgraded",
 ];
 
 export interface ResolvedConflict {
@@ -252,6 +255,8 @@ export function sharedLine(
           return { text: "sharedNotes.oldServer", action: null };
         case "damaged":
           return { text: "sharedNotes.damaged", action: null };
+        case "downgraded":
+          return { text: "sharedNotes.downgraded", action: null };
       }
   }
 }

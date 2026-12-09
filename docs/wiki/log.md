@@ -2662,3 +2662,13 @@ the search. Pages changed: [[skills-area]].
 ## [2026-12-09] update | Twelve appearances, nine second brain designs
 Sage, Blossom, Ocean, Plum and Espresso join the appearances, Aurora and Kintsugi the designs of the
 second brain. Pages changed: [[0043-appearances-and-accent]], [[0040-second-brain]].
+
+## [2026-12-09] update | Security review of the whole project
+Four reviews (processes and guards, file and IPC boundary, network and teams, supply chain) and the
+fixes: snapshots run no submodule filter, project links are checked before they are followed, a
+team vault stays locked when its file says solo, team decisions end with the team, a refused local
+key is not sent again, unknown programs ask before pasting, bundles for publishing use no cache.
+Pages changed: [[0006-encrypted-project-notes]], [[0014-session-links]], [[0021-team-decisions]],
+[[0022-models-and-local-llm-servers]], [[claude-repo-settings-hooks-measurement]],
+[[opencode-pi-project-plugins-measurement]], [[timeline-restore-measurement]], [[agent-arena]],
+[[agent-gate-adapters]].

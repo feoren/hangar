@@ -384,6 +384,9 @@ pub(crate) fn known_of(roots: &[Root]) -> Vec<Known> {
     roots
         .iter()
         .filter(|root| !no_links::is_network_or_device(&root.abs))
+        // `canonicalize` looks the folder up: a link on the way to a share would already hand
+        // the user's credentials to its host, so the walk that follows local links only comes first.
+        .filter(|root| matches!(no_links::reach(&root.abs), no_links::Reach::Present(_)))
         .filter_map(|root| {
             Some(Known {
                 canonical: fs::canonicalize(&root.abs).ok()?,
@@ -399,6 +402,10 @@ pub(crate) fn known_of(roots: &[Root]) -> Vec<Known> {
 /// A skill folder that is a link, read through it when it points at a skill folder directly
 /// inside one of the `known` skills folders; anything else is not followed.
 fn follow_known(path: &Path, name: &str, known: &[Known]) -> Option<Found> {
+    // Before `canonicalize` looks the link up: one that leads to a share is not followed.
+    if !matches!(no_links::reach(path), no_links::Reach::Present(_)) {
+        return None;
+    }
     let target = fs::canonicalize(path).ok()?;
     if no_links::is_network_or_device(&target) {
         return None;
@@ -1207,6 +1214,44 @@ mod tests {
             .problems
             .iter()
             .all(|p| p.problem == ProblemKind::Link));
+    }
+
+    /// A skills folder that is a link to a share is looked up by `canonicalize` only after the
+    /// walk found no link leaving the machine; one that does is no known folder and no skill.
+    #[test]
+    fn links_off_this_machine_are_not_resolved() {
+        let home = TempDir::new("skills-remote");
+        let text = "---\nname: shared\ndescription: x\n---\n";
+        skill(home.path(), ".agents/skills", "shared", text);
+        let claude = home.path().join(".claude").join("skills");
+        fs::create_dir_all(&claude).unwrap();
+        let link = claude.join("shared");
+        make_link(
+            &home.path().join(".agents").join("skills").join("shared"),
+            &link,
+        );
+        no_links::tests::pretend_remote(&link);
+        let library = library(home.path(), &Dirs::under(home.path()), &[], &sources());
+        let problems: Vec<(&str, ProblemKind)> = library
+            .problems
+            .iter()
+            .map(|p| (p.entry.as_str(), p.problem))
+            .collect();
+        assert_eq!(problems, [("shared", ProblemKind::Link)]);
+
+        let folder = TempDir::new("skills-remote-root");
+        fs::create_dir_all(folder.path().join(".claude").join("skills")).unwrap();
+        let root = |abs: PathBuf| Root {
+            scope: Scope::Global,
+            folder: None,
+            dir: ".claude/skills".into(),
+            abs,
+            readers: Vec::new(),
+        };
+        let abs = folder.path().join(".claude").join("skills");
+        assert_eq!(known_of(&[root(abs.clone())]).len(), 1);
+        no_links::tests::pretend_remote(&folder.path().join(".claude"));
+        assert!(known_of(&[root(abs)]).is_empty());
     }
 
     #[test]

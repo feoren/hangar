@@ -771,9 +771,12 @@ impl Fetch for HttpFetch {
         if !refused(&plain) {
             if plain.answered() {
                 self.addresses.note_key_needed(server, &base, false);
+                self.addresses.note_answers_without_key(server, &base, true);
             }
             return plain;
         }
+        self.addresses
+            .note_answers_without_key(server, &base, false);
         // The key is bound to the address, not to the service that answers there: one that
         // refused it once is not sent it again until something asks for a new try.
         if !self.key_stored(server)
@@ -2251,6 +2254,26 @@ Connection: close
         let again = drain(&asked);
         assert_eq!(again.len(), 2);
         assert!(again[1].contains("bearer llama-testmarker"));
+    }
+
+    /// A refusal of the key sticks (the key is never sent again) but does not block a start once
+    /// the server answers without one.
+    #[test]
+    fn a_server_that_answers_without_a_key_after_a_refusal_is_noted_open() {
+        const OK: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        let book = Arc::new(LocalAddressBook::default());
+        let fetch = HttpFetch::new(Arc::clone(&book), None);
+        let (port, _asked) = serve_always(OK);
+        let base = format!("http://127.0.0.1:{port}");
+        book.set(LocalServer::Llamaapp, Some(&base)).unwrap();
+        let base = book.current().base(LocalServer::Llamaapp).to_owned();
+        book.note_key_refused(LocalServer::Llamaapp, &base);
+        assert!(!book.answers_without_key(LocalServer::Llamaapp, &base));
+        fetch.get(LocalServer::Llamaapp, "/v1/models");
+        assert!(book.key_refused(LocalServer::Llamaapp, &base));
+        assert!(book.answers_without_key(LocalServer::Llamaapp, &base));
+        book.forget_refusals();
+        assert!(!book.answers_without_key(LocalServer::Llamaapp, &base));
     }
 
     /// A server that answers only with its key is marked, and the mark follows the answers.

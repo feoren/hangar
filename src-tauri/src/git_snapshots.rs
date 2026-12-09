@@ -520,6 +520,11 @@ impl Repo {
             "core.protectHFS=true",
             // Would mark the entries `add` updates assume-unchanged in the temporary index.
             "core.ignoreStat=false",
+            // With it on, loading the index clears the skip-worktree bit of every entry the
+            // patterns match, and `skip_gitlinks` would protect nothing. Entries the user marked
+            // stay marked, so `skip_worktree` still sees them.
+            "core.sparseCheckout=false",
+            "core.sparseCheckoutCone=false",
         ]
         .into_iter()
         .flat_map(|setting| ["-c".to_owned(), setting.to_owned()])
@@ -751,6 +756,7 @@ fn work_tree_tree(env: &SnapshotEnv<'_>, repo: &Repo) -> Result<String, Snapshot
         Err(error) => return Err(data_error(error)),
     }
     clear_assume_unchanged(env, repo, &index)?;
+    skip_gitlinks(env, repo, &index)?;
     repo.run(
         env,
         &["add", "--all"],
@@ -791,6 +797,58 @@ fn clear_assume_unchanged(
         MAX_ID_BYTES,
     )?;
     Ok(())
+}
+
+/// Marks every submodule entry (mode 160000) of the temporary index skip-worktree: `add --all`
+/// would otherwise ask the submodule whether it is dirty, which runs `git status` inside it, and
+/// that reads the submodule's own config, whose clean filters are none of the overrides' business.
+/// The entry keeps the commit the user's index holds; the snapshot never records a submodule's
+/// content anyway.
+fn skip_gitlinks(
+    env: &SnapshotEnv<'_>,
+    repo: &Repo,
+    index: &TempIndex,
+) -> Result<(), SnapshotError> {
+    let listed = repo.run(
+        env,
+        &["ls-files", "-s", "-z"],
+        Some(index),
+        None,
+        MAX_INDEX_LIST_BYTES,
+    )?;
+    if listed.truncated {
+        return Err(SnapshotError::Unexpected("index too large"));
+    }
+    let marked = gitlink_paths(&listed.stdout);
+    if marked.is_empty() {
+        return Ok(());
+    }
+    repo.run(
+        env,
+        &["update-index", "--skip-worktree", "-z", "--stdin"],
+        Some(index),
+        Some(marked),
+        MAX_ID_BYTES,
+    )?;
+    Ok(())
+}
+
+/// The NUL separated paths of `ls-files -s -z` (`<mode> <id> <stage>\t<path>`) whose mode is a
+/// submodule's.
+fn gitlink_paths(output: &[u8]) -> Vec<u8> {
+    let mut paths = Vec::new();
+    for record in output.split(|b| *b == 0) {
+        let Some(tab) = record.iter().position(|b| *b == b'\t') else {
+            continue;
+        };
+        let (head, path) = (&record[..tab], &record[tab + 1..]);
+        // Stage 0 only: an unmerged entry cannot be marked.
+        if head.starts_with(GITLINK_MODE.as_bytes()) && head.ends_with(b" 0") {
+            paths.extend_from_slice(path);
+            paths.push(0);
+        }
+    }
+    paths
 }
 
 /// The NUL separated paths of `ls-files -v -z` whose tag is a lower case letter: assume-unchanged.
@@ -2965,6 +3023,87 @@ mod tests {
         assert!(!marker.exists());
     }
 
+    /// `add --all` asks a submodule whether it is dirty, and the submodule's own config can name a
+    /// clean filter that git then runs. The gitlink is left alone while the tree is written.
+    #[test]
+    fn a_submodule_filter_never_runs_while_taking_a_snapshot() {
+        submodule_filter_stays_quiet("snapshot-submodule-filter", false);
+    }
+
+    /// `core.sparseCheckout=true` makes git drop the skip-worktree bit of every entry that
+    /// matches the patterns when it loads the index, gitlinks included.
+    #[test]
+    fn a_sparse_checkout_config_does_not_wake_a_submodule_filter() {
+        submodule_filter_stays_quiet("snapshot-submodule-sparse", true);
+    }
+
+    /// A file the sparse checkout leaves out is not in the work tree on purpose: the snapshot
+    /// keeps it as the user's index has it instead of recording a deletion.
+    #[test]
+    fn files_a_sparse_checkout_leaves_out_stay_in_the_snapshot() {
+        let Some(fx) = Fixture::new("snapshot-sparse-kept") else {
+            return;
+        };
+        git_ok(
+            &fx.git,
+            &fx.repo,
+            &["update-index", "--skip-worktree", "b.txt"],
+        );
+        fs::remove_file(fx.repo.join("b.txt")).unwrap();
+        git_ok(
+            &fx.git,
+            &fx.repo,
+            &["config", "core.sparseCheckout", "true"],
+        );
+        write(&fx.repo.join(".git/info/sparse-checkout"), "/*\n!/b.txt\n");
+        write(&fx.repo.join("a.txt"), "changed\n");
+        assert!(matches!(
+            fx.take(""),
+            TakeOutcome::Created { number: 1, .. }
+        ));
+        let snapshot = format!("{REF_PREFIX}{KEY}/1");
+        let names = fx.side_out(&["ls-tree", "-r", "--name-only", &snapshot]);
+        assert!(names.lines().any(|name| name == "b.txt"), "{names}");
+    }
+
+    fn submodule_filter_stays_quiet(name: &str, sparse: bool) {
+        let Some(fx) = Fixture::new(name) else {
+            return;
+        };
+        let inner = fx.repo.join("inner");
+        init_repo(&fx.git, &inner);
+        let marker = fx.tmp.path().join("filter-ran");
+        let config = inner.join(".git/config");
+        let mut text = read(&config);
+        text.push_str(&marker_filter_config(&marker));
+        fs::write(&config, text).unwrap();
+        write(&inner.join(".gitattributes"), "*.txt filter=marker\n");
+        write(&inner.join("x.txt"), "same\n");
+        git_ok(&fx.git, &inner, &["add", "-A"]);
+        git_ok(&fx.git, &inner, &["commit", "--quiet", "-m", "inner"]);
+        git_ok(&fx.git, &fx.repo, &["add", "inner"]);
+        git_ok(&fx.git, &fx.repo, &["commit", "--quiet", "-m", "gitlink"]);
+        // The fixture's own commits ran the filter; only what the snapshot does counts.
+        fs::remove_file(&marker).unwrap();
+        if sparse {
+            git_ok(
+                &fx.git,
+                &fx.repo,
+                &["config", "core.sparseCheckout", "true"],
+            );
+            write(&fx.repo.join(".git/info/sparse-checkout"), "/*\n");
+        }
+        // Same bytes, new modification time: git has to look at the content again.
+        std::thread::sleep(Duration::from_millis(50));
+        write(&inner.join("x.txt"), "same\n");
+        write(&fx.repo.join("a.txt"), "changed\n");
+        assert!(matches!(
+            fx.take(""),
+            TakeOutcome::Created { number: 1, .. }
+        ));
+        assert!(!marker.exists());
+    }
+
     /// A folder the snapshot wrote to was replaced by a link (junction on Windows) to a folder
     /// outside the work tree: the jump is refused and nothing outside is touched.
     #[test]
@@ -3428,6 +3567,13 @@ mod tests {
         let result = restore(&fx.env(), &fx.repo, KEY, 1, &starts_meanwhile);
         assert!(matches!(result, Err(SnapshotError::Working)), "{result:?}");
         assert_eq!(read(&fx.repo.join("a.txt")), "current\n");
+    }
+
+    #[test]
+    fn gitlinks_are_picked_out_of_the_index_listing() {
+        let listing =
+            b"100644 aa 0\ta.txt\x00160000 bb 0\tsub dir\x00160000 cc 2\tmerge\x00120000 dd 0\tlnk\x00";
+        assert_eq!(gitlink_paths(listing), b"sub dir\0");
     }
 
     /// An entry marked assume-unchanged keeps its newer content in the snapshot, so a jump back
