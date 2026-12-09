@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 
-// Settings, "Providers": the addresses of Ollama and LM Studio. The field shows the default as its
-// placeholder, sends what was typed (blank: the default), takes the backend's normalized form and
-// probe, names a refusal in words, offers "Reset" only while another address is set, and warns
-// about plain http to another computer.
+// Settings, "Providers": one card per local server with its state, an address field and a key
+// field. The address shows the default as its placeholder, sends what was typed (blank: the
+// default), takes the backend's normalized form and probe, names a refusal in words, offers
+// "Reset" only while another address is set, and warns about plain http to another computer. The
+// key is optional except for Unsloth, can be shown with the eye, and shows as stored once saved.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -144,17 +145,39 @@ async function render() {
   });
 }
 
-function field(index: number): HTMLInputElement {
-  const input = host.querySelectorAll<HTMLInputElement>('input[type="text"]')[index];
-  if (input === undefined) throw new Error("no address field");
+type ServerId = "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth";
+const SERVERS: readonly ServerId[] = ["ollama", "lmstudio", "llamaapp", "strata", "unsloth"];
+
+function card(id: ServerId): HTMLElement {
+  const element = host.querySelector<HTMLElement>(`.server-card[data-server="${id}"]`);
+  if (element === null) throw new Error(`no card for ${id}`);
+  return element;
+}
+
+/** The address field of a server's card. */
+function address(id: ServerId): HTMLInputElement {
+  const input = card(id).querySelector<HTMLInputElement>(".server-address-input");
+  if (input === null) throw new Error(`no address field for ${id}`);
   return input;
 }
 
-/** The key field of a server: the password fields follow the servers' order. */
-function keyField(index: number): HTMLInputElement {
-  const input = host.querySelectorAll<HTMLInputElement>('input[type="password"]')[index];
-  if (input === undefined) throw new Error("no key field");
+/** The key field of a server's card, while it shows (not for a stored key). */
+function keyField(id: ServerId): HTMLInputElement {
+  const input = card(id).querySelector<HTMLInputElement>(".server-key-input");
+  if (input === null) throw new Error(`no key field for ${id}`);
   return input;
+}
+
+/** The text that names a field for a screen reader, from its `aria-labelledby`. */
+function nameOf(element: Element): string {
+  return (element.getAttribute("aria-labelledby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+}
+
+function buttonsIn(root: ParentNode, text: string): HTMLButtonElement[] {
+  return Array.from(root.querySelectorAll("button")).filter((b) => b.textContent === text);
 }
 
 function buttons(text: string): HTMLButtonElement[] {
@@ -177,23 +200,103 @@ async function submit(input: HTMLInputElement) {
 }
 
 describe("LocalServerSettings", () => {
-  it("shows one empty field per server with its default and the live state", async () => {
+  it("shows one card per server, each with an address and a key field", async () => {
     await render();
     expect(host.textContent).toContain("Local models");
-    expect(host.textContent).toContain("An empty field means the default.");
-    expect(field(0).value).toBe("");
-    expect(field(0).placeholder).toBe("http://127.0.0.1:11434");
-    expect(field(1).placeholder).toBe("http://127.0.0.1:1234");
-    expect(field(2).placeholder).toBe("http://127.0.0.1:9931");
-    expect(field(3).placeholder).toBe("http://127.0.0.1:8080");
-    for (const name of ["Ollama", "LM Studio", "Llama (llama.app)", "Strata"]) {
-      expect(host.textContent).toContain(name);
-    }
-    expect(host.textContent).toContain("Reachable · 2 models");
-    expect(host.textContent).toContain("Not reachable at this address.");
+    expect(host.textContent).toContain("empty means the default");
+    const cards = host.querySelectorAll(".server-card");
+    expect(cards).toHaveLength(5);
+    const names = ["Ollama", "LM Studio", "Llama (llama.app)", "Strata", "Unsloth"];
+    SERVERS.forEach((id, index) => {
+      const name = names[index] ?? "";
+      expect(card(id).querySelector(".server-card-name")?.textContent).toBe(name);
+      // The card's mark, the server's logo, sits beside its name.
+      expect(card(id).querySelector(".server-card-mark svg")).not.toBeNull();
+      // Two labelled fields: the address as text, the key as a password field.
+      expect(address(id).type).toBe("text");
+      expect(keyField(id).type).toBe("password");
+      expect(nameOf(address(id))).toBe(`${name} Address`);
+      expect(nameOf(keyField(id))).toBe(
+        `${name} API key ${id === "unsloth" ? "required" : "optional"}`,
+      );
+      // A visible label belongs to each field.
+      const labels = Array.from(card(id).querySelectorAll("label"), (label) => label.htmlFor);
+      expect(labels).toEqual([address(id).id, keyField(id).id]);
+    });
+    expect(address("ollama").value).toBe("");
+    expect(address("ollama").placeholder).toBe("http://127.0.0.1:11434");
+    expect(address("lmstudio").placeholder).toBe("http://127.0.0.1:1234");
+    expect(address("llamaapp").placeholder).toBe("http://127.0.0.1:9931");
+    expect(address("strata").placeholder).toBe("http://127.0.0.1:8080");
+    expect(address("unsloth").placeholder).toBe("http://127.0.0.1:8888");
+    // The live state as a word beside the name.
+    expect(card("ollama").querySelector(".server-status")?.textContent).toBe("Running · 2 models");
+    expect(card("lmstudio").querySelector(".server-status")?.textContent).toBe("Off");
+    expect(card("ollama").querySelector(".server-dot.tone-ok")).not.toBeNull();
+    expect(card("lmstudio").querySelector(".server-dot.tone-off")).not.toBeNull();
     // Nothing to reset while the defaults apply.
     expect(buttons("Reset")).toHaveLength(0);
     expect(host.textContent).not.toContain("unencrypted");
+  });
+
+  it("marks the key optional for four servers and required for Unsloth", async () => {
+    await render();
+    for (const id of SERVERS) {
+      const tag = card(id).querySelector(".server-tag");
+      expect(tag?.textContent).toBe(id === "unsloth" ? "required" : "optional");
+      expect(tag?.classList.contains("required")).toBe(id === "unsloth");
+    }
+    expect(host.textContent.split("Only needed if your server asks for a key.")).toHaveLength(5);
+    expect(card("unsloth").textContent).toContain("Create it in Unsloth under Settings > API.");
+    expect(keyField("ollama").placeholder).toBe("Paste key");
+    expect(keyField("unsloth").placeholder).toBe("sk-unsloth-…");
+  });
+
+  it("marks the key required where a server answers only with one", async () => {
+    mocks.local = { ...STATE, strata: { running: false, models: [], hint: "keyMissing" } };
+    await render();
+    expect(card("strata").querySelector(".server-tag")?.textContent).toBe("required");
+    expect(card("strata").querySelector(".server-status")?.textContent).toBe("Key missing");
+    expect(card("strata").textContent).toContain("Strata asks for a key. Paste it here.");
+    expect(card("ollama").querySelector(".server-tag")?.textContent).toBe("optional");
+  });
+
+  it("shows and hides the typed key with the eye", async () => {
+    await render();
+    const input = keyField("lmstudio");
+    const eye = card("lmstudio").querySelector<HTMLButtonElement>(".server-secret-toggle");
+    expect(eye?.getAttribute("aria-label")).toBe("Show key");
+    expect(eye?.getAttribute("aria-pressed")).toBe("false");
+    expect(eye?.getAttribute("aria-controls")).toBe(input.id);
+    act(() => {
+      eye?.click();
+    });
+    expect(input.type).toBe("text");
+    expect(eye?.getAttribute("aria-pressed")).toBe("true");
+    act(() => {
+      eye?.click();
+    });
+    expect(input.type).toBe("password");
+    // Only this card's field changed.
+    expect(keyField("ollama").type).toBe("password");
+  });
+
+  it("hides the key again once it is saved", async () => {
+    mocks.setKey.mockImplementation(() =>
+      Promise.resolve({ ...STATE, ollama: { ...STATE.ollama, keyStored: true } }),
+    );
+    mocks.accept.mockImplementation((value) => {
+      mocks.local = parseLocalLlmState(value);
+    });
+    await render();
+    act(() => {
+      card("ollama").querySelector<HTMLButtonElement>(".server-secret-toggle")?.click();
+    });
+    type(keyField("ollama"), "ollama-MARKER");
+    await submit(keyField("ollama"));
+    // Stored: no field any more, so nothing typed can show.
+    expect(card("ollama").querySelector(".server-key-input")).toBeNull();
+    expect(host.textContent).not.toContain("MARKER");
   });
 
   it("shows nothing outside Tauri, where no address could be saved", async () => {
@@ -220,14 +323,16 @@ describe("LocalServerSettings", () => {
       }),
     );
     await render();
-    type(field(0), "  HTTP://192.0.2.20:11434/ ");
-    await submit(field(0));
+    type(address("ollama"), "  HTTP://192.0.2.20:11434/ ");
+    await submit(address("ollama"));
     expect(mocks.setAddress).toHaveBeenCalledWith("ollama", "HTTP://192.0.2.20:11434/");
     expect(mocks.accept).toHaveBeenCalledWith(probed);
-    expect(field(0).value).toBe("http://192.0.2.20:11434");
+    expect(address("ollama").value).toBe("http://192.0.2.20:11434");
     // Another address: reset is offered, and plain http to another computer gets its word.
-    expect(buttons("Reset")).toHaveLength(1);
-    expect(host.textContent).toContain("Prompts cross the network unencrypted.");
+    expect(buttonsIn(card("ollama"), "Reset")).toHaveLength(1);
+    expect(card("ollama").querySelector(".server-warning")?.textContent).toBe(
+      t("providers.plainHttp"),
+    );
     // The installed programs that cannot follow it are named; LM Studio keeps its default.
     expect(host.textContent).toContain(
       "Its models are not offered for programs that only reach the default address: Codex CLI.",
@@ -240,20 +345,27 @@ describe("LocalServerSettings", () => {
     // Tauri rejects with the backend's error as it serializes: here a bare code.
     mocks.setAddress.mockRejectedValue("credentials");
     await render();
-    // Unchanged (still empty): nothing to send.
-    await submit(field(1));
+    const field = address("lmstudio");
+    // Unchanged (still empty): nothing to send, and Save says it waits.
+    const save = buttonsIn(card("lmstudio"), "Save")[0];
+    expect(save?.getAttribute("aria-disabled")).toBe("true");
+    await submit(field);
     expect(mocks.setAddress).not.toHaveBeenCalled();
-    type(field(1), "http://user:pass@192.0.2.5:1234");
-    await submit(field(1));
+    type(field, "http://user:pass@192.0.2.5:1234");
+    expect(save?.getAttribute("aria-disabled")).toBeNull();
+    await submit(field);
     expect(mocks.setAddress).toHaveBeenCalledWith("lmstudio", "http://user:pass@192.0.2.5:1234");
-    expect(host.textContent).toContain("Leave out the user name and password.");
-    expect(field(1).getAttribute("aria-invalid")).toBe("true");
+    // The message sits at the field and describes it.
+    const help = document.getElementById(field.getAttribute("aria-describedby") ?? "");
+    expect(help?.textContent).toBe("Leave out the user name and password.");
+    expect(help?.classList.contains("error-text")).toBe(true);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
     // Typing again clears the message.
-    type(field(1), "http://192.0.2.5:1234");
+    type(field, "http://192.0.2.5:1234");
     expect(host.textContent).not.toContain("Leave out the user name and password.");
     // Any other failure says it was not saved.
     mocks.setAddress.mockRejectedValue("storage");
-    await submit(field(1));
+    await submit(field);
     expect(host.textContent).toContain("The address could not be saved.");
   });
 
@@ -272,7 +384,9 @@ describe("LocalServerSettings", () => {
       }),
     );
     await render();
-    expect(field(1).value).toBe("https://gpu-box.example:1234");
+    expect(address("lmstudio").value).toBe("https://gpu-box.example:1234");
+    // Not reachable at another address says so, where "off" fits the default.
+    expect(card("lmstudio").querySelector(".server-status")?.textContent).toBe("Not reachable");
     // https: no word about unencrypted prompts. Both programs that cannot follow are named.
     expect(host.textContent).not.toContain("unencrypted");
     expect(host.textContent).toContain(
@@ -284,31 +398,26 @@ describe("LocalServerSettings", () => {
       await Promise.resolve();
     });
     expect(mocks.setAddress).toHaveBeenCalledWith("lmstudio", null);
-    expect(field(1).value).toBe("");
+    expect(address("lmstudio").value).toBe("");
     expect(buttons("Reset")).toHaveLength(0);
     expect(host.textContent).not.toContain("Its models are not offered");
   });
 
-  it("shows the status and each note as lines of their own", async () => {
+  it("shows each note at the address as a line of its own", async () => {
     mocks.addresses = {
       ...mocks.addresses,
       ollama: mocks.view("http://192.0.2.20:11434", "http://127.0.0.1:11434", true),
     };
     await render();
-    const help = field(0).getAttribute("aria-describedby");
+    const help = address("ollama").getAttribute("aria-describedby");
     const lines = Array.from(
-      host.querySelectorAll(`[id="${help ?? ""}"] > .setting-help-line`),
+      host.querySelectorAll(`[id="${help ?? ""}"] > .server-field-line`),
       (line) => line.textContent,
     );
-    // The status ends without a full stop: run on, it would read "2 models Its models ...".
     expect(lines).toEqual([
-      "Reachable · 2 models",
       "Its models are not offered for programs that only reach the default address: Codex CLI.",
       t("providers.plainHttp"),
     ]);
-    for (const element of host.querySelectorAll("*")) {
-      expect(element.textContent).not.toMatch(/models (Its|Prompts)/);
-    }
   });
 
   it("says that a program runs without its server and starts it where that is safe", async () => {
@@ -319,13 +428,20 @@ describe("LocalServerSettings", () => {
     };
     mocks.start.mockImplementation(() => Promise.resolve());
     await render();
-    expect(host.textContent).toContain(
+    expect(card("lmstudio").querySelector(".server-status")?.textContent).toBe(
+      "App running, server off",
+    );
+    expect(card("lmstudio").textContent).toContain(
       "LM Studio is running, but its server is off. Turn it on in LM Studio under Developer or start it here.",
     );
-    expect(host.textContent).toContain("Strata is running, but no model has been started yet.");
+    expect(card("strata").querySelector(".server-status")?.textContent).toBe("No model started");
+    expect(card("strata").textContent).toContain(
+      "Strata is running, but no model has been started yet.",
+    );
     // Only LM Studio has the button.
     const start = buttons("Start server");
     expect(start).toHaveLength(1);
+    expect(buttonsIn(card("lmstudio"), "Start server")).toHaveLength(1);
     await act(async () => {
       start[0]?.click();
       await Promise.resolve();
@@ -340,6 +456,7 @@ describe("LocalServerSettings", () => {
     };
     mocks.starts = { lmstudio: "failed" };
     await render();
+    expect(card("lmstudio").querySelector(".server-status")?.textContent).toBe("Start failed");
     expect(host.textContent).toContain(
       "LM Studio could not be started. Turn the server on in the app.",
     );
@@ -352,6 +469,8 @@ describe("LocalServerSettings", () => {
     };
     mocks.starts = { lmstudio: "starting" };
     await render();
+    expect(card("lmstudio").querySelector(".server-status")?.textContent).toBe("Starting …");
+    expect(card("lmstudio").querySelector(".server-dot.pulse")).not.toBeNull();
     expect(buttons("Start server")).toHaveLength(0);
     const waiting = buttons("Starting the server …");
     expect(waiting).toHaveLength(1);
@@ -363,17 +482,21 @@ describe("LocalServerSettings", () => {
     expect(mocks.start).not.toHaveBeenCalled();
   });
 
-  it("says the key was entered for another address and names the key in the http warning", async () => {
+  it("asks for the key again after the address changed and names it in the http warning", async () => {
     mocks.local = {
       ...STATE,
       unsloth: { running: false, models: [], hint: "keyAddress", keyStored: true },
     };
     mocks.addresses.unsloth = mocks.view("http://192.0.2.9:8888", "http://127.0.0.1:8888", true);
     await render();
+    expect(card("unsloth").querySelector(".server-status")?.textContent).toBe("Enter key again");
     expect(host.textContent).toContain(
       "Unsloth found, but its address was changed. Enter your Unsloth key again.",
     );
-    expect(host.textContent).not.toContain("Key stored.");
+    // The key is kept but not sent: the field is open for a new one, Remove stays.
+    expect(keyField("unsloth").placeholder).toBe("Paste a new key");
+    expect(buttonsIn(card("unsloth"), "Remove")).toHaveLength(1);
+    expect(host.textContent).not.toContain("Stored in your system's keychain.");
     expect(host.textContent).toContain(
       "Prompts and your Unsloth key cross the network unencrypted.",
     );
@@ -389,54 +512,69 @@ describe("LocalServerSettings", () => {
       mocks.local = parseLocalLlmState(value);
     });
     await render();
-    expect(host.textContent).toContain("Unsloth found, but the key is missing.");
-    expect(host.textContent).toContain("No key stored yet.");
-    expect(host.textContent).toContain("sends it only to the address above");
-    const input = keyField(4);
+    expect(card("unsloth").querySelector(".server-status")?.textContent).toBe("Key missing");
+    expect(card("unsloth").textContent).toContain("Unsloth asks for a key. Paste it here.");
+    const input = keyField("unsloth");
     expect(input.placeholder).toBe("sk-unsloth-…");
-    // A key with a space is refused before it leaves the window.
+    // A key with a space is refused before it leaves the window, in words at the field.
     type(input, "sk unsloth");
     await submit(input);
     expect(mocks.setKey).not.toHaveBeenCalled();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "A key holds no spaces or line breaks.",
+    );
     type(input, "  sk-unsloth-MARKER ");
     await submit(input);
     expect(mocks.setKey).toHaveBeenCalledWith("unsloth", "sk-unsloth-MARKER");
     expect(mocks.accept).toHaveBeenCalled();
-    // The field is empty again and the text says it is stored.
-    expect(input.value).toBe("");
-    expect(host.textContent).toContain("Key stored.");
+    // Stored: the field gives way to "stored" with Replace and Remove, the value never shows.
+    expect(card("unsloth").querySelector(".server-key-input")).toBeNull();
+    expect(card("unsloth").querySelector(".server-key-ok")?.textContent).toBe(
+      "Stored in your system's keychain.",
+    );
+    expect(host.textContent).toContain("Stored in your system's keychain.");
+    expect(host.textContent).not.toContain("Key stored.");
+    expect(buttonsIn(card("unsloth"), "Replace")).toHaveLength(1);
+    expect(buttonsIn(card("unsloth"), "Remove")).toHaveLength(1);
     expect(host.textContent).not.toContain("MARKER");
   });
 
-  it("puts a key area under every address: a password field, optional except for Unsloth", async () => {
+  it("replaces a stored key in a field that opens on demand, and cancels it", async () => {
+    mocks.local = { ...STATE, lmstudio: { ...off, keyStored: true } };
+    mocks.setKey.mockImplementation(() =>
+      Promise.resolve({ ...STATE, lmstudio: { ...off, keyStored: true } }),
+    );
+    mocks.accept.mockImplementation((value) => {
+      mocks.local = parseLocalLlmState(value);
+    });
     await render();
-    const fields = Array.from(host.querySelectorAll<HTMLInputElement>("input"));
-    expect(fields.map((input) => input.type)).toEqual([
-      "text",
-      "password",
-      "text",
-      "password",
-      "text",
-      "password",
-      "text",
-      "password",
-      "text",
-      "password",
-    ]);
-    for (const name of ["Ollama", "LM Studio", "Llama (llama.app)", "Strata", "Unsloth"]) {
-      expect(host.textContent).toContain(`${name} · Key`);
-    }
-    // Four say the key is only for a server that asks for one; Unsloth says it is required.
-    expect(host.textContent.split("Only needed if your server asks for a key.").length).toBe(5);
-    expect(host.textContent).toContain("Unsloth needs a key");
-    expect(keyField(0).placeholder).toBe("Key");
-    expect(keyField(4).placeholder).toBe("sk-unsloth-…");
+    expect(card("lmstudio").querySelector(".server-key-input")).toBeNull();
+    act(() => {
+      buttonsIn(card("lmstudio"), "Replace")[0]?.click();
+    });
+    const input = keyField("lmstudio");
+    expect(document.activeElement).toBe(input);
+    expect(input.placeholder).toBe("Paste a new key");
+    // Cancel closes it again without a word to the backend.
+    act(() => {
+      buttonsIn(card("lmstudio"), "Cancel")[0]?.click();
+    });
+    expect(card("lmstudio").querySelector(".server-key-input")).toBeNull();
+    act(() => {
+      buttonsIn(card("lmstudio"), "Replace")[0]?.click();
+    });
+    type(keyField("lmstudio"), "lm-MARKER-2");
+    await submit(keyField("lmstudio"));
+    expect(mocks.setKey).toHaveBeenCalledWith("lmstudio", "lm-MARKER-2");
+    expect(card("lmstudio").querySelector(".server-key-input")).toBeNull();
+    expect(mocks.deleteKey).not.toHaveBeenCalled();
   });
 
-  it("says nothing about a missing key for the four optional servers, only for Unsloth", async () => {
+  it("says nothing about a missing key for the four optional servers", async () => {
     await render();
-    // Five key areas, one line about a missing key: Unsloth's, which is required.
-    expect(host.textContent.split("No key stored yet.")).toHaveLength(2);
+    expect(host.textContent).not.toContain("No key stored yet.");
+    expect(host.textContent).not.toContain("asks for a key. Paste it here.");
     expect(host.querySelectorAll('input[type="password"]')).toHaveLength(5);
   });
 
@@ -445,9 +583,9 @@ describe("LocalServerSettings", () => {
     await render();
     expect(host.textContent).not.toContain("Strata key cross");
     // Typing in another server's field changes nothing here.
-    type(keyField(0), "x");
+    type(keyField("ollama"), "x");
     expect(host.textContent).not.toContain("Strata key cross");
-    const input = keyField(3);
+    const input = keyField("strata");
     type(input, "  ");
     expect(host.textContent).not.toContain("Strata key cross");
     type(input, "strata-MARKER");
@@ -458,7 +596,7 @@ describe("LocalServerSettings", () => {
     // Emptied again: gone. A local server never shows it.
     type(input, "");
     expect(host.textContent).not.toContain("Strata key cross");
-    type(keyField(1), "lm-MARKER");
+    type(keyField("lmstudio"), "lm-MARKER");
     expect(host.textContent).not.toContain("LM Studio key cross");
   });
 
@@ -471,25 +609,27 @@ describe("LocalServerSettings", () => {
     });
     mocks.deleteKey.mockImplementation(() => Promise.resolve(STATE));
     await render();
-    // Nothing stored: no Remove, and Ollama (running) is not flagged for a missing key.
+    // Nothing stored: no Remove.
     expect(buttons("Remove")).toHaveLength(0);
-    expect(host.textContent).not.toContain("the key is missing");
-    const input = keyField(1);
+    const input = keyField("lmstudio");
     type(input, " lm-MARKER ");
     await submit(input);
     expect(mocks.setKey).toHaveBeenCalledWith("lmstudio", "lm-MARKER");
-    expect(input.value).toBe("");
     expect(host.textContent).not.toContain("MARKER");
-    expect(host.textContent).toContain("Key stored.");
+    expect(host.textContent).toContain("Stored in your system's keychain.");
+    expect(host.textContent).not.toContain("Key stored.");
     await act(async () => {
-      buttons("Remove")[0]?.click();
+      buttonsIn(card("lmstudio"), "Remove")[0]?.click();
       await Promise.resolve();
       await Promise.resolve();
     });
     expect(mocks.deleteKey).toHaveBeenCalledWith("lmstudio");
+    // Removed: the empty field is back.
+    expect(keyField("lmstudio").value).toBe("");
+    expect(host.textContent).toContain("Key removed.");
   });
 
-  it("says in the status line and the key area what a refusing server wants", async () => {
+  it("says in the head and at the key what a refusing server wants", async () => {
     mocks.local = {
       ...STATE,
       llamaapp: { running: false, models: [], hint: "keyMissing" },
@@ -497,9 +637,14 @@ describe("LocalServerSettings", () => {
       lmstudio: { running: false, models: [], hint: "keyAddress", keyStored: true },
     };
     await render();
-    expect(host.textContent).toContain("Llama (llama.app) found, but the key is missing.");
-    expect(host.textContent).toContain("Strata refuses the stored key.");
-    expect(host.textContent).toContain("LM Studio found, but its address was changed.");
+    expect(card("llamaapp").querySelector(".server-status")?.textContent).toBe("Key missing");
+    expect(card("llamaapp").textContent).toContain("Llama (llama.app) asks for a key.");
+    expect(card("strata").querySelector(".server-status")?.textContent).toBe("Key refused");
+    expect(card("strata").querySelector(".server-dot.tone-error")).not.toBeNull();
+    expect(card("strata").textContent).toContain("Strata refuses this key. Paste a new one.");
+    // A refused key needs a new one: the field is open.
+    expect(keyField("strata").placeholder).toBe("Paste a new key");
+    expect(card("lmstudio").textContent).toContain("LM Studio found, but its address was changed.");
   });
 
   it("names the key in the http warning of an optional server only while one is stored", async () => {
@@ -524,7 +669,7 @@ describe("LocalServerSettings", () => {
     await render();
     expect(host.textContent).toContain("Stored in your system's keychain.");
     await act(async () => {
-      buttons("Remove")[0]?.click();
+      buttonsIn(card("unsloth"), "Remove")[0]?.click();
       await Promise.resolve();
       await Promise.resolve();
     });

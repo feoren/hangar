@@ -7650,6 +7650,300 @@ label.setting-line:hover {
   margin-top: var(--space-1);
 }
 
+/* Settings > Providers, local models (LocalServerSettings.tsx): one card per server. Its head
+   holds the mark, the name and the state as a dot and a word; below it the address and the API key
+   as labelled fields, one under the other. A server that is not running stays fully usable, only
+   its mark and state step back. */
+.server-cards {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.server-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2);
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.server-card-head {
+  display: flex;
+  gap: var(--space-1);
+  align-items: flex-start;
+}
+
+.server-card-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  border-radius: 7px;
+}
+
+.server-card:not(.running) .server-card-mark {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+
+/* Name and state on one line (the state wraps below the name in a narrow window), then the next
+   step and its button. */
+.server-card-title {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 32px;
+  justify-content: center;
+}
+
+.server-card-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-1);
+  align-items: center;
+}
+
+.server-card-name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.server-status {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.server-card.running .server-status {
+  color: var(--text);
+}
+
+.server-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  background: color-mix(in srgb, var(--muted) 60%, var(--panel));
+  border-radius: 50%;
+}
+
+.server-dot.tone-ok {
+  background: var(--ok);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 22%, transparent);
+}
+
+.server-dot.tone-warn {
+  background: var(--warn);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 22%, transparent);
+}
+
+.server-dot.tone-error {
+  background: var(--error);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--error) 22%, transparent);
+}
+
+/* A start under way: the dot breathes like the top bar's badge until the server answers. */
+.server-dot.pulse {
+  animation: local-llm-starting 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .server-dot.pulse {
+    animation: none;
+  }
+}
+
+.server-card-start {
+  margin-top: 4px;
+}
+
+/* The next step, under the name. */
+.server-card .server-card-detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.server-card-fields {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: 4px;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.server-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.server-field-head {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: 22px;
+}
+
+.server-field-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.server-field-aside {
+  margin-left: auto;
+}
+
+.server-field-aside .link-button {
+  padding: 2px 4px;
+  font-size: 12px;
+}
+
+/* "optional" in a quiet chip, "required" in the warn color: the difference shows at a glance. */
+.server-tag {
+  padding: 1px 7px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+  background: var(--count-chip-bg);
+  border-radius: 999px;
+}
+
+.server-tag.required {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+
+.server-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--space-1);
+  align-items: center;
+}
+
+/* Save waits for something to save: it steps back until then, and says so to a screen reader. */
+.server-field-row > .secondary-button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.server-field-row > .secondary-button[aria-disabled="true"]:hover {
+  background: var(--panel);
+}
+
+.server-input {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 30px;
+  box-sizing: border-box;
+}
+
+.server-address-input {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* The key field with its eye inside the right edge. */
+.server-secret {
+  position: relative;
+  display: flex;
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.server-secret > .server-input {
+  flex: 1 1 auto;
+  padding-right: 34px;
+}
+
+.server-secret-toggle {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--muted);
+  border-radius: 4px;
+  transform: translateY(-50%);
+}
+
+.server-secret-toggle:hover,
+.server-secret-toggle[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.server-secret-toggle:hover {
+  background: var(--hover);
+}
+
+.server-field-help {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.server-field-help.error-text {
+  color: var(--error);
+}
+
+.server-field-line {
+  display: block;
+}
+
+.server-field-line + .server-field-line {
+  margin-top: 2px;
+}
+
+.server-warning {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  color: var(--text);
+}
+
+.server-warning > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.server-key-stored {
+  justify-content: space-between;
+  min-height: 30px;
+}
+
+.server-key-ok {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.server-key-ok > svg {
+  flex: none;
+  color: var(--ok);
+}
+
+.server-key-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
 /* Settings > Providers: which agent can use which model source. Text only, no frames: the state
    word carries the meaning, color only helps. A reason sits under its "No" in the muted tone. */
 .source-table-wrap {

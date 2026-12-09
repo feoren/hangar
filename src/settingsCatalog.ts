@@ -425,6 +425,8 @@ export const ESSENTIAL_SETTINGS: readonly SettingId[] = [
   // Dictation on or off; its model belongs to it, since the switch alone records nothing.
   "dictationEnabled",
   "dictationModel",
+  // Local model servers: where Ollama, LM Studio and the others listen and their API keys.
+  "localServers",
   // Hangar's version with "Check now", and automatic updates.
   "hangarUpdate",
   "autoUpdate",

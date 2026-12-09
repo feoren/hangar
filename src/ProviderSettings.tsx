@@ -70,9 +70,10 @@ function ProviderKey({ provider }: { provider: CloudProviderId }) {
             : t("providers.keyMissing");
 
   return (
-    <SettingsGroup title={name} description={t("providers.openrouterHelp")}>
+    // The whole group is one catalog entry: the key and the row that leads to it belong together,
+    // so simple mode and a search jump show or hide them as one.
+    <SettingsGroup setting="providerKey" title={name} description={t("providers.openrouterHelp")}>
       <SettingRow
-        setting="providerKey"
         label={t("providers.key")}
         help={help}
         helpIsStatus

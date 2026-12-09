@@ -161,10 +161,27 @@ describe("simple mode", () => {
       "settings-tab-appearance",
       "settings-tab-attention",
       "settings-tab-programs",
+      "settings-tab-providers",
       "settings-tab-dictation",
       "settings-tab-updates",
     ]);
     expect(showAll().checked).toBe(false);
+  });
+
+  it("trims Providers to the local model servers and keeps the rest one switch away", () => {
+    render({ section: "providers" });
+    expect(rows()).not.toContain("providerKey");
+    expect(rows()).not.toContain("modelSources");
+    expect(host.ownerDocument.body.textContent).toContain(t("settings.simpleNote"));
+    act(() => {
+      root.unmount();
+    });
+    root = createRoot(host);
+    render({ section: "providers", settings: { showAllSettings: true } });
+    expect(rows()).toContain("providerKey");
+    // The OpenRouter key and the row that leads to its page show as one group.
+    const group = host.ownerDocument.querySelector('[data-setting="providerKey"]');
+    expect(group?.textContent).toContain(t("providers.getKey", { provider: "OpenRouter" }));
   });
 
   it("shows a section without essential settings whole when opened directly", () => {

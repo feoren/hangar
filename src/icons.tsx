@@ -239,6 +239,17 @@ export function EyeIcon(props: IconProps) {
   );
 }
 
+/** Eye struck through: hide what the eye shows (a key in a password field). */
+export function EyeOffIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M1.8 8s2.3-4.3 6.2-4.3S14.2 8 14.2 8s-2.3 4.3-6.2 4.3S1.8 8 1.8 8z" />
+      <circle cx="8" cy="8" r="1.9" />
+      <path d="M2.5 2.5l11 11" />
+    </Svg>
+  );
+}
+
 export function TrashIcon(props: IconProps) {
   return (
     <Svg {...props}>

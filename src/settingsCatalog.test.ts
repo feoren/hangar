@@ -80,7 +80,7 @@ describe("the catalog", () => {
 describe("the essential settings", () => {
   it("are about a dozen, each once", () => {
     expect(ESSENTIAL_SETTINGS.length).toBeGreaterThanOrEqual(10);
-    expect(ESSENTIAL_SETTINGS.length).toBeLessThanOrEqual(15);
+    expect(ESSENTIAL_SETTINGS.length).toBeLessThanOrEqual(16);
     expect(new Set(ESSENTIAL_SETTINGS).size).toBe(ESSENTIAL_SETTINGS.length);
   });
 
@@ -98,11 +98,14 @@ describe("the essential settings", () => {
       "appearance",
       "attention",
       "programs",
+      "providers",
       "dictation",
       "updates",
     ]);
     expect(trimmedInSimpleMode("appearance")).toBe(true);
-    expect(trimmedInSimpleMode("providers")).toBe(false);
+    // The local model servers are essential: Providers shows, trimmed to them.
+    expect(trimmedInSimpleMode("providers")).toBe(true);
+    expect(trimmedInSimpleMode("security")).toBe(false);
   });
 });
 
@@ -113,8 +116,9 @@ describe("listedSections", () => {
 
   it("lists the trimmed sections in simple mode, and the open one wherever it is", () => {
     expect(listedSections(false, "general")).toEqual(SIMPLE_SECTIONS);
-    expect(listedSections(false, "providers")).toEqual([
+    expect(listedSections(false, "security")).toEqual([
       "general",
+      "security",
       "appearance",
       "attention",
       "programs",

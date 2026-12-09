@@ -1,17 +1,20 @@
-// Settings, "Providers": the addresses of the local servers (ADR 0022). One field per server,
-// its default as the placeholder; empty means the default. Saving hands the text to the backend,
-// which checks it, keeps it and probes the server at once; the line below the field then says
-// whether the server answers there and how many models it has, from the same live state as the
-// top bar's badges. A server whose program runs without it says so, with a button where Hangar can
-// start it (LM Studio). Below each address sits the server's key: required for Unsloth, optional
-// for the others (a server run with an API key or behind a proxy). It goes to the OS keychain
-// through the backend, and the window only ever learns whether one is stored.
+// Settings, "Providers": the local model servers (ADR 0022), one card each. The card's head shows
+// the server's mark, its name and its live state in a word (from the same state as the top bar's
+// badges), with "Start server" where Hangar can start it (LM Studio) and the next step in one
+// sentence where its program runs without it. Below sit two labelled fields: the address (its
+// default as the placeholder; empty means the default) and the API key, optional for every server
+// but Unsloth, which demands one. Saving an address hands the text to the backend, which checks
+// it, keeps it and probes the server at once. A key goes to the OS keychain through the backend;
+// the window only ever learns whether one is stored, so a stored key shows as "Stored" with
+// Replace and Remove instead of a field.
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { api, type LocalServerId, type Profile } from "./api";
 import { keyProblem } from "./cloudModels";
 import { useT, type MessageKey, type Translate } from "./i18n";
+import { AlertIcon, CheckIcon, EyeIcon, EyeOffIcon } from "./icons";
+import { ServerMark } from "./LocalLlmBadges";
 import { hintText, LOCAL_SERVERS, SERVER_NAMES, type LocalServer } from "./localLlm";
 import {
   addressErrorText,
@@ -22,58 +25,179 @@ import {
   type LocalAddress,
   type LocalAddresses,
 } from "./localServers";
-import { SettingRow, SettingsGroup } from "./SettingsParts";
-import { acceptLocalLlm, startLocalServer, useLocalLlm, useStartStatus } from "./useLocalLlm";
+import { SettingScope, useSettingAnchor } from "./SettingsParts";
+import {
+  acceptLocalLlm,
+  startLocalServer,
+  useLocalLlm,
+  useStartStatus,
+  type StartStatus,
+} from "./useLocalLlm";
 
 /** What Settings need of a program: whether it is installed and which servers it cannot follow. */
 type ProgramView = Pick<Profile, "name" | "installed" | "localDefaultOnly">;
 
-/**
- * "Reachable · 4 models" or "Not reachable at this address."; where the program runs without its
- * server (or the key is missing) the friendly sentence instead; nothing before the first probe.
- */
-function reachText(id: LocalServerId, server: LocalServer | undefined, t: Translate): string {
-  if (server === undefined) return "";
-  if (!server.running) return hintText(id, server, t, true) ?? t("providers.unreachable");
-  const count = server.models.length;
-  const models =
-    count === 0
-      ? t("localLlm.noModels")
-      : count === 1
-        ? t("localLlm.oneModel")
-        : t("localLlm.models", { count });
-  return `${t("providers.reachable")} · ${models}`;
+/** The dot's color: green running, amber something to do, red refused or failed, grey off. */
+type Tone = "ok" | "warn" | "error" | "off";
+
+interface CardStatus {
+  tone: Tone;
+  /** A few words beside the name. */
+  word: string;
+  /** The next step in one sentence, below the head; only where there is one. */
+  detail: string | null;
+  /** The dot breathes while a start is under way. */
+  pulse?: boolean;
 }
 
-function ServerAddress({
+function modelsText(server: LocalServer, t: Translate): string {
+  const count = server.models.length;
+  return count === 0
+    ? t("localLlm.noModels")
+    : count === 1
+      ? t("localLlm.oneModel")
+      : t("localLlm.models", { count });
+}
+
+/**
+ * The state of a server in a word and, where something is to be done that the fields below do
+ * not already say, a sentence. Nothing before the first probe.
+ */
+function cardStatus(
+  id: LocalServerId,
+  server: LocalServer | undefined,
+  start: StartStatus | undefined,
+  custom: boolean,
+  t: Translate,
+): CardStatus | null {
+  if (server === undefined) return null;
+  const name = SERVER_NAMES[id];
+  if (server.running) {
+    return {
+      tone: "ok",
+      word: `${t("localServer.status.running")} · ${modelsText(server, t)}`,
+      detail: null,
+    };
+  }
+  if (start === "starting") {
+    return { tone: "warn", word: t("localServer.status.starting"), detail: null, pulse: true };
+  }
+  if (start === "failed") {
+    return {
+      tone: "error",
+      word: t("localServer.status.startFailed"),
+      detail: t("localLlm.startFailed", { name }),
+    };
+  }
+  switch (server.hint) {
+    case "appOnly":
+      return {
+        tone: "warn",
+        word: t(id === "strata" ? "localServer.status.noModel" : "localServer.status.appOnly"),
+        detail: hintText(id, server, t, true),
+      };
+    // The key field below says what to do: no second sentence up here.
+    case "keyMissing":
+      return { tone: "warn", word: t("localServer.status.keyMissing"), detail: null };
+    case "keyRejected":
+      return { tone: "error", word: t("localServer.status.keyRejected"), detail: null };
+    case "keyAddress":
+      return { tone: "warn", word: t("localServer.status.keyAddress"), detail: null };
+    default:
+      return {
+        tone: "off",
+        word: t(custom ? "localServer.status.unreachable" : "localServer.status.off"),
+        detail: null,
+      };
+  }
+}
+
+/** A field's help below it: separate statements one line each, read out when they change. */
+function FieldHelp({
   id,
+  lines,
+  error,
+}: {
+  id: string;
+  lines: readonly { key: string; text: string; warn?: boolean }[];
+  error: boolean;
+}) {
+  return (
+    <div
+      id={id}
+      className={error ? "server-field-help error-text" : "server-field-help"}
+      role="status"
+    >
+      {lines
+        .filter((line) => line.text !== "")
+        .map((line) =>
+          line.warn === true ? (
+            <span key={line.key} className="server-field-line server-warning">
+              <AlertIcon size={14} />
+              <span>{line.text}</span>
+            </span>
+          ) : (
+            <span key={line.key} className="server-field-line">
+              {line.text}
+            </span>
+          ),
+        )}
+    </div>
+  );
+}
+
+/** A field's label line: the name, a tag beside it and an action on the right. */
+function FieldHead({
+  inputId,
+  labelId,
+  label,
+  tag,
+  aside,
+}: {
+  inputId: string;
+  labelId: string;
+  label: string;
+  tag?: ReactNode;
+  aside?: ReactNode;
+}) {
+  return (
+    <div className="server-field-head">
+      <label id={labelId} htmlFor={inputId} className="server-field-label">
+        {label}
+      </label>
+      {tag}
+      {aside !== undefined && <span className="server-field-aside">{aside}</span>}
+    </div>
+  );
+}
+
+function AddressField({
+  id,
+  titleId,
   view,
   profiles,
   onSaved,
 }: {
   id: LocalServerId;
+  titleId: string;
   view: LocalAddress;
   profiles: readonly ProgramView[];
   onSaved: (addresses: LocalAddresses) => void;
 }) {
   const t = useT();
   const local = useLocalLlm();
+  const base = useId();
+  const inputId = `${base}-input`;
+  const labelId = `${base}-label`;
+  const helpId = `${base}-help`;
   // Named while another address is set: these are not offered the server's models.
   const blocked = defaultOnlyPrograms(profiles, id);
   const stored = view.address ?? "";
   const [value, setValue] = useState(stored);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
-  const startStatus = useStartStatus()[id];
-  const starting = startStatus === "starting";
   const changed = value.trim() !== stored;
-  const startable = local?.[id].running !== true && local?.[id].startable === true;
   const keyStored = local?.[id].keyStored === true;
-
-  const start = () => {
-    if (starting) return;
-    void startLocalServer(id);
-  };
 
   const send = (address: string | null) => {
     if (busy) return;
@@ -100,18 +224,11 @@ function ServerAddress({
       });
   };
 
-  const status =
-    error !== null
-      ? t(error)
-      : busy
-        ? t("providers.addressChecking")
-        : startStatus === "failed"
-          ? t("localLlm.startFailed", { name: SERVER_NAMES[id] })
-          : reachText(id, local?.[id], t);
-  // While another address is set: what that costs, and a word on plain http over the network.
-  // One line each: the status ends without a full stop, so run on it would read as one sentence.
   const lines = [
-    { key: "status", text: status },
+    {
+      key: "status",
+      text: error !== null ? t(error) : busy ? t("providers.addressChecking") : "",
+    },
     {
       key: "defaultOnly",
       text:
@@ -129,92 +246,115 @@ function ServerAddress({
             ? t("providers.keyPlainHttp", { name: SERVER_NAMES[id] })
             : t("providers.plainHttp")
           : "",
+      warn: true,
     },
-  ].filter((line) => line.text !== "");
-  const help = lines.map((line) => (
-    <span key={line.key} className="setting-help-line">
-      {line.text}
-    </span>
-  ));
+  ];
 
   return (
-    <SettingRow
-      label={SERVER_NAMES[id]}
-      help={help}
-      helpIsStatus
-      helpIsError={error !== null}
-      control={({ labelId, helpId }) => (
-        <form
-          className="push-field"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (changed) send(addressToSend(value));
-          }}
-        >
-          <input
-            type="text"
-            inputMode="url"
-            className="text-input push-input"
-            autoComplete="off"
-            spellCheck={false}
-            value={value}
-            placeholder={view.defaultAddress}
-            aria-labelledby={labelId}
-            aria-describedby={helpId}
-            aria-invalid={error !== null || undefined}
-            onChange={(event) => {
-              setValue(event.currentTarget.value);
-              if (error !== null) setError(null);
-            }}
-          />
-          <button
-            type="submit"
-            className="secondary-button"
-            aria-disabled={busy || !changed || undefined}
-          >
-            {t("providers.save")}
-          </button>
-          {view.address !== null && (
+    <div className="server-field">
+      <FieldHead
+        inputId={inputId}
+        labelId={labelId}
+        label={t("localServer.address")}
+        aside={
+          view.address !== null && (
             <button
               type="button"
               className="link-button"
+              aria-describedby={labelId}
               onClick={() => {
                 send(null);
               }}
             >
               {t("providers.reset")}
             </button>
-          )}
-          {startable && (
-            <button
-              type="button"
-              className="secondary-button"
-              aria-disabled={starting || undefined}
-              onClick={start}
-            >
-              {starting ? t("localLlm.starting") : t("localLlm.startServer")}
-            </button>
-          )}
-        </form>
-      )}
-    />
+          )
+        }
+      />
+      <form
+        className="server-field-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (changed) send(addressToSend(value));
+        }}
+      >
+        <input
+          id={inputId}
+          type="text"
+          inputMode="url"
+          className="text-input server-input server-address-input"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          placeholder={view.defaultAddress}
+          aria-labelledby={`${titleId} ${labelId}`}
+          aria-describedby={helpId}
+          aria-invalid={error !== null || undefined}
+          onChange={(event) => {
+            setValue(event.currentTarget.value);
+            if (error !== null) setError(null);
+          }}
+        />
+        <button
+          type="submit"
+          className="secondary-button"
+          aria-disabled={busy || !changed || undefined}
+        >
+          {t("providers.save")}
+        </button>
+      </form>
+      <FieldHelp id={helpId} lines={lines} error={error !== null} />
+    </div>
   );
 }
 
 type KeyStatus = { kind: "saved" | "removed" } | { kind: "error"; text: MessageKey };
 
 /**
- * The key of a server, below its address; the field stays empty after saving. Unsloth demands one,
- * for the others it is only needed where the server asks for it.
+ * The server's API key. Unsloth demands one, for the others it is only needed where the server
+ * asks for it. A stored key shows as "Stored" with Replace and Remove; the field opens again where
+ * the server refuses it or its address changed since.
  */
-function ServerKey({ id, plainRemote }: { id: LocalServerId; plainRemote: boolean }) {
+function KeyField({
+  id,
+  titleId,
+  plainRemote,
+}: {
+  id: LocalServerId;
+  titleId: string;
+  plainRemote: boolean;
+}) {
   const t = useT();
   const local = useLocalLlm();
-  const stored = local?.[id].keyStored === true;
-  const placeholder = id === "unsloth" ? "sk-unsloth-…" : t("providers.key");
+  const server = local?.[id];
+  const base = useId();
+  const inputId = `${base}-input`;
+  const labelId = `${base}-label`;
+  const tagId = `${base}-tag`;
+  const helpId = `${base}-help`;
+  // Unsloth always wants a key; another server says so when it answers only with one.
+  const unsloth = id === "unsloth";
+  const required = unsloth || server?.keyNeeded === true || server?.hint === "keyMissing";
+  const stored = server?.keyStored === true;
+  const name = SERVER_NAMES[id];
   const [value, setValue] = useState("");
+  const [visible, setVisible] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<KeyStatus | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const focusField = useRef(false);
+  // A stored key the server takes shows as stored; a refused one, or one for another address,
+  // needs a new one: the field opens.
+  const needsNew = server?.hint === "keyRejected" || server?.hint === "keyAddress";
+  const showField = !stored || replacing || needsNew;
+
+  useEffect(() => {
+    if (showField && focusField.current) {
+      focusField.current = false;
+      input.current?.focus();
+    }
+  }, [showField]);
 
   const run = (work: () => Promise<unknown>, done: "saved" | "removed", failed: MessageKey) => {
     if (busy) return;
@@ -224,6 +364,8 @@ function ServerKey({ id, plainRemote }: { id: LocalServerId; plainRemote: boolea
       .then((answer) => {
         acceptLocalLlm(answer);
         setValue("");
+        setVisible(false);
+        setReplacing(false);
         setStatus({ kind: done });
       })
       .catch(() => {
@@ -248,67 +390,95 @@ function ServerKey({ id, plainRemote }: { id: LocalServerId; plainRemote: boolea
     run(() => api.setLocalServerKey(id, value.trim()), "saved", "providers.saveFailed");
   };
 
+  const remove = () => {
+    run(() => api.deleteLocalServerKey(id), "removed", "providers.removeFailed");
+  };
+
   // The warning names the key as soon as one is typed for a server on another computer over plain
-  // http, before it is saved; where the address row already names it (Unsloth, a stored key) it
-  // is not said twice.
+  // http, before it is saved; where the address already names it (Unsloth, a stored key) it is not
+  // said twice.
   const typedPlain =
-    plainRemote && value.trim() !== "" && id !== "unsloth" && !stored
-      ? t("providers.keyPlainHttp", { name: SERVER_NAMES[id] })
+    plainRemote && value.trim() !== "" && !unsloth && !stored
+      ? t("providers.keyPlainHttp", { name })
       : "";
   const state =
     status?.kind === "error"
       ? t(status.text)
       : status?.kind === "removed"
         ? t("providers.removed")
-        : local?.[id].hint === "keyAddress"
+        : server?.hint === "keyAddress"
           ? // The address changed since the key was entered: it is kept but not sent.
-            t("localLlm.hint.keyAddress", { name: SERVER_NAMES[id] })
-          : stored
-            ? t(status?.kind === "saved" ? "providers.saved" : "providers.keyStored")
-            : local === null || id !== "unsloth"
-              ? // Not known yet, or a key nobody has to have: say nothing rather than "none".
-                ""
-              : t("providers.keyMissing");
+            t("localLlm.hint.keyAddress", { name })
+          : server?.hint === "keyRejected"
+            ? t("localServer.keyRejected", { name })
+            : server?.hint === "keyMissing"
+              ? t("localServer.keyNeeded", { name })
+              : // A saved key needs no second sentence: the stored line with its check says it.
+                "";
+  // The one sentence on what the key is for, while the field shows and nothing else is to say.
+  const about =
+    showField && state === ""
+      ? t(unsloth ? "localServer.keyRequiredShort" : "localServer.keyOptionalShort")
+      : "";
 
   return (
-    <SettingRow
-      label={`${SERVER_NAMES[id]} · ${t("providers.key")}`}
-      help={[
-        t(id === "unsloth" ? "providers.unslothHelp" : "providers.keyOptionalHelp"),
-        state,
-        typedPlain,
-      ]
-        .filter((line) => line !== "")
-        .map((line) => (
-          <span key={line} className="setting-help-line">
-            {line}
+    <div className="server-field">
+      <FieldHead
+        inputId={inputId}
+        labelId={labelId}
+        label={t("localServer.key")}
+        tag={
+          <span id={tagId} className={required ? "server-tag required" : "server-tag"}>
+            {t(required ? "localServer.required" : "localServer.optional")}
           </span>
-        ))}
-      helpIsStatus
-      helpIsError={status?.kind === "error"}
-      control={({ labelId, helpId }) => (
+        }
+      />
+      {showField ? (
         <form
-          className="push-field"
+          className="server-field-row"
           onSubmit={(event) => {
             event.preventDefault();
             save();
           }}
         >
-          <input
-            type="password"
-            className="text-input push-input"
-            autoComplete="off"
-            spellCheck={false}
-            value={value}
-            placeholder={stored ? t("providers.replacePlaceholder") : placeholder}
-            aria-labelledby={labelId}
-            aria-describedby={helpId}
-            aria-invalid={status?.kind === "error" || undefined}
-            onChange={(event) => {
-              setValue(event.currentTarget.value);
-              if (status?.kind === "error") setStatus(null);
-            }}
-          />
+          <span className="server-secret">
+            <input
+              ref={input}
+              id={inputId}
+              type={visible ? "text" : "password"}
+              className="text-input server-input server-key-input"
+              autoComplete="off"
+              spellCheck={false}
+              value={value}
+              placeholder={
+                stored
+                  ? t("providers.replacePlaceholder")
+                  : unsloth
+                    ? "sk-unsloth-…"
+                    : t("localServer.keyPlaceholder")
+              }
+              aria-labelledby={`${titleId} ${labelId} ${tagId}`}
+              aria-describedby={helpId}
+              aria-invalid={status?.kind === "error" || undefined}
+              onChange={(event) => {
+                setValue(event.currentTarget.value);
+                if (status?.kind === "error") setStatus(null);
+              }}
+            />
+            <button
+              type="button"
+              className="server-secret-toggle"
+              aria-label={t("localServer.showKey")}
+              title={t("localServer.showKey")}
+              aria-pressed={visible}
+              aria-controls={inputId}
+              onClick={() => {
+                setVisible((current) => !current);
+              }}
+            >
+              {visible ? <EyeOffIcon size={15} /> : <EyeIcon size={15} />}
+            </button>
+          </span>
           <button
             type="submit"
             className="secondary-button"
@@ -320,21 +490,138 @@ function ServerKey({ id, plainRemote }: { id: LocalServerId; plainRemote: boolea
             <button
               type="button"
               className="link-button"
-              onClick={() => {
-                run(() => api.deleteLocalServerKey(id), "removed", "providers.removeFailed");
-              }}
+              onClick={
+                replacing && !needsNew
+                  ? () => {
+                      setReplacing(false);
+                      setValue("");
+                      setVisible(false);
+                      setStatus(null);
+                    }
+                  : remove
+              }
             >
-              {t("providers.remove")}
+              {replacing && !needsNew ? t("common.cancel") : t("providers.remove")}
             </button>
           )}
         </form>
+      ) : (
+        <div className="server-field-row server-key-stored">
+          <span className="server-key-ok">
+            <CheckIcon size={14} />
+            <span>{t("providers.keyStored")}</span>
+          </span>
+          <span className="server-key-actions">
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                focusField.current = true;
+                setStatus(null);
+                setReplacing(true);
+              }}
+            >
+              {t("localServer.replace")}
+            </button>
+            <button type="button" className="link-button" onClick={remove}>
+              {t("providers.remove")}
+            </button>
+          </span>
+        </div>
       )}
-    />
+      <FieldHelp
+        id={helpId}
+        error={status?.kind === "error"}
+        lines={[
+          { key: "about", text: about },
+          { key: "state", text: state },
+          { key: "plain", text: typedPlain, warn: true },
+        ]}
+      />
+    </div>
+  );
+}
+
+function ServerCard({
+  id,
+  view,
+  profiles,
+  onSaved,
+}: {
+  id: LocalServerId;
+  view: LocalAddress;
+  profiles: readonly ProgramView[];
+  onSaved: (addresses: LocalAddresses) => void;
+}) {
+  const t = useT();
+  const local = useLocalLlm();
+  const server = local?.[id];
+  const start = useStartStatus()[id];
+  const titleId = useId();
+  const status = cardStatus(id, server, start, view.address !== null, t);
+  const starting = start === "starting";
+  const startable = server?.running !== true && server?.startable === true;
+  const running = server?.running === true;
+
+  return (
+    <article
+      className={running ? "server-card running" : "server-card"}
+      aria-labelledby={titleId}
+      data-server={id}
+    >
+      <div className="server-card-head">
+        <span className="server-card-mark">
+          <ServerMark id={id} size={18} />
+        </span>
+        <div className="server-card-title">
+          <div className="server-card-line">
+            <h5 id={titleId} className="server-card-name">
+              {SERVER_NAMES[id]}
+            </h5>
+            <span className="server-status" role="status">
+              {status !== null && (
+                <>
+                  <span
+                    className={
+                      status.pulse === true
+                        ? `server-dot tone-${status.tone} pulse`
+                        : `server-dot tone-${status.tone}`
+                    }
+                    aria-hidden="true"
+                  />
+                  <span>{status.word}</span>
+                </>
+              )}
+            </span>
+          </div>
+          {status?.detail != null && <p className="server-card-detail">{status.detail}</p>}
+          {/* Below the sentence that offers it ("... or start it here"), at every width. */}
+          {startable && (
+            <button
+              type="button"
+              className="secondary-button server-card-start"
+              aria-disabled={starting || undefined}
+              onClick={() => {
+                if (!starting) void startLocalServer(id);
+              }}
+            >
+              {starting ? t("localLlm.starting") : t("localLlm.startServer")}
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="server-card-fields">
+        <AddressField id={id} titleId={titleId} view={view} profiles={profiles} onSaved={onSaved} />
+        <KeyField id={id} titleId={titleId} plainRemote={view.plainRemote} />
+      </div>
+    </article>
   );
 }
 
 export function LocalServerSettings({ profiles }: { profiles: readonly ProgramView[] }) {
   const t = useT();
+  const titleId = useId();
+  const anchor = useSettingAnchor("localServers");
   const [addresses, setAddresses] = useState<LocalAddresses | null>(null);
 
   useEffect(() => {
@@ -351,19 +638,32 @@ export function LocalServerSettings({ profiles }: { profiles: readonly ProgramVi
   }, []);
 
   // Outside Tauri, or before the backend answered: no fields that could not save.
-  if (addresses === null) return null;
+  if (addresses === null || !anchor.shown) return null;
+  // Built like a settings group (SettingsParts.tsx `SettingsGroup`), with one card per server in
+  // place of the group's single card.
   return (
-    <SettingsGroup
-      setting="localServers"
-      title={t("providers.localTitle")}
-      description={t("providers.localHelp")}
+    <section
+      className={anchor.flash ? "setting-group setting-flash" : "setting-group"}
+      data-setting="localServers"
+      aria-labelledby={titleId}
     >
-      {LOCAL_SERVERS.map((id) => (
-        <Fragment key={id}>
-          <ServerAddress id={id} view={addresses[id]} profiles={profiles} onSaved={setAddresses} />
-          <ServerKey id={id} plainRemote={addresses[id].plainRemote} />
-        </Fragment>
-      ))}
-    </SettingsGroup>
+      <h4 id={titleId} className="setting-group-title">
+        {t("providers.localTitle")}
+      </h4>
+      <p className="muted setting-group-desc">{t("providers.localHelp")}</p>
+      <SettingScope>
+        <div className="server-cards">
+          {LOCAL_SERVERS.map((id) => (
+            <ServerCard
+              key={id}
+              id={id}
+              view={addresses[id]}
+              profiles={profiles}
+              onSaved={setAddresses}
+            />
+          ))}
+        </div>
+      </SettingScope>
+    </section>
   );
 }
