@@ -44,7 +44,7 @@ tauri-plugin-dialog = "2.8"
 # by 1Password), which is not in the tree otherwise.
 tauri-plugin-clipboard-manager = "2.5"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 thiserror = "2"
 toml = "1.2"
 # Settings edits profiles.toml in place and must keep the user's comments and layout (toml

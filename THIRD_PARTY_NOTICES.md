@@ -3243,7 +3243,7 @@ crate; where these hold none, the authors in its manifest are named.
 - Copyright: Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi
 - License text: MIT #13
 
-### pin-project-lite 0.2.17
+### pin-project-lite 0.2.19
 
 - License: Apache-2.0 OR MIT
 - Used under: MIT
@@ -3578,7 +3578,7 @@ crate; where these hold none, the authors in its manifest are named.
 - Authors: David Tolnay <dtolnay@gmail.com>
 - License text: MIT #10
 
-### serde 1.0.229
+### serde 1.0.230
 
 - License: MIT OR Apache-2.0
 - Used under: MIT
@@ -3592,14 +3592,14 @@ crate; where these hold none, the authors in its manifest are named.
 - Authors: David Tolnay <dtolnay@gmail.com>
 - License text: MIT #10
 
-### serde_core 1.0.229
+### serde_core 1.0.230
 
 - License: MIT OR Apache-2.0
 - Used under: MIT
 - Authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>
 - License text: MIT #10
 
-### serde_derive 1.0.229
+### serde_derive 1.0.230
 
 - License: MIT OR Apache-2.0
 - Used under: MIT
@@ -3613,7 +3613,7 @@ crate; where these hold none, the authors in its manifest are named.
 - Authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>
 - License text: MIT #10
 
-### serde_json 1.0.154
+### serde_json 1.0.157
 
 - License: MIT OR Apache-2.0
 - Used under: MIT
