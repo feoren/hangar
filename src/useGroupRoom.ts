@@ -59,6 +59,28 @@ export function useGroupRoom(
   return room;
 }
 
+/** The height `element` takes in a column, its vertical margins included. */
+function outerHeight(element: Element): number {
+  const style = getComputedStyle(element);
+  return (
+    element.getBoundingClientRect().height +
+    (Number.parseFloat(style.marginTop) || 0) +
+    (Number.parseFloat(style.marginBottom) || 0)
+  );
+}
+
+/** Height a group's section needs for its head and every child of its body. */
+export function measureContentHeight(section: HTMLElement, body: HTMLElement): number {
+  const style = getComputedStyle(body);
+  const head = section.getBoundingClientRect().height - body.getBoundingClientRect().height;
+  let height =
+    head +
+    (Number.parseFloat(style.paddingTop) || 0) +
+    (Number.parseFloat(style.paddingBottom) || 0);
+  for (const child of body.children) height += outerHeight(child);
+  return Math.ceil(height);
+}
+
 /**
  * The height a group needs for its whole content (head, rows and the body's padding), measured
  * while it is open; `undefined` until then. Recently opened never grows past it, so no empty space
@@ -69,25 +91,31 @@ export function useContentHeight(): [(element: HTMLElement | null) => void, numb
   const [height, setHeight] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
     const body = section?.querySelector<HTMLElement>(".group-body");
-    const content = body?.firstElementChild;
-    if (section === null || !body || !(content instanceof HTMLElement)) return;
+    if (section === null || !body) return;
     const measure = () => {
       // A closed group shows no rows: the height it needs is measured once it opens.
-      if (body.hidden) return;
-      const style = getComputedStyle(body);
-      const head = section.getBoundingClientRect().height - body.getBoundingClientRect().height;
-      const padding =
-        (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
-      setHeight(Math.ceil(head + content.getBoundingClientRect().height + padding));
+      if (!body.hidden) setHeight(measureContentHeight(section, body));
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     // The rows change with the entries; the section with its open state.
-    const observer = new ResizeObserver(measure);
-    observer.observe(content);
-    observer.observe(section);
+    const sizes = new ResizeObserver(measure);
+    const observe = () => {
+      sizes.disconnect();
+      sizes.observe(section);
+      for (const child of body.children) sizes.observe(child);
+    };
+    observe();
+    // The group holds one list per kind of entry; each comes with its first entry and goes with
+    // its last.
+    const lists = new MutationObserver(() => {
+      observe();
+      measure();
+    });
+    lists.observe(body, { childList: true });
     return () => {
-      observer.disconnect();
+      sizes.disconnect();
+      lists.disconnect();
     };
   }, [section]);
   // Without a section (no entries) a height measured before means nothing.
