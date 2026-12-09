@@ -173,23 +173,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
 
-      # Only the downloaded crates, checked against Cargo.lock: a bundle that may be published
-      # is always compiled from a clean build folder, never from a cached one.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-          key: cargo-registry-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: cargo-registry-${{ runner.os }}-
-
+      # No cache, neither crates nor npm packages: cargo checks a crate's checksum only while
+      # downloading it, so a cache someone tampered with would end up in a bundle that may be
+      # published.
       # The same packages as the check job, plus patchelf for the AppImage tooling.
       - name: Linux dependencies
         run: |
@@ -362,24 +353,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
 
-      # Only the downloaded crates, checked against Cargo.lock: a bundle that may be published
-      # is always compiled from a clean build folder, never from a cached one.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-          key: cargo-registry-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: cargo-registry-${{ runner.os }}-
-
+      # No cache, neither crates nor npm packages: cargo checks a crate's checksum only while
+      # downloading it, so a cache someone tampered with would end up in a bundle that may be
+      # published.
       - name: macOS whisper.cpp tools
         run: |
           command -v cmake >/dev/null || brew install cmake
