@@ -986,12 +986,17 @@ export function layoutNebula(
               const dx = (positions[other * 3] ?? 0) - x;
               const dy = (positions[other * 3 + 1] ?? 0) - y;
               const dz = (positions[other * 3 + 2] ?? 0) - z;
-              const distance = Math.hypot(dx, dy, dz);
-              if (distance >= cutoff) continue;
+              // Most pairs are too far apart: Math.hypot here cost most of the layout's time.
+              const squared = dx * dx + dy * dy + dz * dz;
+              if (squared >= cutoff * cutoff) continue;
+              const distance = Math.sqrt(squared);
               // Two neurons on the same spot part along a direction the pair decides, so a stack
               // of them fans out instead of sliding along one axis together.
               const same = distance < 1e-6;
-              const [ux, uy, uz] = same ? pairDirection(index, other) : [dx, dy, dz];
+              const apart = same ? pairDirection(index, other) : null;
+              const ux = apart === null ? dx : apart[0];
+              const uy = apart === null ? dy : apart[1];
+              const uz = apart === null ? dz : apart[2];
               const push = same ? 0.02 : ((cutoff - distance) / cutoff / distance) * 0.02;
               force[index * 3] = (force[index * 3] ?? 0) - ux * push;
               force[index * 3 + 1] = (force[index * 3 + 1] ?? 0) - uy * push;
