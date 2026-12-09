@@ -198,6 +198,20 @@
         "ru": "Настройки > Скиллы стали понятнее: одна строка и один переключатель на skill, фильтр рядом с поиском, подробности по щелчку.",
         "tr": "Ayarlar > Skills artık düzenli: skill başına bir satır ve bir anahtar, aramanın yanında filtre, ayrıntılar tek tıkla.",
         "zh": "设置 > 技能更清爽：每个 skill 一行、一个开关，搜索旁有筛选，点击查看详情。"
+      },
+      {
+        "de": "Sicherer mit fremden Projekten: mehrere Lücken geschlossen. Link-Gruppen mit unbekannten Programmen fragen vor dem Einfügen.",
+        "en": "Safer with unfamiliar projects: several gaps closed. Link groups with unknown programs ask before pasting.",
+        "el": "Πιο ασφαλές με ξένα έργα: κλείνουν αρκετά κενά. Ομάδες με άγνωστα προγράμματα ρωτούν πριν την επικόλληση.",
+        "es": "Más seguro con proyectos ajenos: varias brechas cerradas. Los grupos con programas desconocidos preguntan antes de pegar.",
+        "fr": "Plus sûr avec des projets inconnus : plusieurs failles comblées. Les groupes avec des programmes inconnus demandent avant de coller.",
+        "it": "Più sicuro con progetti altrui: chiuse diverse falle. I gruppi con programmi sconosciuti chiedono prima di incollare.",
+        "ja": "見知らぬプロジェクトでもより安全に：複数の弱点を解消。未知のプログラムを含むリンクグループは貼り付け前に確認します。",
+        "pl": "Bezpieczniej z obcymi projektami: zamknięto kilka luk. Grupy z nieznanymi programami pytają przed wklejeniem.",
+        "pt": "Mais seguro com projetos alheios: várias falhas fechadas. Os grupos com programas desconhecidos perguntam antes de colar.",
+        "ru": "Безопаснее с чужими проектами: закрыто несколько уязвимостей. Группы с неизвестными программами спрашивают перед вставкой.",
+        "tr": "Yabancı projelerle daha güvenli: birkaç açık kapatıldı. Bilinmeyen programlı gruplar yapıştırmadan önce sorar.",
+        "zh": "打开陌生项目更安全：修补多处漏洞。含未知程序的链接组会在粘贴前询问。"
       }
     ]
   },
