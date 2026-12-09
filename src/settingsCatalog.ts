@@ -115,8 +115,13 @@ const CATALOG = {
     keywords: [
       "settings.themeLight",
       "settings.themePaper",
+      "settings.themeSage",
+      "settings.themeBlossom",
       "settings.themeFog",
       "settings.themeTwilight",
+      "settings.themeOcean",
+      "settings.themePlum",
+      "settings.themeEspresso",
       "settings.themeDark",
       "settings.themeMidnight",
       "settings.themeContrast",

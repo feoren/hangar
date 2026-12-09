@@ -60,7 +60,7 @@ const TOKENS: BrainPalette = {
 };
 
 describe("design names", () => {
-  it("know the standard look and six designs, each with a name and a line", () => {
+  it("know the standard look and eight designs, each with a name and a line", () => {
     expect(BRAIN_DESIGNS).toEqual([
       "standard",
       "blueprint",
@@ -69,6 +69,8 @@ describe("design names", () => {
       "biolume",
       "terminal",
       "thermal",
+      "aurora",
+      "kintsugi",
     ]);
     for (const design of BRAIN_DESIGNS) {
       expect(parseBrainDesign(design)).toBe(design);

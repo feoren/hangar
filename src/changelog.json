@@ -74,18 +74,18 @@
         "zh": "直接安装模型：“添加模型 …”在 Hugging Face 上搜索 GGUF，显示适合你电脑的信号灯，并安装到 Ollama 或 LM Studio。"
       },
       {
-        "de": "Das Second Brain hat acht neue Formen, von Stadt bis Schwarm, und sieben Designs wie Neon, Tinte und Papier oder Wärmebild, frei kombinierbar.",
-        "en": "The Second Brain has eight new shapes, from city to swarm, and seven designs such as Neon, Ink and paper or Thermal, in any combination.",
-        "el": "Ο δεύτερος εγκέφαλος έχει οκτώ νέα σχήματα, από πόλη έως σμήνος, και επτά εμφανίσεις όπως Νέον, Μελάνι και χαρτί ή Θερμική, σε κάθε συνδυασμό.",
-        "es": "El segundo cerebro tiene ocho formas nuevas, de ciudad a enjambre, y siete diseños como Neón, Tinta y papel o Térmico, combinables a tu gusto.",
-        "fr": "Le second cerveau a huit nouvelles formes, de la ville à l'essaim, et sept designs comme Néon, Encre et papier ou Thermique, à combiner librement.",
-        "it": "Il secondo cervello ha otto nuove forme, dalla città allo sciame, e sette design come Neon, Inchiostro e carta o Termico, da combinare liberamente.",
-        "ja": "セカンドブレインに都市から群れまで 8 つの新しい形と、ネオン、墨と紙、サーモグラフィーなど 7 つのデザインが加わり、自由に組み合わせられます。",
-        "pl": "Drugi mózg ma osiem nowych kształtów, od miasta po rój, i siedem wyglądów, jak Neon, Tusz i papier czy Termowizja, w dowolnym połączeniu.",
-        "pt": "O segundo cérebro tem oito formas novas, de cidade a enxame, e sete designs como Neon, Tinta e papel ou Térmico, combinados como quiser.",
-        "ru": "У второго мозга восемь новых форм, от города до стаи, и семь оформлений, например Неон, Тушь и бумага или Тепловизор, в любом сочетании.",
-        "tr": "İkinci beyinde şehirden sürüye sekiz yeni şekil ve Neon, Mürekkep ve kâğıt ya da Termal gibi yedi tasarım var, istediğin gibi birleştir.",
-        "zh": "第二大脑新增从城市到群的八种形状，以及霓虹、墨与纸、热成像等七种设计，可自由搭配。"
+        "de": "Das Second Brain hat acht neue Formen, von Stadt bis Schwarm, und neun Designs wie Neon, Tinte und Papier oder Wärmebild, frei kombinierbar.",
+        "en": "The Second Brain has eight new shapes, from city to swarm, and nine designs such as Neon, Ink and paper or Thermal, in any combination.",
+        "el": "Ο δεύτερος εγκέφαλος έχει οκτώ νέα σχήματα, από πόλη έως σμήνος, και εννέα εμφανίσεις όπως Νέον, Μελάνι και χαρτί ή Θερμική, σε κάθε συνδυασμό.",
+        "es": "El segundo cerebro tiene ocho formas nuevas, de ciudad a enjambre, y nueve diseños como Neón, Tinta y papel o Térmico, combinables a tu gusto.",
+        "fr": "Le second cerveau a huit nouvelles formes, de la ville à l'essaim, et neuf designs comme Néon, Encre et papier ou Thermique, à combiner librement.",
+        "it": "Il secondo cervello ha otto nuove forme, dalla città allo sciame, e nove design come Neon, Inchiostro e carta o Termico, da combinare liberamente.",
+        "ja": "セカンドブレインに都市から群れまで 8 つの新しい形と、ネオン、墨と紙、サーモグラフィーなど 9 つのデザインが加わり、自由に組み合わせられます。",
+        "pl": "Drugi mózg ma osiem nowych kształtów, od miasta po rój, i dziewięć wyglądów, jak Neon, Tusz i papier czy Termowizja, w dowolnym połączeniu.",
+        "pt": "O segundo cérebro tem oito formas novas, de cidade a enxame, e nove designs como Neon, Tinta e papel ou Térmico, combinados como quiser.",
+        "ru": "У второго мозга восемь новых форм, от города до стаи, и девять оформлений, например Неон, Тушь и бумага или Тепловизор, в любом сочетании.",
+        "tr": "İkinci beyinde şehirden sürüye sekiz yeni şekil ve Neon, Mürekkep ve kâğıt ya da Termal gibi dokuz tasarım var, istediğin gibi birleştir.",
+        "zh": "第二大脑新增从城市到群的八种形状，以及霓虹、墨与纸、热成像等九种设计，可自由搭配。"
       },
       {
         "de": "Im Second Brain verschiebt die rechte Maustaste oder zwei Finger die Ansicht; Doppelklick, Pos1 oder 0 bringen sie zurück.",
@@ -170,6 +170,34 @@
         "ru": "Рабочие состояния: «Недавно открытые» помнят сессии, панели и связь; один клик открывает всё, разговоры продолжаются.",
         "tr": "Çalışma durumları: Son açılanlar oturumları, bölmeleri ve bağlantıyı hatırlar; tek tıkla her şey açılır, konuşmalar sürer.",
         "zh": "工作状态：“最近打开”会记住会话、窗格布局和关联；一键全部恢复，对话继续。"
+      },
+      {
+        "de": "Fünf neue Erscheinungsbilder: Salbei, Blüte, Ozean, Pflaume und Espresso. Jedes bringt eigene Terminalfarben mit.",
+        "en": "Five new themes: Sage, Blossom, Ocean, Plum and Espresso. Each brings its own terminal colors.",
+        "el": "Πέντε νέα θέματα: Φασκόμηλο, Άνθος, Ωκεανός, Δαμάσκηνο και Εσπρέσο. Το καθένα με δικά του χρώματα τερματικού.",
+        "es": "Cinco temas nuevos: Salvia, Flor, Océano, Ciruela y Espresso. Cada uno trae sus colores de terminal.",
+        "fr": "Cinq nouveaux thèmes : Sauge, Fleur, Océan, Prune et Expresso. Chacun avec ses couleurs de terminal.",
+        "it": "Cinque nuovi temi: Salvia, Fiore, Oceano, Prugna ed Espresso. Ognuno con i suoi colori del terminale.",
+        "ja": "新しいテーマが 5 つ：セージ、ブロッサム、オーシャン、プラム、エスプレッソ。それぞれ専用のターミナル配色付きです。",
+        "pl": "Pięć nowych motywów: Szałwia, Kwiat, Ocean, Śliwka i Espresso. Każdy ma własne kolory terminala.",
+        "pt": "Cinco temas novos: Sálvia, Flor, Oceano, Ameixa e Espresso. Cada um traz suas cores de terminal.",
+        "ru": "Пять новых тем: Шалфей, Цветок, Океан, Слива и Эспрессо. У каждой свои цвета терминала.",
+        "tr": "Beş yeni tema: Adaçayı, Çiçek, Okyanus, Erik ve Espresso. Her biri kendi terminal renkleriyle gelir.",
+        "zh": "新增五种主题：鼠尾草、花朵、海洋、梅子和浓缩咖啡，各有专属的终端配色。"
+      },
+      {
+        "de": "Einstellungen > Skills ist aufgeräumt: eine Zeile pro Skill mit einem Schalter, ein Filter neben der Suche, Details erst auf Klick.",
+        "en": "Settings > Skills is tidy now: one line per skill with one switch, a filter beside the search, and details on a click.",
+        "el": "Ρυθμίσεις > Skills πιο τακτοποιημένα: μία γραμμή ανά skill με έναν διακόπτη, φίλτρο δίπλα στην αναζήτηση, λεπτομέρειες με κλικ.",
+        "es": "Configuración > Skills, más ordenado: una línea por skill con un interruptor, un filtro junto a la búsqueda y los detalles con un clic.",
+        "fr": "Paramètres > Skills est plus clair : une ligne par skill avec un interrupteur, un filtre près de la recherche, les détails en un clic.",
+        "it": "Impostazioni > Skills è più ordinata: una riga per skill con un interruttore, un filtro accanto alla ricerca, dettagli con un clic.",
+        "ja": "設定 > スキルがすっきりしました。スキルごとに 1 行と 1 つのスイッチ、検索の横にフィルター、詳細はクリックで表示します。",
+        "pl": "Ustawienia > Skills są uporządkowane: jeden wiersz i przełącznik na skill, filtr obok wyszukiwania, szczegóły po kliknięciu.",
+        "pt": "Configurações > Skills mais organizado: uma linha por skill com um interruptor, um filtro ao lado da busca e detalhes com um clique.",
+        "ru": "Настройки > Скиллы стали понятнее: одна строка и один переключатель на skill, фильтр рядом с поиском, подробности по щелчку.",
+        "tr": "Ayarlar > Skills artık düzenli: skill başına bir satır ve bir anahtar, aramanın yanında filtre, ayrıntılar tek tıkla.",
+        "zh": "设置 > 技能更清爽：每个 skill 一行、一个开关，搜索旁有筛选，点击查看详情。"
       }
     ]
   },

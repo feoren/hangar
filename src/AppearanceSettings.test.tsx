@@ -75,8 +75,8 @@ describe("appearance tiles", () => {
     expect(selects).toHaveLength(2);
     const options = selects.map((select) => [...select.options].map((option) => option.value));
     expect(options).toEqual([
-      ["light", "paper", "fog"],
-      ["twilight", "dark", "midnight", "contrast"],
+      ["light", "paper", "sage", "blossom", "fog"],
+      ["twilight", "ocean", "plum", "espresso", "dark", "midnight", "contrast"],
     ]);
     act(() => {
       const dark = selects[1];

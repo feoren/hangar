@@ -189,10 +189,66 @@ const THERMAL: DesignLook = {
   heat: ["#4a5ef0", "#7b34d6", "#c42f8f", "#f2512b", "#ffa51f", "#fff2a6"],
 };
 
+// Northern lights over a night sky: green and violet curtains, cool white stars.
+const AURORA: DesignLook = {
+  glow: true,
+  background:
+    "radial-gradient(ellipse 70% 45% at 25% 10%, rgba(70, 255, 180, 0.26), transparent 70%), radial-gradient(ellipse 75% 50% at 80% 18%, rgba(150, 90, 255, 0.3), transparent 70%), linear-gradient(180deg, #081a2b 0%, #0a1024 60%, #060816 100%)",
+  base: "#0a1428",
+  text: "#dff7f0",
+  file: "#7dffcf",
+  note: "#b79bff",
+  dir: "#4fb3a8",
+  root: "#ffffff",
+  dust: "#3f6f9a",
+  tree: "#3f8f8c",
+  link: "#b48cff",
+  together: "#6fd3ff",
+  impulse: "#e8fff6",
+  halo: 0.7,
+};
+
+// Kintsugi, the Japanese art of mending with gold: gold seams on black lacquer or white porcelain.
+const KINTSUGI_DARK: DesignLook = {
+  glow: true,
+  background: "radial-gradient(ellipse at 35% 25%, #2a211c 0%, #15100e 60%, #0c0908 100%)",
+  base: "#15100e",
+  text: "#f6e6c4",
+  file: "#f2c866",
+  note: "#ffeec2",
+  dir: "#b3873c",
+  root: "#fff8e6",
+  dust: "#6b4f2a",
+  tree: "#9a7333",
+  link: "#ffd980",
+  together: "#e08a5a",
+  impulse: "#fff6da",
+  halo: 0.4,
+};
+
+const KINTSUGI_LIGHT: DesignLook = {
+  glow: false,
+  background:
+    "radial-gradient(ellipse at 30% 20%, rgba(255, 255, 255, 0.8), transparent 60%), #eef0ee",
+  base: "#eef0ee",
+  text: "#33302a",
+  file: "#8a6410",
+  note: "#3b5568",
+  dir: "#7d7768",
+  root: "#2a2620",
+  dust: "#a89a76",
+  tree: "#b08d3c",
+  link: "#a87a16",
+  together: "#5a7f94",
+  impulse: "#8f6200",
+  halo: 0.1,
+};
+
 /**
- * Every design but the standard one, in the dark and the light theme. Blueprint and ink follow the
- * theme (ink is at its best on light paper); neon, bioluminescence, terminal and thermal are dark
- * by nature and keep their dark stage in the light theme, like a screen inside the window.
+ * Every design but the standard one, in the dark and the light theme. Blueprint, ink and kintsugi
+ * follow the theme (ink is at its best on light paper); neon, bioluminescence, terminal, thermal
+ * and aurora are dark by nature and keep their dark stage in the light theme, like a screen inside
+ * the window.
  */
 export const DESIGN_LOOKS: Record<
   Exclude<BrainDesign, "standard">,
@@ -204,6 +260,8 @@ export const DESIGN_LOOKS: Record<
   biolume: { dark: BIOLUME, light: BIOLUME },
   terminal: { dark: TERMINAL, light: TERMINAL },
   thermal: { dark: THERMAL, light: THERMAL },
+  aurora: { dark: AURORA, light: AURORA },
+  kintsugi: { dark: KINTSUGI_DARK, light: KINTSUGI_LIGHT },
 };
 
 /** The look of `design` in the dark or the light theme; `null` for the standard design. */

@@ -275,7 +275,7 @@ const SCENES = [
     ],
   },
   {
-    // Settings > Appearance: the seven appearances as small previews of the window, "System"
+    // Settings > Appearance: the twelve appearances as small previews of the window, "System"
     // showing Fog by day and Midnight by night, and the five accent colors with violet chosen.
     name: "themes",
     file: "hangar-themes",

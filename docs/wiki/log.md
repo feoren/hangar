@@ -2654,3 +2654,11 @@ A server that refuses the key is not asked with it again until a refresh; progra
 are not offered for a server that answers only with one; "Add model" and removal send the bound
 key after a 401 or 403 (`keyRefused`). Pages changed: [[0022-models-and-local-llm-servers]],
 [[local-models-per-agent]], [[catalog]].
+
+## [2026-12-09] update | Skills area: the window
+The Settings page is a list of cards now: one line per skill, details on request, a filter beside
+the search. Pages changed: [[skills-area]].
+
+## [2026-12-09] update | Twelve appearances, nine second brain designs
+Sage, Blossom, Ocean, Plum and Espresso join the appearances, Aurora and Kintsugi the designs of the
+second brain. Pages changed: [[0043-appearances-and-accent]], [[0040-second-brain]].

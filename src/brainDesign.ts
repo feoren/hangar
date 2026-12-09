@@ -12,6 +12,8 @@ export const BRAIN_DESIGNS = [
   "biolume",
   "terminal",
   "thermal",
+  "aurora",
+  "kintsugi",
 ] as const;
 export type BrainDesign = (typeof BRAIN_DESIGNS)[number];
 
@@ -32,6 +34,8 @@ export const DESIGN_NAMES: Record<BrainDesign, MessageKey> = {
   biolume: "brain.design.biolume",
   terminal: "brain.design.terminal",
   thermal: "brain.design.thermal",
+  aurora: "brain.design.aurora",
+  kintsugi: "brain.design.kintsugi",
 };
 
 export const DESIGN_SHOWS: Record<BrainDesign, MessageKey> = {
@@ -42,4 +46,6 @@ export const DESIGN_SHOWS: Record<BrainDesign, MessageKey> = {
   biolume: "brain.designShows.biolume",
   terminal: "brain.designShows.terminal",
   thermal: "brain.designShows.thermal",
+  aurora: "brain.designShows.aurora",
+  kintsugi: "brain.designShows.kintsugi",
 };

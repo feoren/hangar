@@ -683,12 +683,102 @@ const CONTRAST_TERMINAL = scheme(
   ),
 );
 
+const SAGE_TERMINAL = scheme(
+  {
+    background: "#e6ece4",
+    foreground: "#1e2620",
+    cursor: "#146629",
+    selectionBackground: "#b9d4ba",
+  },
+  ansi(
+    "#1e2620",
+    ["#b51d28", "#11602a", "#704500", "#0b57b8", "#6b43c2", "#14676d"],
+    "#4d594f",
+    "#525e55",
+    ["#9c0e24", "#156a2d", "#5a3700", "#0550a8", "#6235b2", "#115a5b"],
+    "#56625a",
+  ),
+);
+
+const BLOSSOM_TERMINAL = scheme(
+  {
+    background: "#f3e8ea",
+    foreground: "#2b2024",
+    cursor: "#9e2a70",
+    selectionBackground: "#e6c3cf",
+  },
+  ansi(
+    "#2b2024",
+    ["#b51d28", "#11602a", "#704500", "#0b57b8", "#6b43c2", "#14676d"],
+    "#5f4c53",
+    "#655259",
+    ["#9c0e24", "#156a2d", "#5a3700", "#0550a8", "#6235b2", "#115a5b"],
+    "#69565d",
+  ),
+);
+
+const OCEAN_TERMINAL = scheme(
+  {
+    background: "#0a1a21",
+    foreground: "#d5e6ea",
+    cursor: "#4fd0d8",
+    selectionBackground: "#1f4d60",
+  },
+  ansi(
+    "#17303a",
+    ["#f4777a", "#5cbf8a", "#d3a94a", "#5aaef2", "#a99af2", "#3cc9d0"],
+    "#b0c7ce",
+    "#6c8a94",
+    ["#ff9c98", "#7bd6a4", "#e6c06a", "#84c6ff", "#c8bcff", "#6ee0e6"],
+    "#f0f9fb",
+  ),
+);
+
+const PLUM_TERMINAL = scheme(
+  {
+    background: "#1a1320",
+    foreground: "#e6dcec",
+    cursor: "#c9a6ff",
+    selectionBackground: "#4a3566",
+  },
+  ansi(
+    "#2c2237",
+    ["#f4738a", "#74b873", "#d2a04a", "#7fa4f7", "#c690f2", "#58c0cc"],
+    "#c3b6cc",
+    "#83748f",
+    ["#ff9aaa", "#93d190", "#e6bd6c", "#a3beff", "#deb6ff", "#7fd8e2"],
+    "#f8f2fc",
+  ),
+);
+
+const ESPRESSO_TERMINAL = scheme(
+  {
+    background: "#1b1512",
+    foreground: "#ebe1d7",
+    cursor: "#f0b36a",
+    selectionBackground: "#523d2c",
+  },
+  ansi(
+    "#2f2520",
+    ["#f27a62", "#8fb35a", "#d9a441", "#7aa9dc", "#cf8fc0", "#62b9b0"],
+    "#c9baab",
+    "#8a796b",
+    ["#ff9f88", "#abcc78", "#efc069", "#9cc3ee", "#e4b0d8", "#86d2c9"],
+    "#faf3ea",
+  ),
+);
+
 /** Hangar's scheme per appearance; light and dark are the palettes it always had. */
 const HANGAR: Record<Appearance, TerminalColors> = {
   light: TERMINAL_THEMES.light,
   paper: PAPER_TERMINAL,
+  sage: SAGE_TERMINAL,
+  blossom: BLOSSOM_TERMINAL,
   fog: FOG_TERMINAL,
   twilight: TWILIGHT_TERMINAL,
+  ocean: OCEAN_TERMINAL,
+  plum: PLUM_TERMINAL,
+  espresso: ESPRESSO_TERMINAL,
   dark: TERMINAL_THEMES.dark,
   midnight: MIDNIGHT_TERMINAL,
   contrast: CONTRAST_TERMINAL,

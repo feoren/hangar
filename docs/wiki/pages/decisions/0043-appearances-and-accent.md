@@ -6,7 +6,7 @@ superseded_by:
 tags: [ui, design-tokens, accessibility, terminal, settings]
 sources: []
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-09
 ---
 
 # ADR 0043: Appearances and accent color
@@ -27,11 +27,13 @@ other than Hangar's, the state colors (`stateLook.ts`) and the README mock.
    but the results cannot be tuned by eye, and contrast would still need checking.
 
 ## Decision
-- **Seven appearances** (`src/appearance.ts`), each marked light or dark (`mode`):
-  Light (revised: light gray instead of white, softer lines), Paper (warm off-white), Fog (medium
-  gray), Twilight (muted blue-gray), Dark (unchanged), Midnight (almost black, for OLED) and High
-  contrast. High contrast is **dark**: agent CLIs draw for dark terminals, and most operating
-  systems' contrast themes are dark.
+- **Twelve appearances** (`src/appearance.ts`; seven at first, the owner asked for twelve on
+  2026-12-09: Sage, Blossom, Ocean, Plum and Espresso joined), each marked light or dark
+  (`mode`): Light (revised: light gray instead of white, softer lines), Paper (warm off-white),
+  Sage (gray-green), Blossom (dusty rose), Fog (medium gray), Twilight (muted blue-gray), Ocean
+  (petrol), Plum (deep violet), Espresso (warm brown), Dark (unchanged), Midnight (almost black,
+  for OLED) and High contrast. High contrast is **dark**: agent CLIs draw for dark terminals, and
+  most operating systems' contrast themes are dark.
 - **Mode and tokens.** `applyAppearance` sets `data-theme` to the mode (so every existing light
   rule keeps working), `data-appearance` for scoped rules (the notes panel's look),
   `color-scheme`, and
@@ -97,17 +99,22 @@ other than Hangar's, the state colors (`stateLook.ts`) and the README mock.
 - Contrast ratios computed with the WCAG 2 formula in `theme.ts` (`contrastRatio`), checked by
   `appearance.test.ts`, `terminalSchemes.test.ts`, `noteLookCss.test.ts` and
   `attentionLook.test.ts`.
-- Lowest ratios measured on 2026-12-06 (the mode's CSS block plus the appearance; text, muted
-  text and state colors on `--bg`, `--panel`, `--panel-raised` and, for text and muted text,
-  `--hover`; the accent as text over all five accents; button text over all five accents on both
-  button states):
+- Lowest ratios measured on 2026-12-06, the five newer appearances on 2026-12-09 (the mode's CSS
+  block plus the appearance; text, muted text and state colors on `--bg`, `--panel`,
+  `--panel-raised` and, for text and muted text, `--hover`; the accent as text over all five
+  accents; button text over all five accents on both button states):
 
 | Appearance | Mode | Level | Text | Muted text | Accent as text | Button text | State colors |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Light | light | AA | 10.71 | 4.83 | 5.07 | 6.66 | 4.97 |
 | Paper | light | AA | 9.88 | 5.19 | 5.25 | 6.89 | 5.07 |
+| Sage | light | AA | 10.35 | 5.38 | 5.15 | 6.89 | 5.47 |
+| Blossom | light | AA | 10.25 | 5.51 | 5.10 | 6.89 | 5.41 |
 | Fog | light | AA | 8.07 | 5.50 | 5.20 | 10.38 | 5.00 |
 | Twilight | dark | AA | 8.04 | 4.58 | 5.74 | 4.72 | 5.04 |
+| Ocean | dark | AA | 9.58 | 5.21 | 5.70 | 4.72 | 6.20 |
+| Plum | dark | AA | 10.09 | 5.38 | 6.17 | 4.72 | 6.71 |
+| Espresso | dark | AA | 10.21 | 5.46 | 6.11 | 4.72 | 6.64 |
 | Dark | dark | AA | 10.58 | 4.58 | 6.44 | 4.72 | 5.61 |
 | Midnight | dark | AA | 10.98 | 5.02 | 7.67 | 4.72 | 6.68 |
 | High contrast | dark | AAA | 15.13 | 10.21 | 11.06 | 11.73 | 8.72 |

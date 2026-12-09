@@ -216,7 +216,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Startziel                                       | start target                      | where the next session starts, `startTarget.ts`                                                       |
 | Laufende Projekte                               | running projects                  | project folders of running sessions, folder menu                                                      |
 | Suchleiste, Treffer                             | search bar, match                 | `SearchBar.tsx`                                                                                       |
-| Erscheinungsbild                                | appearance                        | the app's full color set: Light, Paper, Fog, Twilight, Dark, Midnight, High contrast; `appearance.ts` |
+| Erscheinungsbild                                | appearance                        | the app's full color set: Light, Paper, Fog, Twilight, Dark, Midnight, plus six more; `appearance.ts` |
 | Modus (hell, dunkel)                            | mode                              | light or dark, the mark every appearance carries; `data-theme`                                        |
 | Akzentfarbe                                     | accent color                      | buttons, focus, selection and links; `accent`                                                         |
 | System-Paar                                     | system pair                       | the light and the dark appearance "System" shows                                                      |

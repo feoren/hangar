@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { APPEARANCES } from "./appearance";
+import { APPEARANCE_NAMES } from "./appearanceMenu";
 import { createTranslator, LANGUAGES } from "./i18n";
 import {
   ESSENTIAL_SETTINGS,
@@ -199,6 +201,12 @@ describe("searchSettings", () => {
   it("highlights only letters of the name", () => {
     for (const hit of searchSettings("chim", en)) {
       expect(hit.positions.every((position) => position < hit.label.length)).toBe(true);
+    }
+  });
+
+  it("finds the appearance by the name of every one of them", () => {
+    for (const appearance of APPEARANCES) {
+      expect(settingEntry("theme").keywords, appearance).toContain(APPEARANCE_NAMES[appearance]);
     }
   });
 

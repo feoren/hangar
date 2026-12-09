@@ -8862,6 +8862,26 @@ label.setting-line:hover {
   --selected: #3e3628;
 }
 
+:root[data-appearance="sage"] .notes.note-look {
+  --selected: #dfe0c6;
+}
+
+:root[data-appearance="blossom"] .notes.note-look {
+  --selected: #ead8c4;
+}
+
+:root[data-appearance="ocean"] .notes.note-look {
+  --selected: #2b3a33;
+}
+
+:root[data-appearance="plum"] .notes.note-look {
+  --selected: #3d2f2b;
+}
+
+:root[data-appearance="espresso"] .notes.note-look {
+  --selected: #45351f;
+}
+
 :root[data-appearance="midnight"] .notes.note-look {
   --selected: #1f1b14;
 }
@@ -15154,11 +15174,17 @@ body.session-dragging .session-actions {
    with its still picture, the picked one in the accent color. */
 .shape-tiles {
   display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.shape-tiles.design-tiles {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 @media (max-width: 520px) {
-  .shape-tiles {
+  .shape-tiles,
+  .shape-tiles.design-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -15168,8 +15194,8 @@ body.session-dragging .session-actions {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 8px 6px 6px;
+  gap: 2px;
+  padding: 4px 4px 5px;
   color: var(--muted);
   cursor: pointer;
   background: var(--bg);
@@ -15201,8 +15227,7 @@ body.session-dragging .session-actions {
 
 .shape-picture {
   width: 100%;
-  height: auto;
-  aspect-ratio: 5 / 4;
+  height: 72px;
   fill: currentcolor;
 }
 

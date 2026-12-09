@@ -119,9 +119,21 @@ describe("resolving an appearance", () => {
 });
 
 describe("modes", () => {
+  it("offers twelve appearances", () => {
+    expect(new Set(APPEARANCES).size).toBe(12);
+  });
+
   it("marks each appearance light or dark", () => {
-    expect(appearancesOfMode("light")).toEqual(["light", "paper", "fog"]);
-    expect(appearancesOfMode("dark")).toEqual(["twilight", "dark", "midnight", "contrast"]);
+    expect(appearancesOfMode("light")).toEqual(["light", "paper", "sage", "blossom", "fog"]);
+    expect(appearancesOfMode("dark")).toEqual([
+      "twilight",
+      "ocean",
+      "plum",
+      "espresso",
+      "dark",
+      "midnight",
+      "contrast",
+    ]);
   });
 
   it("holds high contrast to AAA and everything else to AA", () => {

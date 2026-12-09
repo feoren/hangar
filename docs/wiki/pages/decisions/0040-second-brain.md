@@ -6,7 +6,7 @@ superseded_by:
 tags: [second-brain, webgl, notes, git, claims, sidebar, minimap, performance, power-saving, search, context, shapes, designs]
 sources: []
 created: 2026-12-05
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # ADR 0040: The second brain
@@ -210,6 +210,8 @@ the big view's head beside the shape. The table is data (`DESIGN_LOOKS` in
 | Bioluminescence | soft cyan glow in the deep sea | the same dark stage |
 | Terminal | green phosphor on black with scan lines | the same dark stage |
 | Thermal | colors by age: a ramp from cold blue (a year or older, or no time) to white hot (today), on a log scale of days; a folder takes its warmest file | the same dark stage |
+| Aurora | green and violet northern lights on a night sky | the same dark stage |
+| Kintsugi | gold seams on black lacquer | gold and slate ink on white porcelain, drawn without additive glow |
 
 Dark designs keep their dark stage in the light theme on purpose: their colors only work as light
 on dark, and the stage is a framed picture inside the light page. The agents' state colors
