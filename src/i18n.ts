@@ -1665,6 +1665,10 @@ const de = {
   "localServer.required": "erforderlich",
   "localServer.showKey": "Schlüssel anzeigen",
   "localServer.replace": "Ersetzen",
+  "localServer.saved": "Gespeichert",
+  "localServer.resetAddress": "Auf Standard zurücksetzen",
+  "localServer.removeKey": "Schlüssel entfernen",
+  "localServer.keyRequiredAbout": "Ohne Schlüssel antwortet dieser Server nicht.",
   "localServer.keyPlaceholder": "Schlüssel einfügen",
   "localServer.keyOptionalShort": "Nur nötig, wenn dein Server einen Schlüssel verlangt.",
   "localServer.keyRequiredShort":
@@ -1683,10 +1687,7 @@ const de = {
   "localServer.status.starting": "Startet …",
   "providers.localHelp":
     "Hangar findet diese Server auf diesem Computer von selbst. Läuft einer auf einem anderen Port oder Computer, trag seine Adresse ein; leer heißt Standard. Schlüssel bleiben im Schlüsselbund deines Systems und gehen nur an ihren Server.",
-  "providers.reset": "Zurücksetzen",
   "providers.addressChecking": "Adresse wird geprüft …",
-  "providers.reachable": "Erreichbar",
-  "providers.unreachable": "Unter dieser Adresse nicht erreichbar.",
   "providers.defaultOnly":
     "Seine Modelle gibt es nicht für Programme, die nur die Standardadresse erreichen: {programs}.",
   "terminal.localKeyNeeded":
@@ -5081,6 +5082,10 @@ const en: Record<MessageKey, string> = {
   "localServer.required": "required",
   "localServer.showKey": "Show key",
   "localServer.replace": "Replace",
+  "localServer.saved": "Saved",
+  "localServer.resetAddress": "Reset to default",
+  "localServer.removeKey": "Remove key",
+  "localServer.keyRequiredAbout": "This server does not answer without a key.",
   "localServer.keyPlaceholder": "Paste key",
   "localServer.keyOptionalShort": "Only needed if your server asks for a key.",
   "localServer.keyRequiredShort": "Unsloth needs a key. Create it in Unsloth under Settings > API.",
@@ -5098,10 +5103,7 @@ const en: Record<MessageKey, string> = {
   "localServer.status.starting": "Starting …",
   "providers.localHelp":
     "Hangar finds these servers on this computer by itself. If one runs on another port or computer, enter its address; empty means the default. Keys stay in your system's keychain and go only to their server.",
-  "providers.reset": "Reset",
   "providers.addressChecking": "Checking the address…",
-  "providers.reachable": "Reachable",
-  "providers.unreachable": "Not reachable at this address.",
   "providers.defaultOnly":
     "Its models are not offered for programs that only reach the default address: {programs}.",
   "terminal.localKeyNeeded":
@@ -8521,6 +8523,10 @@ const el: Record<MessageKey, string> = {
   "localServer.required": "απαιτείται",
   "localServer.showKey": "Εμφάνιση κλειδιού",
   "localServer.replace": "Αντικατάσταση",
+  "localServer.saved": "Αποθηκεύτηκε",
+  "localServer.resetAddress": "Επαναφορά στην προεπιλογή",
+  "localServer.removeKey": "Αφαίρεση κλειδιού",
+  "localServer.keyRequiredAbout": "Αυτός ο διακομιστής δεν απαντά χωρίς κλειδί.",
   "localServer.keyPlaceholder": "Επικόλληση κλειδιού",
   "localServer.keyOptionalShort": "Χρειάζεται μόνο αν ο διακομιστής σου ζητά κλειδί.",
   "localServer.keyRequiredShort":
@@ -8539,10 +8545,7 @@ const el: Record<MessageKey, string> = {
   "localServer.status.starting": "Εκκίνηση …",
   "providers.localHelp":
     "Το Hangar βρίσκει μόνο του αυτούς τους διακομιστές σε αυτόν τον υπολογιστή. Αν κάποιος τρέχει σε άλλη θύρα ή άλλον υπολογιστή, γράψε τη διεύθυνσή του· κενό σημαίνει την προεπιλογή. Τα κλειδιά μένουν στην κλειδοθήκη του συστήματός σου και πηγαίνουν μόνο στον διακομιστή τους.",
-  "providers.reset": "Επαναφορά",
   "providers.addressChecking": "Έλεγχος διεύθυνσης…",
-  "providers.reachable": "Προσβάσιμο",
-  "providers.unreachable": "Δεν είναι προσβάσιμο σε αυτή τη διεύθυνση.",
   "providers.defaultOnly":
     "Τα μοντέλα του δεν προσφέρονται για προγράμματα που φτάνουν μόνο στην προεπιλεγμένη διεύθυνση: {programs}.",
   "terminal.localKeyNeeded":
@@ -11992,6 +11995,10 @@ const es: Record<MessageKey, string> = {
   "localServer.required": "obligatoria",
   "localServer.showKey": "Mostrar clave",
   "localServer.replace": "Reemplazar",
+  "localServer.saved": "Guardado",
+  "localServer.resetAddress": "Restablecer la predeterminada",
+  "localServer.removeKey": "Quitar la clave",
+  "localServer.keyRequiredAbout": "Este servidor no responde sin clave.",
   "localServer.keyPlaceholder": "Pega la clave",
   "localServer.keyOptionalShort": "Solo hace falta si tu servidor pide una clave.",
   "localServer.keyRequiredShort":
@@ -12010,10 +12017,7 @@ const es: Record<MessageKey, string> = {
   "localServer.status.starting": "Iniciando …",
   "providers.localHelp":
     "Hangar encuentra estos servidores en este ordenador por sí solo. Si uno funciona en otro puerto u ordenador, escribe su dirección; vacío significa la predeterminada. Las claves se quedan en el llavero de tu sistema y solo van a su servidor.",
-  "providers.reset": "Restablecer",
   "providers.addressChecking": "Comprobando la dirección…",
-  "providers.reachable": "Accesible",
-  "providers.unreachable": "No es accesible en esta dirección.",
   "providers.defaultOnly":
     "Sus modelos no se ofrecen a los programas que solo llegan a la dirección predeterminada: {programs}.",
   "terminal.localKeyNeeded":
@@ -15452,6 +15456,10 @@ const fr: Record<MessageKey, string> = {
   "localServer.required": "obligatoire",
   "localServer.showKey": "Afficher la clé",
   "localServer.replace": "Remplacer",
+  "localServer.saved": "Enregistré",
+  "localServer.resetAddress": "Revenir à l'adresse par défaut",
+  "localServer.removeKey": "Supprimer la clé",
+  "localServer.keyRequiredAbout": "Ce serveur ne répond pas sans clé.",
   "localServer.keyPlaceholder": "Colle la clé",
   "localServer.keyOptionalShort": "Utile seulement si ton serveur demande une clé.",
   "localServer.keyRequiredShort":
@@ -15470,10 +15478,7 @@ const fr: Record<MessageKey, string> = {
   "localServer.status.starting": "Démarrage …",
   "providers.localHelp":
     "Hangar trouve ces serveurs tout seul sur cet ordinateur. Si l'un tourne sur un autre port ou un autre ordinateur, saisis son adresse ; vide signifie l'adresse par défaut. Les clés restent dans le trousseau de ton système et ne vont qu'à leur serveur.",
-  "providers.reset": "Réinitialiser",
   "providers.addressChecking": "Vérification de l'adresse…",
-  "providers.reachable": "Joignable",
-  "providers.unreachable": "Injoignable à cette adresse.",
   "providers.defaultOnly":
     "Ses modèles ne sont pas proposés aux programmes qui n'atteignent que l'adresse par défaut : {programs}.",
   "terminal.localKeyNeeded":
@@ -18920,6 +18925,10 @@ const it: Record<MessageKey, string> = {
   "localServer.required": "obbligatoria",
   "localServer.showKey": "Mostra chiave",
   "localServer.replace": "Sostituisci",
+  "localServer.saved": "Salvato",
+  "localServer.resetAddress": "Ripristina il predefinito",
+  "localServer.removeKey": "Rimuovi la chiave",
+  "localServer.keyRequiredAbout": "Questo server non risponde senza chiave.",
   "localServer.keyPlaceholder": "Incolla la chiave",
   "localServer.keyOptionalShort": "Serve solo se il tuo server chiede una chiave.",
   "localServer.keyRequiredShort":
@@ -18938,10 +18947,7 @@ const it: Record<MessageKey, string> = {
   "localServer.status.starting": "Avvio …",
   "providers.localHelp":
     "Hangar trova da solo questi server su questo computer. Se uno gira su un'altra porta o su un altro computer, inserisci il suo indirizzo; vuoto significa quello predefinito. Le chiavi restano nel portachiavi del tuo sistema e vanno solo al loro server.",
-  "providers.reset": "Ripristina",
   "providers.addressChecking": "Verifica dell'indirizzo…",
-  "providers.reachable": "Raggiungibile",
-  "providers.unreachable": "Non raggiungibile a questo indirizzo.",
   "providers.defaultOnly":
     "I suoi modelli non sono offerti ai programmi che raggiungono solo l'indirizzo predefinito: {programs}.",
   "terminal.localKeyNeeded":
@@ -22375,6 +22381,10 @@ const ja: Record<MessageKey, string> = {
   "localServer.required": "必須",
   "localServer.showKey": "キーを表示",
   "localServer.replace": "置き換える",
+  "localServer.saved": "保存しました",
+  "localServer.resetAddress": "既定に戻す",
+  "localServer.removeKey": "キーを削除",
+  "localServer.keyRequiredAbout": "このサーバーはキーがないと応答しません。",
   "localServer.keyPlaceholder": "キーを貼り付け",
   "localServer.keyOptionalShort": "サーバーがキーを求める場合だけ必要です。",
   "localServer.keyRequiredShort":
@@ -22393,10 +22403,7 @@ const ja: Record<MessageKey, string> = {
   "localServer.status.starting": "起動中 …",
   "providers.localHelp":
     "Hangar はこのコンピューター上のこれらのサーバーを自動で見つけます。別のポートや別のコンピューターで動いている場合はアドレスを入力してください。空欄なら既定のアドレスです。キーは OS のキーチェーンに保存され、そのサーバーにだけ送られます。",
-  "providers.reset": "リセット",
   "providers.addressChecking": "アドレスを確認しています…",
-  "providers.reachable": "接続できます",
-  "providers.unreachable": "このアドレスには接続できません。",
   "providers.defaultOnly":
     "既定のアドレスにしか接続できないプログラムには、このサーバーのモデルは表示されません: {programs}。",
   "terminal.localKeyNeeded":
@@ -25804,6 +25811,10 @@ const pl: Record<MessageKey, string> = {
   "localServer.required": "wymagany",
   "localServer.showKey": "Pokaż klucz",
   "localServer.replace": "Zastąp",
+  "localServer.saved": "Zapisano",
+  "localServer.resetAddress": "Przywróć domyślny",
+  "localServer.removeKey": "Usuń klucz",
+  "localServer.keyRequiredAbout": "Ten serwer nie odpowiada bez klucza.",
   "localServer.keyPlaceholder": "Wklej klucz",
   "localServer.keyOptionalShort": "Potrzebny tylko wtedy, gdy twój serwer prosi o klucz.",
   "localServer.keyRequiredShort": "Unsloth wymaga klucza. Utwórz go w Unsloth w Settings > API.",
@@ -25821,10 +25832,7 @@ const pl: Record<MessageKey, string> = {
   "localServer.status.starting": "Uruchamianie …",
   "providers.localHelp":
     "Hangar sam znajduje te serwery na tym komputerze. Jeśli któryś działa na innym porcie lub komputerze, wpisz jego adres; puste pole oznacza adres domyślny. Klucze zostają w pęku kluczy twojego systemu i trafiają tylko do swojego serwera.",
-  "providers.reset": "Przywróć",
   "providers.addressChecking": "Sprawdzanie adresu…",
-  "providers.reachable": "Osiągalny",
-  "providers.unreachable": "Nieosiągalny pod tym adresem.",
   "providers.defaultOnly":
     "Jego modele nie są oferowane programom, które docierają tylko pod adres domyślny: {programs}.",
   "terminal.localKeyNeeded":
@@ -29225,6 +29233,10 @@ const pt: Record<MessageKey, string> = {
   "localServer.required": "obrigatória",
   "localServer.showKey": "Mostrar chave",
   "localServer.replace": "Substituir",
+  "localServer.saved": "Salvo",
+  "localServer.resetAddress": "Restaurar o padrão",
+  "localServer.removeKey": "Remover a chave",
+  "localServer.keyRequiredAbout": "Este servidor não responde sem chave.",
   "localServer.keyPlaceholder": "Cole a chave",
   "localServer.keyOptionalShort": "Só é necessária se o seu servidor pedir uma chave.",
   "localServer.keyRequiredShort":
@@ -29243,10 +29255,7 @@ const pt: Record<MessageKey, string> = {
   "localServer.status.starting": "Iniciando …",
   "providers.localHelp":
     "O Hangar encontra estes servidores neste computador sozinho. Se um deles roda em outra porta ou outro computador, informe o endereço; vazio significa o padrão. As chaves ficam no chaveiro do seu sistema e vão só para o servidor delas.",
-  "providers.reset": "Redefinir",
   "providers.addressChecking": "Verificando o endereço…",
-  "providers.reachable": "Acessível",
-  "providers.unreachable": "Inacessível neste endereço.",
   "providers.defaultOnly":
     "Seus modelos não são oferecidos aos programas que só alcançam o endereço padrão: {programs}.",
   "terminal.localKeyNeeded":
@@ -32644,6 +32653,10 @@ const ru: Record<MessageKey, string> = {
   "localServer.required": "обязательно",
   "localServer.showKey": "Показать ключ",
   "localServer.replace": "Заменить",
+  "localServer.saved": "Сохранено",
+  "localServer.resetAddress": "Вернуть адрес по умолчанию",
+  "localServer.removeKey": "Удалить ключ",
+  "localServer.keyRequiredAbout": "Без ключа этот сервер не отвечает.",
   "localServer.keyPlaceholder": "Вставь ключ",
   "localServer.keyOptionalShort": "Нужен, только если твой сервер требует ключ.",
   "localServer.keyRequiredShort": "Unsloth требует ключ. Создай его в Unsloth, в Settings > API.",
@@ -32661,10 +32674,7 @@ const ru: Record<MessageKey, string> = {
   "localServer.status.starting": "Запуск …",
   "providers.localHelp":
     "Hangar сам находит эти серверы на этом компьютере. Если какой-то работает на другом порту или компьютере, укажи его адрес; пустое поле означает адрес по умолчанию. Ключи хранятся в связке ключей твоей системы и уходят только своему серверу.",
-  "providers.reset": "Сбросить",
   "providers.addressChecking": "Проверка адреса…",
-  "providers.reachable": "Доступен",
-  "providers.unreachable": "Недоступен по этому адресу.",
   "providers.defaultOnly":
     "Его модели не предлагаются программам, которые подключаются только к адресу по умолчанию: {programs}.",
   "terminal.localKeyNeeded":
@@ -36039,6 +36049,10 @@ const tr: Record<MessageKey, string> = {
   "localServer.required": "zorunlu",
   "localServer.showKey": "Anahtarı göster",
   "localServer.replace": "Değiştir",
+  "localServer.saved": "Kaydedildi",
+  "localServer.resetAddress": "Varsayılana dön",
+  "localServer.removeKey": "Anahtarı kaldır",
+  "localServer.keyRequiredAbout": "Bu sunucu anahtar olmadan yanıt vermez.",
   "localServer.keyPlaceholder": "Anahtarı yapıştır",
   "localServer.keyOptionalShort": "Yalnızca sunucun bir anahtar istiyorsa gerekir.",
   "localServer.keyRequiredShort":
@@ -36057,10 +36071,7 @@ const tr: Record<MessageKey, string> = {
   "localServer.status.starting": "Başlatılıyor …",
   "providers.localHelp":
     "Hangar bu sunucuları bu bilgisayarda kendisi bulur. Biri başka bir portta ya da bilgisayarda çalışıyorsa adresini gir; boş alan varsayılan demektir. Anahtarlar sisteminin anahtar zincirinde kalır ve yalnızca kendi sunucularına gider.",
-  "providers.reset": "Sıfırla",
   "providers.addressChecking": "Adres kontrol ediliyor…",
-  "providers.reachable": "Erişilebilir",
-  "providers.unreachable": "Bu adreste erişilemiyor.",
   "providers.defaultOnly":
     "Modelleri, yalnızca varsayılan adrese ulaşabilen programlara sunulmaz: {programs}.",
   "terminal.localKeyNeeded":
@@ -39335,6 +39346,10 @@ const zh: Record<MessageKey, string> = {
   "localServer.required": "必填",
   "localServer.showKey": "显示密钥",
   "localServer.replace": "替换",
+  "localServer.saved": "已保存",
+  "localServer.resetAddress": "恢复默认",
+  "localServer.removeKey": "移除密钥",
+  "localServer.keyRequiredAbout": "没有密钥时此服务器不会响应。",
   "localServer.keyPlaceholder": "粘贴密钥",
   "localServer.keyOptionalShort": "仅当你的服务器要求密钥时才需要。",
   "localServer.keyRequiredShort": "Unsloth 需要密钥。请在 Unsloth 的 Settings > API 中创建。",
@@ -39352,10 +39367,7 @@ const zh: Record<MessageKey, string> = {
   "localServer.status.starting": "正在启动 …",
   "providers.localHelp":
     "Hangar 会自动在这台电脑上找到这些服务器。如果某个服务器运行在其他端口或电脑上，请输入它的地址；留空表示默认地址。密钥只保存在系统钥匙串中，并且只发送给对应的服务器。",
-  "providers.reset": "重置",
   "providers.addressChecking": "正在检查地址…",
-  "providers.reachable": "可以连接",
-  "providers.unreachable": "此地址无法连接。",
   "providers.defaultOnly": "只能访问默认地址的程序无法使用它的模型：{programs}。",
   "terminal.localKeyNeeded":
     "[{program} 无法向 {server} 传递密钥，而 {server} 只在带密钥时才响应。请启动其他程序，或在服务器上关闭密钥。]",

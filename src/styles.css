@@ -7650,24 +7650,27 @@ label.setting-line:hover {
   margin-top: var(--space-1);
 }
 
-/* Settings > Providers, local models (LocalServerSettings.tsx): one card per server. Its head
-   holds the mark, the name and the state as a dot and a word; below it the address and the API key
-   as labelled fields, one under the other. A server that is not running stays fully usable, only
-   its mark and state step back. */
+/* Settings > Providers, local models (LocalServerSettings.tsx): one card per server, two cards
+   side by side where the panel is wide. Its head holds the mark, the name and the state as a dot
+   and a word; below it the address and the API key, side by side in a wide card and one under
+   the other in a narrow one. No Save buttons: the fields save themselves. A server that is not
+   running stays fully usable, only its mark and state step back. */
 .server-cards {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
   gap: var(--space-1);
 }
 
 .server-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: calc(var(--space-1) * 1.5);
   min-width: 0;
-  padding: var(--space-2);
+  padding: calc(var(--space-1) * 1.5) var(--space-2) var(--space-2);
   background: var(--panel-raised);
   border: 1px solid var(--border);
   border-radius: 8px;
+  container: server-card / inline-size;
 }
 
 .server-card-head {
@@ -7680,11 +7683,11 @@ label.setting-line:hover {
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   color: var(--text);
   background: color-mix(in srgb, var(--text) 7%, transparent);
-  border-radius: 7px;
+  border-radius: 6px;
 }
 
 .server-card:not(.running) .server-card-mark {
@@ -7692,7 +7695,7 @@ label.setting-line:hover {
   background: color-mix(in srgb, var(--muted) 10%, transparent);
 }
 
-/* Name and state on one line (the state wraps below the name in a narrow window), then the next
+/* Name and state on one line (the state wraps below the name in a narrow card), then the next
    step and its button. */
 .server-card-title {
   display: flex;
@@ -7700,16 +7703,16 @@ label.setting-line:hover {
   flex-direction: column;
   gap: 4px;
   align-items: flex-start;
-  min-width: 0;
-  min-height: 32px;
   justify-content: center;
+  min-width: 0;
+  min-height: 28px;
 }
 
 .server-card-line {
   display: flex;
   flex-wrap: wrap;
   gap: 2px var(--space-1);
-  align-items: center;
+  align-items: baseline;
 }
 
 .server-card-name {
@@ -7776,26 +7779,33 @@ label.setting-line:hover {
   color: var(--muted);
 }
 
+/* Address and key: one column, two once the card is wide enough for both addresses to read. */
 .server-card-fields {
   display: grid;
-  gap: var(--space-2);
-  margin-top: 4px;
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--border);
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--space-1) * 1.5) var(--space-2);
+}
+
+@container server-card (min-width: 440px) {
+  .server-card-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .server-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
   min-width: 0;
 }
 
+/* One height for every label line, with or without its tag, so the fields beside each other
+   start on the same line. */
 .server-field-head {
   display: flex;
-  gap: var(--space-1);
+  gap: 6px;
   align-items: center;
-  min-height: 22px;
+  height: 20px;
+  margin-bottom: 4px;
 }
 
 .server-field-label {
@@ -7803,23 +7813,15 @@ label.setting-line:hover {
   font-weight: 600;
 }
 
-.server-field-aside {
-  margin-left: auto;
-}
-
-.server-field-aside .link-button {
-  padding: 2px 4px;
-  font-size: 12px;
-}
-
 /* "optional" in a quiet chip, "required" in the warn color: the difference shows at a glance. */
 .server-tag {
-  padding: 1px 7px;
+  padding: 0 7px;
   font-size: 11px;
   line-height: 16px;
   color: var(--muted);
   background: var(--count-chip-bg);
   border-radius: 999px;
+  cursor: default;
 }
 
 .server-tag.required {
@@ -7827,28 +7829,27 @@ label.setting-line:hover {
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
-.server-field-row {
+/* The field with its icons inside the right edge: reset, show the key, remove it. */
+.server-input-wrap {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px var(--space-1);
-  align-items: center;
-}
-
-/* Save waits for something to save: it steps back until then, and says so to a screen reader. */
-.server-field-row > .secondary-button[aria-disabled="true"] {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.server-field-row > .secondary-button[aria-disabled="true"]:hover {
-  background: var(--panel);
+  min-width: 0;
 }
 
 .server-input {
-  flex: 1 1 120px;
+  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
-  min-height: 30px;
+  height: 30px;
   box-sizing: border-box;
+}
+
+.server-input-wrap.with-icon > .server-input {
+  padding-right: 32px;
+}
+
+.server-input-wrap.with-icons > .server-input {
+  padding-right: 60px;
 }
 
 .server-address-input {
@@ -7856,45 +7857,79 @@ label.setting-line:hover {
   font-size: 12px;
 }
 
-/* The key field with its eye inside the right edge. */
-.server-secret {
-  position: relative;
-  display: flex;
-  flex: 1 1 120px;
-  min-width: 0;
-}
-
-.server-secret > .server-input {
-  flex: 1 1 auto;
-  padding-right: 34px;
-}
-
-.server-secret-toggle {
+.server-field-icons {
   position: absolute;
-  top: 50%;
+  top: 2px;
   right: 2px;
+  display: flex;
+  gap: 2px;
+}
+
+.server-input-wrap > .server-field-icon {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+.server-field-icon {
   display: grid;
+  flex: none;
   place-items: center;
   width: 26px;
   height: 26px;
   color: var(--muted);
   border-radius: 4px;
-  transform: translateY(-50%);
 }
 
-.server-secret-toggle:hover,
-.server-secret-toggle[aria-pressed="true"] {
+.server-field-icon:hover,
+.server-field-icon[aria-pressed="true"] {
   color: var(--text);
 }
 
-.server-secret-toggle:hover {
+.server-field-icon:hover {
   background: var(--hover);
+}
+
+/* A stored key: the same box as the field, so nothing jumps when one turns into the other. */
+.server-key-stored {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 30px;
+  padding: 0 2px 0 8px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--ok) 6%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.server-key-ok {
+  display: inline-flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.server-key-ok > svg {
+  flex: none;
+  color: var(--ok);
+}
+
+.server-key-stored > .server-key-replace {
+  padding: 2px 6px;
+  font-size: 12px;
 }
 
 .server-field-help {
   font-size: 12px;
   line-height: 1.45;
   color: var(--muted);
+}
+
+.server-field-help:not(:empty) {
+  margin-top: 6px;
 }
 
 .server-field-help.error-text {
@@ -7909,39 +7944,26 @@ label.setting-line:hover {
   margin-top: 2px;
 }
 
-.server-warning {
+.server-warn,
+.server-ok {
   display: flex;
   gap: 6px;
   align-items: flex-start;
   color: var(--text);
 }
 
-.server-warning > svg {
+.server-warn > svg,
+.server-ok > svg {
   flex: none;
   margin-top: 2px;
+}
+
+.server-warn > svg {
   color: var(--warn);
 }
 
-.server-key-stored {
-  justify-content: space-between;
-  min-height: 30px;
-}
-
-.server-key-ok {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  font-size: 12px;
-}
-
-.server-key-ok > svg {
-  flex: none;
+.server-ok > svg {
   color: var(--ok);
-}
-
-.server-key-actions {
-  display: inline-flex;
-  gap: 4px;
 }
 
 /* Settings > Providers: which agent can use which model source. Text only, no frames: the state

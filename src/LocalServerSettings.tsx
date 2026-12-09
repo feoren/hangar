@@ -1,19 +1,20 @@
 // Settings, "Providers": the local model servers (ADR 0022), one card each. The card's head shows
 // the server's mark, its name and its live state in a word (from the same state as the top bar's
 // badges), with "Start server" where Hangar can start it (LM Studio) and the next step in one
-// sentence where its program runs without it. Below sit two labelled fields: the address (its
-// default as the placeholder; empty means the default) and the API key, optional for every server
-// but Unsloth, which demands one. Saving an address hands the text to the backend, which checks
-// it, keeps it and probes the server at once. A key goes to the OS keychain through the backend;
-// the window only ever learns whether one is stored, so a stored key shows as "Stored" with
-// Replace and Remove instead of a field.
+// sentence where its program runs without it. Below sit two labelled fields, side by side where
+// the card is wide: the address (its default as the placeholder; empty means the default) and the
+// API key, optional for every server but Unsloth, which demands one. Both save themselves when the
+// field is left or with Enter, Escape takes back what was typed: no Save buttons. Saving an
+// address hands the text to the backend, which checks it, keeps it and probes the server at once.
+// A key goes to the OS keychain through the backend; the window only ever learns whether one is
+// stored, so a stored key shows as "Saved" with Replace and a remove icon instead of a field.
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { api, type LocalServerId, type Profile } from "./api";
 import { keyProblem } from "./cloudModels";
 import { useT, type MessageKey, type Translate } from "./i18n";
-import { AlertIcon, CheckIcon, EyeIcon, EyeOffIcon } from "./icons";
+import { AlertIcon, CheckIcon, DiscardIcon, EyeIcon, EyeOffIcon, TrashIcon } from "./icons";
 import { ServerMark } from "./LocalLlmBadges";
 import { hintText, LOCAL_SERVERS, SERVER_NAMES, type LocalServer } from "./localLlm";
 import {
@@ -112,6 +113,16 @@ function cardStatus(
   }
 }
 
+/** How long "Saved" stays at a field: long enough to read, short enough not to linger. */
+const FLASH_MS = 2500;
+
+/** One statement below a field; `ok` wears a check, `warn` the warning sign, `sr` is only read. */
+interface HelpLine {
+  key: string;
+  text: string;
+  tone?: "ok" | "warn" | "sr";
+}
+
 /** A field's help below it: separate statements one line each, read out when they change. */
 function FieldHelp({
   id,
@@ -119,7 +130,7 @@ function FieldHelp({
   error,
 }: {
   id: string;
-  lines: readonly { key: string; text: string; warn?: boolean }[];
+  lines: readonly HelpLine[];
   error: boolean;
 }) {
   return (
@@ -131,13 +142,13 @@ function FieldHelp({
       {lines
         .filter((line) => line.text !== "")
         .map((line) =>
-          line.warn === true ? (
-            <span key={line.key} className="server-field-line server-warning">
-              <AlertIcon size={14} />
+          line.tone === "warn" || line.tone === "ok" ? (
+            <span key={line.key} className={`server-field-line server-${line.tone}`}>
+              {line.tone === "warn" ? <AlertIcon size={14} /> : <CheckIcon size={14} />}
               <span>{line.text}</span>
             </span>
           ) : (
-            <span key={line.key} className="server-field-line">
+            <span key={line.key} className={line.tone === "sr" ? "sr-only" : "server-field-line"}>
               {line.text}
             </span>
           ),
@@ -146,19 +157,17 @@ function FieldHelp({
   );
 }
 
-/** A field's label line: the name, a tag beside it and an action on the right. */
+/** A field's label line: the name and a tag beside it. */
 function FieldHead({
   inputId,
   labelId,
   label,
   tag,
-  aside,
 }: {
   inputId: string;
   labelId: string;
   label: string;
   tag?: ReactNode;
-  aside?: ReactNode;
 }) {
   return (
     <div className="server-field-head">
@@ -166,10 +175,32 @@ function FieldHead({
         {label}
       </label>
       {tag}
-      {aside !== undefined && <span className="server-field-aside">{aside}</span>}
     </div>
   );
 }
+
+/** True for `FLASH_MS` after `show()`: a short, calm confirmation. */
+function useFlash(): [boolean, () => void] {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (shown === 0) return;
+    const timer = window.setTimeout(() => {
+      setShown(0);
+    }, FLASH_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [shown]);
+  return [
+    shown !== 0,
+    () => {
+      setShown((count) => count + 1);
+    },
+  ];
+}
+
+/** The scheme the backend asks for; anything else is named at the field without a round trip. */
+const SCHEME = /^https?:\/\//i;
 
 function AddressField({
   id,
@@ -196,38 +227,61 @@ function AddressField({
   const [value, setValue] = useState(stored);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
-  const changed = value.trim() !== stored;
+  const [saved, flashSaved] = useFlash();
+  // The text last refused: leaving the field again does not send it a second time.
+  const refused = useRef<string | null>(null);
   const keyStored = local?.[id].keyStored === true;
 
-  const send = (address: string | null) => {
+  const send = (address: string | null, typed: string) => {
     if (busy) return;
     setBusy(true);
     setError(null);
     api
       .setLocalServerAddress(id, address)
       .then((answer) => {
-        const saved = parseLocalServersSaved(answer);
-        if (saved === null) {
+        const result = parseLocalServersSaved(answer);
+        if (result === null) {
+          refused.current = typed;
           setError("providers.address.saveFailed");
           return;
         }
-        acceptLocalLlm(saved.state);
-        onSaved(saved.addresses);
+        refused.current = null;
+        acceptLocalLlm(result.state);
+        onSaved(result.addresses);
         // The backend's form: lower case, no trailing slash, the scheme's own port left out.
-        setValue(saved.addresses[id].address ?? "");
+        setValue(result.addresses[id].address ?? "");
+        flashSaved();
       })
-      .catch((refused: unknown) => {
-        setError(addressErrorText(refused));
+      .catch((reason: unknown) => {
+        refused.current = typed;
+        setError(addressErrorText(reason));
       })
       .finally(() => {
         setBusy(false);
       });
   };
 
-  const lines = [
+  /** Saves what was typed when it differs from the stored address and was not refused already. */
+  const commit = () => {
+    const text = value.trim();
+    if (busy || text === stored || text === refused.current) return;
+    if (text !== "" && !SCHEME.test(text)) {
+      refused.current = text;
+      setError("providers.address.scheme");
+      return;
+    }
+    send(addressToSend(value), text);
+  };
+
+  const lines: HelpLine[] = [
     {
       key: "status",
       text: error !== null ? t(error) : busy ? t("providers.addressChecking") : "",
+    },
+    {
+      key: "saved",
+      text: saved && error === null && !busy ? t("localServer.saved") : "",
+      tone: "ok",
     },
     {
       key: "defaultOnly",
@@ -246,36 +300,24 @@ function AddressField({
             ? t("providers.keyPlainHttp", { name: SERVER_NAMES[id] })
             : t("providers.plainHttp")
           : "",
-      warn: true,
+      tone: "warn",
     },
   ];
 
   return (
     <div className="server-field">
-      <FieldHead
-        inputId={inputId}
-        labelId={labelId}
-        label={t("localServer.address")}
-        aside={
-          view.address !== null && (
-            <button
-              type="button"
-              className="link-button"
-              aria-describedby={labelId}
-              onClick={() => {
-                send(null);
-              }}
-            >
-              {t("providers.reset")}
-            </button>
+      <FieldHead inputId={inputId} labelId={labelId} label={t("localServer.address")} />
+      <span
+        className={view.address !== null ? "server-input-wrap with-icon" : "server-input-wrap"}
+        onBlur={(event) => {
+          // Leaving the frame saves; moving between the field and its reset icon does not, so a
+          // click on the icon resets instead of saving what was typed first.
+          if (
+            event.relatedTarget instanceof Node &&
+            event.currentTarget.contains(event.relatedTarget)
           )
-        }
-      />
-      <form
-        className="server-field-row"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (changed) send(addressToSend(value));
+            return;
+          commit();
         }}
       >
         <input
@@ -292,17 +334,41 @@ function AddressField({
           aria-invalid={error !== null || undefined}
           onChange={(event) => {
             setValue(event.currentTarget.value);
+            refused.current = null;
             if (error !== null) setError(null);
           }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commit();
+            } else if (event.key === "Escape" && (value !== stored || error !== null)) {
+              // The first Escape takes back what was typed; the next one closes the dialog.
+              event.stopPropagation();
+              setValue(stored);
+              setError(null);
+              refused.current = null;
+            }
+          }}
         />
-        <button
-          type="submit"
-          className="secondary-button"
-          aria-disabled={busy || !changed || undefined}
-        >
-          {t("providers.save")}
-        </button>
-      </form>
+        {view.address !== null && (
+          <button
+            type="button"
+            className="server-field-icon"
+            aria-label={t("localServer.resetAddress")}
+            title={t("localServer.resetAddress")}
+            onMouseDown={(event) => {
+              // Keeps the focus in the field, so leaving it does not save what was typed first.
+              event.preventDefault();
+            }}
+            onClick={() => {
+              send(null, "");
+            }}
+          >
+            <DiscardIcon size={14} />
+          </button>
+        )}
+      </span>
       <FieldHelp id={helpId} lines={lines} error={error !== null} />
     </div>
   );
@@ -311,9 +377,10 @@ function AddressField({
 type KeyStatus = { kind: "saved" | "removed" } | { kind: "error"; text: MessageKey };
 
 /**
- * The server's API key. Unsloth demands one, for the others it is only needed where the server
- * asks for it. A stored key shows as "Stored" with Replace and Remove; the field opens again where
- * the server refuses it or its address changed since.
+ * The server's API key, saved when the field is left or with Enter. Unsloth demands one, for the
+ * others it is only needed where the server asks for it. A stored key shows as "Saved" with
+ * Replace and a remove icon; the field opens again where the server refuses it or its address
+ * changed since.
  */
 function KeyField({
   id,
@@ -331,6 +398,7 @@ function KeyField({
   const inputId = `${base}-input`;
   const labelId = `${base}-label`;
   const tagId = `${base}-tag`;
+  const aboutId = `${base}-about`;
   const helpId = `${base}-help`;
   // Unsloth always wants a key; another server says so when it answers only with one.
   const unsloth = id === "unsloth";
@@ -343,18 +411,31 @@ function KeyField({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<KeyStatus | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const focusField = useRef(false);
+  const replaceButton = useRef<HTMLButtonElement>(null);
+  // Where the focus goes once the field and the stored line swapped places.
+  const focusNext = useRef<"input" | "replace" | null>(null);
   // A stored key the server takes shows as stored; a refused one, or one for another address,
   // needs a new one: the field opens.
   const needsNew = server?.hint === "keyRejected" || server?.hint === "keyAddress";
   const showField = !stored || replacing || needsNew;
 
   useEffect(() => {
-    if (showField && focusField.current) {
-      focusField.current = false;
-      input.current?.focus();
-    }
+    const next = focusNext.current;
+    focusNext.current = null;
+    if (next === "input" && showField) input.current?.focus();
+    if (next === "replace" && !showField) replaceButton.current?.focus();
   }, [showField]);
+
+  // "Saved" and "Removed" are said once, then the line is quiet again.
+  useEffect(() => {
+    if (status === null || status.kind === "error") return;
+    const timer = window.setTimeout(() => {
+      setStatus(null);
+    }, FLASH_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [status]);
 
   const run = (work: () => Promise<unknown>, done: "saved" | "removed", failed: MessageKey) => {
     if (busy) return;
@@ -369,6 +450,7 @@ function KeyField({
         setStatus({ kind: done });
       })
       .catch(() => {
+        focusNext.current = null;
         setStatus({ kind: "error", text: failed });
       })
       .finally(() => {
@@ -377,6 +459,7 @@ function KeyField({
   };
 
   const save = () => {
+    if (busy) return;
     const problem = keyProblem(value);
     if (problem !== null) {
       const texts: Record<typeof problem, MessageKey> = {
@@ -391,7 +474,15 @@ function KeyField({
   };
 
   const remove = () => {
+    focusNext.current = "input";
     run(() => api.deleteLocalServerKey(id), "removed", "providers.removeFailed");
+  };
+
+  const closeReplace = () => {
+    setReplacing(false);
+    setValue("");
+    setVisible(false);
+    setStatus(null);
   };
 
   // The warning names the key as soon as one is typed for a server on another computer over plain
@@ -401,25 +492,29 @@ function KeyField({
     plainRemote && value.trim() !== "" && !unsloth && !stored
       ? t("providers.keyPlainHttp", { name })
       : "";
-  const state =
-    status?.kind === "error"
-      ? t(status.text)
-      : status?.kind === "removed"
-        ? t("providers.removed")
-        : server?.hint === "keyAddress"
-          ? // The address changed since the key was entered: it is kept but not sent.
-            t("localLlm.hint.keyAddress", { name })
-          : server?.hint === "keyRejected"
-            ? t("localServer.keyRejected", { name })
-            : server?.hint === "keyMissing"
-              ? t("localServer.keyNeeded", { name })
-              : // A saved key needs no second sentence: the stored line with its check says it.
-                "";
-  // The one sentence on what the key is for, while the field shows and nothing else is to say.
-  const about =
-    showField && state === ""
-      ? t(unsloth ? "localServer.keyRequiredShort" : "localServer.keyOptionalShort")
-      : "";
+  const hint =
+    server?.hint === "keyAddress"
+      ? // The address changed since the key was entered: it is kept but not sent.
+        t("localLlm.hint.keyAddress", { name })
+      : server?.hint === "keyRejected"
+        ? t("localServer.keyRejected", { name })
+        : server?.hint === "keyMissing"
+          ? t("localServer.keyNeeded", { name })
+          : "";
+  const lines: HelpLine[] = [
+    { key: "error", text: status?.kind === "error" ? t(status.text) : "" },
+    { key: "removed", text: status?.kind === "removed" ? t("providers.removed") : "" },
+    // The stored line says it already; a screen reader hears it once.
+    { key: "saved", text: status?.kind === "saved" ? t("providers.saved") : "", tone: "sr" },
+    { key: "hint", text: status?.kind === "error" ? "" : hint },
+    // Where to get Unsloth's key is news; "optional" explains itself (and is read with the field).
+    {
+      key: "where",
+      text: unsloth && showField && !stored && hint === "" ? t("localServer.keyRequiredShort") : "",
+    },
+    { key: "plain", text: typedPlain, tone: "warn" },
+  ];
+  const about = t(required ? "localServer.keyRequiredAbout" : "localServer.keyOptionalShort");
 
   return (
     <div className="server-field">
@@ -428,118 +523,145 @@ function KeyField({
         labelId={labelId}
         label={t("localServer.key")}
         tag={
-          <span id={tagId} className={required ? "server-tag required" : "server-tag"}>
+          <span
+            id={tagId}
+            className={required ? "server-tag required" : "server-tag"}
+            title={about}
+          >
             {t(required ? "localServer.required" : "localServer.optional")}
           </span>
         }
       />
+      <span id={aboutId} className="sr-only">
+        {about}
+      </span>
       {showField ? (
-        <form
-          className="server-field-row"
-          onSubmit={(event) => {
-            event.preventDefault();
+        <span
+          className={stored ? "server-input-wrap with-icons" : "server-input-wrap with-icon"}
+          onBlur={(event) => {
+            // The eye and the remove icon sit inside the frame: moving between them and the field
+            // is not leaving it, but leaving from any of them saves what was typed.
+            const to = event.relatedTarget;
+            if (to instanceof Node && event.currentTarget.contains(to)) return;
+            if (value.trim() === "") {
+              // Nothing typed: nothing to save; a replacement not begun closes again.
+              if (replacing && !needsNew) closeReplace();
+              return;
+            }
             save();
           }}
         >
-          <span className="server-secret">
-            <input
-              ref={input}
-              id={inputId}
-              type={visible ? "text" : "password"}
-              className="text-input server-input server-key-input"
-              autoComplete="off"
-              spellCheck={false}
-              value={value}
-              placeholder={
-                stored
-                  ? t("providers.replacePlaceholder")
-                  : unsloth
-                    ? "sk-unsloth-…"
-                    : t("localServer.keyPlaceholder")
+          <input
+            ref={input}
+            id={inputId}
+            type={visible ? "text" : "password"}
+            className="text-input server-input server-key-input"
+            autoComplete="off"
+            spellCheck={false}
+            value={value}
+            placeholder={
+              stored
+                ? t("providers.replacePlaceholder")
+                : unsloth
+                  ? "sk-unsloth-…"
+                  : t("localServer.keyPlaceholder")
+            }
+            aria-labelledby={`${titleId} ${labelId} ${tagId}`}
+            aria-describedby={`${aboutId} ${helpId}`}
+            aria-invalid={status?.kind === "error" || undefined}
+            onChange={(event) => {
+              setValue(event.currentTarget.value);
+              if (status?.kind === "error") setStatus(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Enter") {
+                event.preventDefault();
+                focusNext.current = "replace";
+                save();
+              } else if (event.key === "Escape") {
+                if (value !== "") {
+                  event.stopPropagation();
+                  setValue("");
+                  setStatus(null);
+                } else if (replacing && !needsNew) {
+                  event.stopPropagation();
+                  focusNext.current = "replace";
+                  closeReplace();
+                }
               }
-              aria-labelledby={`${titleId} ${labelId} ${tagId}`}
-              aria-describedby={helpId}
-              aria-invalid={status?.kind === "error" || undefined}
-              onChange={(event) => {
-                setValue(event.currentTarget.value);
-                if (status?.kind === "error") setStatus(null);
-              }}
-            />
+            }}
+          />
+          <span className="server-field-icons">
             <button
               type="button"
-              className="server-secret-toggle"
+              className="server-field-icon"
               aria-label={t("localServer.showKey")}
               title={t("localServer.showKey")}
               aria-pressed={visible}
               aria-controls={inputId}
+              onMouseDown={keepFocus}
               onClick={() => {
                 setVisible((current) => !current);
               }}
             >
               {visible ? <EyeOffIcon size={15} /> : <EyeIcon size={15} />}
             </button>
+            {stored && (
+              <button
+                type="button"
+                className="server-field-icon"
+                aria-label={t("localServer.removeKey")}
+                title={t("localServer.removeKey")}
+                onMouseDown={keepFocus}
+                onClick={remove}
+              >
+                <TrashIcon size={14} />
+              </button>
+            )}
           </span>
-          <button
-            type="submit"
-            className="secondary-button"
-            aria-disabled={busy || value.trim() === "" || undefined}
-          >
-            {t("providers.save")}
-          </button>
-          {stored && (
-            <button
-              type="button"
-              className="link-button"
-              onClick={
-                replacing && !needsNew
-                  ? () => {
-                      setReplacing(false);
-                      setValue("");
-                      setVisible(false);
-                      setStatus(null);
-                    }
-                  : remove
-              }
-            >
-              {replacing && !needsNew ? t("common.cancel") : t("providers.remove")}
-            </button>
-          )}
-        </form>
+        </span>
       ) : (
-        <div className="server-field-row server-key-stored">
+        <span className="server-key-stored" title={t("providers.keyStored")}>
           <span className="server-key-ok">
             <CheckIcon size={14} />
-            <span>{t("providers.keyStored")}</span>
+            <span>{t("localServer.saved")}</span>
           </span>
-          <span className="server-key-actions">
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                focusField.current = true;
-                setStatus(null);
-                setReplacing(true);
-              }}
-            >
-              {t("localServer.replace")}
-            </button>
-            <button type="button" className="link-button" onClick={remove}>
-              {t("providers.remove")}
-            </button>
-          </span>
-        </div>
+          <button
+            ref={replaceButton}
+            type="button"
+            className="link-button server-key-replace"
+            aria-describedby={labelId}
+            onClick={() => {
+              focusNext.current = "input";
+              setStatus(null);
+              setReplacing(true);
+            }}
+          >
+            {t("localServer.replace")}
+          </button>
+          <button
+            type="button"
+            className="server-field-icon"
+            aria-label={t("localServer.removeKey")}
+            title={t("localServer.removeKey")}
+            onClick={remove}
+          >
+            <TrashIcon size={14} />
+          </button>
+        </span>
       )}
-      <FieldHelp
-        id={helpId}
-        error={status?.kind === "error"}
-        lines={[
-          { key: "about", text: about },
-          { key: "state", text: state },
-          { key: "plain", text: typedPlain, warn: true },
-        ]}
-      />
+      <FieldHelp id={helpId} error={status?.kind === "error"} lines={lines} />
     </div>
   );
+}
+
+/**
+ * Keeps the focus in the field when one of its icons is clicked. WebKit on macOS does not focus a
+ * button on click, so leaving the field would otherwise see no target and save a half-typed value.
+ */
+function keepFocus(event: React.MouseEvent): void {
+  event.preventDefault();
 }
 
 function ServerCard({

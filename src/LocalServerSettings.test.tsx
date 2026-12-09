@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 
 // Settings, "Providers": one card per local server with its state, an address field and a key
-// field. The address shows the default as its placeholder, sends what was typed (blank: the
-// default), takes the backend's normalized form and probe, names a refusal in words, offers
-// "Reset" only while another address is set, and warns about plain http to another computer. The
-// key is optional except for Unsloth, can be shown with the eye, and shows as stored once saved.
+// field, both saved when left or with Enter, Escape taking back what was typed. The address shows
+// the default as its placeholder, sends what changed (blank: the default), takes the backend's
+// normalized form and probe, names a refusal in words, offers its reset icon only while another
+// address is set, and warns about plain http to another computer. The key is optional except for
+// Unsloth, can be shown with the eye, and shows as stored with Replace and a remove icon once
+// saved.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -184,6 +186,17 @@ function buttons(text: string): HTMLButtonElement[] {
   return Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === text);
 }
 
+/** The icon button named `label` in a server's card (reset, show, remove). */
+function icon(id: ServerId, label: string): HTMLButtonElement | null {
+  return card(id).querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+}
+
+/** What a field's help says, from its `aria-describedby` (its live region comes last). */
+function helpOf(input: HTMLInputElement): string {
+  const ids = (input.getAttribute("aria-describedby") ?? "").split(" ");
+  return document.getElementById(ids[ids.length - 1] ?? "")?.textContent ?? "";
+}
+
 function type(input: HTMLInputElement, value: string) {
   act(() => {
     Reflect.set(HTMLInputElement.prototype, "value", value, input);
@@ -191,11 +204,32 @@ function type(input: HTMLInputElement, value: string) {
   });
 }
 
-async function submit(input: HTMLInputElement) {
+async function settle() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+/** A key pressed in the field, as React hears it; true when it stopped before the page (the dialog). */
+async function press(input: HTMLInputElement, key: string): Promise<boolean> {
+  let reached = false;
+  const outside = (event: Event) => {
+    if (event instanceof KeyboardEvent && event.key === key) reached = true;
+  };
+  document.body.addEventListener("keydown", outside);
   await act(async () => {
-    input.form?.requestSubmit();
-    await Promise.resolve();
-    await Promise.resolve();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    await settle();
+  });
+  document.body.removeEventListener("keydown", outside);
+  return !reached;
+}
+
+/** Focus leaves the field, for `to` or for nothing. */
+async function leave(input: HTMLInputElement, to: Element | null = null) {
+  await act(async () => {
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to }));
+    await settle();
   });
 }
 
@@ -234,20 +268,33 @@ describe("LocalServerSettings", () => {
     expect(card("lmstudio").querySelector(".server-status")?.textContent).toBe("Off");
     expect(card("ollama").querySelector(".server-dot.tone-ok")).not.toBeNull();
     expect(card("lmstudio").querySelector(".server-dot.tone-off")).not.toBeNull();
-    // Nothing to reset while the defaults apply.
-    expect(buttons("Reset")).toHaveLength(0);
+    // No Save buttons: the fields save themselves. Nothing to reset while the defaults apply.
+    expect(buttons("Save")).toHaveLength(0);
+    expect(host.querySelectorAll('button[aria-label="Reset to default"]')).toHaveLength(0);
     expect(host.textContent).not.toContain("unencrypted");
   });
 
-  it("marks the key optional for four servers and required for Unsloth", async () => {
+  it("marks the key optional for four servers and required for Unsloth, the why only read", async () => {
     await render();
     for (const id of SERVERS) {
       const tag = card(id).querySelector(".server-tag");
       expect(tag?.textContent).toBe(id === "unsloth" ? "required" : "optional");
       expect(tag?.classList.contains("required")).toBe(id === "unsloth");
     }
-    expect(host.textContent.split("Only needed if your server asks for a key.")).toHaveLength(5);
-    expect(card("unsloth").textContent).toContain("Create it in Unsloth under Settings > API.");
+    // "Optional" explains itself: its sentence is the tag's tooltip and describes the field, but
+    // takes no line of its own.
+    const optional = card("ollama").querySelector(".server-tag");
+    expect(optional?.getAttribute("title")).toBe("Only needed if your server asks for a key.");
+    const about = keyField("ollama").getAttribute("aria-describedby")?.split(" ")[0] ?? "";
+    expect(document.getElementById(about)?.textContent).toBe(
+      "Only needed if your server asks for a key.",
+    );
+    expect(document.getElementById(about)?.classList.contains("sr-only")).toBe(true);
+    expect(helpOf(keyField("ollama"))).toBe("");
+    // Where Unsloth's key comes from is news: that one shows.
+    expect(helpOf(keyField("unsloth"))).toBe(
+      "Unsloth needs a key. Create it in Unsloth under Settings > API.",
+    );
     expect(keyField("ollama").placeholder).toBe("Paste key");
     expect(keyField("unsloth").placeholder).toBe("sk-unsloth-…");
   });
@@ -257,17 +304,20 @@ describe("LocalServerSettings", () => {
     await render();
     expect(card("strata").querySelector(".server-tag")?.textContent).toBe("required");
     expect(card("strata").querySelector(".server-status")?.textContent).toBe("Key missing");
-    expect(card("strata").textContent).toContain("Strata asks for a key. Paste it here.");
+    expect(helpOf(keyField("strata"))).toBe("Strata asks for a key. Paste it here.");
     expect(card("ollama").querySelector(".server-tag")?.textContent).toBe("optional");
   });
 
-  it("shows and hides the typed key with the eye", async () => {
+  it("shows and hides the typed key with the eye, without saving on the way", async () => {
     await render();
     const input = keyField("lmstudio");
-    const eye = card("lmstudio").querySelector<HTMLButtonElement>(".server-secret-toggle");
-    expect(eye?.getAttribute("aria-label")).toBe("Show key");
+    const eye = icon("lmstudio", "Show key");
     expect(eye?.getAttribute("aria-pressed")).toBe("false");
     expect(eye?.getAttribute("aria-controls")).toBe(input.id);
+    type(input, "lm-MARKER");
+    // Moving to the eye inside the field is not leaving it.
+    await leave(input, eye);
+    expect(mocks.setKey).not.toHaveBeenCalled();
     act(() => {
       eye?.click();
     });
@@ -281,6 +331,26 @@ describe("LocalServerSettings", () => {
     expect(keyField("ollama").type).toBe("password");
   });
 
+  it("saves the key when the focus leaves through the eye", async () => {
+    await render();
+    const input = keyField("lmstudio");
+    const eye = icon("lmstudio", "Show key");
+    type(input, "lm-MARKER");
+    // Tab onto the eye: still inside the field's frame, nothing saved yet.
+    await leave(input, eye);
+    expect(mocks.setKey).not.toHaveBeenCalled();
+    // Tab on, out of the frame: the typed key is saved, once.
+    if (eye === null) throw new Error("no eye");
+    await act(async () => {
+      eye.dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: address("strata") }),
+      );
+      await settle();
+    });
+    expect(mocks.setKey).toHaveBeenCalledTimes(1);
+    expect(mocks.setKey).toHaveBeenCalledWith("lmstudio", "lm-MARKER");
+  });
+
   it("hides the key again once it is saved", async () => {
     mocks.setKey.mockImplementation(() =>
       Promise.resolve({ ...STATE, ollama: { ...STATE.ollama, keyStored: true } }),
@@ -290,10 +360,10 @@ describe("LocalServerSettings", () => {
     });
     await render();
     act(() => {
-      card("ollama").querySelector<HTMLButtonElement>(".server-secret-toggle")?.click();
+      icon("ollama", "Show key")?.click();
     });
     type(keyField("ollama"), "ollama-MARKER");
-    await submit(keyField("ollama"));
+    await press(keyField("ollama"), "Enter");
     // Stored: no field any more, so nothing typed can show.
     expect(card("ollama").querySelector(".server-key-input")).toBeNull();
     expect(host.textContent).not.toContain("MARKER");
@@ -305,71 +375,122 @@ describe("LocalServerSettings", () => {
     expect(host.querySelector("input")).toBeNull();
   });
 
-  it("sends the typed address and takes the backend's form and probe", async () => {
-    const probed = {
-      ollama: { running: true, custom: true, models: [] },
-      lmstudio: off,
-      llamaapp: off,
-      strata: off,
-      unsloth: off,
-    };
+  it("saves a changed address when the field is left and says so briefly", async () => {
+    vi.useFakeTimers();
+    try {
+      const probed = {
+        ollama: { running: true, custom: true, models: [] },
+        lmstudio: off,
+        llamaapp: off,
+        strata: off,
+        unsloth: off,
+      };
+      mocks.setAddress.mockImplementation(() =>
+        Promise.resolve({
+          addresses: {
+            ...mocks.addresses,
+            ollama: mocks.view("http://192.0.2.20:11434", "http://127.0.0.1:11434", true),
+          },
+          state: probed,
+        }),
+      );
+      await render();
+      type(address("ollama"), "  HTTP://192.0.2.20:11434/ ");
+      await leave(address("ollama"));
+      expect(mocks.setAddress).toHaveBeenCalledWith("ollama", "HTTP://192.0.2.20:11434/");
+      expect(mocks.accept).toHaveBeenCalledWith(probed);
+      expect(address("ollama").value).toBe("http://192.0.2.20:11434");
+      // "Saved" at the field, read out, then gone again.
+      expect(card("ollama").querySelector(".server-ok")?.textContent).toBe("Saved");
+      expect(helpOf(address("ollama"))).toContain("Saved");
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(card("ollama").querySelector(".server-ok")).toBeNull();
+      // Leaving again without a change sends nothing.
+      await leave(address("ollama"));
+      expect(mocks.setAddress).toHaveBeenCalledTimes(1);
+      // Another address: reset is offered, and plain http to another computer gets its word.
+      expect(icon("ollama", "Reset to default")).not.toBeNull();
+      expect(card("ollama").querySelector(".server-warn")?.textContent).toBe(
+        t("providers.plainHttp"),
+      );
+      // The installed programs that cannot follow it are named; LM Studio keeps its default.
+      expect(host.textContent).toContain(
+        "Its models are not offered for programs that only reach the default address: Codex CLI.",
+      );
+      expect(host.textContent).not.toContain("Goose");
+      expect(host.textContent).not.toContain("Hermes Agent");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("saves the address with Enter", async () => {
     mocks.setAddress.mockImplementation(() =>
       Promise.resolve({
         addresses: {
           ...mocks.addresses,
-          ollama: mocks.view("http://192.0.2.20:11434", "http://127.0.0.1:11434", true),
+          strata: mocks.view("https://gpu-box.example:8080", "http://127.0.0.1:8080"),
         },
-        state: probed,
+        state: STATE,
       }),
     );
     await render();
-    type(address("ollama"), "  HTTP://192.0.2.20:11434/ ");
-    await submit(address("ollama"));
-    expect(mocks.setAddress).toHaveBeenCalledWith("ollama", "HTTP://192.0.2.20:11434/");
-    expect(mocks.accept).toHaveBeenCalledWith(probed);
-    expect(address("ollama").value).toBe("http://192.0.2.20:11434");
-    // Another address: reset is offered, and plain http to another computer gets its word.
-    expect(buttonsIn(card("ollama"), "Reset")).toHaveLength(1);
-    expect(card("ollama").querySelector(".server-warning")?.textContent).toBe(
-      t("providers.plainHttp"),
-    );
-    // The installed programs that cannot follow it are named; LM Studio keeps its default.
-    expect(host.textContent).toContain(
-      "Its models are not offered for programs that only reach the default address: Codex CLI.",
-    );
-    expect(host.textContent).not.toContain("Goose");
-    expect(host.textContent).not.toContain("Hermes Agent");
+    type(address("strata"), "https://gpu-box.example:8080");
+    await press(address("strata"), "Enter");
+    expect(mocks.setAddress).toHaveBeenCalledWith("strata", "https://gpu-box.example:8080");
+    expect(address("strata").value).toBe("https://gpu-box.example:8080");
   });
 
-  it("names a refused address in words and sends nothing unchanged", async () => {
+  it("takes back a typed address with Escape, and lets the next Escape close the dialog", async () => {
+    mocks.addresses.lmstudio = mocks.view("https://gpu-box.example:1234", "http://127.0.0.1:1234");
+    await render();
+    type(address("lmstudio"), "http://192.0.2.5:1234");
+    expect(await press(address("lmstudio"), "Escape")).toBe(true);
+    expect(address("lmstudio").value).toBe("https://gpu-box.example:1234");
+    // Nothing left to take back: Escape goes on to the dialog.
+    expect(await press(address("lmstudio"), "Escape")).toBe(false);
+    await leave(address("lmstudio"));
+    expect(mocks.setAddress).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing unchanged or without http(s), and names a refusal at the field once", async () => {
     // Tauri rejects with the backend's error as it serializes: here a bare code.
     mocks.setAddress.mockRejectedValue("credentials");
     await render();
     const field = address("lmstudio");
-    // Unchanged (still empty): nothing to send, and Save says it waits.
-    const save = buttonsIn(card("lmstudio"), "Save")[0];
-    expect(save?.getAttribute("aria-disabled")).toBe("true");
-    await submit(field);
+    // Unchanged (still empty): nothing to send, with Enter or on leaving.
+    await press(field, "Enter");
+    await leave(field);
     expect(mocks.setAddress).not.toHaveBeenCalled();
+    // Without a scheme it is named at the field and never sent.
+    type(field, "192.0.2.5:1234");
+    await leave(field);
+    expect(mocks.setAddress).not.toHaveBeenCalled();
+    expect(helpOf(field)).toBe("The address starts with http:// or https://.");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
     type(field, "http://user:pass@192.0.2.5:1234");
-    expect(save?.getAttribute("aria-disabled")).toBeNull();
-    await submit(field);
+    await press(field, "Enter");
     expect(mocks.setAddress).toHaveBeenCalledWith("lmstudio", "http://user:pass@192.0.2.5:1234");
     // The message sits at the field and describes it.
+    expect(helpOf(field)).toBe("Leave out the user name and password.");
     const help = document.getElementById(field.getAttribute("aria-describedby") ?? "");
-    expect(help?.textContent).toBe("Leave out the user name and password.");
     expect(help?.classList.contains("error-text")).toBe(true);
     expect(field.getAttribute("aria-invalid")).toBe("true");
+    // Leaving the refused text again does not send it a second time.
+    await leave(field);
+    expect(mocks.setAddress).toHaveBeenCalledTimes(1);
     // Typing again clears the message.
     type(field, "http://192.0.2.5:1234");
     expect(host.textContent).not.toContain("Leave out the user name and password.");
     // Any other failure says it was not saved.
     mocks.setAddress.mockRejectedValue("storage");
-    await submit(field);
+    await leave(field);
     expect(host.textContent).toContain("The address could not be saved.");
   });
 
-  it("resets a set address to the default", async () => {
+  it("resets a set address to the default with the icon in the field", async () => {
     mocks.addresses = {
       ...mocks.addresses,
       lmstudio: mocks.view("https://gpu-box.example:1234", "http://127.0.0.1:1234"),
@@ -392,15 +513,49 @@ describe("LocalServerSettings", () => {
     expect(host.textContent).toContain(
       "Its models are not offered for programs that only reach the default address: Codex CLI, Hermes Agent.",
     );
+    const reset = icon("lmstudio", "Reset to default");
+    expect(reset?.getAttribute("title")).toBe("Reset to default");
+    // Moving to the icon after typing does not save what the field holds first.
+    type(address("lmstudio"), "https://other.example:1234");
+    await leave(address("lmstudio"), reset);
     await act(async () => {
-      buttons("Reset")[0]?.click();
-      await Promise.resolve();
-      await Promise.resolve();
+      reset?.click();
+      await settle();
     });
+    expect(mocks.setAddress).toHaveBeenCalledTimes(1);
     expect(mocks.setAddress).toHaveBeenCalledWith("lmstudio", null);
     expect(address("lmstudio").value).toBe("");
-    expect(buttons("Reset")).toHaveLength(0);
+    expect(icon("lmstudio", "Reset to default")).toBeNull();
     expect(host.textContent).not.toContain("Its models are not offered");
+  });
+
+  it("saves the typed address when the focus leaves through the reset icon", async () => {
+    mocks.addresses.lmstudio = mocks.view("https://gpu-box.example:1234", "http://127.0.0.1:1234");
+    mocks.setAddress.mockImplementation(() =>
+      Promise.resolve({
+        addresses: {
+          ...mocks.addresses,
+          lmstudio: mocks.view("https://other.example:1234", "http://127.0.0.1:1234"),
+        },
+        state: STATE,
+      }),
+    );
+    await render();
+    const reset = icon("lmstudio", "Reset to default");
+    if (reset === null) throw new Error("no reset icon");
+    type(address("lmstudio"), "https://other.example:1234");
+    // Tab onto the reset icon: inside the frame, nothing sent.
+    await leave(address("lmstudio"), reset);
+    expect(mocks.setAddress).not.toHaveBeenCalled();
+    // Tab on, out of the frame: what was typed is saved, not the default.
+    await act(async () => {
+      reset.dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: keyField("lmstudio") }),
+      );
+      await settle();
+    });
+    expect(mocks.setAddress).toHaveBeenCalledTimes(1);
+    expect(mocks.setAddress).toHaveBeenCalledWith("lmstudio", "https://other.example:1234");
   });
 
   it("shows each note at the address as a line of its own", async () => {
@@ -490,19 +645,19 @@ describe("LocalServerSettings", () => {
     mocks.addresses.unsloth = mocks.view("http://192.0.2.9:8888", "http://127.0.0.1:8888", true);
     await render();
     expect(card("unsloth").querySelector(".server-status")?.textContent).toBe("Enter key again");
-    expect(host.textContent).toContain(
+    expect(helpOf(keyField("unsloth"))).toBe(
       "Unsloth found, but its address was changed. Enter your Unsloth key again.",
     );
-    // The key is kept but not sent: the field is open for a new one, Remove stays.
+    // The key is kept but not sent: the field is open for a new one, the remove icon stays.
     expect(keyField("unsloth").placeholder).toBe("Paste a new key");
-    expect(buttonsIn(card("unsloth"), "Remove")).toHaveLength(1);
-    expect(host.textContent).not.toContain("Stored in your system's keychain.");
+    expect(icon("unsloth", "Remove key")).not.toBeNull();
+    expect(card("unsloth").querySelector(".server-key-stored")).toBeNull();
     expect(host.textContent).toContain(
       "Prompts and your Unsloth key cross the network unencrypted.",
     );
   });
 
-  it("keeps Unsloth's key in the keychain: a password field, stored text, never the value", async () => {
+  it("keeps Unsloth's key in the keychain: saved on leaving, never shown, stored line after", async () => {
     mocks.local = { ...STATE, unsloth: { running: false, models: [], hint: "keyMissing" } };
     mocks.setKey.mockImplementation(() =>
       Promise.resolve({ ...STATE, unsloth: { running: true, models: [], keyStored: true } }),
@@ -513,34 +668,37 @@ describe("LocalServerSettings", () => {
     });
     await render();
     expect(card("unsloth").querySelector(".server-status")?.textContent).toBe("Key missing");
-    expect(card("unsloth").textContent).toContain("Unsloth asks for a key. Paste it here.");
+    expect(helpOf(keyField("unsloth"))).toBe("Unsloth asks for a key. Paste it here.");
     const input = keyField("unsloth");
     expect(input.placeholder).toBe("sk-unsloth-…");
+    // Leaving an empty field does nothing.
+    await leave(input);
+    expect(mocks.setKey).not.toHaveBeenCalled();
+    expect(input.getAttribute("aria-invalid")).toBeNull();
     // A key with a space is refused before it leaves the window, in words at the field.
     type(input, "sk unsloth");
-    await submit(input);
+    await leave(input);
     expect(mocks.setKey).not.toHaveBeenCalled();
     expect(input.getAttribute("aria-invalid")).toBe("true");
-    expect(document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-      "A key holds no spaces or line breaks.",
-    );
+    expect(helpOf(input)).toBe("A key holds no spaces or line breaks.");
     type(input, "  sk-unsloth-MARKER ");
-    await submit(input);
+    await leave(input);
     expect(mocks.setKey).toHaveBeenCalledWith("unsloth", "sk-unsloth-MARKER");
     expect(mocks.accept).toHaveBeenCalled();
-    // Stored: the field gives way to "stored" with Replace and Remove, the value never shows.
+    // Stored: the field gives way to "Saved" with Replace and the remove icon; a screen reader
+    // hears that the key is stored. The value never shows.
     expect(card("unsloth").querySelector(".server-key-input")).toBeNull();
-    expect(card("unsloth").querySelector(".server-key-ok")?.textContent).toBe(
+    expect(card("unsloth").querySelector(".server-key-ok")?.textContent).toBe("Saved");
+    expect(card("unsloth").querySelector(".server-key-stored")?.getAttribute("title")).toBe(
       "Stored in your system's keychain.",
     );
-    expect(host.textContent).toContain("Stored in your system's keychain.");
-    expect(host.textContent).not.toContain("Key stored.");
+    expect(card("unsloth").querySelector(".sr-only:not([id])")?.textContent).toBe("Key stored.");
     expect(buttonsIn(card("unsloth"), "Replace")).toHaveLength(1);
-    expect(buttonsIn(card("unsloth"), "Remove")).toHaveLength(1);
+    expect(icon("unsloth", "Remove key")).not.toBeNull();
     expect(host.textContent).not.toContain("MARKER");
   });
 
-  it("replaces a stored key in a field that opens on demand, and cancels it", async () => {
+  it("replaces a stored key in a field that opens on demand, and Escape closes it again", async () => {
     mocks.local = { ...STATE, lmstudio: { ...off, keyStored: true } };
     mocks.setKey.mockImplementation(() =>
       Promise.resolve({ ...STATE, lmstudio: { ...off, keyStored: true } }),
@@ -556,18 +714,29 @@ describe("LocalServerSettings", () => {
     const input = keyField("lmstudio");
     expect(document.activeElement).toBe(input);
     expect(input.placeholder).toBe("Paste a new key");
-    // Cancel closes it again without a word to the backend.
+    // Typed, the first Escape empties the field; the next closes it, back on Replace.
+    type(input, "half");
+    expect(await press(input, "Escape")).toBe(true);
+    expect(input.value).toBe("");
+    expect(await press(input, "Escape")).toBe(true);
+    expect(card("lmstudio").querySelector(".server-key-input")).toBeNull();
+    expect(document.activeElement).toBe(buttonsIn(card("lmstudio"), "Replace")[0]);
+    // Opened and left empty: it closes, nothing sent.
     act(() => {
-      buttonsIn(card("lmstudio"), "Cancel")[0]?.click();
+      buttonsIn(card("lmstudio"), "Replace")[0]?.click();
     });
+    await leave(keyField("lmstudio"));
     expect(card("lmstudio").querySelector(".server-key-input")).toBeNull();
     act(() => {
       buttonsIn(card("lmstudio"), "Replace")[0]?.click();
     });
     type(keyField("lmstudio"), "lm-MARKER-2");
-    await submit(keyField("lmstudio"));
+    await press(keyField("lmstudio"), "Enter");
+    expect(mocks.setKey).toHaveBeenCalledTimes(1);
     expect(mocks.setKey).toHaveBeenCalledWith("lmstudio", "lm-MARKER-2");
     expect(card("lmstudio").querySelector(".server-key-input")).toBeNull();
+    // Saved with Enter: the focus waits on Replace, not lost on the page.
+    expect(document.activeElement).toBe(buttonsIn(card("lmstudio"), "Replace")[0]);
     expect(mocks.deleteKey).not.toHaveBeenCalled();
   });
 
@@ -609,23 +778,24 @@ describe("LocalServerSettings", () => {
     });
     mocks.deleteKey.mockImplementation(() => Promise.resolve(STATE));
     await render();
-    // Nothing stored: no Remove.
-    expect(buttons("Remove")).toHaveLength(0);
+    // Nothing stored: no remove icon.
+    expect(host.querySelectorAll('button[aria-label="Remove key"]')).toHaveLength(0);
     const input = keyField("lmstudio");
     type(input, " lm-MARKER ");
-    await submit(input);
+    await press(input, "Enter");
     expect(mocks.setKey).toHaveBeenCalledWith("lmstudio", "lm-MARKER");
     expect(host.textContent).not.toContain("MARKER");
-    expect(host.textContent).toContain("Stored in your system's keychain.");
-    expect(host.textContent).not.toContain("Key stored.");
+    expect(card("lmstudio").querySelector(".server-key-ok")?.textContent).toBe("Saved");
+    const remove = icon("lmstudio", "Remove key");
+    expect(remove?.getAttribute("title")).toBe("Remove key");
     await act(async () => {
-      buttonsIn(card("lmstudio"), "Remove")[0]?.click();
-      await Promise.resolve();
-      await Promise.resolve();
+      remove?.click();
+      await settle();
     });
     expect(mocks.deleteKey).toHaveBeenCalledWith("lmstudio");
-    // Removed: the empty field is back.
+    // Removed: the empty field is back, with the focus in it.
     expect(keyField("lmstudio").value).toBe("");
+    expect(document.activeElement).toBe(keyField("lmstudio"));
     expect(host.textContent).toContain("Key removed.");
   });
 
@@ -663,15 +833,14 @@ describe("LocalServerSettings", () => {
     );
   });
 
-  it("offers to remove a stored Unsloth key", async () => {
+  it("removes a stored Unsloth key with the icon on its stored line", async () => {
     mocks.local = { ...STATE, unsloth: { running: true, models: [], keyStored: true } };
     mocks.deleteKey.mockImplementation(() => Promise.resolve({ ...STATE, unsloth: off }));
     await render();
-    expect(host.textContent).toContain("Stored in your system's keychain.");
+    expect(card("unsloth").querySelector(".server-key-ok")?.textContent).toBe("Saved");
     await act(async () => {
-      buttonsIn(card("unsloth"), "Remove")[0]?.click();
-      await Promise.resolve();
-      await Promise.resolve();
+      icon("unsloth", "Remove key")?.click();
+      await settle();
     });
     expect(mocks.deleteKey).toHaveBeenCalledWith("unsloth");
     expect(host.textContent).toContain("Key removed.");
