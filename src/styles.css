@@ -7650,14 +7650,13 @@ label.setting-line:hover {
   margin-top: var(--space-1);
 }
 
-/* Settings > Providers, local models (LocalServerSettings.tsx): one card per server, two cards
-   side by side where the panel is wide. Its head holds the mark, the name and the state as a dot
+/* Settings > Providers, local models (LocalServerSettings.tsx): one card per server, each as
+   wide as the panel. Its head holds the mark, the name and the state as a dot
    and a word; below it the address and the API key, side by side in a wide card and one under
    the other in a narrow one. No Save buttons: the fields save themselves. A server that is not
    running stays fully usable, only its mark and state step back. */
 .server-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
   gap: var(--space-1);
 }
 
