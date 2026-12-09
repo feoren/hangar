@@ -42,7 +42,7 @@ your own accounts, on your own machine. The desktop app is open source under the
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-light.png">
-  <img alt="Hangar with two sessions side by side: on the left Claude Code leads with three sub-agents, hangar-backend, hangar-frontend and hangar-tester, shown as chips above its terminal, and Hangar's status line under its prompt with model, folder, branch, context, cost and the 5 hour limit; on the right Gemini CLI has finished the refund docs. The sidebar groups the sessions by project, each row wears its model as a small pill (Opus · High, glm-5.3-flash through OpenRouter, Sonnet, Pro) and the Hangar Note logo beside its folder, the lead's row, Webhooks, is pinned and writes 84 tok/s, shows a red dot with 3 for its running sub-agents right next to its title and lists them below it, a teal bracket labeled Link group · 3 holds the linked sessions, hangar-security has an open question and has waited for 12 minutes, and the top bar shows Ollama and LM Studio running and a globe with a green dot because Hangar's website is reachable" src="docs/images/hangar-dark.png">
+  <img alt="Hangar with the session Webhooks: Claude Code leads three sub-agents, and the crew beside its terminal shows hangar-backend, hangar-frontend and hangar-tester as compact cards with run time, tokens, estimated cost, current step and the files they touched. Hangar's status line stands under the prompt. The sidebar groups four sessions by project with their models, states and link groups: two work, hangar-security has waited for 12 minutes and Refund docs is done; below, Recently opened offers the work states Checkout release and Mobile beta. The top bar shows the local model servers Ollama, LM Studio, Llama and Unsloth running and Strata off" src="docs/images/hangar-dark.png">
 </picture>
 
 ## Features
@@ -55,7 +55,8 @@ your own accounts, on your own machine. The desktop app is open source under the
 - **Recently opened.** The sidebar keeps the sessions you started last, with program, folder, title
   and when you used them, in a group of its own above New session. One click starts one again in
   its folder and resumes its conversation, Ctrl+Shift+O reopens the newest, and what is open
-  already stays out of the list.
+  already stays out of the list. Work states remember sessions together with their panes and link
+  group: one click opens all of them again.
 - **Sessions that keep running.** Every session runs in the background while you work in another
   one, and comes back with its history after Hangar restarts. The house button in the sidebar puts
   them aside and shows a calm home view: one card per repository with its sessions, open changes,
@@ -63,12 +64,16 @@ your own accounts, on your own machine. The desktop app is open source under the
   names and a legend.
 - **Pick a model when you start.** The "›" next to Claude Code, Codex CLI, Gemini CLI and others
   under New session opens their models, and local models from Ollama, LM Studio, Llama
-  (llama.app), Strata and Unsloth as well, on
-  this computer or at an address you set in Settings, such as another machine in your network. For a
+  (llama.app), Strata and Unsloth as well, on this
+  computer or at an address you set in Settings, such as another machine in your network. For a
   model that reasons, pick the effort too, such as low, medium or high; Codex CLI offers its
   current models straight from its own list. Small pills in the top bar show whether Ollama,
-  LM Studio, Llama, Strata and Unsloth run and how many models they hold, and say when a program runs without its server. Drag the programs under New session into the order
-  you like.
+  LM Studio, Llama, Strata and Unsloth run and how many models they hold, and say when a program
+  runs without its server. Drag the programs under New session into the order you like.
+- **Local models that fit your PC.** A traffic light beside each local model shows how it runs on
+  your computer: ●●● smooth, ●●○ slow, ●○○ too big. "Add model ..." searches GGUF models on Hugging
+  Face and installs the one you pick in Ollama or LM Studio. _Settings > Providers_ gives every
+  local server its own address and key; keys stay in your system's keychain.
 - **Hundreds of models through OpenRouter.** Enter your OpenRouter key in Settings, and Claude
   Code, Codex CLI, GitHub Copilot CLI, Aider, Qwen Code, Goose, Hermes Agent, Pi, Oh My Pi and
   Kimi Code CLI start with any OpenRouter model that can use tools. The start menu offers the
@@ -201,12 +206,12 @@ your own accounts, on your own machine. The desktop app is open source under the
   to the session's title counts the ones still running, also while the tree is collapsed. One click shows a sub-agent beside the
   terminal the way Claude Code itself does, with recognizable keys and passwords masked; drag the
   line between them to give either side more room, and close finished ones with one click.
-- **Your crew beside the terminal.** Running sub-agents stand as figures in a column next to the
-  agent's terminal, each on a round stage whose light ring shows its state (working, waiting for
-  you, done), and a speech bubble says what it is doing right now, such as "Reading parser.rs";
-  until it gets going, dots type in the bubble. The figures move calmly while you can see them, or
-  stand still if you choose so. A narrow window shows a strip of faces instead; the session menu
-  shows or hides the crew.
+- **Your crew beside the terminal.** Running sub-agents stand in a column next to the agent's
+  terminal as compact cards: figure, run time, tokens, current step and the files they touched.
+  Whoever waits for you comes first with "View"; finished ones say their result and leave after a
+  minute. _Settings > Sub-agents_ offers figures, cards or rows, the side of the terminal and a
+  calm look with just a state dot. A narrow window shows a strip of faces instead, and the session
+  menu shows or hides the crew.
 
 ### Sub-agents
 
@@ -234,6 +239,8 @@ your own accounts, on your own machine. The desktop app is open source under the
   Copilot CLI, OpenCode 2 and Gemini CLI as well, so they all work with the same team; switch each
   program off in the settings. A file of yours with the same name is kept as a `.bak`, and in
   projects only files Git does not track are replaced.
+- **Skills in one place.** _Settings > Skills_ lists the skills on your computer, one line each with
+  the agents that read it and one switch, sorted into groups of your own.
 - **Session reports.** Export a Claude Code session as a Markdown report with its prompts, the
   agent's answers, one line per tool call, sub-agent runs with their tokens, the open changes and
   the commits made meanwhile.
@@ -249,6 +256,9 @@ your own accounts, on your own machine. The desktop app is open source under the
 - **Review and commit in place.** The Changes tab lists the files a session changed, collapsed for an
   overview, and the recent commits. Stage, unstage or discard a file or everything at once, write a
   commit or ask the agent for a message, and click a diff line to send the agent a comment about it.
+- **The Second Brain.** Your project as a living map of its files and notes: search it, see what
+  changed today, follow what the agents edit and pass a file on to a session. Fourteen shapes, from
+  galaxy to city, and nine designs, such as Neon or Aurora, combine freely.
 - **The project as a tree.** The Files tab shows the session's folder like an editor's explorer:
   filter it with ranked, highlighted matches, insert or drag a path into a terminal in the form its
   program reads (an @ mention for agents, a quoted path for PowerShell, cmd, Git Bash and WSL), see
@@ -330,9 +340,9 @@ Team features need the Team plan; the free plan is for one person. See
 - **Snippets and broadcast.** Reusable text snippets with variables such as `{{file}}`,
   `{{branch}}`, `{{selection}}` and `{{diff}}`, saved from selected terminal text with a right click,
   and one message sent to several sessions at once.
-- **Your look.** Fourteen terminal color schemes, each in light and dark and readable in both, and
-  seven bundled coding fonts, every one shown in its own colors and typeface. Switch between light
-  and dark with one click.
+- **Your look.** Twelve themes and five accent colors for the window, fourteen terminal color
+  schemes, each in light and dark and readable in both, and seven bundled coding fonts. Switch
+  between light and dark with one click.
 - **Your own session row.** Under Appearance you arrange the parts of every session row yourself:
   drag them into place, pick a form for each and hide what you don't need. Fifteen templates give
   you a head start, previewed live.
@@ -347,8 +357,8 @@ Team features need the Team plan; the free plan is for one person. See
   on it shows whether the site is reachable, checked every 5 minutes.
 - **Open-source licenses in the app.** _Settings > Updates > Open-source licenses_ lists the
   license and copyright notice of every part Hangar ships, with a search.
-- **Settings your size.** Drag the settings window larger or smaller by its edges and corners; it
-  remembers its size, and every section opens at its top.
+- **Dialogs your size.** Drag any dialog larger or smaller by its edges and corners; it remembers
+  its size, and a double-click on the edge resets it.
 - **One window.** Starting Hangar a second time brings the running window to the front instead of
   opening another one.
 
@@ -358,65 +368,58 @@ Team features need the Team plan; the free plan is for one person. See
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-second-brain-light.png">
-        <img alt="The Second Brain of acme-shop in the Tree shape: the search webhook jumps to match 1 of 2, files changed today glow, and the card of webhook.ts says it was changed an hour ago, has 4 connections and is being changed by Webhooks, with Pass on as context to Webhooks and Open. The footer counts 54 files, 17 notes and 44 connections, 5 of them changed today" src="docs/images/hangar-second-brain-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-crew-light.png">
+        <img alt="The crew beside the terminal of the session Webhooks: hangar-backend stands first, highlighted, says I need your OK and offers View; hangar-frontend, hangar-tester and hangar-researcher work, each card with run time, tokens, estimated cost, current step and files; hangar-manager is done and reports that the plan holds. Above the terminal a question asks whether Webhooks may change src/cart/total.ts, which Cart rounding is changing too, with Allow once, Allow for this file and Don't allow" src="docs/images/hangar-crew-dark.png">
       </picture>
-      <br><sub>The Second Brain shows your project as a living map: search it, see what changed today, and pass a file on to a session as context.</sub>
+      <br><sub>A calmer crew: each sub-agent's run time, tokens and files at a glance, and whoever waits for you comes first.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-split-view-light.png">
-        <img alt="Two panes side by side: on the left the sub-agent hangar-tester with its own log, the task Write tests for the webhook retries, its reads and writes and a passing vitest run, and a footer with 9 tool uses and 61.9k tokens; on the right the lead session Webhooks with its pane menu open, listing the sessions Webhooks, Cart rounding, hangar-security, Refund docs and Docs server and Sub-agents of the active session" src="docs/images/hangar-split-view-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-second-brain-light.png">
+        <img alt="The Second Brain of acme-shop as an atom in the Neon design: files and notes glow in pink, cyan and violet on dotted orbits around a bright core, before a dark violet stage. Menus above choose project, shape and design beside a search; the footer counts 54 files, 17 notes and 44 connections, 5 of them changed today" src="docs/images/hangar-second-brain-dark.png">
       </picture>
-      <br><sub>Any pane can show any session or a sub-agent's own log; pick it from the pane's header.</sub>
+      <br><sub>The Second Brain shows your project as a living map, in fourteen shapes and nine designs; here Atom in Neon.</sub>
     </td>
   </tr>
   <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-work-states-light.png">
+        <img alt="The work state Checkout release right after one click: Invoice totals with Claude Code, Checkout page with Codex CLI and Order e-mails with Gemini CLI are back in three panes and form a link group in the sidebar, and a notice says Work state Checkout release restored and linked. Recently opened still offers Mobile beta with 4 sessions and acme-infra + acme-billing with 2" src="docs/images/hangar-work-states-dark.png">
+      </picture>
+      <br><sub>Work states bring sessions back with their panes and link group, in one click.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-local-models-light.png">
+        <img alt="The dialog Add a model to Ollama with the search qwen3 coder: the variants of Qwen3-Coder-30B-A3B-Instruct-GGUF carry a traffic light, three dots for Smooth, two for Slow and one for Too big for your PC, with their sizes; Q5_K_M is recommended and has the button Install in Ollama. Below follows Qwen3-Coder-Next-GGUF" src="docs/images/hangar-local-models-dark.png">
+      </picture>
+      <br><sub>Find a model on Hugging Face, see whether your PC can run it, and install it in Ollama or LM Studio.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-local-servers-light.png">
+        <img alt="Settings, section Providers: the five local model servers Ollama, LM Studio, Llama (llama.app), Strata and Unsloth, one card each with state, address and API key. Ollama, Llama and Unsloth run, LM Studio is open without its server and offers Start server, Strata is off; the keys of Strata and Unsloth are saved" src="docs/images/hangar-local-servers-dark.png">
+      </picture>
+      <br><sub>Five local model servers, each with its own address and key, found by itself on your computer.</sub>
+    </td>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-themes-light.png">
-        <img alt="Settings, section Appearance: System (selected) and seven theme previews, Light, Paper, Fog, Twilight, Dark, Midnight and High contrast, with System following the operating system as Fog when it is light and Midnight when it is dark, and five accent colors with violet chosen" src="docs/images/hangar-themes-dark.png">
+        <img alt="Settings, section Appearance: System (selected) and previews of the twelve themes Light, Paper, Sage, Blossom, Fog, Twilight, Ocean, Plum, Espresso, Dark, Midnight and High contrast, with System following the operating system as Fog when it is light and Midnight when it is dark, and five accent colors with violet chosen" src="docs/images/hangar-themes-dark.png">
       </picture>
-      <br><sub>Seven themes and five accent colors; System follows your operating system with the light and dark theme you pick.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-settings-light.png">
-        <img alt="Settings, section Skills: Create a new skill with an agent for all projects, a search, New group and Reload, and the groups Documents and Development with a switch for all their skills. pdf-forms is read by Claude Code, comes with scripts and was used 7 times last week; meeting-notes is read by Claude Code and Codex CLI, each with its own switch, and its copies differ" src="docs/images/hangar-settings-dark.png">
-      </picture>
-      <br><sub>Every skill on your computer in one place: which agents read it, how often it is used, grouped and switched per program.</sub>
+      <br><sub>Twelve themes and five accent colors; System follows your operating system with the light and dark theme you pick.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-model-presets-light.png">
-        <img alt="The model menu of Claude Code under New session: Quick picks first with Fast and cheap · Haiku, Thorough · Opus · High and Local and private · qwen3-coder:30b, then Claude Code's models Fable, Opus, Sonnet and Haiku, the Ollama models, LM Studio and OpenRouter with Top 20 and Search model" src="docs/images/hangar-model-presets-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-skills-light.png">
+        <img alt="Settings, section Skills: a search, a filter, New group and New skill above the groups Documents, Development and No group. Each skill, such as pdf-forms, meeting-notes and code-review, is one line with a short description, the agents that read it and one switch; pdf-forms is off" src="docs/images/hangar-skills-dark.png">
       </picture>
-      <br><sub>Quick picks start an agent fast and cheap, thorough or local and private with one click.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-today-light.png">
-        <img alt="The card Today for Tuesday, November 10, 2026: 6 sessions, 27 finished turns, 13 changed files and about $10.43, with a note that costs are estimates and an All details link. Behind it the sidebar sums up each session in one line: Working for 12 min · Files changed: 2, Needs your answer, and Done · Files changed: 1 · Waiting for you; the top says Waiting: 2" src="docs/images/hangar-today-dark.png">
-      </picture>
-      <br><sub>Back at the desk, Today sums up your day and every session tells you in one line what happened while you were away.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-welcome-light.png">
-        <img alt="The guided first start on a fresh install, step 2 of 3, Which agent do you want to use: Hangar found Claude Code (selected) and Codex CLI, and offers to install Gemini CLI and Aider with one click each, with Skip, Back and Next" src="docs/images/hangar-welcome-dark.png">
-      </picture>
-      <br><sub>The first start guides you to your first session and installs a missing agent with one click.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-command-menu-light.png">
-        <img alt="The command menu of the session Webhooks: Commands for Webhooks with Compact context, Choose model, Check setup, Sign in, Context use, Cost and usage, Rewind, Resume a conversation, Quit program and Clear context, each with its slash command, and below Your commands with /release, /code-review, /review-pr and /changelog" src="docs/images/hangar-command-menu-dark.png">
-      </picture>
-      <br><sub>The agent's commands in plain words, and your own slash commands, one click from the session row.</sub>
+      <br><sub>Every skill on your computer in one calm list: one line, one switch, sorted into your own groups.</sub>
     </td>
   </tr>
 </table>

@@ -1,4 +1,4 @@
-// Lossless PNG optimizer without dependencies: decodes the browser's screenshot, drops an alpha
+// PNG optimizer without dependencies: decodes the browser's screenshot, drops an alpha
 // channel that is fully opaque, picks the best filter per row and deflates at the highest level.
 // Supports what Chromium writes: 8 bit, RGB or RGBA, not interlaced.
 import { deflateSync, inflateSync, constants } from "node:zlib";
@@ -137,9 +137,18 @@ function filterRows({ width, height, channels, pixels }) {
   return out;
 }
 
-/** Re-encodes a PNG losslessly and as small as this simple encoder can make it. */
-export function optimizePng(png) {
-  const image = dropOpaqueAlpha(decode(png));
+/** Rounds every color value to a multiple of `step`, so soft glows and gradients deflate well. */
+function roundColors(image, step) {
+  return { ...image, pixels: image.pixels.map((v) => Math.min(255, Math.round(v / step) * step)) };
+}
+
+/**
+ * Re-encodes a PNG as small as this simple encoder can make it: losslessly, or with the colors
+ * rounded to multiples of `colorStep` (2 or 3 stays invisible) for a picture full of gradients.
+ */
+export function optimizePng(png, colorStep = 1) {
+  const decoded = dropOpaqueAlpha(decode(png));
+  const image = colorStep > 1 ? roundColors(decoded, colorStep) : decoded;
   const filtered = filterRows(image);
   const level = constants.Z_BEST_COMPRESSION;
   const compressed = [constants.Z_DEFAULT_STRATEGY, constants.Z_FILTERED]
@@ -161,7 +170,7 @@ export function optimizePng(png) {
   if (check.channels !== image.channels || !check.pixels.equals(image.pixels)) {
     throw new Error("PNG optimization changed the image.");
   }
-  return result.length < png.length ? result : png;
+  return colorStep > 1 || result.length < png.length ? result : png;
 }
 
 /** Width and height from the IHDR chunk. */

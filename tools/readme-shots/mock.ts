@@ -4,11 +4,12 @@
 // a second Claude Code session started as the "hangar-security" sub-agent, Gemini CLI done with the
 // API docs in the project "acme-docs", a PowerShell running the docs site's dev server and a
 // signed-in account in a team of four. Three of the agents form a link group with a lead; each
-// agent started with a model of its own, Ollama and LM Studio run on the computer and an
+// agent started with a model of its own, four of the five local model servers run and an
 // OpenRouter key is stored. acme-shop lives on GitHub, Hangar Note is installed and Hangar Drive
 // is not, and Hangar's website answers.
-// Per scene it adds what that scene shows: a new installation with two agents missing, the
-// window back after a break with the day's numbers, and the tester's log.
+// Per scene it adds what that scene shows: a crew of five with one waiting for an approval, the
+// remembered work states and the sessions one of them starts, models on Hugging Face and the
+// states of the local servers.
 // The driver (run.mjs) picks what each screenshot shows by clicking through the real frontend.
 // Nothing here talks to a real process, file or network, and every name in it is made up.
 
@@ -17,10 +18,6 @@ declare const __README_SHOTS_VERSION__: string;
 interface ReadmeShotsControl {
   /** Set by the driver right before the screenshot: spinners stop and the clock stands still. */
   freeze: boolean;
-  /** The today scene: the window loses the person's sight (awaySummary.ts). */
-  leaveWindow: () => void;
-  /** The today scene: the window is looked at again, twelve minutes later. */
-  returnWindow: () => void;
 }
 
 declare global {
@@ -33,11 +30,7 @@ declare global {
 
 type Args = Record<string, unknown>;
 
-const control: ReadmeShotsControl = {
-  freeze: false,
-  leaveWindow: () => undefined,
-  returnWindow: () => undefined,
-};
+const control: ReadmeShotsControl = { freeze: false };
 window.__readmeShots = control;
 
 /**
@@ -54,17 +47,10 @@ const SCENE = ((): string => {
 })();
 /** The scene whose sidebar rows send output fast enough for the flow to run busy. */
 const FAST_OUTPUT = SCENE === "overview";
-/**
- * The welcome scene: a new installation, so no session runs yet and nothing was opened before.
- * Claude Code and Codex CLI are installed; Gemini CLI and Aider are missing and Hangar can
- * install them itself.
- */
-const WELCOME = SCENE === "welcome";
-/**
- * The today scene: the window was away for a while (awaySummary.ts), so the rows that changed in
- * the meantime say so in one sentence, and the day's card is open over them.
- */
-const TODAY = SCENE === "today";
+/** The crew scene: the lead runs as a team session in its own worktree, five sub-agents at work. */
+const CREW = SCENE === "crew";
+/** The work states scene: one session runs, and opening a work state brings three more. */
+const WORK_STATES = SCENE === "work-states";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -73,9 +59,8 @@ const DAY = 24 * HOUR;
 // A fixed clock, so every time the app shows (run times, "since 09:12") is the same in each run:
 // it starts at FIXED_START and stands at SHOT_TIME once the driver freezes the scene. In the
 // overview it jumps WAIT_JUMP ahead a few seconds after a session asked something, so that session
-// has waited for 12 minutes by the time of the screenshot (waitHint.ts). In the today scene it
-// jumps when the window is looked at again, so the window was away for that long.
-const WAIT_JUMP = SCENE === "overview" || TODAY ? 12 * MINUTE : 0;
+// has waited for 12 minutes by the time of the screenshot (waitHint.ts).
+const WAIT_JUMP = SCENE === "overview" ? 12 * MINUTE : 0;
 const JUMP_AFTER_MS = 4_000;
 const FIXED_START = Date.UTC(2026, 10, 10, 9, 30, 0);
 const SHOT_TIME = FIXED_START + 30_000 + WAIT_JUMP;
@@ -112,6 +97,14 @@ function clockTimeout(handler: TimerHandler, ms?: number, ...rest: unknown[]): n
   return id;
 }
 if (WAIT_JUMP > 0) Reflect.set(window, "setTimeout", clockTimeout);
+// In the work states scene the passing confirmation (App.tsx START_HINT_MS) stays for the
+// screenshot.
+const START_HINT_MS = 2_500;
+if (WORK_STATES) {
+  Reflect.set(window, "setTimeout", (handler: TimerHandler, ms?: number, ...rest: unknown[]) =>
+    realSetTimeout(handler, ms === START_HINT_MS ? HOUR : ms, ...rest),
+  );
+}
 /** Moves the clock WAIT_JUMP ahead and lets the long timers that are due by then fire. */
 function jumpClock(): void {
   jumped = true;
@@ -128,6 +121,10 @@ const ROOT = "C:\\src\\acme-shop";
 const WORKTREE = "C:\\src\\acme-shop-cart-rounding";
 /** Codex CLI's worktree was made from issue #57, so its branch names the issue (github.ts). */
 const WORKTREE_BRANCH = "hangar/issue-57-cart-rounding";
+/** The lead's folder: the project, in the crew scene a worktree of its own (a team session). */
+const LEAD_FOLDER = CREW ? "acme-shop-webhooks" : "acme-shop";
+const LEAD_BRANCH = CREW ? "hangar/webhook-retries" : "main";
+const LEAD = `C:\\src\\${LEAD_FOLDER}`;
 const DOCS = "C:\\src\\acme-docs";
 const BILLING = "C:\\src\\acme-billing";
 const WEB = "C:\\src\\acme-web";
@@ -166,7 +163,7 @@ const model = (id: string, label: string, efforts?: string[]) =>
   efforts === undefined ? { id, label } : { id, label, efforts };
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const CODEX_EFFORTS = ["low", "medium", "high", "xhigh"];
-const LOCAL = ["ollama", "lmstudio"];
+const LOCAL = ["ollama", "lmstudio", "llamaapp", "strata", "unsloth"];
 // OpenRouter as a cloud source (ADR 0038): Claude Code, Codex CLI and Aider take it here, as
 // agent_catalog.toml gives them `remote.openrouter` (Gemini CLI has none), and those with effort
 // arguments offer the three cloud levels for a model that reasons (start_model.rs
@@ -186,7 +183,7 @@ const ALL_YES = {
   unsloth: YES,
 };
 
-const catalogProfiles = [
+const profiles = [
   {
     ...catalogProfile("claude", "Claude Code", ["--continue"]),
     models: [
@@ -227,8 +224,8 @@ const catalogProfiles = [
     ],
     localSources: LOCAL,
     // Codex CLI picks the local server by name (`--local-provider`) and takes no address, so it
-    // reaches both only at their defaults (agent_catalog.toml, start_model.rs `default_only`).
-    localDefaultOnly: LOCAL,
+    // reaches these two only at their defaults (agent_catalog.toml, start_model.rs `default_only`).
+    localDefaultOnly: ["ollama", "lmstudio"],
     remoteSources: REMOTE,
     remoteEfforts: CLOUD_EFFORTS,
     modelSupport: ALL_YES,
@@ -253,7 +250,7 @@ const catalogProfiles = [
   {
     ...catalogProfile("aider", "Aider", null),
     remoteSources: REMOTE,
-    modelSupport: ALL_YES,
+    modelSupport: { ...ALL_YES, unsloth: { state: "no", reason: "config_file_only" } },
   },
   {
     id: "pwsh",
@@ -268,15 +265,6 @@ const catalogProfiles = [
     installHint: null,
   },
 ];
-/** In the welcome scene Gemini CLI and Aider are missing, with a one-click install. */
-const MISSING_AT_WELCOME = new Set(["gemini", "aider"]);
-const profiles = WELCOME
-  ? catalogProfiles.map((profile) =>
-      MISSING_AT_WELCOME.has(profile.id)
-        ? { ...profile, installed: false, installable: true }
-        : profile,
-    )
-  : catalogProfiles;
 const versions = {
   claude: "2.1.319",
   codex: "0.167.0",
@@ -313,11 +301,12 @@ const baseSessions = [
   {
     // Short, so the title stands whole beside the crown, the red sub-agent dot, the model pill,
     // the output rate and the state.
-    ...plainSession(1, "claude", ROOT, "Webhooks"),
+    ...plainSession(1, "claude", LEAD, "Webhooks"),
     cliSessionId: "cccccccc-0000-4000-8000-000000000001",
     model: started("opus", "high"),
     // Pinned to the top of its group (ADR 0042): a small pin on its row.
     pinned: true,
+    worktree: CREW ? { path: LEAD, branch: LEAD_BRANCH, repoRoot: ROOT } : null,
   },
   {
     // Renamed after its task, as people do with worktree sessions.
@@ -342,21 +331,15 @@ const baseSessions = [
   { ...plainSession(4, "gemini", DOCS, "Refund docs"), model: started("pro") },
   plainSession(5, "pwsh", DOCS, "Docs server"),
 ];
-const [lead, cart, security, refundDocs] = baseSessions;
+const [lead, cart, security, refundDocs, docsServer] = baseSessions;
 /**
  * The sessions of the scene. Each keeps its number in the base list (and with it its script),
- * whatever the order (`sessionId`). The overview leaves out the docs server, so its sidebar,
- * with the lead's crew in a tree, shows every row whole, and lists Gemini CLI second, so it fills
- * the second pane beside the lead (split.ts `fillSlots`). The model presets scene keeps the lead
- * and Codex CLI only: with "New session" open below them, no row hides under the fold. The today
- * scene leaves out the docs server, so every row with its sentence stands whole, and the welcome
- * scene, a new installation, has none.
+ * whatever the order (`sessionId`). The overview and the crew leave out the docs server, so every
+ * row stands whole; the work states scene starts with the docs server alone.
  */
 function sessionsOfScene() {
-  if (WELCOME) return [];
-  if (SCENE === "overview") return [lead, refundDocs, cart, security];
-  if (SCENE === "model-presets") return [lead, cart];
-  if (TODAY) return [lead, cart, security, refundDocs];
+  if (SCENE === "overview" || CREW) return [lead, cart, security, refundDocs];
+  if (WORK_STATES) return [docsServer];
   return baseSessions;
 }
 const mainSessions = sessionsOfScene().filter((entry) => entry !== undefined);
@@ -376,10 +359,9 @@ const testRun = (passed: number, failed: number, minutes: number) => ({
 const recaps: Record<number, object> =
   SCENE === "overview" ? { 1: { tests: testRun(48, 0, 4) } } : {};
 
-// The sidebar keeps the workspace's order, and the panes fill in it (split.ts `fillSlots`).
 const workspace = {
   version: 1,
-  activeKey: WELCOME ? null : uuid(1),
+  activeKey: WORK_STATES ? uuid(5) : uuid(1),
   sessions: mainSessions.map((entry, order) => {
     const number = baseSessions.indexOf(entry) + 1;
     const recap = recaps[number];
@@ -394,9 +376,9 @@ const workspace = {
 const AGE_MINUTES = [52, 47, 38, 31, 64];
 
 // "Recently opened" (recentlyOpened.ts): programs started in a folder before, none of them open
-// now, newest first: two in the overview, three elsewhere, none on a new installation (folded
-// away in every scene but the welcome, where the list is empty). Times count
-// back from the clock's start, so the ages read the same however long the scene takes to settle.
+// now, newest first: one in the overview, three elsewhere (folded away in every scene but the
+// overview and the work states). Times count back from the clock's start, so the ages read the
+// same however long the scene takes to settle.
 const recent = (
   profileId: string,
   cwd: string,
@@ -421,16 +403,16 @@ const recentlyOpened = [
   recent("gemini", ROOT, "Search ranking", DAY + 3 * HOUR, 3),
   recent("pwsh", INFRA, "acme-infra", 3 * DAY, null),
   recent("claude", MOBILE, "Push notifications", 6 * DAY, 4),
-].slice(0, WELCOME ? 0 : SCENE === "overview" ? 2 : 3);
+].slice(0, SCENE === "overview" ? 1 : 3);
 
-// A work state in the same list: two agents, linked, with their panes (workStates.ts).
+// Work states in the same list (workStates.ts): sessions with their panes, two of them linked.
 const workStateSession = (
   profileId: string,
   cwd: string,
   title: string,
   conversation: number,
-  memberName: string,
-  lead: boolean,
+  memberName: string | null = null,
+  lead = false,
 ) => ({
   profileId,
   cwd,
@@ -438,24 +420,56 @@ const workStateSession = (
   color: null,
   emoji: null,
   cliSessionId: `dddddddd-0000-4000-8000-${String(conversation).padStart(12, "0")}`,
-  memberName,
+  ...(memberName === null ? {} : { memberName }),
   ...(lead ? { lead: true } : {}),
 });
-const workStates = WELCOME
-  ? []
-  : [
+const workStates = [
+  {
+    // The one the work states scene opens: three linked agents in a large pane and two small ones.
+    id: "state-1",
+    name: "Checkout release",
+    origin: "manual",
+    savedAt: FIXED_START - 3 * HOUR,
+    sessions: [
       {
-        id: "state-1",
-        origin: "manual",
-        savedAt: FIXED_START - 3 * HOUR,
-        sessions: [
-          workStateSession("claude", BILLING, "Invoice PDFs", 11, "billing", true),
-          workStateSession("codex", WEB, "Checkout tests", 12, "web", false),
-        ],
-        link: true,
-        arrangement: { layout: "pair", zones: [0, 1], focus: 0 },
+        ...workStateSession("claude", BILLING, "Invoice totals", 11, "billing", true),
+        model: started("opus", "high"),
       },
-    ];
+      {
+        ...workStateSession("codex", WEB, "Checkout page", 12, "web"),
+        model: started("gpt-6.2-sol"),
+      },
+      { ...workStateSession("gemini", WEB, "Order e-mails", 13, "mail"), model: started("pro") },
+    ],
+    link: true,
+    arrangement: { layout: "mainStack", zones: [0, 1, 2], focus: 0 },
+  },
+  {
+    id: "state-2",
+    name: "Mobile beta",
+    origin: "manual",
+    savedAt: FIXED_START - DAY,
+    sessions: [
+      workStateSession("claude", MOBILE, "Push notifications", 21, "app", true),
+      workStateSession("codex", ROOT, "Device API", 22, "api"),
+      workStateSession("gemini", MOBILE, "Store texts", 23),
+      workStateSession("pwsh", MOBILE, "Emulator", 24),
+    ],
+    link: true,
+    arrangement: { layout: "quad", zones: [0, 1, 2, 3], focus: 0 },
+  },
+  {
+    // Remembered by itself when a link group closed, so it is named after its folders.
+    id: "state-3",
+    origin: "auto",
+    savedAt: FIXED_START - 2 * DAY,
+    sessions: [
+      workStateSession("codex", INFRA, "Backups", 31),
+      workStateSession("pwsh", BILLING, "Invoice server", 32),
+    ],
+    arrangement: { layout: "pair", zones: [0, 1], focus: 0 },
+  },
+].slice(0, WORK_STATES ? 3 : 2);
 
 // ANSI helpers
 const E = "\x1b[";
@@ -510,16 +524,16 @@ function fitLine(segments: readonly Segment[], max: number): string {
   }
   return joined(items);
 }
-/** The lead's two lines in acme-shop: Opus at high effort, 52 minutes in, 12 % of its context. */
-function statusLines(cols: number): string[] {
+/** The lead's two lines in its folder: Opus at high effort, 52 minutes in, 12 % of its context. */
+function statusLines(cols: number, folder: string, branch: string): string[] {
   const where: Segment[] = [
     [0, cyan("[Opus]"), false],
     [3, yellow("high"), true],
     [9, grey("v2.1.319"), true],
     [5, "👤 Sam Carter", false],
     [8, grey("Max"), true],
-    [1, "📁 acme-shop", false],
-    [2, `🌿 main ${cyan("↑1")} ${green("+2")} ${yellow("~3")} ${grey("?1")}`, false],
+    [1, `📁 ${folder}`, false],
+    [2, `🌿 ${branch} ${cyan("↑1")} ${green("+2")} ${yellow("~3")} ${grey("?1")}`, false],
     [4, yellow("⇄ #128 …"), false],
   ];
   const how: Segment[] = [
@@ -549,7 +563,13 @@ function claudeSpinner(seconds: number, frame: number): string {
   return magenta(`${glyph} Working…`) + dim(` (${time} · esc to interrupt)`);
 }
 /** The screen of `cols` x `rows`: `body` from the top, the prompt and the status line below. */
-function claudeScreen(body: readonly string[], cols: number, rows: number): string {
+function claudeScreen(
+  body: readonly string[],
+  cols: number,
+  rows: number,
+  folder = LEAD_FOLDER,
+  branch = LEAD_BRANCH,
+): string {
   const width = Math.max(20, cols - 2);
   const foot = [
     SAVE_CURSOR + claudeSpinner(CLAUDE_START_SECONDS, 0),
@@ -557,7 +577,7 @@ function claudeScreen(body: readonly string[], cols: number, rows: number): stri
     rule(width),
     `> ${E}7m ${E}27m`,
     rule(width),
-    ...statusLines(cols),
+    ...statusLines(cols, folder, branch),
   ];
   // The foot sits on the last rows, as once Claude Code's output has filled the screen; a body
   // longer than the screen keeps one blank line above it (the last of `gap` ends the body's line).
@@ -716,6 +736,48 @@ function codexSpinner(seconds: number, frame: number): string {
   return `${glyph} ${bold("Working")}${dim(` (${String(seconds)}s • esc to interrupt)`)}`;
 }
 
+// The sessions the work state "Checkout release" brings back, each resuming its conversation.
+const billingOut = [
+  dim("> ") + "Why do some invoices differ from the order by a cent?",
+  "",
+  "● The invoice rounds every line, the order only once.",
+  "  I'll share one rounding helper and cover both with tests.",
+  "",
+  `${green("●")} ${bold("Update")}(src/invoice/total.ts)`,
+  dim("  ⎿  ") + dim("Updated with 4 additions, 6 removals"),
+  dim("      17 ") + red("-  lines.map((line) => round(line.net))"),
+  dim("      17 ") + green("+  return roundOnce(sum(lines));"),
+  "",
+  `${green("●")} ${bold("Bash")}(pnpm vitest run src/invoice)`,
+  dim("  ⎿  ") + green("✓ 31 tests passed"),
+  "",
+  `${green("●")} ${bold("Bash")}(hangar-send web "Totals come from roundOnce now")`,
+  dim("  ⎿  ") + "Delivered to web",
+];
+const checkoutOut = lines([
+  dim("› ") + "Show the new total in the checkout",
+  "",
+  "• " + bold("Explored"),
+  dim("  └ ") + "Read Checkout.tsx, total.ts",
+  "",
+  "• " + bold("Edited") + " Checkout.tsx " + dim("(") + green("+8") + " " + red("-2") + dim(")"),
+  "",
+  "• " + bold("Running") + " pnpm test checkout",
+  "",
+  SAVE_CURSOR,
+]);
+const mailOut = () =>
+  lines([
+    cyan("> ") + "Adapt the order e-mail",
+    "",
+    geminiBox(green("✔"), "Edit emails/order.html", 34),
+    "",
+    magenta("✦") + " Done. The e-mail shows the new",
+    "  total and the VAT line.",
+    "",
+    cyan("> ") + dim("Type your message or @path"),
+  ]);
+
 /** The first screen of each session, by session number, for a terminal of `cols` x `rows`. */
 const mainScripts: Record<number, (cols: number, rows: number) => string> = {
   1: (cols, rows) => claudeScreen(claudeCrewOut, cols, rows),
@@ -723,15 +785,15 @@ const mainScripts: Record<number, (cols: number, rows: number) => string> = {
   3: () => CLEAR + HIDE_CURSOR + claudeAskOut,
   4: () => CLEAR + HIDE_CURSOR + (geminiOut[0] ?? ""),
   5: () => CLEAR + pwshOut(DOCS, "acme-docs", 5173),
+  6: (cols, rows) => claudeScreen(billingOut, cols, rows, "acme-billing", "main"),
+  7: () => CLEAR + checkoutOut + codexSpinner(CODEX_START_SECONDS, 0) + codexFooter,
+  8: () => CLEAR + HIDE_CURSOR + mailOut(),
 };
 
 /** Sessions that keep working with a spinner: Claude Code and Codex CLI. */
-const WORKING = new Set([1, 2]);
-/**
- * Sessions that ring the bell, so the sidebar shows them asking. In the today scene the security
- * agent asks only while the window is away (`leaveWindow`).
- */
-const ASKING = new Set(TODAY ? [] : [3]);
+const WORKING = new Set([1, 2, 6, 7]);
+/** Sessions that ring the bell, so the sidebar shows them asking. */
+const ASKING = new Set([3]);
 /** Sessions that work a little, then answer and rest: the sidebar shows them done. */
 const FINISHING = new Set([4]);
 
@@ -797,13 +859,14 @@ function keepTicking(
 }
 
 const sessions = new Map<number, Record<string, unknown>>();
-let nextSessionId = 0;
+/** The sessions a work state starts get the numbers after the base list's. */
+let nextSessionId = baseSessions.length;
 const takenIds = new Set<number>();
 
 /**
  * The backend id of a new session: its number in the base list, so the script, the crew and the
  * meters stay with their session whichever the app starts first (it starts the active one
- * first); otherwise the next free number.
+ * first); otherwise the next number after the list.
  */
 function sessionId(profileId: string, cwd: string, subAgent: string | null): number {
   const entry = mainSessions.find(
@@ -886,6 +949,7 @@ function createSession(args: Args): unknown {
   const channel = channelId(args.onEvent);
   if (channel !== undefined) channelOfSession.set(id, channel);
   sessions.set(id, info);
+  present.add(id);
   const size = typeof args.size === "object" && args.size !== null ? args.size : {};
   termSizes.set(id, {
     cols: "cols" in size && typeof size.cols === "number" ? size.cols : 80,
@@ -896,7 +960,7 @@ function createSession(args: Args): unknown {
     draw(id);
     const spinner = spinnerOf(id);
     if (WORKING.has(id) && spinner !== null) {
-      const start = id === 2 ? CODEX_START_SECONDS : id === 1 ? CLAUDE_START_SECONDS : 23 + id;
+      const start = spinner === codexSpinner ? CODEX_START_SECONDS : CLAUDE_START_SECONDS;
       keepTicking(id, start, (s, f) => `${RESTORE_CURSOR}${E}2K${spinner(s, f)}`);
     }
     // Works long enough for its quiet end to count as done, answers, then waits.
@@ -916,7 +980,7 @@ function createSession(args: Args): unknown {
 }
 
 // The sub-agents of the first Claude Code session, named by their definition (the crew column
-// gives each its figure), with what they do right now and their tokens; all three still run.
+// gives each its figure), with what they do right now, their tokens and estimated cost.
 const subAgent = (
   id: string,
   description: string,
@@ -926,19 +990,22 @@ const subAgent = (
   tool: string,
   target: string,
   tokens: number,
+  cost: number,
+  more: { status?: string; excerpt?: string } = {},
 ) => ({
   id: `agent-${id}`,
   description,
   agentType,
   spawnDepth: 1,
-  status: "running",
+  status: more.status ?? "running",
   startedAt: ago(startedAgo),
   lastActivity: ago(lastActivityAgo),
   tool,
   target,
   note: null,
   tokens,
-  excerpt: null,
+  cost,
+  excerpt: more.excerpt ?? null,
 });
 const buildCrew = [
   subAgent(
@@ -950,6 +1017,7 @@ const buildCrew = [
     "Edit",
     "src/payments/webhook.ts",
     52_310,
+    0.41,
   ),
   subAgent(
     "frontend",
@@ -960,6 +1028,7 @@ const buildCrew = [
     "Edit",
     "src/ui/Banner.tsx",
     38_420,
+    0.27,
   ),
   subAgent(
     "tester",
@@ -970,78 +1039,71 @@ const buildCrew = [
     "Bash",
     "vitest",
     61_870,
+    0.38,
   ),
 ];
-const subAgents = buildCrew;
-
-/** The watch's channel per session, and the sub-agent whose log it streams. */
-const subAgentWatch = new Map<number, number>();
-
-/**
- * The tester's log, which the split view scene opens in its pane: its task, what it read and
- * wrote, and the test run going on now. Every other sub-agent's log is empty.
- */
-const testerLog = [
-  { kind: "prompt", text: "Write tests for the webhook retries: three delays, then give up" },
-  {
-    kind: "text",
-    text: "I'll read the handler first, then cover each delay and the final failure.",
-  },
-  { kind: "tool", name: "Read", detail: "src/payments/webhook.ts" },
-  result({ kind: "read", lines: 86 }),
-  { kind: "tool", name: "Read", detail: "src/payments/retry.ts" },
-  result({ kind: "read", lines: 31 }),
-  { kind: "tool", name: "Write", detail: "src/payments/webhook.test.ts" },
-  result({ kind: "wrote", lines: 58 }),
-  {
-    kind: "text",
-    text: "Four cases: success at once, after one retry, after two, and the dead letter.",
-  },
-  { kind: "tool", name: "Bash", detail: "pnpm vitest run src/payments" },
-  {
-    kind: "result",
-    lines: [" ✓ src/payments/webhook.test.ts (4 tests) 38ms", " Test Files  1 passed (1)"],
-    moreLines: 2,
-    error: false,
-    summary: null,
-  },
-  { kind: "tool", name: "Bash", detail: "pnpm vitest run" },
+/** In the crew scene one waits for an approval and two more are there, one of them done. */
+const bigCrew = [
+  subAgent(
+    "manager",
+    "Review the retry plan",
+    "hangar-manager",
+    3 * MINUTE + 4_000,
+    20_000,
+    "Read",
+    "docs/adr/0001-payments.md",
+    24_900,
+    0.19,
+    {
+      status: "finished",
+      excerpt: "The plan holds: three delays, then the dead letter queue. Nothing to change.",
+    },
+  ),
+  ...buildCrew,
+  subAgent(
+    "researcher",
+    "Compare backoff strategies",
+    "hangar-researcher",
+    46_000,
+    1_000,
+    "Read",
+    "docs/guides/webhooks.md",
+    17_640,
+    0.09,
+  ),
 ];
-function result(summary: Record<string, unknown>) {
-  return { kind: "result", lines: [], moreLines: 0, error: false, summary };
-}
+const subAgents = CREW ? bigCrew : buildCrew;
+/** The files each touched before, oldest first: one snapshot each, so its card shows them. */
+const EARLIER_FILES: Record<string, string[]> = {
+  "agent-backend": ["src/payments/retry.ts"],
+  "agent-frontend": ["src/ui/theme.css"],
+  "agent-tester": ["src/payments/webhook.test.ts"],
+};
+const earlierAgents = subAgents.map((agent) => {
+  const file = EARLIER_FILES[agent.id]?.[0];
+  return file === undefined || agent.status !== "running"
+    ? agent
+    : { ...agent, tool: "Read", target: file };
+});
 
-function sendSubAgentLog(channel: number, focus: unknown): void {
-  if (typeof focus !== "string") return;
-  const entries = focus === "agent-tester" ? testerLog : [];
-  send(channel, {
-    type: "log",
-    agentId: focus,
-    reset: true,
-    entries,
-    toolUses: focus === "agent-tester" ? 9 : 0,
-  });
-}
+/** The watch's channel per session. */
+const subAgentWatch = new Map<number, number>();
 
 function watchSubAgents(args: Args): null {
   const sessionId = typeof args.sessionId === "number" ? args.sessionId : -1;
   const channel = channelId(args.onEvent);
   if (channel === undefined) return null;
   subAgentWatch.set(sessionId, channel);
+  const snapshot = (agents: typeof subAgents) => {
+    send(channel, { type: "snapshot", located: true, agents: sessionId === 1 ? agents : [] });
+  };
   setTimeout(() => {
-    const agents = sessionId === 1 ? subAgents : [];
-    send(channel, { type: "snapshot", located: true, agents });
-    sendSubAgentLog(channel, args.focus);
+    snapshot(earlierAgents);
   }, 50);
+  setTimeout(() => {
+    snapshot(subAgents);
+  }, 1_500);
   return null;
-}
-
-function focusSubAgent(args: Args): boolean {
-  const sessionId = typeof args.sessionId === "number" ? args.sessionId : -1;
-  const channel = subAgentWatch.get(sessionId);
-  if (channel === undefined) return false;
-  sendSubAgentLog(channel, args.agentId);
-  return true;
 }
 
 // The account and the team: Sam, signed in on Free, works in acme-shop, a Team project Mika owns,
@@ -1053,35 +1115,30 @@ const accountView = {
   baseUrl: ACCOUNT_BASE,
   official: true,
   devicesUrl: `${ACCOUNT_BASE}/devices`,
-  // A new installation has nobody signed in yet.
-  state: WELCOME
-    ? { kind: "idle", notice: null }
-    : {
-        kind: "signedIn",
-        user: {
-          id: "user-sam",
-          email: "sam@example.com",
-          name: "Sam Carter",
-          seatsAccountTotal: 1,
-          seatsAccountUsed: 1,
-        },
-      },
+  state: {
+    kind: "signedIn",
+    user: {
+      id: "user-sam",
+      email: "sam@example.com",
+      name: "Sam Carter",
+      seatsAccountTotal: 1,
+      seatsAccountUsed: 1,
+    },
+  },
   otherSignIns: [],
 };
-const projects = WELCOME
-  ? []
-  : [
-      {
-        id: PROJECT,
-        name: "acme-shop",
-        role: "member",
-        plan: "Team",
-        seatsAccountTotal: 5,
-        seatsAccountUsed: 4,
-        pendingInvitations: 0,
-        canInvite: false,
-      },
-    ];
+const projects = [
+  {
+    id: PROJECT,
+    name: "acme-shop",
+    role: "member",
+    plan: "Team",
+    seatsAccountTotal: 5,
+    seatsAccountUsed: 4,
+    pendingInvitations: 0,
+    canInvite: false,
+  },
+];
 const teamStatus = { state: "connected", epoch: 4, members: 4, devices: 5 };
 const MIKA = "7c41d9e2b08a4f15";
 const JONAS = "b2e86f0a13c947d5";
@@ -1110,82 +1167,80 @@ const teamTask = (
   request: null,
 });
 const teamSnapshot = {
-  teams: WELCOME
-    ? []
-    : [
-        {
-          projectId: PROJECT,
-          status: teamStatus,
-          activity: {
-            linked: [{ root: ACME_ROOT_COMMIT, folder: `${ROOT}\\.git`, name: "acme-shop" }],
-            peers: [
+  teams: [
+    {
+      projectId: PROJECT,
+      status: teamStatus,
+      activity: {
+        linked: [{ root: ACME_ROOT_COMMIT, folder: `${ROOT}\\.git`, name: "acme-shop" }],
+        peers: [
+          {
+            member: MIKA,
+            device: "dev-mika-1",
+            name: "Mika Rossi",
+            own: false,
+            presence: "active",
+            sessions: [
               {
-                member: MIKA,
-                device: "dev-mika-1",
-                name: "Mika Rossi",
-                own: false,
-                presence: "active",
-                sessions: [
-                  {
-                    key: "mika-1",
-                    agent: "Claude Code",
-                    title: "Checkout emails",
-                    state: "working",
-                    files: ["src/emails/checkout.de.json", "src/emails/checkout.fr.json"],
-                    moreFiles: 0,
-                    repo: ACME_ROOT_COMMIT,
-                  },
-                ],
-              },
-              {
-                member: JONAS,
-                device: "dev-jonas-1",
-                name: "Jonas Berg",
-                own: false,
-                presence: "active",
-                sessions: [
-                  {
-                    key: "jonas-1",
-                    agent: "Codex CLI",
-                    title: "Search ranking",
-                    state: "waiting",
-                    files: ["src/search/rank.ts"],
-                    moreFiles: 0,
-                    repo: ACME_ROOT_COMMIT,
-                  },
-                ],
-              },
-              {
-                member: PRIYA,
-                device: "dev-priya-1",
-                name: "Priya Nair",
-                own: false,
-                presence: "away",
-                sessions: [],
+                key: "mika-1",
+                agent: "Claude Code",
+                title: "Checkout emails",
+                state: "working",
+                files: ["src/emails/checkout.de.json", "src/emails/checkout.fr.json"],
+                moreFiles: 0,
+                repo: ACME_ROOT_COMMIT,
               },
             ],
-            overlaps: [],
-            divergent: [],
-            tasks: [
-              teamTask("a1", "Webhook retries", "src/payments", "user-sam", "Sam Carter", 24),
-              teamTask("b2", "Checkout emails", "src/emails", MIKA, "Mika Rossi", 41),
-              teamTask("c3", "Search ranking", "src/search", JONAS, "Jonas Berg", 78),
-              teamTask("d4", "Sandbox reset script", "scripts", PRIYA, "Priya Nair", 190),
-            ],
-            attempts: [],
-            notices: [],
-            // Only the acme-shop sessions are shared with the team.
-            sessions: [1, 2, 3],
-            sessionRepos: [1, 2, 3].map((sessionId) => ({
-              sessionId,
-              repo: ACME_ROOT_COMMIT,
-            })),
-            // No scene opens the Team window's decisions.
-            decisions: [],
-            decisionsState: "ready",
           },
-        },
-      ],
+          {
+            member: JONAS,
+            device: "dev-jonas-1",
+            name: "Jonas Berg",
+            own: false,
+            presence: "active",
+            sessions: [
+              {
+                key: "jonas-1",
+                agent: "Codex CLI",
+                title: "Search ranking",
+                state: "waiting",
+                files: ["src/search/rank.ts"],
+                moreFiles: 0,
+                repo: ACME_ROOT_COMMIT,
+              },
+            ],
+          },
+          {
+            member: PRIYA,
+            device: "dev-priya-1",
+            name: "Priya Nair",
+            own: false,
+            presence: "away",
+            sessions: [],
+          },
+        ],
+        overlaps: [],
+        divergent: [],
+        tasks: [
+          teamTask("a1", "Webhook retries", "src/payments", "user-sam", "Sam Carter", 24),
+          teamTask("b2", "Checkout emails", "src/emails", MIKA, "Mika Rossi", 41),
+          teamTask("c3", "Search ranking", "src/search", JONAS, "Jonas Berg", 78),
+          teamTask("d4", "Sandbox reset script", "scripts", PRIYA, "Priya Nair", 190),
+        ],
+        attempts: [],
+        notices: [],
+        // Only the acme-shop sessions are shared with the team.
+        sessions: [1, 2, 3],
+        sessionRepos: [1, 2, 3].map((sessionId) => ({
+          sessionId,
+          repo: ACME_ROOT_COMMIT,
+        })),
+        // No scene opens the Team window's decisions.
+        decisions: [],
+        decisionsState: "ready",
+      },
+    },
+  ],
   pending: [],
   repos: [{ root: ACME_ROOT_COMMIT, folder: `${ROOT}\\.git`, name: "acme-shop" }],
 };
@@ -1210,14 +1265,11 @@ const claimsSession = (sessionId: number, root: string, claims: [string, string]
   overlapCount: 0,
   overlapsTruncated: false,
 });
-/** The today scene: what Codex CLI and Gemini CLI changed while the window was away. */
-let awayClaims: ReturnType<typeof claimsSession>[] = [];
 const claimsSnapshot = () => ({
   enabled: true,
   sessions: [
-    ...awayClaims,
     ...[
-      claimsSession(1, ROOT, [
+      claimsSession(1, LEAD, [
         ["src/payments/webhook.ts", "modified"],
         ["src/payments/webhook.test.ts", "modified"],
         ["src/payments/retry.ts", "untracked"],
@@ -1226,7 +1278,7 @@ const claimsSnapshot = () => ({
         ["src/cart/total.ts", "modified"],
         ["src/cart/total.test.ts", "modified"],
       ]),
-    ].filter((entry) => !awayClaims.some((later) => later.sessionId === entry.sessionId)),
+    ],
   ],
   overlaps: [],
 });
@@ -1241,26 +1293,58 @@ const contextUsage = {
   ],
 };
 
-// Ollama and LM Studio run on this computer at their default addresses, Llama and Strata do not (local_llm.rs,
-// local_address.rs): the pills in the top bar count their models, and "New session" offers them
-// beside the vendors' own.
-const localModel = (id: string, label: string, loaded = false) => ({ id, label, loaded });
-const named = (id: string, loaded = false) => localModel(id, id, loaded);
+// The five local model servers (local_llm.rs, local_address.rs): the pills in the top bar count the
+// models of those that run, and "New session" offers them beside the vendors' own. In the local
+// servers scene LM Studio runs without its server, which Hangar can start.
+/** The computer's memory, for the traffic light (model_fit.rs): 24 GB on the graphics card. */
+const VRAM = 24 * 1024 ** 3;
+const RAM = 32 * 1024 ** 3;
+/** The light of a model of `size` bytes, as model_fit.rs estimates it. */
+function fitOf(size: number) {
+  const need = size + Math.max(Math.ceil(size * 0.15), 1024 ** 3);
+  const level = need <= VRAM ? "green" : need <= VRAM + RAM ? "yellow" : "red";
+  return { level, need, vram: VRAM, ram: RAM };
+}
+const GB = 1_000_000_000;
+const localModel = (id: string, label: string, size: number, loaded = false) => ({
+  id,
+  label,
+  loaded,
+  size,
+  fit: fitOf(size),
+});
+const named = (id: string, size: number, loaded = false) => localModel(id, id, size, loaded);
+interface LocalServerState {
+  running: boolean;
+  models: ReturnType<typeof localModel>[];
+  hint?: string;
+  startable?: true;
+  keyStored?: true;
+  custom?: true;
+}
+const LM_STUDIO_OFF = SCENE === "local-servers";
 const localLlm: Record<
   "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth",
-  { running: boolean; models: ReturnType<typeof localModel>[]; keyStored?: true }
+  LocalServerState
 > = {
   ollama: {
     running: true,
-    models: [named("qwen3-coder:30b", true), named("gpt-oss:20b"), named("devstral:24b")],
+    models: [
+      named("qwen3-coder:30b", 18.6 * GB, true),
+      named("gpt-oss:20b", 13.8 * GB),
+      named("devstral:24b", 14.3 * GB),
+    ],
   },
-  lmstudio: {
+  lmstudio: LM_STUDIO_OFF
+    ? { running: false, models: [], hint: "appOnly", startable: true }
+    : { running: true, models: [localModel("openai/gpt-oss-120b", "gpt-oss-120b", 63 * GB)] },
+  llamaapp: { running: true, models: [named("gemma-4-27b-it", 16.5 * GB)] },
+  strata: { running: false, models: [], keyStored: true },
+  unsloth: {
     running: true,
-    models: [localModel("openai/gpt-oss-120b", "gpt-oss-120b")],
+    models: [named("qwen3.6-coder-14b", 9.1 * GB), named("llama-5-8b-instruct", 4.9 * GB)],
+    keyStored: true,
   },
-  llamaapp: { running: false, models: [] },
-  strata: { running: false, models: [] },
-  unsloth: { running: false, models: [] },
 };
 /** The default addresses, as local_address.rs names them. */
 const LOCAL_DEFAULTS = {
@@ -1289,6 +1373,77 @@ let localAddresses = {
   strata: addressView("strata", null),
   unsloth: addressView("unsloth", null),
 };
+
+// "Add model" (hf_hub.rs, model_install.rs): made-up numbers for a search on Hugging Face and the
+// variants of each repo, rated and ordered as `rate` does. One installation is under way.
+const hubRepo = (id: string, downloads: number, license: string) => ({
+  id,
+  downloads,
+  gated: false,
+  license,
+});
+const hubPage = {
+  items: [
+    hubRepo("unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF", 1_240_000, "apache-2.0"),
+    hubRepo("lmstudio-community/Qwen3-Coder-Next-GGUF", 486_000, "apache-2.0"),
+    hubRepo("Qwen/Qwen3-Coder-8B-Instruct-GGUF", 312_000, "apache-2.0"),
+  ],
+};
+const HUB_SIZES: Record<string, [string, number][]> = {
+  "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF": [
+    ["Q5_K_M", 21.7 * GB],
+    ["Q4_K_M", 18.6 * GB],
+    ["Q3_K_M", 14.7 * GB],
+    ["Q8_0", 32.5 * GB],
+    ["Q6_K", 25.1 * GB],
+    ["BF16", 61.1 * GB],
+  ],
+  "lmstudio-community/Qwen3-Coder-Next-GGUF": [
+    ["Q4_K_M", 46.2 * GB],
+    ["Q3_K_M", 38.1 * GB],
+    ["Q8_0", 84.8 * GB],
+    ["Q6_K", 65.4 * GB],
+  ],
+  "Qwen/Qwen3-Coder-8B-Instruct-GGUF": [
+    ["Q8_0", 8.7 * GB],
+    ["Q6_K", 6.7 * GB],
+    ["Q4_K_M", 5 * GB],
+  ],
+};
+function hubVariants(args: Args) {
+  const repo = typeof args.repo === "string" ? args.repo : "";
+  const sizes = HUB_SIZES[repo] ?? [];
+  // As hf_hub.rs recommends: the largest of the best light with at most six bits.
+  const best = fitOf(sizes[0]?.[1] ?? 0).level;
+  const pick = sizes.find(([quant, size]) => fitOf(size).level === best && quant !== "Q8_0");
+  return {
+    repo,
+    gated: false,
+    license: "apache-2.0",
+    variants: sizes.map(([quant, size]) => ({
+      quant,
+      size,
+      files: 1,
+      fit: fitOf(size),
+      recommended: quant === pick?.[0],
+    })),
+    multiFile: 0,
+  };
+}
+const installJobs = [
+  {
+    job: 1,
+    server: "ollama",
+    repo: "Qwen/Qwen3-Coder-8B-Instruct-GGUF",
+    quant: "Q6_K",
+    phase: "downloading",
+    done: 4.2 * GB,
+    total: 6.7 * GB,
+    bytesPerSecond: 48_000_000,
+    etaSeconds: 52,
+    already: false,
+  },
+];
 /**
  * `set_local_server_address`: keeps the address (`null` for the default) and answers with all
  * addresses and the probe made with them. No scene saves one; the probe repeats the current state.
@@ -1323,18 +1478,22 @@ function localKeyStored(stored: boolean) {
       server === "strata" ||
       server === "unsloth"
     ) {
-      const { running, models } = localLlm[server];
-      localLlm[server] = stored ? { running, models, keyStored: true } : { running, models };
+      const { keyStored: _before, ...rest } = localLlm[server];
+      localLlm[server] = stored ? { ...rest, keyStored: true } : rest;
     }
     return localLlm;
   };
 }
 
 // Git: where each folder's repository is and how many files are changed per checkout.
-const repoOf = (cwd: string) => (cwd === DOCS ? cwd : ROOT);
+const repoOf = (cwd: string) => (cwd === WORKTREE || cwd === LEAD ? ROOT : cwd);
+/** The branch checked out in a folder. */
+const branchOf = (cwd: string) =>
+  cwd === WORKTREE ? WORKTREE_BRANCH : cwd === LEAD ? LEAD_BRANCH : "main";
 /** Changed files per checkout, as `git status` would count them. */
 const changedFiles: Record<string, number> = {
   [ROOT]: 4,
+  [LEAD]: 4,
   [WORKTREE]: 2,
   [DOCS]: 1,
 };
@@ -1568,9 +1727,16 @@ const mainPrefs = {
   dictationEnabled: false,
 };
 
+interface LinkGroupState {
+  id: number;
+  color: number;
+  askFirst: boolean;
+  braked: boolean;
+  members: { session: number; name: string; role: string }[];
+}
 // The link group (ADR 0014): the lead in acme-shop hands out tasks to Codex CLI in its worktree
 // and to Gemini CLI in the docs project, and collects their results.
-const linkGroups = [
+const linkGroups: LinkGroupState[] = [
   {
     id: 1,
     color: 1,
@@ -1585,7 +1751,7 @@ const linkGroups = [
 ];
 /** The numbers of the scene's sessions; a group keeps only those of its members. */
 const present = new Set(mainSessions.map((entry) => baseSessions.indexOf(entry) + 1));
-const linkState = {
+const linkState = () => ({
   groups: linkGroups
     .map((group) => ({
       ...group,
@@ -1595,7 +1761,32 @@ const linkState = {
   sendable: [...present].filter((id) => id !== 5),
   unattended: [],
   messages: [],
-};
+});
+/** `link_sessions`, as opening a work state calls it: the new sessions form a group. */
+function linkSessions(args: Args): null {
+  const names = new Map<unknown, unknown>(
+    (Array.isArray(args.names) ? args.names : []).map((entry: unknown) =>
+      typeof entry === "object" && entry !== null && "session" in entry && "name" in entry
+        ? [entry.session, entry.name]
+        : [null, null],
+    ),
+  );
+  const ids = (Array.isArray(args.ids) ? args.ids : []).filter(
+    (id: unknown): id is number => typeof id === "number",
+  );
+  linkGroups.push({
+    id: 2,
+    color: 2,
+    askFirst: false,
+    braked: false,
+    members: ids.map((session) => ({
+      session,
+      name: String(names.get(session) ?? "agent"),
+      role: session === args.lead ? "lead" : "member",
+    })),
+  });
+  return null;
+}
 
 // GitHub (github.rs, ADR 0032): acme-shop's repository is on GitHub and gh is signed in; the docs
 // project has no GitHub remote. No scene opens its issues.
@@ -1827,150 +2018,20 @@ function brainGraph(cwd: string): Record<string, unknown> {
   return { root: cwd, repoRoot: repoOf(cwd), nodes: timed, synapses, truncated: false };
 }
 
-/** Tells every listener of `event` that it happened, as the backend's events do. */
-function emitEvent(event: string, payload: unknown): void {
-  for (const handler of listeners.get(event) ?? []) {
-    callbacks.get(handler)?.({ event, id: nextEventId++, payload });
-  }
-}
-
-// The today scene (awaySummary.ts): the window counts as watched while it is visible and has the
-// focus. The driver takes the focus away, the security agent asks and Codex CLI and Gemini CLI
-// change files meanwhile; twelve minutes later (the clock jumps) the window has it back.
-if (TODAY) {
-  let away = false;
-  document.hasFocus = () => !away;
-  control.leaveWindow = () => {
-    away = true;
-    window.dispatchEvent(new Event("blur"));
-    setTimeout(() => {
-      output(3, "\x07");
-      awayClaims = [
-        claimsSession(2, WORKTREE, [
-          ["src/cart/total.ts", "modified"],
-          ["src/cart/total.test.ts", "modified"],
-          ["src/cart/rounding.ts", "modified"],
-          ["src/cart/discount.ts", "modified"],
-        ]),
-        claimsSession(4, DOCS, [["docs/api/refunds.md", "untracked"]]),
-      ];
-      emitEvent("claims-changed", null);
-    }, 300);
-  };
-  control.returnWindow = () => {
-    jumpClock();
-    away = false;
-    window.dispatchEvent(new Event("focus"));
-  };
-}
-
-// The day so far (daily_review, ADR 0011), for the today card: six sessions in two projects,
-// the turns they finished, the day's commits and what is not committed yet.
-const reviewSession = (
-  n: number,
-  title: string,
-  program: string,
-  cwd: string,
-  minutes: number,
-  running: boolean,
-) => ({
-  key: uuid(n),
-  title,
-  program,
-  cwd,
-  worktree: cwd === WORKTREE,
-  first: FIXED_START - 2 * HOUR,
-  last: FIXED_START,
-  activeMs: minutes * MINUTE,
-  runMs: (minutes + 20) * MINUTE,
-  running,
-});
-const reviewCommit = (hash: string, subject: string, hoursAgo: number, files: string[]) => ({
-  hash,
-  subject,
-  time: Math.floor((FIXED_START - hoursAgo * HOUR) / 1000),
-  files,
-  fileCount: files.length,
-});
-const shopCommits = [
-  reviewCommit("9f3c2a1", "Retry webhook deliveries with backoff", 1, [
-    "src/payments/webhook.ts",
-    "src/payments/retry.ts",
-  ]),
-  reviewCommit("4b7e0d9", "Show a banner when a delivery failed", 2, [
-    "src/ui/Banner.tsx",
-    "src/ui/Checkout.tsx",
-    "src/ui/theme.css",
-  ]),
-  reviewCommit("c18a5f2", "Sum cart lines before rounding", 3, [
-    "src/cart/total.ts",
-    "src/cart/rounding.ts",
-  ]),
-];
-const shopFiles = shopCommits.flatMap((commit) => commit.files);
-const dailyReview = {
-  start: Date.UTC(2026, 10, 10),
-  end: Date.UTC(2026, 10, 11),
-  activeMs: 3 * HOUR + 40 * MINUTE,
-  runMs: 5 * HOUR + 5 * MINUTE,
-  sessionCount: 6,
-  turnCount: 27,
-  commitCount: 4,
-  projects: [
-    {
-      path: ROOT,
-      isRepo: true,
-      activeMs: 2 * HOUR + 50 * MINUTE,
-      runMs: 4 * HOUR,
-      fileCount: shopFiles.length,
-      files: shopFiles,
-      sessions: [
-        reviewSession(1, "Webhooks", "claude", ROOT, 52, true),
-        reviewSession(2, "Cart rounding", "codex", WORKTREE, 47, true),
-        reviewSession(3, "hangar-security", "claude", ROOT, 38, true),
-        reviewSession(6, "Search ranking", "gemini", ROOT, 25, false),
-      ],
-      commits: shopCommits,
-      uncommitted: [
-        {
-          path: ROOT,
-          worktree: false,
-          count: 3,
-          files: [
-            "src/payments/webhook.ts",
-            "src/payments/webhook.test.ts",
-            "src/payments/retry.ts",
-          ],
-        },
-        {
-          path: WORKTREE,
-          worktree: true,
-          count: 2,
-          files: ["src/cart/total.ts", "src/cart/total.test.ts"],
-        },
-      ],
-    },
-    {
-      path: DOCS,
-      isRepo: true,
-      activeMs: 50 * MINUTE,
-      runMs: 65 * MINUTE,
-      fileCount: 2,
-      files: ["docs/api/orders.md", "docs/api/index.md"],
-      sessions: [
-        reviewSession(4, "Refund docs", "gemini", DOCS, 31, true),
-        reviewSession(5, "Docs server", "pwsh", DOCS, 0, true),
-      ],
-      commits: [
-        reviewCommit("e2d94b7", "Link the order pages from the index", 4, [
-          "docs/api/orders.md",
-          "docs/api/index.md",
-        ]),
-      ],
-      uncommitted: [{ path: DOCS, worktree: false, count: 1, files: ["docs/api/refunds.md"] }],
-    },
-  ],
-  truncated: false,
+/** The crew scene: the backend agent wants to edit a file Codex CLI is changing (gate.ts). */
+const backendAsks = {
+  id: 1,
+  sessionId: 1,
+  tool: "Edit",
+  path: "src/cart/total.ts",
+  otherSessions: [2],
+  teammates: [],
+  reserved: [],
+  level: "overlappingLines",
+  lines: [{ start: 21, end: 24 }],
+  createdAt: FIXED_START,
+  command: null,
+  agents: [{ id: "agent-backend", agentType: "hangar-backend" }],
 };
 
 const handlers: Record<string, (args: Args) => unknown> = {
@@ -1990,7 +2051,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   git_branches: (args) => {
     const paths = Array.isArray(args.paths) ? args.paths : [];
     return Object.fromEntries(
-      paths.map((p: unknown) => [p, p === WORKTREE ? WORKTREE_BRANCH : "main"]),
+      paths.map((p: unknown) => [p, branchOf(typeof p === "string" ? p : "")]),
     );
   },
   // No scene opens the changes panel.
@@ -2030,7 +2091,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
   resize_session: resizeSession,
   ack_session: () => null,
   watch_sub_agents: watchSubAgents,
-  focus_sub_agent: focusSubAgent,
+  // No scene opens a sub-agent's log.
+  focus_sub_agent: () => false,
   unwatch_sub_agents: (args) => {
     const sessionId = typeof args.sessionId === "number" ? args.sessionId : -1;
     return subAgentWatch.delete(sessionId);
@@ -2097,7 +2159,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
       paths.map((p: unknown) => {
         const path = typeof p === "string" ? p : "";
         const root = repoOf(path);
-        return [path, { root, workTree: path === WORKTREE ? WORKTREE : root }];
+        return [path, { root, workTree: path === WORKTREE || path === LEAD ? path : root }];
       }),
     );
   },
@@ -2114,7 +2176,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     defaultCount: 0,
   }),
   gate_rules: () => [],
-  gate_snapshot: () => ({ enabled: true, pending: [], log: [] }),
+  gate_snapshot: () => ({ enabled: true, pending: CREW ? [backendAsks] : [], log: [] }),
   permission_waiting: () => [],
   // No session's last turn ended on a provider error in these scenes (turnFailures.ts).
   turn_failures: () => [],
@@ -2122,17 +2184,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
   // Sub-agent definitions and their figures.
   sub_agent_library: () => subAgentLibrary,
   skills_library: skillsLibrary,
-  // The person's own commands in a Claude Code session's menu (user_commands.rs), best used first.
-  session_user_commands: () => [
-    { name: "release", description: "Ship the next release", takesArgument: false },
-    {
-      name: "code-review",
-      description: "Review a change before it is merged",
-      takesArgument: false,
-    },
-    { name: "review-pr", description: "Review a pull request", takesArgument: true },
-    { name: "changelog", description: "Draft the changelog entry", takesArgument: false },
-  ],
+  // No scene opens a session's commands.
+  session_user_commands: () => [],
   set_skills_enabled: () => null,
   save_skill_groups: (args: Args) => {
     const stored = args.groups as { groups: typeof skillGroups };
@@ -2146,13 +2199,14 @@ const handlers: Record<string, (args: Args) => unknown> = {
   snapshot_bind: () => null,
   snapshot_take: () => null,
   cost_report: () => costReport,
-  // Only the today scene reads the day; the morning summary of yesterday was offered already.
-  daily_review: () => (TODAY ? dailyReview : null),
+  // The morning summary of yesterday was offered already.
+  daily_review: () => null,
   // Partner projects: none in these scenes.
   partner_projects: () => ({ projects: [], pairs: [] }),
   waiting_messages: () => [],
   // Link groups and their waiting messages; no scene opens the group's history.
-  link_state: () => linkState,
+  link_state: linkState,
+  link_sessions: linkSessions,
   link_history: () => [],
   // No group waits to come back after a restart.
   link_offers: () => [],
@@ -2183,6 +2237,11 @@ const handlers: Record<string, (args: Args) => unknown> = {
   provider_keys: () => ({ openrouter: true }),
   // The addresses of the local servers (local_address.rs): the defaults on this computer.
   local_servers: () => localAddresses,
+  hf_search: () => hubPage,
+  hf_variants: hubVariants,
+  model_install_jobs: () => installJobs,
+  model_install_start: () => null,
+  model_install_cancel: () => null,
   set_local_server_address: setLocalServerAddress,
   set_local_server_key: localKeyStored(true),
   delete_local_server_key: localKeyStored(false),

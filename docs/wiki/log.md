@@ -2672,3 +2672,7 @@ Pages changed: [[0006-encrypted-project-notes]], [[0014-session-links]], [[0021-
 [[0022-models-and-local-llm-servers]], [[claude-repo-settings-hooks-measurement]],
 [[opencode-pi-project-plugins-measurement]], [[timeline-restore-measurement]], [[agent-arena]],
 [[agent-gate-adapters]].
+
+## [2026-12-09] update | README screenshots for 0.22.0
+The overview plus seven scenes: crew, second brain, work states, local models, local servers,
+themes and skills. Pages changed: [[release-rollout]].

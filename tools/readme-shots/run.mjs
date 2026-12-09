@@ -42,14 +42,6 @@ const click = (selector, text = null) => `(() => {
   return true;
 })()`;
 
-/** Clicks the element matching `selector` at `index` (from 0). */
-const clickNth = (selector, index) => `(() => {
-  const target = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
-  if (!target) throw new Error("Nothing to click: " + ${JSON.stringify(`${selector} #${index}`)});
-  target.click();
-  return true;
-})()`;
-
 /** True once an element matching `selector` exists whose text contains `text` (if given). */
 const shows = (selector, text = null) => `(() => {
   const all = [...document.querySelectorAll(${JSON.stringify(selector)})];
@@ -105,15 +97,6 @@ const typeInto = (selector, text) => `(() => {
   return true;
 })()`;
 
-/** Chooses `value` in the select matching `selector`, the way React hears it. */
-const chooseOption = (selector, value) => `(() => {
-  const field = document.querySelector(${JSON.stringify(selector)});
-  if (!(field instanceof HTMLSelectElement)) throw new Error("No select " + ${JSON.stringify(selector)});
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, ${JSON.stringify(value)});
-  field.dispatchEvent(new Event("change", { bubbles: true }));
-  return true;
-})()`;
-
 /** The steps that open Settings on `section` through the menu, File > Settings. */
 const openSettings = (section) => [
   { run: click(".menu-button"), ready: shows('[role="menuitem"]', "File") },
@@ -134,26 +117,6 @@ const modelFlyout = (program) => `(() => {
   if (!button) throw new Error("No program row " + ${JSON.stringify(program)});
   button.focus();
   button.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
-  return true;
-})()`;
-
-/** Opens the menu of the sidebar row of the session titled `title`, as a right click. */
-const rowMenu = (title) => `(() => {
-  const row = [...document.querySelectorAll(".session")].find((el) =>
-    el.querySelector(".session-title")?.textContent?.includes(${JSON.stringify(title)}),
-  );
-  const target = row?.querySelector(".session-main");
-  if (!target) throw new Error("No session row " + ${JSON.stringify(title)});
-  const box = target.getBoundingClientRect();
-  target.dispatchEvent(
-    new MouseEvent("contextmenu", {
-      bubbles: true,
-      cancelable: true,
-      button: 2,
-      clientX: Math.round(box.left + 220),
-      clientY: Math.round(box.top + 16),
-    }),
-  );
   return true;
 })()`;
 
@@ -189,89 +152,158 @@ const SINGLE = { snapLayout: "single", closedGroups: FOLDED };
  * app to count as started, given the version shown (default: BOOT); `steps`: what to run once the
  * app is up, each followed by what must show before the next; `hover`: the element the pointer
  * rests on for the screenshot (default: none, the pointer leaves the window); `storage`: more
- * localStorage entries the window starts with; `freshInstall`: no stored settings, as on a new
- * installation (the guided first start shows). The mock reads the scene's name too (mock.ts
+ * localStorage entries the window starts with. The mock reads the scene's name too (mock.ts
  * `SCENE`).
  */
 const SCENES = [
   {
-    // The hero: the lead in acme-shop with its crew of three of Hangar's own sub-agents and its
-    // status line under the prompt, beside it Gemini CLI done with the refund docs under the slim
-    // Hangar bar (model and folder). In the sidebar every row wears its model as a pill, the lead
-    // writes 84 tok/s, its last test run lit the green test light, and the pill on its badge
-    // counts its three running sub-agents in the red dot right after its title, which stands
-    // whole like every other (TITLES_WHOLE). Hangar Note's logo sits after each session's
-    // folder, the link group's boxes and light flow to the working sessions, and the asking
-    // session has waited for 12 minutes with its question open. Codex CLI runs on OpenRouter's
-    // GLM 5.3 Flash, so its pill names a cloud model. The top bar shows Ollama and LM Studio
-    // running, and the globe beside "Buy me a coffee" wears a green dot: Hangar's website answers.
+    // The hero: the lead in acme-shop with its crew beside the terminal as compact cards (each
+    // sub-agent's figure, run time, tokens, cost, last step and files) and Hangar's status line
+    // under the prompt. In the sidebar every row wears its model as a pill, the lead writes
+    // 84 tok/s, its last test run lit the green test light, the red dot after its title counts its
+    // three running sub-agents, the link group's boxes and light flow to the working sessions, and
+    // the asking session has waited for 12 minutes. Below them "Recently opened" with a work
+    // state. The top bar shows the five local model servers, four of them running, and the globe
+    // wears a green dot: Hangar's website answers.
     name: "overview",
     file: "hangar",
     maxBytes: 300 * KB,
     layout: {
-      snapLayout: "pair",
-      paneRatios: { pair: [0.56] },
-      // "Recently opened" folded too: the link group's box, the pin, the markers and the lead's
-      // crew take their height, and every session row must stand whole above the fold.
-      closedGroups: ["newSession", "recentlyOpened"],
+      snapLayout: "single",
+      closedGroups: ["newSession"],
+      // The crew stands beside the terminal, so its tree in the sidebar stays folded.
+      closedSubAgentTrees: [LEAD_KEY],
     },
-    settings: FLOW,
+    settings: { ...FLOW, rowLines: 3 },
     boot: (version) => BOOT(version, 4),
     settled: `(${working(2)} && ${shows(".session", "done")} && ${shows(".session", "waiting 12")})`,
     steps: [
       {
         ready: `(document.querySelectorAll(".crew-item").length === 3 &&
           ${LAST_ROW_IN_VIEW} &&
-          document.querySelectorAll(".local-llm-badge.running").length === 2 &&
+          document.querySelectorAll(".local-llm-badge.running").length === 4 &&
           document.querySelector(".session .subagent-count") !== null &&
           ${TITLES_WHOLE} &&
           document.querySelector(".session-tests.passed") !== null &&
           document.querySelectorAll(".session .note-mark").length === 4 &&
           document.querySelector('.main-bar-website[data-status="up"]') !== null &&
           ${shows(".session-model", "glm-5.3-flash")} &&
-          ${shows(".hangar-bar", "Pro")} &&
+          ${shows(".work-state-row", "Checkout release")} &&
           ${shows(".session", "tok/s")})`,
       },
     ],
   },
   {
-    // Settings > Skills: the skills on this computer in two groups of the person's own, each with
-    // its programs, a switch per program, how often it ran and when, and the notes that matter
-    // (scripts, allowed tools, a copy that differs). Agents create or update skills from here.
-    name: "settings",
-    file: "hangar-settings",
+    // The crew: five sub-agents as cards, the one that needs an approval on top with "View", the
+    // working ones with run time, tokens, cost and the files they touched, the finished one last
+    // with its result. The approval it waits for stands above the terminal.
+    name: "crew",
+    file: "hangar-crew",
     maxBytes: 300 * KB,
-    layout: SINGLE,
+    layout: { ...SINGLE, closedSubAgentTrees: [LEAD_KEY], sidebarWidth: 340 },
+    settings: { rowLines: 3 },
+    boot: (version) => BOOT(version, 4),
+    settled: `(${working(1)} && ${shows(".session", "done")} && ${shows(".crew-item.state-waiting", "backend")})`,
     steps: [
-      ...openSettings("skills"),
-      { ready: shows(".settings-panel", "code-review") },
+      {
+        ready: `(document.querySelectorAll(".crew-item").length === 5 &&
+          document.querySelectorAll(".crew-file").length >= 4 &&
+          document.querySelector(".crew-look") !== null &&
+          document.querySelector(".gate-card") !== null &&
+          ${shows(".crew-item.state-done", "The plan holds")})`,
+      },
+    ],
+  },
+  {
+    // The Second Brain of acme-shop as an atom in the Neon design, one wheel step closer: every
+    // glowing dot is a file or a note, the pulses run to the files the working sessions change.
+    // Neon is a dark stage of its own in both themes.
+    name: "second-brain",
+    file: "hangar-second-brain",
+    maxBytes: 300 * KB,
+    colorStep: 3,
+    layout: { ...SINGLE, sidebarWidth: 340 },
+    settings: { brainShape: "atom", brainDesign: "neon", rowLines: 3 },
+    steps: [
+      {
+        run: click(".sidebar-brain"),
+        ready: `document.querySelector(".brain-canvas") !== null && document.querySelector(".brain-search:not(:disabled)") !== null`,
+      },
+      {
+        run: `(() => {
+          const canvas = document.querySelector(".brain-canvas");
+          const box = canvas.getBoundingClientRect();
+          return canvas.dispatchEvent(new WheelEvent("wheel", {
+            deltaY: -120, bubbles: true, cancelable: true,
+            clientX: box.left + box.width / 2, clientY: box.top + box.height / 2,
+          })) || true;
+        })()`,
+        ready: "true",
+      },
       { run: BLUR, ready: "true" },
     ],
   },
   {
-    // "New session", Claude Code's models "›": the three presets on top pick a model and effort
-    // with one click, "Fast and cheap" (Haiku), "Thorough" (Opus at high effort) and "Local and
-    // private" (Ollama's loaded model); below them every model of every source. Only the lead
-    // and Codex CLI run (mock.ts `mainSessions`), so both rows stand whole above "New session".
-    name: "model-presets",
-    file: "hangar-model-presets",
+    // Work states: a click on "Checkout release" in "Recently opened" brought its three sessions
+    // back, each in its pane and linked again, and the confirmation says so. The list below keeps
+    // the other work states and the single sessions.
+    name: "work-states",
+    file: "hangar-work-states",
     maxBytes: 300 * KB,
-    layout: {
-      snapLayout: "single",
-      closedGroups: ["recentlyOpened"],
-      // The lead's crew folded (its key, mock.ts `uuid(1)`), so both rows stand whole.
-      closedSubAgentTrees: [LEAD_KEY],
-    },
-    boot: (version) => BOOT(version, 2),
-    settled: working(2),
+    layout: { snapLayout: "single", closedGroups: ["newSession"], sidebarWidth: 400 },
+    settings: { rowLines: 2 },
+    boot: (version) => `(document.querySelectorAll(".session").length === 1 &&
+      (document.querySelector(".brand-version")?.textContent ?? "").includes(${JSON.stringify(version)}))`,
+    settled: shows(".work-state-row", "Checkout release"),
+    steps: [
+      { ready: shows(".split-view, .pane, main", "localhost") },
+      {
+        run: click(".work-state-row .recent-open", "Checkout release"),
+        ready: `(document.querySelectorAll(".session").length === 4 && ${shows(".start-hint", "Checkout release")})`,
+      },
+      {
+        ready: `(${working(2)} && ${shows(".session", "gemini")} === false && ${shows(".session", "Order e-mails")})`,
+      },
+      { run: BLUR, ready: "true" },
+    ],
+  },
+  {
+    // "Add model ..." in the model menu: GGUF models on Hugging Face for Ollama, the first one
+    // opened with the traffic light of each variant, the next one with its recommended variant.
+    name: "local-models",
+    file: "hangar-local-models",
+    maxBytes: 300 * KB,
+    layout: { snapLayout: "single", closedGroups: ["recentlyOpened"] },
+    storage: { "hangar.dialogSize.hf-dialog": { width: 860, height: 800 } },
     steps: [
       { ready: shows('.profile-row[data-program="claude"]') },
+      { run: modelFlyout("claude"), ready: shows(".menu-item", "Add model") },
+      { run: click(".menu-item", "Add model"), ready: shows(".hf-dialog", "Qwen3-Coder-30B") },
       {
-        run: modelFlyout("claude"),
-        ready: `(${shows(".model-menu .menu-item", "Fast and cheap")} &&
-          ${shows(".model-menu .menu-item", "Thorough")} &&
-          ${shows(".model-menu .menu-item", "Local and private")})`,
+        run: typeInto(".hf-dialog input[type=search]", "qwen3 coder"),
+        ready: `(${shows(".hf-heading", "qwen3 coder")} && document.querySelectorAll(".hf-card .hf-summary").length >= 2)`,
       },
+      { run: click(".hf-toggle"), ready: shows(".hf-table", "Q4_K_M") },
+      { run: click(".hf-variants .link-button"), ready: shows(".hf-table", "Too big") },
+      { run: BLUR, ready: "true" },
+    ],
+  },
+  {
+    // Settings > Providers: the five local model servers, one card each with its state, address
+    // and optional key; LM Studio runs without its server, which Hangar starts.
+    name: "local-servers",
+    file: "hangar-local-servers",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
+    storage: { "hangar.settingsDialogSize": { width: 1080, height: 792 } },
+    steps: [
+      ...openSettings("providers"),
+      { ready: `document.querySelectorAll(".server-card").length === 5` },
+      {
+        run: `(document.querySelector(".server-card:last-of-type").scrollIntoView({ block: "end" }), true)`,
+        ready: "true",
+      },
+      { run: BLUR, ready: "true" },
     ],
   },
   {
@@ -282,130 +314,23 @@ const SCENES = [
     maxBytes: 300 * KB,
     layout: SINGLE,
     settings: { lightAppearance: "fog", darkAppearance: "midnight", accent: "violet" },
+    storage: { "hangar.settingsDialogSize": { width: 1080, height: 800 } },
     steps: [
       ...openSettings("appearance"),
-      { ready: `document.querySelectorAll(".appearance-option").length >= 7` },
+      { ready: `document.querySelectorAll(".appearance-option").length === 13` },
       { run: BLUR, ready: "true" },
     ],
   },
   {
-    // The lead's commands menu from its row: Claude Code's own commands in their new order, with
-    // Check setup, Sign in and Quit program, and below them "Your commands", the person's own
-    // commands and skills, the most used first.
-    name: "command-menu",
-    file: "hangar-command-menu",
+    // Settings > Skills: the skills on this computer in two groups of the person's own, one line
+    // each with the agents that read it and one switch.
+    name: "skills",
+    file: "hangar-skills",
     maxBytes: 300 * KB,
     layout: SINGLE,
     steps: [
-      {
-        run: rowMenu("Webhooks"),
-        ready: shows('[role="menuitem"]', "Commands"),
-      },
-      {
-        run: click('[role="menuitem"]', "Commands"),
-        ready: `(${shows('[role="menuitem"]', "Check setup")} && ${shows(".popup-menu", "Your commands")})`,
-      },
-    ],
-  },
-  {
-    // Split view: on the left the sub-agents of the active session in a pane of their own, the
-    // tester's log open; on the right the lead with its chooser open: what this pane shows, one
-    // of the sessions or the sub-agents. The lead's own crew column stays off, as its crew has the
-    // pane.
-    name: "split-view",
-    file: "hangar-split-view",
-    maxBytes: 300 * KB,
-    layout: {
-      snapLayout: "pair",
-      paneRatios: { pair: [0.5] },
-      paneViews: { pair: { subAgents: 0 } },
-      closedGroups: FOLDED,
-    },
-    settings: { crewColumn: false },
-    steps: [
-      { ready: `document.querySelectorAll(".pane-content-button").length === 2` },
-      {
-        run: click(".subagent-row", "Write retry tests"),
-        ready: shows(".subagent-log", "dead letter"),
-      },
-      {
-        // The session panes' chooser comes first in the page, the views' after it.
-        run: clickNth(".pane-content-button", 0),
-        ready: shows(".popup-menu .menu-item", "Sub-agents of the active session"),
-      },
-    ],
-  },
-  {
-    // Back after a break: the rows that changed meanwhile say so in one sentence (done, files
-    // changed, a question waiting), the button above the list jumps to the waiting sessions, and
-    // the day's card is open: sessions, finished turns, changed files and the cost so far.
-    name: "today",
-    file: "hangar-today",
-    maxBytes: 300 * KB,
-    // The lead's crew folded, so every row with its sentence stands whole, and the sidebar a
-    // little narrower, so the centered card leaves the rows' ends in view.
-    layout: { ...SINGLE, closedSubAgentTrees: [LEAD_KEY], sidebarWidth: 430 },
-    boot: (version) => BOOT(version, 4),
-    settled: working(2),
-    steps: [
-      { run: "(window.__readmeShots.leaveWindow(), true)", ready: shows(".session", "done") },
-      {
-        run: "(window.__readmeShots.returnWindow(), true)",
-        ready: shows(".session", "Waiting for you"),
-      },
-      { run: click(".menu-button"), ready: shows('[role="menuitem"]', "View") },
-      {
-        run: click('[role="menuitem"]', "View"),
-        ready: shows('[role="menuitem"]', "Daily review"),
-      },
-      {
-        run: click('[role="menuitem"]', "Daily review"),
-        ready: `document.querySelectorAll(".today-tile").length === 4`,
-      },
-      { run: BLUR, ready: "true" },
-    ],
-  },
-  {
-    // The guided first start on a new installation, step 2 of 3: the agents that are installed
-    // to choose from, and two missing ones Hangar installs with one click.
-    name: "welcome",
-    file: "hangar-welcome",
-    maxBytes: 300 * KB,
-    // As a new installation starts: every group of the sidebar open.
-    layout: { snapLayout: "single" },
-    freshInstall: true,
-    boot: (version) => `(document.querySelector(".welcome") !== null &&
-      (document.querySelector(".brand-version")?.textContent ?? "").includes(${JSON.stringify(version)}))`,
-    settled: "true",
-    steps: [
-      {
-        run: click(".welcome .primary-button"),
-        ready: `document.querySelectorAll(".welcome-installs li").length === 2`,
-      },
-      { run: BLUR, ready: "true" },
-    ],
-  },
-  {
-    // The Second Brain of acme-shop, shaped as a tree: the project's files, notes and folders,
-    // the files changed today glowing. The search for "webhook" flew to its first match, and the
-    // match's card is open at the neuron, ready to pass the file to the lead as context.
-    name: "second-brain",
-    file: "hangar-second-brain",
-    maxBytes: 300 * KB,
-    layout: SINGLE,
-    steps: [
-      {
-        run: click(".sidebar-brain"),
-        ready: `document.querySelector(".brain-canvas") !== null && document.querySelector(".brain-search:not(:disabled)") !== null`,
-      },
-      // The tree: the clearest shape at this size, and its dust leaves the image within the
-      // limit (the brain shape's dust fills the whole view).
-      { run: chooseOption(".brain-shape", "tree"), ready: "true" },
-      { run: typeInto(".brain-search", "webhook"), ready: shows(".brain-count", " of ") },
-      {
-        run: click(".brain-current"),
-        ready: `document.querySelector(".brain-neuron-card") !== null`,
-      },
+      ...openSettings("skills"),
+      { ready: shows(".settings-panel", "code-review") },
       { run: BLUR, ready: "true" },
     ],
   },
@@ -535,7 +460,7 @@ async function render(page, url, scene, scheme, version) {
       ...scene.layout,
     },
     "readmeShots.scene": scene.name,
-    ...(scene.freshInstall ? {} : { "hangar.settings": settings }),
+    "hangar.settings": settings,
     ...scene.storage,
   };
   await page.evaluate(`(() => {
@@ -655,7 +580,7 @@ async function main() {
               .catch(() => undefined);
             throw error;
           });
-        const optimized = optimizePng(raw);
+        const optimized = optimizePng(raw, scene.colorStep);
         const { width, height } = pngSize(optimized);
         const name = `${scene.file}-${scheme}.png`;
         if (width !== WIDTH || height !== HEIGHT) {
