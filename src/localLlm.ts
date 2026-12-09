@@ -111,8 +111,13 @@ export interface LocalServer {
   hint?: ServerHint;
   /** With `appOnly`: Hangar can start the server itself (LM Studio's `lms server start`). */
   startable?: true;
-  /** A key is stored for the server (Unsloth); the key itself never reaches the window. */
+  /** A key is stored for the server (required for Unsloth, optional for the rest), never the key. */
   keyStored?: true;
+  /**
+   * The server answers only with its key: a program whose entry passes none (`localKeyless`) is
+   * not offered for it.
+   */
+  keyNeeded?: true;
   /**
    * Settings name another address than the default (Settings > Providers); programs that reach
    * the server only at its default are not offered then. Missing: the default.
@@ -273,6 +278,7 @@ function parseServer(value: unknown): LocalServer | null {
       ? { startable: true as const }
       : {}),
     ...(field(value, "keyStored") === true ? { keyStored: true as const } : {}),
+    ...(field(value, "keyNeeded") === true ? { keyNeeded: true as const } : {}),
   };
 }
 
@@ -327,6 +333,7 @@ function sameServer(a: LocalServer, b: LocalServer): boolean {
     a.hint === b.hint &&
     a.startable === b.startable &&
     a.keyStored === b.keyStored &&
+    a.keyNeeded === b.keyNeeded &&
     a.models.length === b.models.length &&
     a.models.every((model, index) => {
       const other = b.models[index];
@@ -422,16 +429,21 @@ export function profileLocalSources(profile: Pick<Profile, "localSources">): Loc
 
 /**
  * The local servers the program can use right now: its `localSources`, without those it reaches
- * only at their default address while Settings name another one for them.
+ * only at their default address while Settings name another one for them, and without those that
+ * answer only with their key while the program passes none (`localKeyless`): only what works.
  */
 function usableLocalSources(
-  profile: Pick<Profile, "localSources" | "localDefaultOnly">,
+  profile: Pick<Profile, "localSources" | "localDefaultOnly" | "localKeyless">,
   local: LocalLlmState,
 ): LocalServerId[] {
   const fixed: unknown = profile.localDefaultOnly;
   const defaultOnly: readonly unknown[] = Array.isArray(fixed) ? fixed : [];
+  const passive: unknown = profile.localKeyless;
+  const keyless: readonly unknown[] = Array.isArray(passive) ? passive : [];
   return profileLocalSources(profile).filter(
-    (id) => local[id].custom !== true || !defaultOnly.includes(id),
+    (id) =>
+      (local[id].custom !== true || !defaultOnly.includes(id)) &&
+      (local[id].keyNeeded !== true || !keyless.includes(id)),
   );
 }
 
@@ -548,7 +560,13 @@ export interface CloudMenuState {
 export function modelSections(
   profile: Pick<
     Profile,
-    "name" | "models" | "localSources" | "localDefaultOnly" | "remoteSources" | "remoteEfforts"
+    | "name"
+    | "models"
+    | "localSources"
+    | "localDefaultOnly"
+    | "localKeyless"
+    | "remoteSources"
+    | "remoteEfforts"
   >,
   local: LocalLlmState | null,
   cloud: CloudMenuState | null = null,

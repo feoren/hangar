@@ -78,6 +78,8 @@ pub enum HubError {
     DiskFull,
     #[error("access denied")]
     Denied,
+    #[error("the server wants a key it did not get or refused")]
+    KeyRefused,
     #[error("too many installations at once")]
     Busy,
     #[error("{message}")]

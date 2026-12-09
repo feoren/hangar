@@ -9,15 +9,18 @@
 //! an address on this machine ([`crate::local_apps`]). Unsloth is the one server that needs a key:
 //! it is found by its own `/api/liveness` answer, which asks for no key, and its model list is
 //! read with the key from the keychain ([`crate::local_keys`]); without one it shows as found
-//! with the key missing ([`Hint::KeyMissing`]).
+//! with the key missing ([`Hint::KeyMissing`]). The other four take a key only where the person
+//! runs them behind one (llama-server's `--api-key`, LM Studio's tokens, a proxy before Ollama,
+//! Strata's key): a request goes out without it first, and only an answer of 401 or 403 repeats
+//! it with the stored key ([`HttpFetch`]); a refusal that stays is the same three hints.
 //!
 //! One thread probes the servers every [`POLL_INTERVAL`] ([`SAVING_INTERVAL`] while the machine
 //! runs on battery) and emits [`EVENT`] only when the state changed; `local_llm_status` returns
 //! the last state, `local_llm_refresh` probes at once (the window calls it when it gains focus,
 //! Settings after a new address). A probe that ran while the address changed is dropped.
 //!
-//! The requests carry no credentials and no cookies (except Unsloth's bearer key, sent only to
-//! Unsloth's own address), use no proxy, follow no redirects (not to
+//! The requests carry no credentials and no cookies (except a server's own bearer key, sent only
+//! to the address it was entered for), use no proxy, follow no redirects (not to
 //! another host, not on the same one), have a short time limit and a bounded body. The answers
 //! are untrusted input: parsed into a fixed shape, at most [`MAX_MODELS`] models per server, ids
 //! that fail [`crate::start_model::valid_id`] dropped. The frontend never talks to the servers
@@ -92,11 +95,11 @@ impl LocalModel {
 pub enum Hint {
     /// The server's program runs on this computer, but the server does not answer.
     AppOnly,
-    /// Found, but it demands a key and none is stored (Unsloth).
+    /// Found, but it demands a key and none is stored.
     KeyMissing,
-    /// Found, but it refused the stored key (Unsloth).
+    /// Found, but it refused the stored key.
     KeyRejected,
-    /// Found with a stored key that was entered for another address: it is not sent (Unsloth).
+    /// Found with a stored key that was entered for another address: it is not sent.
     KeyAddress,
 }
 
@@ -115,9 +118,14 @@ pub struct ServerState {
     /// With [`Hint::AppOnly`]: Hangar can start the server safely (LM Studio's `lms`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub startable: bool,
-    /// The server's key is stored in the keychain; only Unsloth has one. Never the key itself.
+    /// A key is stored for the server in the keychain. Never the key itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub key_stored: bool,
+    /// The server answers only with its key (an answer of 401 or 403 without it): programs whose
+    /// catalog entry passes no key ([`crate::start_model::LocalSpecs::keyless`]) cannot run
+    /// against it, so the window does not offer them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub key_needed: bool,
 }
 
 /// What the window gets: `{ ollama, lmstudio, llamaapp, strata, unsloth }`, each a [`ServerState`].
@@ -195,8 +203,8 @@ pub trait Fetch: Send + Sync {
         true
     }
 
-    /// Whether a key is stored for the server (only Unsloth has one); the probe sends it only
-    /// where the server demands it.
+    /// Whether a key is stored for the server; the probe sends it only where the server demands
+    /// it.
     fn key_stored(&self, _server: LocalServer) -> bool {
         false
     }
@@ -207,6 +215,17 @@ pub trait Fetch: Send + Sync {
     fn key_bound(&self, _server: LocalServer) -> bool {
         true
     }
+
+    /// Whether the server answers only with its key at the address it has now.
+    fn key_needed(&self, _server: LocalServer) -> bool {
+        false
+    }
+
+    /// Asks again with the key where a server refused it before ([`HttpFetch`] remembers a
+    /// refusal per address). Never part of a refresh (the window refreshes at every focus, which
+    /// would hand the key to a service that refused it again and again): only a new key, a
+    /// deleted one or a new address ask for it.
+    fn forget_refusals(&self) {}
 
     /// The names of the running processes ([`crate::local_apps::running_names`]); empty when
     /// unknown.
@@ -365,9 +384,42 @@ pub fn parse_llamaapp_models(body: &[u8]) -> Option<Vec<LocalModel>> {
     })))
 }
 
-/// Ollama: running when `/api/tags` answers with its JSON; `loaded` from `/api/ps`.
+/// The server answered 401 or 403: it wants a key.
+fn refused(fetched: &Fetched) -> bool {
+    matches!(
+        fetched,
+        Fetched::Answer {
+            status: 401 | 403,
+            ..
+        }
+    )
+}
+
+/// A server that wants a key and does not get a working one: not running, since no program
+/// could start against it, with the reason the person can act on.
+fn needs_key(fetch: &dyn Fetch, server: LocalServer) -> ServerState {
+    let key_stored = fetch.key_stored(server);
+    let hint = if !key_stored {
+        Hint::KeyMissing
+    } else if !fetch.key_bound(server) {
+        Hint::KeyAddress
+    } else {
+        Hint::KeyRejected
+    };
+    ServerState {
+        key_stored,
+        hint: Some(hint),
+        ..ServerState::default()
+    }
+}
+
+/// Ollama: running when `/api/tags` answers with its JSON; `loaded` from `/api/ps`. Ollama has
+/// no key of its own; one in front of it (a proxy) answers 401 or 403 ([`needs_key`]).
 pub fn probe_ollama(fetch: &dyn Fetch) -> ServerState {
     let tags = fetch.get(LocalServer::Ollama, "/api/tags");
+    if refused(&tags) {
+        return needs_key(fetch, LocalServer::Ollama);
+    }
     let Some(mut models) = tags.ok_body().and_then(parse_ollama_tags) else {
         return ServerState::default();
     };
@@ -392,6 +444,9 @@ pub fn probe_ollama(fetch: &dyn Fetch) -> ServerState {
 /// with the newer endpoint's shape (an older server). Nothing listening: no second request.
 pub fn probe_lmstudio(fetch: &dyn Fetch) -> ServerState {
     let current = fetch.get(LocalServer::Lmstudio, "/api/v1/models");
+    if refused(&current) {
+        return needs_key(fetch, LocalServer::Lmstudio);
+    }
     if let Some(models) = current.ok_body().and_then(parse_lmstudio) {
         return ServerState {
             running: true,
@@ -402,11 +457,11 @@ pub fn probe_lmstudio(fetch: &dyn Fetch) -> ServerState {
     if !current.answered() {
         return ServerState::default();
     }
-    match fetch
-        .get(LocalServer::Lmstudio, "/v1/models")
-        .ok_body()
-        .and_then(parse_openai_models)
-    {
+    let older = fetch.get(LocalServer::Lmstudio, "/v1/models");
+    if refused(&older) {
+        return needs_key(fetch, LocalServer::Lmstudio);
+    }
+    match older.ok_body().and_then(parse_openai_models) {
         Some(models) => ServerState {
             running: true,
             models,
@@ -417,14 +472,14 @@ pub fn probe_lmstudio(fetch: &dyn Fetch) -> ServerState {
 }
 
 /// Llama (llama.app): running when `/v1/models` answers with the OpenAI list. The server's own
-/// `/health` is not asked: it says nothing about the models, and an `--api-key` makes both refuse
-/// the credential-free request alike.
+/// `/health` is not asked: it says nothing about the models, and it is public even with an
+/// `--api-key`, which makes `/v1/models` answer 401 ([`needs_key`]).
 pub fn probe_llamaapp(fetch: &dyn Fetch) -> ServerState {
-    match fetch
-        .get(LocalServer::Llamaapp, "/v1/models")
-        .ok_body()
-        .and_then(parse_llamaapp_models)
-    {
+    let list = fetch.get(LocalServer::Llamaapp, "/v1/models");
+    if refused(&list) {
+        return needs_key(fetch, LocalServer::Llamaapp);
+    }
+    match list.ok_body().and_then(parse_llamaapp_models) {
         Some(models) => ServerState {
             running: true,
             models,
@@ -450,16 +505,30 @@ pub fn is_strata_metrics(body: &[u8]) -> bool {
 }
 
 /// Strata: running only when `/metrics?format=prometheus` carries a `strata:` metric of its own;
-/// the models are the OpenAI list of `/v1/models` (the one model the server serves). A server
-/// with an API key refuses the credential-free request and counts as not found. Anything else
-/// answering on the port is no Strata, and no second request is made for it.
+/// the models are the OpenAI list of `/v1/models` (the one model the server serves). Anything
+/// else answering on the port is no Strata, and no second request is made for it. A server with an
+/// API key refuses the key-less request, also the metrics: with a key stored the request is
+/// repeated with it. A 403 without a stored key proves nothing (port 8080 is a common one, and
+/// plenty of services answer it so), so it is no hint; only with a key stored, which says the
+/// person means a Strata here, the refusal is shown ([`needs_key`]). `/v1/models` refused after
+/// the metrics were accepted (public metrics) is the hint in any case.
 pub fn probe_strata(fetch: &dyn Fetch) -> ServerState {
     let proof = fetch.get(LocalServer::Strata, "/metrics?format=prometheus");
+    if refused(&proof) {
+        return if fetch.key_stored(LocalServer::Strata) {
+            needs_key(fetch, LocalServer::Strata)
+        } else {
+            ServerState::default()
+        };
+    }
     if !proof.ok_body().is_some_and(is_strata_metrics) {
         return ServerState::default();
     }
-    let models = fetch
-        .get(LocalServer::Strata, "/v1/models")
+    let list = fetch.get(LocalServer::Strata, "/v1/models");
+    if refused(&list) {
+        return needs_key(fetch, LocalServer::Strata);
+    }
+    let models = list
         .ok_body()
         .and_then(parse_openai_models)
         .unwrap_or_default();
@@ -538,13 +607,7 @@ pub fn probe_unsloth(fetch: &dyn Fetch) -> ServerState {
         };
     }
     let list = fetch.get(LocalServer::Unsloth, "/v1/models");
-    if matches!(
-        list,
-        Fetched::Answer {
-            status: 401 | 403,
-            ..
-        }
-    ) {
+    if refused(&list) {
         return ServerState {
             hint: Some(Hint::KeyRejected),
             ..off
@@ -580,7 +643,10 @@ pub fn probe(fetch: &dyn Fetch) -> LocalLlmState {
         }
     });
     for server in LocalServer::ALL {
-        state.server_mut(server).custom = fetch.custom(server);
+        let found = state.server_mut(server);
+        found.custom = fetch.custom(server);
+        found.key_stored = fetch.key_stored(server);
+        found.key_needed = found.running && fetch.key_needed(server);
     }
     mark_apps(&mut state, fetch);
     rate_models(&mut state, fetch.hardware());
@@ -620,7 +686,7 @@ pub fn rate_models(state: &mut LocalLlmState, hardware: Option<Hardware>) {
 }
 
 /// The app's [`Fetch`]: reqwest at the servers' addresses ([`LocalAddressBook`], read at every
-/// request), no proxy, no redirects, no credentials but the key of a server that demands one,
+/// request), no proxy, no redirects, no credentials but a server's own key,
 /// [`REQUEST_LIMIT`], [`BODY_LIMIT`]. The whole request is bounded, connecting and reading the
 /// answer: a port that accepts and never answers ends as [`Fetched::Unreachable`]. Blocks the
 /// calling thread, which must not be an async task.
@@ -637,7 +703,7 @@ impl Default for HttpFetch {
 }
 
 impl HttpFetch {
-    /// `keys`: the stored keys of the servers that demand one; `None` sends none.
+    /// `keys`: the stored keys of the servers; `None` sends none.
     pub fn new(addresses: Arc<LocalAddressBook>, keys: Option<Arc<LocalKeys>>) -> Self {
         crate::updates::ensure_crypto_provider();
         let client = reqwest::Client::builder()
@@ -656,8 +722,10 @@ impl HttpFetch {
     }
 }
 
-impl Fetch for HttpFetch {
-    fn get(&self, server: LocalServer, path: &str) -> Fetched {
+impl HttpFetch {
+    /// One GET. `with_key`: the server's stored key goes along as a bearer token, if it is bound
+    /// to the address this request goes to; without a usable key the request goes out plain.
+    fn request(&self, server: LocalServer, path: &str, with_key: bool) -> Fetched {
         let Some(client) = &self.client else {
             return Fetched::Unreachable;
         };
@@ -667,9 +735,7 @@ impl Fetch for HttpFetch {
         let base = addresses.base(server);
         let url = format!("{base}{path}");
         let mut request = client.get(&url);
-        // The key goes to the server's own address and to its API paths only, never to its
-        // liveness check or another server; no redirect is followed ([`HttpFetch::new`]).
-        if path.starts_with("/v1/") {
+        if with_key {
             let key = addresses
                 .key_bound(server, base)
                 .then(|| self.keys.as_ref().and_then(|keys| keys.get(server)))
@@ -682,11 +748,55 @@ impl Fetch for HttpFetch {
                     request = request.header(reqwest::header::AUTHORIZATION, value);
                 }
             }
-            if server == LocalServer::Unsloth {
-                request = request.timeout(SLOW_LIMIT);
-            }
+        }
+        if server == LocalServer::Unsloth && path.starts_with("/v1/") {
+            request = request.timeout(SLOW_LIMIT);
         }
         tauri::async_runtime::block_on(read_bounded(request, BODY_LIMIT))
+    }
+}
+
+impl Fetch for HttpFetch {
+    /// Unsloth demands a key: it goes to its API paths (`/v1/...`), never to its liveness check.
+    /// Every other server is asked without one first, as before; only an answer of 401 or 403
+    /// repeats the request with the stored key (when it is bound to this address), so a server
+    /// that wants none never sees it and a service that merely shares the port gets it only after
+    /// it refused the plain request. No redirect is followed ([`HttpFetch::new`]).
+    fn get(&self, server: LocalServer, path: &str) -> Fetched {
+        if server.key_required() {
+            return self.request(server, path, path.starts_with("/v1/"));
+        }
+        let base = self.addresses.current().base(server).to_owned();
+        let plain = self.request(server, path, false);
+        if !refused(&plain) {
+            if plain.answered() {
+                self.addresses.note_key_needed(server, &base, false);
+            }
+            return plain;
+        }
+        // The key is bound to the address, not to the service that answers there: one that
+        // refused it once is not sent it again until something asks for a new try.
+        if !self.key_stored(server)
+            || !self.key_bound(server)
+            || self.addresses.key_refused(server, &base)
+        {
+            return plain;
+        }
+        let keyed = self.request(server, path, true);
+        if refused(&keyed) {
+            self.addresses.note_key_refused(server, &base);
+        } else if keyed.answered() {
+            self.addresses.note_key_needed(server, &base, true);
+        }
+        keyed
+    }
+
+    fn key_needed(&self, server: LocalServer) -> bool {
+        self.addresses.current().key_needed(server)
+    }
+
+    fn forget_refusals(&self) {
+        self.addresses.forget_refusals();
     }
 
     fn is_local(&self, server: LocalServer) -> bool {
@@ -1514,8 +1624,8 @@ mod tests {
         fn get(&self, server: LocalServer, path: &str) -> Fetched {
             self.fixtures.get(server, path)
         }
-        fn key_stored(&self, server: LocalServer) -> bool {
-            self.key && server == LocalServer::Unsloth
+        fn key_stored(&self, _: LocalServer) -> bool {
+            self.key
         }
         fn key_bound(&self, _: LocalServer) -> bool {
             self.bound
@@ -1623,6 +1733,109 @@ mod tests {
             let state = probe_unsloth(&machine);
             assert!(state.running && state.models.is_empty() && state.hint.is_none());
         }
+    }
+
+    fn refusal(status: u16) -> Fetched {
+        Fetched::Answer {
+            status,
+            body: br#"{"error":{"message":"Invalid API Key","code":401}}"#.to_vec(),
+        }
+    }
+
+    /// The four servers a key is optional for, each with the request their probe starts with and
+    /// the answer of a server that works.
+    fn optional_servers() -> [(LocalServer, &'static str, &'static str); 4] {
+        [
+            (LocalServer::Ollama, "/api/tags", TAGS),
+            (LocalServer::Lmstudio, "/api/v1/models", LMSTUDIO),
+            (LocalServer::Llamaapp, "/v1/models", LLAMAAPP),
+            (
+                LocalServer::Strata,
+                "/metrics?format=prometheus",
+                STRATA_METRICS,
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_401_or_403_becomes_the_hint_for_the_missing_stored_or_moved_key() {
+        for (server, path, _) in optional_servers() {
+            for status in [401, 403] {
+                // The refusal of Strata's metrics is a hint only where a key says it is Strata.
+                let fixtures = || Fixtures::default().with(server, path, refusal(status));
+                let ask = |key: bool, bound: bool| {
+                    let machine = Machine {
+                        key,
+                        bound,
+                        ..Machine::new(fixtures())
+                    };
+                    probe(&machine).server(server).clone()
+                };
+                let expected = |hint| ServerState {
+                    hint: Some(hint),
+                    key_stored: hint != Hint::KeyMissing,
+                    ..ServerState::default()
+                };
+                if server == LocalServer::Strata {
+                    assert_eq!(ask(false, true), ServerState::default(), "{server:?}");
+                } else {
+                    assert_eq!(ask(false, true), expected(Hint::KeyMissing), "{server:?}");
+                }
+                assert_eq!(ask(true, true), expected(Hint::KeyRejected), "{server:?}");
+                assert_eq!(ask(true, false), expected(Hint::KeyAddress), "{server:?}");
+                assert!(!ask(true, true).running);
+            }
+        }
+        // Strata with public metrics and a protected model list: the key is missing for sure.
+        let machine = Machine::new(
+            Fixtures::default()
+                .json(
+                    LocalServer::Strata,
+                    "/metrics?format=prometheus",
+                    STRATA_METRICS,
+                )
+                .with(LocalServer::Strata, "/v1/models", refusal(403)),
+        );
+        assert_eq!(probe_strata(&machine).hint, Some(Hint::KeyMissing));
+        // LM Studio's older endpoint answers 401 as well.
+        let machine = Machine::new(
+            Fixtures::default()
+                .json(LocalServer::Lmstudio, "/api/v1/models", "{}")
+                .with(LocalServer::Lmstudio, "/v1/models", refusal(401)),
+        );
+        assert_eq!(probe_lmstudio(&machine).hint, Some(Hint::KeyMissing));
+    }
+
+    #[test]
+    fn a_server_that_wants_no_key_is_probed_as_before() {
+        // Without a stored key and with one: the same state, and the key is no reason to hint.
+        for (server, path, body) in optional_servers() {
+            for key in [false, true] {
+                let machine = Machine {
+                    key,
+                    ..Machine::new(
+                        Fixtures::default()
+                            .json(server, path, body)
+                            .json(server, "/v1/models", OPENAI)
+                            .json(server, "/api/ps", PS),
+                    )
+                };
+                let state = probe(&machine).server(server).clone();
+                assert!(state.running, "{server:?}");
+                assert_eq!(state.hint, None, "{server:?}");
+                assert_eq!(state.key_stored, key, "{server:?}");
+            }
+        }
+        // Ollama without a key, exactly the answer it gave before: nothing but its models.
+        let machine = Machine::new(
+            Fixtures::default()
+                .json(LocalServer::Ollama, "/api/tags", TAGS)
+                .json(LocalServer::Ollama, "/api/ps", PS),
+        );
+        let state = probe(&machine).ollama;
+        assert_eq!(state, probe_ollama(&machine));
+        assert!(state.running && !state.key_stored && state.hint.is_none());
+        assert_eq!(state.models.len(), 3);
     }
 
     #[test]
@@ -1816,6 +2029,289 @@ mod tests {
         assert!(!request.contains("testmarker"), "{request}");
         let request = ask(LocalServer::Ollama, "/v1/models");
         assert!(!request.contains("authorization"), "{request}");
+    }
+
+    /// A server that wants no key is asked without one; only an answer of 401 repeats the request
+    /// with the stored key, and a key bound to another address is not sent at all.
+    #[test]
+    fn an_optional_key_follows_a_refusal_and_only_to_its_own_address() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+
+        /// Answers each connection in turn from `replies` and reports every request.
+        fn serve(replies: &'static [&'static [u8]]) -> (u16, mpsc::Receiver<String>) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let (tx, rx) = mpsc::channel();
+            thread::spawn(move || {
+                for reply in replies {
+                    let Ok((mut stream, _)) = listener.accept() else {
+                        return;
+                    };
+                    let mut buffer = [0u8; 4096];
+                    let read = stream.read(&mut buffer).unwrap_or(0);
+                    let _ = tx.send(String::from_utf8_lossy(&buffer[..read]).to_ascii_lowercase());
+                    let _ = stream.write_all(reply);
+                }
+            });
+            (port, rx)
+        }
+        const DENIED: &[u8] =
+            b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        const OK: &[u8] =
+            b"HTTP/1.1 200 OK\r\nContent-Length: 13\r\nConnection: close\r\n\r\n{\"models\":[]}";
+        let keys = Arc::new(LocalKeys::new(Arc::new(Keys::default())));
+        keys.set(LocalServer::Ollama, "ollama-TESTMARKER").unwrap();
+        let book = Arc::new(LocalAddressBook::default());
+        let fetch = HttpFetch::new(Arc::clone(&book), Some(keys));
+        let at = |port: u16| {
+            book.set(
+                LocalServer::Ollama,
+                Some(&format!("http://127.0.0.1:{port}")),
+            )
+            .unwrap();
+        };
+        // A server that wants none: one plain request, no key on the wire.
+        let (port, asked) = serve(&[OK]);
+        at(port);
+        book.bind_key(LocalServer::Ollama).unwrap();
+        assert!(matches!(
+            fetch.get(LocalServer::Ollama, "/api/tags"),
+            Fetched::Answer { status: 200, .. }
+        ));
+        let request = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!request.contains("authorization"), "{request}");
+        assert!(asked.recv_timeout(Duration::from_millis(200)).is_err());
+        // One that refuses: the same request again, now with the bearer key.
+        let (port, asked) = serve(&[DENIED, OK]);
+        at(port);
+        book.bind_key(LocalServer::Ollama).unwrap();
+        assert!(matches!(
+            fetch.get(LocalServer::Ollama, "/api/tags"),
+            Fetched::Answer { status: 200, .. }
+        ));
+        let plain = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        let keyed = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!plain.contains("authorization") && !plain.contains("testmarker"));
+        assert!(
+            keyed.contains("authorization: bearer ollama-testmarker"),
+            "{keyed}"
+        );
+        // The same refusal at an address the key was not entered for: the answer is 401 and the
+        // key stays home.
+        let (port, asked) = serve(&[DENIED]);
+        at(port);
+        assert!(!fetch.key_bound(LocalServer::Ollama));
+        assert!(matches!(
+            fetch.get(LocalServer::Ollama, "/api/tags"),
+            Fetched::Answer { status: 401, .. }
+        ));
+        let request = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!request.contains("authorization") && !request.contains("testmarker"));
+        assert!(asked.recv_timeout(Duration::from_millis(200)).is_err());
+        // Another server's key is never sent to this one: LM Studio has none stored.
+        let (port, asked) = serve(&[DENIED]);
+        book.set(
+            LocalServer::Lmstudio,
+            Some(&format!("http://127.0.0.1:{port}")),
+        )
+        .unwrap();
+        book.bind_key(LocalServer::Lmstudio).unwrap();
+        fetch.get(LocalServer::Lmstudio, "/api/v1/models");
+        let request = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!request.contains("authorization") && !request.contains("testmarker"));
+        assert!(asked.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    /// Answers every connection with `reply` until the test ends and reports each request.
+    fn serve_always(reply: &'static [u8]) -> (u16, mpsc::Receiver<String>) {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            while let Ok((mut stream, _)) = listener.accept() {
+                let mut buffer = [0u8; 4096];
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                let _ = tx.send(String::from_utf8_lossy(&buffer[..read]).to_ascii_lowercase());
+                let _ = stream.write_all(reply);
+            }
+        });
+        (port, rx)
+    }
+
+    /// The key is bound to the address, not to the service answering there: one that refused it
+    /// is not sent it by the next probes, until the window asks for a refresh, a key is entered
+    /// again or the address changes.
+    #[test]
+    fn a_service_that_refuses_the_key_is_not_asked_with_it_again_until_a_refresh() {
+        const DENIED: &[u8] = b"HTTP/1.1 403 Forbidden
+Content-Length: 2
+Connection: close
+
+{}";
+        let keys = Arc::new(LocalKeys::new(Arc::new(Keys::default())));
+        keys.set(LocalServer::Llamaapp, "llama-TESTMARKER").unwrap();
+        let book = Arc::new(LocalAddressBook::default());
+        let fetch = HttpFetch::new(Arc::clone(&book), Some(keys));
+        let (port, asked) = serve_always(DENIED);
+        let address = format!("http://127.0.0.1:{port}");
+        book.set(LocalServer::Llamaapp, Some(&address)).unwrap();
+        book.bind_key(LocalServer::Llamaapp).unwrap();
+        let count = |asked: &mpsc::Receiver<String>| {
+            let mut requests = Vec::new();
+            while let Ok(request) = asked.recv_timeout(Duration::from_millis(300)) {
+                requests.push(request);
+            }
+            requests
+        };
+        // The first probe: plain, then with the key; the refusal stays.
+        assert!(matches!(
+            fetch.get(LocalServer::Llamaapp, "/v1/models"),
+            Fetched::Answer { status: 403, .. }
+        ));
+        let first = count(&asked);
+        assert_eq!(first.len(), 2);
+        assert!(first[1].contains("bearer llama-testmarker"));
+        // The background probes after it: plain only, never the key.
+        for _ in 0..3 {
+            fetch.get(LocalServer::Llamaapp, "/v1/models");
+        }
+        let later = count(&asked);
+        assert_eq!(later.len(), 3);
+        assert!(later
+            .iter()
+            .all(|request| !request.contains("authorization")));
+        // Entering a key again (the command forgets the notes) tries it once more, and so does a
+        // new address.
+        book.forget_refusals();
+        fetch.get(LocalServer::Llamaapp, "/v1/models");
+        assert_eq!(count(&asked).len(), 2);
+        let (other, asked_there) = serve_always(DENIED);
+        book.set(
+            LocalServer::Llamaapp,
+            Some(&format!("http://127.0.0.1:{other}")),
+        )
+        .unwrap();
+        book.bind_key(LocalServer::Llamaapp).unwrap();
+        fetch.get(LocalServer::Llamaapp, "/v1/models");
+        assert_eq!(count(&asked).len(), 0);
+        assert_eq!(count(&asked_there).len(), 2);
+        assert!(!fetch.key_needed(LocalServer::Llamaapp));
+    }
+
+    /// The window refreshes at every focus: that only probes, and the note of a refusal stays, so
+    /// a service that refused the key does not get it again after each focus.
+    #[test]
+    fn a_refresh_does_not_hand_the_key_to_a_service_that_refused_it() {
+        const DENIED: &[u8] = b"HTTP/1.1 401 Unauthorized
+Content-Length: 2
+Connection: close
+
+{}";
+        let keys = Arc::new(LocalKeys::new(Arc::new(Keys::default())));
+        keys.set(LocalServer::Llamaapp, "llama-TESTMARKER").unwrap();
+        let book = Arc::new(LocalAddressBook::default());
+        let fetch = Arc::new(HttpFetch::new(Arc::clone(&book), Some(keys)));
+        let (port, asked) = serve_always(DENIED);
+        book.set(
+            LocalServer::Llamaapp,
+            Some(&format!("http://127.0.0.1:{port}")),
+        )
+        .unwrap();
+        book.bind_key(LocalServer::Llamaapp).unwrap();
+        let monitor = LocalLlmMonitor::default();
+        *lock(&monitor.fetch) = Some(Arc::clone(&fetch) as Arc<dyn Fetch>);
+        let drain = |asked: &mpsc::Receiver<String>| {
+            let mut requests = Vec::new();
+            while let Ok(request) = asked.recv_timeout(Duration::from_millis(300)) {
+                requests.push(request);
+            }
+            requests
+        };
+        // The first probe notes the refusal (plain, then with the key).
+        monitor.refresh();
+        assert_eq!(drain(&asked).len(), 2);
+        assert!(book.key_refused(
+            LocalServer::Llamaapp,
+            book.current().base(LocalServer::Llamaapp)
+        ));
+        // Every later refresh, as at each focus of the window, asks plain only.
+        for _ in 0..3 {
+            monitor.refresh();
+        }
+        let later = drain(&asked);
+        assert_eq!(later.len(), 3);
+        assert!(later
+            .iter()
+            .all(|request| !request.contains("authorization") && !request.contains("testmarker")));
+        // A new key forgets the note, and then the key is sent once more.
+        book.forget_refusals();
+        monitor.refresh();
+        let again = drain(&asked);
+        assert_eq!(again.len(), 2);
+        assert!(again[1].contains("bearer llama-testmarker"));
+    }
+
+    /// A server that answers only with its key is marked, and the mark follows the answers.
+    #[test]
+    fn a_server_that_answers_only_with_its_key_is_marked() {
+        const DENIED: &[u8] = b"HTTP/1.1 401 Unauthorized
+Content-Length: 2
+Connection: close
+
+{}";
+        const OK: &[u8] = b"HTTP/1.1 200 OK
+Content-Length: 13
+Connection: close
+
+{\"models\":[]}";
+        let keys = Arc::new(LocalKeys::new(Arc::new(Keys::default())));
+        keys.set(LocalServer::Ollama, "proxy-TESTMARKER").unwrap();
+        let book = Arc::new(LocalAddressBook::default());
+        let fetch = HttpFetch::new(Arc::clone(&book), Some(keys));
+        // A proxy that wants the key: plain 401, then 200 with it, again and again.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        thread::spawn(move || {
+            use std::io::{Read as _, Write as _};
+            while let Ok((mut stream, _)) = listener.accept() {
+                let mut buffer = [0u8; 4096];
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..read]).to_ascii_lowercase();
+                let _ = stream.write_all(if request.contains("bearer proxy-testmarker") {
+                    OK
+                } else {
+                    DENIED
+                });
+            }
+        });
+        book.set(
+            LocalServer::Ollama,
+            Some(&format!("http://127.0.0.1:{port}")),
+        )
+        .unwrap();
+        book.bind_key(LocalServer::Ollama).unwrap();
+        assert!(!fetch.key_needed(LocalServer::Ollama));
+        assert!(matches!(
+            fetch.get(LocalServer::Ollama, "/api/tags"),
+            Fetched::Answer { status: 200, .. }
+        ));
+        assert!(fetch.key_needed(LocalServer::Ollama));
+        // The probe's state carries it, only for a server that runs.
+        let state = probe(&fetch);
+        assert!(state.ollama.running && state.ollama.key_needed && state.ollama.key_stored);
+        assert!(!state.lmstudio.key_needed && !state.unsloth.key_needed);
+        // An address with no mark yet, and the flag leaves the JSON when it is false.
+        book.set(LocalServer::Ollama, None).unwrap();
+        assert!(!fetch.key_needed(LocalServer::Ollama));
+        let json = serde_json::to_value(ServerState::default()).unwrap();
+        assert!(json.get("keyNeeded").is_none());
+        let needed = ServerState {
+            key_needed: true,
+            ..ServerState::default()
+        };
+        assert_eq!(serde_json::to_value(needed).unwrap()["keyNeeded"], true);
     }
 
     /// An address changed after the key was entered (by whoever): the key is not sent to the new

@@ -11,7 +11,8 @@
 //! most [`MAX_CHARS`]. The stored form is normalized: scheme and host in lower case, no default
 //! port, no trailing `/`. Its characters pass a cmd.exe launcher ([`crate::batch::argument_ok`]).
 //!
-//! A server's key (Unsloth) is bound to the address it was entered for ([`LocalAddresses::bind_key`]):
+//! A server's key (any of the five; Unsloth's is required) is bound to the address it was entered
+//! for ([`LocalAddresses::bind_key`]):
 //! a request or a session start sends it only to exactly that address, and a change of the address
 //! unbinds it, so a redirect of the address (by a compromised window, say) sends nothing, and the
 //! key must be entered again for the new one. The bound address is no secret either and lives in
@@ -22,6 +23,7 @@
 //! A planted address would send the next local session's prompts to another host, so a viewer
 //! window must not reach it, and a file that fails the checks gives the defaults per server.
 
+use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -38,7 +40,7 @@ pub const FILE_NAME: &str = "local-servers.json";
 /// Longest address accepted, in characters, before and after normalizing.
 pub const MAX_CHARS: usize = 200;
 /// Five addresses at their longest in JSON, with room.
-const MAX_FILE_BYTES: usize = 4 * 1024;
+const MAX_FILE_BYTES: usize = 8 * 1024;
 
 /// Why an address is refused. Serialized as a short code the window turns into its own words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -185,8 +187,11 @@ pub struct LocalAddresses {
     llamaapp: Option<LocalAddress>,
     strata: Option<LocalAddress>,
     unsloth: Option<LocalAddress>,
-    /// The base address Unsloth's key was entered for ([`Self::bind_key`]).
-    unsloth_key: Option<String>,
+    /// The base address each server's key was entered for ([`Self::bind_key`]).
+    key_addresses: BTreeMap<LocalServer, String>,
+    /// The servers that answer only with their key at the address now in effect: what the
+    /// requests saw, filled in by [`LocalAddressBook::current`], never stored.
+    needing_key: HashSet<LocalServer>,
 }
 
 impl LocalAddresses {
@@ -225,24 +230,27 @@ impl LocalAddresses {
     /// Binds the server's key to the address now in effect (the key was just entered for it).
     pub fn bind_key(&mut self, server: LocalServer) {
         let base = self.base(server).to_owned();
-        if server == LocalServer::Unsloth {
-            self.unsloth_key = Some(base);
-        }
+        self.key_addresses.insert(server, base);
     }
 
     pub fn unbind_key(&mut self, server: LocalServer) {
-        if server == LocalServer::Unsloth {
-            self.unsloth_key = None;
-        }
+        self.key_addresses.remove(&server);
     }
 
-    /// The key may go to `base`: it is the address the key was bound to. Callers pass the base
-    /// they are about to use, taken from the same snapshot as this check.
+    /// The key may go to `base`: the address the key was bound to. Callers pass the base they
+    /// are about to use, taken from the same snapshot as this check.
     pub fn key_bound(&self, server: LocalServer, base: &str) -> bool {
-        match server {
-            LocalServer::Unsloth => self.unsloth_key.as_deref() == Some(base),
-            _ => false,
-        }
+        self.key_addresses.get(&server).map(String::as_str) == Some(base)
+    }
+
+    /// The server answered only with its key at its address now ([`LocalAddressBook::current`]).
+    pub fn key_needed(&self, server: LocalServer) -> bool {
+        self.needing_key.contains(&server)
+    }
+
+    /// Marks a server as one that answers only with its key (for a snapshot of its own).
+    pub fn mark_key_needed(&mut self, server: LocalServer) {
+        self.needing_key.insert(server);
     }
 
     /// The value of `{base}` and the probe's base URL.
@@ -278,16 +286,36 @@ impl LocalAddresses {
         }
     }
 
-    /// The file's content: `{ "ollama": "http://…", "lmstudio": null, "llamaapp": null, "strata": null, "unsloth": null }`.
+    /// The file's content: `{ "ollama": "http://…", "lmstudio": null, "llamaapp": null,
+    /// "strata": null, "unsloth": null, "keyAddresses": { "ollama": "http://…" } }`. The older
+    /// `unslothKeyAddress`
+    /// is written too for one more version, so a downgrade keeps Unsloth's binding; it is read
+    /// only where `keyAddresses` has no entry for Unsloth ([`Self::from_json`]).
     fn to_json(&self) -> serde_json::Value {
+        let key_addresses: serde_json::Map<String, serde_json::Value> = self
+            .key_addresses
+            .iter()
+            .map(|(server, base)| (Self::json_key(*server).to_owned(), base.clone().into()))
+            .collect();
         serde_json::json!({
             "ollama": self.ollama.as_ref().map(LocalAddress::as_str),
             "lmstudio": self.lmstudio.as_ref().map(LocalAddress::as_str),
             "llamaapp": self.llamaapp.as_ref().map(LocalAddress::as_str),
             "strata": self.strata.as_ref().map(LocalAddress::as_str),
             "unsloth": self.unsloth.as_ref().map(LocalAddress::as_str),
-            "unslothKeyAddress": self.unsloth_key,
+            "keyAddresses": key_addresses,
+            "unslothKeyAddress": self.key_addresses.get(&LocalServer::Unsloth),
         })
+    }
+
+    fn json_key(server: LocalServer) -> &'static str {
+        match server {
+            LocalServer::Ollama => "ollama",
+            LocalServer::Lmstudio => "lmstudio",
+            LocalServer::Llamaapp => "llamaapp",
+            LocalServer::Strata => "strata",
+            LocalServer::Unsloth => "unsloth",
+        }
     }
 
     /// Reads the file's content leniently: each server on its own, a value that is not a valid
@@ -296,14 +324,7 @@ impl LocalAddresses {
     fn from_json(value: &serde_json::Value) -> Self {
         let mut addresses = Self::default();
         for server in LocalServer::ALL {
-            let key = match server {
-                LocalServer::Ollama => "ollama",
-                LocalServer::Lmstudio => "lmstudio",
-                LocalServer::Llamaapp => "llamaapp",
-                LocalServer::Strata => "strata",
-                LocalServer::Unsloth => "unsloth",
-            };
-            match value.get(key) {
+            match value.get(Self::json_key(server)) {
                 None | Some(serde_json::Value::Null) => {}
                 Some(serde_json::Value::String(text)) => match LocalAddress::parse(text) {
                     Ok(address) => addresses.assign(
@@ -325,12 +346,24 @@ impl LocalAddresses {
                 }
             }
         }
-        // After the addresses, so reading them cannot unbind it. A value that is no valid address
-        // leaves the key unbound: it must be entered again.
-        if let Some(text) = value.get("unslothKeyAddress").and_then(|v| v.as_str()) {
-            addresses.unsloth_key = LocalAddress::parse(text)
-                .ok()
-                .map(|address| address.as_str().to_owned());
+        // After the addresses, so reading them cannot unbind a key. A value that is no valid
+        // address leaves the key unbound: it must be entered again. A file from when only Unsloth
+        // had a key holds `unslothKeyAddress`; `keyAddresses` wins where both name the server.
+        for server in LocalServer::ALL {
+            let text = value
+                .get("keyAddresses")
+                .and_then(|map| map.get(Self::json_key(server)))
+                .or_else(|| {
+                    (server == LocalServer::Unsloth)
+                        .then(|| value.get("unslothKeyAddress"))
+                        .flatten()
+                })
+                .and_then(|v| v.as_str());
+            if let Some(address) = text.and_then(|text| LocalAddress::parse(text).ok()) {
+                addresses
+                    .key_addresses
+                    .insert(server, address.as_str().to_owned());
+            }
         }
         addresses
     }
@@ -403,6 +436,20 @@ pub struct LocalAddressBook {
     file: Option<PathBuf>,
     current: Mutex<LocalAddresses>,
     generation: AtomicU64,
+    /// What the probe saw of a server's key at an address; kept in memory only, never in the file.
+    auth: Mutex<AuthNotes>,
+}
+
+/// What the requests learned about a server's key, per base address, so that an address change
+/// or a new address forgets it. The key is bound to the address, not to the service answering
+/// there ([`LocalAddresses::bind_key`]): a service that refuses the key is not asked with it again
+/// until [`LocalAddressBook::forget_refusals`] (a new key, a deleted one or a new address).
+#[derive(Debug, Default)]
+struct AuthNotes {
+    /// The server refused the key it was sent at this address.
+    refused: HashSet<(LocalServer, String)>,
+    /// The server answered only with its key at this address.
+    needed: HashSet<(LocalServer, String)>,
 }
 
 impl LocalAddressBook {
@@ -427,11 +474,48 @@ impl LocalAddressBook {
             file: Some(file),
             current: Mutex::new(current),
             generation: AtomicU64::new(0),
+            auth: Mutex::default(),
         }
     }
 
+    /// The addresses in effect, with the servers that answer only with their key.
     pub fn current(&self) -> LocalAddresses {
-        lock(&self.current).clone()
+        let mut now = lock(&self.current).clone();
+        let auth = lock(&self.auth);
+        for server in LocalServer::ALL {
+            if auth.needed.contains(&(server, now.base(server).to_owned())) {
+                now.needing_key.insert(server);
+            }
+        }
+        now
+    }
+
+    /// The server refused the key at `base` before, and nothing asked for a new try since.
+    pub fn key_refused(&self, server: LocalServer, base: &str) -> bool {
+        lock(&self.auth)
+            .refused
+            .contains(&(server, base.to_owned()))
+    }
+
+    pub fn note_key_refused(&self, server: LocalServer, base: &str) {
+        lock(&self.auth).refused.insert((server, base.to_owned()));
+    }
+
+    /// Ask with the key again: a key was entered or deleted, or an address changed. A refresh
+    /// (the window's focus) does not.
+    pub fn forget_refusals(&self) {
+        lock(&self.auth).refused.clear();
+    }
+
+    /// Notes whether the server at `base` answered only with its key (`true`) or without one.
+    pub fn note_key_needed(&self, server: LocalServer, base: &str, needed: bool) {
+        let mut auth = lock(&self.auth);
+        let entry = (server, base.to_owned());
+        if needed {
+            auth.needed.insert(entry);
+        } else {
+            auth.needed.remove(&entry);
+        }
     }
 
     /// Counts the changes; a probe compares it before and after.
@@ -691,7 +775,7 @@ mod tests {
         assert!(!addresses.key_bound(LocalServer::Unsloth, default));
         addresses.bind_key(LocalServer::Unsloth);
         assert!(addresses.key_bound(LocalServer::Unsloth, default));
-        // Only that very address, and only for the server that has a key.
+        // Only that very address, and only for the server whose key it is.
         assert!(!addresses.key_bound(LocalServer::Unsloth, "http://127.0.0.1:8889"));
         assert!(!addresses.key_bound(LocalServer::Ollama, LocalServer::Ollama.default_base()));
         // A change of the address unbinds, also back to the default; setting the same one does not.
@@ -713,6 +797,83 @@ mod tests {
             Some(LocalAddress::parse("http://192.0.2.9:11434").unwrap()),
         );
         assert!(addresses.key_bound(LocalServer::Unsloth, moved.as_str()));
+    }
+
+    #[test]
+    fn every_server_binds_its_own_key_to_its_own_address() {
+        let mut addresses = LocalAddresses::default();
+        for server in LocalServer::ALL {
+            assert!(!addresses.key_bound(server, server.default_base()));
+        }
+        addresses.bind_key(LocalServer::Ollama);
+        addresses.bind_key(LocalServer::Strata);
+        // Bound only for the server that got a key, never for another one at its address.
+        for (server, bound) in [
+            (LocalServer::Ollama, true),
+            (LocalServer::Lmstudio, false),
+            (LocalServer::Llamaapp, false),
+            (LocalServer::Strata, true),
+            (LocalServer::Unsloth, false),
+        ] {
+            assert_eq!(
+                addresses.key_bound(server, server.default_base()),
+                bound,
+                "{server:?}"
+            );
+        }
+        assert!(!addresses.key_bound(LocalServer::Ollama, LocalServer::Strata.default_base()));
+        // Moving one server unbinds that one only.
+        addresses.set(
+            LocalServer::Ollama,
+            Some(LocalAddress::parse("http://192.0.2.9:11434").unwrap()),
+        );
+        assert!(!addresses.key_bound(LocalServer::Ollama, "http://192.0.2.9:11434"));
+        assert!(addresses.key_bound(LocalServer::Strata, LocalServer::Strata.default_base()));
+        addresses.unbind_key(LocalServer::Strata);
+        assert!(!addresses.key_bound(LocalServer::Strata, LocalServer::Strata.default_base()));
+    }
+
+    #[test]
+    fn bindings_round_trip_and_the_old_unsloth_field_is_still_read() {
+        let tmp = TempDir::new("local-address-keys");
+        let book = LocalAddressBook::load(tmp.path());
+        book.set(LocalServer::Lmstudio, Some("http://192.0.2.7:1234"))
+            .unwrap();
+        book.bind_key(LocalServer::Lmstudio).unwrap();
+        book.bind_key(LocalServer::Ollama).unwrap();
+        let again = LocalAddressBook::load(tmp.path()).current();
+        assert!(again.key_bound(LocalServer::Lmstudio, "http://192.0.2.7:1234"));
+        assert!(again.key_bound(LocalServer::Ollama, LocalServer::Ollama.default_base()));
+        assert!(!again.key_bound(LocalServer::Unsloth, LocalServer::Unsloth.default_base()));
+        // The file of the Unsloth-only key: `unslothKeyAddress` binds Unsloth, nothing else.
+        std::fs::write(
+            tmp.path().join(FILE_NAME),
+            r#"{"unsloth":"http://192.0.2.9:8888","unslothKeyAddress":"http://192.0.2.9:8888"}"#,
+        )
+        .unwrap();
+        let old = LocalAddressBook::load(tmp.path()).current();
+        assert!(old.key_bound(LocalServer::Unsloth, "http://192.0.2.9:8888"));
+        assert!(!old.key_bound(LocalServer::Ollama, LocalServer::Ollama.default_base()));
+        // `keyAddresses` wins over the old field where both name Unsloth; junk binds nothing.
+        std::fs::write(
+            tmp.path().join(FILE_NAME),
+            r#"{"unslothKeyAddress":"http://192.0.2.9:8888","keyAddresses":{"unsloth":"http://192.0.2.5:8888","ollama":"nonsense","strata":3}}"#,
+        )
+        .unwrap();
+        let mixed = LocalAddressBook::load(tmp.path()).current();
+        assert!(mixed.key_bound(LocalServer::Unsloth, "http://192.0.2.5:8888"));
+        assert!(!mixed.key_bound(LocalServer::Unsloth, "http://192.0.2.9:8888"));
+        assert!(!mixed.key_bound(LocalServer::Ollama, LocalServer::Ollama.default_base()));
+        assert!(!mixed.key_bound(LocalServer::Strata, LocalServer::Strata.default_base()));
+        // Saved again, the file holds the new form only.
+        let book = LocalAddressBook::load(tmp.path());
+        book.bind_key(LocalServer::Strata).unwrap();
+        let text = std::fs::read_to_string(tmp.path().join(FILE_NAME)).unwrap();
+        // A downgrade keeps what it knew: Unsloth's old field is written beside the new map.
+        assert!(text.contains("keyAddresses") && text.contains("unslothKeyAddress"));
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["unslothKeyAddress"], "http://192.0.2.5:8888");
+        assert_eq!(value["keyAddresses"]["strata"], "http://127.0.0.1:8080");
     }
 
     #[test]

@@ -119,13 +119,15 @@ pub async fn model_install_start(
     if !installable(server) || !hf_hub::valid_repo(&repo) || !hf_hub::valid_quant(&quant) {
         return Err(HubError::Invalid);
     }
-    let base = {
+    let (base, key) = {
         let addresses = app.state::<Arc<LocalAddressBook>>().current();
         // The model would land on another computer, and the light judges this one.
         if addresses.is_custom(server) {
             return Err(HubError::Remote);
         }
-        addresses.base(server).to_owned()
+        let base = addresses.base(server).to_owned();
+        let key = server_key(&app, server, &addresses, &base);
+        (base, key)
     };
     if !running(&app.state::<LocalLlmMonitor>().current(), server) {
         return Err(HubError::ServerGone);
@@ -153,7 +155,8 @@ pub async fn model_install_start(
     .map_err(|_| HubError::BadAnswer)??;
     let first = installs.view(job).ok_or(HubError::BadAnswer)?;
     if new {
-        let task = tauri::async_runtime::spawn(run(app, installs, job, server, base, repo, quant));
+        let task =
+            tauri::async_runtime::spawn(run(app, installs, job, server, (base, key), repo, quant));
         if server == LocalServer::Ollama {
             let mut pulls = crate::lock(&hub.pulls);
             pulls.retain(|_, handle| !handle.inner().is_finished());
@@ -161,6 +164,32 @@ pub async fn model_install_start(
         }
     }
     Ok(first)
+}
+
+/// The server's key for requests to `base`: only the stored one that is bound to exactly that
+/// address ([`crate::local_keys::LocalKeys::for_address`]); it is sent after a 401 or 403 only.
+/// None for a service that refused the key before ([`LocalAddressBook::key_refused`], the same
+/// note the probe keeps): a refresh does not clear it, a new key or address does.
+fn server_key(
+    app: &tauri::AppHandle,
+    server: LocalServer,
+    addresses: &crate::local_address::LocalAddresses,
+    base: &str,
+) -> Option<zeroize::Zeroizing<String>> {
+    if app
+        .state::<Arc<LocalAddressBook>>()
+        .key_refused(server, base)
+    {
+        return None;
+    }
+    app.try_state::<Arc<crate::local_keys::LocalKeys>>()
+        .and_then(|keys| keys.for_address(server, addresses, base))
+}
+
+/// Notes that the server at `base` refused the key it was sent, so nothing sends it there again.
+fn note_refused(app: &tauri::AppHandle, server: LocalServer, base: &str) {
+    app.state::<Arc<LocalAddressBook>>()
+        .note_key_refused(server, base);
 }
 
 /// Ends the job as failed when its task unwinds from a panic.
@@ -193,7 +222,7 @@ async fn run(
     installs: Arc<Installs>,
     job: u64,
     server: LocalServer,
-    base: String,
+    (base, key): (String, Option<zeroize::Zeroizing<String>>),
     repo: String,
     quant: String,
 ) {
@@ -214,12 +243,32 @@ async fn run(
     };
     match server {
         LocalServer::Lmstudio => {
-            model_install::run_lmstudio(&base, &repo, &quant, &mut report).await;
+            model_install::run_lmstudio(
+                &base,
+                &repo,
+                &quant,
+                key.as_deref().map(String::as_str),
+                &mut report,
+            )
+            .await;
         }
         _ => {
             let model = model_install::ollama_name(&repo, &quant);
-            model_install::run_ollama(&base, &model, &mut report).await;
+            model_install::run_ollama(
+                &base,
+                &model,
+                key.as_deref().map(String::as_str),
+                &mut report,
+            )
+            .await;
         }
+    }
+    if key.is_some()
+        && installs
+            .view(job)
+            .is_some_and(|view| view.error == Some(HubError::KeyRefused))
+    {
+        note_refused(&app, server, &base);
     }
     // A runner always ends with a final step; this is the net under it.
     if installs
@@ -262,12 +311,14 @@ pub async fn model_install_remove(
     if !model_install::removable(&model) {
         return Err(HubError::Invalid);
     }
-    let base = {
+    let (base, key) = {
         let addresses = app.state::<Arc<LocalAddressBook>>().current();
         if addresses.is_custom(LocalServer::Ollama) {
             return Err(HubError::Remote);
         }
-        addresses.base(LocalServer::Ollama).to_owned()
+        let base = addresses.base(LocalServer::Ollama).to_owned();
+        let key = server_key(&app, LocalServer::Ollama, &addresses, &base);
+        (base, key)
     };
     let state = app.state::<LocalLlmMonitor>().current();
     if !state.ollama.running {
@@ -276,7 +327,12 @@ pub async fn model_install_remove(
     if !state.ollama.models.iter().any(|listed| listed.id == model) {
         return Err(HubError::NotFound);
     }
-    model_install::delete_ollama(&base, &model).await?;
+    let removed =
+        model_install::delete_ollama(&base, &model, key.as_deref().map(String::as_str)).await;
+    if key.is_some() && removed == Err(HubError::KeyRefused) {
+        note_refused(&app, LocalServer::Ollama, &base);
+    }
+    removed?;
     refresh_servers(&app).await;
     Ok(())
 }

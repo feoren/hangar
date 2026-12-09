@@ -1246,7 +1246,10 @@ const contextUsage = {
 // beside the vendors' own.
 const localModel = (id: string, label: string, loaded = false) => ({ id, label, loaded });
 const named = (id: string, loaded = false) => localModel(id, id, loaded);
-const localLlm = {
+const localLlm: Record<
+  "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth",
+  { running: boolean; models: ReturnType<typeof localModel>[]; keyStored?: true }
+> = {
   ollama: {
     running: true,
     models: [named("qwen3-coder:30b", true), named("gpt-oss:20b"), named("devstral:24b")],
@@ -1304,6 +1307,27 @@ function setLocalServerAddress(args: Args): unknown {
       : null;
   localAddresses = { ...localAddresses, [server]: addressView(server, address) };
   return { addresses: localAddresses, state: localLlm };
+}
+
+/**
+ * `set_local_server_key` and `delete_local_server_key`: every server has a key area in Settings
+ * (local_keys.rs); the mock only remembers whether one is stored and never keeps the value.
+ */
+function localKeyStored(stored: boolean) {
+  return (args: Args): unknown => {
+    const server = args.server;
+    if (
+      server === "ollama" ||
+      server === "lmstudio" ||
+      server === "llamaapp" ||
+      server === "strata" ||
+      server === "unsloth"
+    ) {
+      const { running, models } = localLlm[server];
+      localLlm[server] = stored ? { running, models, keyStored: true } : { running, models };
+    }
+    return localLlm;
+  };
 }
 
 // Git: where each folder's repository is and how many files are changed per checkout.
@@ -2160,6 +2184,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
   // The addresses of the local servers (local_address.rs): the defaults on this computer.
   local_servers: () => localAddresses,
   set_local_server_address: setLocalServerAddress,
+  set_local_server_key: localKeyStored(true),
+  delete_local_server_key: localKeyStored(false),
   // No scene opens the licenses dialog.
   third_party_notices: () => "",
   provider_top_models: () => topModels,

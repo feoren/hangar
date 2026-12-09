@@ -2643,10 +2643,26 @@ fn model_for_start(
     let spec = profile.model_spec();
     let checked = |choice: &StartModel| {
         start_model::launch(spec, choice, addresses).and_then(|launch| match launch.key {
-            Some(owner) if !has_key(owner) => Err(start_model::ModelError::NoKey(owner.name())),
-            // A key goes only to the address it was entered for ([`crate::local_address`]).
+            // A server that answers only with its key, and an entry that passes none: the start
+            // would end in a refusal inside the program.
+            None if choice
+                .source
+                .server()
+                .is_some_and(|server| addresses.key_needed(server)) =>
+            {
+                Err(start_model::ModelError::KeyNeeded {
+                    program: profile.name.clone(),
+                    server: choice.source.server().map_or("", |server| server.name()),
+                })
+            }
+            Some(owner) if owner.required() && !has_key(owner) => {
+                Err(start_model::ModelError::NoKey(owner.name()))
+            }
+            // A key goes only to the address it was entered for ([`crate::local_address`]). A
+            // server that only may take one starts without it: [`model_env`] leaves it out.
             Some(KeyOwner::Local(server))
-                if !addresses.key_bound(server, addresses.base(server)) =>
+                if server.key_required()
+                    && !addresses.key_bound(server, addresses.base(server)) =>
             {
                 Err(start_model::ModelError::KeyAddress(server.name()))
             }
@@ -2662,6 +2678,7 @@ fn model_for_start(
             error,
             start_model::ModelError::NoKey(_)
                 | start_model::ModelError::KeyAddress(_)
+                | start_model::ModelError::KeyNeeded { .. }
                 | start_model::ModelError::DefaultAddressOnly { .. }
         )
     };
@@ -2735,27 +2752,39 @@ fn model_env(
     let Some(model) = model else {
         return Ok(Vec::new());
     };
-    // Vendor models and local servers without a key hold no `{key}` (`start_model::check`).
+    // Vendor models hold no `{key}` (`start_model::check`).
     let Some(owner) = model.key else {
-        return Ok(start_model::fill_key(&model.env, ""));
+        return Ok(start_model::fill_key(&model.env, None));
     };
     // A local server's key goes only to the address it was entered for, checked against the
     // address this launch carries, at the moment the process starts.
+    let mut bound = true;
     if let KeyOwner::Local(server) = owner {
-        let bound = model
+        bound = model
             .key_base
             .as_deref()
             .is_some_and(|base| key_bound(server, base));
-        if !bound {
+        if !bound && owner.required() {
             return Err(start_model::ModelError::KeyAddress(owner.name()));
         }
     }
+    // A server that only may take a key starts without it when none is stored, when it is not
+    // bound to this address or when the keychain fails (`{key:fallback}`, as before).
+    let optional = !owner.required();
+    if optional && !bound {
+        return Ok(start_model::fill_key(&model.env, None));
+    }
     match store.get(owner.account()) {
-        Ok(Some(key)) => Ok(start_model::fill_key(&model.env, &key)),
+        Ok(Some(key)) => Ok(start_model::fill_key(&model.env, Some(&key))),
+        Ok(None) if optional => Ok(start_model::fill_key(&model.env, None)),
         Ok(None) => Err(start_model::ModelError::NoKey(owner.name())),
         Err(error) => {
             eprintln!("hangar: the {} key was not read: {error}", owner.name());
-            Err(start_model::ModelError::KeyUnreadable(owner.name()))
+            if optional {
+                Ok(start_model::fill_key(&model.env, None))
+            } else {
+                Err(start_model::ModelError::KeyUnreadable(owner.name()))
+            }
         }
     }
 }
@@ -3101,6 +3130,121 @@ local = { unsloth = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL 
         );
     }
 
+    #[test]
+    fn a_server_that_only_may_take_a_key_starts_without_it_and_with_it_only_where_bound() {
+        use start_model::LocalServer::Ollama;
+        let source = r#"
+[[profile]]
+id = "local"
+name = "Local"
+command = "agent"
+local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key:ollama}" } } }
+"#;
+        let profile = crate::profile::parse(source).unwrap().remove(0);
+        let choice = StartModel {
+            source: start_model::ModelSource::Ollama,
+            id: "qwen3:8b".into(),
+            effort: None,
+        };
+        let book = crate::local_address::LocalAddressBook::default();
+        let mut addresses = book.current();
+        let with = |_: KeyOwner| true;
+        let without = |_: KeyOwner| false;
+        // No key stored, none bound: the start is the one of before, never an error.
+        for resume in [false, true] {
+            let (launch, chosen) =
+                model_for_start(&profile, Some(choice.clone()), resume, &without, &addresses)
+                    .unwrap();
+            assert_eq!(chosen, Some(choice.clone()));
+            let launch = launch.unwrap();
+            assert_eq!(launch.key, Some(KeyOwner::Local(Ollama)));
+            let env = model_env(&Broken, Some(&launch), &|_, _| false).unwrap();
+            let token = |env: &[(String, zeroize::Zeroizing<String>)]| {
+                env.iter()
+                    .find(|(name, _)| name == "ANTHROPIC_AUTH_TOKEN")
+                    .map(|(_, value)| value.as_str().to_owned())
+            };
+            // Not bound, or no key, or a broken keychain: the dummy value.
+            assert_eq!(token(&env).as_deref(), Some("ollama"));
+            let stored = AccountKey("local_ollama", Some("proxy-MARKER"));
+            let env = model_env(&stored, Some(&launch), &|_, _| false).unwrap();
+            assert_eq!(token(&env).as_deref(), Some("ollama"));
+            let empty = AccountKey("local_ollama", None);
+            let env = model_env(&empty, Some(&launch), &|_, _| true).unwrap();
+            assert_eq!(token(&env).as_deref(), Some("ollama"));
+            let env = model_env(&Broken, Some(&launch), &|_, _| true).unwrap();
+            assert_eq!(token(&env).as_deref(), Some("ollama"));
+            // Stored and bound to the address of this launch: the key, from its own account.
+            addresses.bind_key(Ollama);
+            let (bound, _) =
+                model_for_start(&profile, Some(choice.clone()), resume, &with, &addresses).unwrap();
+            let bound = bound.unwrap();
+            let env = model_env(&stored, Some(&bound), &|server, base| {
+                addresses.key_bound(server, base)
+            })
+            .unwrap();
+            assert_eq!(token(&env).as_deref(), Some("proxy-MARKER"));
+            assert!(bound.env.iter().all(|(_, value)| !value.contains("MARKER")));
+            addresses.unbind_key(Ollama);
+        }
+    }
+
+    #[test]
+    fn a_server_that_answers_only_with_its_key_refuses_a_program_that_passes_none() {
+        use start_model::LocalServer::{Lmstudio, Ollama};
+        let source = r#"
+[[profile]]
+id = "local"
+name = "Local"
+command = "agent"
+local = { ollama = { args = ["--model", "{model}"], env = { TOKEN = "{key:ollama}" } }, lmstudio = { args = ["--model", "{model}"], env = { BASE = "{base}" } } }
+"#;
+        let profile = crate::profile::parse(source).unwrap().remove(0);
+        let pick = |source| StartModel {
+            source,
+            id: "m".into(),
+            effort: None,
+        };
+        let no_key = |_: KeyOwner| false;
+        let mut addresses = crate::local_address::LocalAddresses::default();
+        addresses.mark_key_needed(Ollama);
+        addresses.mark_key_needed(Lmstudio);
+        // The entry that takes a key starts; the one that cannot pass it is refused with the
+        // reason, on a new start and on a restore, never started with another model.
+        assert!(model_for_start(
+            &profile,
+            Some(pick(start_model::ModelSource::Ollama)),
+            false,
+            &no_key,
+            &addresses
+        )
+        .is_ok());
+        for resume in [false, true] {
+            assert_eq!(
+                model_for_start(
+                    &profile,
+                    Some(pick(start_model::ModelSource::Lmstudio)),
+                    resume,
+                    &no_key,
+                    &addresses
+                ),
+                Err(start_model::ModelError::KeyNeeded {
+                    program: "Local".into(),
+                    server: "LM Studio"
+                })
+            );
+        }
+        // A server that does not need one is as before.
+        assert!(model_for_start(
+            &profile,
+            Some(pick(start_model::ModelSource::Lmstudio)),
+            false,
+            &no_key,
+            &Default::default()
+        )
+        .is_ok());
+    }
+
     fn local_profile() -> crate::profile::Profile {
         let source = r#"
 [[profile]]
@@ -3239,7 +3383,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
                     "http://127.0.0.1:1234".to_owned(),
                 ),
             ],
-            "",
+            None,
         );
         apply_secrets_then_model(&mut command, &secrets, &local);
         let env = |name: &str| command.get_env(name).and_then(|value| value.to_str());

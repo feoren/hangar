@@ -6,7 +6,7 @@ superseded_by:
 tags: [agents, catalog, models, ollama, lm-studio, local-llm, sidebar, top-bar, settings]
 sources: []
 created: 2026-11-27
-updated: 2026-12-07
+updated: 2026-12-09
 ---
 
 # ADR 0022: Model choice per start, local LLM servers (Ollama, LM Studio), Hermes and OpenClaw
@@ -457,3 +457,61 @@ what is unverified: [[local-models-per-agent]].
   to Unsloth; the reason shown is `config_file_only`. Claude Code and Codex CLI stay.
 - **`start_local_server` runs one at a time**: a second call while one runs answers `busy` at once
   (`StartGate`, `try_lock`). The window shows "Starting the server …" and ignores a second click.
+
+## Amendment 2026-12-09: a key for every local server
+Every local server gets a key area below its address in Settings > Providers: Unsloth's stays
+required, the key of Ollama, LM Studio, Llama and Strata is optional (a server started with an API
+key, or a proxy in front of it). The servers' own auth is in [[local-models-per-agent]] ("Keys for the
+local servers"). Decisions:
+- **Account per server.** `LocalServer::key_account` is `local_<server>` for all five;
+  `key_required` is true for Unsloth only. The commands `set_local_server_key` and
+  `delete_local_server_key` already took a server, so no command, capability or schema changed. The
+  window learns only `keyStored` (now for every server), never the value.
+- **Binding for every server.** `local-servers.json` holds `keyAddresses` (server to the base address
+  the key was entered for) instead of `unslothKeyAddress`, which is still read when `keyAddresses`
+  has no entry for Unsloth; the next write drops it. A key is sent, or put into `{key}`, only while
+  the address in effect is that one; a changed address unbinds it for that server only. File limit
+  4 to 8 KB.
+- **Sent only on demand.** `HttpFetch` asks Ollama, LM Studio, Llama and Strata without the key, as
+  before, and repeats the request with `Authorization: Bearer` only after a 401 or 403 and only for
+  a bound key; Unsloth keeps its rule (the key goes to `/v1/...`, never to its liveness check). The
+  key never goes to another server or address, follows no redirect and is never logged or returned.
+- **Hints.** A refusal that stays is `keyMissing`, `keyRejected` or `keyAddress`, as for Unsloth, in
+  the bar, the menu and Settings; the server then counts as not running, since no program could
+  start against it. Strata's metrics refusal without a stored key is no hint (port 8080 is common),
+  see [[local-models-per-agent]]. Rejected: probing with the key first (it would reach every
+  service that shares a port) and a hint for any 403 (Jenkins).
+- **Catalog.** `{key}` stays for Unsloth. A server that only may take a key writes
+  `{key:fallback}` (letters, digits `.` `_` `-`, or nothing) in an env value, never in an argument:
+  the stored key, or the fallback while none is stored, it is bound to another address or the
+  keychain fails. A start with a stored but unbound key therefore runs as before and does not
+  refuse (Unsloth still does). Used where the program reads a bearer token from a variable it needs
+  anyway: Claude Code, Kimi, Qwen and Copilot CLI; Codex CLI, Aider (all four servers: a project's
+  `.env` can move its base address and a real key would follow), Goose, Oh My Pi and Hermes stay
+  unchanged, with reasons in [[local-models-per-agent]].
+- **Window.** The key row follows each address; one short sentence says the key is only needed
+  where the server asks for one (for Unsloth: that it is required). The plain-http warning names the
+  key for Unsloth and for any server with a stored key.
+- **The key belongs to the address, not to the service.** Binding limits where the key goes, not
+  who answers there: another service that takes over the address (a Jenkins on port 8080, say)
+  would get the key after its 401 or 403 as well. So a refusal that stays with the key is
+  remembered per server and address (in memory, `AuthNotes` in the address book): the background
+  probes, Add model, removing and the status polls then ask without the key only. A refresh
+  (`local_llm_refresh`, which the window calls at every focus) only probes and forgets nothing:
+  otherwise a service that refused the key would get it again after each focus. The notes are
+  cleared only by entering a new key, deleting the key and a new address; the key's binding and
+  the hint stay as they are. A service that was given the key once, before it refused it, cannot be
+  excluded; that is the price of asking plain first.
+- **"Only offer what works."** `ServerState.keyNeeded` is set while a server runs because of a
+  request that needed its key (the plain one was refused, the keyed one worked; also in memory per
+  address). A catalog entry that passes no key (no `{key` in its `env`, `LocalSpecs::keyless`,
+  `local_keyless` in the profile view, like `local_default_only`) is then not offered for that
+  server, and `model_for_start` refuses the start with `ModelError::KeyNeeded` instead of letting
+  the program fail inside. The same holds for a restore: no fallback to another model.
+- **Add model, remove and their status polls** use the same rule through one helper
+  (`local_keys::send_keyed`), with the key `LocalKeys::for_address` returns only for the bound
+  address; a refusal that stays is `HubError::KeyRefused`.
+- **File.** `to_json` writes `unslothKeyAddress` beside `keyAddresses` for one more version, so a
+  downgrade keeps Unsloth's binding; it is dropped after that.
+- **Window.** For the four optional servers there is no "no key stored yet" line; the plain-http
+  warning names the key as soon as one is typed for a remote address, before it is saved.

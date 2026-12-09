@@ -24,6 +24,11 @@ pub const BASE: &str = "{base}";
 /// are visible to every process on the machine, the environment is not (ADR 0038). It is filled
 /// at each process start from the keychain ([`fill_key`]), never stored with the session.
 pub const KEY: &str = "{key}";
+/// The start of the optional key placeholder `{key:fallback}` of a local server that only may
+/// take a key (Ollama behind a proxy, LM Studio, Llama, Strata): it becomes the stored key, or
+/// the fallback (the dummy value the program needs anyway) while none is stored or it is not
+/// bound to the address in use. `{key}` alone is for the server that demands one (Unsloth).
+pub const KEY_OPTIONAL: &str = "{key:";
 /// Longest model id, in characters.
 pub const MAX_ID_CHARS: usize = 160;
 /// Longest label of a vendor model in the catalog, in characters.
@@ -132,6 +137,26 @@ impl LocalSpecs {
     }
 }
 
+impl LocalSpecs {
+    /// The servers this program runs against without passing them a key (no `{key` in the entry's
+    /// variables), in menu order. While such a server answers only with its key
+    /// ([`crate::local_llm::ServerState::key_needed`]) the program cannot use it: it is not
+    /// offered, and a start is refused ([`ModelError::KeyNeeded`]).
+    pub fn keyless(&self) -> Vec<LocalServer> {
+        LocalServer::ALL
+            .into_iter()
+            .filter(|server| {
+                self.get(*server).is_some_and(|launch| {
+                    !launch
+                        .env
+                        .values()
+                        .any(|value| value.contains(KEY) || value.contains(KEY_OPTIONAL))
+                })
+            })
+            .collect()
+    }
+}
+
 /// A local LLM server Hangar knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -169,13 +194,24 @@ impl LocalServer {
         }
     }
 
-    /// The keychain account of the server's API key, for the servers that demand one. The name
-    /// holds no `/` ([`CloudProvider::account`]), so it never meets a profile's secret.
+    /// The keychain account of the server's API key. Every server may have one (Ollama behind a
+    /// proxy, `--api-key` of llama-server, LM Studio's tokens, Strata's key); Unsloth demands it
+    /// ([`Self::key_required`]). The name holds no `/` ([`CloudProvider::account`]), so it never
+    /// meets a profile's secret.
     pub fn key_account(self) -> Option<&'static str> {
-        match self {
-            Self::Unsloth => Some("local_unsloth"),
-            Self::Ollama | Self::Lmstudio | Self::Llamaapp | Self::Strata => None,
-        }
+        Some(match self {
+            Self::Ollama => "local_ollama",
+            Self::Lmstudio => "local_lmstudio",
+            Self::Llamaapp => "local_llamaapp",
+            Self::Strata => "local_strata",
+            Self::Unsloth => "local_unsloth",
+        })
+    }
+
+    /// The server refuses every request without a key (Unsloth); for the others a key is
+    /// optional and without one everything works as before.
+    pub fn key_required(self) -> bool {
+        self == Self::Unsloth
     }
 
     pub fn name(self) -> &'static str {
@@ -201,8 +237,15 @@ impl KeyOwner {
     pub fn account(self) -> &'static str {
         match self {
             Self::Cloud(provider) => provider.account(),
-            // A server without a key never becomes an owner ([`launch`]).
             Self::Local(server) => server.key_account().unwrap_or_default(),
+        }
+    }
+
+    /// A start needs the key stored: every cloud provider, and the local server that demands one.
+    pub fn required(self) -> bool {
+        match self {
+            Self::Cloud(_) => true,
+            Self::Local(server) => server.key_required(),
         }
     }
 
@@ -405,6 +448,11 @@ pub enum ModelError {
     KeyAddress(&'static str),
     #[error("The {0} key could not be read from the keychain")]
     KeyUnreadable(&'static str),
+    #[error("{program} cannot pass a key to {server}, which only answers with one")]
+    KeyNeeded {
+        program: String,
+        server: &'static str,
+    },
     #[error("The model's arguments for {0} would not pass its cmd.exe launcher")]
     UnsafeArgument(String),
     #[error(
@@ -467,6 +515,42 @@ pub fn valid_effort(effort: &str) -> bool {
 
 /// Does `text` hold only the placeholders in `allowed`? Any other `{...}`, or a `{` without its
 /// `}`, is refused: a typo such as `{modle}` would otherwise reach the program verbatim.
+/// Every `{key:...}` in `text` is closed and its fallback holds letters, digits, `.`, `_` and `-`
+/// only (possibly none).
+fn optional_keys_ok(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(start) = rest.find(KEY_OPTIONAL) {
+        let tail = &rest[start + KEY_OPTIONAL.len()..];
+        let Some(end) = tail.find('}') else {
+            return false;
+        };
+        if !tail[..end]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+        {
+            return false;
+        }
+        rest = &tail[end + 1..];
+    }
+    true
+}
+
+/// `text` without its `{key:...}` placeholders, for the check of the others.
+fn without_optional_keys(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(KEY_OPTIONAL) {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start..];
+        match tail.find('}') {
+            Some(end) => rest = &tail[end + 1..],
+            None => return out + tail,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn placeholders_ok(text: &str, allowed: &[&str]) -> bool {
     let mut rest = text;
     while let Some(start) = rest.find('{') {
@@ -603,18 +687,21 @@ fn check_local(launch: &LocalLaunch, server: LocalServer) -> Result<(), &'static
     {
         return Err("local: args may only use the placeholders {model} and {base}");
     }
-    let env_allowed: &[&str] = if server.key_account().is_some() {
+    let env_allowed: &[&str] = if server.key_required() {
         &[MODEL, BASE, KEY]
     } else {
         &[MODEL, BASE]
     };
-    if !launch
-        .env
-        .values()
-        .all(|text| placeholders_ok(text, env_allowed))
-    {
+    // A server that only may take a key writes `{key:fallback}` instead of `{key}`.
+    if !launch.env.values().all(|text| {
+        if server.key_required() {
+            placeholders_ok(text, env_allowed)
+        } else {
+            optional_keys_ok(text) && placeholders_ok(&without_optional_keys(text), env_allowed)
+        }
+    }) {
         return Err(
-            "local: env values may only use the placeholders {model} and {base}, and {key} for a server with a key",
+            "local: env values may only use {model} and {base}, {key} for the server that demands a key and {key:fallback} (letters, digits . _ -) for the others",
         );
     }
     if !launch
@@ -825,11 +912,13 @@ pub fn launch(
                     .iter()
                     .map(|(name, value)| (name.clone(), expand(value, &choice.id, base)))
                     .collect(),
-                // `{key}` stays in the variables until the process starts ([`fill_key`]).
-                key: server
-                    .key_account()
-                    .filter(|_| local.env.values().any(|value| value.contains(KEY)))
-                    .map(|_| KeyOwner::Local(server)),
+                // `{key}` and `{key:fallback}` stay in the variables until the process starts
+                // ([`fill_key`]).
+                key: local
+                    .env
+                    .values()
+                    .any(|value| value.contains(KEY) || value.contains(KEY_OPTIONAL))
+                    .then_some(KeyOwner::Local(server)),
                 key_base: Some(base.to_owned()),
             }
         }
@@ -870,17 +959,41 @@ fn remote_launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch
 }
 
 /// A model's variables with `{key}` replaced by `key`, ready for the child's environment. The
-/// caller has the key: a start without it does not happen ([`ModelError::NoKey`]). The key goes
-/// in last and once, so a key that happens to contain `{model}` is never expanded again.
-pub fn fill_key(env: &[(String, String)], key: &str) -> Vec<(String, zeroize::Zeroizing<String>)> {
+/// caller has the key for a server that demands one: a start without it does not happen
+/// ([`ModelError::NoKey`]). Without a key (`None`) `{key:fallback}` becomes its fallback, so a
+/// local server that only may take a key starts as before. The key goes in once, in one pass, so
+/// a key that happens to contain `{model}` or `{key}` is never expanded again.
+pub fn fill_key(
+    env: &[(String, String)],
+    key: Option<&str>,
+) -> Vec<(String, zeroize::Zeroizing<String>)> {
     env.iter()
-        .map(|(name, value)| {
-            (
-                name.clone(),
-                zeroize::Zeroizing::new(value.replace(KEY, key)),
-            )
-        })
+        .map(|(name, value)| (name.clone(), zeroize::Zeroizing::new(fill_one(value, key))))
         .collect()
+}
+
+fn fill_one(value: &str, key: Option<&str>) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(start) = rest.find("{key") {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start..];
+        if let Some(after) = tail.strip_prefix(KEY) {
+            out.push_str(key.unwrap_or_default());
+            rest = after;
+        } else if let Some((fallback, after)) = tail
+            .strip_prefix(KEY_OPTIONAL)
+            .and_then(|after| after.split_once('}'))
+        {
+            out.push_str(key.unwrap_or(fallback));
+            rest = after;
+        } else {
+            out.push_str("{key");
+            rest = &tail["{key".len()..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Checks a stored choice (workspace, recent sessions) for its shape only; whether the program
@@ -1450,6 +1563,37 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_without_a_key_placeholder_is_keyless() {
+        let launch = |env: &[(&str, &str)]| LocalLaunch {
+            args: strings(&["--model", "{model}"]),
+            env: env
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+        };
+        let local = LocalSpecs {
+            ollama: Some(launch(&[("BASE", "{base}")])),
+            lmstudio: Some(launch(&[("TOKEN", "{key:lm}")])),
+            llamaapp: Some(launch(&[])),
+            strata: None,
+            unsloth: Some(launch(&[("TOKEN", "{key}")])),
+        };
+        // Offered servers in menu order; those that take a key anywhere in `env` are not keyless.
+        assert_eq!(
+            local.keyless(),
+            [LocalServer::Ollama, LocalServer::Llamaapp]
+        );
+        assert_eq!(
+            ModelError::KeyNeeded {
+                program: "Codex CLI".into(),
+                server: LocalServer::Llamaapp.name(),
+            }
+            .to_string(),
+            "Codex CLI cannot pass a key to Llama (llama.app), which only answers with one"
+        );
+    }
+
+    #[test]
     fn the_local_refusals_keep_the_text_the_window_reads() {
         // The window recognizes these two texts by regex (src/localServers.ts, `DEFAULT_ONLY` and
         // `NO_LOCAL`) and shows its own notice instead; src/localServers.test.ts holds the same
@@ -1493,10 +1637,10 @@ mod tests {
     fn unsloth_takes_its_key_from_the_keychain_and_never_from_an_argument() {
         assert_eq!(LocalServer::Unsloth.default_base(), "http://127.0.0.1:8888");
         assert_eq!(LocalServer::Unsloth.key_account(), Some("local_unsloth"));
+        // Only Unsloth must have a key; the others may.
         assert!(LocalServer::ALL
             .into_iter()
-            .filter(|server| *server != LocalServer::Unsloth)
-            .all(|server| server.key_account().is_none()));
+            .all(|server| server.key_required() == (server == LocalServer::Unsloth)));
         assert_eq!(
             serde_json::to_value(LocalServer::Unsloth).unwrap(),
             "unsloth"
@@ -1514,7 +1658,7 @@ mod tests {
             ..LocalSpecs::default()
         };
         // `{key}` is allowed in an env value of Unsloth, never in an argument, and not for a
-        // server that takes no key.
+        // server that only may take one (that one writes `{key:fallback}`).
         let good = entry(
             &["--model", "{model}"],
             &[
@@ -1790,13 +1934,63 @@ mod tests {
     }
 
     #[test]
+    fn an_optional_key_is_the_key_or_its_fallback_and_nothing_else() {
+        let env = vec![
+            ("A".to_owned(), "{key:ollama}".to_owned()),
+            ("B".to_owned(), "Bearer {key:}".to_owned()),
+            ("C".to_owned(), "{key:x}-{key:y}".to_owned()),
+            ("D".to_owned(), "{keyboard} {key".to_owned()),
+        ];
+        let text = |filled: Vec<(String, zeroize::Zeroizing<String>)>| -> Vec<String> {
+            filled.iter().map(|(_, value)| value.to_string()).collect()
+        };
+        assert_eq!(
+            text(fill_key(&env, None)),
+            ["ollama", "Bearer ", "x-y", "{keyboard} {key"]
+        );
+        assert_eq!(
+            text(fill_key(&env, Some("K{key:z}"))),
+            [
+                "K{key:z}",
+                "Bearer K{key:z}",
+                "K{key:z}-K{key:z}",
+                "{keyboard} {key"
+            ]
+        );
+        // Checked: `{key:fallback}` for a server that only may take a key, `{key}` for Unsloth,
+        // and never one in the other's place, nor in an argument.
+        let entry = |args: &[&str], value: &str| LocalLaunch {
+            args: strings(args),
+            env: [("T".to_owned(), value.to_owned())].into(),
+        };
+        let ok = |server: LocalServer, launch: LocalLaunch| check_local(&launch, server).is_ok();
+        let m = &["--model", "{model}"];
+        assert!(ok(LocalServer::Ollama, entry(m, "{key:ollama}")));
+        assert!(ok(LocalServer::Lmstudio, entry(m, "{key:}")));
+        assert!(ok(
+            LocalServer::Llamaapp,
+            entry(m, "{key:lm-studio_1.x}/{base}")
+        ));
+        assert!(!ok(LocalServer::Strata, entry(m, "{key}")));
+        assert!(!ok(LocalServer::Strata, entry(m, "{key:a b}")));
+        assert!(!ok(LocalServer::Strata, entry(m, "{key:open")));
+        assert!(!ok(LocalServer::Strata, entry(m, "{key:{model}}")));
+        assert!(!ok(
+            LocalServer::Ollama,
+            entry(&["--model", "{model}", "{key:x}"], "v")
+        ));
+        assert!(ok(LocalServer::Unsloth, entry(m, "{key}")));
+        assert!(!ok(LocalServer::Unsloth, entry(m, "{key:x}")));
+    }
+
+    #[test]
     fn the_key_goes_in_once_and_never_as_the_literal_placeholder() {
         let env = vec![
             ("TOKEN".to_owned(), "{key}".to_owned()),
             ("BEARER".to_owned(), "Bearer {key}".to_owned()),
             ("PLAIN".to_owned(), "x".to_owned()),
         ];
-        let filled = fill_key(&env, "sk-or-{model}-marker");
+        let filled = fill_key(&env, Some("sk-or-{model}-marker"));
         let plain: Vec<(&str, &str)> = filled
             .iter()
             .map(|(name, value)| (name.as_str(), value.as_str()))

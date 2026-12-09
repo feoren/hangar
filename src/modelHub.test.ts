@@ -73,6 +73,10 @@ describe("parseHubError", () => {
     expect(hubErrorText({ code: "diskFull" }, "Ollama", t)).toMatch(/not enough space/);
     expect(hubErrorText({ code: "tooOld" }, "Ollama", t)).toMatch(/Update Ollama/);
     expect(hubErrorText({ code: "gated" }, "Ollama", t)).toMatch(/gated/);
+    expect(parseHubError({ code: "keyRefused" })).toEqual({ code: "keyRefused" });
+    expect(hubErrorText({ code: "keyRefused" }, "Ollama", t)).toBe(
+      "Ollama wants a key or refuses yours. Enter it in Settings under Providers.",
+    );
     expect(hubErrorText({ code: "failed", message: "x" }, "Ollama", t)).toBe(
       "That did not work. Ollama says: x",
     );

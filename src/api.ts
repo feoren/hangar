@@ -112,6 +112,11 @@ export interface Profile {
    */
   localDefaultOnly?: LocalServerId[];
   /**
+   * Of `localSources`, the servers the program runs against without passing a key; the menu leaves
+   * them out while that server answers only with its key (`keyNeeded`). Missing: none.
+   */
+  localKeyless?: LocalServerId[];
+  /**
    * The cloud providers the program can run against (ADR 0038); missing: none. Read them with
    * `profileRemoteSources` (cloudModels.ts). The menu offers one only while its key is stored.
    */
@@ -951,8 +956,9 @@ export const api = {
   setLocalServerAddress: (server: LocalServerId, address: string | null) =>
     invoke<unknown>("set_local_server_address", { server, address }),
   /**
-   * Stores a local server's key (Unsloth) in the OS keychain and probes at once; answers the new
-   * state as `localLlmStatus`. The key never comes back: the state only says `keyStored`.
+   * Stores a local server's key (required for Unsloth, optional for the others) in the OS
+   * keychain and probes at once; answers the new state as `localLlmStatus`. The key never comes
+   * back: the state only says `keyStored`.
    */
   setLocalServerKey: (server: LocalServerId, value: string) =>
     invoke<unknown>("set_local_server_key", { server, value }),

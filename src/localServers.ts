@@ -109,6 +109,8 @@ export function defaultOnlyPrograms(
 // the same way ("... cannot run against OpenRouter").
 const DEFAULT_ONLY =
   /^(.{1,200}) reaches (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth) only at its default address, not at the one in Settings$/;
+const KEY_NEEDED =
+  /^(.{1,200}) cannot pass a key to (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth), which only answers with one$/;
 const NO_LOCAL =
   /^(.{1,200}) cannot run against (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth)$/;
 
@@ -140,6 +142,16 @@ export function defaultAddressProblem(error: string, t: Translate): string | nul
 export function localGoneProblem(error: string, t: Translate): string | null {
   const found = programAndServer(NO_LOCAL, error);
   return found === null ? null : t("terminal.localGone", found);
+}
+
+/**
+ * The notice for a start refused because the server answers only with its key and the program
+ * passes none (start_model.rs `ModelError::KeyNeeded`): what to do, in the language; `null` for
+ * any other error.
+ */
+export function keyNeededProblem(error: string, t: Translate): string | null {
+  const found = programAndServer(KEY_NEEDED, error);
+  return found === null ? null : t("terminal.localKeyNeeded", found);
 }
 
 /** What the field sends: `null` (the default) for a blank field, else the trimmed text. */

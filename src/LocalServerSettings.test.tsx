@@ -150,6 +150,13 @@ function field(index: number): HTMLInputElement {
   return input;
 }
 
+/** The key field of a server: the password fields follow the servers' order. */
+function keyField(index: number): HTMLInputElement {
+  const input = host.querySelectorAll<HTMLInputElement>('input[type="password"]')[index];
+  if (input === undefined) throw new Error("no key field");
+  return input;
+}
+
 function buttons(text: string): HTMLButtonElement[] {
   return Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === text);
 }
@@ -385,8 +392,7 @@ describe("LocalServerSettings", () => {
     expect(host.textContent).toContain("Unsloth found, but the key is missing.");
     expect(host.textContent).toContain("No key stored yet.");
     expect(host.textContent).toContain("sends it only to the address above");
-    const input = host.querySelector<HTMLInputElement>('input[type="password"]');
-    if (input === null) throw new Error("no key field");
+    const input = keyField(4);
     expect(input.placeholder).toBe("sk-unsloth-…");
     // A key with a space is refused before it leaves the window.
     type(input, "sk unsloth");
@@ -400,6 +406,116 @@ describe("LocalServerSettings", () => {
     expect(input.value).toBe("");
     expect(host.textContent).toContain("Key stored.");
     expect(host.textContent).not.toContain("MARKER");
+  });
+
+  it("puts a key area under every address: a password field, optional except for Unsloth", async () => {
+    await render();
+    const fields = Array.from(host.querySelectorAll<HTMLInputElement>("input"));
+    expect(fields.map((input) => input.type)).toEqual([
+      "text",
+      "password",
+      "text",
+      "password",
+      "text",
+      "password",
+      "text",
+      "password",
+      "text",
+      "password",
+    ]);
+    for (const name of ["Ollama", "LM Studio", "Llama (llama.app)", "Strata", "Unsloth"]) {
+      expect(host.textContent).toContain(`${name} · Key`);
+    }
+    // Four say the key is only for a server that asks for one; Unsloth says it is required.
+    expect(host.textContent.split("Only needed if your server asks for a key.").length).toBe(5);
+    expect(host.textContent).toContain("Unsloth needs a key");
+    expect(keyField(0).placeholder).toBe("Key");
+    expect(keyField(4).placeholder).toBe("sk-unsloth-…");
+  });
+
+  it("says nothing about a missing key for the four optional servers, only for Unsloth", async () => {
+    await render();
+    // Five key areas, one line about a missing key: Unsloth's, which is required.
+    expect(host.textContent.split("No key stored yet.")).toHaveLength(2);
+    expect(host.querySelectorAll('input[type="password"]')).toHaveLength(5);
+  });
+
+  it("warns about plain http as soon as a key is typed for a remote server, before saving", async () => {
+    mocks.addresses.strata = mocks.view("http://192.0.2.9:8080", "http://127.0.0.1:8080", true);
+    await render();
+    expect(host.textContent).not.toContain("Strata key cross");
+    // Typing in another server's field changes nothing here.
+    type(keyField(0), "x");
+    expect(host.textContent).not.toContain("Strata key cross");
+    const input = keyField(3);
+    type(input, "  ");
+    expect(host.textContent).not.toContain("Strata key cross");
+    type(input, "strata-MARKER");
+    expect(host.textContent).toContain(
+      "Prompts and your Strata key cross the network unencrypted.",
+    );
+    expect(mocks.setKey).not.toHaveBeenCalled();
+    // Emptied again: gone. A local server never shows it.
+    type(input, "");
+    expect(host.textContent).not.toContain("Strata key cross");
+    type(keyField(1), "lm-MARKER");
+    expect(host.textContent).not.toContain("LM Studio key cross");
+  });
+
+  it("stores and removes the key of an optional server under its own server id", async () => {
+    mocks.setKey.mockImplementation(() =>
+      Promise.resolve({ ...STATE, lmstudio: { running: true, models: [], keyStored: true } }),
+    );
+    mocks.accept.mockImplementation((value) => {
+      mocks.local = parseLocalLlmState(value);
+    });
+    mocks.deleteKey.mockImplementation(() => Promise.resolve(STATE));
+    await render();
+    // Nothing stored: no Remove, and Ollama (running) is not flagged for a missing key.
+    expect(buttons("Remove")).toHaveLength(0);
+    expect(host.textContent).not.toContain("the key is missing");
+    const input = keyField(1);
+    type(input, " lm-MARKER ");
+    await submit(input);
+    expect(mocks.setKey).toHaveBeenCalledWith("lmstudio", "lm-MARKER");
+    expect(input.value).toBe("");
+    expect(host.textContent).not.toContain("MARKER");
+    expect(host.textContent).toContain("Key stored.");
+    await act(async () => {
+      buttons("Remove")[0]?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.deleteKey).toHaveBeenCalledWith("lmstudio");
+  });
+
+  it("says in the status line and the key area what a refusing server wants", async () => {
+    mocks.local = {
+      ...STATE,
+      llamaapp: { running: false, models: [], hint: "keyMissing" },
+      strata: { running: false, models: [], hint: "keyRejected", keyStored: true },
+      lmstudio: { running: false, models: [], hint: "keyAddress", keyStored: true },
+    };
+    await render();
+    expect(host.textContent).toContain("Llama (llama.app) found, but the key is missing.");
+    expect(host.textContent).toContain("Strata refuses the stored key.");
+    expect(host.textContent).toContain("LM Studio found, but its address was changed.");
+  });
+
+  it("names the key in the http warning of an optional server only while one is stored", async () => {
+    mocks.addresses.ollama = mocks.view("http://192.0.2.9:11434", "http://127.0.0.1:11434", true);
+    await render();
+    expect(host.textContent).toContain("Prompts cross the network unencrypted.");
+    expect(host.textContent).not.toContain("Prompts and your Ollama key");
+    act(() => {
+      root.unmount();
+    });
+    root = createRoot(host);
+    mocks.local = { ...STATE, ollama: { ...STATE.ollama, keyStored: true } };
+    await render();
+    expect(host.textContent).toContain(
+      "Prompts and your Ollama key cross the network unencrypted.",
+    );
   });
 
   it("offers to remove a stored Unsloth key", async () => {

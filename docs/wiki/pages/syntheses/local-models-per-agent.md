@@ -4,7 +4,7 @@ type: synthesis
 tags: [agents, catalog, models, ollama, lm-studio, llama-app, strata, unsloth, local-llm]
 sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]"]
 created: 2026-11-27
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Local models per agent (Ollama, LM Studio, Llama, Strata, Unsloth)
@@ -194,6 +194,82 @@ proves nothing). Facts:
   it does on Chat Completions; the process names `unsloth-studio` and `unsloth` for the
   "program runs, server off" hint.
 - Not tested against a running Unsloth; the server is not installed on the development machine.
+
+## Keys for the local servers (2026-12-09)
+Every local server may have an API key in Hangar (Settings > Providers, below its address). Unsloth
+demands one; for Ollama, LM Studio, Llama and Strata it is optional and only for a person who runs
+the server with one. Facts read on 2026-12-09:
+- **Ollama** (`https://docs.ollama.com/api/authentication`): "The local API at
+  `http://localhost:11434` does not require authentication." Only direct cloud inference at
+  `https://ollama.com/api` and `/v1` takes a key, as `Authorization: Bearer`. So a key for a local
+  Ollama exists only where a reverse proxy in front of it asks for a bearer token (a 401 or 403 from
+  the proxy); that is not Ollama's own feature and the proxy's status code is whatever it sends.
+- **LM Studio** (`https://lmstudio.ai/docs/developer/core/authentication`): off by default ("By
+  default, LM Studio does not require authentication"); switched on in Developer > Server Settings,
+  tokens are made under "Manage Tokens" and shown once. The page's REST example sends
+  `Authorization: Bearer $LM_API_TOKEN`. It names no endpoint list and no status code for a missing
+  or wrong token [UNVERIFIED]; Hangar treats 401 and 403 alike.
+- **Llama (llama.app) / llama-server** (llama.cpp `tools/server/README.md` and `server-http.cpp`,
+  master, read 2026-12-09): `--api-key KEY` (comma-separated list, env `LLAMA_API_KEY`) and
+  `--api-key-file`. The key is read from `Authorization` (a `Bearer ` prefix is stripped), else from
+  `X-Api-Key`. A missing or wrong key answers **401** with `{"error": {"message": "Invalid API
+  Key", "type": "authentication_error", "code": 401}}`. Public without a key: `/health`,
+  `/v1/health` and the embedded UI paths; `/v1/models` is not in that list, so it needs the key.
+  Whether llama.app's own server passes `--api-key` through is not documented on its page
+  [UNVERIFIED].
+- **Strata** (`github.com/Niko1221/Strata`, `docs/DETAILS.md`): `"api_key"` in its config file or
+  `--api-key`, also `STRATA_API_KEY`; several keys as a list; `--no-api-key` says "no key" on purpose.
+  "These endpoints require the API key when one is configured": `/props`, `/slots`, `/v1/models` and
+  the `/v1/*` routes. A request without the key answers **403** (the same status as a `Host` name that
+  is not allowed or a foreign browser origin, so 403 alone does not prove a missing key). A
+  Prometheus scraper "sends it as a bearer token", the only header the docs name; `AI_REFERENCE.md`
+  only says "Use the actual configured API key when authentication is enabled". Whether `/health`
+  and `/metrics` are exempt, and the header of ordinary clients, are not stated [UNVERIFIED]; Hangar
+  sends `Authorization: Bearer`.
+
+**What Hangar does.** (Details of the retry rule: [[0022-models-and-local-llm-servers]].) The key is stored per server (keychain account `local_<server>`), bound to
+the address it was entered for and sent only there ([[0022-models-and-local-llm-servers]]). The probe
+of Ollama, LM Studio, Llama and Strata asks without a key first, exactly as before; only an answer
+of 401 or 403 repeats the same request with the key, so a server that wants none never sees it. A
+refusal that stays is the hint "key missing" (none stored), "key refused" (stored, bound) or "key
+address" (stored for another address). A 403 from Strata's `/metrics` without a stored key says
+nothing (port 8080 is a common one: Jenkins and many other services answer so), so it is no hint;
+only with a key stored, or with public metrics and a refused `/v1/models`, Strata is named.
+
+**Which agent gets the key.** Only where the program takes a bearer token from an environment
+variable it reads anyway, written in the catalog as `{key:dummy}`: the stored key, or the dummy the
+entry always had when none is stored (or it is bound to another address). Whatever else a start
+needs stays as it was, so a keyless server and Ollama without a key behave unchanged.
+
+| Agent | Key for Ollama, LM Studio, Llama, Strata | Evidence |
+| --- | --- | --- |
+| Claude Code | `ANTHROPIC_AUTH_TOKEN={key:<dummy>}` (sent as a bearer token; measured with the dummy at Llama and Strata, see above) | env, from the docs |
+| Kimi Code CLI | `KIMI_MODEL_API_KEY={key:<dummy>}` (type `openai`) | docs only |
+| Qwen Code | `OPENAI_API_KEY={key:<dummy>}` | docs only |
+| GitHub Copilot CLI | `COPILOT_PROVIDER_API_KEY={key:}` (empty without a key, as before) | docs only |
+| Aider (all four) | unchanged, no key: Llama and Strata take a `--openai-api-key` argument (visible to other processes, so never a real key), Ollama's `OLLAMA_API_BASE` carries none, and LM Studio's `LM_STUDIO_API_KEY` stays the dummy `dummy-api-key`: a `.env` in the project can move Aider's base address (measured for the other servers, see above), and a real key would follow it to another host | not offered a key |
+| Codex CLI | unchanged: `--oss` for Ollama and LM Studio takes no key, and the Llama and Strata providers would need `env_key` always set, which stops Codex ("Missing environment variable") when no key is stored; a conditional argument is not possible in the catalog | not offered a key |
+| Goose, Oh My Pi, Hermes Agent | unchanged: built-in provider names with a host only, no documented key variable checked | not offered a key |
+
+Unsloth keeps `{key}` (required) for Claude Code and Codex CLI as before.
+
+**Only what works (2026-12-09).** The programs in the "unchanged" rows pass no key (their catalog
+entries hold no `{key`; `LocalSpecs::keyless`, `local_keyless` in the profile view). While a server
+answers only with its key (`keyNeeded` in its state: the plain request was refused and the one with
+the key worked), the window does not offer those programs for it and a start is refused with
+`ModelError::KeyNeeded` ("Codex CLI cannot pass a key to Llama (llama.app), which only answers with
+one"), on a restore too. Affected: Codex CLI, Aider (all four servers), Goose, Oh My Pi and Hermes
+Agent for the servers they list. Claude Code, Kimi, Qwen and Copilot CLI keep the server.
+
+**Add model and remove behind a key.** The installation of a model (Ollama's `POST /api/pull`,
+LM Studio's download and its status polls) and the removal (`DELETE /api/delete`) are asked like
+every other request: without the key first, with the bound key after a 401 or 403
+(`local_keys::send_keyed`). A refusal that stays is `HubError::KeyRefused` ("{server} wants a key or
+refuses yours", 12 languages), no longer "too old" or "Hugging Face denies". Both only run at the
+server's default address, which is where the key is bound.
+
+Nothing ran against a server with a key [UNVERIFIED]: the header names above are from the docs and
+the llama.cpp source, the unit tests use servers of their own.
 
 ## Reasons shown in Settings
 Settings > Providers lists every catalog agent against OpenRouter, Ollama, LM Studio, Llama and Strata: "Yes" where

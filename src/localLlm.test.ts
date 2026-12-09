@@ -476,6 +476,35 @@ describe("modelSections", () => {
     ).toEqual(["ollama"]);
   });
 
+  it("leaves out a server that answers only with its key for programs that pass none", () => {
+    const keyless: Pick<Profile, "name" | "localSources" | "localKeyless"> = {
+      name: "Codex CLI",
+      localSources: ["ollama", "lmstudio"],
+      localKeyless: ["ollama", "lmstudio"],
+    };
+    const keyed: LocalLlmState = { ...RUNNING, ollama: { ...RUNNING.ollama, keyNeeded: true } };
+    // Without the mark nothing changes; with it the program is not offered that server.
+    expect(modelSections(keyless, RUNNING).map((section) => section.source)).toEqual(["ollama"]);
+    expect(modelSections(keyless, keyed)).toEqual([]);
+    // A program that passes the key keeps it, and so does a server that needs none.
+    expect(
+      modelSections({ name: "Claude Code", localSources: ["ollama"] }, keyed).map((s) => s.source),
+    ).toEqual(["ollama"]);
+    expect(
+      modelSections({ ...keyless, localKeyless: ["lmstudio"] }, keyed).map((s) => s.source),
+    ).toEqual(["ollama"]);
+  });
+
+  it("reads keyNeeded from the state and ignores anything but true", () => {
+    const state = parseLocalLlmState({
+      ollama: { running: true, models: [], keyNeeded: true, keyStored: true },
+      lmstudio: { running: true, models: [], keyNeeded: "yes" },
+    });
+    expect(state?.ollama.keyNeeded).toBe(true);
+    expect(state?.lmstudio.keyNeeded).toBeUndefined();
+    expect(state?.strata.keyNeeded).toBeUndefined();
+  });
+
   it("is empty without any choice, so the row gets no menu", () => {
     expect(modelSections({ name: "PowerShell" }, RUNNING)).toEqual([]);
     expect(modelSections({ name: "Aider", localSources: ["ollama"] }, null)).toEqual([]);

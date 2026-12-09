@@ -24,6 +24,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::hf_hub::HubError;
+use crate::local_keys::{send_keyed, Keyed};
 use crate::lock;
 use crate::start_model::{valid_id, LocalServer};
 
@@ -660,13 +661,29 @@ fn refused(status: u16, body: &[u8]) -> HubError {
     }
 }
 
-/// Pulls `model` through Ollama and reports every step to `report` until a final one.
+/// Sends the request `build` makes the way every local server is asked ([`send_keyed`]): without
+/// the key first, with it only after a 401 or 403. A refusal that stays is [`HubError::KeyRefused`],
+/// not "too old" or "denied".
+async fn send_to_server(
+    build: impl Fn() -> reqwest::RequestBuilder,
+    key: Option<&str>,
+) -> Result<reqwest::Response, HubError> {
+    match send_keyed(build, key).await {
+        Keyed::Response(response) => Ok(response),
+        Keyed::Refused => Err(HubError::KeyRefused),
+        Keyed::Failed => Err(HubError::ServerGone),
+    }
+}
+
+/// Pulls `model` through Ollama and reports every step to `report` until a final one. `key`: the
+/// key bound to `base`, if one is stored.
 pub async fn run_ollama(
     base: &str,
     model: &str,
+    key: Option<&str>,
     report: &mut (dyn FnMut(Step, Option<u64>) + Send),
 ) {
-    let outcome = ollama_stream(base, model, report).await;
+    let outcome = ollama_stream(base, model, key, report).await;
     if let Err(error) = outcome {
         report(Step::Fail(error), None);
     }
@@ -675,17 +692,21 @@ pub async fn run_ollama(
 async fn ollama_stream(
     base: &str,
     model: &str,
+    key: Option<&str>,
     report: &mut (dyn FnMut(Step, Option<u64>) + Send),
 ) -> Result<(), HubError> {
     let client = server_client()?;
     let body = json!({ "model": model, "stream": true }).to_string();
-    let mut response = client
-        .post(format!("{base}/api/pull"))
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|_| HubError::ServerGone)?;
+    let mut response = send_to_server(
+        || {
+            client
+                .post(format!("{base}/api/pull"))
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        },
+        key,
+    )
+    .await?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
         return Err(refused(status, &read_body(response).await));
@@ -721,14 +742,16 @@ async fn ollama_stream(
     Err(HubError::ServerGone)
 }
 
-/// Downloads through LM Studio and reports every step to `report` until a final one.
+/// Downloads through LM Studio and reports every step to `report` until a final one. `key`: the
+/// key bound to `base`, if one is stored.
 pub async fn run_lmstudio(
     base: &str,
     repo: &str,
     quant: &str,
+    key: Option<&str>,
     report: &mut (dyn FnMut(Step, Option<u64>) + Send),
 ) {
-    if let Err(error) = lmstudio_job(base, repo, quant, report).await {
+    if let Err(error) = lmstudio_job(base, repo, quant, key, report).await {
         report(Step::Fail(error), None);
     }
 }
@@ -737,6 +760,7 @@ async fn lmstudio_job(
     base: &str,
     repo: &str,
     quant: &str,
+    key: Option<&str>,
     report: &mut (dyn FnMut(Step, Option<u64>) + Send),
 ) -> Result<(), HubError> {
     let client = server_client()?;
@@ -745,14 +769,17 @@ async fn lmstudio_job(
         "quantization": crate::hf_hub::plain_quant(quant),
     })
     .to_string();
-    let response = client
-        .post(format!("{base}/api/v1/models/download"))
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .timeout(Duration::from_secs(60))
-        .body(body)
-        .send()
-        .await
-        .map_err(|_| HubError::ServerGone)?;
+    let response = send_to_server(
+        || {
+            client
+                .post(format!("{base}/api/v1/models/download"))
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .timeout(Duration::from_secs(60))
+                .body(body.clone())
+        },
+        key,
+    )
+    .await?;
     let status = response.status().as_u16();
     let answer = read_body(response).await;
     if !(200..300).contains(&status) {
@@ -771,13 +798,10 @@ async fn lmstudio_job(
     let mut watch = PollWatch::new(Instant::now());
     loop {
         tokio::time::sleep(POLL_EVERY).await;
-        let asked = client
-            .get(&url)
-            .timeout(Duration::from_secs(10))
-            .send()
-            .await;
+        let asked = send_keyed(|| client.get(&url).timeout(Duration::from_secs(10)), key).await;
         let reply = match asked {
-            Ok(response) => {
+            Keyed::Refused => return Err(HubError::KeyRefused),
+            Keyed::Response(response) => {
                 let status = response.status().as_u16();
                 let body = read_body(response).await;
                 if status == 404 {
@@ -789,7 +813,7 @@ async fn lmstudio_job(
                     None
                 }
             }
-            Err(_) => None,
+            Keyed::Failed => None,
         };
         if let Some(error) = watch.observe(reply.as_ref(), Instant::now()) {
             return Err(error);
@@ -846,20 +870,24 @@ impl PollWatch {
 }
 
 /// Removes `model` from Ollama (`DELETE /api/delete`). A model that is already gone counts as
-/// removed.
-pub async fn delete_ollama(base: &str, model: &str) -> Result<(), HubError> {
+/// removed. `key`: the key bound to `base`, if one is stored.
+pub async fn delete_ollama(base: &str, model: &str, key: Option<&str>) -> Result<(), HubError> {
     if !removable(model) {
         return Err(HubError::Invalid);
     }
     let client = server_client()?;
-    let response = client
-        .delete(format!("{base}/api/delete"))
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .timeout(Duration::from_secs(60))
-        .body(json!({ "model": model }).to_string())
-        .send()
-        .await
-        .map_err(|_| HubError::ServerGone)?;
+    let body = json!({ "model": model }).to_string();
+    let response = send_to_server(
+        || {
+            client
+                .delete(format!("{base}/api/delete"))
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .timeout(Duration::from_secs(60))
+                .body(body.clone())
+        },
+        key,
+    )
+    .await?;
     let status = response.status().as_u16();
     match status {
         200..=299 | 404 => Ok(()),
@@ -1496,5 +1524,124 @@ mod tests {
         }
         assert_eq!(installs.views().len(), MAX_KEPT);
         assert!(installs.view(1).is_none());
+    }
+
+    /// A server of the test's own: answers each connection with the next reply and reports the
+    /// requests it got (lower case). Returns its address.
+    fn serve(replies: &'static [&'static [u8]]) -> (String, std::sync::mpsc::Receiver<String>) {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for reply in replies {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut buffer = [0u8; 4096];
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                let _ = tx.send(String::from_utf8_lossy(&buffer[..read]).to_ascii_lowercase());
+                let _ = stream.write_all(reply);
+            }
+        });
+        (base, rx)
+    }
+
+    const DENIED: &[u8] =
+        b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+    const FORBIDDEN: &[u8] =
+        b"HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+    const GONE_OK: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+    const PULLED: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\n{\"status\":\"success\"}\n";
+    const MODEL: &str = "hf.co/owner/model:Q4_K_M";
+
+    #[test]
+    fn a_server_behind_a_key_gets_the_key_only_after_a_refusal() {
+        // Without a refusal the key never leaves.
+        let (base, asked) = serve(&[GONE_OK]);
+        tauri::async_runtime::block_on(delete_ollama(&base, MODEL, Some("MARKER-key"))).unwrap();
+        let request = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(request.starts_with("delete /api/delete"), "{request}");
+        assert!(!request.contains("authorization") && !request.contains("marker"));
+        assert!(asked.recv_timeout(Duration::from_millis(200)).is_err());
+        // A 401 or a 403 repeats the request with the bearer key.
+        for refusal in [DENIED, FORBIDDEN] {
+            let replies: &'static [&'static [u8]] = Box::leak(Box::new([refusal, GONE_OK]));
+            let (base, asked) = serve(replies);
+            tauri::async_runtime::block_on(delete_ollama(&base, MODEL, Some("MARKER-key")))
+                .unwrap();
+            let plain = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+            let keyed = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert!(!plain.contains("authorization") && !plain.contains("marker"));
+            assert!(
+                keyed.contains("authorization: bearer marker-key"),
+                "{keyed}"
+            );
+            // The body went with the second request too.
+            assert!(
+                keyed.contains(MODEL.to_ascii_lowercase().as_str()),
+                "{keyed}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_refusal_that_stays_is_the_key_refused_not_too_old_or_denied() {
+        // A key that is refused as well.
+        let (base, asked) = serve(&[DENIED, DENIED]);
+        let result = tauri::async_runtime::block_on(delete_ollama(&base, MODEL, Some("MARKER")));
+        assert_eq!(result, Err(HubError::KeyRefused));
+        assert_eq!(
+            [asked.recv().unwrap(), asked.recv().unwrap()].len(),
+            2,
+            "one plain request and one with the key"
+        );
+        // No key to send (none stored, or bound to another address): one request, no key.
+        let (base, asked) = serve(&[FORBIDDEN]);
+        let result = tauri::async_runtime::block_on(delete_ollama(&base, MODEL, None));
+        assert_eq!(result, Err(HubError::KeyRefused));
+        let request = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!request.contains("authorization"));
+        assert!(asked.recv_timeout(Duration::from_millis(200)).is_err());
+        // The download of both programs reports it as the final step.
+        let (base, _) = serve(&[DENIED]);
+        let mut seen = Vec::new();
+        tauri::async_runtime::block_on(run_ollama(&base, MODEL, None, &mut |step, _| {
+            seen.push(step);
+        }));
+        assert_eq!(seen, [Step::Fail(HubError::KeyRefused)]);
+        let (base, _) = serve(&[DENIED]);
+        let mut seen = Vec::new();
+        tauri::async_runtime::block_on(run_lmstudio(
+            &base,
+            "owner/model",
+            "Q4_K_M",
+            None,
+            &mut |step, _| seen.push(step),
+        ));
+        assert_eq!(seen, [Step::Fail(HubError::KeyRefused)]);
+    }
+
+    #[test]
+    fn a_pull_behind_a_key_succeeds_with_the_bound_key() {
+        let (base, asked) = serve(&[DENIED, PULLED]);
+        let mut seen = Vec::new();
+        tauri::async_runtime::block_on(run_ollama(
+            &base,
+            MODEL,
+            Some("MARKER-key"),
+            &mut |step, _| seen.push(step),
+        ));
+        assert!(
+            matches!(seen.last(), Some(Step::Success { .. })),
+            "{seen:?}"
+        );
+        let plain = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        let keyed = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(plain.starts_with("post /api/pull") && !plain.contains("authorization"));
+        assert!(
+            keyed.contains("authorization: bearer marker-key"),
+            "{keyed}"
+        );
     }
 }

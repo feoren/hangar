@@ -828,6 +828,12 @@ impl Agent {
                 .as_ref()
                 .map(LocalSpecs::default_only)
                 .unwrap_or_default(),
+            local_keyless: self
+                .profile
+                .local
+                .as_ref()
+                .map(LocalSpecs::keyless)
+                .unwrap_or_default(),
             remote_sources: self
                 .profile
                 .remote
@@ -909,6 +915,10 @@ pub struct ProfileView {
     /// Of [`Self::local_sources`], the servers the program reaches only at their default address
     /// ([`LocalSpecs::default_only`]); the window leaves them out while Settings name another.
     pub local_default_only: Vec<LocalServer>,
+    /// Of [`Self::local_sources`], the servers the program runs against without passing a key
+    /// ([`LocalSpecs::keyless`]); the window leaves them out while that server answers only with
+    /// its key.
+    pub local_keyless: Vec<LocalServer>,
     /// The cloud providers the program can run against (ADR 0038), in menu order. The window
     /// offers one only while its key is stored.
     pub remote_sources: Vec<CloudProvider>,
@@ -2716,6 +2726,137 @@ commands=['x']
         assert!(parse(fine).is_ok());
     }
 
+    /// A key stored for Ollama, LM Studio, Llama or Strata goes only where the catalog says the
+    /// program takes one (`{key:fallback}` in an env value, never in an argument); without a key
+    /// every start is the one it was before the key existed.
+    #[test]
+    fn an_optional_server_key_goes_into_named_variables_only() {
+        use crate::start_model::{fill_key, launch, KeyOwner, ModelSource, StartModel};
+        // (program, server, variable, the value without a key)
+        let takes_key = [
+            (
+                "claude",
+                ModelSource::Ollama,
+                "ANTHROPIC_AUTH_TOKEN",
+                "ollama",
+            ),
+            (
+                "claude",
+                ModelSource::Lmstudio,
+                "ANTHROPIC_AUTH_TOKEN",
+                "lmstudio",
+            ),
+            (
+                "claude",
+                ModelSource::Llamaapp,
+                "ANTHROPIC_AUTH_TOKEN",
+                "llamaapp",
+            ),
+            (
+                "claude",
+                ModelSource::Strata,
+                "ANTHROPIC_AUTH_TOKEN",
+                "strata",
+            ),
+            (
+                "copilot",
+                ModelSource::Ollama,
+                "COPILOT_PROVIDER_API_KEY",
+                "",
+            ),
+            (
+                "kimi",
+                ModelSource::Llamaapp,
+                "KIMI_MODEL_API_KEY",
+                "llama-app",
+            ),
+            ("qwen", ModelSource::Lmstudio, "OPENAI_API_KEY", "lm-studio"),
+        ];
+        let catalog = builtin().unwrap();
+        let agent = |id: &str| {
+            Agent::from_catalog(
+                catalog
+                    .iter()
+                    .find(|entry| entry.id == id)
+                    .unwrap_or_else(|| panic!("{id}"))
+                    .clone(),
+            )
+        };
+        let started = |id: &str, source: ModelSource| {
+            launch(
+                agent(id).profile.model_spec(),
+                &StartModel {
+                    source,
+                    id: "m".into(),
+                    effort: None,
+                },
+                &Default::default(),
+            )
+            .unwrap()
+        };
+        for (id, source, variable, dummy) in takes_key {
+            let launch = started(id, source);
+            let server = source.server().unwrap();
+            assert_eq!(launch.key, Some(KeyOwner::Local(server)), "{id} {server:?}");
+            assert!(!server.key_required());
+            assert!(launch.args.iter().all(|arg| !arg.contains("{key")), "{id}");
+            let with = fill_key(&launch.env, Some("TESTMARKER-key"));
+            let without = fill_key(&launch.env, None);
+            let value = |env: &[(String, zeroize::Zeroizing<String>)]| {
+                env.iter()
+                    .find(|(name, _)| name == variable)
+                    .map(|(_, value)| value.as_str().to_owned())
+            };
+            assert_eq!(value(&with).as_deref(), Some("TESTMARKER-key"), "{id}");
+            assert_eq!(value(&without).as_deref(), Some(dummy), "{id}");
+            // No other variable carries the key, and none keeps a placeholder.
+            for (name, text) in &with {
+                assert!(
+                    name == variable || !text.contains("TESTMARKER"),
+                    "{id} {name}"
+                );
+            }
+            assert!(without.iter().all(|(_, text)| !text.contains("{key")));
+        }
+        // Codex CLI and the others that cannot pass a key safely start as before, owner-less.
+        for (id, source) in [
+            ("codex", ModelSource::Ollama),
+            ("codex", ModelSource::Llamaapp),
+            ("codex", ModelSource::Strata),
+            ("aider", ModelSource::Ollama),
+            ("aider", ModelSource::Llamaapp),
+            ("aider", ModelSource::Strata),
+            // Aider's LM Studio key stays a fixed dummy: a project's `.env` can move its base
+            // address, and a real key would follow it.
+            ("aider", ModelSource::Lmstudio),
+            ("goose", ModelSource::Ollama),
+        ] {
+            let launch = started(id, source);
+            assert_eq!(launch.key, None, "{id} {source:?}");
+            assert!(launch.args.iter().all(|arg| !arg.contains("{key")));
+            assert!(launch.env.iter().all(|(_, text)| !text.contains("{key")));
+        }
+        // These are the programs the window does not offer for a server that answers only with
+        // its key ([`LocalSpecs::keyless`]); the ones that pass a key are not among them.
+        let keyless = |id: &str| {
+            agent(id)
+                .profile
+                .local
+                .as_ref()
+                .map(LocalSpecs::keyless)
+                .unwrap_or_default()
+        };
+        use LocalServer::{Llamaapp, Lmstudio, Ollama, Strata};
+        assert_eq!(keyless("codex"), [Ollama, Lmstudio, Llamaapp, Strata]);
+        assert_eq!(keyless("aider"), [Ollama, Lmstudio, Llamaapp, Strata]);
+        for id in ["goose", "omp", "hermes"] {
+            assert_eq!(keyless(id), [Ollama, Lmstudio], "{id}");
+        }
+        for id in ["claude", "kimi", "qwen", "copilot"] {
+            assert!(keyless(id).is_empty(), "{id}");
+        }
+    }
+
     #[test]
     fn models_and_local_servers_in_builtin_catalog() {
         let agents = builtin().unwrap();
@@ -2866,7 +3007,10 @@ commands=['x']
             vec![
                 // Empty on purpose: a real key must never go to the local port.
                 ("ANTHROPIC_API_KEY".to_owned(), String::new()),
-                ("ANTHROPIC_AUTH_TOKEN".to_owned(), "lmstudio".to_owned()),
+                (
+                    "ANTHROPIC_AUTH_TOKEN".to_owned(),
+                    "{key:lmstudio}".to_owned()
+                ),
                 (
                     "ANTHROPIC_BASE_URL".to_owned(),
                     "http://127.0.0.1:1234".to_owned()
@@ -2903,7 +3047,10 @@ commands=['x']
                 launch.env,
                 vec![
                     ("ANTHROPIC_API_KEY".to_owned(), String::new()),
-                    ("ANTHROPIC_AUTH_TOKEN".to_owned(), token.to_owned()),
+                    (
+                        "ANTHROPIC_AUTH_TOKEN".to_owned(),
+                        format!("{{key:{token}}}")
+                    ),
                     ("ANTHROPIC_BASE_URL".to_owned(), base.to_owned()),
                     ("CLAUDE_CODE_ATTRIBUTION_HEADER".to_owned(), "0".to_owned()),
                 ]
@@ -3058,7 +3205,7 @@ commands=['x']
         assert_eq!(copilot.args, strings(&["--model", "qwen3:8b"]));
         assert!(copilot
             .env
-            .contains(&("COPILOT_PROVIDER_API_KEY".into(), String::new())));
+            .contains(&("COPILOT_PROVIDER_API_KEY".into(), "{key:}".into())));
         assert!(copilot.env.contains(&(
             "COPILOT_PROVIDER_BASE_URL".into(),
             "http://127.0.0.1:11434/v1".into()

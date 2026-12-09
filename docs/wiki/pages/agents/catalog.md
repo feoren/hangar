@@ -4,7 +4,7 @@ type: agent
 tags: [agents, catalog, installation]
 sources: ["[[agent-clis-research]]", "[[agent-icons]]", "[[agent-commands-measurement]]", "[[agent-vendors-licenses]]", "[[0022-models-and-local-llm-servers]]", "[[local-models-per-agent]]"]
 created: 2026-11-07
-updated: 2026-12-02
+updated: 2026-12-09
 ---
 
 # Agent catalog
@@ -61,7 +61,10 @@ and program inherits each of them it does not set itself; its own value replaces
   Ollama and LM Studio, GitHub Copilot CLI and Goose against Ollama only; Claude Code, Codex CLI,
   Aider, Copilot CLI, Kimi Code CLI and Qwen Code also against Llama and Strata; Claude Code and Codex CLI
   also against Unsloth (key in the keychain, `{key}` in `env`; not Aider, whose own config and
-  `.env` would override the key). Every other
+  `.env` would override the key). Every local server may also have a key (Unsloth demands one):
+  `{key:fallback}` in an `env` value is that key, or the dummy without one; set for Claude Code, Kimi
+  Code CLI, Qwen Code and Copilot CLI; entries without it are not offered for a server that answers
+  only with its key (`local_keyless`). Every other
   catalog agent, why it is not offered, the exact argv and env and the sources:
   [[local-models-per-agent]].
 

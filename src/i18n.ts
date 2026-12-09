@@ -1577,6 +1577,8 @@ const de = {
   "hf.error.diskFull":
     "Auf der Festplatte ist nicht genug Platz. Schaffe Platz und versuche es noch einmal.",
   "hf.error.denied": "Hugging Face verweigert den Zugriff: Das Modell ist gesperrt oder privat.",
+  "hf.error.keyRefused":
+    "{server} verlangt einen Schlüssel oder lehnt deinen ab. Trag ihn in den Einstellungen unter Anbieter ein.",
   "hf.error.busy": "Es laufen schon drei Installationen. Warte, bis eine fertig ist.",
   "hf.error.failed": "Das hat nicht geklappt. Versuche es noch einmal.",
   "hf.error.failedWith": "Das hat nicht geklappt. {server} meldet: {message}",
@@ -1635,6 +1637,8 @@ const de = {
     "Mit einem OpenRouter-Schlüssel startest du Agenten mit Modellen vieler Anbieter. Die Kosten laufen über dein OpenRouter-Konto; günstige Modelle sind bei Agentenarbeit oft schwächer.",
   "providers.unslothHelp":
     "Unsloth verlangt bei jeder Anfrage einen Schlüssel (sk-unsloth-…). Lege ihn in Unsloth unter Settings > API an. Hangar speichert ihn nur im Schlüsselbund deines Systems und schickt ihn nur an die Adresse oben.",
+  "providers.keyOptionalHelp":
+    "Nur nötig, wenn dein Server einen Schlüssel verlangt. Hangar speichert ihn nur im Schlüsselbund deines Systems und schickt ihn nur an die Adresse oben.",
   "providers.key": "Schlüssel",
   "providers.keyStored": "Gespeichert im Schlüsselbund deines Systems.",
   "providers.keyMissing": "Noch kein Schlüssel gespeichert.",
@@ -1667,12 +1671,14 @@ const de = {
   "providers.unreachable": "Unter dieser Adresse nicht erreichbar.",
   "providers.defaultOnly":
     "Seine Modelle gibt es nicht für Programme, die nur die Standardadresse erreichen: {programs}.",
+  "terminal.localKeyNeeded":
+    "[{program} kann {server} keinen Schlüssel mitgeben, {server} antwortet aber nur mit einem. Starte ein anderes Programm oder schalte den Schlüssel am Server ab.]",
   "terminal.localDefaultOnly":
     "[{program} erreicht {server} nur unter der Standardadresse. Setz die Adresse in den Einstellungen unter Anbieter zurück und starte die Session dann neu.]",
   "terminal.localGone":
     "[{program} kann {server} nicht mehr nutzen. Schließ diese Session und starte {program} mit einem anderen Modell neu.]",
-  "providers.unslothPlainHttp":
-    "Prompts und dein Unsloth-Schlüssel gehen unverschlüsselt durchs Netzwerk. Nimm https, wenn der Server es anbietet.",
+  "providers.keyPlainHttp":
+    "Prompts und dein {name}-Schlüssel gehen unverschlüsselt durchs Netzwerk. Nimm https, wenn der Server es anbietet.",
   "providers.plainHttp":
     "Prompts gehen unverschlüsselt durchs Netzwerk. Nimm https, wenn der Server es anbietet.",
   "providers.address.invalid": "Gib eine Adresse wie http://192.0.2.20:11434 ein.",
@@ -4970,6 +4976,8 @@ const en: Record<MessageKey, string> = {
     "This version of {server} cannot load models from Hugging Face. Update {server} and try again.",
   "hf.error.diskFull": "There is not enough space on the disk. Free some space and try again.",
   "hf.error.denied": "Hugging Face denies access: the model is gated or private.",
+  "hf.error.keyRefused":
+    "{server} wants a key or refuses yours. Enter it in Settings under Providers.",
   "hf.error.busy": "Three installations are already running. Wait until one has finished.",
   "hf.error.failed": "That did not work. Try again.",
   "hf.error.failedWith": "That did not work. {server} says: {message}",
@@ -5027,6 +5035,8 @@ const en: Record<MessageKey, string> = {
     "With an OpenRouter key you start agents with models from many vendors. Costs go to your OpenRouter account; cheap models are often weaker at agent work.",
   "providers.unslothHelp":
     "Unsloth needs a key (sk-unsloth-…) with every request. Create it in Unsloth under Settings > API. Hangar keeps it only in your system's keychain and sends it only to the address above.",
+  "providers.keyOptionalHelp":
+    "Only needed if your server asks for a key. Hangar keeps it only in your system's keychain and sends it only to the address above.",
   "providers.key": "Key",
   "providers.keyStored": "Stored in your system's keychain.",
   "providers.keyMissing": "No key stored yet.",
@@ -5059,12 +5069,14 @@ const en: Record<MessageKey, string> = {
   "providers.unreachable": "Not reachable at this address.",
   "providers.defaultOnly":
     "Its models are not offered for programs that only reach the default address: {programs}.",
+  "terminal.localKeyNeeded":
+    "[{program} cannot pass a key to {server}, and {server} only answers with one. Start another program or turn the key off on the server.]",
   "terminal.localDefaultOnly":
     "[{program} reaches {server} only at its default address. Reset the address in Settings under Providers, then restart the session.]",
   "terminal.localGone":
     "[{program} can no longer use {server}. Close this session and start {program} again with another model.]",
-  "providers.unslothPlainHttp":
-    "Prompts and your Unsloth key cross the network unencrypted. Use https if the server offers it.",
+  "providers.keyPlainHttp":
+    "Prompts and your {name} key cross the network unencrypted. Use https if the server offers it.",
   "providers.plainHttp":
     "Prompts cross the network unencrypted. Use https if the server offers it.",
   "providers.address.invalid": "Enter an address such as http://192.0.2.20:11434.",
@@ -8383,6 +8395,8 @@ const el: Record<MessageKey, string> = {
   "hf.error.diskFull": "Δεν υπάρχει αρκετός χώρος στον δίσκο. Ελευθέρωσε χώρο και δοκίμασε ξανά.",
   "hf.error.denied":
     "Το Hugging Face αρνείται την πρόσβαση: το μοντέλο είναι περιορισμένο ή ιδιωτικό.",
+  "hf.error.keyRefused":
+    "Το {server} ζητά κλειδί ή απορρίπτει το δικό σου. Γράψε το στις Ρυθμίσεις, στους Παρόχους.",
   "hf.error.busy": "Εκτελούνται ήδη τρεις εγκαταστάσεις. Περίμενε να τελειώσει μία.",
   "hf.error.failed": "Δεν λειτούργησε. Δοκίμασε ξανά.",
   "hf.error.failedWith": "Δεν λειτούργησε. Το {server} αναφέρει: {message}",
@@ -8444,6 +8458,8 @@ const el: Record<MessageKey, string> = {
     "Με ένα κλειδί OpenRouter ξεκινάς agents με μοντέλα πολλών παρόχων. Το κόστος χρεώνεται στον λογαριασμό σου OpenRouter· τα φθηνά μοντέλα είναι συχνά πιο αδύναμα σε εργασίες agent.",
   "providers.unslothHelp":
     "Το Unsloth απαιτεί κλειδί (sk-unsloth-…) σε κάθε αίτημα. Δημιούργησέ το στο Unsloth, στο Settings > API. Το Hangar το κρατά μόνο στην κλειδοθήκη του συστήματός σου και το στέλνει μόνο στη διεύθυνση παραπάνω.",
+  "providers.keyOptionalHelp":
+    "Χρειάζεται μόνο αν ο διακομιστής σου ζητά κλειδί. Το Hangar το κρατά μόνο στην κλειδοθήκη του συστήματός σου και το στέλνει μόνο στη διεύθυνση παραπάνω.",
   "providers.key": "Κλειδί",
   "providers.keyStored": "Αποθηκεύτηκε στη κλειδοθήκη του συστήματός σου.",
   "providers.keyMissing": "Δεν έχει αποθηκευτεί ακόμη κλειδί.",
@@ -8476,12 +8492,14 @@ const el: Record<MessageKey, string> = {
   "providers.unreachable": "Δεν είναι προσβάσιμο σε αυτή τη διεύθυνση.",
   "providers.defaultOnly":
     "Τα μοντέλα του δεν προσφέρονται για προγράμματα που φτάνουν μόνο στην προεπιλεγμένη διεύθυνση: {programs}.",
+  "terminal.localKeyNeeded":
+    "[Το {program} δεν μπορεί να περάσει κλειδί στο {server}, και το {server} απαντά μόνο με κλειδί. Ξεκίνα άλλο πρόγραμμα ή κλείσε το κλειδί στον διακομιστή.]",
   "terminal.localDefaultOnly":
     "[Το {program} φτάνει στο {server} μόνο στην προεπιλεγμένη διεύθυνση. Επανάφερε τη διεύθυνση στις Ρυθμίσεις, στους Παρόχους, και ξεκίνα ξανά τη συνεδρία.]",
   "terminal.localGone":
     "[Το {program} δεν μπορεί πλέον να χρησιμοποιήσει το {server}. Κλείσε αυτή τη συνεδρία και ξεκίνα ξανά το {program} με άλλο μοντέλο.]",
-  "providers.unslothPlainHttp":
-    "Τα prompts και το κλειδί σου για το Unsloth ταξιδεύουν μη κρυπτογραφημένα στο δίκτυο. Χρησιμοποίησε https, αν το προσφέρει ο διακομιστής.",
+  "providers.keyPlainHttp":
+    "Τα prompts και το κλειδί σου για το {name} ταξιδεύουν μη κρυπτογραφημένα στο δίκτυο. Χρησιμοποίησε https, αν το προσφέρει ο διακομιστής.",
   "providers.plainHttp":
     "Τα prompts περνούν από το δίκτυο χωρίς κρυπτογράφηση. Χρησιμοποίησε https, αν το προσφέρει ο διακομιστής.",
   "providers.address.invalid": "Γράψε μια διεύθυνση όπως http://192.0.2.20:11434.",
@@ -11832,6 +11850,8 @@ const es: Record<MessageKey, string> = {
   "hf.error.diskFull":
     "No hay espacio suficiente en el disco. Libera espacio e inténtalo de nuevo.",
   "hf.error.denied": "Hugging Face deniega el acceso: el modelo está restringido o es privado.",
+  "hf.error.keyRefused":
+    "{server} pide una clave o rechaza la tuya. Introdúcela en Ajustes, en Proveedores.",
   "hf.error.busy": "Ya hay tres instalaciones en curso. Espera a que termine una.",
   "hf.error.failed": "No ha funcionado. Inténtalo de nuevo.",
   "hf.error.failedWith": "No ha funcionado. {server} indica: {message}",
@@ -11891,6 +11911,8 @@ const es: Record<MessageKey, string> = {
     "Con una clave de OpenRouter inicias agentes con modelos de muchos proveedores. Los costes van a tu cuenta de OpenRouter; los modelos baratos suelen rendir peor en tareas de agente.",
   "providers.unslothHelp":
     "Unsloth exige una clave (sk-unsloth-…) en cada petición. Créala en Unsloth, en Settings > API. Hangar la guarda solo en el llavero de tu sistema y la envía solo a la dirección de arriba.",
+  "providers.keyOptionalHelp":
+    "Solo hace falta si tu servidor pide una clave. Hangar la guarda solo en el llavero de tu sistema y la envía solo a la dirección de arriba.",
   "providers.key": "Clave",
   "providers.keyStored": "Guardada en el llavero de tu sistema.",
   "providers.keyMissing": "Aún no hay ninguna clave guardada.",
@@ -11923,12 +11945,14 @@ const es: Record<MessageKey, string> = {
   "providers.unreachable": "No es accesible en esta dirección.",
   "providers.defaultOnly":
     "Sus modelos no se ofrecen a los programas que solo llegan a la dirección predeterminada: {programs}.",
+  "terminal.localKeyNeeded":
+    "[{program} no puede pasar una clave a {server}, y {server} solo responde con una. Inicia otro programa o desactiva la clave en el servidor.]",
   "terminal.localDefaultOnly":
     "[{program} solo llega a {server} en su dirección predeterminada. Restablece la dirección en Ajustes, en Proveedores, y reinicia la sesión.]",
   "terminal.localGone":
     "[{program} ya no puede usar {server}. Cierra esta sesión e inicia {program} de nuevo con otro modelo.]",
-  "providers.unslothPlainHttp":
-    "Los prompts y tu clave de Unsloth cruzan la red sin cifrar. Usa https si el servidor lo ofrece.",
+  "providers.keyPlainHttp":
+    "Los prompts y tu clave de {name} cruzan la red sin cifrar. Usa https si el servidor lo ofrece.",
   "providers.plainHttp":
     "Los prompts viajan sin cifrar por la red. Usa https si el servidor lo ofrece.",
   "providers.address.invalid": "Escribe una dirección como http://192.0.2.20:11434.",
@@ -15266,6 +15290,8 @@ const fr: Record<MessageKey, string> = {
     "Cette version de {server} ne peut pas charger de modèles depuis Hugging Face. Mets {server} à jour et réessaie.",
   "hf.error.diskFull": "Il n'y a pas assez de place sur le disque. Libère de l'espace et réessaie.",
   "hf.error.denied": "Hugging Face refuse l'accès : le modèle est restreint ou privé.",
+  "hf.error.keyRefused":
+    "{server} demande une clé ou refuse la tienne. Saisis-la dans les réglages, sous Fournisseurs.",
   "hf.error.busy": "Trois installations sont déjà en cours. Attends qu'une se termine.",
   "hf.error.failed": "Ça n'a pas marché. Réessaie.",
   "hf.error.failedWith": "Ça n'a pas marché. {server} indique : {message}",
@@ -15327,6 +15353,8 @@ const fr: Record<MessageKey, string> = {
     "Avec une clé OpenRouter, tu lances des agents avec les modèles de nombreux fournisseurs. Les coûts passent par ton compte OpenRouter ; les modèles bon marché sont souvent plus faibles pour le travail d'agent.",
   "providers.unslothHelp":
     "Unsloth exige une clé (sk-unsloth-…) à chaque requête. Crée-la dans Unsloth, sous Settings > API. Hangar la garde uniquement dans le trousseau de ton système et ne l'envoie qu'à l'adresse ci-dessus.",
+  "providers.keyOptionalHelp":
+    "Nécessaire uniquement si ton serveur demande une clé. Hangar la garde uniquement dans le trousseau de ton système et ne l'envoie qu'à l'adresse ci-dessus.",
   "providers.key": "Clé",
   "providers.keyStored": "Enregistrée dans le trousseau de ton système.",
   "providers.keyMissing": "Aucune clé enregistrée pour l'instant.",
@@ -15359,12 +15387,14 @@ const fr: Record<MessageKey, string> = {
   "providers.unreachable": "Injoignable à cette adresse.",
   "providers.defaultOnly":
     "Ses modèles ne sont pas proposés aux programmes qui n'atteignent que l'adresse par défaut : {programs}.",
+  "terminal.localKeyNeeded":
+    "[{program} ne peut pas transmettre de clé à {server}, et {server} ne répond qu'avec une clé. Lance un autre programme ou désactive la clé sur le serveur.]",
   "terminal.localDefaultOnly":
     "[{program} n'atteint {server} qu'à son adresse par défaut. Réinitialise l'adresse dans les Réglages, sous Fournisseurs, puis relance la session.]",
   "terminal.localGone":
     "[{program} ne peut plus utiliser {server}. Ferme cette session et relance {program} avec un autre modèle.]",
-  "providers.unslothPlainHttp":
-    "Les prompts et ta clé Unsloth traversent le réseau sans chiffrement. Utilise https si le serveur le propose.",
+  "providers.keyPlainHttp":
+    "Les prompts et ta clé {name} traversent le réseau sans chiffrement. Utilise https si le serveur le propose.",
   "providers.plainHttp":
     "Les prompts traversent le réseau sans chiffrement. Utilise https si le serveur le propose.",
   "providers.address.invalid": "Saisis une adresse comme http://192.0.2.20:11434.",
@@ -18713,6 +18743,8 @@ const it: Record<MessageKey, string> = {
     "Questa versione di {server} non può caricare modelli da Hugging Face. Aggiorna {server} e riprova.",
   "hf.error.diskFull": "Non c'è abbastanza spazio sul disco. Libera spazio e riprova.",
   "hf.error.denied": "Hugging Face nega l'accesso: il modello è con accesso limitato o privato.",
+  "hf.error.keyRefused":
+    "{server} richiede una chiave o rifiuta la tua. Inseriscila nelle impostazioni, sotto Provider.",
   "hf.error.busy": "Sono già in corso tre installazioni. Attendi che una finisca.",
   "hf.error.failed": "Non ha funzionato. Riprova.",
   "hf.error.failedWith": "Non ha funzionato. {server} segnala: {message}",
@@ -18771,6 +18803,8 @@ const it: Record<MessageKey, string> = {
     "Con una chiave OpenRouter avvii agenti con modelli di molti fornitori. I costi vanno sul tuo account OpenRouter; i modelli economici sono spesso più deboli nel lavoro da agente.",
   "providers.unslothHelp":
     "Unsloth richiede una chiave (sk-unsloth-…) a ogni richiesta. Creala in Unsloth, sotto Settings > API. Hangar la conserva solo nel portachiavi del tuo sistema e la invia solo all'indirizzo qui sopra.",
+  "providers.keyOptionalHelp":
+    "Serve solo se il tuo server richiede una chiave. Hangar la conserva solo nel portachiavi del tuo sistema e la invia solo all'indirizzo qui sopra.",
   "providers.key": "Chiave",
   "providers.keyStored": "Salvata nel portachiavi del tuo sistema.",
   "providers.keyMissing": "Nessuna chiave ancora salvata.",
@@ -18803,12 +18837,14 @@ const it: Record<MessageKey, string> = {
   "providers.unreachable": "Non raggiungibile a questo indirizzo.",
   "providers.defaultOnly":
     "I suoi modelli non sono offerti ai programmi che raggiungono solo l'indirizzo predefinito: {programs}.",
+  "terminal.localKeyNeeded":
+    "[{program} non può passare una chiave a {server}, e {server} risponde solo con una. Avvia un altro programma o disattiva la chiave sul server.]",
   "terminal.localDefaultOnly":
     "[{program} raggiunge {server} solo all'indirizzo predefinito. Reimposta l'indirizzo nelle Impostazioni, in Provider, poi riavvia la sessione.]",
   "terminal.localGone":
     "[{program} non può più usare {server}. Chiudi questa sessione e avvia di nuovo {program} con un altro modello.]",
-  "providers.unslothPlainHttp":
-    "I prompt e la tua chiave Unsloth attraversano la rete senza cifratura. Usa https se il server lo offre.",
+  "providers.keyPlainHttp":
+    "I prompt e la tua chiave {name} attraversano la rete senza cifratura. Usa https se il server lo offre.",
   "providers.plainHttp":
     "I prompt attraversano la rete senza cifratura. Usa https se il server lo offre.",
   "providers.address.invalid": "Inserisci un indirizzo come http://192.0.2.20:11434.",
@@ -22142,6 +22178,8 @@ const ja: Record<MessageKey, string> = {
   "hf.error.diskFull": "ディスクの空き容量が足りません。空きを作ってからもう一度お試しください。",
   "hf.error.denied":
     "Hugging Face がアクセスを拒否しました。モデルが制限されているか、非公開です。",
+  "hf.error.keyRefused":
+    "{server} はキーを要求しているか、入力したキーを拒否しています。設定の「プロバイダー」で入力してください。",
   "hf.error.busy": "すでに 3 件のインストールが進行中です。どれかが終わるまでお待ちください。",
   "hf.error.failed": "うまくいきませんでした。もう一度お試しください。",
   "hf.error.failedWith": "うまくいきませんでした。{server} からの内容: {message}",
@@ -22202,6 +22240,8 @@ const ja: Record<MessageKey, string> = {
     "OpenRouter のキーがあれば、多くのベンダーのモデルでエージェントを起動できます。費用は OpenRouter アカウントに請求されます。安いモデルはエージェント作業では力不足なことがよくあります。",
   "providers.unslothHelp":
     "Unsloth はリクエストのたびにキー (sk-unsloth-…) を必要とします。Unsloth の Settings > API で作成してください。Hangar はキーを OS のキーチェーンにだけ保存し、上のアドレスにだけ送ります。",
+  "providers.keyOptionalHelp":
+    "サーバーがキーを要求する場合にのみ必要です。Hangar はキーを OS のキーチェーンにだけ保存し、上のアドレスにだけ送ります。",
   "providers.key": "キー",
   "providers.keyStored": "システムのキーチェーンに保存済みです。",
   "providers.keyMissing": "キーはまだ保存されていません。",
@@ -22234,12 +22274,14 @@ const ja: Record<MessageKey, string> = {
   "providers.unreachable": "このアドレスには接続できません。",
   "providers.defaultOnly":
     "既定のアドレスにしか接続できないプログラムには、このサーバーのモデルは表示されません: {programs}。",
+  "terminal.localKeyNeeded":
+    "[{program} は {server} にキーを渡せず、{server} はキーがないと応答しません。別のプログラムを起動するか、サーバー側のキーをオフにしてください。]",
   "terminal.localDefaultOnly":
     "[{program} は {server} に既定のアドレスでしか接続できません。設定の「プロバイダー」でアドレスをリセットしてから、セッションを再起動してください。]",
   "terminal.localGone":
     "[{program} は {server} を使えなくなりました。このセッションを閉じて、別のモデルで {program} を起動し直してください。]",
-  "providers.unslothPlainHttp":
-    "プロンプトと Unsloth のキーが暗号化されずにネットワークを通ります。サーバーが対応していれば https を使ってください。",
+  "providers.keyPlainHttp":
+    "プロンプトと {name} のキーが暗号化されずにネットワークを通ります。サーバーが対応していれば https を使ってください。",
   "providers.plainHttp":
     "プロンプトは暗号化されずにネットワークを流れます。サーバーが対応していれば https を使ってください。",
   "providers.address.invalid": "http://192.0.2.20:11434 のようなアドレスを入力してください。",
@@ -25549,6 +25591,8 @@ const pl: Record<MessageKey, string> = {
     "Ta wersja {server} nie potrafi pobierać modeli z Hugging Face. Zaktualizuj {server} i spróbuj ponownie.",
   "hf.error.diskFull": "Brak miejsca na dysku. Zwolnij miejsce i spróbuj ponownie.",
   "hf.error.denied": "Hugging Face odmawia dostępu: model ma ograniczony dostęp lub jest prywatny.",
+  "hf.error.keyRefused":
+    "{server} wymaga klucza albo odrzuca twój. Wpisz go w ustawieniach, w sekcji Dostawcy.",
   "hf.error.busy": "Trwają już trzy instalacje. Poczekaj, aż któraś się skończy.",
   "hf.error.failed": "To się nie udało. Spróbuj ponownie.",
   "hf.error.failedWith": "To się nie udało. {server} zgłasza: {message}",
@@ -25607,6 +25651,8 @@ const pl: Record<MessageKey, string> = {
     "Z kluczem OpenRouter uruchamiasz agentów z modelami wielu dostawców. Koszty idą na twoje konto OpenRouter; tanie modele często słabiej radzą sobie z pracą agenta.",
   "providers.unslothHelp":
     "Unsloth wymaga klucza (sk-unsloth-…) przy każdym żądaniu. Utwórz go w Unsloth w Settings > API. Hangar przechowuje go tylko w pęku kluczy twojego systemu i wysyła go tylko pod powyższy adres.",
+  "providers.keyOptionalHelp":
+    "Potrzebny tylko wtedy, gdy twój serwer wymaga klucza. Hangar przechowuje go tylko w pęku kluczy twojego systemu i wysyła go tylko pod powyższy adres.",
   "providers.key": "Klucz",
   "providers.keyStored": "Zapisany w pęku kluczy twojego systemu.",
   "providers.keyMissing": "Nie zapisano jeszcze klucza.",
@@ -25639,12 +25685,14 @@ const pl: Record<MessageKey, string> = {
   "providers.unreachable": "Nieosiągalny pod tym adresem.",
   "providers.defaultOnly":
     "Jego modele nie są oferowane programom, które docierają tylko pod adres domyślny: {programs}.",
+  "terminal.localKeyNeeded":
+    "[{program} nie może przekazać klucza do {server}, a {server} odpowiada tylko z kluczem. Uruchom inny program albo wyłącz klucz na serwerze.]",
   "terminal.localDefaultOnly":
     "[{program} dociera do {server} tylko pod adresem domyślnym. Przywróć adres w Ustawieniach, w sekcji Dostawcy, i uruchom sesję ponownie.]",
   "terminal.localGone":
     "[{program} nie może już korzystać z {server}. Zamknij tę sesję i uruchom {program} ponownie z innym modelem.]",
-  "providers.unslothPlainHttp":
-    "Prompty i twój klucz Unsloth przechodzą przez sieć bez szyfrowania. Użyj https, jeśli serwer to oferuje.",
+  "providers.keyPlainHttp":
+    "Prompty i twój klucz {name} przechodzą przez sieć bez szyfrowania. Użyj https, jeśli serwer to oferuje.",
   "providers.plainHttp":
     "Prompty idą przez sieć bez szyfrowania. Użyj https, jeśli serwer je oferuje.",
   "providers.address.invalid": "Wpisz adres taki jak http://192.0.2.20:11434.",
@@ -28944,6 +28992,8 @@ const pt: Record<MessageKey, string> = {
     "Esta versão do {server} não consegue carregar modelos do Hugging Face. Atualize o {server} e tente de novo.",
   "hf.error.diskFull": "Não há espaço suficiente no disco. Libere espaço e tente de novo.",
   "hf.error.denied": "O Hugging Face negou o acesso: o modelo é restrito ou privado.",
+  "hf.error.keyRefused":
+    "O {server} pede uma chave ou recusa a sua. Informe-a em Configurações, em Provedores.",
   "hf.error.busy": "Já há três instalações em andamento. Espere uma terminar.",
   "hf.error.failed": "Não funcionou. Tente de novo.",
   "hf.error.failedWith": "Não funcionou. O {server} informa: {message}",
@@ -29005,6 +29055,8 @@ const pt: Record<MessageKey, string> = {
     "Com uma chave do OpenRouter, você inicia agentes com modelos de muitos fornecedores. Os custos vão para sua conta OpenRouter; modelos baratos costumam ser mais fracos em trabalho de agente.",
   "providers.unslothHelp":
     "O Unsloth exige uma chave (sk-unsloth-…) em cada pedido. Crie-a no Unsloth, em Settings > API. O Hangar a guarda apenas no chaveiro do seu sistema e a envia apenas ao endereço acima.",
+  "providers.keyOptionalHelp":
+    "Só é necessária se o seu servidor pedir uma chave. O Hangar a guarda apenas no chaveiro do seu sistema e a envia apenas ao endereço acima.",
   "providers.key": "Chave",
   "providers.keyStored": "Salva no chaveiro do seu sistema.",
   "providers.keyMissing": "Nenhuma chave salva ainda.",
@@ -29037,12 +29089,14 @@ const pt: Record<MessageKey, string> = {
   "providers.unreachable": "Inacessível neste endereço.",
   "providers.defaultOnly":
     "Seus modelos não são oferecidos aos programas que só alcançam o endereço padrão: {programs}.",
+  "terminal.localKeyNeeded":
+    "[{program} não pode passar uma chave ao {server}, e o {server} só responde com uma. Inicie outro programa ou desative a chave no servidor.]",
   "terminal.localDefaultOnly":
     "[{program} só alcança o {server} no endereço padrão. Redefina o endereço nas Configurações, em Provedores, e reinicie a sessão.]",
   "terminal.localGone":
     "[{program} não pode mais usar o {server}. Feche esta sessão e inicie o {program} de novo com outro modelo.]",
-  "providers.unslothPlainHttp":
-    "Os prompts e a sua chave do Unsloth cruzam a rede sem criptografia. Use https se o servidor oferecer.",
+  "providers.keyPlainHttp":
+    "Os prompts e a sua chave do {name} cruzam a rede sem criptografia. Use https se o servidor oferecer.",
   "providers.plainHttp":
     "Os prompts passam pela rede sem criptografia. Use https se o servidor oferecer.",
   "providers.address.invalid": "Informe um endereço como http://192.0.2.20:11434.",
@@ -32340,6 +32394,8 @@ const ru: Record<MessageKey, string> = {
     "Эта версия {server} не умеет загружать модели с Hugging Face. Обнови {server} и попробуй снова.",
   "hf.error.diskFull": "На диске не хватает места. Освободи место и попробуй снова.",
   "hf.error.denied": "Hugging Face отказывает в доступе: модель закрыта или приватна.",
+  "hf.error.keyRefused":
+    "{server} требует ключ или отклоняет твой. Введи его в настройках, в разделе «Провайдеры».",
   "hf.error.busy": "Уже идут три установки. Подожди, пока одна завершится.",
   "hf.error.failed": "Не получилось. Попробуй ещё раз.",
   "hf.error.failedWith": "Не получилось. {server} сообщает: {message}",
@@ -32400,6 +32456,8 @@ const ru: Record<MessageKey, string> = {
     "С ключом OpenRouter ты запускаешь агентов с моделями многих поставщиков. Расходы идут на твой аккаунт OpenRouter; дешёвые модели часто слабее в работе агентов.",
   "providers.unslothHelp":
     "Unsloth требует ключ (sk-unsloth-…) в каждом запросе. Создай его в Unsloth, в Settings > API. Hangar хранит его только в связке ключей твоей системы и отправляет только на адрес выше.",
+  "providers.keyOptionalHelp":
+    "Нужен только в том случае, если твой сервер требует ключ. Hangar хранит его только в связке ключей твоей системы и отправляет только на адрес выше.",
   "providers.key": "Ключ",
   "providers.keyStored": "Сохранён в связке ключей твоей системы.",
   "providers.keyMissing": "Ключ ещё не сохранён.",
@@ -32432,12 +32490,14 @@ const ru: Record<MessageKey, string> = {
   "providers.unreachable": "Недоступен по этому адресу.",
   "providers.defaultOnly":
     "Его модели не предлагаются программам, которые подключаются только к адресу по умолчанию: {programs}.",
+  "terminal.localKeyNeeded":
+    "[{program} не может передать ключ в {server}, а {server} отвечает только с ключом. Запусти другую программу или отключи ключ на сервере.]",
   "terminal.localDefaultOnly":
     "[{program} подключается к {server} только по адресу по умолчанию. Сбрось адрес в настройках, в разделе «Провайдеры», и перезапусти сессию.]",
   "terminal.localGone":
     "[{program} больше не может использовать {server}. Закрой этот сеанс и запусти {program} заново с другой моделью.]",
-  "providers.unslothPlainHttp":
-    "Промпты и твой ключ Unsloth идут по сети без шифрования. Используй https, если сервер его поддерживает.",
+  "providers.keyPlainHttp":
+    "Промпты и твой ключ {name} идут по сети без шифрования. Используй https, если сервер его поддерживает.",
   "providers.plainHttp":
     "Промпты идут по сети без шифрования. Используй https, если сервер его поддерживает.",
   "providers.address.invalid": "Укажи адрес вроде http://192.0.2.20:11434.",
@@ -35714,6 +35774,8 @@ const tr: Record<MessageKey, string> = {
     "{server} içindeki bu sürüm Hugging Face modellerini yükleyemiyor. {server} uygulamasını güncelleyip tekrar dene.",
   "hf.error.diskFull": "Diskte yeterli alan yok. Yer açıp tekrar dene.",
   "hf.error.denied": "Hugging Face erişimi reddetti: model kısıtlı veya özel.",
+  "hf.error.keyRefused":
+    "{server} bir anahtar istiyor ya da seninkini reddediyor. Anahtarı Ayarlar içinde Sağlayıcılar bölümüne gir.",
   "hf.error.busy": "Zaten üç kurulum sürüyor. Birinin bitmesini bekle.",
   "hf.error.failed": "Olmadı. Tekrar dene.",
   "hf.error.failedWith": "Olmadı. {server} şunu bildiriyor: {message}",
@@ -35772,6 +35834,8 @@ const tr: Record<MessageKey, string> = {
     "Bir OpenRouter anahtarıyla ajanları birçok sağlayıcının modelleriyle başlatırsın. Maliyetler OpenRouter hesabına yansır; ucuz modeller ajan işinde çoğu zaman daha zayıftır.",
   "providers.unslothHelp":
     "Unsloth her istekte bir anahtar (sk-unsloth-…) ister. Anahtarı Unsloth içinde Settings > API altında oluştur. Hangar anahtarı yalnızca sisteminin anahtar zincirinde saklar ve yalnızca yukarıdaki adrese gönderir.",
+  "providers.keyOptionalHelp":
+    "Yalnızca sunucun bir anahtar istiyorsa gerekir. Hangar anahtarı yalnızca sisteminin anahtar zincirinde saklar ve yalnızca yukarıdaki adrese gönderir.",
   "providers.key": "Anahtar",
   "providers.keyStored": "Sisteminin anahtar zincirinde kayıtlı.",
   "providers.keyMissing": "Henüz kayıtlı anahtar yok.",
@@ -35804,12 +35868,14 @@ const tr: Record<MessageKey, string> = {
   "providers.unreachable": "Bu adreste erişilemiyor.",
   "providers.defaultOnly":
     "Modelleri, yalnızca varsayılan adrese ulaşabilen programlara sunulmaz: {programs}.",
+  "terminal.localKeyNeeded":
+    "[{program} {server} sunucusuna anahtar iletemiyor, {server} ise yalnızca anahtarla yanıt veriyor. Başka bir program başlat ya da sunucuda anahtarı kapat.]",
   "terminal.localDefaultOnly":
     "[{program}, {server} sunucusuna yalnızca varsayılan adresinden ulaşır. Ayarlar'da Sağlayıcılar altında adresi sıfırla, ardından oturumu yeniden başlat.]",
   "terminal.localGone":
     "[{program} artık {server} kullanamıyor. Bu oturumu kapat ve {program} programını başka bir modelle yeniden başlat.]",
-  "providers.unslothPlainHttp":
-    "İstemler ve Unsloth anahtarın ağ üzerinden şifrelenmeden geçer. Sunucu sunuyorsa https kullan.",
+  "providers.keyPlainHttp":
+    "İstemler ve {name} anahtarın ağ üzerinden şifrelenmeden geçer. Sunucu sunuyorsa https kullan.",
   "providers.plainHttp": "Promptlar ağda şifrelenmeden gider. Sunucu destekliyorsa https kullan.",
   "providers.address.invalid": "http://192.0.2.20:11434 gibi bir adres gir.",
   "providers.address.scheme": "Adres http:// veya https:// ile başlar.",
@@ -38996,6 +39062,7 @@ const zh: Record<MessageKey, string> = {
   "hf.error.tooOld": "此版本的 {server} 无法加载 Hugging Face 的模型。请更新 {server} 后重试。",
   "hf.error.diskFull": "磁盘空间不足。请腾出空间后重试。",
   "hf.error.denied": "Hugging Face 拒绝访问：该模型受限或为私有。",
+  "hf.error.keyRefused": "{server} 需要密钥，或拒绝了你的密钥。请在设置的“提供商”中输入。",
   "hf.error.busy": "已有三个安装在进行。请等其中一个完成。",
   "hf.error.failed": "没有成功，请重试。",
   "hf.error.failedWith": "没有成功。{server} 报告： {message}",
@@ -39046,6 +39113,8 @@ const zh: Record<MessageKey, string> = {
     "有了 OpenRouter 密钥，你就能用众多厂商的模型启动智能体。费用记入你的 OpenRouter 账户；便宜的模型在智能体工作中往往较弱。",
   "providers.unslothHelp":
     "Unsloth 的每个请求都需要密钥（sk-unsloth-…）。请在 Unsloth 的 Settings > API 中创建。Hangar 只把它保存在系统钥匙串中，并且只发送到上方的地址。",
+  "providers.keyOptionalHelp":
+    "仅当你的服务器要求密钥时才需要。Hangar 只把它保存在系统钥匙串中，并且只发送到上方的地址。",
   "providers.key": "密钥",
   "providers.keyStored": "已保存在系统钥匙串中。",
   "providers.keyMissing": "尚未保存密钥。",
@@ -39076,12 +39145,14 @@ const zh: Record<MessageKey, string> = {
   "providers.reachable": "可以连接",
   "providers.unreachable": "此地址无法连接。",
   "providers.defaultOnly": "只能访问默认地址的程序无法使用它的模型：{programs}。",
+  "terminal.localKeyNeeded":
+    "[{program} 无法向 {server} 传递密钥，而 {server} 只在带密钥时才响应。请启动其他程序，或在服务器上关闭密钥。]",
   "terminal.localDefaultOnly":
     "[{program} 只能通过默认地址访问 {server}。请在设置的“提供商”中重置地址，然后重新启动会话。]",
   "terminal.localGone":
     "[{program} 无法再使用 {server}。请关闭此会话，然后用其他模型重新启动 {program}。]",
-  "providers.unslothPlainHttp":
-    "提示词和你的 Unsloth 密钥将以未加密方式通过网络传输。如果服务器支持，请使用 https。",
+  "providers.keyPlainHttp":
+    "提示词和你的 {name} 密钥将以未加密方式通过网络传输。如果服务器支持，请使用 https。",
   "providers.plainHttp": "提示词会以未加密的方式经过网络。如果服务器支持，请使用 https。",
   "providers.address.invalid": "请输入类似 http://192.0.2.20:11434 的地址。",
   "providers.address.scheme": "地址以 http:// 或 https:// 开头。",

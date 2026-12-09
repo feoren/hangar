@@ -191,7 +191,11 @@
 #                    Studio, http://127.0.0.1:9931 for Llama (llama.app), http://127.0.0.1:8080
 #                    for Strata, http://127.0.0.1:8888 for Unsloth, or the address set in Settings >
 #                    Providers), nothing else; {key} in env values of Unsloth only (its API key from
-#                    the OS keychain, filled at each start, never in args). An empty
+#                    the OS keychain, filled at each start, never in args). The other servers
+#                    take a key only if one is stored for them: {key:fallback} (letters, digits
+#                    . _ - or nothing) in an env value is that key, or the fallback while none
+#                    is stored or it is bound to another address, so a start without a key is
+#                    the one as before. An entry without it never gets the key. An empty
 #                    env value sets the variable empty. An entry without {base} leaves the
 #                    address to the program; it is offered only while the server keeps its
 #                    default address (src-tauri/src/local_address.rs).
@@ -281,10 +285,12 @@ effort_args = ["--effort", "{effort}"]
 # docs/AI_REFERENCE.md, base URL without /v1), so the variables are LM Studio's. Measured 2026-12-07
 # with Claude Code 2.1.339 against a local probe server: POST /v1/messages at the base, the token as
 # bearer (docs/wiki/pages/syntheses/local-models-per-agent.md).
+# `{key:name}`: the token is the key stored for that server (a proxy before Ollama, LM Studio's
+# tokens, llama-server's --api-key, Strata's key), else the dummy `name` as before.
 # Unsloth: Anthropic Messages at POST /v1/messages, the key from the keychain as the bearer token
 # (`{key}` is filled at each start, never stored with the session). From the docs only
 # (unsloth.ai/docs/basics/api), nothing ran against Unsloth.
-local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "ollama", ANTHROPIC_API_KEY = "" } }, lmstudio = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "lmstudio", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, llamaapp = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "llamaapp", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, strata = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "strata", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, unsloth = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key}", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } } }
+local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key:ollama}", ANTHROPIC_API_KEY = "" } }, lmstudio = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key:lmstudio}", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, llamaapp = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key:llamaapp}", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, strata = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key:strata}", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } }, unsloth = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL = "{base}", ANTHROPIC_AUTH_TOKEN = "{key}", ANTHROPIC_API_KEY = "", CLAUDE_CODE_ATTRIBUTION_HEADER = "0" } } }
 # OpenRouter (ADR 0038): ANTHROPIC_BASE_URL without /v1 (Claude Code appends /v1/messages), the
 # key as ANTHROPIC_AUTH_TOKEN and ANTHROPIC_API_KEY explicitly empty
 # (https://openrouter.ai/docs/guides/coding-agents/claude-code-integration). The alias variables
@@ -466,7 +472,7 @@ agent_program = "copilot"
 # and LM Studio serves POST /v1/responses (lmstudio.ai/docs/developer/openai-compat); only the
 # value "responses" is documented for COPILOT_PROVIDER_WIRE_API.
 # Llama (llama.app) and Strata the same way as LM Studio: both serve POST /v1/responses.
-local = { ollama = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "", COPILOT_PROVIDER_WIRE_API = "responses" } }, lmstudio = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "", COPILOT_PROVIDER_WIRE_API = "responses" } }, llamaapp = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "", COPILOT_PROVIDER_WIRE_API = "responses" } }, strata = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "", COPILOT_PROVIDER_WIRE_API = "responses" } } }
+local = { ollama = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses" } }, lmstudio = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses" } }, llamaapp = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses" } }, strata = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses" } } }
 # OpenRouter through the same provider variables, without the wire API (chat completions, which
 # OpenRouter serves). Measured 2026-12-05 with 1.0.121 against a local probe server, headless and
 # interactive: the id keeps its `/` and `:free`, the key arrives as a Bearer token, no GitHub
@@ -513,7 +519,7 @@ resume_args = ["--continue"]
 # placeholder serves a local server; the OpenAI provider type takes any /v1 base.
 # Llama (llama.app) and Strata: the OpenAI provider type with their /v1 base; from the docs only,
 # not installed here.
-local = { ollama = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "ollama", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, lmstudio = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "lm-studio", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, llamaapp = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "llama-app", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, strata = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "strata", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } } }
+local = { ollama = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:ollama}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, lmstudio = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:lm-studio}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, llamaapp = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:llama-app}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, strata = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:strata}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } } }
 # OpenRouter through the same KIMI_MODEL_* provider, with the key in the variable. From the docs
 # and the source only, not installed here (docs/wiki/pages/syntheses/cloud-models-per-agent.md).
 remote = { openrouter = { protocol = "openai", env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}" } } }
@@ -544,7 +550,7 @@ capabilities = { pre_edit_block = true, context_inject = true, per_session_confi
 # in docs/users/configuration/model-providers.md.
 # Llama (llama.app) and Strata: the same OpenAI-compatible variables; from the docs only, not installed
 # here.
-local = { ollama = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "ollama", OPENAI_MODEL = "{model}" } }, lmstudio = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "lm-studio", OPENAI_MODEL = "{model}" } }, llamaapp = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "llama-app", OPENAI_MODEL = "{model}" } }, strata = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "strata", OPENAI_MODEL = "{model}" } } }
+local = { ollama = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:ollama}", OPENAI_MODEL = "{model}" } }, lmstudio = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:lm-studio}", OPENAI_MODEL = "{model}" } }, llamaapp = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:llama-app}", OPENAI_MODEL = "{model}" } }, strata = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:strata}", OPENAI_MODEL = "{model}" } } }
 # OpenRouter (ADR 0038): the same OpenAI-compatible auth with OpenRouter's base and the key as
 # OPENAI_API_KEY; a provider-specific key variable alone does not select the auth type
 # (docs/users/configuration/auth.md at https://github.com/QwenLM/qwen-code/tree/e35f2ce0d71aade418a0d1104351c3d8b5c5692a,

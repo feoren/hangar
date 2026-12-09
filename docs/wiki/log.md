@@ -2642,3 +2642,15 @@ and a start of LM Studio's server runs one at a time. Pages changed:
 ## [2026-12-09] decision | Work states
 "Recently opened" also keeps groups of sessions with their panes and link group and opens them
 again with one click. Pages changed: [[0046-work-states]], [[0014-session-links]] (unchanged, used).
+
+## [2026-12-09] ingest | A key for every local server
+Ollama, LM Studio, Llama and Strata may have an API key like Unsloth (account `local_<server>`,
+bound to the address, sent only after a 401 or 403); what each server's docs and source say about
+keys is filed with the per-agent catalog table. Pages changed: [[0022-models-and-local-llm-servers]],
+[[local-models-per-agent]], [[catalog]].
+
+## [2026-12-09] update | Keys for local servers: retry rule, keyless entries, Add model
+A server that refuses the key is not asked with it again until a refresh; programs that pass no key
+are not offered for a server that answers only with one; "Add model" and removal send the bound
+key after a 401 or 403 (`keyRefused`). Pages changed: [[0022-models-and-local-llm-servers]],
+[[local-models-per-agent]], [[catalog]].

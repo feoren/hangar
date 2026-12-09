@@ -2850,8 +2850,8 @@ pub async fn local_llm_refresh(app: tauri::AppHandle) -> crate::local_llm::Local
     .unwrap_or_default()
 }
 
-/// Stores a local server's API key (Unsloth) in the OS keychain only, then probes at once with
-/// it. Main window only. Answers the new state of the servers, never the key.
+/// Stores a local server's API key in the OS keychain only, binds it to the address in effect and
+/// probes at once with it. Main window only. Answers the new state of the servers, never the key.
 #[tauri::command]
 pub async fn set_local_server_key(
     window: tauri::Window,
@@ -2866,6 +2866,8 @@ pub async fn set_local_server_key(
             .set(server, &value)?;
         // The key is bound to the address in effect now; at another address it is not sent.
         let book = app.state::<std::sync::Arc<crate::local_address::LocalAddressBook>>();
+        // A new key is tried again at a service that refused the old one.
+        book.forget_refusals();
         if let Err(error) = book.bind_key(server) {
             // Not bound means not usable: do not leave a key behind that nothing can place.
             let _ = app
@@ -2894,9 +2896,9 @@ pub async fn delete_local_server_key(
         app.state::<std::sync::Arc<crate::local_keys::LocalKeys>>()
             .delete(server)?;
         // Nothing to bind any more; a failed write here only leaves a binding without a key.
-        let _ = app
-            .state::<std::sync::Arc<crate::local_address::LocalAddressBook>>()
-            .unbind_key(server);
+        let book = app.state::<std::sync::Arc<crate::local_address::LocalAddressBook>>();
+        book.forget_refusals();
+        let _ = book.unbind_key(server);
         Ok::<_, crate::cloud_models::KeyError>(refreshed(&app))
     })
     .await
@@ -2964,6 +2966,7 @@ pub async fn set_local_server_address(
     tauri::async_runtime::spawn_blocking(move || {
         let book = app.state::<std::sync::Arc<crate::local_address::LocalAddressBook>>();
         let addresses = book.set(server, address.as_deref())?;
+        book.forget_refusals();
         let (state, changed) = app.state::<crate::local_llm::LocalLlmMonitor>().refresh();
         if changed {
             let _ = app.emit_to(

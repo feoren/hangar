@@ -130,6 +130,20 @@
         "zh": "新增第五个本地模型服务器 Unsloth，顶部有状态标记，设置中有密钥栏。密钥只保存在系统钥匙串中。"
       },
       {
+        "de": "Jeder lokale Server hat unter seiner Adresse einen eigenen Bereich für den API-Schlüssel, falls dein Server einen verlangt.",
+        "en": "Every local server has its own key area under its address, in case your server asks for an API key.",
+        "el": "Κάθε τοπικός διακομιστής έχει δική του περιοχή για το κλειδί API κάτω από τη διεύθυνσή του, αν ο διακομιστής σου ζητά κλειδί.",
+        "es": "Cada servidor local tiene bajo su dirección su propia zona para la clave de API, por si tu servidor pide una.",
+        "fr": "Chaque serveur local a sous son adresse sa propre zone pour la clé d'API, au cas où ton serveur en demande une.",
+        "it": "Ogni server locale ha sotto il suo indirizzo un'area per la chiave API, nel caso il tuo server ne richieda una.",
+        "ja": "各ローカルサーバーのアドレスの下に専用の API キー欄を追加。サーバーがキーを要求する場合に使えます。",
+        "pl": "Każdy lokalny serwer ma pod swoim adresem własne miejsce na klucz API, na wypadek gdyby twój serwer go wymagał.",
+        "pt": "Cada servidor local tem, por baixo do seu endereço, uma área própria para a chave de API, caso o seu servidor peça uma.",
+        "ru": "У каждого локального сервера под адресом есть своё поле для ключа API, если твой сервер его требует.",
+        "tr": "Her yerel sunucunun adresinin altında, sunucun bir API anahtarı istiyorsa kullanabileceğin kendi anahtar alanı var.",
+        "zh": "每个本地服务器的地址下方都有自己的 API 密钥区域，适用于要求密钥的服务器。"
+      },
+      {
         "de": "Läuft ein Programm, aber sein Server nicht, nennt Hangar jetzt den nächsten Schritt statt nur „aus“. LM Studio startest du gleich von dort.",
         "en": "When a program runs but its server does not, Hangar now says so with the next step instead of just showing \"off\". LM Studio can be started right from there.",
         "el": "Όταν ένα πρόγραμμα τρέχει αλλά ο διακομιστής του όχι, το Hangar δίνει το επόμενο βήμα αντί για «κλειστό». Το LM Studio ξεκινά από εκεί.",

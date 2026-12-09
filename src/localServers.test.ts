@@ -7,6 +7,7 @@ import {
   addressErrorText,
   addressToSend,
   defaultAddressProblem,
+  keyNeededProblem,
   defaultOnlyPrograms,
   localGoneProblem,
   parseLocalAddresses,
@@ -121,6 +122,23 @@ describe("defaultAddressProblem", () => {
     expect(startProblem(DEFAULT_ONLY_ERROR, en)).toBe(
       defaultAddressProblem(DEFAULT_ONLY_ERROR, en),
     );
+  });
+});
+
+describe("keyNeededProblem", () => {
+  // start_model.rs `ModelError::KeyNeeded`, verbatim (test `an_entry_without_a_key_placeholder_is_keyless`).
+  const KEY_NEEDED_ERROR =
+    "Codex CLI cannot pass a key to Llama (llama.app), which only answers with one";
+
+  it("turns the refusal into what to do, in the language", () => {
+    expect(keyNeededProblem(KEY_NEEDED_ERROR, en)).toBe(
+      "[Codex CLI cannot pass a key to Llama (llama.app), and Llama (llama.app) only answers with one. Start another program or turn the key off on the server.]",
+    );
+    expect(keyNeededProblem(DEFAULT_ONLY_ERROR, en)).toBeNull();
+    expect(
+      keyNeededProblem("Codex CLI cannot pass a key to Elsewhere, which only answers with one", en),
+    ).toBeNull();
+    expect(startProblem(KEY_NEEDED_ERROR, en)).toBe(keyNeededProblem(KEY_NEEDED_ERROR, en));
   });
 });
 
