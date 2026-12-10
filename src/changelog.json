@@ -2,7 +2,22 @@
   {
     "version": "0.23.0",
     "date": null,
-    "items": []
+    "items": [
+      {
+        "de": "Das zweite Gehirn lebt: Planeten kreisen mit ihren Monden um die Sonne, Elektronen ums Atom, die Galaxie dreht sich; es hält still, wenn du eine Datei ansiehst.",
+        "en": "The second brain comes alive: planets circle the sun with their moons, electrons circle the atom and the galaxy turns; it holds still while you look at a file.",
+        "el": "Ο δεύτερος εγκέφαλος ζωντανεύει: πλανήτες και φεγγάρια γύρω από τον ήλιο, ηλεκτρόνια γύρω από το άτομο, ο γαλαξίας γυρίζει· σταματά όσο κοιτάς ένα αρχείο.",
+        "es": "El segundo cerebro cobra vida: planetas y lunas giran alrededor del sol, electrones alrededor del átomo, la galaxia gira; se detiene mientras miras un archivo.",
+        "fr": "Le second cerveau s'anime : planètes et lunes autour du soleil, électrons autour de l'atome, la galaxie tourne ; il s'arrête quand tu regardes un fichier.",
+        "it": "Il secondo cervello prende vita: pianeti e lune girano intorno al sole, elettroni intorno all'atomo, la galassia ruota; si ferma mentre guardi un file.",
+        "ja": "セカンドブレインが動き出します。惑星は衛星を連れて太陽を巡り、電子は原子を巡り、銀河は回転します。ファイルを見ている間は静止します。",
+        "pl": "Drugi mózg ożywa: planety krążą z księżycami wokół słońca, elektrony wokół atomu, a galaktyka się obraca; stoi w miejscu, gdy oglądasz plik.",
+        "pt": "O segundo cérebro ganha vida: planetas e luas giram à volta do sol, eletrões à volta do átomo, a galáxia roda; fica parado enquanto vês um ficheiro.",
+        "ru": "Второй мозг оживает: планеты с лунами кружат вокруг солнца, электроны вокруг атома, галактика вращается; всё замирает, пока ты смотришь файл.",
+        "tr": "İkinci beyin canlanıyor: gezegenler uydularıyla güneşin, elektronlar atomun etrafında dönüyor ve galaksi dönüyor; bir dosyaya bakarken duruyor.",
+        "zh": "第二大脑活了起来：行星带着卫星绕太阳运行，电子绕原子运转，星系缓缓旋转；你查看文件时它会静止。"
+      }
+    ]
   },
   {
     "version": "0.22.0",

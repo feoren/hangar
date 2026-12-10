@@ -9,6 +9,7 @@
 import type { BrainGraph } from "./brain";
 import { rampColor } from "./brainDesigns";
 import { bendOf, CURVE_SEGMENTS, curvePoint, positionOf, type Vec3 } from "./brainLayout";
+import type { DiscSpin } from "./brainOrbits";
 import type { PulseState, Wiring } from "./brainPulse";
 import type { BendRule } from "./brainShapes";
 
@@ -40,13 +41,18 @@ export interface BrainPalette {
   heat: { ramp: readonly Rgb[]; levels: Float32Array } | null;
 }
 
-/** The dust's own movement (the swarm): a slow drift, and the places it keeps away from. */
+/**
+ * The dust's own movement: the swarm's slow drift and the places it keeps away from, or the turn
+ * of a disc (a galaxy, the sun) at the shape's motion time (`setSpinTime`).
+ */
 export interface DustMotion {
   /** How far a speck drifts, in brain units; 0 holds it still. */
   drift: number;
   /** Up to `MAX_AVOID` places the dust makes room round, within `radius`. */
   avoid: readonly Vec3[];
   radius: number;
+  /** The disc the dust turns with (brainOrbits.ts `discAngle`), or `null`. */
+  spin: DiscSpin | null;
 }
 
 /** Places the dust keeps away from at most (the shader's array). */
@@ -113,12 +119,29 @@ uniform float uDrift;
 uniform int uAvoidCount;
 uniform vec3 uAvoid[${String(MAX_AVOID)}];
 uniform float uAvoidRadius;
+// A turning disc (brainOrbits.ts discAngle): axis, rates (inner, outer, sway, sway rate), band
+// (core in, core out, reach) and the motion time; uSpinOn 0 holds the dust still.
+uniform float uSpinOn;
+uniform vec3 uSpinAxis;
+uniform vec4 uSpinRates;
+uniform vec3 uSpinBand;
+uniform float uSpinTime;
 out vec3 vColor;
 out float vAlpha;
 out float vSoft;
 void main() {
   float seed = fract(sin(dot(aPos, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
   vec3 p = aPos;
+  if (uSpinOn > 0.5) {
+    vec3 radial = p - dot(p, uSpinAxis) * uSpinAxis;
+    float r = length(radial);
+    float core = 1.0 - smoothstep(uSpinBand.x, uSpinBand.y, r);
+    float angle = mix(uSpinRates.y, uSpinRates.x, core) * uSpinTime
+      + uSpinRates.z * (1.0 - min(1.0, r / max(uSpinBand.z, 0.000001))) * sin(uSpinRates.w * uSpinTime);
+    float c = cos(angle);
+    float s = sin(angle);
+    p = p * c + cross(uSpinAxis, p) * s + uSpinAxis * dot(uSpinAxis, p) * (1.0 - c);
+  }
   if (uDrift > 0.0) {
     // Waves that run through the flock: neighbors move alike, so it flows instead of jittering.
     p += uDrift * vec3(
@@ -337,7 +360,14 @@ export class BrainScene {
   private graph: BrainGraph | null = null;
   private positions: Float32Array = new Float32Array(0);
   private bend: BendRule = bendOf;
-  private dustMotion: DustMotion = { drift: 0, avoid: [], radius: 0 };
+  private dustMotion: DustMotion = { drift: 0, avoid: [], radius: 0, spin: null };
+  private spinTime = 0;
+  /** The neurons' fixed attributes (position, size, color), kept to move them without allocating. */
+  private statics: Float32Array = new Float32Array(0);
+  /** The synapses' arcs, kept likewise. */
+  private lines: Float32Array = new Float32Array(0);
+  /** Grow-only scratch for the small line buffers rebuilt while neurons move (focus, thoughts). */
+  private scratch = { focus: new Float32Array(0), thoughts: new Float32Array(0) };
   private width = 1;
   private height = 1;
   private pixelRatio = 1;
@@ -471,6 +501,7 @@ export class BrainScene {
     const count = graph.neurons.length;
     this.neuronCount = count;
     const statics = new Float32Array(count * 7);
+    this.statics = statics;
     const heat = palette.heat;
     for (const [index, neuron] of graph.neurons.entries()) {
       const color =
@@ -512,11 +543,19 @@ export class BrainScene {
     gl.bufferData(gl.ARRAY_BUFFER, dust, gl.STATIC_DRAW);
 
     // The synapses as arcs.
-    const lines = new Float32Array(graph.synapses.length * CURVE_SEGMENTS * 2 * LINE_FLOATS);
+    this.lines = new Float32Array(graph.synapses.length * CURVE_SEGMENTS * 2 * LINE_FLOATS);
+    this.writeLines(positions);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers.lines);
+    gl.bufferData(gl.ARRAY_BUFFER, this.lines, gl.STATIC_DRAW);
+  }
+
+  /** Writes the arcs of every synapse between `positions` into `this.lines`. */
+  private writeLines(positions: Float32Array): void {
+    const graph = this.graph;
+    const palette = this.palette;
+    if (graph === null || palette === null) return;
     let at = 0;
     for (const synapse of graph.synapses) {
-      const a = positionOf(positions, synapse.from);
-      const b = positionOf(positions, synapse.to);
       const color = palette[synapse.kind];
       // Quiet threads: in the dark theme the lines add up where they cross, so they stay faint
       // and leave the glow to the neurons and the impulses.
@@ -528,11 +567,54 @@ export class BrainScene {
           : synapse.kind === "link"
             ? Math.min(0.4, 0.22 + synapse.weight * 0.04)
             : Math.min(0.32, 0.14 + synapse.weight * 0.03);
-      at = writeCurve(lines, at, a, b, this.bend(synapse.kind, distance(a, b)), color, alpha);
+      at = writeArc(
+        this.lines,
+        at,
+        positions,
+        synapse.from,
+        synapse.to,
+        this.bend,
+        synapse.kind,
+        color,
+        alpha,
+      );
     }
     this.lineVertices = at / LINE_FLOATS;
+  }
+
+  /**
+   * The neurons moved inside their shape (brainOrbits.ts): their points and the synapses' arcs
+   * follow, in the buffers `setGraph` built, without allocating; `positions` stays the scene's.
+   */
+  moveNeurons(positions: Float32Array): void {
+    const gl = this.gl;
+    if (this.graph === null || gl.isContextLost()) return;
+    this.positions = positions;
+    const statics = this.statics;
+    const count = Math.min(this.neuronCount, Math.floor(positions.length / 3));
+    for (let index = 0; index < count; index += 1) {
+      statics[index * 7] = positions[index * 3] ?? 0;
+      statics[index * 7 + 1] = positions[index * 3 + 1] ?? 0;
+      statics[index * 7 + 2] = positions[index * 3 + 2] ?? 0;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers.neuronStatic);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, statics);
+    this.writeLines(positions);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers.lines);
-    gl.bufferData(gl.ARRAY_BUFFER, lines, gl.STATIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.lines);
+  }
+
+  /** The time of the shape's motion, which turns the dust with its disc (`DustMotion.spin`). */
+  setSpinTime(time: number): void {
+    this.spinTime = time;
+  }
+
+  /** `scratch[name]` at least `floats` long, grown (doubled) only when too short. */
+  private scratchFor(name: "focus" | "thoughts", floats: number): Float32Array {
+    if (this.scratch[name].length < floats) {
+      this.scratch[name] = new Float32Array(Math.max(floats, this.scratch[name].length * 2));
+    }
+    return this.scratch[name];
   }
 
   /** The dust's own movement from the next frame on (the swarm); still for every other shape. */
@@ -545,24 +627,34 @@ export class BrainScene {
     const graph = this.graph;
     const palette = this.palette;
     if (graph === null || palette === null) return;
-    const data = new Float32Array(synapses.length * CURVE_SEGMENTS * 2 * LINE_FLOATS);
+    const data = this.scratchFor("focus", synapses.length * CURVE_SEGMENTS * 2 * LINE_FLOATS);
     let at = 0;
     for (const index of synapses) {
       const synapse = graph.synapses[index];
       if (synapse === undefined) continue;
-      const a = positionOf(this.positions, synapse.from);
-      const b = positionOf(this.positions, synapse.to);
       const color = synapse.kind === "tree" ? palette.file : palette[synapse.kind];
-      at = writeCurve(data, at, a, b, this.bend(synapse.kind, distance(a, b)), color, 0.9);
+      at = writeArc(
+        data,
+        at,
+        this.positions,
+        synapse.from,
+        synapse.to,
+        this.bend,
+        synapse.kind,
+        color,
+        0.9,
+      );
     }
     this.focusVertices = at / LINE_FLOATS;
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.buffers.focus);
-    this.gl.bufferData(this.gl.ARRAY_BUFFER, data, this.gl.DYNAMIC_DRAW);
+    // Nothing to upload: in WebGL2 a length of 0 would mean the whole rest of the scratch.
+    if (at === 0) return;
+    this.gl.bufferData(this.gl.ARRAY_BUFFER, data, this.gl.DYNAMIC_DRAW, 0, at);
   }
 
   /** The agents' thoughts: an arc from each core to each file it holds, in its state's color. */
   setThoughts(thoughts: readonly { from: Vec3; to: Vec3; color: Rgb }[]): void {
-    const data = new Float32Array(thoughts.length * CURVE_SEGMENTS * 2 * LINE_FLOATS);
+    const data = this.scratchFor("thoughts", thoughts.length * CURVE_SEGMENTS * 2 * LINE_FLOATS);
     let at = 0;
     for (const thought of thoughts) {
       at = writeCurve(
@@ -577,7 +669,9 @@ export class BrainScene {
     }
     this.thoughtVertices = at / LINE_FLOATS;
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.buffers.thoughts);
-    this.gl.bufferData(this.gl.ARRAY_BUFFER, data, this.gl.DYNAMIC_DRAW);
+    // Nothing to upload: in WebGL2 a length of 0 would mean the whole rest of the scratch.
+    if (at === 0) return;
+    this.gl.bufferData(this.gl.ARRAY_BUFFER, data, this.gl.DYNAMIC_DRAW, 0, at);
   }
 
   /**
@@ -653,6 +747,14 @@ export class BrainScene {
     const motion = this.dustMotion;
     const avoid = motion.avoid.slice(0, MAX_AVOID);
     gl.uniform1f(pointUniform("uDrift"), motion.drift * breath);
+    const spin = motion.spin;
+    gl.uniform1f(pointUniform("uSpinOn"), spin === null ? 0 : 1);
+    if (spin !== null) {
+      gl.uniform3f(pointUniform("uSpinAxis"), spin.axis[0], spin.axis[1], spin.axis[2]);
+      gl.uniform4f(pointUniform("uSpinRates"), spin.inner, spin.outer, spin.sway, spin.swayRate);
+      gl.uniform3f(pointUniform("uSpinBand"), spin.coreIn, spin.coreOut, spin.reach);
+      gl.uniform1f(pointUniform("uSpinTime"), this.spinTime);
+    }
     gl.uniform1i(pointUniform("uAvoidCount"), avoid.length);
     gl.uniform1f(pointUniform("uAvoidRadius"), motion.radius);
     if (avoid.length > 0) {
@@ -666,6 +768,7 @@ export class BrainScene {
     // The neurons and sprites keep their places: the controller moves the neurons itself.
     gl.uniform1f(pointUniform("uDrift"), 0);
     gl.uniform1i(pointUniform("uAvoidCount"), 0);
+    gl.uniform1f(pointUniform("uSpinOn"), 0);
 
     gl.uniform1f(pointUniform("uDimAll"), 0);
     const dynamic = this.dynamic;
@@ -740,10 +843,6 @@ export class BrainScene {
   }
 }
 
-function distance(a: Vec3, b: Vec3): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-}
-
 /** Writes one arc as line segments; returns the next free float. */
 function writeCurve(
   out: Float32Array,
@@ -754,19 +853,90 @@ function writeCurve(
   color: Rgb,
   alpha: number,
 ): number {
+  return writeSegments(out, start, a[0], a[1], a[2], b[0], b[1], b[2], bend, color, alpha);
+}
+
+/** `writeCurve` for a synapse between two neurons of `positions`, the arc from `bend`. */
+function writeArc(
+  out: Float32Array,
+  start: number,
+  positions: Float32Array,
+  from: number,
+  to: number,
+  bend: BendRule,
+  kind: Parameters<BendRule>[0],
+  color: Rgb,
+  alpha: number,
+): number {
+  const ax = positions[from * 3] ?? 0;
+  const ay = positions[from * 3 + 1] ?? 0;
+  const az = positions[from * 3 + 2] ?? 0;
+  const bx = positions[to * 3] ?? 0;
+  const by = positions[to * 3 + 1] ?? 0;
+  const bz = positions[to * 3 + 2] ?? 0;
+  const length = Math.hypot(ax - bx, ay - by, az - bz);
+  return writeSegments(out, start, ax, ay, az, bx, by, bz, bend(kind, length), color, alpha);
+}
+
+/**
+ * The arc as line segments, as `curvePoint` (brainLayout.ts) bends it, written number by number so
+ * a frame of moving neurons allocates nothing; returns the next free float.
+ */
+function writeSegments(
+  out: Float32Array,
+  start: number,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  bend: number,
+  color: Rgb,
+  alpha: number,
+): number {
+  const cx = ((ax + bx) / 2) * (1 - bend);
+  const cy = ((ay + by) / 2) * (1 - bend);
+  const cz = ((az + bz) / 2) * (1 - bend);
   let at = start;
-  let previous = a;
+  let px = ax;
+  let py = ay;
+  let pz = az;
   for (let segment = 1; segment <= CURVE_SEGMENTS; segment += 1) {
-    const next = curvePoint(a, b, bend, segment / CURVE_SEGMENTS);
+    const t = segment / CURVE_SEGMENTS;
+    const u = 1 - t;
+    const nx = u * u * ax + 2 * u * t * cx + t * t * bx;
+    const ny = u * u * ay + 2 * u * t * cy + t * t * by;
+    const nz = u * u * az + 2 * u * t * cz + t * t * bz;
     // The ends fade a little, so a synapse seems to grow out of its neurons.
     const fadeA = segment === 1 ? 0.55 : 1;
     const fadeB = segment === CURVE_SEGMENTS ? 0.55 : 1;
-    out.set([...previous, ...color, alpha * fadeA], at);
-    out.set([...next, ...color, alpha * fadeB], at + LINE_FLOATS);
+    writeVertex(out, at, px, py, pz, color, alpha * fadeA);
+    writeVertex(out, at + LINE_FLOATS, nx, ny, nz, color, alpha * fadeB);
     at += LINE_FLOATS * 2;
-    previous = next;
+    px = nx;
+    py = ny;
+    pz = nz;
   }
   return at;
+}
+
+function writeVertex(
+  out: Float32Array,
+  at: number,
+  x: number,
+  y: number,
+  z: number,
+  color: Rgb,
+  alpha: number,
+): void {
+  out[at] = x;
+  out[at + 1] = y;
+  out[at + 2] = z;
+  out[at + 3] = color[0];
+  out[at + 4] = color[1];
+  out[at + 5] = color[2];
+  out[at + 6] = alpha;
 }
 
 /** Where an impulse is now: along its synapse's arc. */

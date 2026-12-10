@@ -13,6 +13,7 @@ import {
   type Region,
   type Vec3,
 } from "./brainLayout";
+import { stillMotion, turnWithDisc, type DiscSpin } from "./brainOrbits";
 
 export const TAU = Math.PI * 2;
 export const GOLDEN = Math.PI * (3 - Math.sqrt(5));
@@ -178,6 +179,22 @@ const GALAXY_RADIUS = 0.78;
 /** The disc leans toward the camera, so the default view looks onto it, not along it. */
 export const GALAXY_TILT = 0.62;
 
+/**
+ * The galaxy turns with a faster core: the bulge in about 70 seconds, the arms in about three
+ * minutes. The arms turn as one pattern (as density waves do) and only sway a little tighter and
+ * looser, because a truly faster inside would wind them up into rings within minutes.
+ */
+export const GALAXY_DISC: DiscSpin = {
+  axis: turnZ([0, 1, 0], GALAXY_TILT),
+  inner: 0.09,
+  outer: 0.035,
+  coreIn: 0.06,
+  coreOut: 0.16,
+  sway: 0.16,
+  swayRate: TAU / 150,
+  reach: GALAXY_RADIUS,
+};
+
 function armPoint(arm: number, t: number, lateral: number, lift: number): Vec3 {
   const turn = (arm * TAU) / ARMS + SWEEP * t;
   const radius = CORE_RADIUS + (GALAXY_RADIUS - CORE_RADIUS) * t ** 0.85 + lateral;
@@ -296,9 +313,15 @@ export function layoutGalaxy(
   }
   relax(neurons, synapses, positions, layout.regions, 0.03);
   // The disc leans toward the camera; the dust leans the same way.
+  const motion = stillMotion(count);
+  motion.disc = GALAXY_DISC;
+  motion.swayRate = GALAXY_DISC.swayRate;
   for (let index = 0; index < count; index += 1) {
-    setPoint(positions, index, tiltGalaxy(pointAt(positions, index)));
+    const point = tiltGalaxy(pointAt(positions, index));
+    setPoint(positions, index, point);
+    turnWithDisc(motion, index, GALAXY_DISC, point);
   }
+  layout.motion = motion;
   return layout;
 }
 

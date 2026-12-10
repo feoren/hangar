@@ -2676,3 +2676,8 @@ Pages changed: [[0006-encrypted-project-notes]], [[0014-session-links]], [[0021-
 ## [2026-12-09] update | README screenshots for 0.22.0
 The overview plus seven scenes: crew, second brain, work states, local models, local servers,
 themes and skills. Pages changed: [[release-rollout]].
+
+## [2026-12-10] update | Motion inside the second brain's shapes
+Planets circle the sun by Kepler's third law with their moons, the sun turns, electrons circle on
+their orbit planes, the galaxy turns with a faster bulge and swaying arms; the rest stays still,
+with the reasons. Pages changed: [[0040-second-brain]].

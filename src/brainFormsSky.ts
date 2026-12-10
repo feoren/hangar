@@ -21,6 +21,13 @@ import {
 import { fromCloud } from "./brainFormsBuilt";
 import { dustArray, lineSpecks, newestBelow, packBall, shareOut } from "./brainFormParts";
 import { hashText, seededRandom, type BrainLayout, type Vec3 } from "./brainLayout";
+import {
+  circleMiddle,
+  circleNeuron,
+  stillMotion,
+  turnWithDisc,
+  type DiscSpin,
+} from "./brainOrbits";
 
 // ---------------------------------------------------------------------------------------------
 // Solar system: the project is the sun, its top level folders planets, their content moons
@@ -31,6 +38,40 @@ const ORBIT_INNER = 0.22;
 const ORBIT_OUTER = 0.8;
 const SUN = 0.08;
 const SUN_DUST = 380;
+/**
+ * A planet's turn in radians per second at `PLANET_AT` from the sun; others go by Kepler's third
+ * law (rate by the orbit's radius to the power -1.5), so the innermost takes about a minute and a
+ * quarter per orbit and the outermost about seven: alive, never hectic.
+ */
+const PLANET_RATE = 0.06;
+const PLANET_AT = 0.3;
+/** Moons turn round their planet as one slow disc: a full turn in about 50 seconds. */
+const MOON_SPIN = 0.125;
+/** The sun turns about itself, its files and its glow alike: a full turn in about two minutes. */
+const SUN_SPIN = 0.05;
+
+/** The axis an orbit turns about: the normal of its plane, tilted as `onOrbit` tilts the plane. */
+function orbitAxis(orbit: Orbit): Vec3 {
+  return turnZ([0, Math.cos(orbit.incline), Math.sin(orbit.incline)], SOLAR_TILT);
+}
+
+/** How fast a planet on an orbit of `radius` circles the sun. */
+export function planetRate(radius: number): number {
+  return PLANET_RATE * (PLANET_AT / Math.max(0.05, radius)) ** 1.5;
+}
+
+/** The sun's turn, shared by its files and its glow; the orbits' dotted rings stay where they are. */
+const SUN_DISC: DiscSpin = {
+  axis: turnZ([0, 1, 0], SOLAR_TILT),
+  inner: SUN_SPIN,
+  outer: 0,
+  // The whole glow (out to 1.5 suns) turns as one; the first orbit starts well beyond.
+  coreIn: SUN * 1.65,
+  coreOut: ORBIT_INNER * 0.8,
+  sway: 0,
+  swayRate: 0,
+  reach: 1,
+};
 
 interface Orbit {
   radius: number;
@@ -64,6 +105,9 @@ export function layoutSolar(
   if (count === 0) return layout;
   const order = treeOrder(neurons);
   const { positions } = layout;
+  const motion = stillMotion(count);
+  motion.disc = SUN_DISC;
+  layout.motion = motion;
   const sizes = neurons.map((neuron, index) =>
     neuron.kind === "dir" ? (order.last[index] ?? 0) - (order.first[index] ?? 0) : 1,
   );
@@ -84,6 +128,9 @@ export function layoutSolar(
     const angle = rank * GOLDEN * 1.7 + rand() * 0.4;
     const at = onOrbit(orbit, angle);
     setPoint(positions, planet, at);
+    const axis = orbitAxis(orbit);
+    const rate = planetRate(orbit.radius);
+    circleMiddle(motion, planet, axis, rate);
     // The planet's moons: its subfolders close in, then its files, in a disc round it.
     const below: number[] = [];
     for (let index = planet + 1; index < count; index += 1) {
@@ -97,13 +144,20 @@ export function layoutSolar(
       const turn = slot * GOLDEN;
       const local = onOrbit({ radius: r, incline: orbit.incline }, turn, bell(own) * 0.008);
       setPoint(positions, moon, [at[0] + local[0], at[1] + local[1], at[2] + local[2]]);
+      // A moon travels with its planet and circles it in the plane of the planet's orbit.
+      circleMiddle(motion, moon, axis, rate);
+      circleNeuron(motion, moon, planet, MOON_SPIN);
     }
   }
   // The sun: the project's own folder in the middle, its own files packed round it.
   const own = (order.children[0] ?? []).filter((index) => neurons[index]?.kind !== "dir");
   const ball = packBall([0, 0, 0], own.length + 1, SUN);
   setPoint(positions, 0, [0, 0, 0]);
-  for (const [rank, file] of own.entries()) setPoint(positions, file, ball[rank + 1] ?? [0, 0, 0]);
+  for (const [rank, file] of own.entries()) {
+    const point = ball[rank + 1] ?? [0, 0, 0];
+    setPoint(positions, file, point);
+    turnWithDisc(motion, file, SUN_DISC, point);
+  }
   layout.dust = solarDustOf(orbits, seed);
   return layout;
 }

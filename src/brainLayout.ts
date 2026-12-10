@@ -11,6 +11,7 @@
 // apart and pulls linked files a little together, always back into the shape.
 
 import type { Neuron, Synapse } from "./brain";
+import type { ShapeMotion } from "./brainOrbits";
 
 /** x: left to right, y: down to up, z: back to front; the brain spans about -1 to 1. */
 export type Vec3 = readonly [number, number, number];
@@ -227,6 +228,11 @@ export interface BrainLayout {
    * shape's own dust (brainShapes.ts `shapeDust`) is drawn.
    */
   dust?: Float32Array;
+  /**
+   * How the neurons (and the dust) move inside the shape while the brain moves, such as planets
+   * on their orbits (brainOrbits.ts); without it the shape holds still apart from the camera.
+   */
+  motion?: ShapeMotion;
 }
 
 /** Files below each neuron, itself counted for a file. */

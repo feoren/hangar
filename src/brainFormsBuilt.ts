@@ -25,6 +25,7 @@ import {
 } from "./brainForms";
 import { activity, circlePoint, dustArray, lineSpecks, packBall, shareOut } from "./brainFormParts";
 import { hashText, seededRandom, type BrainLayout, type Vec3 } from "./brainLayout";
+import { circleMiddle, stillMotion } from "./brainOrbits";
 
 // ---------------------------------------------------------------------------------------------
 // City: the folders are quarters on a grid, the files buildings as tall as they are active
@@ -502,6 +503,20 @@ const SHELLS = 5;
 const NUCLEUS = 0.09;
 const ATOM_FLAT = 0.92;
 const NUCLEUS_DUST = 260;
+/**
+ * An electron's turn in radians per second on the innermost shell (a full orbit in about 45
+ * seconds); outer shells turn slower by their radius. Each orbit plane has its own pace and every
+ * second one runs the other way, so the planes read apart. The nucleus holds still: a tremble
+ * there would be noise, not life.
+ */
+const ELECTRON_RATE = 0.14;
+
+/** How fast the neurons of `orbit` (its rank) on a shell of `radius` circle the nucleus. */
+export function electronRate(orbit: number, radius: number, seed: string): number {
+  const pace = 0.8 + 0.4 * seededRandom(hashText(`${seed}\norbit ${String(orbit)}`))();
+  const sense = orbit % 2 === 0 ? 1 : -1;
+  return sense * pace * ELECTRON_RATE * (SHELL_INNER / Math.max(SHELL_INNER, radius));
+}
 
 function shellRadius(depth: number, deepest: number): number {
   if (deepest <= 1) return (SHELL_INNER + SHELL_OUTER) / 2;
@@ -532,6 +547,10 @@ export function layoutAtom(
   if (count === 0) return layout;
   const order = treeOrder(neurons);
   const { positions } = layout;
+  const motion = stillMotion(count);
+  // The orbits are laid out as circles and squashed in height after; they turn as circles.
+  motion.flat = ATOM_FLAT;
+  layout.motion = motion;
   const tops = (order.children[0] ?? []).filter((index) => neurons[index]?.kind === "dir");
   const orbitOf = new Map<number, number>(tops.map((folder, rank) => [folder, rank]));
   const deepest = Math.min(
@@ -564,7 +583,9 @@ export function layoutAtom(
     const radius = shellRadius(depth, deepest);
     orbits.push({ normal, radius });
     const phase = seededRandom(hashText(`${seed}\n${key}`))() * TAU;
+    const rate = electronRate(orbit, radius, seed);
     for (const [slot, index] of members.entries()) {
+      circleMiddle(motion, index, normal, rate);
       const rand = randomOf(seed, neurons, index);
       const angle = phase + ((slot + 0.5) / members.length) * TAU;
       const point = circlePoint([0, 0, 0], a, b, radius + bell(rand) * 0.02, angle);

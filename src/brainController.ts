@@ -3,7 +3,8 @@
 // Home or 0 go back to the first view, a spin that coasts after a drag), picking the neuron under
 // the pointer, the agents' cores with their thoughts and sub-agents, the search's flight to a
 // match, the neuron whose card is open, the afterglow of the files changed today, the swarm that
-// makes room round a working agent, and the frames: 60 per second while something moves, 30
+// makes room round a working agent, the motion inside a shape (planets on their orbits, a turning
+// galaxy; brainOrbits.ts), and the frames: 60 per second while something moves, 30
 // while it only breathes, none at all while it must stand still (then one calm frame on each
 // change). The rules live in the pure modules; this class wires them to the DOM.
 
@@ -22,6 +23,7 @@ import {
   type WheelIntent,
 } from "./brainCamera";
 import { dodgeSwarm, SWARM_CLEARING } from "./brainFormsLiving";
+import { moveInto, spinDust, type DiscSpin } from "./brainOrbits";
 import {
   FIT_MAX,
   fitDistance,
@@ -92,6 +94,8 @@ const SWARM_DRIFT = 0.012;
 const MATCH_GLOW = 0.45;
 const CURRENT_GLOW = 0.85;
 const SELECTED_GLOW = 0.8;
+/** How quickly the motion inside a shape comes to rest or sets off again, per second. */
+const MOTION_EASE = 4;
 
 export type Hit =
   { kind: "neuron"; index: number } | { kind: "core"; sessionId: number; index: number };
@@ -135,6 +139,15 @@ export class BrainController {
   private target: BrainLayout | null = null;
   /** The layout as it was handed in; `target` differs where the swarm makes room for an agent. */
   private given: BrainLayout | null = null;
+  /**
+   * The target's positions moved to `motionTime` (brainOrbits.ts): what is drawn while no glide
+   * runs, and where a glide heads. Only a new size allocates a new buffer.
+   */
+  private goal = new Float32Array(0);
+  /** Seconds the shape's own motion has run; it stands still with the brain, so it never jumps. */
+  private motionTime = 0;
+  /** 0 to 1: how fast that time runs now; it eases to 0 while the brain holds still for the person. */
+  private motionPace = 0;
   private morph: {
     t: number;
     from: Float32Array;
@@ -336,14 +349,41 @@ export class BrainController {
     });
   }
 
-  /** The swarm's dust drifts and makes room as its neurons do; every other dust holds still. */
+  /**
+   * The swarm's dust drifts and makes room as its neurons do; a turning disc (a galaxy, the sun)
+   * turns its dust in the shader, except during a glide, which blends dust already turned.
+   */
   private moveDust(): void {
     const swarm = this.shape === "swarm";
     this.scene.setDustMotion({
       drift: swarm ? SWARM_DRIFT : 0,
       avoid: swarm ? this.workingCores("swarm") : [],
       radius: SWARM_CLEARING,
+      spin: this.morph === null ? this.disc() : null,
     });
+    this.scene.setSpinTime(this.motionTime);
+  }
+
+  /** The disc the target's dust turns with, if its shape has one. */
+  private disc(): DiscSpin | null {
+    return this.target?.motion?.disc ?? null;
+  }
+
+  /** The target's positions at the motion's time, into `goal`. */
+  private placeGoal(): void {
+    const target = this.target;
+    if (target === null) return;
+    if (this.goal.length !== target.positions.length) {
+      this.goal = new Float32Array(target.positions.length);
+    }
+    if (target.motion === undefined) this.goal.set(target.positions);
+    else moveInto(target.motion, target.positions, this.motionTime, this.goal);
+  }
+
+  /** The layout drawn while no glide runs: the target at the motion's time, in `goal`. */
+  private resting(target: BrainLayout): BrainLayout {
+    this.placeGoal();
+    return { positions: this.goal, regions: target.regions };
   }
 
   /** A new graph with its layout (or the same graph in new colors). */
@@ -358,15 +398,16 @@ export class BrainController {
     this.shape = shape;
     this.given = layout;
     const drawn = this.shaped(layout, shape);
-    this.layout = drawn;
     this.target = drawn;
     this.morph = null;
+    // The motion's time stays: a new file keeps the planets where they are.
+    this.layout = this.resting(drawn);
     this.moveDust();
     this.bendRule = bendFor(shape);
     this.palette = palette;
     const { width, height } = this.scene.size();
     this.refit(width, height);
-    this.scene.setGraph(graph, drawn.positions, palette, this.look());
+    this.scene.setGraph(graph, this.layout.positions, palette, this.look());
     if (!same) {
       this.pulses = createPulseState(graph.neurons.length + MAX_CORES, this.random);
       this.dim = null;
@@ -399,34 +440,40 @@ export class BrainController {
     if (graph === null || palette === null || from === null) return;
     // The neurons start where they are drawn now, also when a glide is still under way.
     const fromPositions = Float32Array.from(from.positions);
-    const fromDust = this.morph === null ? this.targetDust() : this.currentDust();
+    // The dust as drawn now: turned by its disc where it turns, so the glide starts without a jump.
+    const fromDust =
+      this.morph === null
+        ? spinDust(this.targetDust(), this.disc(), this.motionTime)
+        : this.currentDust();
     const fromCores = this.corePoints.slice();
     const fromBend = this.bendRule;
     const reshaped = shape !== this.shape;
     this.shape = shape;
     this.target = layout;
-    this.moveDust();
     this.refit(this.scene.size().width, this.scene.size().height);
     if (reshaped) this.setHovered(null);
     if (!this.moving || from.positions.length !== layout.positions.length) {
       this.morph = null;
-      this.layout = layout;
+      this.layout = this.resting(layout);
+      this.moveDust();
       this.bendRule = bendFor(shape);
-      this.scene.setGraph(graph, layout.positions, palette, this.look());
+      this.scene.setGraph(graph, this.layout.positions, palette, this.look());
       this.rewire();
       this.requestDraw();
       return;
     }
+    this.placeGoal();
     this.layout = { positions: new Float32Array(fromPositions), regions: layout.regions };
     this.morph = { t: 0, from: fromPositions, fromDust, fromCores, fromBend };
+    this.moveDust();
     this.requestDraw();
   }
 
   /** The dust as drawn now, mid glide. */
   private currentDust(): Float32Array {
     const morph = this.morph;
-    const to = this.targetDust();
-    if (morph === null) return to;
+    if (morph === null) return this.targetDust();
+    const to = spinDust(this.targetDust(), this.disc(), this.motionTime);
     const out = new Float32Array(to.length);
     blendDust(morph.fromDust, to, morph.t, out);
     return out;
@@ -444,11 +491,12 @@ export class BrainController {
     const done = morph.t >= 1;
     if (done) {
       this.morph = null;
-      this.layout = target;
+      this.layout = this.resting(target);
+      this.moveDust();
       this.bendRule = bendFor(this.shape);
-      this.scene.setGraph(graph, target.positions, palette, this.look());
+      this.scene.setGraph(graph, this.layout.positions, palette, this.look());
     } else {
-      blendPositions(morph.from, target.positions, morph.t, layout.positions);
+      blendPositions(morph.from, this.goal, morph.t, layout.positions);
       this.bendRule = blendBend(morph.fromBend, bendFor(this.shape), morph.t);
       this.scene.setGraph(
         graph,
@@ -648,9 +696,10 @@ export class BrainController {
    * the neuron firing on arrival of the eye, else a jump (reduced motion, power saving).
    */
   private flyTo(index: number): void {
-    const layout = this.target ?? this.layout;
-    if (layout === null || index < 0 || index >= (this.graph?.neurons.length ?? 0)) return;
-    const to = aimAt(positionOf(layout.positions, index), this.camera, {
+    // Where the neuron is headed (the end of a glide) and, as its motion stops for the match, stays.
+    const positions = this.target !== null ? this.goal : this.layout?.positions;
+    if (positions === undefined || index < 0 || index >= (this.graph?.neurons.length ?? 0)) return;
+    const to = aimAt(positionOf(positions, index), this.camera, {
       pitch: PITCH_LIMIT,
       min: ZOOM.min,
     });
@@ -720,10 +769,17 @@ export class BrainController {
       this.camera = { ...this.camera, yaw: this.camera.yaw + this.spin * dt };
     }
     this.think(dt);
+    const moved = this.moveOn(dt);
     const gliding = this.morph !== null;
     if (this.morph !== null) {
       this.morph.t = advanceMorph(this.morph.t, dt);
       this.glide();
+    } else if (moved) {
+      // The goal is what is drawn: the neurons, their arcs, the impulses' paths and the focus.
+      this.scene.moveNeurons(this.goal);
+      this.refreshGeometry(false);
+      const focus = this.hovered ?? this.selected;
+      if (focus?.kind === "neuron") this.refocus();
     }
     const neurons = this.graph?.neurons.length ?? 0;
     const alive = step(this.pulses, this.wiring, dt, this.random, () =>
@@ -737,6 +793,24 @@ export class BrainController {
       this.drag !== null ||
       Math.abs(this.spin - rest) > 0.01
     );
+  }
+
+  /**
+   * The shape's own motion runs on (brainOrbits.ts), at the breath's pace; it eases to rest while a
+   * card is open, the search shows a match or the pointer rests on a neuron or core, so what the
+   * person looks at holds still, and eases on again after, from where it stopped. Returns whether
+   * the neurons moved. Slow on purpose: it never asks for more than the breath's frames.
+   */
+  private moveOn(dt: number): boolean {
+    if (this.target?.motion === undefined) return false;
+    const want = this.steady() || this.hovered !== null ? 0 : 1;
+    this.motionPace += (want - this.motionPace) * (1 - Math.exp(-dt * MOTION_EASE));
+    if (want === 0 && this.motionPace < 0.01) this.motionPace = 0;
+    if (this.motionPace === 0) return false;
+    this.motionTime += dt * this.motionPace;
+    this.scene.setSpinTime(this.motionTime);
+    this.placeGoal();
+    return true;
   }
 
   /** A working agent sends a thought to one of its files now and then. */
@@ -819,25 +893,37 @@ export class BrainController {
   }
 
   /**
-   * The parts of the wiring that follow the neurons' places: the cores, the length and the arc of
-   * each synapse (the impulses run along them) and the thoughts. Runs on every step of a glide.
+   * The parts of the wiring that follow the neurons' places: the cores (unless `cores` is false,
+   * as while only the shape's motion moves the neurons), the length and the arc of each synapse
+   * (the impulses run along them) and the thoughts. Runs on every step of a glide or a motion.
    */
-  private refreshGeometry(): void {
+  private refreshGeometry(cores = true): void {
     const graph = this.graph;
     const layout = this.layout;
     const palette = this.palette;
     if (graph === null || layout === null || palette === null) return;
     const first = graph.neurons.length;
-    this.corePoints = this.currentCores();
+    if (cores) this.corePoints = this.currentCores();
     const at = (neuron: number): Vec3 =>
       neuron >= first
         ? (this.corePoints[neuron - first] ?? [0, 0, 0])
         : positionOf(layout.positions, neuron);
+    const positions = layout.positions;
+    const corePoints = this.corePoints;
+    // Number by number: this runs every frame of a motion and should allocate nothing.
+    const coordinate = (neuron: number, axis: 0 | 1 | 2): number =>
+      neuron >= first
+        ? (corePoints[neuron - first]?.[axis] ?? 0)
+        : (positions[neuron * 3 + axis] ?? 0);
     const { from, to, length } = this.wiring;
     for (let index = 0; index < from.length; index += 1) {
-      const a = at(from[index] ?? 0);
-      const b = at(to[index] ?? 0);
-      const distance = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      const a = from[index] ?? 0;
+      const b = to[index] ?? 0;
+      const distance = Math.hypot(
+        coordinate(a, 0) - coordinate(b, 0),
+        coordinate(a, 1) - coordinate(b, 1),
+        coordinate(a, 2) - coordinate(b, 2),
+      );
       length[index] = distance;
       this.bends[index] = this.bendRule(this.kinds[index] ?? "tree", distance);
     }

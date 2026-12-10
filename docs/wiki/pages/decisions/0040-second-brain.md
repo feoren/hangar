@@ -6,7 +6,7 @@ superseded_by:
 tags: [second-brain, webgl, notes, git, claims, sidebar, minimap, performance, power-saving, search, context, shapes, designs]
 sources: []
 created: 2026-12-05
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # ADR 0040: The second brain
@@ -192,6 +192,31 @@ brain moves: its drift is scaled by the breath, which is zero in calm mode, with
 power saving or a hidden window, and its clearing changes by a glide when the set of working
 sessions changes, not per frame. Calm mode is now a still reason of its own (`calm` in
 `src/brainPulse.ts`), named in the caption.
+
+**Motion inside a shape (2026-12-10).** Three shapes move where physics says they should, beyond
+the camera's idle turn. A layout may carry `motion` (`src/brainOrbits.ts`): per neuron an axis
+through the middle, a rate, a sway and, for a moon, the neuron it also circles; `moveInto` turns
+the laid out positions to a time without allocating, and time 0 is the layout bit for bit. The
+solar system's planets circle the sun by Kepler's third law (rate by radius to the power -1.5, the
+innermost about 75 s per orbit, the outermost about 7 min), their moons travel along and circle
+them as one slow disc (about 50 s), the sun turns about itself (about 2 min, its files and glow
+alike), the dotted orbits stay. The atom's electrons circle on their orbits, each plane at its own
+pace and every second one the other way, the outer shells slower; the nucleus and the orbits'
+dust hold still (a tremble would read as noise, and a dotted ring turning along itself shows
+nothing). The galaxy turns with a faster bulge (about 70 s against about 3 min for the arms); the
+arms turn as one pattern and only sway a little tighter and looser, because truly faster inner
+arms would wind up into rings within minutes (the winding problem; density waves are the physical
+answer). The dust turns with a disc in the vertex shader by the same formula (`discAngle`), so
+the neurons stay on their arms. The other shapes stay as they are: a turning sphere, helix or sky
+of constellations is only the camera's turn again, and a brain, a tree, a city, coral, mycelium,
+a crystal or a nebula has no motion of its own that would help reading it; the swarm keeps its
+drift. The motion's time runs only while the brain moves (so it stands still with the breath)
+and eases to rest while a card is open, the search shows a match or the pointer rests on a
+neuron or core, then eases on from where it stopped. Picking, hover, the arcs, impulses, thoughts,
+the card's anchor and a glide's goal all use the moved positions; a glide blends the dust already
+turned and hands the turn back to the shader at its end. Each frame of motion rewrites the
+neurons' and arcs' buffers in place and stays at the breath's 30 frames (10 in the minimap, which
+runs its own time). Tests: `src/brainOrbits.test.ts`.
 
 ## Designs
 A design is the look, free to combine with any shape: background, the colors of files, notes,

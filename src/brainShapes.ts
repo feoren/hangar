@@ -8,6 +8,7 @@
 
 import type { Neuron, Synapse } from "./brain";
 import { BRAIN_SHAPES, DEFAULT_SHAPE, parseBrainShape, type BrainShape } from "./brainShape";
+import { scaleMotion } from "./brainOrbits";
 import {
   bendOf,
   corePositions,
@@ -122,6 +123,9 @@ function keepInside(layout: BrainLayout): void {
   for (let index = 0; index < layout.positions.length; index += 1) {
     layout.positions[index] = (layout.positions[index] ?? 0) * scale;
   }
+  // A turning disc's core is a distance: it shrinks with the layout, so the dust keeps turning with
+  // its neurons. Moons circle their planet by index, so they need nothing.
+  if (layout.motion !== undefined) scaleMotion(layout.motion, scale);
   const dust = layout.dust;
   if (dust === undefined) return;
   for (let index = 0; index < dust.length; index += 1) {
