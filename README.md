@@ -563,7 +563,8 @@ to get them. Development builds can run next to an installed Hangar.
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the
-check suite and the guidelines, [`docs/wiki`](docs/wiki/index.md) records how things work and why.
+check suite, the guidelines and the sign-off (DCO), [`docs/wiki`](docs/wiki/index.md)
+records how things work and why.
 Please report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## Support
@@ -573,8 +574,9 @@ time, you can [buy me a coffee](https://buymeacoffee.com/feoren). Thank you!
 
 ## License
 
-The desktop app is licensed under the [MIT License](LICENSE). The bundled agent icons are
-monograms drawn for Hangar; their trademark notes are in
+The desktop app is licensed under the [MIT License](LICENSE). The name Hangar and the logo are
+not part of that license: forks need their own name, see [TRADEMARKS.md](TRADEMARKS.md). The
+bundled agent icons are monograms drawn for Hangar; their trademark notes are in
 [`src/assets/agent-icons/NOTICE.md`](src/assets/agent-icons/NOTICE.md). The Ollama and LM Studio
 marks come from Simple Icons (CC0), those of Llama and Strata from their MIT-licensed
 repositories, and Unsloth's is a plain letter drawn for Hangar, see

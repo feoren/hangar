@@ -74,6 +74,20 @@ system keychain.
   (MIT, Apache-2.0 or BSD) and size.
 - **UI text:** add every new string to `src/i18n.ts` in all supported languages.
 
+## Sign-off (DCO)
+
+Every commit carries a `Signed-off-by` line with your real name and e-mail address. With it you
+certify the [Developer Certificate of Origin 1.1](https://developercertificate.org): you wrote the
+change, or have the right to submit it under the project's license. `git commit -s` adds the line:
+
+```text
+Signed-off-by: Jane Doe <jane@example.com>
+```
+
+Forgot it? `git commit --amend -s` fixes the last commit, `git rebase --signoff main` all commits
+of a branch.
+
 ## License
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).
+The name "Hangar" and the logo are not covered by that license; see [TRADEMARKS.md](TRADEMARKS.md).
