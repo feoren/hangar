@@ -2681,3 +2681,7 @@ themes and skills. Pages changed: [[release-rollout]].
 Planets circle the sun by Kepler's third law with their moons, the sun turns, electrons circle on
 their orbit planes, the galaxy turns with a faster bulge and swaying arms; the rest stays still,
 with the reasons. Pages changed: [[0040-second-brain]].
+
+## [2026-12-13] ingest | Code signing vendors read again
+Prices and requirements from the vendors' own pages; Certum Open Source fits the local build best.
+Pages changed: [[code-signing-research]].

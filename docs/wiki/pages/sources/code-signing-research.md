@@ -7,7 +7,7 @@ raw: raw/2026-11-08-code-signing-research.md
 url:
 retrieved: 2026-11-08
 created: 2026-11-08
-updated: 2026-11-08
+updated: 2026-12-13
 ---
 
 # Code signing for the Windows installer
@@ -36,6 +36,21 @@ Taken from the research, not read up ourselves:
 >   session is logged in, in which case the thumbprint is enough for signtool.
 > - Whether `time.certum.pl` speaks RFC 3161 (signtool `/tr`). Hangar therefore defaults to `tsp: true`,
 >   which `HANGAR_TIMESTAMP_TSP=0` turns off.
+
+## Vendors read again on 2026-12-13
+From the vendors' own pages (`raw/2026-12-13-code-signing-vendors.md`):
+
+- **Certum Open Source, 49 EUR (cloud):** for natural persons; the subject carries the prefix
+  "Open Source Developer" and the person's name, not "Hangar".
+- **Certum Standard OV:** from 209 EUR, 1 to 3 years with reissues (459 days per certificate).
+- **SignPath Foundation:** only for an automated, verifiable build from the public source. Hangar's
+  Windows installer is built locally, so it would have to move to CI first.
+- **Azure Artifact Signing:** organizations in the EU, individuals only in the USA and Canada.
+- **SmartScreen:** every new signer warns at first, OV and EV alike; reputation belongs to the
+  signer, so changing the certificate holder later starts it again.
+
+Conclusion (ours): Certum Open Source fits the local build through `tools/release.py` best. The
+open questions on SimplySign and the timestamp server above remain until a certificate exists.
 
 ## Key points: Tauri 2 (verified in the schema of @tauri-apps/cli 2.12.4)
 - `bundle.windows.certificateThumbprint` (SHA-1 of the certificate), `digestAlgorithm` ("Required for
