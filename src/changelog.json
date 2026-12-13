@@ -30,6 +30,20 @@
         "ru": "Linux: если рабочий стол не показывает область уведомлений, закрытие теперь сворачивает окно, а не прячет его.",
         "tr": "Linux: masaüstün bildirim alanı göstermiyorsa kapatmak pencereyi artık gizlemek yerine simge durumuna küçültüyor.",
         "zh": "Linux：如果桌面不显示通知区域，关闭窗口现在会将其最小化，而不是隐藏到找不回来。"
+      },
+      {
+        "de": "Ruhiger Kaffee-Knopf: Er leuchtet nach dem Start dreimal auf und ruht dann, im Energiesparmodus ganz.",
+        "en": "A calmer coffee button: it glows three times after the start and then rests, and stays still in power saving.",
+        "el": "Πιο ήρεμο κουμπί καφέ: φωτίζεται τρεις φορές στην εκκίνηση και μετά ηρεμεί· στην εξοικονόμηση ενέργειας μένει ακίνητο.",
+        "es": "Un botón del café más tranquilo: brilla tres veces al iniciar y luego descansa; en ahorro de energía no se mueve.",
+        "fr": "Un bouton café plus calme : il brille trois fois au démarrage puis se repose, et reste immobile en économie d'énergie.",
+        "it": "Un pulsante del caffè più calmo: brilla tre volte all'avvio e poi riposa; col risparmio energetico resta fermo.",
+        "ja": "コーヒーボタンが静かになりました。起動後に 3 回光ると静止し、省電力中は光りません。",
+        "pl": "Spokojniejszy przycisk kawy: świeci trzy razy po starcie, potem odpoczywa, a przy oszczędzaniu energii pozostaje nieruchomy.",
+        "pt": "Um botão do café mais calmo: brilha três vezes ao iniciar e depois descansa; na economia de energia fica parado.",
+        "ru": "Кнопка с кофе спокойнее: трижды подсвечивается после запуска и затихает, а при экономии энергии не мигает.",
+        "tr": "Daha sakin kahve düğmesi: açılışta üç kez parlar, sonra durur; enerji tasarrufunda hiç parlamaz.",
+        "zh": "咖啡按钮更安静：启动后闪亮三次便静止，节能模式下完全不闪。"
       }
     ]
   },

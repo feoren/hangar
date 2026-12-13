@@ -31,6 +31,7 @@ describe("power saving styles", () => {
       `.status-chip-dots span${PREVIEWS}`,
       ".subagent-dot.running",
       ".rail-session.attention .badge::after",
+      ".main-bar-coffee",
     ]) {
       expect(declarations(`${ROOT} ${target}`).join(";"), target).toMatch(/animation:\s*none/);
     }
@@ -81,6 +82,18 @@ describe("power saving styles", () => {
       const body = frames(name);
       expect(body, name).toMatch(/opacity/);
       expect(body, name).not.toMatch(/transform|box-shadow|background|color/);
+    }
+  });
+
+  it("lets the support link glow a few times, not for as long as the window is open", () => {
+    const animations = declarations(".main-bar-coffee").join(";");
+    expect(animations).toMatch(/animation:\s*coffee-pulse [^;]*\b3;/);
+    expect(animations).not.toMatch(/infinite/);
+    // Removing the animation under the pointer would start the rounds anew afterwards.
+    for (const state of [":hover", ":focus-visible"]) {
+      const rule = declarations(`.main-bar-coffee${state}`).join(";");
+      expect(rule, state).toMatch(/animation-play-state:\s*paused/);
+      expect(rule, state).not.toMatch(/animation:\s*none/);
     }
   });
 
