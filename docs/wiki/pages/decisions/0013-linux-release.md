@@ -6,7 +6,7 @@ superseded_by:
 tags: [linux, release, appimage, deb, updater, environment, platform]
 sources: ["[[linux-bundling-reading]]", "[[tauri-updater-and-nsis]]", "[[freedesktop-notifications]]", "[[platform-parity-reading]]", "[[launcher-entry-and-macos-usage-reading]]"]
 created: 2026-11-18
-updated: 2026-12-04
+updated: 2026-12-13
 ---
 
 # ADR 0013: Linux x64 release
@@ -78,6 +78,15 @@ job on ubuntu-latest), but nothing is bundled, and three things would hurt a fir
 | Battery or AC | `/sys/class/power_supply`, no battery saver ([[power-detection]]) | offered |
 | Launcher badge | Tauri 2.12.5's `setBadgeCount` goes through tao's libunity wrapper, which acts only while the Unity shell runs and sends no D-Bus signal itself ([[platform-parity-reading]]) | Hangar sends the `LauncherEntry` signal itself (new 2026-11-20, `badgeKind` `launcher`) |
 
+**Real desktops** (2026-12-13, `raw/2026-12-13-linux-desktop-vm-run.md`): 0.22.0 started under
+GNOME and KDE Plasma, each on Wayland and X11, in a virtual machine. Paste (GNOME on Wayland), Secret
+Service (gnome-keyring), dictation (GNOME on X11) and the tray (GNOME and KDE on Wayland) worked
+where tried. Two findings: a desktop without notification area icons (GNOME without
+the AppIndicator extension) lost the window on close, so `src-tauri/src/tray.rs` now asks
+`org.kde.StatusNotifierWatcher` for a host and minimizes where there is none (checked under GNOME
+on Wayland only); and endless
+animations cost several cores where everything is drawn in software (open).
+
 **Launcher count** (`src-tauri/src/launcher_badge.rs`, command `set_launcher_count`): Hangar
 emits `com.canonical.Unity.LauncherEntry` `Update` with `application://<desktop id>` and the
 properties `count` (int64) and `count-visible` (false for 0) on the session bus through zbus
@@ -127,6 +136,7 @@ Tauri's own path already reached.
 
 ## Evidence
 - `raw/2026-11-18-linux-appimage-wsl-run.md`: first CI build (glibc 2.34, .deb Depends, `hangar-send` in both bundles) and a first run of the AppImage in WSLg.
+- `raw/2026-12-13-linux-desktop-vm-run.md`: GNOME and KDE on Wayland and X11 in a virtual machine.
 - [[linux-bundling-reading]]: updater format, platform key, glibc advice, target filter, GTK hook.
 - [[tauri-updater-and-nsis]]: signing is mandatory; release.py signs after the build.
 - `tauri-plugin-updater` 2.14.1 `src/updater.rs` (`get_urls`, `install_appimage`, `install_deb`)

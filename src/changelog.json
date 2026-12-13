@@ -16,6 +16,20 @@
         "ru": "Второй мозг оживает: планеты с лунами кружат вокруг солнца, электроны вокруг атома, галактика вращается; всё замирает, пока ты смотришь файл.",
         "tr": "İkinci beyin canlanıyor: gezegenler uydularıyla güneşin, elektronlar atomun etrafında dönüyor ve galaksi dönüyor; bir dosyaya bakarken duruyor.",
         "zh": "第二大脑活了起来：行星带着卫星绕太阳运行，电子绕原子运转，星系缓缓旋转；你查看文件时它会静止。"
+      },
+      {
+        "de": "Linux: Zeigt dein Desktop keinen Infobereich, minimiert Schließen das Fenster jetzt, statt es unauffindbar zu verstecken.",
+        "en": "Linux: if your desktop shows no notification area, closing now minimizes the window instead of hiding it out of reach.",
+        "el": "Linux: αν η επιφάνεια εργασίας δεν δείχνει περιοχή ειδοποιήσεων, το κλείσιμο ελαχιστοποιεί το παράθυρο αντί να το κρύβει.",
+        "es": "Linux: si tu escritorio no muestra área de notificación, cerrar ahora minimiza la ventana en vez de ocultarla sin acceso.",
+        "fr": "Linux : si ton bureau n'affiche pas de zone de notification, fermer réduit maintenant la fenêtre au lieu de la cacher.",
+        "it": "Linux: se il desktop non mostra l'area di notifica, la chiusura ora riduce a icona la finestra invece di nasconderla.",
+        "ja": "Linux: デスクトップに通知領域がない場合、閉じるとウィンドウは隠れずに最小化されるようになりました。",
+        "pl": "Linux: jeśli pulpit nie pokazuje obszaru powiadomień, zamknięcie minimalizuje okno, zamiast ukrywać je bez powrotu.",
+        "pt": "Linux: se o seu ambiente não mostra a área de notificação, fechar agora minimiza a janela em vez de a esconder.",
+        "ru": "Linux: если рабочий стол не показывает область уведомлений, закрытие теперь сворачивает окно, а не прячет его.",
+        "tr": "Linux: masaüstün bildirim alanı göstermiyorsa kapatmak pencereyi artık gizlemek yerine simge durumuna küçültüyor.",
+        "zh": "Linux：如果桌面不显示通知区域，关闭窗口现在会将其最小化，而不是隐藏到找不回来。"
       }
     ]
   },

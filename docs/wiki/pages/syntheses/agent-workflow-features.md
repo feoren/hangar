@@ -432,7 +432,8 @@ Tauri feature `tray-icon`. `configure_tray(enabled: boolean, labels: { open, qui
 Calling it again updates menu texts and tooltip; `enabled: false` removes the icon. Labels are cut
 to one line of at most 64 characters (empty ones fall back to English). While the icon exists,
 the backend hides the main window on a close request (`on_window_event`, `CloseRequested`:
-`prevent_close` plus `hide`); without the icon it does nothing. Tauri 2.12 emits the close
+`prevent_close` plus `hide`, on a Linux desktop without notification area icons `minimize`; on
+Linux a left click on the icon opens its menu); without the icon it does nothing. Tauri 2.12 emits the close
 request to the frontend in both cases (its own handler runs first, then the app's), so the
 frontend's `onCloseRequested` handler always runs: it calls `preventDefault()` and quits only
 when the tray is not active, where "active" means the last `configure_tray(true, ...)` resolved

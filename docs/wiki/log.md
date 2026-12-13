@@ -2685,3 +2685,7 @@ with the reasons. Pages changed: [[0040-second-brain]].
 ## [2026-12-13] ingest | Code signing vendors read again
 Prices and requirements from the vendors' own pages; Certum Open Source fits the local build best.
 Pages changed: [[code-signing-research]].
+
+## [2026-12-13] ingest | Hangar on GNOME and KDE in a virtual machine
+Both desktops on Wayland and X11 work; closing minimizes where no notification area icons are shown.
+Pages changed: [[0013-linux-release]], [[agent-workflow-features]].

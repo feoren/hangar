@@ -3,7 +3,9 @@
 //!
 //! Off by default. While the icon exists, closing the main window only hides it
 //! ([`on_window_event`], in the backend so the window cannot end up closed without an icon to
-//! bring it back); the tray icon brings it back. A left click and the menu item Open show the
+//! bring it back); the tray icon brings it back. A Linux desktop may show no such icons at all
+//! (GNOME without the AppIndicator extension): there closing minimizes the window, which stays
+//! within reach. A left click and the menu item Open show the
 //! window, the menu item Quit emits `tray-quit` so the window saves and quits the usual way. The
 //! texts come from the window, which owns all translations. While a shared project is connected
 //! to its team server, the icon carries a small green dot on its lower right corner
@@ -93,6 +95,45 @@ pub fn hides_on_close(label: &str, tray_present: bool) -> bool {
     label == MAIN_WINDOW && tray_present
 }
 
+/// Whether the desktop shows notification area icons. The icon exists for Tauri either way, so
+/// only the desktop can tell. Asked anew on each close: an extension or a panel may come and go.
+#[cfg(target_os = "linux")]
+fn desktop_shows_icons() -> bool {
+    const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+    let shown = || -> zbus::Result<bool> {
+        let bus = zbus::blocking::Connection::session()?;
+        zbus::blocking::Proxy::new(&bus, WATCHER, "/StatusNotifierWatcher", WATCHER)?
+            .get_property("IsStatusNotifierHostRegistered")
+    };
+    // No bus or no watcher means nobody draws the icon.
+    shown().unwrap_or(false)
+}
+
+/// Takes the window out of the way on close: hidden where the icon can bring it back, minimized
+/// where the desktop shows no icons. The question goes over D-Bus, so it stays off the main
+/// thread.
+#[cfg(target_os = "linux")]
+fn put_away<R: Runtime>(window: &Window<R>) {
+    let window = window.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = if desktop_shows_icons() {
+            window.hide()
+        } else {
+            window.minimize()
+        };
+        if let Err(error) = result {
+            eprintln!("hangar: window not put away: {error}");
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+fn put_away<R: Runtime>(window: &Window<R>) {
+    if let Err(error) = window.hide() {
+        eprintln!("hangar: window not hidden: {error}");
+    }
+}
+
 /// Close request of a window: hidden instead of closed while the icon exists. The window's own
 /// close handler still receives the request afterwards (Tauri emits it to the frontend in any
 /// case) and must then neither close nor quit.
@@ -101,9 +142,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         let tray_present = window.app_handle().tray_by_id(TRAY_ID).is_some();
         if hides_on_close(window.label(), tray_present) {
             api.prevent_close();
-            if let Err(error) = window.hide() {
-                eprintln!("hangar: window not hidden: {error}");
-            }
+            put_away(window);
         }
     }
 }
