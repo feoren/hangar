@@ -1313,6 +1313,8 @@ const de = {
   "power.active": "Energiesparen aktiv",
   "power.activeHint":
     "Energiesparen aktiv: Dein Computer läuft mit Akku, Hangar fragt seltener ab und hält die Sessions still.",
+  "power.softwareHint":
+    "Energiesparen aktiv: Dein Computer zeichnet ohne Grafikchip, darum hält Hangar die Animationen still und fragt seltener ab.",
   "system.usage": "Systemauslastung",
   "system.cpu": "CPU",
   "system.memory": "RAM",
@@ -4769,6 +4771,8 @@ const en: Record<MessageKey, string> = {
   "power.active": "Energy saving on",
   "power.activeHint":
     "Energy saving on: your computer runs on battery, so Hangar checks less often and keeps the sessions still.",
+  "power.softwareHint":
+    "Energy saving on: your computer draws without a graphics chip, so Hangar keeps the animations still and checks less often.",
   "system.usage": "System load",
   "system.cpu": "CPU",
   "system.memory": "RAM",
@@ -8215,6 +8219,8 @@ const el: Record<MessageKey, string> = {
   "power.active": "Εξοικονόμηση ενέργειας ενεργή",
   "power.activeHint":
     "Εξοικονόμηση ενέργειας ενεργή: ο υπολογιστής σου λειτουργεί με μπαταρία, έτσι το Hangar ελέγχει λιγότερο συχνά και κρατά τις συνεδρίες ακίνητες.",
+  "power.softwareHint":
+    "Εξοικονόμηση ενέργειας ενεργή: ο υπολογιστής σου σχεδιάζει χωρίς κάρτα γραφικών, έτσι το Hangar κρατά τις κινήσεις ακίνητες και ελέγχει λιγότερο συχνά.",
   "system.usage": "Φορτίο συστήματος",
   "system.cpu": "CPU",
   "system.memory": "RAM",
@@ -11724,6 +11730,8 @@ const es: Record<MessageKey, string> = {
   "power.active": "Ahorro de energía activo",
   "power.activeHint":
     "Ahorro de energía activo: tu equipo funciona con batería, así que Hangar consulta con menos frecuencia y mantiene quietas las sesiones.",
+  "power.softwareHint":
+    "Ahorro de energía activo: tu equipo dibuja sin chip gráfico, así que Hangar mantiene quietas las animaciones y consulta con menos frecuencia.",
   "system.usage": "Carga del sistema",
   "system.cpu": "CPU",
   "system.memory": "RAM",
@@ -15216,6 +15224,8 @@ const fr: Record<MessageKey, string> = {
   "power.active": "Économie d’énergie active",
   "power.activeHint":
     "Économie d’énergie active : ton ordinateur fonctionne sur batterie, Hangar interroge donc moins souvent et garde les sessions immobiles.",
+  "power.softwareHint":
+    "Économie d’énergie active : ton ordinateur dessine sans puce graphique, Hangar garde donc les animations immobiles et interroge moins souvent.",
   "system.usage": "Charge du système",
   "system.cpu": "CPU",
   "system.memory": "RAM",
@@ -18713,6 +18723,8 @@ const it: Record<MessageKey, string> = {
   "power.active": "Risparmio energetico attivo",
   "power.activeHint":
     "Risparmio energetico attivo: il computer funziona a batteria, quindi Hangar controlla meno spesso e tiene ferme le sessioni.",
+  "power.softwareHint":
+    "Risparmio energetico attivo: il computer disegna senza chip grafico, quindi Hangar tiene ferme le animazioni e controlla meno spesso.",
   "system.usage": "Carico di sistema",
   "system.cpu": "CPU",
   "system.memory": "RAM",
@@ -22199,6 +22211,8 @@ const ja: Record<MessageKey, string> = {
   "power.active": "省電力が有効",
   "power.activeHint":
     "省電力が有効: バッテリーで動作しているため、Hangar は確認の頻度を下げ、セッションの点滅を止めています。",
+  "power.softwareHint":
+    "省電力が有効: グラフィックチップなしで描画しているため、Hangar はアニメーションを止め、確認の頻度を下げています。",
   "system.usage": "システム負荷",
   "system.cpu": "CPU",
   "system.memory": "RAM",
@@ -25661,6 +25675,8 @@ const pl: Record<MessageKey, string> = {
   "power.active": "Oszczędzanie energii włączone",
   "power.activeHint":
     "Oszczędzanie energii włączone: komputer działa na baterii, więc Hangar sprawdza rzadziej i zatrzymuje pulsowanie sesji.",
+  "power.softwareHint":
+    "Oszczędzanie energii włączone: komputer rysuje bez układu graficznego, więc Hangar zatrzymuje animacje i sprawdza rzadziej.",
   "system.usage": "Obciążenie systemu",
   "system.cpu": "CPU",
   "system.memory": "RAM",
@@ -29110,6 +29126,8 @@ const pt: Record<MessageKey, string> = {
   "power.active": "Economia de energia ativa",
   "power.activeHint":
     "Economia de energia ativa: o computador funciona na bateria, então o Hangar consulta com menos frequência e mantém as sessões paradas.",
+  "power.softwareHint":
+    "Economia de energia ativa: o computador desenha sem chip gráfico, então o Hangar mantém as animações paradas e consulta com menos frequência.",
   "system.usage": "Carga do sistema",
   "system.cpu": "CPU",
   "system.memory": "RAM",
@@ -32563,6 +32581,8 @@ const ru: Record<MessageKey, string> = {
   "power.active": "Экономия энергии включена",
   "power.activeHint":
     "Экономия энергии включена: компьютер работает от батареи, поэтому Hangar проверяет реже и не анимирует сессии.",
+  "power.softwareHint":
+    "Экономия энергии включена: компьютер рисует без видеочипа, поэтому Hangar останавливает анимации и проверяет реже.",
   "system.usage": "Нагрузка системы",
   "system.cpu": "CPU",
   "system.memory": "ОЗУ",
@@ -35991,6 +36011,8 @@ const tr: Record<MessageKey, string> = {
   "power.active": "Enerji tasarrufu açık",
   "power.activeHint":
     "Enerji tasarrufu açık: bilgisayarın pilde çalışıyor, bu yüzden Hangar daha seyrek kontrol eder ve oturumları durgun tutar.",
+  "power.softwareHint":
+    "Enerji tasarrufu açık: bilgisayarın grafik çipi olmadan çiziyor, bu yüzden Hangar animasyonları durdurur ve daha seyrek kontrol eder.",
   "system.usage": "Sistem yükü",
   "system.cpu": "CPU",
   "system.memory": "RAM",
@@ -39353,6 +39375,8 @@ const zh: Record<MessageKey, string> = {
     "电脑使用电池时，Hangar 每 5 秒才读取一次 CPU、内存和 GPU，每分钟读取一次分支，闪动的会话保持静止。接通电源时一切照常。",
   "power.active": "节能已开启",
   "power.activeHint": "节能已开启: 电脑正在使用电池，Hangar 减少查询次数并让会话保持静止。",
+  "power.softwareHint":
+    "节能已开启: 电脑没有使用图形芯片绘制，Hangar 让动画保持静止并减少查询次数。",
   "system.usage": "系统负载",
   "system.cpu": "CPU",
   "system.memory": "内存",

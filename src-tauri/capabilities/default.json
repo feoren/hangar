@@ -89,6 +89,7 @@
     "allow-session-resources",
     "allow-system-usage",
     "allow-power-state",
+    "allow-software-rendering",
     "allow-local-llm-status",
     "allow-local-llm-refresh",
     "allow-hf-search",

@@ -2693,3 +2693,7 @@ Pages changed: [[0013-linux-release]], [[agent-workflow-features]].
 ## [2026-12-17] maintenance | Bug sweep across the app
 A file chosen in the detached panel's tree now reaches the main window (`fileChosen`), so a snippet's `{{file}}` works there too; the notes panel saves and titles an open note when the focus leaves it but keeps it open, so later input still expects the version read last.
 Pages changed: [[notes]].
+
+## [2026-12-18] ingest | Software rendering in a Linux VM
+Measured Hangar in a VM without 3D acceleration and how WebKitGTK names its renderer; Hangar now saves energy where it draws without a graphics processor.
+Pages changed: [[software-rendering]], [[software-rendering-measurement]], [[power-detection]].

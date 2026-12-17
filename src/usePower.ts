@@ -8,6 +8,7 @@ import { useSyncExternalStore } from "react";
 
 import { api, POWER_CHANGED } from "./api";
 import { PowerStore, SAVING_CLASS, type PowerState } from "./power";
+import { softwareRendering } from "./renderer";
 
 const store = new PowerStore();
 let started = false;
@@ -34,11 +35,20 @@ export function startPowerWatch(): void {
   if (started || typeof document === "undefined") return;
   started = true;
   store.subscribe(applyClass);
+  // Drawing without a graphics processor saves from the start, battery or not: the window can
+  // tell where WebGL names its rasterizer (renderer.ts), the backend where WebKitGTK masks it.
+  store.setSoftware(softwareRendering());
   try {
     listen(POWER_CHANGED, (event) => {
       store.accept(event.payload);
     }).catch(() => undefined);
     read();
+    api
+      .softwareRendering()
+      .then((value) => {
+        if (value === true) store.setSoftware(true);
+      })
+      .catch(() => undefined);
     window.addEventListener("focus", read);
     document.addEventListener("visibilitychange", refreshWhenVisible);
   } catch {
@@ -72,4 +82,9 @@ export function usePowerState(): PowerState {
 
 export function usePowerSaving(): boolean {
   return useSyncExternalStore(subscribe, () => store.saving());
+}
+
+/** Why Hangar saves energy right now, or `null` while it does not. */
+export function usePowerSavingReason(): "battery" | "software" | null {
+  return useSyncExternalStore(subscribe, () => store.reason());
 }

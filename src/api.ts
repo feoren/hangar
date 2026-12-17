@@ -920,6 +920,8 @@ export const api = {
   systemUsage: () => invoke<unknown>("system_usage"),
   /** Battery or AC, read afresh (power.ts parses it). */
   powerState: () => invoke<unknown>("power_state"),
+  /** Whether the window is drawn without a graphics processor, as far as the backend can tell. */
+  softwareRendering: () => invoke<unknown>("software_rendering"),
   /** Whether the local servers run and their models; check with `parseLocalLlmState`. */
   localLlmStatus: () => invoke<unknown>("local_llm_status"),
   /** Probes both servers at once and answers with the new state, as `localLlmStatus`. */

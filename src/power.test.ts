@@ -46,6 +46,13 @@ describe("savingActive", () => {
       expect(savingActive(state, true)).toBe(false);
     }
   });
+
+  it("always saves where the window is drawn without a graphics processor", () => {
+    for (const state of ["ac", "noBattery", "unknown", "battery"] as const) {
+      expect(savingActive(state, false, true)).toBe(true);
+      expect(savingActive(state, true, true)).toBe(true);
+    }
+  });
 });
 
 describe("pollInterval", () => {
@@ -91,6 +98,23 @@ describe("PowerStore", () => {
     expect(store.saving()).toBe(true);
   });
 
+  it("saves without a graphics processor whatever the setting and names why", () => {
+    const store = new PowerStore();
+    store.accept("noBattery");
+    store.setEnabled(false);
+    expect(store.reason()).toBeNull();
+    store.setSoftware(true);
+    expect(store.saving()).toBe(true);
+    expect(store.reason()).toBe("software");
+    store.accept("battery");
+    store.setEnabled(true);
+    expect(store.reason()).toBe("battery");
+    store.setSoftware(false);
+    store.accept("ac");
+    expect(store.saving()).toBe(false);
+    expect(store.reason()).toBeNull();
+  });
+
   it("tells its listeners only about a change", () => {
     const store = new PowerStore();
     let calls = 0;
@@ -104,9 +128,12 @@ describe("PowerStore", () => {
     store.accept("battery");
     store.setEnabled(false);
     expect(calls).toBe(3);
+    store.setSoftware(true);
+    store.setSoftware(true);
+    expect(calls).toBe(4);
     stop();
     store.accept("ac");
-    expect(calls).toBe(3);
+    expect(calls).toBe(4);
   });
 
   it("treats a malformed answer as unknown", () => {

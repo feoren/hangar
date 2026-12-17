@@ -77,6 +77,7 @@ const COMMANDS: &[&str] = &[
     "session_resources",
     "system_usage",
     "power_state",
+    "software_rendering",
     "local_llm_status",
     "local_llm_refresh",
     "local_servers",

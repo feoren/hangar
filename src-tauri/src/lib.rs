@@ -58,6 +58,7 @@ pub mod git_history;
 pub mod git_snapshots;
 pub mod github;
 pub mod gpu;
+pub mod graphics;
 pub mod hangar_channel;
 pub mod hangar_drive;
 pub mod hangar_note;
@@ -993,6 +994,7 @@ pub fn run() -> tauri::Result<()> {
             commands::session_resources,
             commands::system_usage,
             commands::power_state,
+            commands::software_rendering,
             commands::local_llm_status,
             commands::local_llm_refresh,
             commands::set_local_server_key,

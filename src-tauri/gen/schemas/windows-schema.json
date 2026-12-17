@@ -1641,6 +1641,12 @@
           "markdownDescription": "Enables the snapshot_take command without any pre-configured scope."
         },
         {
+          "description": "Enables the software_rendering command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-software-rendering",
+          "markdownDescription": "Enables the software_rendering command without any pre-configured scope."
+        },
+        {
           "description": "Enables the start_local_server command without any pre-configured scope.",
           "type": "string",
           "const": "allow-start-local-server",
@@ -3361,6 +3367,12 @@
           "type": "string",
           "const": "deny-snapshot-take",
           "markdownDescription": "Denies the snapshot_take command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the software_rendering command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-software-rendering",
+          "markdownDescription": "Denies the software_rendering command without any pre-configured scope."
         },
         {
           "description": "Denies the start_local_server command without any pre-configured scope.",

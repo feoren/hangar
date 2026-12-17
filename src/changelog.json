@@ -32,6 +32,20 @@
         "zh": "Linux：如果桌面不显示通知区域，关闭窗口现在会将其最小化，而不是隐藏到找不回来。"
       },
       {
+        "de": "Ohne Grafikchip, etwa in virtuellen Maschinen, spart Hangar von selbst Energie und hält die Animationen still, statt zwei Prozessorkerne zu belegen.",
+        "en": "Without a graphics chip, as in virtual machines, Hangar saves energy by itself and keeps the animations still instead of taking two processor cores.",
+        "el": "Χωρίς κάρτα γραφικών, όπως σε εικονικές μηχανές, το Hangar εξοικονομεί ενέργεια μόνο του και σταματά τις κινήσεις αντί να πιάνει δύο πυρήνες.",
+        "es": "Sin chip gráfico, como en máquinas virtuales, Hangar ahorra energía por sí solo y detiene las animaciones en vez de ocupar dos núcleos.",
+        "fr": "Sans puce graphique, comme dans une machine virtuelle, Hangar économise l'énergie de lui-même et fige les animations au lieu d'occuper deux cœurs.",
+        "it": "Senza chip grafico, come nelle macchine virtuali, Hangar risparmia energia da solo e ferma le animazioni invece di occupare due core.",
+        "ja": "仮想マシンなどグラフィックチップがない環境では、Hangar が自動で省電力になり、CPU コアを 2 つ使う代わりにアニメーションを止めます。",
+        "pl": "Bez układu graficznego, np. w maszynach wirtualnych, Hangar sam oszczędza energię i zatrzymuje animacje, zamiast zajmować dwa rdzenie.",
+        "pt": "Sem chip gráfico, como em máquinas virtuais, o Hangar poupa energia sozinho e para as animações em vez de ocupar dois núcleos.",
+        "ru": "Без видеочипа, например в виртуальных машинах, Hangar сам экономит энергию и останавливает анимации, а не занимает два ядра.",
+        "tr": "Grafik çipi yoksa, örneğin sanal makinelerde, Hangar kendiliğinden enerji tasarrufu yapar ve iki çekirdek yerine animasyonları durdurur.",
+        "zh": "没有图形芯片时（例如在虚拟机中），Hangar 会自动节能并让动画保持静止，而不再占用两个处理器核心。"
+      },
+      {
         "de": "Ruhiger Kaffee-Knopf: Er leuchtet nach dem Start dreimal auf und ruht dann, im Energiesparmodus ganz.",
         "en": "A calmer coffee button: it glows three times after the start and then rests, and stays still in power saving.",
         "el": "Πιο ήρεμο κουμπί καφέ: φωτίζεται τρεις φορές στην εκκίνηση και μετά ηρεμεί· στην εξοικονόμηση ενέργειας μένει ακίνητο.",

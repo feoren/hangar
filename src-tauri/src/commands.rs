@@ -2821,6 +2821,14 @@ pub async fn power_state(app: tauri::AppHandle) -> crate::power::PowerState {
     .unwrap_or_default()
 }
 
+/// Whether the window is drawn without a graphics processor, where only the backend can tell
+/// (Linux: the DRM drivers, `graphics.rs`); the window then saves energy as on battery. A few
+/// sysfs links, read once at start.
+#[tauri::command]
+pub fn software_rendering() -> bool {
+    crate::graphics::software_rendering()
+}
+
 /// The local LLM servers as last probed (local_llm.rs); later changes arrive as
 /// `local-llm-changed` events with the same shape.
 #[tauri::command]

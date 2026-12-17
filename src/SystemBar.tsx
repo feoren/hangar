@@ -13,7 +13,7 @@ import {
   type Gauge,
   type History,
 } from "./systemUsage";
-import { usePowerSaving } from "./usePower";
+import { usePowerSavingReason } from "./usePower";
 import { useSystemUsage } from "./useSystemUsage";
 
 const NAME_KEYS = { cpu: "system.cpu", memory: "system.memory", gpu: "system.gpu" } as const;
@@ -28,11 +28,11 @@ const NAME_KEYS = { cpu: "system.cpu", memory: "system.memory", gpu: "system.gpu
 export function SystemBar({ language }: { language: string }) {
   const t = useT();
   const { usage, history, tick } = useSystemUsage();
-  const saving = usePowerSaving();
+  const saving = usePowerSavingReason();
   // The very first reading knows memory only (CPU and GPU are rates and need a second one):
   // waiting for it keeps the bar from showing RAM alone and then jumping to three gauges.
   const shown = barPending(usage, tick) ? [] : GAUGES.filter((gauge) => usage[gauge] !== null);
-  if (shown.length === 0 && !saving) return null;
+  if (shown.length === 0 && saving === null) return null;
   return (
     <div className="system-bar" role="group" aria-label={t("system.usage")}>
       {shown.map((gauge) => (
@@ -48,21 +48,24 @@ export function SystemBar({ language }: { language: string }) {
           language={language}
         />
       ))}
-      <PowerIndicator active={saving} />
+      <PowerIndicator reason={saving} />
     </div>
   );
 }
 
-/** A quiet leaf at the bar's end while Hangar saves energy on battery; nothing otherwise. */
-export function PowerIndicator({ active }: { active: boolean }) {
+/**
+ * A quiet leaf at the bar's end while Hangar saves energy, on battery or because the window is
+ * drawn without a graphics processor; nothing otherwise.
+ */
+export function PowerIndicator({ reason }: { reason: "battery" | "software" | null }) {
   const t = useT();
-  if (!active) return null;
+  if (reason === null) return null;
   return (
     <span
       className="power-indicator"
       role="img"
       aria-label={t("power.active")}
-      title={t("power.activeHint")}
+      title={t(reason === "software" ? "power.softwareHint" : "power.activeHint")}
     >
       <LeafIcon size={12} />
     </span>

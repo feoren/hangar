@@ -27,9 +27,13 @@ export function powerKnown(state: PowerState): boolean {
   return state === "ac" || state === "battery" || state === "saver";
 }
 
-/** Saving is on while the machine runs on battery and the setting is on; on AC never. */
-export function savingActive(state: PowerState, enabled: boolean): boolean {
-  return enabled && (state === "battery" || state === "saver");
+/**
+ * Saving is on while the machine runs on battery and the setting is on, and always where the window
+ * is drawn without a graphics processor (renderer.ts): there every animation costs processor time
+ * whatever the power source, and a machine without a battery is not even offered the setting.
+ */
+export function savingActive(state: PowerState, enabled: boolean, software = false): boolean {
+  return software || (enabled && (state === "battery" || state === "saver"));
 }
 
 /** The periodic work that slows down while saving. */
@@ -89,6 +93,7 @@ export class PollTimer {
 export class PowerStore {
   private current: PowerState = "unknown";
   private enabled = true;
+  private software = false;
   private readonly listeners = new Set<() => void>();
 
   state(): PowerState {
@@ -96,7 +101,13 @@ export class PowerStore {
   }
 
   saving(): boolean {
-    return savingActive(this.current, this.enabled);
+    return savingActive(this.current, this.enabled, this.software);
+  }
+
+  /** Why saving is on: the battery, the software rasterizer, or `null` while it is off. */
+  reason(): "battery" | "software" | null {
+    if (savingActive(this.current, this.enabled)) return "battery";
+    return this.software ? "software" : null;
   }
 
   /** A state from the backend (command answer or event). */
@@ -111,6 +122,13 @@ export class PowerStore {
   setEnabled(on: boolean): void {
     if (on === this.enabled) return;
     this.enabled = on;
+    this.notify();
+  }
+
+  /** Whether the window is drawn by a software rasterizer (renderer.ts). */
+  setSoftware(on: boolean): void {
+    if (on === this.software) return;
+    this.software = on;
     this.notify();
   }
 
