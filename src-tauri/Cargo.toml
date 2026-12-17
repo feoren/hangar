@@ -138,7 +138,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 # exception to MIT/Apache-2.0 (public domain dedication, no obligations); notify-types is
 # MIT/Apache-2.0. Adds notify, notify-types and on Linux inotify, on macOS objc2-core-services;
 # walkdir, crossbeam and the rest are already in the tree.
-notify = "8.2"
+notify = "9.0"
 # Local dictation (dictation/): speech to text on this machine, nothing leaves it. whisper.cpp
 # (MIT, ggml-org) through its Rust binding (Unlicense; the GitHub repo is archived, development
 # continues on Codeberg, hence the exact pin). Alternatives: Vosk (weaker in German, no
