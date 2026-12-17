@@ -23,13 +23,18 @@ function accept(value: unknown): void {
 function start(): void {
   if (started) return;
   started = true;
+  // The first answer may arrive after a change sent meanwhile; the change is the newer one.
+  let changed = false;
   try {
     listen(SUB_AGENT_COUNTS_CHANGED, (event) => {
+      changed = true;
       accept(event.payload);
     }).catch(() => undefined);
     api
       .subAgentCounts()
-      .then(accept)
+      .then((value) => {
+        if (!changed) accept(value);
+      })
       .catch(() => undefined);
   } catch {
     // Outside Tauri (browser preview) there are no backend events.

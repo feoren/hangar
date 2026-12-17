@@ -229,5 +229,10 @@ describe("suggestedPr", () => {
     expect(canCreatePr("   ")).toBe(false);
     expect(canCreatePr("a\nb")).toBe(false);
     expect(canCreatePr("x".repeat(257))).toBe(false);
+    // Counted in characters like the backend, so an emoji is one.
+    expect(canCreatePr("\u{1F680}".repeat(256))).toBe(true);
+    expect(suggestedPr(draft({ commits: ["\u{1F680}".repeat(300)] })).title).toBe(
+      "\u{1F680}".repeat(256),
+    );
   });
 });

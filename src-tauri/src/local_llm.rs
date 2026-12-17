@@ -1573,8 +1573,13 @@ mod tests {
         assert_eq!(monitor.current(), second);
         // A refresh with the same state is no change; a flip is.
         assert_eq!(monitor.refresh(), (second, false));
-        fetch.0.store(true, Ordering::Relaxed);
+        // The thread dropped its sender once it ended: it can no longer see the flip first.
         monitor.stop();
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+        fetch.0.store(true, Ordering::Relaxed);
         let (state, changed) = monitor.refresh();
         assert!(changed && state.ollama.running);
     }

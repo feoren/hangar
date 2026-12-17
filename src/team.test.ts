@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createTranslator } from "./i18n";
 import {
+  clockTime,
   ARM_DELAY_MS,
   admissionKey,
   armDelayLeft,
@@ -1003,5 +1004,15 @@ describe("full team log", () => {
     expect(statusLine(noOwner, t)?.text).toBe(t("team.status.noWebsiteOwner"));
     expect(t("team.status.noWebsiteOwner")).not.toBe(t("team.status.ownerMismatch"));
     expect(t("team.logFull.notice")).toContain("voll");
+  });
+});
+
+describe("clockTime", () => {
+  it("names the day as soon as it is not today", () => {
+    const now = new Date(2026, 11, 17, 0, 30).getTime();
+    const today = clockTime(new Date(2026, 11, 17, 0, 5).getTime(), now);
+    const yesterday = clockTime(new Date(2026, 11, 16, 23, 5).getTime(), now);
+    expect(today).not.toContain("17");
+    expect(yesterday).toContain("16");
   });
 });

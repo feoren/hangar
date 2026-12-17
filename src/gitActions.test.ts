@@ -8,6 +8,7 @@ import {
   GIT_MAX_PATHS,
   isConflict,
   lineComment,
+  followLine,
   newLineNumbers,
   parseCommitOutcome,
   pathBatches,
@@ -208,6 +209,21 @@ describe("newLineNumbers", () => {
     expect(newLineNumbers([" stray", "@@ broken @@", "+x"])).toEqual([null, null, null]);
     // Combined diffs of merges have more than one old side.
     expect(newLineNumbers(["@@@ -1,2 -1,2 +1,3 @@@", "  x"])).toEqual([null, 1]);
+  });
+});
+
+describe("followLine", () => {
+  const before = ["@@ -1,2 +1,3 @@", " a", "+b", " c"];
+
+  it("finds a line again at its number, else by its text", () => {
+    expect(followLine(before, 2, before)).toBe(2);
+    expect(followLine(before, 2, ["@@ -1,2 +1,4 @@", "+new", " a", "+b", " c"])).toBe(3);
+  });
+
+  it("gives up on a line that is gone or stands there twice", () => {
+    expect(followLine(before, 2, ["@@ -1,2 +1,2 @@", " a", " c"])).toBeNull();
+    expect(followLine(before, 2, ["@@ -1 +1,4 @@", "+x", "+y", "+z", "+b", "+b"])).toBeNull();
+    expect(followLine(before, 0, before)).toBeNull();
   });
 });
 

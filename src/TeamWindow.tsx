@@ -197,6 +197,8 @@ export function TeamWindow(props: {
       />
     ) : (
       <TeamNow
+        // Also here: an open form must never send one project's text to another team.
+        key={project.id}
         project={project}
         status={status}
         busy={teamStore.busy.has(project.id)}

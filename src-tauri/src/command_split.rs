@@ -1190,11 +1190,19 @@ fn lex_powershell(text: &str) -> Words {
                 }
             }
             '-' if !w.in_word && next == Some('-') && chars.get(i + 2) == Some(&'%') => {
-                // `--%`: the rest of the line goes to the program as it is.
+                // `--%`: the rest goes to the program as it is, up to the end of the line, `|` or
+                // `&&` outside double quotes (PowerShell's own parser, measured on 7.x).
                 w.end_word();
                 i += 3;
                 let start = i;
+                let mut quoted = false;
                 while i < chars.len() && chars[i] != '\n' {
+                    let ends =
+                        chars[i] == '|' || (chars[i] == '&' && chars.get(i + 1) == Some(&'&'));
+                    if !quoted && ends {
+                        break;
+                    }
+                    quoted ^= ps_double(chars[i]);
                     i += 1;
                 }
                 for word in text_of(&chars, start, i).split_whitespace() {

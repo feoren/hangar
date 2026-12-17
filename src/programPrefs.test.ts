@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Profile } from "./api";
 import { BADGE_COLORS, badgeColor } from "./format";
 import {
+  knownOrder,
   arrangedProfiles,
   availableProfiles,
   DEFAULT_PROGRAM_PREFS,
@@ -221,5 +222,12 @@ describe("image files", () => {
     expect(iconFileProblem("image/jpeg", 2000)).toBe("type");
     expect(iconFileProblem("image/png", MAX_ICON_FILE_BYTES + 1)).toBe("size");
     expect(iconFileProblem("image/png", 0)).toBe("size");
+  });
+});
+
+describe("knownOrder", () => {
+  it("keeps the place of a program not installed right now", () => {
+    const profiles = [profile("a"), profile("b", false), profile("c")];
+    expect(knownOrder(profiles, prefs({ order: ["b", "a"] }))).toEqual(["b", "a", "c"]);
   });
 });

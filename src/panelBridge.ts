@@ -32,7 +32,9 @@ export type PanelMessage =
   | { kind: "showSession"; sessionId: number }
   | { kind: "ready" }
   /** Whether the panel's notes have a note open (a capture goes into it, ADR 0027). */
-  | { kind: "noteOpen"; open: boolean };
+  | { kind: "noteOpen"; open: boolean }
+  /** A file of the panel's session was chosen in its tree: what `{{file}}` means there. */
+  | { kind: "fileChosen"; sessionId: number; path: string };
 
 export type PanelCommand =
   /** Ctrl+Shift+N in the main window: start a new quick note. */
@@ -122,6 +124,12 @@ export function parsePanelMessage(payload: unknown): PanelMessage | null {
     case "noteOpen": {
       const open = field(value, "open");
       return typeof open === "boolean" ? { kind: "noteOpen", open } : null;
+    }
+    case "fileChosen": {
+      const sessionId = field(value, "sessionId");
+      const path = field(value, "path");
+      if (!isId(sessionId) || typeof path !== "string" || path === "") return null;
+      return path.length > MAX_NOTE_PATH ? null : { kind: "fileChosen", sessionId, path };
     }
     default:
       return null;

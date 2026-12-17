@@ -5,7 +5,6 @@ import { useEventLog } from "./activityStore";
 import { api, errorText, parseFolderListing, parsePathIndex, type PathIndex } from "./api";
 import { Avatar } from "./Avatar";
 import { isFileLevel, type ChangeKind, type ClaimsSnapshot } from "./claims";
-import { rememberFile } from "./fileContext";
 import {
   HEAT_WINDOWS,
   heatLevel,
@@ -176,6 +175,8 @@ interface Props {
    * panes). Without it, rows do not drag.
    */
   onDragPath?: (drag: PathDrag) => void;
+  /** A file was opened or selected: what a snippet's {{file}} means for the session. */
+  onFileChosen: (sessionId: number, path: string) => void;
 }
 
 /**
@@ -200,7 +201,7 @@ export function FilesPanel(props: Props) {
 }
 
 function SessionTree(props: Props & { session: { id: number; cwd: string } }) {
-  const { session, claims, activities, nameOf } = props;
+  const { session, claims, activities, nameOf, onFileChosen } = props;
   const t = useT();
   const [state, dispatch] = useReducer(treeReducer, savedTrees.get(session.id) ?? INITIAL_TREE);
   const stateRef = useRef(state);
@@ -227,7 +228,7 @@ function SessionTree(props: Props & { session: { id: number; cwd: string } }) {
   }, [openError]);
   const openFile = (path: string) => {
     setOpenError(null);
-    rememberFile(session.id, path);
+    onFileChosen(session.id, path);
     api.openFileViewer(session.id, path).catch((error: unknown) => {
       setOpenError(t("files.openFailed", { error: errorText(error) }));
     });
@@ -471,8 +472,8 @@ function SessionTree(props: Props & { session: { id: number; cwd: string } }) {
   const focusedFile =
     itemRows.find((row) => row.path === state.focused && row.entry.kind === "file")?.path ?? null;
   useEffect(() => {
-    if (focusedFile !== null) rememberFile(session.id, focusedFile);
-  }, [focusedFile, session.id]);
+    if (focusedFile !== null) onFileChosen(session.id, focusedFile);
+  }, [focusedFile, session.id, onFileChosen]);
 
   useEffect(() => {
     if (!wantFocus.current || state.focused === null) return;

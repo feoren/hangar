@@ -166,7 +166,16 @@ function ReserveForm(props: {
   };
 
   return (
-    <form className="team-task-form" onSubmit={submit}>
+    <form
+      className="team-task-form"
+      onSubmit={submit}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        // Escape closes the form only, not the Team window around it.
+        event.stopPropagation();
+        props.onDone();
+      }}
+    >
       <label className="team-task-field" htmlFor={`${ids}-title`}>
         {t("team.tasks.titleLabel")}
       </label>
@@ -181,12 +190,6 @@ function ReserveForm(props: {
         autoFocus
         onChange={(event) => {
           setTitle(event.currentTarget.value);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          // Escape closes the form only, not the Team window around it.
-          event.stopPropagation();
-          props.onDone();
         }}
       />
       {props.sessions.length > 0 && (

@@ -22,6 +22,7 @@ import {
   sliderSteps,
   SNAPSHOTS_CHANGED,
   snapshotTitle,
+  stepKey,
   stepAtPosition,
   timelineErrorText,
   type Skipped,
@@ -72,12 +73,11 @@ export function TimelineView({ sessionId, reload, language, working, onBusy, onR
   const [changed, setChanged] = useState(0);
   const [answer, setAnswer] = useState<{ key: string; load: ListLoad } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
-  const [details, setDetails] = useState<ReadonlyMap<number, DetailLoad>>(() => new Map());
   const [asking, setAsking] = useState<Snapshot | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  /** What the slider's steps changed, read once: a snapshot never changes. */
-  const [sliderDetails] = useState(() => new Map<number, GitDiff>());
+  /** What each step changed, by `stepKey`: read once, a snapshot itself never changes. */
+  const [details] = useState(() => new Map<string, GitDiff>());
   /** The step the slider rests on (its number); `null`: the newest. */
   const [picked, setPicked] = useState<number | null>(null);
   /** The list of every step below the slider; folded away while a slider is there. */
@@ -140,35 +140,10 @@ export function TimelineView({ sessionId, reload, language, working, onBusy, onR
     [onBusy],
   );
 
-  const readStep = (number: number) => {
-    setDetails((current) => new Map(current).set(number, { kind: "loading" }));
-    const settle = (detail: DetailLoad) => {
-      setDetails((current) => new Map(current).set(number, detail));
-    };
-    api
-      .snapshotDiff(sessionId, number)
-      .then((value) => {
-        const result = parseGitDiff(value);
-        settle(
-          result === null
-            ? { kind: "error", text: t("timeline.diffFailed", { error: t("error.unknown") }) }
-            : { kind: "done", result },
-        );
-      })
-      .catch((e: unknown) => {
-        settle({ kind: "error", text: timelineErrorText(e, "timeline.diffFailed", t) });
-      });
-  };
-
   const toggle = (number: number) => {
-    const open = expanded.has(number);
     const next = new Set(expanded);
-    if (open) next.delete(number);
-    else next.add(number);
+    if (!next.delete(number)) next.add(number);
     setExpanded(next);
-    // A snapshot never changes, so its diff is read once; a failed read is tried again.
-    const known = details.get(number);
-    if (!open && (known === undefined || known.kind === "error")) readStep(number);
   };
 
   const restore = (entry: Snapshot) => {
@@ -277,11 +252,13 @@ export function TimelineView({ sessionId, reload, language, working, onBusy, onR
             </button>
           </div>
           {!restorable && <p className="commit-note">{t("timeline.restoreBusy")}</p>}
-          <SliderStepDetail
-            key={selected.number}
+          <StepChanges
+            key={stepKey(list, selected.number)}
             sessionId={sessionId}
             number={selected.number}
-            cache={sliderDetails}
+            cacheKey={stepKey(list, selected.number)}
+            cache={details}
+            restMs={SLIDER_REST_MS}
           />
         </div>
       )}
@@ -295,7 +272,6 @@ export function TimelineView({ sessionId, reload, language, working, onBusy, onR
                 key={entry.number}
                 entry={entry}
                 open={expanded.has(entry.number)}
-                detail={details.get(entry.number)}
                 age={commitAge(entry.createdAt, now, language)}
                 date={commitDate(entry.createdAt, language)}
                 restoring={restoring}
@@ -308,7 +284,16 @@ export function TimelineView({ sessionId, reload, language, working, onBusy, onR
                   // The other sessions in the folder may have changed since the list was read.
                   setChanged((value) => value + 1);
                 }}
-              />
+              >
+                <StepChanges
+                  key={stepKey(list, entry.number)}
+                  sessionId={sessionId}
+                  number={entry.number}
+                  cacheKey={stepKey(list, entry.number)}
+                  cache={details}
+                  restMs={0}
+                />
+              </StepItem>
             ))}
           </ul>
         )
@@ -375,17 +360,16 @@ function NoticeLine({ notice }: { notice: Notice }) {
 function StepItem({
   entry,
   open,
-  detail,
   age,
   date,
   restoring,
   restorable,
   onToggle,
   onRestore,
+  children,
 }: {
   entry: Snapshot;
   open: boolean;
-  detail: DetailLoad | undefined;
   age: string;
   date: string;
   restoring: boolean;
@@ -393,6 +377,8 @@ function StepItem({
   restorable: boolean;
   onToggle: () => void;
   onRestore: () => void;
+  /** The step's changes, shown while open. */
+  children: React.ReactNode;
 }) {
   const t = useT();
   const title = snapshotTitle(entry);
@@ -432,7 +418,7 @@ function StepItem({
             {t("timeline.restore")}
           </button>
           {!restorable && <p className="commit-note">{t("timeline.restoreBusy")}</p>}
-          <StepDetail detail={detail} />
+          {children}
         </div>
       )}
     </li>
@@ -450,30 +436,35 @@ function stepLabel(entry: Snapshot, t: Translate): string {
 const SLIDER_REST_MS = 150;
 
 /**
- * The changes of the step under the slider. Read when the slider rests on it and kept, so
- * moving back and forth costs no further call.
+ * The changes of one step. Read once the step was shown for `restMs` and kept in `cache`, so
+ * coming back to it costs no further call; a failed read is tried again then.
  */
-function SliderStepDetail({
+function StepChanges({
   sessionId,
   number,
+  cacheKey,
   cache,
+  restMs,
 }: {
   sessionId: number;
   number: number;
-  cache: Map<number, GitDiff>;
+  /** `stepKey`; the parent remounts this view when it changes. */
+  cacheKey: string;
+  cache: Map<string, GitDiff>;
+  restMs: number;
 }) {
   const t = useT();
   const [answer, setAnswer] = useState<DetailLoad | null>(null);
-  const known = cache.get(number);
+  const known = cache.get(cacheKey);
   useEffect(() => {
-    if (cache.has(number)) return;
+    if (cache.has(cacheKey)) return;
     let live = true;
     const timer = window.setTimeout(() => {
       api
         .snapshotDiff(sessionId, number)
         .then((value) => {
           const result = parseGitDiff(value);
-          if (result !== null) cache.set(number, result);
+          if (result !== null) cache.set(cacheKey, result);
           if (live) {
             setAnswer(
               result === null
@@ -487,14 +478,14 @@ function SliderStepDetail({
             setAnswer({ kind: "error", text: timelineErrorText(e, "timeline.diffFailed", t) });
           }
         });
-    }, SLIDER_REST_MS);
+    }, restMs);
     return () => {
       live = false;
       window.clearTimeout(timer);
     };
     // `t` only changes with the language; the step itself never changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, number, cache]);
+  }, [sessionId, number, cacheKey, cache, restMs]);
   return (
     <StepDetail
       detail={known === undefined ? (answer ?? undefined) : { kind: "done", result: known }}

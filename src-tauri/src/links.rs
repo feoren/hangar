@@ -1229,6 +1229,18 @@ impl LinkQueue {
         }
     }
 
+    /// What waits in group `group` to go on its own waits for a click from now on, what the brake
+    /// held included. A message claimed for a paste stays claimed: its text may already be in the
+    /// target, and a click must not paste it again.
+    pub fn hold_group(&mut self, group: GroupId) {
+        for message in &mut self.messages {
+            if message.group == group {
+                message.auto = false;
+                message.braked = false;
+            }
+        }
+    }
+
     /// Takes message `id` at `now` for a paste, the first of two steps (then [`Self::remove`]): a
     /// second paste of it is refused until [`Self::hold`] frees it again or the claim runs out
     /// ([`Self::release_stale`]). Such a message is never pasted on its own again.
@@ -1251,7 +1263,10 @@ impl LinkQueue {
     pub fn release_stale(&mut self, now: i64) -> bool {
         let mut changed = false;
         for message in &mut self.messages {
-            if message.claimed && now.saturating_sub(message.claimed_at) >= CLAIM_TIMEOUT_MS {
+            // Either way: a clock set back must not keep a claim alive until it caught up.
+            if message.claimed
+                && now.saturating_sub(message.claimed_at).saturating_abs() >= CLAIM_TIMEOUT_MS
+            {
                 message.claimed = false;
                 message.auto = false;
                 message.braked = false;
@@ -1948,6 +1963,16 @@ mod tests {
         assert!(queue.release_stale(CLAIM_TIMEOUT_MS));
         assert!(!queue.get(id).unwrap().claimed);
         assert!(!queue.release_stale(CLAIM_TIMEOUT_MS * 2));
+        // A clock set back far ends a claim too.
+        assert!(queue.claim(id, CLAIM_TIMEOUT_MS * 3).is_ok());
+        assert!(queue.release_stale(0));
+        // "Ask before pasting" during a paste keeps the claim: a click must not paste it twice.
+        let pasting = queue.push(outgoing(1, 2)).unwrap();
+        let group = queue.get(pasting).unwrap().group;
+        assert!(queue.claim(pasting, 0).is_ok());
+        queue.hold_group(group);
+        assert!(!queue.get(pasting).unwrap().auto);
+        assert_eq!(queue.claim(pasting, 0).unwrap_err(), LinkError::Claimed);
         // What a leaver sent waits for a click.
         let other = queue.push(outgoing(3, 1)).unwrap();
         assert!(queue.hold_from(1));

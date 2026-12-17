@@ -77,8 +77,15 @@ const SIGNED_OUT_TTL: Duration = Duration::from_secs(30);
 const DEFAULT_NAMES: [&str; 2] = ["main", "master"];
 
 /// Variables gh reads that would point it elsewhere than the repository Hangar names, make it
-/// print debugging output, or treat the pipe as a terminal.
-const GH_REMOVED_VARIABLES: [&str; 5] = ["GH_HOST", "GH_REPO", "GH_DEBUG", "DEBUG", "GH_FORCE_TTY"];
+/// print debugging output, treat the pipe as a terminal, or color its JSON in spite of `NO_COLOR`.
+const GH_REMOVED_VARIABLES: [&str; 6] = [
+    "GH_HOST",
+    "GH_REPO",
+    "GH_DEBUG",
+    "DEBUG",
+    "GH_FORCE_TTY",
+    "CLICOLOR_FORCE",
+];
 /// Set for every call: no prompt (stdin is empty anyway), no notices, no animation, no color.
 const GH_VARIABLES: [(&str, &str); 5] = [
     ("GH_PROMPT_DISABLED", "1"),
@@ -1081,6 +1088,9 @@ fn commit_subjects(
         &target.root,
         [
             "log",
+            // `log.showSignature` of the user's config would run gpg and print its lines
+            // between the subjects.
+            "--no-show-signature",
             "--no-merges",
             "--format=%s",
             max.as_str(),
@@ -1660,6 +1670,64 @@ mod tests {
             base_ref: "refs/remotes/origin/main".into(),
             ahead,
         }
+    }
+
+    #[test]
+    fn nothing_in_the_environment_colors_the_json_of_gh() {
+        let gh = Gh::stand_in("gh".into(), Vec::new());
+        let command = gh.command(Path::new("."), &["issue", "list"]);
+        let set = |name: &str| {
+            command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.is_some())
+        };
+        assert_eq!(set("CLICOLOR_FORCE"), Some(false), "removed");
+        assert_eq!(set("NO_COLOR"), Some(true));
+    }
+
+    #[test]
+    fn signature_lines_never_count_as_commit_subjects() {
+        let Some(git) = git() else { return };
+        let dir = TempDir::new("github-signed-subjects");
+        let repo = dir.path().join("repo");
+        init_repo(&git, &repo);
+        git_ok(
+            &git,
+            &repo,
+            &["commit", "--quiet", "--allow-empty", "-m", "base"],
+        );
+        let read = |args: &[&str]| {
+            let deadline = Instant::now() + git::TIMEOUT;
+            let output = git
+                .run(&repo, args.iter().copied(), deadline, 4096)
+                .unwrap();
+            assert!(output.success, "{args:?}");
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        };
+        let (tree, parent) = (
+            read(&["rev-parse", "HEAD^{tree}"]),
+            read(&["rev-parse", "HEAD"]),
+        );
+        let person = "Hangar Test <test@example.invalid> 1794614400 +0000";
+        // Signed by nobody known, so git has something to say about it.
+        let signed = format!(
+            "tree {tree}\nparent {parent}\nauthor {person}\ncommitter {person}\n\
+             gpgsig -----BEGIN SSH SIGNATURE-----\n AAAA\n -----END SSH SIGNATURE-----\n\n\
+             the subject\n"
+        );
+        std::fs::write(repo.join("signed"), signed).unwrap();
+        let commit = read(&["hash-object", "-t", "commit", "-w", "signed"]);
+        git_ok(&git, &repo, &["update-ref", "refs/heads/topic", &commit]);
+        git_ok(&git, &repo, &["config", "log.showSignature", "true"]);
+        let target = PrTarget {
+            root: repo.clone(),
+            branch: "topic".into(),
+            base_ref: "refs/heads/main".into(),
+            ..target(1)
+        };
+        let subjects = commit_subjects(&git, &target, Instant::now() + git::TIMEOUT).unwrap();
+        assert_eq!(subjects, ["the subject"]);
     }
 
     #[test]

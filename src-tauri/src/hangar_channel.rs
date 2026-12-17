@@ -1566,8 +1566,12 @@ impl TeamRates {
     }
 }
 
-/// Steps 9 and 10: JSON with a numeric `version`, and that version 1.
+/// Steps 9 and 10: a JSON object with a numeric `version`, and that version 1. Checked by its
+/// first character, since serde also reads a struct from an array of its values.
 fn team_version(bytes: &[u8]) -> Result<(), TeamFail> {
+    if bytes.trim_ascii_start().first() != Some(&b'{') {
+        return Err(ErrorCode::BadRequest.into());
+    }
     let found: VersionOnly =
         serde_json::from_slice(bytes).map_err(|_| TeamFail::from(ErrorCode::BadRequest))?;
     if found.version.as_u64() == Some(MESSAGE_VERSION) {

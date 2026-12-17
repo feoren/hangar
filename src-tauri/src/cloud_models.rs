@@ -38,6 +38,8 @@ pub const MAX_MODELS: usize = 1000;
 pub const MAX_LABEL_CHARS: usize = 160;
 /// How long a fetched list is used before the next request.
 pub const CACHE_FOR: Duration = Duration::from_secs(60 * 60);
+/// How long an older list is used after a failed request before the next one.
+const RETRY_AFTER: Duration = Duration::from_secs(60);
 
 impl CloudProvider {
     /// The provider's public model list. Fixed here, never from the window.
@@ -355,10 +357,16 @@ impl CloudModels {
 /// The last list per provider and when it came.
 #[derive(Default)]
 pub struct ModelCache {
-    openrouter: Mutex<Option<(Instant, Vec<ListedModel>)>>,
+    openrouter: Mutex<Option<CachedList>>,
     /// Held while one request runs, so callers that come meanwhile wait for its list instead of
     /// asking again (single flight).
     openrouter_fetch: Mutex<()>,
+}
+
+/// A list and until when it is given out without asking again.
+struct CachedList {
+    until: Instant,
+    models: Vec<ListedModel>,
 }
 
 impl ModelCache {
@@ -393,8 +401,8 @@ impl ModelCache {
         let fresh_list = || {
             lock(slot)
                 .as_ref()
-                .filter(|(at, _)| now.saturating_duration_since(*at) < CACHE_FOR)
-                .map(|(_, models)| models.clone())
+                .filter(|list| now < list.until)
+                .map(|list| list.models.clone())
         };
         if let Some(models) = fresh_list() {
             return Ok(models);
@@ -416,11 +424,17 @@ impl ModelCache {
         let mut cached = lock(slot);
         match fresh {
             Ok(models) => {
-                *cached = Some((now, models.clone()));
+                *cached = Some(CachedList {
+                    until: now + CACHE_FOR,
+                    models: models.clone(),
+                });
                 Ok(models)
             }
-            Err(error) => match cached.as_ref() {
-                Some((_, models)) => Ok(models.clone()),
+            Err(error) => match cached.as_mut() {
+                Some(list) => {
+                    list.until = now + RETRY_AFTER;
+                    Ok(list.models.clone())
+                }
                 None => Err(error),
             },
         }
@@ -770,6 +784,11 @@ mod tests {
         let stale = start + CACHE_FOR;
         assert_eq!(cache.models(provider, true, &fetch, stale).unwrap(), first);
         assert_eq!(fetch.asked.load(Ordering::Relaxed), 2);
+        // For a moment nothing is asked again, so callers do not wait for a dead line in turn.
+        let soon = stale + RETRY_AFTER - Duration::from_secs(1);
+        assert_eq!(cache.models(provider, true, &fetch, soon).unwrap(), first);
+        assert_eq!(fetch.asked.load(Ordering::Relaxed), 2);
+        let stale = stale + RETRY_AFTER;
         // A new answer replaces it.
         *lock(&fetch.fetched) =
             Fixed::answer(r#"{"data":[{"id":"a/b","name":"A","supported_parameters":["tools"]}]}"#);

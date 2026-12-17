@@ -24604,7 +24604,7 @@ const pl: Record<MessageKey, string> = {
   "subAgents.logOff":
     "Tekst podagentów jest wyłączony w Ustawieniach, dlatego widać tu tylko narzędzia.",
   "subAgents.gap": "Pominięto wcześniejsze wpisy",
-  "subAgents.moreLines": "+{count} wierszy",
+  "subAgents.moreLines": "Więcej wierszy: {count}",
   "subAgents.failed": "Błąd",
   "subAgents.jumpToEnd": "Na koniec",
   "subAgents.gone": "Tego podagenta już nie ma.",
@@ -24700,7 +24700,7 @@ const pl: Record<MessageKey, string> = {
   "costs.uncounted":
     "Nieuwzględnione: {programs}. Ich zużycia nie da się wiarygodnie przypisać do sesji.",
   "costs.account":
-    "OpenRouter, wszystko wydane z twoim kluczem (wszystkie programy): dziś {today} kredytów (dzień UTC), łącznie {total} kredytów.",
+    "OpenRouter, wszystko wydane z twoim kluczem (wszystkie programy), w kredytach: dziś {today} (dzień UTC), łącznie {total}.",
   "costs.budget": "Dzienny budżet w dolarach USA",
   "costs.budgetNone": "Bez budżetu",
   "costs.budgetHelp":
@@ -25885,7 +25885,7 @@ const pl: Record<MessageKey, string> = {
   "hf.none": "Nic nie znaleziono. Spróbuj innej frazy.",
   "hf.more": "Wczytaj więcej",
   "hf.retry": "Spróbuj ponownie",
-  "hf.downloads": "{count} pobrań",
+  "hf.downloads": "Pobrania: {count}",
   "hf.license": "Licencja: {license}",
   "hf.licenseUnknown": "Licencja nieznana",
   "hf.gated": "Z ograniczonym dostępem",
@@ -25895,8 +25895,7 @@ const pl: Record<MessageKey, string> = {
   "hf.noVariants": "Ten model nie ma wariantu, który można zainstalować.",
   "hf.allTooBig":
     "Wszystkie warianty są za duże dla tego komputera. Nadal możesz jakiś zainstalować, ale będzie działał z trudem lub wcale.",
-  "hf.tooBigHidden":
-    "{count} większych wariantów jest za dużych dla tego komputera i jest ukrytych.",
+  "hf.tooBigHidden": "Ukryte większe warianty, za duże dla tego komputera: {count}.",
   "hf.tooBigHiddenOne": "Jeden większy wariant jest za duży dla tego komputera i jest ukryty.",
   "hf.showTooBig": "Pokaż",
   "hf.tooBigForPc": "Za duży dla twojego komputera",
@@ -25950,7 +25949,7 @@ const pl: Record<MessageKey, string> = {
     "{model} zostanie usunięty z {server}, co zwolni miejsce na dysku. Możesz go później zainstalować ponownie.",
   "hf.removeConfirm": "Usuń",
   "hf.multiFileOne": "Jeden wariant składa się z wielu plików, których {server} nie może pobrać.",
-  "hf.multiFile": "{count} warianty składają się z wielu plików, których {server} nie może pobrać.",
+  "hf.multiFile": "Warianty z wielu plików, których {server} nie może pobrać: {count}.",
   "hf.error.stalled":
     "{server} od dawna niczego nie pobiera. Sprawdź pobieranie w programie i spróbuj ponownie.",
   "hf.by": "od {owner}",
@@ -26087,7 +26086,7 @@ const pl: Record<MessageKey, string> = {
   "model.searchCloud": "Szukaj modelu…",
   "model.searchCloudHint": "Przeszukaj wszystkie modele {provider}",
   "model.top": "Top {count}",
-  "model.topHint": "{count} modeli najczęściej używanych z narzędziami w {provider}",
+  "model.topHint": "Modele najczęściej używane z narzędziami w {provider}: {count}",
   "model.topMenu": "Top {count} w {provider}",
   "model.topRanking": "Źródło: {provider} ({site}), stan na {date}",
   "model.topPopular": "Najczęściej używane w {provider} w zeszłym tygodniu, stan na {date}",
@@ -27606,7 +27605,7 @@ const pl: Record<MessageKey, string> = {
     "Dotyczy własnych ustawień Hangara (pliku reguł lub zapamiętanych odpowiedzi)",
   "guardRule.secretFile":
     "git add z plikiem, który zwykle zawiera sekrety (.env, .pem, .key, id_rsa, credentials.json)",
-  "gate.commandHidden": "Nie pokazano jeszcze {count} znaków",
+  "gate.commandHidden": "Niepokazane znaki: {count}",
   "gate.blockOnly":
     "Hangar nie może pokazać ani sprawdzić całości, więc możliwe jest tylko zablokowanie.",
   "gate.commandAppliesTo": "Dotyczy: {rules}",
@@ -31516,7 +31515,7 @@ const ru: Record<MessageKey, string> = {
   "subAgents.logOff":
     "Текст субагентов выключен в настройках, поэтому здесь видны только инструменты.",
   "subAgents.gap": "Более ранние записи пропущены",
-  "subAgents.moreLines": "+{count} строк",
+  "subAgents.moreLines": "Ещё строк: {count}",
   "subAgents.failed": "Ошибка",
   "subAgents.jumpToEnd": "В конец",
   "subAgents.gone": "Этого субагента больше нет.",
@@ -31611,7 +31610,7 @@ const ru: Record<MessageKey, string> = {
   "costs.providerPrices": "Цены моделей OpenRouter: {source}, получены {date}.",
   "costs.uncounted": "Не учтено: {programs}. Их расход нельзя надёжно привязать к сессии.",
   "costs.account":
-    "OpenRouter, всё, что потрачено с твоим ключом (все программы): сегодня {today} кредитов (день по UTC), всего {total} кредитов.",
+    "OpenRouter, всё, что потрачено с твоим ключом (все программы): сегодня {today} (день по UTC), всего {total}, в кредитах.",
   "costs.budget": "Дневной бюджет в долларах США",
   "costs.budgetNone": "Без бюджета",
   "costs.budgetHelp":
@@ -32784,7 +32783,7 @@ const ru: Record<MessageKey, string> = {
   "hf.none": "Ничего не найдено. Попробуй другой запрос.",
   "hf.more": "Загрузить ещё",
   "hf.retry": "Повторить",
-  "hf.downloads": "{count} загрузок",
+  "hf.downloads": "Загрузки: {count}",
   "hf.license": "Лицензия: {license}",
   "hf.licenseUnknown": "Лицензия неизвестна",
   "hf.gated": "С ограниченным доступом",
@@ -32794,8 +32793,7 @@ const ru: Record<MessageKey, string> = {
   "hf.noVariants": "У этой модели нет вариантов, которые можно установить.",
   "hf.allTooBig":
     "Все варианты слишком велики для этого компьютера. Установить можно, но работать они будут с трудом или не будут вовсе.",
-  "hf.tooBigHidden":
-    "{count} более крупных вариантов слишком велики для этого компьютера и скрыты.",
+  "hf.tooBigHidden": "Скрыто вариантов, слишком больших для этого компьютера: {count}.",
   "hf.tooBigHiddenOne": "Один более крупный вариант слишком велик для этого компьютера и скрыт.",
   "hf.showTooBig": "Показать",
   "hf.tooBigForPc": "Слишком велико для твоего компьютера",
@@ -32849,8 +32847,7 @@ const ru: Record<MessageKey, string> = {
   "hf.removeConfirm": "Удалить",
   "hf.multiFileOne":
     "Один вариант состоит из нескольких файлов, которые {server} не может загрузить.",
-  "hf.multiFile":
-    "{count} вариантов состоят из нескольких файлов, которые {server} не может загрузить.",
+  "hf.multiFile": "Варианты из нескольких файлов, которые {server} не может загрузить: {count}.",
   "hf.error.stalled":
     "{server} уже давно ничего не скачивает. Проверь загрузку там и попробуй снова.",
   "hf.by": "от {owner}",
@@ -32987,7 +32984,7 @@ const ru: Record<MessageKey, string> = {
   "model.searchCloud": "Найти модель…",
   "model.searchCloudHint": "Искать среди всех моделей {provider}",
   "model.top": "Топ {count}",
-  "model.topHint": "{count} моделей, которые чаще всего работают с инструментами в {provider}",
+  "model.topHint": "Модели, которые чаще всего работают с инструментами в {provider}: {count}",
   "model.topMenu": "Топ {count} в {provider}",
   "model.topRanking": "Источник: {provider} ({site}), на {date}",
   "model.topPopular": "Чаще всего использовались в {provider} на прошлой неделе, на {date}",
@@ -34502,7 +34499,7 @@ const ru: Record<MessageKey, string> = {
     "Затрагивает собственные настройки Hangar (файл правил или запомненные ответы)",
   "guardRule.secretFile":
     "git add с файлом, в котором обычно хранятся секреты (.env, .pem, .key, id_rsa, credentials.json)",
-  "gate.commandHidden": "Ещё {count} символов не показано",
+  "gate.commandHidden": "Не показано символов: {count}",
   "gate.blockOnly":
     "Hangar не может показать и проверить всё целиком, поэтому возможна только блокировка.",
   "gate.commandAppliesTo": "Относится к: {rules}",

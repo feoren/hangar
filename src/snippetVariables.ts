@@ -5,6 +5,7 @@
 // reading the values from git, the terminal and the file tree is the caller's job.
 
 import { mentionPath, quotePath, wslPath, type ShellKind } from "./pathQuote";
+import { cutUnits } from "./snippets";
 
 export const SNIPPET_VARIABLES = ["file", "branch", "selection", "diff", "folder"] as const;
 
@@ -332,7 +333,7 @@ export function capDiff(
 ): string {
   const text = diff.replace(/\s+$/, "");
   if (text.length <= max) return text;
-  const head = text.slice(0, max);
+  const head = cutUnits(text, max);
   const lastBreak = head.lastIndexOf("\n");
   const kept = lastBreak > 0 ? head.slice(0, lastBreak) : head;
   const total = text.split("\n").length;

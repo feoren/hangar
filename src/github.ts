@@ -3,6 +3,7 @@
 // built from an issue and the suggested pull request. Nothing here starts a process.
 
 import type { Translate } from "./i18n";
+import { cutUnits } from "./snippets";
 import { WORKTREE_BRANCH_PREFIX } from "./worktree";
 
 /** Whether the GitHub functions work for a folder (Rust `github::Readiness`). */
@@ -209,7 +210,7 @@ export function issueNumberOfBranch(branch: string): number | null {
 /** The session's name: `#42 Fix the login`, cut to a sidebar row. */
 export function issueSessionTitle(issue: Pick<GithubIssue, "number" | "title">): string {
   const title = `#${String(issue.number)} ${issue.title}`;
-  return title.length > SESSION_TITLE_MAX ? `${title.slice(0, SESSION_TITLE_MAX - 1)}…` : title;
+  return title.length > SESSION_TITLE_MAX ? `${cutUnits(title, SESSION_TITLE_MAX - 1)}…` : title;
 }
 
 /**
@@ -229,7 +230,7 @@ export function issuePrompt(issue: GithubIssue, repo: string, t: Translate): str
   const title = withoutMarkers(issue.title);
   const full = withoutMarkers(issue.body.trim());
   const cut = full.length > ISSUE_PROMPT_BODY_MAX;
-  const body = cut ? `${full.slice(0, ISSUE_PROMPT_BODY_MAX)}…` : full;
+  const body = cut ? `${cutUnits(full, ISSUE_PROMPT_BODY_MAX)}…` : full;
   // The title is foreign content too, so it stands inside the markers, not in Hangar's own words.
   const lines = [
     t("github.promptIntro", { number: issue.number, repo }),
@@ -256,7 +257,9 @@ export function suggestedPr(draft: PrDraft): { title: string; body: string } {
   const fallback = draft.branch.startsWith(WORKTREE_BRANCH_PREFIX)
     ? draft.branch.slice(WORKTREE_BRANCH_PREFIX.length)
     : draft.branch;
-  const title = (draft.issue?.title ?? draft.commits[0] ?? fallback).slice(0, PR_TITLE_MAX);
+  const title = Array.from(draft.issue?.title ?? draft.commits[0] ?? fallback)
+    .slice(0, PR_TITLE_MAX)
+    .join("");
   const parts =
     draft.issue === null
       ? [list]
@@ -264,8 +267,8 @@ export function suggestedPr(draft: PrDraft): { title: string; body: string } {
   return { title, body: parts.filter((part) => part !== "").join("\n\n") };
 }
 
-/** A title the backend takes: one line with something on it, not too long. */
+/** A title the backend takes: one line with something on it, not too long (in characters). */
 export function canCreatePr(title: string): boolean {
   const line = title.trim();
-  return line !== "" && line.length <= PR_TITLE_MAX && !/[\r\n]/.test(line);
+  return line !== "" && Array.from(line).length <= PR_TITLE_MAX && !/[\r\n]/.test(line);
 }

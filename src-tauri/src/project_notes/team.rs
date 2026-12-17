@@ -29,7 +29,7 @@ use super::{
 use crate::git::{self, Git};
 use crate::lock;
 use crate::notes::NoteFolder;
-use crate::persist::{create_private_dir, read_regular_capped, write_atomic};
+use crate::persist::{create_private_dir, read_regular_capped, write_atomic, write_atomic_new};
 use crate::team::TeamError;
 use crate::team_service::NotesTeam;
 
@@ -504,7 +504,7 @@ impl ProjectNotes {
 
     /// Writes `.gitattributes` and `README.md` where missing and `vault.json`: a new one only
     /// where none exists (`new`), else replacing the solo one.
-    fn write_vault_files(
+    pub(super) fn write_vault_files(
         &self,
         project: &Project,
         vault: &Vault,
@@ -522,18 +522,14 @@ impl ProjectNotes {
         }
         let path = project.dir.join(VAULT_FILE);
         if new {
-            use std::io::Write as _;
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-                .map_err(|error| match error.kind() {
+            // Whole or not at all: half a vault would lock the notes with no way out. Another
+            // Hangar that turned notes on meanwhile keeps its vault.
+            write_atomic_new(&path, vault_json(vault).as_bytes()).map_err(|error| {
+                match error.kind() {
                     std::io::ErrorKind::AlreadyExists => ProjectNotesError::AlreadyOn,
                     _ => io_error(&path)(error),
-                })?;
-            file.write_all(vault_json(vault).as_bytes())
-                .and_then(|()| file.sync_all())
-                .map_err(io_error(&path))?;
+                }
+            })?;
         } else {
             write_atomic(&path, vault_json(vault).as_bytes()).map_err(io_error(&path))?;
         }

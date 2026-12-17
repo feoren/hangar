@@ -22,6 +22,8 @@ pub const MAX_SIDE: f64 = 16_384.0;
 pub const MESSAGE_EVENT: &str = "panel-message";
 /// Text sent to a terminal, as for a note: at most 1 MiB.
 pub const MAX_TEXT_BYTES: usize = crate::notes::MAX_NOTE_BYTES;
+/// A chosen file's path: what long Windows paths need, in UTF-8.
+const MAX_PATH_BYTES: usize = 32_768;
 /// A remembered position counts as visible when this part of the title bar, measured from the
 /// window's top left corner, lies on a monitor: enough to grab and move it.
 const GRIP_X: f64 = 80.0;
@@ -54,6 +56,10 @@ pub enum PanelMessage {
     /// Whether the panel's notes have a note open. The main window routes a terminal capture by
     /// it: into the open note in Hangar, else to Hangar Note (ADR 0027).
     NoteOpen { open: bool },
+    /// A file of the panel's session was opened or selected in its tree, relative to the working
+    /// folder: the main window fills a snippet's `{{file}}` with it.
+    #[serde(rename_all = "camelCase")]
+    FileChosen { session_id: u64, path: String },
 }
 
 /// Where the panel window was last, in logical pixels, as the frontend remembered it. The main
@@ -185,6 +191,17 @@ impl PanelMessage {
                     Err(PanelWindowError::Invalid("unknown folder key"))
                 }
             }
+            Self::FileChosen { path, .. } => {
+                if path.is_empty() || path.len() > MAX_PATH_BYTES {
+                    return Err(PanelWindowError::Invalid("empty or too long path"));
+                }
+                if path.chars().any(char::is_control) {
+                    return Err(PanelWindowError::Invalid(
+                        "path contains control characters",
+                    ));
+                }
+                Ok(())
+            }
             Self::ShowMain {}
             | Self::ShowSession { .. }
             | Self::Ready {}
@@ -208,6 +225,9 @@ impl PanelMessage {
                     text,
                     session_id: Some(handed),
                 })
+            }
+            Self::FileChosen { session_id, .. } if scope.session() != Some(session_id) => {
+                Err(PanelWindowError::Invalid("not the panel's session"))
             }
             other => Ok(other),
         }
@@ -431,6 +451,15 @@ mod tests {
             Err(PanelWindowError::Invalid(_))
         ));
         // Other messages pass unchanged.
+        let chosen = |session_id| PanelMessage::FileChosen {
+            session_id,
+            path: "src/a.ts".into(),
+        };
+        assert_eq!(chosen(4).scoped(&scope).unwrap(), chosen(4));
+        assert!(matches!(
+            chosen(9).scoped(&scope),
+            Err(PanelWindowError::Invalid(_))
+        ));
         let show = PanelMessage::ShowSession { session_id: 9 };
         assert_eq!(show.clone().scoped(&scope).unwrap(), show);
     }
@@ -465,8 +494,14 @@ mod tests {
         .validate()
         .is_ok());
 
+        let chosen = parse(r#"{"kind":"fileChosen","sessionId":7,"path":"src/a b.ts"}"#).unwrap();
+        assert!(chosen.validate().is_ok());
+        assert!(!chosen.shows_main());
+
         for bad in [
             r#"{"kind":"trayQuit"}"#,
+            r#"{"kind":"fileChosen","path":"a"}"#,
+            r#"{"kind":"fileChosen","sessionId":7}"#,
             r#"{"kind":"showMain","extra":1}"#,
             r#"{"kind":"ready","sessionId":1}"#,
             r#"{"kind":"showSession"}"#,
@@ -486,6 +521,8 @@ mod tests {
             r#"{"kind":"sendToTerminal","text":"a\u001b[201~rm -rf x"}"#,
             r#"{"kind":"sendToTerminal","text":"a\u0003"}"#,
             r#"{"kind":"notesChanged","folderKey":"../x"}"#,
+            r#"{"kind":"fileChosen","sessionId":7,"path":""}"#,
+            r#"{"kind":"fileChosen","sessionId":7,"path":"a\u001b[201~b"}"#,
         ] {
             assert!(parse(bad).unwrap().validate().is_err(), "{bad}");
         }

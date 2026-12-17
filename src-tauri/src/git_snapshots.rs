@@ -365,9 +365,18 @@ pub fn parse_subject(text: &str) -> Option<(SnapshotKind, u64, String)> {
     Some((kind, files, parts.next().unwrap_or_default().to_owned()))
 }
 
-/// Name of the side repository of the repository whose common git folder is `common`.
-fn side_name(common: &Path) -> String {
-    let digest = Sha256::digest(git::path_key(common).as_bytes());
+/// The object format git uses unless told otherwise; its side repositories are named without it.
+const DEFAULT_OBJECT_FORMAT: &str = "sha1";
+
+/// Name of the side repository of the repository whose common git folder is `common`, with its
+/// objects in `format`: a side repository of another format would refuse every snapshot.
+fn side_name(common: &Path, format: &str) -> String {
+    let mut key = git::path_key(common);
+    if format != DEFAULT_OBJECT_FORMAT {
+        key.push('\n');
+        key.push_str(format);
+    }
+    let digest = Sha256::digest(key.as_bytes());
     let hex: String = digest
         .iter()
         .take(16)
@@ -429,14 +438,15 @@ fn remove_quietly(path: &Path) {
 }
 
 /// The side repository of the repository whose common git folder is `common`, created on first
-/// use without templates (no hooks, no sample files).
+/// use without templates (no hooks, no sample files) and with the same object format.
 fn side_repo(
     env: &SnapshotEnv<'_>,
     common: &Path,
+    format: &str,
     deadline: Instant,
 ) -> Result<PathBuf, SnapshotError> {
     static CREATING: Mutex<()> = Mutex::new(());
-    let dir = env.folder.join(side_name(common));
+    let dir = env.folder.join(side_name(common, format));
     if !dir.join("HEAD").is_file() {
         let _creating = CREATING.lock().unwrap_or_else(PoisonError::into_inner);
         if !dir.join("HEAD").is_file() {
@@ -444,7 +454,10 @@ fn side_repo(
             let args: Vec<OsString> = ["init", "--bare", "--quiet", "--template="]
                 .into_iter()
                 .map(OsString::from)
-                .chain([dir.as_os_str().to_owned()])
+                .chain([
+                    format!("--object-format={format}").into(),
+                    dir.as_os_str().to_owned(),
+                ])
                 .collect();
             let output = env.git.run(env.folder, args, deadline, MAX_ID_BYTES)?;
             if !output.success {
@@ -491,6 +504,7 @@ impl Repo {
                 "--path-format=absolute",
                 "--git-dir",
                 "--git-common-dir",
+                "--show-object-format",
             ],
             deadline,
             MAX_ID_BYTES,
@@ -499,15 +513,18 @@ impl Repo {
             return Err(dirs.failure().into());
         }
         let text = String::from_utf8_lossy(&dirs.stdout);
-        let mut lines = text.lines().map(|line| root.join(git::native_path(line)));
-        let (Some(git_dir), Some(common)) = (lines.next(), lines.next()) else {
+        let mut lines = text.lines();
+        let (Some(git_dir), Some(common), Some(format)) =
+            (lines.next(), lines.next(), lines.next())
+        else {
             return Err(SnapshotError::Unexpected("no git folder"));
         };
+        let [git_dir, common] = [git_dir, common].map(|line| root.join(git::native_path(line)));
         let real = |path: &Path| fs::canonicalize(path).map_err(data_error);
         let real_root = real(&root)?;
         let real_git_dirs = vec![real(&git_dir)?, real(&common)?];
         let user_objects = alternate(&common.join("objects"))?;
-        let side = side_repo(env, &common, deadline)?;
+        let side = side_repo(env, &common, format, deadline)?;
         let side_objects = side.join("objects").into_os_string();
         let mut overrides: Vec<String> = [
             // A split index would write shared index files into the repository's git folder.
@@ -2586,8 +2603,36 @@ mod tests {
     }
 
     #[test]
+    fn a_repository_with_sha256_objects_gets_snapshots() {
+        let Some(git) = git() else { return };
+        let tmp = TempDir::new("snapshots-sha256");
+        let repo = tmp.path().join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        git_ok(&git, &repo, &["init", "--quiet", "--object-format=sha256"]);
+        write(&repo.join("a.txt"), "one\n");
+        git_ok(&git, &repo, &["add", "-A"]);
+        git_ok(&git, &repo, &["commit", "--quiet", "-m", "first"]);
+        write(&repo.join("a.txt"), "two\n");
+        let fx = Fixture {
+            folder: tmp.path().join("data").join(FOLDER),
+            tmp,
+            git,
+            repo,
+        };
+        assert!(matches!(
+            fx.take("change it"),
+            TakeOutcome::Created { number: 1, .. }
+        ));
+    }
+
+    #[test]
     fn side_repositories_are_named_by_the_git_folder() {
+        let side_name = |path| super::side_name(path, DEFAULT_OBJECT_FORMAT);
         let a = side_name(Path::new("C:/work/repo/.git"));
+        assert_ne!(
+            a,
+            super::side_name(Path::new("C:/work/repo/.git"), "sha256")
+        );
         assert!(a.ends_with(".git") && a.len() == 36, "{a}");
         assert_ne!(a, side_name(Path::new("C:/work/other/.git")));
         if cfg!(windows) {

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import {
   DialogResizeHandles,
@@ -72,6 +72,20 @@ export function Dialog({ labelledBy, className, style, resize, onClose, children
       element;
     target.focus();
   }, []);
+
+  // A control that was disabled or removed takes the focus with it, and Tab and Escape would no
+  // longer reach the dialog: after every render the topmost one takes a lost focus back.
+  useEffect(() => {
+    const element = frame.current;
+    const active = document.activeElement;
+    const lost =
+      active === null ||
+      active === document.body ||
+      (element?.contains(active) === true && active.matches(":disabled"));
+    if (!lost || element === null) return;
+    const dialogs = document.querySelectorAll('[aria-modal="true"]');
+    if (dialogs[dialogs.length - 1] === element) element.focus();
+  });
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "Escape") {

@@ -422,7 +422,13 @@ import {
 } from "./doneNotice";
 import { profileErrorText, shouldReportReloadError } from "./profileFile";
 import { installedKey, sameProfiles } from "./profiles";
-import { arrangedProfiles, moveAmong, resolveBadge, startableProfiles } from "./programPrefs";
+import {
+  arrangedProfiles,
+  knownOrder,
+  moveAmong,
+  resolveBadge,
+  startableProfiles,
+} from "./programPrefs";
 import {
   availableVersion,
   installNotice,
@@ -2143,8 +2149,12 @@ export function App() {
       return;
     }
     savedSwitches.current = next;
-    api.saveSecuritySwitches(next).catch(() => undefined);
-  }, [settings, switchesReady]);
+    api.saveSecuritySwitches(next).catch((error: unknown) => {
+      // Not stored: said now, and tried again with the next change of a setting.
+      if (savedSwitches.current === next) savedSwitches.current = null;
+      showError(error);
+    });
+  }, [settings, switchesReady, showError]);
 
   // The protected settings likewise.
   useEffect(() => {
@@ -2153,8 +2163,11 @@ export function App() {
     const text = JSON.stringify(next);
     if (text === savedProtected.current) return;
     savedProtected.current = text;
-    saveProtectedSettings(next).catch(() => undefined);
-  }, [settings, protectedReady]);
+    saveProtectedSettings(next).catch((error: unknown) => {
+      if (savedProtected.current === text) savedProtected.current = null;
+      showError(error);
+    });
+  }, [settings, protectedReady, showError]);
 
   useEffect(() => {
     setCurrentLanguage(settings.language);
@@ -3697,10 +3710,8 @@ export function App() {
         // for a worktree the repository's folder, so recent folders do not fill with worktrees.
         const used = worktree === undefined ? info.cwd : (prepared?.worktree.repoRoot ?? base);
         if (used !== null) setFolders((current) => recordRecent(current, used));
-        // Very short processes may already have exited before the response arrives.
-        if (terminal.exitCode !== undefined) {
-          dispatch({ type: "exited", id: info.id, code: terminal.exitCode });
-        }
+        // A failed resume or the exit of a very short process may have come before "added".
+        catchUp(terminal, info.id);
         return info.id;
       } catch (e) {
         terminal.dispose();
@@ -3719,6 +3730,7 @@ export function App() {
       settings.scrollbackLines,
       wire,
       withTitle,
+      catchUp,
       t,
     ],
   );
@@ -4627,6 +4639,8 @@ export function App() {
           panelReadyRef.current();
         } else if (message?.kind === "noteOpen") {
           panelNoteOpen.current = message.open;
+        } else if (message?.kind === "fileChosen") {
+          rememberFile(message.sessionId, message.path);
         }
       })
         .then(keep)
@@ -7979,7 +7993,7 @@ export function App() {
     const gone = () => terminals.get(target) !== terminal;
     const result = await deliverMessage(
       {
-        working: () => terminal.attention.state === "working",
+        working: () => terminal.attention.observed.state === "working",
         gone,
         onHeld: () => {
           setStartHint(t("partner.held", { session: name }));
@@ -8066,7 +8080,7 @@ export function App() {
         deliver: () =>
           deliverMessage(
             {
-              working: () => terminal.attention.state === "working",
+              working: () => terminal.attention.observed.state === "working",
               gone,
               cancelled,
               // The card itself says that the message waits.
@@ -8230,9 +8244,7 @@ export function App() {
       const result = await deliverAutomatically(
         {
           facts: () => ({
-            state: terminal.attention.state,
-            reason: terminal.attention.reason,
-            endedBy: terminal.attention.endedBy,
+            ...terminal.attention.observed,
             // On its own, the Enter would answer a question or permission dialog the target
             // shows (agentCommands.ts `asksQuestion`), so the message holds until it is answered.
             asks: sessionAsksRef.current(message.to),
@@ -9229,7 +9241,7 @@ export function App() {
           }}
           onStart={startHere}
           onMoveProgram={(id, toIndex, shown) => {
-            const all = arrangedProfiles(profiles, settings.programs).map((p) => p.id);
+            const all = knownOrder(profiles, settings.programs);
             updateSettings({
               programs: {
                 ...settings.programs,
@@ -9986,6 +9998,7 @@ export function App() {
                       focusTerminal();
                     }}
                     onDragPath={dragPath}
+                    onFileChosen={rememberFile}
                   />
                 }
               />

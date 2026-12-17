@@ -1842,7 +1842,7 @@ impl ProjectNotes {
             .remove(&project.dir)
             .filter(|pending| !pending.expired())
             .ok_or(ProjectNotesError::NoSetup)?;
-        // Until a file is written, a failure keeps the setup, so the dialog can try again with
+        // Until the vault is written, a failure keeps the setup, so the dialog can try again with
         // the code the person already saved.
         let keep = |pending: Pending, error: ProjectNotesError| {
             lock(&self.state)
@@ -1871,34 +1871,10 @@ impl ProjectNotes {
         if let Err(error) = self.remember(&pending.vault, &pending.ring) {
             return keep(pending, error);
         }
-        {
-            let _held = match Self::hold(&project) {
-                Ok(held) => held,
-                Err(error) => return keep(pending, error),
-            };
-            let _guard = lock(&self.state);
-            fs::create_dir_all(&project.dir).map_err(io_error(&project.dir))?;
-            check_notes_dir(&project.root)?;
-            for (name, content) in [(ATTRIBUTES_FILE, ATTRIBUTES), (README_FILE, README)] {
-                let path = project.dir.join(name);
-                if !path.exists() {
-                    write_atomic(&path, content.as_bytes()).map_err(io_error(&path))?;
-                }
-            }
-            let path = project.dir.join(VAULT_FILE);
-            // create_new: another Hangar that turned notes on meanwhile keeps its vault.
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-                .map_err(|error| match error.kind() {
-                    io::ErrorKind::AlreadyExists => ProjectNotesError::AlreadyOn,
-                    _ => io_error(&path)(error),
-                })?;
-            use std::io::Write as _;
-            file.write_all(vault_json(&vault).as_bytes())
-                .and_then(|()| file.sync_all())
-                .map_err(io_error(&path))?;
+        match self.write_vault_files(&project, &vault, true) {
+            Ok(()) => {}
+            Err(ProjectNotesError::AlreadyOn) => return Err(ProjectNotesError::AlreadyOn),
+            Err(error) => return keep(pending, error),
         }
         self.status(folder, label, untitled)
     }

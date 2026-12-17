@@ -44,6 +44,48 @@
         "ru": "Кнопка с кофе спокойнее: трижды подсвечивается после запуска и затихает, а при экономии энергии не мигает.",
         "tr": "Daha sakin kahve düğmesi: açılışta üç kez parlar, sonra durur; enerji tasarrufunda hiç parlamaz.",
         "zh": "咖啡按钮更安静：启动后闪亮三次便静止，节能模式下完全不闪。"
+      },
+      {
+        "de": "Notizen: Nach dem Wechsel ins Terminal überschreibt Weitertippen keine Änderung aus Hangar Note mehr, und eine geleerte Notiz bleibt.",
+        "en": "Notes: after switching to the terminal, typing on no longer overwrites a change from Hangar Note, and an emptied note stays.",
+        "el": "Σημειώσεις: μετά τη μετάβαση στο τερματικό, η πληκτρολόγηση δεν αντικαθιστά αλλαγές του Hangar Note, και μια άδεια σημείωση μένει.",
+        "es": "Notas: tras pasar al terminal, seguir escribiendo ya no sobrescribe un cambio de Hangar Note, y una nota vaciada se queda.",
+        "fr": "Notes : après un passage au terminal, continuer à taper n'écrase plus une modification de Hangar Note, et une note vidée reste.",
+        "it": "Note: dopo il passaggio al terminale, continuare a scrivere non sovrascrive più una modifica di Hangar Note, e una nota svuotata resta.",
+        "ja": "ノート: ターミナルに切り替えた後に入力しても Hangar Note の変更を上書きしなくなり、空にしたノートも残ります。",
+        "pl": "Notatki: po przejściu do terminala dalsze pisanie nie nadpisuje już zmian z Hangar Note, a opróżniona notatka zostaje.",
+        "pt": "Notas: depois de passar ao terminal, continuar a escrever já não sobrescreve uma alteração do Hangar Note, e uma nota vazia fica.",
+        "ru": "Заметки: после перехода в терминал дальнейший ввод больше не затирает изменения из Hangar Note, а очищенная заметка остаётся.",
+        "tr": "Notlar: terminale geçtikten sonra yazmaya devam etmek artık Hangar Note'taki değişikliğin üzerine yazmaz ve boşaltılan not kalır.",
+        "zh": "笔记：切换到终端后继续输入不再覆盖 Hangar Note 中的更改，清空的笔记也会保留。"
+      },
+      {
+        "de": "Ein Kommentar zu einer Diff-Zeile bleibt bei seiner Zeile, auch wenn ein Agent die Datei währenddessen ändert.",
+        "en": "A comment on a diff line stays with its line, even when an agent changes the file meanwhile.",
+        "el": "Ένα σχόλιο σε γραμμή diff μένει στη γραμμή του, ακόμη κι αν ένας agent αλλάξει το αρχείο στο μεταξύ.",
+        "es": "Un comentario en una línea del diff se queda con su línea, aunque un agente cambie el archivo mientras tanto.",
+        "fr": "Un commentaire sur une ligne du diff reste sur sa ligne, même si un agent modifie le fichier entre-temps.",
+        "it": "Un commento su una riga del diff resta sulla sua riga, anche se nel frattempo un agente modifica il file.",
+        "ja": "差分の行へのコメントは、その間にエージェントがファイルを変更しても、元の行に残ります。",
+        "pl": "Komentarz do wiersza diffu zostaje przy swoim wierszu, nawet gdy agent w międzyczasie zmieni plik.",
+        "pt": "Um comentário numa linha do diff fica com a sua linha, mesmo que um agente altere o ficheiro entretanto.",
+        "ru": "Комментарий к строке диффа остаётся у своей строки, даже если агент тем временем меняет файл.",
+        "tr": "Bir diff satırına yapılan yorum, bir ajan bu arada dosyayı değiştirse bile kendi satırında kalır.",
+        "zh": "对差异行的评论会保留在原来的行上，即使代理在此期间修改了文件。"
+      },
+      {
+        "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
+        "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
+        "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",
+        "es": "Pequeñas correcciones: {{file}} en el panel lateral separado, instantáneas en repositorios SHA-256, foco en diálogos y más.",
+        "fr": "Petites corrections : {{file}} dans le panneau latéral détaché, instantanés dans les dépôts SHA-256, focus des dialogues et plus.",
+        "it": "Piccole correzioni: {{file}} nel pannello laterale staccato, istantanee nei repository SHA-256, focus nei dialoghi e altro.",
+        "ja": "小さな修正: 切り離したサイドパネルでの {{file}}、SHA-256 リポジトリのスナップショット、ダイアログのフォーカスなど。",
+        "pl": "Drobne poprawki: {{file}} w odłączonym panelu bocznym, migawki w repozytoriach SHA-256, fokus w oknach dialogowych i więcej.",
+        "pt": "Pequenas correções: {{file}} no painel lateral separado, instantâneos em repositórios SHA-256, foco em diálogos e mais.",
+        "ru": "Мелкие исправления: {{file}} в отдельной боковой панели, снимки в репозиториях SHA-256, фокус в диалогах и другое.",
+        "tr": "Küçük düzeltmeler: ayrılmış yan panelde {{file}}, SHA-256 depolarında anlık görüntüler, iletişim kutularında odak ve daha fazlası.",
+        "zh": "小修复：分离侧边面板中的 {{file}}、SHA-256 仓库中的快照、对话框焦点等。"
       }
     ]
   },

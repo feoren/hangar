@@ -4,7 +4,7 @@ type: synthesis
 tags: [notes, contract]
 sources: ["[[notes-and-start-usability]]", "[[note-gitattributes-measurement]]"]
 created: 2026-11-07
-updated: 2026-11-26
+updated: 2026-12-17
 ---
 
 # Notes (contract)
@@ -82,13 +82,16 @@ type PanelMessage =
   | { kind: "notesChanged"; folderKey: string }                          // main reloads that scope
   | { kind: "showMain" }                                                 // main to the front
   | { kind: "showSession"; sessionId: number }                           // main activates that session (unknown ids: nothing)
-  | { kind: "ready" };                                                   // the panel listens: main sends its context
+  | { kind: "ready" }                                                    // the panel listens: main sends its context
+  | { kind: "noteOpen"; open: boolean }                                  // a terminal capture goes into the open note (ADR 0027)
+  | { kind: "fileChosen"; sessionId: number; path: string };             // what a snippet's {{file}} means for that session
 ```
 
 - Validation: unknown kinds or extra fields are rejected when the arguments are read.
   `sendToTerminal.text`: not empty, at most 1 MiB, no control characters except tab, CR and LF
   (an ESC could end bracketed paste early). `folderKey`: `general` or 32 hex digits.
-  `sessionId`: an unsigned integer. `panel_to_main` called from any window other than `panel`
+  `sessionId`: an unsigned integer. `fileChosen`: only for the session handed to the panel, its
+  path relative to the working folder, not empty, at most 32 KiB, no control characters. `panel_to_main` called from any window other than `panel`
   fails ("Only the panel window may send panel messages").
 - `open_file_viewer` accepts the windows `main` and `panel` (both show the Files tab); every
   other window gets "Only the main window or the side panel may open a file viewer".

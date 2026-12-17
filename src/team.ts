@@ -1503,8 +1503,14 @@ export function freshTaskNotices(
 }
 
 /** A time of day in the window's locale ("14:05"), for reservation deadlines. */
-export function clockTime(ms: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(
-    new Date(ms),
+export function clockTime(ms: number, now: number = Date.now()): string {
+  const date = new Date(ms);
+  // A bare time means today; any other day is named with it.
+  const day: Intl.DateTimeFormatOptions =
+    date.toDateString() === new Date(now).toDateString()
+      ? {}
+      : { day: "2-digit", month: "2-digit" };
+  return new Intl.DateTimeFormat(undefined, { ...day, hour: "2-digit", minute: "2-digit" }).format(
+    date,
   );
 }

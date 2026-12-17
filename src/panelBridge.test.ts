@@ -50,6 +50,14 @@ describe("parsePanelMessage", () => {
     });
   });
 
+  it("reads the file chosen in the panel's tree", () => {
+    const chosen = { kind: "fileChosen", sessionId: 7, path: "src/a b.ts" };
+    expect(parsePanelMessage(chosen)).toEqual(chosen);
+    expect(parsePanelMessage({ ...chosen, path: "" })).toBeNull();
+    expect(parsePanelMessage({ ...chosen, sessionId: "7" })).toBeNull();
+    expect(parsePanelMessage({ kind: "fileChosen", sessionId: 7 })).toBeNull();
+  });
+
   it("rejects anything the backend would not send", () => {
     expect(parsePanelMessage({ kind: "sendToTerminal", text: "" })).toBeNull();
     expect(parsePanelMessage({ kind: "sendToTerminal", text: "a\u001b[201~b" })).toBeNull();

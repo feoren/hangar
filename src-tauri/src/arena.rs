@@ -222,10 +222,10 @@ fn is_id(text: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// `arena-<id>-<agent>` per label, in order. The same agent twice gets `-2`, `-3`, so every
-/// contestant has a branch of its own.
+/// `arena-<id>-<agent>` per label, in order. The same agent twice gets `-2`, `-3` (the next free
+/// one, since an agent may be named so itself), so every contestant has a branch of its own.
 pub fn contestant_slugs(id: &str, labels: &[String]) -> Vec<String> {
-    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    let mut taken: BTreeSet<String> = BTreeSet::new();
     labels
         .iter()
         .map(|label| {
@@ -233,13 +233,14 @@ pub fn contestant_slugs(id: &str, labels: &[String]) -> Vec<String> {
             // ASCII only, so byte and char counts agree.
             agent.truncate(MAX_AGENT_CHARS);
             let agent = agent.trim_end_matches('-').to_owned();
-            let count = seen.entry(agent.clone()).or_insert(0);
-            *count += 1;
-            if *count == 1 {
-                format!("{SLUG_PREFIX}{id}-{agent}")
-            } else {
-                format!("{SLUG_PREFIX}{id}-{agent}-{count}")
+            let plain = format!("{SLUG_PREFIX}{id}-{agent}");
+            let mut slug = plain.clone();
+            let mut count = 1;
+            while !taken.insert(slug.clone()) {
+                count += 1;
+                slug = format!("{plain}-{count}");
             }
+            slug
         })
         .collect()
 }
@@ -1366,6 +1367,14 @@ mod tests {
                 "arena-1a2b3c-codex-cli",
                 "arena-1a2b3c-claude-code-2",
                 "arena-1a2b3c-session",
+            ]
+        );
+        assert_eq!(
+            contestant_slugs("1a2b3c", &labels(&["Claude", "Claude", "Claude 2"])),
+            [
+                "arena-1a2b3c-claude",
+                "arena-1a2b3c-claude-2",
+                "arena-1a2b3c-claude-2-2",
             ]
         );
         let long = contestant_slugs("1a2b3c", &labels(&[&"word ".repeat(30)]));

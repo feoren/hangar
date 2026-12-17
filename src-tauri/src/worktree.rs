@@ -25,6 +25,9 @@ pub const BRANCH_PREFIX: &str = "hangar/";
 pub const MAX_LABEL_CHARS: usize = 40;
 const SUFFIX_CHARS: usize = 6;
 const MAX_SLUG_CHARS: usize = MAX_LABEL_CHARS + 1 + SUFFIX_CHARS;
+/// Hex characters of the hash that ends a repo dir name.
+const REPO_HASH_CHARS: usize = 8;
+const MAX_REPO_DIR_CHARS: usize = MAX_LABEL_CHARS + 1 + REPO_HASH_CHARS;
 /// Checking out or removing a large tree takes longer than the 10 s of a status call, and a
 /// checkout killed halfway leaves a broken worktree behind.
 const TIMEOUT: Duration = Duration::from_secs(120);
@@ -156,12 +159,21 @@ pub fn new_slug(label: &str) -> String {
 
 /// The rules [`new_slug`] produces; checked before anything is removed.
 pub fn is_valid_slug(slug: &str) -> bool {
-    !slug.is_empty()
-        && slug.len() <= MAX_SLUG_CHARS
-        && !slug.starts_with('-')
-        && !slug.ends_with('-')
-        && !slug.contains("--")
-        && slug
+    is_valid_name(slug, MAX_SLUG_CHARS)
+}
+
+/// The rules [`repo_dir_name`] produces; its hash is longer than a slug's suffix.
+pub fn is_valid_repo_dir(name: &str) -> bool {
+    is_valid_name(name, MAX_REPO_DIR_CHARS)
+}
+
+fn is_valid_name(name: &str, max: usize) -> bool {
+    !name.is_empty()
+        && name.len() <= max
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && !name.contains("--")
+        && name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
@@ -179,7 +191,11 @@ pub fn repo_dir_name(repo_root: &Path) -> String {
         .map(|name| slug_label(&name.to_string_lossy()))
         .unwrap_or_else(|| "repo".to_owned());
     let hash = Sha256::digest(repo_root.to_string_lossy().as_bytes());
-    let hex: String = hash.iter().take(4).map(|b| format!("{b:02x}")).collect();
+    let hex: String = hash
+        .iter()
+        .take(REPO_HASH_CHARS / 2)
+        .map(|b| format!("{b:02x}"))
+        .collect();
     format!("{name}-{hex}")
 }
 
@@ -264,7 +280,7 @@ pub fn check_layout(base: &Path, path: &Path) -> Result<(String, String), Worktr
     let [repo_dir, slug] = names.as_slice() else {
         return outside;
     };
-    if !is_valid_slug(repo_dir) || !is_valid_slug(slug) {
+    if !is_valid_repo_dir(repo_dir) || !is_valid_slug(slug) {
         return outside;
     }
     // Junctions and symlinks: compare the resolved paths too, as far as they exist.
@@ -649,7 +665,19 @@ mod tests {
         assert!(a.starts_with("my-project-"), "{a}");
         assert_ne!(a, b);
         assert_eq!(a.len(), "my-project-".len() + 8);
-        assert!(is_valid_slug(&a));
+        assert!(is_valid_repo_dir(&a));
+    }
+
+    #[test]
+    fn a_repository_with_a_long_name_keeps_its_worktrees_reachable() {
+        let tmp = TempDir::new("worktree-long-name");
+        let base = tmp.path().join(DIR_NAME);
+        let root = tmp.path().join("r".repeat(MAX_LABEL_CHARS + 5));
+        let repo_dir = repo_dir_name(&root);
+        assert_eq!(repo_dir.len(), MAX_REPO_DIR_CHARS);
+        let path = base.join(&repo_dir).join(new_slug("fix"));
+        assert!(check_managed(&base, &path, &root).is_ok());
+        assert!(!is_valid_repo_dir(&format!("{repo_dir}a")));
     }
 
     #[test]

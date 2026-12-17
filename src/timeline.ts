@@ -130,6 +130,16 @@ export function parseSnapshotList(value: unknown): SnapshotList | null {
   };
 }
 
+/**
+ * Names the changes a step shows: they are read against the step before it, which is another one
+ * once older snapshots were removed.
+ */
+export function stepKey(list: SnapshotList, number: number): string {
+  const index = list.snapshots.findIndex((entry) => entry.number === number);
+  const before = index < 0 ? undefined : list.snapshots[index + 1];
+  return `${String(number)} after ${before === undefined ? "start" : String(before.number)}`;
+}
+
 /** Answer of `snapshot_restore`; `null` if malformed. */
 export function parseRestoreOutcome(value: unknown): RestoreOutcome | null {
   const answer = record(value);

@@ -310,6 +310,67 @@ describe("TeamWindow", () => {
       expect(body?.textContent).toContain(t("team.activity.people"));
     });
 
+    it("closes only the task form on Escape from a field other than the title", () => {
+      connect({ peers: [ADA] });
+      const onClose = vi.fn();
+      const panel = mount(onClose);
+      act(() => buttonNamed(panel, t("team.tasks.reserve"))?.click());
+      expect(panel.querySelector(".team-task-form")).not.toBeNull();
+      const cancel = buttonNamed(panel, t("common.cancel"));
+      cancel?.focus();
+      expect(document.activeElement).toBe(cancel);
+
+      press(panel, "Escape");
+      expect(panel.querySelector(".team-task-form")).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+
+      press(panel, "Escape");
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not carry an open task form over to another project", () => {
+      mocks.view = view({ kind: "signedIn", user: TEAM_USER });
+      mocks.projects = [
+        project({ plan: "team", seatsAccountTotal: 5 }),
+        project({ id: "p2", name: "Blog", plan: "team", seatsAccountTotal: 5 }),
+      ];
+      const connected = { state: "connected", epoch: 1, members: 2, devices: 2 } as const;
+      mocks.statuses = new Map([
+        ["p1", connected],
+        ["p2", connected],
+      ]);
+      mocks.activities = new Map([
+        ["p1", { ...EMPTY_ACTIVITY, peers: [ADA] }],
+        ["p2", { ...EMPTY_ACTIVITY, peers: [ADA] }],
+      ]);
+      const panel = mount();
+      const picker = panel.querySelector<HTMLSelectElement>(".team-window-switch");
+      if (picker === null) throw new Error("no project picker");
+      const choose = (id: string) => {
+        act(() => {
+          picker.value = id;
+          picker.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      };
+      choose("p1");
+      act(() => buttonNamed(panel, t("team.tasks.reserve"))?.click());
+      const title = panel.querySelector<HTMLInputElement>(".team-task-form input");
+      if (title === null) throw new Error("no title field");
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+          title,
+          "Secret plan",
+        );
+        title.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(title.value).toBe("Secret plan");
+
+      choose("p2");
+      expect(picker.value).toBe("p2");
+      expect(panel.querySelector(".team-task-form")).toBeNull();
+      expect(buttonNamed(panel, t("team.tasks.reserve"))).toBeDefined();
+    });
+
     it("keeps a request on top under Manage too", () => {
       connect({ peers: [ADA] });
       mocks.pending = [REQUEST];

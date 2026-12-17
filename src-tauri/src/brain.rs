@@ -358,12 +358,14 @@ impl Lookup {
             .copied()
     }
 
-    /// A file neuron by its path, or the note the path names without its extension.
+    /// A file neuron by its path, or the note the path names without its extension, also next to
+    /// a folder of that name.
     fn file(&self, path: &str, nodes: &[BrainNode]) -> Option<usize> {
-        let found = self
-            .path(path)
-            .or_else(|| self.path(&format!("{path}.md")))?;
-        (nodes[found].kind != NodeKind::Dir).then_some(found)
+        let file = |path: &str| {
+            self.path(path)
+                .filter(|found| nodes[*found].kind != NodeKind::Dir)
+        };
+        file(path).or_else(|| file(&format!("{path}.md")))
     }
 }
 
@@ -938,6 +940,8 @@ mod tests {
             entry("ideas/Plan.md", EntryKind::File),
             entry("ideas/Later.md", EntryKind::File),
             entry("src/main.rs", EntryKind::File),
+            entry("guide.md", EntryKind::File),
+            entry("guide/part.md", EntryKind::File),
         ];
         let (nodes, _) = select(&entries);
         let lookup = Lookup::new(&nodes);
@@ -968,6 +972,11 @@ mod tests {
         assert_eq!(
             find("docs/Plan.md", RawLink::Path("../ideas/Later".into())),
             Some("ideas/Later.md")
+        );
+        // A folder of the same name does not hide the note.
+        assert_eq!(
+            find("README.md", RawLink::Path("guide".into())),
+            Some("guide.md")
         );
         // Folders and paths outside the graph give no synapse.
         assert_eq!(find("README.md", RawLink::Path("src".into())), None);

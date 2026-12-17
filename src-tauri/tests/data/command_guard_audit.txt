@@ -359,6 +359,11 @@ ASK	P	git push --force,-v
 ASK	P	git push -v,--force
 ASK	P	git push --% --force
 ASK	P	git --% push --force
+ASK	P	git --% status | git push --force
+ASK	P	git --% status && git push --force
+ASK	P	git --% log "a | b" | git push --force
+PASS	P	git --% status | Select-Object -First 1
+PASS	P	git --% log --grep "a | git push --force"
 ASK	P	git push "--%" --force
 ASK	P	git push <U+2013>-force
 PASS	P	git push <U+2014><U+2014>force

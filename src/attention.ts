@@ -38,6 +38,13 @@ export const ATTENTION_TIMING = {
   sustainedWorkMs: 10_000,
 } as const;
 
+/** What a tracker knows about the program itself, also while the notices are off. */
+export interface ObservedWork {
+  state: AttentionState;
+  reason: AttentionReason | null;
+  endedBy: AttentionReason | null;
+}
+
 export interface Clock {
   now(): number;
   setTimeout(callback: () => void, ms: number): number;
@@ -81,8 +88,9 @@ export class AttentionTracker {
     private readonly onChange: (state: AttentionState, reason: AttentionReason | null) => void,
   ) {}
 
+  /** The state to show; always "idle" while the notices are off. */
   get state(): AttentionState {
-    return this.current;
+    return this.config.enabled ? this.current : "idle";
   }
 
   get reason(): AttentionReason | null {
@@ -95,7 +103,16 @@ export class AttentionTracker {
    * `null` when the user stopped or interrupted it, on a reset and while working.
    */
   get endedBy(): AttentionReason | null {
-    return this.ending;
+    return this.config.enabled ? this.ending : null;
+  }
+
+  /**
+   * The program's work as tracked, whatever the setting says: turning the notices off hides them,
+   * but a message for the session still has to wait until its program is done. While they are off
+   * a session counts as watched, so this never says "attention" then.
+   */
+  get observed(): ObservedWork {
+    return { state: this.current, reason: this.why, endedBy: this.ending };
   }
 
   /**
@@ -108,7 +125,7 @@ export class AttentionTracker {
 
   output(bytes: number): void {
     // An open notice stays until the user looks.
-    if (!this.config.enabled || this.current === "attention" || this.stopping) return;
+    if (this.current === "attention" || this.stopping) return;
     const now = this.clock.now();
     if (now < this.ignoreUntil) return;
     this.burstBytes += bytes;
@@ -207,12 +224,14 @@ export class AttentionTracker {
   }
 
   setConfig(config: AttentionConfig): void {
+    const shown = this.state;
     this.config = config;
-    if (!config.enabled) {
-      this.cancel();
-      this.ending = null;
-      this.set("idle");
+    if (!config.enabled && this.current === "attention") {
+      this.current = "idle";
+      this.why = null;
     }
+    // Off takes the shown state away, on shows work that is under way.
+    if (this.state !== shown) this.onChange(this.state, this.why);
   }
 
   dispose(): void {
@@ -220,11 +239,10 @@ export class AttentionTracker {
   }
 
   private alert(reason: AttentionReason): void {
-    if (!this.config.enabled) return;
     this.cancel();
     this.task = false;
     this.ending = reason;
-    if (this.isWatched()) this.set("idle");
+    if (this.unnoticed()) this.set("idle");
     else this.set("attention", reason);
   }
 
@@ -255,8 +273,13 @@ export class AttentionTracker {
     this.ending = this.interrupting || !task ? null : "quiet";
     if (this.ending === "quiet") this.finished = true;
     this.interrupting = false;
-    if (this.isWatched() || !task) this.set("idle");
+    if (this.unnoticed() || !task) this.set("idle");
     else this.set("attention", "quiet");
+  }
+
+  /** Nothing to report: the notices are off, or the user is looking. */
+  private unnoticed(): boolean {
+    return !this.config.enabled || this.isWatched();
   }
 
   private cancel(): void {
@@ -270,6 +293,6 @@ export class AttentionTracker {
     if (state === this.current && why === this.why) return;
     this.current = state;
     this.why = why;
-    this.onChange(state, why);
+    if (this.config.enabled) this.onChange(state, why);
   }
 }

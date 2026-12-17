@@ -77,6 +77,10 @@ describe("state of a crew member", () => {
     );
     const history = agent("a", { status: "stale", lastActivity: NOW - QUIET_SHOWN_MS - 1 });
     expect(crewState(history, NOW, false)).toBeNull();
+    // A quiet one without a time would never age, so it is history as well.
+    const timeless = agent("a", { status: "stale", lastActivity: null });
+    expect(crewState(timeless, NOW, false)).toBeNull();
+    expect(crewState(timeless, NOW, true)).toBe("waiting");
   });
 
   it("waits for a decision only for a gate while the session needs you, never for a bell", () => {

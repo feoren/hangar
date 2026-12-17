@@ -36,6 +36,9 @@ const backend = vi.hoisted(() => ({
   hangarNoteNew: vi.fn<(folder: unknown) => Promise<unknown>>(),
   searchNotes: vi.fn<(query: string) => Promise<unknown>>(),
   deleteNote: vi.fn<(folder: unknown, id: string, expected?: unknown) => Promise<unknown>>(),
+  sharedNotesStatus: vi.fn<(folder: unknown) => Promise<unknown>>(),
+  sharedNotesTeam: vi.fn<(folder: unknown) => Promise<unknown>>(),
+  sharedNotesTeamEnable: vi.fn<(folder: unknown) => Promise<unknown>>(),
 }));
 
 /** What the panel of a test gets beyond the defaults (ADR 0037). */
@@ -121,6 +124,10 @@ beforeEach(() => {
   backend.hangarNoteOpen.mockResolvedValue(null);
   backend.hangarNoteNew.mockResolvedValue(null);
   backend.searchNotes.mockResolvedValue([]);
+  // Like a backend without shared notes: no answer, as before these were stubbed.
+  backend.sharedNotesStatus.mockResolvedValue(null);
+  backend.sharedNotesTeam.mockResolvedValue(null);
+  backend.sharedNotesTeamEnable.mockResolvedValue(null);
   extras = {
     mode: OWN_MODE,
     sessions: [],
@@ -1143,5 +1150,172 @@ describe("NotesPanel as Hangar Note's companion (ADR 0037)", () => {
     });
     await advance(50);
     expect(editor.loaded).not.toContain("on disk");
+  });
+});
+
+describe("the note that stays open while the terminal has the focus", () => {
+  let token = 40_000_000;
+
+  const leavePanel = async () => {
+    act(() => {
+      host.firstElementChild?.dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: null }),
+      );
+    });
+    await advance(50);
+  };
+
+  /** Opens the note, types into it (saved as version b) and moves the focus to the terminal. */
+  const typeAndLeave = async () => {
+    vi.useFakeTimers();
+    token += 1;
+    const request: NotesRequest = { token, kind: "openNote", folder: general, id };
+    act(() => {
+      root.render(panel(0, request));
+    });
+    await advance(50);
+    backend.writeNote.mockReset();
+    backend.writeNote.mockResolvedValue({ kind: "saved", version: "b".repeat(64) });
+    backend.readNote.mockResolvedValue({ content: "first", version: "b".repeat(64) });
+    act(() => {
+      editor.type("first");
+    });
+    await advance(600);
+    await leavePanel();
+  };
+
+  it("still expects the version it wrote last when typing goes on", async () => {
+    await typeAndLeave();
+    act(() => {
+      editor.type("first, second");
+    });
+    await advance(600);
+    expect(backend.writeNote).toHaveBeenCalledTimes(2);
+    expect(backend.writeNote.mock.calls[1]?.[2]).toBe("first, second");
+    expect(backend.writeNote.mock.calls[1]?.[3]).toBe("b".repeat(64));
+  });
+
+  it("loads what another program wrote meanwhile", async () => {
+    await typeAndLeave();
+    backend.readNote.mockResolvedValue({ content: "theirs", version: "c".repeat(64) });
+    window.dispatchEvent(new Event("focus"));
+    await advance(50);
+    expect(editor.loaded.at(-1)).toBe("theirs");
+  });
+
+  it("is not deleted when it is empty", async () => {
+    await typeAndLeave();
+    expect(backend.writeNote).toHaveBeenCalledTimes(1);
+    act(() => {
+      editor.type("");
+    });
+    await advance(600);
+    await leavePanel();
+    expect(backend.deleteNote).not.toHaveBeenCalled();
+  });
+});
+
+describe("the list", () => {
+  it("ignores an older answer that arrives after a newer one", async () => {
+    vi.useFakeTimers();
+    const request: NotesRequest = { token: 50_000_000, kind: "openFolder", folder: general };
+    act(() => {
+      root.render(panel(0, request));
+    });
+    await advance(50);
+    let late: (value: unknown) => void = () => undefined;
+    backend.listNotes.mockReturnValueOnce(
+      new Promise((resolve) => {
+        late = resolve;
+      }),
+    );
+    act(() => {
+      root.render(panel(1, request));
+    });
+    await advance(50);
+    backend.listNotes.mockResolvedValue([{ id, title: "Newer", updatedAt: 2, order: 0 }]);
+    act(() => {
+      root.render(panel(2, request));
+    });
+    await advance(50);
+    expect(host.textContent).toContain("Newer");
+    late([{ id, title: "Older", updatedAt: 1, order: 0 }]);
+    await advance(50);
+    expect(host.textContent).toContain("Newer");
+    expect(host.textContent).not.toContain("Older");
+  });
+});
+
+describe("the status of the shared notes dialog", () => {
+  const projectA = { path: "C:\\work\\project-a" };
+  const projectB = { path: "C:\\work\\project-b" };
+  const TEAM = { project: "t1", manager: true, speaks: true, linked: true, exists: true };
+  const UNLOCKED = {
+    state: "unlocked",
+    uncommitted: 0,
+    ignored: false,
+    unreadable: 0,
+    resolved: [],
+    renewing: false,
+    team: true,
+  };
+
+  it("is not taken over by the project shown now when the dialog was opened for another", async () => {
+    vi.useFakeTimers();
+    backend.sharedNotesStatus.mockResolvedValue({ state: "off" });
+    backend.sharedNotesTeam.mockResolvedValue(TEAM);
+    let enabled: (value: unknown) => void = () => undefined;
+    backend.sharedNotesTeamEnable.mockReturnValue(
+      new Promise((resolve) => {
+        enabled = resolve;
+      }),
+    );
+    const request: NotesRequest = { token: 60_000_000, kind: "openFolder", folder: projectA };
+    extras.sessionFolder = projectA;
+    act(() => {
+      root.render(panel(0, request));
+    });
+    await advance(50);
+    const shared = host.querySelector<HTMLInputElement>('input[type="radio"][value="shared"]');
+    if (shared === null) throw new Error("no shared side");
+    act(() => {
+      shared.click();
+    });
+    await advance(50);
+    const teamOn = [...host.querySelectorAll<HTMLButtonElement>(".notes-group-line button")].find(
+      (button) => button.textContent === t("sharedNotes.turnOn"),
+    );
+    if (teamOn === undefined) throw new Error("no team notes button");
+    act(() => {
+      teamOn.click();
+    });
+    expect(document.querySelector(".shared-notes-dialog")).not.toBeNull();
+
+    // The active session moves to another project while the dialog stays open.
+    extras.sessionFolder = projectB;
+    backend.sharedNotesStatus.mockReturnValue(new Promise(() => undefined));
+    act(() => {
+      root.render(panel(1, request));
+    });
+    await advance(50);
+    const confirm = [...document.querySelectorAll(".shared-notes-dialog button")].find(
+      (button) => button.textContent === t("sharedNotes.turnOn"),
+    );
+    if (!(confirm instanceof HTMLElement)) throw new Error("no confirm button");
+    act(() => {
+      confirm.click();
+    });
+    await act(async () => {
+      enabled(UNLOCKED);
+      await Promise.resolve();
+    });
+    await advance(50);
+
+    expect(backend.sharedNotesTeamEnable.mock.calls[0]?.[0]).toEqual(projectA);
+    expect(document.querySelector(".shared-notes-dialog")).toBeNull();
+    // Project B's own status is still on its way: the one answered for project A is not it, so
+    // the shared notes of project B do not appear (no side switch, no unlocked group).
+    expect(host.querySelector('input[type="radio"][value="shared"]')).toBeNull();
+    expect(host.textContent).not.toContain(t("sharedNotes.empty"));
   });
 });

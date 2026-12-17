@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createTranslator } from "./i18n";
 import {
+  stepKey,
   canRestore,
   changesViews,
   concernsSession,
@@ -422,5 +423,16 @@ describe("the slider over the steps", () => {
     expect(stepAtPosition(steps, 9)?.number).toBe(3);
     expect(stepAtPosition(steps, Number.NaN)).toBeUndefined();
     expect(stepAtPosition([], 1)).toBeUndefined();
+  });
+});
+
+describe("stepKey", () => {
+  it("names a step with the one its changes are read against", () => {
+    const shown = list({ snapshots: [3, 1].map((number) => entry({ number })) });
+    expect(stepKey(shown, 3)).toBe("3 after 1");
+    expect(stepKey(shown, 1)).toBe("1 after start");
+    // Once step 2 is gone, step 3 shows other changes than before.
+    const full = list({ snapshots: [3, 2, 1].map((number) => entry({ number })) });
+    expect(stepKey(full, 3)).not.toBe(stepKey(shown, 3));
   });
 });

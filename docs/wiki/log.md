@@ -2689,3 +2689,7 @@ Pages changed: [[code-signing-research]].
 ## [2026-12-13] ingest | Hangar on GNOME and KDE in a virtual machine
 Both desktops on Wayland and X11 work; closing minimizes where no notification area icons are shown.
 Pages changed: [[0013-linux-release]], [[agent-workflow-features]].
+
+## [2026-12-17] maintenance | Bug sweep across the app
+A file chosen in the detached panel's tree now reaches the main window (`fileChosen`), so a snippet's `{{file}}` works there too; the notes panel saves and titles an open note when the focus leaves it but keeps it open, so later input still expects the version read last.
+Pages changed: [[notes]].

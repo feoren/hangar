@@ -69,12 +69,18 @@ export function usePrOffers(
   const pending = useRef(new Set<number>());
   const timer = useRef<number | null>(null);
   const alive = useRef(true);
+  /** The newest question per session: an older answer that arrives late is dropped. */
+  const asking = useRef(new Map<number, number>());
+  const questions = useRef(0);
 
   const flush = useCallback(() => {
     timer.current = null;
     const ids = pending.current;
     pending.current = new Set();
     const asked = latest.current.filter((session) => ids.has(session.id));
+    questions.current += 1;
+    const question = questions.current;
+    for (const session of asked) asking.current.set(session.id, question);
     void Promise.all(
       asked.map(async (session) => {
         try {
@@ -89,6 +95,7 @@ export function usePrOffers(
       setOffers((current) => {
         const next = new Map(current);
         for (const [id, offer] of answers) {
+          if (asking.current.get(id) !== question) continue;
           if (offer === null) next.delete(id);
           else next.set(id, offer);
         }
@@ -120,7 +127,11 @@ export function usePrOffers(
         changed.push(session.id);
       }
     }
-    for (const id of [...seen.current.keys()]) if (!present.has(id)) seen.current.delete(id);
+    for (const id of [...seen.current.keys()]) {
+      if (present.has(id)) continue;
+      seen.current.delete(id);
+      asking.current.delete(id);
+    }
     schedule(changed);
   });
 

@@ -497,7 +497,7 @@ impl LinkService {
                 || (!had_unknown && chosen_prompts_unknown(&chosen, sessions, facts))
             {
                 state.links.set_ask_first(group, true)?;
-                hold_group(&mut state.queue, group);
+                state.queue.hold_group(group);
             }
             let current = state
                 .links
@@ -571,7 +571,7 @@ impl LinkService {
                 .cloned()
                 .ok_or(LinkError::UnknownGroup)?;
             if current.ask_first {
-                hold_group(&mut state.queue, into);
+                state.queue.hold_group(into);
             }
             let mut fresh = settling_introductions(&state.queue, into, now);
             fresh.extend_from_slice(&merged.newcomers);
@@ -654,7 +654,7 @@ impl LinkService {
                 introduce(&mut state, &current, sessions, facts, now, settled, &roles);
             }
             if ask_first {
-                hold_group(&mut state.queue, group);
+                state.queue.hold_group(group);
             }
         }
         self.signal_settled(now);
@@ -1121,20 +1121,6 @@ fn joined_occasion(
         Some(Occasion::RolesChanged)
     } else {
         None
-    }
-}
-
-/// What waits in group `group` to go on its own waits for a click from now on ("Ask before
-/// pasting" turned on), what the brake held included: "Go on" must not send it then.
-fn hold_group(queue: &mut LinkQueue, group: GroupId) {
-    let held: Vec<u64> = queue
-        .messages()
-        .iter()
-        .filter(|message| message.group == group && (message.auto || message.braked))
-        .map(|message| message.id)
-        .collect();
-    for id in held {
-        queue.hold(id);
     }
 }
 

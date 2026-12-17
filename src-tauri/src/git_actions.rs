@@ -635,6 +635,8 @@ fn diff_path(raw: &str) -> String {
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
     else {
+        // git ends the line of a path with a space in it with a tab.
+        let raw = raw.strip_suffix('\t').unwrap_or(raw);
         return raw.strip_prefix("b/").unwrap_or(raw).to_owned();
     };
     let mut out = String::new();
@@ -1285,7 +1287,8 @@ mod tests {
             "diff --git a/deploy/app env.txt b/deploy/app env.txt",
             "new file mode 100644",
             "--- /dev/null",
-            "+++ b/deploy/app env.txt",
+            // git ends a path with a space in it with a tab.
+            "+++ b/deploy/app env.txt\t",
             "@@ -0,0 +1,2 @@",
             &format!("+TOKEN={token}\r"),
             "++++ looks like a header",

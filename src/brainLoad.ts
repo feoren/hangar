@@ -1,8 +1,8 @@
 // Reading the second brain's graph again without losing the picture (ADR 0040). The backend reads
 // one folder at a time and answers a second request for the same folder with "still being read";
-// that answer is asked again once, a little later. While a folder is read again the last graph
-// stays on screen, and a failure only shows while there is no graph at all. Pure (the reading and
-// the waiting come in from outside), tested in brainLoad.test.ts.
+// that answer is asked again for a while, every BUSY_RETRY_MS. While a folder is read again the
+// last graph stays on screen, and a failure only shows while there is no graph at all. Pure (the
+// reading and the waiting come in from outside), tested in brainLoad.test.ts.
 
 /**
  * The backend's words for a folder that is being read right now (`BrainError::Busy` in
@@ -12,6 +12,8 @@ export const BUSY_MESSAGE = "The brain of this folder is still being read";
 
 /** How long to wait before asking again after "still being read". */
 export const BUSY_RETRY_MS = 800;
+/** How often: the earlier read of a large folder may take many seconds (half a minute in all). */
+export const BUSY_RETRIES = 38;
 
 /** One answer of the backend, checked. */
 export type Outcome<G> =
@@ -27,15 +29,17 @@ export function failure<G>(message: string | null): Outcome<G> {
     : { kind: "failed", message };
 }
 
-/** Reads, and once more after a pause when the folder was being read already. */
-export async function readOnceMore<G>(
+/** Reads, and again after a pause while the folder is still being read for an earlier request. */
+export async function readWhenFree<G>(
   read: () => Promise<Outcome<G>>,
   wait: (ms: number) => Promise<void>,
 ): Promise<Outcome<G>> {
-  const first = await read();
-  if (first.kind !== "busy") return first;
-  await wait(BUSY_RETRY_MS);
-  return read();
+  let outcome = await read();
+  for (let retry = 0; retry < BUSY_RETRIES && outcome.kind === "busy"; retry += 1) {
+    await wait(BUSY_RETRY_MS);
+    outcome = await read();
+  }
+  return outcome;
 }
 
 /** What a view knows about its folder's graph. */

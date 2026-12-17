@@ -437,6 +437,8 @@ export function NotesPanel(props: Props) {
   const sharedAgain = useRef(false);
   /** Counts unlocked status answers; the list reloads on each (files may have changed). */
   const [sharedTick, setSharedTick] = useState(0);
+  /** Counts the list reads, so only the newest one is shown. */
+  const listReads = useRef(0);
 
   const noteOpen = view === "note" && current !== null;
   const onNoteOpenRef = useRef(props.onNoteOpen);
@@ -744,6 +746,41 @@ export function NotesPanel(props: Props) {
     creating.current = null;
   }, [t, copyTitleOf]);
 
+  /** A note without a title of its own gets one from its first line; its text is on disk. */
+  const titleOpenNote = useCallback(async (note: Current, ref: SaveRef, version: string | null) => {
+    if (!autoTitled.has(noteKey(ref)) && !isUntitled(note.title, UNTITLED_BASES)) return;
+    const title = titleFromText(textRef.current);
+    if (title === null || title === note.title) return;
+    const answer = parseNoteRename(await api.renameNote(note.folder, ref.id, title, version));
+    // Written elsewhere meanwhile (Hangar Note): it keeps its title.
+    if (answer?.kind === "changed") return;
+    noteSaves.rebase(ref, version, answer?.version ?? null);
+    if (currentRef.current === note) {
+      const renamed = { ...note, title };
+      currentRef.current = renamed;
+      setCurrent(renamed);
+    }
+    onChangedRef.current(note.folder);
+  }, []);
+
+  /**
+   * The focus left the panel while the note stays open: saved now, titled from its first line.
+   * The note keeps its save slot, so later input still expects the version read last, and a
+   * conflict waits for the person.
+   */
+  const settle = useCallback(async () => {
+    await (creating.current ?? Promise.resolve());
+    const saved = await saveNow();
+    const note = currentRef.current;
+    const ref = openRef();
+    if (!saved || note === null || ref === null) return;
+    try {
+      await titleOpenNote(note, ref, noteSaves.version(ref));
+    } catch {
+      // The note keeps its title; leaving it tries again.
+    }
+  }, [saveNow, titleOpenNote]);
+
   /**
    * Leaving the open note: its last save is awaited briefly, then what still waits goes on
    * alone in `noteSaves` (a failure keeps trying, an unanswered conflict is kept as a copy). Once
@@ -763,9 +800,8 @@ export function NotesPanel(props: Props) {
     // Still being saved, or kept as a copy: no title from its text, no dropping it.
     if (!done || !clean) return;
     const key = noteKey(ref);
-    const content = textRef.current;
     try {
-      if (content.trim() === "" && autoTitled.has(key)) {
+      if (textRef.current.trim() === "" && autoTitled.has(key)) {
         const answer = parseNoteDelete(await api.deleteNote(note.folder, note.id, version));
         // Written elsewhere meanwhile (Hangar Note): it stays, with that text.
         if (answer === "changed") return;
@@ -774,26 +810,11 @@ export function NotesPanel(props: Props) {
         onChangedRef.current(note.folder);
         return;
       }
-      if (autoTitled.has(key) || isUntitled(note.title, UNTITLED_BASES)) {
-        const title = titleFromText(content);
-        if (title !== null && title !== note.title) {
-          // Written elsewhere meanwhile (Hangar Note): it keeps its title.
-          const answer = parseNoteRename(
-            await api.renameNote(note.folder, note.id, title, version),
-          );
-          if (answer?.kind === "changed") return;
-          const renamed = { ...note, title };
-          if (currentRef.current === note) {
-            currentRef.current = renamed;
-            setCurrent(renamed);
-          }
-          onChangedRef.current(note.folder);
-        }
-      }
+      await titleOpenNote(note, ref, version);
     } catch {
       // The note keeps its title; the next leave tries again.
     }
-  }, [flush, setConflict]);
+  }, [flush, setConflict, titleOpenNote]);
 
   useEffect(() => {
     const flushAll = () => leave();
@@ -909,6 +930,8 @@ export function NotesPanel(props: Props) {
   const reloadList = useCallback(async () => {
     const shown = listFolders;
     const key = listKey;
+    listReads.current += 1;
+    const mine = listReads.current;
     try {
       const lists = await Promise.all(
         shown.map(async (folder) =>
@@ -923,6 +946,8 @@ export function NotesPanel(props: Props) {
           }),
         ),
       );
+      // An older answer that arrives late must not replace a newer one.
+      if (mine !== listReads.current) return;
       const listed = lists.flat();
       setList(byLastChange(listed.map((entry) => entry.ref)));
       setOldKeys((known) =>
@@ -933,7 +958,7 @@ export function NotesPanel(props: Props) {
       );
       setListedKey(key);
     } catch (e) {
-      setError(errorText(e));
+      if (mine === listReads.current) setError(errorText(e));
     }
   }, [listFolders, listKey]);
 
@@ -2420,10 +2445,10 @@ export function NotesPanel(props: Props) {
         }
       }}
       onBlur={(event) => {
-        // Leaving the panel counts as leaving the note: title from the first line, saved now.
+        // The note stays open behind the terminal: saved now, title from the first line.
         const next = event.relatedTarget;
         if (next instanceof Node && root.current?.contains(next)) return;
-        if (currentRef.current?.id != null) void leave();
+        if (currentRef.current?.id != null) void settle();
       }}
     >
       {view === "list" && (
@@ -3042,7 +3067,10 @@ export function NotesPanel(props: Props) {
           project={teamName}
           onDone={(status) => {
             setSharedDialog(null);
-            if (projectId !== null) setShared({ project: projectId, status, team: sharedTeam });
+            // The active session, and with it the shown project, may have changed meanwhile.
+            if (projectId !== null && folderId(sharedDialog.folder) === projectId) {
+              setShared({ project: projectId, status, team: sharedTeam });
+            }
             // Turning team notes on or sharing with the team changes the team's facts too.
             if (sharedDialog.mode === "teamOn" || sharedDialog.mode === "shareTeam") loadShared();
             requestAnimationFrame(() => searchInput.current?.focus());

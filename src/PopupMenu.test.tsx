@@ -4,7 +4,7 @@
 // grouping and lines per row), a switch of its own a checkbox item, so screen readers do not count
 // it to the group.
 
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -123,5 +123,47 @@ describe("a row that only opens its submenu", () => {
     expect(source).toHaveBeenCalledTimes(1);
     expect(pick).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledWith("action");
+  });
+});
+
+describe("removing a row", () => {
+  function Folders({ start }: { start: string[] }) {
+    const [keys, setKeys] = useState(start);
+    const items: PopupItem[] = keys.map((key) => ({
+      type: "action",
+      key,
+      label: key,
+      remove: {
+        label: `Remove ${key}`,
+        run: () => {
+          setKeys((all) => all.filter((other) => other !== key));
+        },
+      },
+      run,
+    }));
+    return <PopupMenu items={items} label="Folders" position={{ x: 0, y: 0 }} onClose={run} />;
+  }
+
+  const press = (key: string) => {
+    act(() => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    });
+  };
+
+  it("moves the focus to the next row, at the end to the one before", () => {
+    root = createRoot(host);
+    act(() => {
+      root?.render(
+        <I18nContext.Provider value={createTranslator("en")}>
+          <Folders start={["alpha", "beta", "gamma"]} />
+        </I18nContext.Provider>,
+      );
+    });
+    press("ArrowDown");
+    expect(document.activeElement?.textContent).toContain("beta");
+    press("Delete");
+    expect(document.activeElement?.textContent).toContain("gamma");
+    press("Delete");
+    expect(document.activeElement?.textContent).toContain("alpha");
   });
 });

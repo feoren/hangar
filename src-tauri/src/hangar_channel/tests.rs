@@ -1534,6 +1534,13 @@ fn team_routes_check_in_the_decided_order() {
     let unknown_dir = TempDir::new("chan-team-order-unknown");
     let cases: Vec<(&str, String, u16, &str)> = vec![
         (TEAM_STATUS_PATH, "not json".to_owned(), 400, "bad-request"),
+        // An array of the fields' values is no object, though serde would read it as one.
+        (
+            TEAM_STATUS_PATH,
+            r#"[1,"x"]"#.to_owned(),
+            400,
+            "bad-request",
+        ),
         (
             TEAM_STATUS_PATH,
             r#"{"folder":"x"}"#.to_owned(),

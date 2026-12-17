@@ -292,6 +292,26 @@ describe("disabled", () => {
     expect(tracker.state).toBe("idle");
     expect(clock.pending).toBe(0);
   });
+
+  it("still knows when the program works and is done, without reporting it", () => {
+    tracker.setConfig({ enabled: false, quietMs: QUIET });
+    task();
+    expect(tracker.observed.state).toBe("working");
+    clock.advance(QUIET);
+    expect(tracker.observed).toEqual({ state: "idle", reason: null, endedBy: "quiet" });
+    expect(tracker.finishedTask).toBe(true);
+    expect(tracker.endedBy).toBeNull();
+    expect(changes).toEqual([]);
+  });
+
+  it("shows work under way once turned on, and takes it away once turned off", () => {
+    tracker.setConfig({ enabled: false, quietMs: QUIET });
+    task();
+    tracker.setConfig({ enabled: true, quietMs: QUIET });
+    expect(changes).toEqual(["working"]);
+    tracker.setConfig({ enabled: false, quietMs: QUIET });
+    expect(changes).toEqual(["working", "idle"]);
+  });
 });
 
 describe("reason", () => {

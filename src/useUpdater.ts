@@ -28,7 +28,10 @@ export function useUpdater(currentVersion: string | null, autoCheck: boolean) {
   const runCheck = useCallback(
     async (manual: boolean) => {
       setState((current) =>
-        current.kind === "installing" ? current : { kind: "checking", manual },
+        // An automatic check runs silently: a found update stays offered meanwhile.
+        current.kind === "installing" || (!manual && current.kind === "available")
+          ? current
+          : { kind: "checking", manual },
       );
       try {
         const update = await check();
@@ -41,7 +44,10 @@ export function useUpdater(currentVersion: string | null, autoCheck: boolean) {
         });
       } catch (error) {
         // Offline or server unreachable: only report it if the user asked.
-        setState(manual ? { kind: "error", message: errorText(error) } : { kind: "idle" });
+        setState((current) => {
+          if (current.kind !== "checking") return current;
+          return manual ? { kind: "error", message: errorText(error) } : { kind: "idle" };
+        });
       }
     },
     [currentVersion],

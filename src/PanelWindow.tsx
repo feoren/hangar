@@ -351,6 +351,11 @@ export function PanelWindow() {
     api.panelToMain({ kind: "noteOpen", open }).catch(() => undefined);
   };
 
+  /** Snippets are sent from the main window, so it has to know the chosen file. */
+  const reportFile = useCallback((sessionId: number, path: string) => {
+    api.panelToMain({ kind: "fileChosen", sessionId, path }).catch(() => undefined);
+  }, []);
+
   const onSend = (text: string, sessionId: number | null) => {
     api
       .panelToMain({ kind: "sendToTerminal", text, sessionId })
@@ -463,6 +468,7 @@ export function PanelWindow() {
                 const text = insertPathText(item, cwd, panelSessionShell(sessions, activeId));
                 if (text !== "") onSend(text, activeId);
               }}
+              onFileChosen={reportFile}
             />
           }
         />

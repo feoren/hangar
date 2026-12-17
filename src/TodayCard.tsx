@@ -1,7 +1,12 @@
 import { useEffect, useId, useState } from "react";
 
-import { todayCost } from "./costs";
-import { dayWindow, formatDayLong, parseDailyReview, type DailyReview } from "./dailyReview";
+import {
+  dayInputValue,
+  dayWindow,
+  formatDayLong,
+  parseDailyReview,
+  type DailyReview,
+} from "./dailyReview";
 import { Dialog } from "./Dialog";
 import { useT } from "./i18n";
 import { CloseIcon } from "./icons";
@@ -51,10 +56,9 @@ export function TodayCard({ language, load, onDetails, onClose, now = systemNow 
     };
   }, [day, load]);
 
-  const numbers =
-    state.kind === "ready"
-      ? todayNumbers(state.review, report === null ? undefined : todayCost(report), language)
-      : null;
+  // The cost of the card's day: the report moves on to the next one at midnight.
+  const cost = report?.days.find((entry) => entry.day === dayInputValue(day));
+  const numbers = state.kind === "ready" ? todayNumbers(state.review, cost, language) : null;
   const tiles =
     numbers === null
       ? []

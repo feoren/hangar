@@ -197,7 +197,14 @@ pub fn merge(
             last,
             active_ms: total(&union(phases.iter().copied())),
             run_ms: total(&covered),
-            turns: count(phases.len()),
+            // A phase across midnight is one turn, of the day it ended in.
+            turns: count(
+                session
+                    .phases
+                    .iter()
+                    .filter(|(from, to)| to > from && *to > start && *to <= end)
+                    .count(),
+            ),
             running: session.open && start <= now && now < end,
         };
         let project = projects
@@ -772,6 +779,10 @@ mod tests {
         let yesterday = merge(&records, DAY - DAY_MS, DAY, now, &live);
         assert_eq!(yesterday.projects[0].sessions.len(), 1);
         assert_eq!(yesterday.projects[0].sessions[0].run_ms, 2 * HOUR);
+        // The phase across midnight is one turn, of the day it ended in.
+        assert_eq!(first.turns, 1);
+        assert_eq!(yesterday.projects[0].sessions[0].turns, 0);
+        assert_eq!(yesterday.projects[0].sessions[0].active_ms, 30 * MIN);
     }
 
     #[test]

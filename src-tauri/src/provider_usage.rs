@@ -17,6 +17,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::cloud_top::TopFetch;
 use crate::lock;
@@ -66,6 +67,8 @@ struct Slot {
     usage: Option<KeyUsage>,
     /// Unix ms of the newest request, answered or not.
     asked_at: Option<i64>,
+    /// SHA-256 of the key the answer belongs to: another key has usage of its own.
+    key: Option<[u8; 32]>,
 }
 
 /// The newest answer per provider (OpenRouter only so far) and the single flight.
@@ -96,8 +99,15 @@ impl UsageCache {
                 return None;
             }
         };
+        let key_hash: [u8; 32] = Sha256::digest(key.as_bytes()).into();
         let current = |slot: &Mutex<Slot>| {
-            let slot = lock(slot);
+            let mut slot = lock(slot);
+            if slot.key != Some(key_hash) {
+                *slot = Slot {
+                    key: Some(key_hash),
+                    ..Slot::default()
+                };
+            }
             let fresh = slot
                 .asked_at
                 .is_some_and(|at| (0..FRESH_FOR_MS).contains(&now.saturating_sub(at)));
@@ -119,6 +129,10 @@ impl UsageCache {
         };
         drop(key);
         let mut slot = lock(slot);
+        if slot.key != Some(key_hash) {
+            // The key was replaced while this one was asked: the slot is the new key's.
+            return None;
+        }
         slot.asked_at = Some(now);
         match answer {
             Some((today, total)) => {
@@ -277,6 +291,25 @@ mod tests {
             format!(r#"{{"today":0.75,"total":12.5,"asOf":{}}}"#, later.as_of)
         );
         assert!(!json.contains(SECRET));
+    }
+
+    #[test]
+    fn another_key_is_asked_for_at_once() {
+        let cache = UsageCache::default();
+        let store = stored();
+        let fetch = Scripted::new(vec![answer(BODY), Fetched::Unreachable]);
+        assert!(cache
+            .get(CloudProvider::Openrouter, &store, &fetch, 0)
+            .is_some());
+        store
+            .set("provider_openrouter", "sk-or-v1-hangar-other-marker")
+            .unwrap();
+        // Never the numbers of the key before, not even when the new one gets no answer.
+        assert_eq!(
+            cache.get(CloudProvider::Openrouter, &store, &fetch, 1),
+            None
+        );
+        assert_eq!(fetch.asked.load(Ordering::SeqCst), 2);
     }
 
     #[test]

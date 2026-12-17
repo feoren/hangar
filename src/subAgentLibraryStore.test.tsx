@@ -19,6 +19,7 @@ import {
   refreshLibrary,
   resetLibraryStore,
   setLibraryFolders,
+  syncLibrary,
   useSubAgentLibrary,
 } from "./subAgentLibraryStore";
 
@@ -98,5 +99,31 @@ describe("the folders the shown listing covers", () => {
     await refreshLibrary();
     expect(shownError()).toBe("unreadable");
     expect(shownRead()).toEqual(["C:\\src\\a"]);
+  });
+});
+
+describe("the failure of an older sync", () => {
+  it("does not show over a newer one that worked", async () => {
+    resetLibraryStore();
+    mocks.library.mockReset();
+    mocks.sync.mockReset();
+    mocks.library.mockResolvedValue(LISTING);
+    let refuse: (error: Error) => void = () => undefined;
+    mocks.sync
+      .mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+      )
+      .mockResolvedValue(null);
+    const older = syncLibrary();
+    await syncLibrary();
+    refuse(new Error("locked"));
+    await older;
+    expect(shownError()).toBeNull();
+
+    mocks.sync.mockRejectedValueOnce(new Error("locked"));
+    await syncLibrary();
+    expect(shownError()).toBe("locked");
   });
 });

@@ -123,7 +123,9 @@ export function crewState(agent: SubAgent, now: number, awaited: boolean): CrewS
     case "finished":
       return isCurrent(agent, now) ? "done" : null;
     case "stale":
-      return awaited ? "waiting" : age > QUIET_SHOWN_MS ? null : "quiet";
+      if (awaited) return "waiting";
+      // Without a time it would stand there for good: it counts as history, like a finished one.
+      return agent.lastActivity === null || age > QUIET_SHOWN_MS ? null : "quiet";
     case "running":
       return awaited ? "waiting" : "working";
   }

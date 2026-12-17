@@ -98,3 +98,10 @@ describe("utf8Bytes", () => {
     expect(utf8Bytes("日")).toBe(3);
   });
 });
+
+describe("exportFileName cut", () => {
+  it("never ends the name on half an emoji", () => {
+    const name = exportFileName(`${"a".repeat(79)}\u{1F680}`, new Date(2026, 0, 2, 3, 4), "text");
+    expect(name.startsWith(`${"a".repeat(79)} `)).toBe(true);
+  });
+});

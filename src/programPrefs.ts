@@ -189,6 +189,15 @@ export function arrangedProfiles(profiles: readonly Profile[], prefs: ProgramPre
   );
 }
 
+/**
+ * Every ID with a place, for moving one of them: the saved order with the programs not installed
+ * right now (they keep their place), then the installed ones it does not know yet.
+ */
+export function knownOrder(profiles: readonly Profile[], prefs: ProgramPrefs): string[] {
+  const installed = arrangedProfiles(profiles, prefs).map((profile) => profile.id);
+  return [...prefs.order, ...installed.filter((id) => !prefs.order.includes(id))];
+}
+
 /** What the sidebar and menu show under "New session". */
 export function startableProfiles(profiles: readonly Profile[], prefs: ProgramPrefs): Profile[] {
   return arrangedProfiles(profiles, prefs).filter((profile) => !isHidden(prefs, profile.id));

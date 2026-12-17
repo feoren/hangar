@@ -395,8 +395,13 @@ export function PopupMenu({
   const runRemove = (index: number) => {
     const item = items[index];
     if (!item || item.type !== "action" || !item.remove) return;
+    // The row goes, and the focus moves to the one after it (the one before it at the end).
+    const usable = items.filter((_, at) => at === index || entries[at]?.enabled === true);
+    const at = usable.indexOf(item);
+    focusKey.current = (usable[at + 1] ?? usable[at - 1])?.key ?? null;
+    setSecondaryAt(-1);
     item.remove.run();
-    // The row is gone; the keyboard stays in the menu.
+    // Until the rows follow, the keyboard stays in the menu.
     panel.current?.focus();
   };
 

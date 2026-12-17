@@ -918,6 +918,23 @@ fn a_failing_keychain_keeps_the_setup() {
 }
 
 #[test]
+fn a_vault_that_cannot_be_written_keeps_the_setup() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("shared-notes-vault-fails");
+    let (repo, notes, code) = enabled(&g, dir.path());
+    let folder = shared(&repo);
+    // A file where the folder belongs: nothing can be written into it.
+    fs::write(repo.join(".hangar"), "in the way").unwrap();
+    assert!(notes.enable(&folder, LABEL, UNTITLED).is_err());
+    assert_eq!(*notes.pending_code(&folder).unwrap(), code);
+    fs::remove_file(repo.join(".hangar")).unwrap();
+    assert!(matches!(
+        notes.enable(&folder, LABEL, UNTITLED).unwrap(),
+        SharedStatus::Unlocked { .. }
+    ));
+}
+
+#[test]
 fn an_unreadable_keychain_entry_is_never_overwritten() {
     let Some(g) = git() else { return };
     let dir = TempDir::new("shared-notes-keychain-newer");

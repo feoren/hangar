@@ -539,14 +539,14 @@ fn scan_base(base: &Path) -> Vec<(String, PathBuf)> {
         return found;
     };
     for repo in repos.flatten() {
-        let Some(repo_dir) = plain_dir_name(&repo) else {
+        let Some(repo_dir) = plain_dir_name(&repo, worktree::is_valid_repo_dir) else {
             continue;
         };
         let Ok(slugs) = fs::read_dir(repo.path()) else {
             continue;
         };
         for slug in slugs.flatten() {
-            if plain_dir_name(&slug).is_some() {
+            if plain_dir_name(&slug, worktree::is_valid_slug).is_some() {
                 found.push((repo_dir.clone(), slug.path()));
                 if found.len() >= MAX_ENTRIES {
                     return found;
@@ -557,11 +557,10 @@ fn scan_base(base: &Path) -> Vec<(String, PathBuf)> {
     found
 }
 
-fn plain_dir_name(entry: &fs::DirEntry) -> Option<String> {
+fn plain_dir_name(entry: &fs::DirEntry, valid: fn(&str) -> bool) -> Option<String> {
     let name = entry.file_name().into_string().ok()?;
     let meta = entry.metadata().ok()?;
-    (worktree::is_valid_slug(&name) && meta.is_dir() && !crate::no_links::is_reparse_point(&meta))
-        .then_some(name)
+    (valid(&name) && meta.is_dir() && !crate::no_links::is_reparse_point(&meta)).then_some(name)
 }
 
 fn millis(time: SystemTime) -> Option<u64> {
@@ -817,6 +816,23 @@ mod tests {
             contents: Contents::Clean,
             merged: false,
         }
+    }
+
+    #[test]
+    fn the_scan_finds_worktrees_of_a_repository_with_a_long_name() {
+        let tmp = TempDir::new("cleanup-scan-long-repo-name");
+        let base = tmp.path().join(worktree::DIR_NAME);
+        // A repo dir name is longer than a slug may be, so it needs its own length limit.
+        let root = tmp.path().join("r".repeat(worktree::MAX_LABEL_CHARS + 5));
+        let repo_dir = worktree::repo_dir_name(&root);
+        assert!(!worktree::is_valid_slug(&repo_dir));
+        assert!(worktree::is_valid_repo_dir(&repo_dir));
+        let worktree_dir = base.join(&repo_dir).join("fix-1a2b3c");
+        fs::create_dir_all(&worktree_dir).unwrap();
+        // A folder that is no valid slug is still skipped.
+        fs::create_dir_all(base.join(&repo_dir).join("Not A Slug")).unwrap();
+
+        assert_eq!(scan_base(&base), vec![(repo_dir, worktree_dir)]);
     }
 
     #[test]

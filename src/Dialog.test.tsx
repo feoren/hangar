@@ -151,3 +151,24 @@ describe("a resizable dialog", () => {
     expect(frame()?.querySelector(".dialog-resize")).toBeNull();
   });
 });
+
+describe("a dialog whose focused control goes away", () => {
+  it("takes the focus back, so Tab and Escape still reach it", () => {
+    const view = (withButton: boolean) => (
+      <I18nContext.Provider value={t}>
+        <Dialog labelledBy="title" onClose={() => undefined}>
+          <h2 id="title">Title</h2>
+          {withButton && <button type="button">Go</button>}
+        </Dialog>
+      </I18nContext.Provider>
+    );
+    act(() => {
+      root.render(view(true));
+    });
+    expect(document.activeElement?.textContent).toBe("Go");
+    act(() => {
+      root.render(view(false));
+    });
+    expect(document.activeElement?.getAttribute("aria-modal")).toBe("true");
+  });
+});

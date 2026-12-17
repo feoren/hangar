@@ -145,7 +145,11 @@ function ModelText({
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter") commit();
-          if (event.key === "Escape" && onCancel !== undefined) onCancel();
+          if (event.key === "Escape" && onCancel !== undefined) {
+            // Takes back only this field; the next Escape closes the dialog around it.
+            event.stopPropagation();
+            onCancel();
+          }
         }}
       />
       {suggestions.length > 0 && (

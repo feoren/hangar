@@ -288,6 +288,38 @@ describe("groups", () => {
   });
 });
 
+describe("saving groups", () => {
+  it("shows the groups of the newest save when an older save answers last", async () => {
+    await render();
+    const answers: { groups: unknown; reply: (value: unknown) => void }[] = [];
+    mocks.save.mockImplementation(
+      (groups) =>
+        new Promise((resolve) => {
+          answers.push({ groups, reply: resolve });
+        }),
+    );
+    await openRow("both");
+    await click(labelled(t("skills.groupChoose", { group: t("skills.groupNone") })));
+    await click(byText('[role^="menuitem"]', "Work"));
+    await click(labelled(t("skills.groupMenu", { group: "Work" })));
+    await click(byText('[role="menuitem"]', t("skills.groupDelete", { group: "Work" })));
+    // Answer the newest question first and the oldest last, as a slow disk may.
+    for (let round = 0; round < 5; round += 1) {
+      const open = answers.splice(0).reverse();
+      for (const answer of open) {
+        await act(async () => {
+          answer.reply(answer.groups);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      }
+    }
+    expect(mocks.save.mock.lastCall?.[0]).toEqual({ groups: [] });
+    expect(
+      document.querySelector(`[aria-label="${t("skills.groupMenu", { group: "Work" })}"]`),
+    ).toBeNull();
+  });
+});
+
 describe("tasks for agents", () => {
   it("creates a skill behind one button", async () => {
     const onTask = await render();

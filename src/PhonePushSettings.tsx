@@ -69,6 +69,9 @@ type Status = { kind: "saved" | "sent" } | { kind: "error"; text: MessageKey } |
 
 export function PhonePushSettings() {
   const t = useT();
+  // Without the stored setup the form would show "off" and saving it would replace what is there.
+  const [load, setLoad] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState<PushView>(DEFAULT_PUSH_VIEW);
   const [provider, setProvider] = useState<PushProvider>("off");
   const [ntfyUrl, setNtfyUrl] = useState("");
@@ -94,16 +97,21 @@ export function PhonePushSettings() {
     api
       .pushSettings()
       .then((raw) => {
-        if (live) adopt(parsePushView(raw));
+        if (!live) return;
+        adopt(parsePushView(raw));
+        setStatus(null);
+        setLoad("ready");
       })
       // A keychain that cannot be read must not look like "push is off".
       .catch((error: unknown) => {
-        if (live) setStatus({ kind: "error", text: pushErrorKey(error) });
+        if (!live) return;
+        setStatus({ kind: "error", text: pushErrorKey(error) });
+        setLoad("failed");
       });
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt]);
 
   const dirty =
     provider !== view.provider ||
@@ -231,18 +239,20 @@ export function PhonePushSettings() {
 
   return (
     <SettingsGroup setting="phonePush" title={t("push.heading")} description={t("push.help")}>
-      <SegmentedField
-        label={t("push.provider")}
-        value={provider}
-        options={PUSH_PROVIDERS.map((option) => ({
-          value: option,
-          label: t(PROVIDER_NAMES[option]),
-        }))}
-        onChange={(option) => {
-          setProvider(option);
-          setStatus(null);
-        }}
-      />
+      {load === "ready" && (
+        <SegmentedField
+          label={t("push.provider")}
+          value={provider}
+          options={PUSH_PROVIDERS.map((option) => ({
+            value: option,
+            label: t(PROVIDER_NAMES[option]),
+          }))}
+          onChange={(option) => {
+            setProvider(option);
+            setStatus(null);
+          }}
+        />
+      )}
 
       {provider === "ntfy" && (
         <>
@@ -332,6 +342,18 @@ export function PhonePushSettings() {
             </span>
           </span>
           <span className="setting-control">
+            {load === "failed" && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  setLoad("loading");
+                  setAttempt((value) => value + 1);
+                }}
+              >
+                {t("notes.tryAgain")}
+              </button>
+            )}
             {provider !== "off" && (
               <button
                 type="button"

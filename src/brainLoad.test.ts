@@ -2,22 +2,27 @@ import { describe, expect, it } from "vitest";
 
 import {
   BUSY_MESSAGE,
+  BUSY_RETRIES,
   BUSY_RETRY_MS,
   endRead,
   failure,
   initialLoad,
   loadView,
-  readOnceMore,
+  readWhenFree,
   startRead,
   type Outcome,
 } from "./brainLoad";
 
-describe("reading once more", () => {
+describe("reading while the folder is busy", () => {
   it("asks again after a pause when the folder was being read, then takes the graph", async () => {
-    const answers: Outcome<string>[] = [{ kind: "busy" }, { kind: "ready", value: "graph" }];
+    const answers: Outcome<string>[] = [
+      { kind: "busy" },
+      { kind: "busy" },
+      { kind: "ready", value: "graph" },
+    ];
     const waits: number[] = [];
     let reads = 0;
-    const outcome = await readOnceMore(
+    const outcome = await readWhenFree(
       () => {
         reads += 1;
         return Promise.resolve(answers.shift() ?? { kind: "busy" });
@@ -28,13 +33,13 @@ describe("reading once more", () => {
       },
     );
     expect(outcome).toEqual({ kind: "ready", value: "graph" });
-    expect(reads).toBe(2);
-    expect(waits).toEqual([BUSY_RETRY_MS]);
+    expect(reads).toBe(3);
+    expect(waits).toEqual([BUSY_RETRY_MS, BUSY_RETRY_MS]);
   });
 
-  it("asks only once more, and not at all after a real answer", async () => {
+  it("gives up after a while, and does not ask again after a real answer", async () => {
     let reads = 0;
-    const busy = await readOnceMore<string>(
+    const busy = await readWhenFree<string>(
       () => {
         reads += 1;
         return Promise.resolve({ kind: "busy" });
@@ -42,9 +47,9 @@ describe("reading once more", () => {
       () => Promise.resolve(),
     );
     expect(busy).toEqual({ kind: "busy" });
-    expect(reads).toBe(2);
+    expect(reads).toBe(1 + BUSY_RETRIES);
     reads = 0;
-    await readOnceMore<string>(
+    await readWhenFree<string>(
       () => {
         reads += 1;
         return Promise.resolve({ kind: "failed", message: "Not a folder" });

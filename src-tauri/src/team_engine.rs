@@ -192,8 +192,10 @@ const UNKNOWN_FETCH_EVERY_MS: u64 = 5_000;
 const HEADER_COUNTER_SLACK_MS: u64 = 10 * 60 * 1_000;
 
 /// Task events held back until the verified log can vouch for their holders, in arrival order;
-/// beyond this the device reconnects and takes the relay's snapshot instead.
-const MAX_TASK_QUEUE: usize = 1024;
+/// beyond this the device reconnects and takes the relay's snapshot instead. A snapshot sends up
+/// to three events per reservation, all before the log is there, so a full team must fit or it
+/// would reconnect forever: 85 members with every reservation taken.
+const MAX_TASK_QUEUE: usize = 8 * 1024;
 
 /// Heartbeats for this device's reservations go out at most this often while its agents change
 /// files.
@@ -1573,7 +1575,14 @@ impl Engine {
                     self.rotate_hold = true;
                 }
                 self.rotation_sent = None;
-                self.keys.epochs.remove(&epoch);
+                // The other rotation's key may have arrived before this answer: it stays.
+                let in_log = self
+                    .verifier
+                    .state()
+                    .is_some_and(|state| state.epoch(epoch).is_some());
+                if !in_log {
+                    self.keys.epochs.remove(&epoch);
+                }
                 let mut effects = vec![Effect::StoreKeys];
                 effects.extend(self.sync_log());
                 effects
@@ -2157,7 +2166,9 @@ impl Engine {
                     .collect();
                 self.departed.retain(|member, _| missing.contains(member));
                 for member in missing {
-                    self.departed.entry(member.clone()).or_insert(now);
+                    let since = self.departed.entry(member.clone()).or_insert(now);
+                    // Noted while the clock ran ahead: the wait counts from now on.
+                    *since = (*since).min(now);
                 }
             }
             None => self
@@ -2173,11 +2184,8 @@ impl Engine {
             && state
                 .removed_since_epoch()
                 .any(|holder| holder.member == me.member);
-        if !deferred {
-            self.deferred_since = None;
-        } else if self.deferred_since.is_none() {
-            self.deferred_since = Some(now);
-        }
+        self.deferred_since =
+            deferred.then(|| self.deferred_since.map_or(now, |since| since.min(now)));
         if self.departure_stuck(now) {
             return Some(KeyChangeWait::LogFull);
         }
@@ -7641,6 +7649,49 @@ mod tests {
         let sync = b1.engine.sync_log();
         run(&mut relay, &mut [&mut b1], vec![(0, sync)]);
         assert_eq!(connected(&b1), (2, 2, 2));
+    }
+
+    #[test]
+    fn a_clock_set_back_does_not_stretch_the_grace_period_of_a_removal() {
+        let (_relay, _a1, mut b1, head) = withheld_removal();
+        let ahead = 30 * DEPARTURE_GRACE_MS;
+        advance(&b1, ahead);
+        b1.engine.roster_asked_at = Some(head);
+        let list = listing(&[("alice", Role::Owner), ("bob", Role::Member)]);
+        b1.engine
+            .set_website(website(Role::Member, Some(list.clone())));
+        // The clock ran ahead when the removal was noted and is right again now; the website is
+        // asked again every interval.
+        b1.clock
+            .fetch_sub(ahead, std::sync::atomic::Ordering::SeqCst);
+        b1.engine.roster_asked_at = Some(head);
+        b1.engine.set_website(website(Role::Member, Some(list)));
+        assert_eq!(connected(&b1).0, 1);
+        advance(&b1, DEPARTURE_GRACE_MS);
+        b1.engine.ping();
+        assert_eq!(
+            b1.engine.status(false),
+            TeamStatus::WaitingForKeyChange {
+                reason: KeyChangeWait::MemberLeft
+            }
+        );
+    }
+
+    #[test]
+    fn a_refused_rotation_keeps_the_key_the_log_already_has() {
+        let (mut relay, mut a1, _b1, _head) = withheld_removal();
+        let epoch = a1.engine.state().unwrap().current_epoch().unwrap().epoch;
+        // Another owner device rotated to the same epoch first: its entry and key arrived
+        // before the relay's refusal of this device's own rotation.
+        let id = OpId::new("late-rotation").unwrap();
+        a1.engine
+            .ops
+            .insert(id.as_str().to_owned(), Op::Rotate(epoch));
+        let answer = relay.err(id, ErrorCode::Conflict);
+        let effects = a1.engine.on_text(&answer);
+        run(&mut relay, &mut [&mut a1], vec![(0, effects)]);
+        assert!(a1.engine.keys.epochs.contains_key(&epoch));
+        assert_eq!(connected(&a1), (2, 2, 2));
     }
 
     #[test]

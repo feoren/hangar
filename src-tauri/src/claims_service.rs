@@ -60,6 +60,8 @@ const STATUS_ARGS: &[&str] = &[
 const DIFF_ARGS: &[&str] = &[
     "diff",
     "-U0",
+    // `diff.interHunkContext` in a config would claim the unchanged lines between two hunks.
+    "--inter-hunk-context=0",
     "--no-color",
     "--no-ext-diff",
     "--no-textconv",
@@ -1321,6 +1323,28 @@ mod tests {
         assert_eq!(claim.path, "d/a.txt");
         assert_eq!(claim.ranges, [LineRange { start: 3, end: 3 }]);
         assert!(!claim.whole_file);
+    }
+
+    #[test]
+    fn a_configured_hunk_context_does_not_claim_the_lines_between() {
+        let Some(git) = git() else { return };
+        let tmp = TempDir::new("claims-interhunk");
+        let repo = tmp.path().join("repo");
+        repo_with_commit(&git, &repo);
+        git_ok(&git, &repo, &["config", "diff.interHunkContext", "20"]);
+        write(
+            &repo.join("src").join("shared.txt"),
+            &numbered(40, &[3, 12], "changed"),
+        );
+        let info = resolve(&git, &repo).unwrap().unwrap();
+        let result = scan(&git, &info).unwrap();
+        assert_eq!(
+            result.claims[0].ranges,
+            [
+                LineRange { start: 3, end: 3 },
+                LineRange { start: 12, end: 12 }
+            ]
+        );
     }
 
     /// A repository whose config moves the work tree elsewhere is refused before Hangar

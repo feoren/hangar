@@ -368,3 +368,41 @@ describe("SubAgentSettings", () => {
     expect(details?.textContent).toContain(t("subAgentLib.problem.missingName"));
   });
 });
+
+describe("saving the sub-agent settings", () => {
+  it("keeps a newer change when an older save fails", async () => {
+    await render({
+      ...installed,
+      targets: [
+        { program: "codex", enabled: true },
+        { program: "gemini", enabled: true },
+      ],
+    });
+    let refuse: (error: Error) => void = () => undefined;
+    mocks.save
+      .mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+      )
+      .mockResolvedValue();
+    const codex = t("subAgentLib.provide", { program: "Codex CLI" });
+    const gemini = t("subAgentLib.provide", { program: "Gemini CLI" });
+    act(() => {
+      switchNamed(codex).click();
+    });
+    act(() => {
+      switchNamed(gemini).click();
+    });
+    await act(async () => {
+      refuse(new Error("disk full"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    // The newest choice holds both changes and is stored last.
+    expect(mocks.save).toHaveBeenCalledTimes(2);
+    expect(mocks.save.mock.lastCall?.[0]).toMatchObject({ provideOff: ["codex", "gemini"] });
+    expect(switchNamed(codex).checked).toBe(false);
+    expect(switchNamed(gemini).checked).toBe(false);
+    expect(host.textContent).not.toContain("disk full");
+  });
+});

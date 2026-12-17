@@ -183,16 +183,29 @@ export function SubAgentSettings({
     };
   }, []);
 
+  const saves = useRef(0);
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
+  /** What the backend holds: a failed save goes back to it. */
+  const stored = useRef<SubAgentSettings | null>(null);
   const saveSettings = (next: SubAgentSettings) => {
     if (settings === null) return;
     setSettingsError(null);
-    const before = settings;
+    if (saves.current === 0) stored.current = settings;
     setSettings(next);
-    api
-      .saveSubAgentSettings(next)
-      .then(() => syncLibrary())
+    // One save after the other: the newest choice is stored last, and an older failure does not
+    // take it back.
+    saves.current += 1;
+    const mine = saves.current;
+    const save = lastSave.current.then(() => api.saveSubAgentSettings(next));
+    lastSave.current = save.catch(() => undefined);
+    save
+      .then(() => {
+        stored.current = next;
+        return syncLibrary();
+      })
       .catch((e: unknown) => {
-        setSettings(before);
+        if (mine !== saves.current) return;
+        setSettings(stored.current);
         setSettingsError(errorText(e));
       });
   };

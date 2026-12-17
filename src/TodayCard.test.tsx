@@ -5,11 +5,16 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CostReport, DayCost } from "./costs";
 import type { DailyReview } from "./dailyReview";
 import { createTranslator, I18nContext } from "./i18n";
 import { TodayCard } from "./TodayCard";
+
+// The cost report is a module-level store fed by the backend; the test sets it directly.
+let costReport: CostReport | null = null;
+vi.mock("./useCosts", () => ({ useCostReport: () => costReport }));
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -42,7 +47,14 @@ const REVIEW: DailyReview = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 
+const NO_TOKENS = { input: 0, output: 0, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0 };
+
+function dayCost(day: string, costUsd: number): DayCost {
+  return { day, tokens: NO_TOKENS, total: 10, costUsd, partial: false, sessions: [] };
+}
+
 beforeEach(() => {
+  costReport = null;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -125,5 +137,21 @@ describe("TodayCard", () => {
       await Promise.resolve();
     });
     expect(opened).toBe(1);
+  });
+
+  it("shows the cost of the card's day, not of the report's day", async () => {
+    // The card was opened on Dec 6; meanwhile midnight passed and the report moved on to Dec 7.
+    costReport = {
+      today: "2026-12-07",
+      sessions: new Map(),
+      days: [dayCost("2026-12-07", 9), dayCost("2026-12-06", 1.5)],
+      priceSource: "",
+      priceDate: "",
+      providerPriceSource: "",
+      providerPriceDate: "",
+      uncounted: [],
+    };
+    await show(() => Promise.resolve(REVIEW));
+    expect(tiles()[t("today.cost")]).toBe("~$1.50");
   });
 });

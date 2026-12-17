@@ -546,6 +546,11 @@ impl Debounce {
         self.last.insert(id, now);
         true
     }
+
+    /// The push just allowed for `id` did not go out after all.
+    fn undo(&mut self, id: SessionId) {
+        self.last.remove(&id);
+    }
 }
 
 /// At most [`MAX_PER_MINUTE`] pushes in any minute, whatever session or test they are for.
@@ -726,7 +731,12 @@ impl PushService {
             &names.program
         };
         let text = fill(template, name)?;
-        if !lock(&self.debounce).allow(id, now) || !lock(&self.rate).allow(now) {
+        if !lock(&self.debounce).allow(id, now) {
+            return Ok(None);
+        }
+        if !lock(&self.rate).allow(now) {
+            // Nothing went out, so the session's next event must not wait for the gap.
+            lock(&self.debounce).undo(id);
             return Ok(None);
         }
         self.request(&config, &text).map(Some)
@@ -1267,6 +1277,25 @@ mod tests {
         assert!(!due(1, PushEvent::Failed, start + Duration::from_secs(5)));
         assert!(due(1, PushEvent::Failed, start + MIN_GAP));
         assert!(due(2, PushEvent::Waiting, start));
+    }
+
+    #[test]
+    fn a_push_the_rate_limit_stopped_does_not_hold_back_the_next_one() {
+        let dir = TempDir::new("push-rate");
+        let (push, _) = service(&dir);
+        push.save(pushover(Some("user1"), Some("app1"))).unwrap();
+        let start = Instant::now();
+        let due = |id, at| {
+            push.for_session(id, PushEvent::Asks, "{name}", &names(), at)
+                .unwrap()
+                .is_some()
+        };
+        for id in 0..MAX_PER_MINUTE as SessionId {
+            assert!(due(id, start));
+        }
+        let stopped = start + RATE_WINDOW - Duration::from_secs(1);
+        assert!(!due(99, stopped));
+        assert!(due(99, stopped + Duration::from_secs(1)));
     }
 
     #[test]

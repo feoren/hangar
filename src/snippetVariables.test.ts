@@ -305,6 +305,13 @@ describe("capDiff", () => {
     expect(capDiff(diff, note, 15)).toBe("line 1\nline 2\n[2 lines left out]");
   });
 
+  it("never leaves half a surrogate pair at the cut", () => {
+    // The limit falls between the two halves of the emoji; one long line has no line break.
+    const capped = capDiff("ab\u{1F600}cd", note, 3);
+    expect(capped).toBe("ab\n[1 lines left out]");
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(capped)).toBe(false);
+  });
+
   it("stays within the default limit plus the note", () => {
     const diff = Array.from({ length: 5000 }, (_, index) => `+ line ${String(index)}`).join("\n");
     const capped = capDiff(diff, note);

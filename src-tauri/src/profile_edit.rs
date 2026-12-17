@@ -168,13 +168,23 @@ pub fn upsert(
     let profiles = profile::parse(&source)?;
     let dropped_secrets = previous_secrets
         .into_iter()
-        .filter(|name| !input.secret_env.contains(name))
+        .filter(|name| !input.secret_env.iter().any(|kept| same_secret(kept, name)))
         .collect();
     Ok(Edited {
         source,
         profiles,
         dropped_secrets,
     })
+}
+
+/// Whether two names are the same keychain entry: the Windows Credential Manager ignores case, so
+/// deleting the old spelling there would take the secret of the new one.
+fn same_secret(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
 }
 
 /// Removes the user profile `id`. A catalog entry with the same id shows up again afterwards.
@@ -379,6 +389,16 @@ command = \"cmd\"
             secret_env: vec!["OWN_KEY".into(), "OLD_KEY".into()],
         };
         assert_eq!(upsert(FILE, &same, &[]).unwrap().source, FILE);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn another_case_of_a_secret_name_keeps_the_stored_secret() {
+        let mut change = input("own");
+        change.secret_env = vec!["Own_Key".into(), "OLD_KEY".into()];
+        let edited = upsert(FILE, &change, &[]).unwrap();
+        // One entry for the Windows Credential Manager: dropping OWN_KEY would delete it.
+        assert!(edited.dropped_secrets.is_empty());
     }
 
     #[test]

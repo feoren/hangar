@@ -150,4 +150,28 @@ describe("RenameWorkStateDialog", () => {
     });
     host.remove();
   });
+
+  it("keeps a name from the folders when it is confirmed unchanged", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const onRename = vi.fn();
+    act(() => {
+      root.render(
+        <I18nContext.Provider value={createTranslator("de")}>
+          <RenameWorkStateDialog state={mixed} onRename={onRename} onClose={() => undefined} />
+        </I18nContext.Provider>,
+      );
+    });
+    act(() => {
+      document
+        .querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(onRename).toHaveBeenCalledWith("");
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
 });

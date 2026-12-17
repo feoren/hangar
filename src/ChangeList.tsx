@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
   diffKey,
+  followLine,
   newLineNumbers,
   stageAction,
   stageAllBox,
@@ -314,11 +315,26 @@ function DiffLines({
   const [commenting, setCommenting] = useState<number | null>(null);
   /** Keyboard cursor: the line Enter or `c` comments on while the diff has the focus. */
   const [cursor, setCursor] = useState<number | null>(null);
+  /** What is typed in the comment field; it stays when the field moves or its line is gone. */
+  const [draft, setDraft] = useState("");
+  // The diff was read again (an agent changed the file): both stay with their line, so a comment
+  // never goes to whatever moved to its place.
+  const [seen, setSeen] = useState(lines);
+  if (seen !== lines) {
+    const follow = (index: number | null): number | null => {
+      const at = index === null ? null : followLine(seen, index, lines);
+      return at !== null && at < shown ? at : null;
+    };
+    setSeen(lines);
+    setCommenting(follow(commenting));
+    setCursor(follow(cursor));
+  }
   const frame = useRef<HTMLDivElement>(null);
   const ids = useId();
   const lineId = (index: number) => `${ids}-line-${String(index)}`;
   const close = () => {
     setCommenting(null);
+    setDraft("");
     frame.current?.focus();
   };
   if (!numbers || !onComment) {
@@ -381,6 +397,7 @@ function DiffLines({
         }
         const open = () => {
           setCursor(index);
+          if (commenting !== null && commenting !== index) setDraft("");
           setCommenting(index);
         };
         return (
@@ -416,9 +433,12 @@ function DiffLines({
             {commenting === index && (
               <CommentField
                 line={number}
+                text={draft}
+                onChange={setDraft}
                 onSend={(comment) => {
                   onComment(path, number, comment);
                   setCommenting(null);
+                  setDraft("");
                 }}
                 onCancel={close}
               />
@@ -433,15 +453,18 @@ function DiffLines({
 /** One line for a comment: Enter sends it, Escape closes the field. */
 function CommentField({
   line,
+  text,
+  onChange,
   onSend,
   onCancel,
 }: {
   line: number;
+  text: string;
+  onChange: (text: string) => void;
   onSend: (text: string) => void;
   onCancel: () => void;
 }) {
   const t = useT();
-  const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     input.current?.focus();
@@ -457,7 +480,7 @@ function CommentField({
         placeholder={placeholder}
         aria-label={placeholder}
         onChange={(event) => {
-          setText(event.target.value);
+          onChange(event.target.value);
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing) {

@@ -803,6 +803,12 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
     write_atomic_retrying(path, data, std::time::Duration::ZERO)
 }
 
+/// [`write_atomic`] for a file that must not exist yet: fails with `AlreadyExists` and leaves the
+/// other one alone ([`rename_no_replace`]). A write that stops half way leaves nothing at `path`.
+pub(crate) fn write_atomic_new(path: &Path, data: &[u8]) -> io::Result<()> {
+    write_atomic_with(path, data, create_private_file, rename_no_replace)
+}
+
 /// [`write_atomic`] whose final rename is tried again for up to `budget` while another program
 /// holds the target open ([`rename_retrying`]). The temporary file is removed on every failure.
 pub(crate) fn write_atomic_retrying(
@@ -810,7 +816,9 @@ pub(crate) fn write_atomic_retrying(
     data: &[u8],
     budget: std::time::Duration,
 ) -> io::Result<()> {
-    write_atomic_with(path, data, budget, create_private_file)
+    write_atomic_with(path, data, create_private_file, |from, to| {
+        rename_retrying(from, to, budget)
+    })
 }
 
 /// [`write_atomic`] for a file only its owner may open: 0600 on Unix (as every file
@@ -824,7 +832,9 @@ pub(crate) fn write_atomic_owner_only(path: &Path, data: &[u8]) -> io::Result<()
     let create: fn(&Path) -> io::Result<File> = crate::winsec::create_owner_only;
     #[cfg(not(windows))]
     let create: fn(&Path) -> io::Result<File> = create_private_file;
-    write_atomic_with(path, data, OWNER_ONLY_RENAME_BUDGET, create)
+    write_atomic_with(path, data, create, |from, to| {
+        rename_retrying(from, to, OWNER_ONLY_RENAME_BUDGET)
+    })
 }
 
 /// How long [`write_atomic_owner_only`] waits for a reader of the old file: a reader holds it for
@@ -834,8 +844,8 @@ const OWNER_ONLY_RENAME_BUDGET: std::time::Duration = std::time::Duration::from_
 fn write_atomic_with(
     path: &Path,
     data: &[u8],
-    budget: std::time::Duration,
     create: fn(&Path) -> io::Result<File>,
+    rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<()> {
     let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(io::Error::new(
@@ -854,7 +864,7 @@ fn write_atomic_with(
         file.write_all(data)?;
         file.sync_all()?;
         drop(file);
-        rename_retrying(&temp, path, budget)
+        rename(&temp, path)
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temp);
@@ -2211,6 +2221,18 @@ mod tests {
         assert_eq!(mode(&store.0.scrollback_path(KEY).unwrap()), 0o600);
         assert_eq!(mode(&store.0.dir().join(WORKSPACE_FILE)), 0o600);
         assert_eq!(mode(&store.0.dir().join(SCROLLBACK_DIR)), 0o700);
+    }
+
+    #[test]
+    fn a_new_file_never_replaces_another_and_leaves_nothing_behind() {
+        let store = TempStore::new("atomic-new");
+        fs::create_dir_all(store.0.dir()).unwrap();
+        let path = store.0.dir().join("vault.json");
+        write_atomic_new(&path, b"first").unwrap();
+        let error = write_atomic_new(&path, b"second").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+        assert_eq!(fs::read_dir(store.0.dir()).unwrap().count(), 1);
     }
 
     #[test]

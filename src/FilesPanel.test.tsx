@@ -85,6 +85,7 @@ async function mount() {
           nameOf={() => ""}
           focusToken={0}
           onInsertPath={() => undefined}
+          onFileChosen={() => undefined}
         />
       </I18nContext.Provider>,
     );

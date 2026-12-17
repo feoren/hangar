@@ -147,14 +147,22 @@ export function SkillSettings({ profiles, badgeFor, language, onTask }: Props) {
     load();
   }, [load]);
 
+  const groupSaves = useRef(0);
+  const lastGroupSave = useRef<Promise<unknown>>(Promise.resolve());
   const saveGroups = (next: SkillGroup[]) => {
     setNotice(null);
     setData((current) => ({ ...current, groups: next }));
-    api
-      .saveSkillGroups({ groups: next })
+    // One save after the other: the file ends with the newest groups, and only their answer shows.
+    groupSaves.current += 1;
+    const mine = groupSaves.current;
+    const save = lastGroupSave.current.then(() => api.saveSkillGroups({ groups: next }));
+    lastGroupSave.current = save.catch(() => undefined);
+    save
       .then((stored) => {
         const saved = parseSaved(stored);
-        setData((current) => ({ ...current, groups: saved.groups, groupsDamaged: false }));
+        if (mine === groupSaves.current) {
+          setData((current) => ({ ...current, groups: saved.groups, groupsDamaged: false }));
+        }
         if (saved.backup !== null) setInfo(t("skills.groupsBackedUp", { file: saved.backup }));
       })
       .catch((e: unknown) => {

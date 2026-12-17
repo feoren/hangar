@@ -53,7 +53,7 @@ import {
   failure,
   initialLoad,
   loadView,
-  readOnceMore,
+  readWhenFree,
   startRead,
   type LoadState,
   type Outcome,
@@ -64,6 +64,7 @@ import { layoutShape } from "./brainShapes";
 import { msUntilNextDay, todayNeurons } from "./brainToday";
 import { BrainNeuronCard } from "./BrainNeuronCard";
 import { useCalm } from "./calm";
+import { watchPixelRatio } from "./devicePixel";
 import { Pacer } from "./pacer";
 import type { ClaimsSnapshot } from "./claims";
 import { folderKeyOf } from "./fileTree";
@@ -151,13 +152,13 @@ function pause(ms: number): Promise<void> {
 
 /**
  * One read per folder and token (the finished work of its sessions), shared by the big view and
- * the minimap; "still being read" is asked again once (brainLoad.ts).
+ * the minimap; "still being read" is asked again for a while (brainLoad.ts).
  */
 function loadBrain(folder: string, token: number): Promise<Outcome<Ready>> {
   const key = folderKeyOf(folder).key;
   const known = loads.get(key);
   if (known?.token === token) return known.promise;
-  const promise = readOnceMore(() => readGraph(folder), pause);
+  const promise = readWhenFree(() => readGraph(folder), pause);
   loads.set(key, { token, promise });
   // A read that gave no graph is asked again next time.
   void promise.then((outcome) => {
@@ -344,8 +345,11 @@ function useBrainScene(
       else paced.call();
     });
     resize.observe(host);
+    // Another screen may change the pixel ratio alone, with no resize of the host.
+    const stopRatio = watchPixelRatio(size);
     const seen = new IntersectionObserver((entries) => {
-      setOnScreen(entries.some((entry) => entry.isIntersecting));
+      // Several changes may come together, the newest last.
+      setOnScreen(entries[entries.length - 1]?.isIntersecting ?? true);
     });
     seen.observe(host);
     const restoredContext = () => {
@@ -356,6 +360,7 @@ function useBrainScene(
     return () => {
       canvas.removeEventListener("webglcontextrestored", restoredContext);
       resize.disconnect();
+      stopRatio();
       paced?.cancel();
       seen.disconnect();
       controller.dispose();
@@ -377,6 +382,25 @@ function useBrainScene(
         : heatLevels(readyGraph.neurons, today),
     [readyGraph, look, today],
   );
+  // The colors are CSS variables of the document, which an appearance or accent also changes
+  // within the same light or dark theme, and only after this view rendered.
+  const [colors, setColors] = useState(0);
+  useEffect(() => {
+    const host = refs.host.current;
+    if (host === null) return;
+    const current = () => JSON.stringify(readPalette(host, theme === "dark", parseCssColor));
+    let known = current();
+    const observer = new MutationObserver(() => {
+      const next = current();
+      if (next === known) return;
+      known = next;
+      setColors((value) => value + 1);
+    });
+    observer.observe(document.documentElement, { attributes: true });
+    return () => {
+      observer.disconnect();
+    };
+  }, [refs.host, theme]);
   const shapeRef = useRef(shape);
   useEffect(() => {
     shapeRef.current = shape;
@@ -393,7 +417,7 @@ function useBrainScene(
       look === null ? tokens : designPalette(tokens, look, levels),
       shapeRef.current,
     );
-  }, [refs.host, readyGraph, theme, look, levels, restored]);
+  }, [refs.host, readyGraph, theme, colors, look, levels, restored]);
   useEffect(() => {
     if (readyGraph === null) return;
     controllerRef.current?.setShape(shape, layoutFor(readyGraph, shape));

@@ -123,4 +123,31 @@ describe("usePrOffers", () => {
     render([session(1, "working")]);
     expect(shown()).toBe("");
   });
+
+  it("drops an older answer that arrives after the answer to a newer question", async () => {
+    let late: (value: unknown) => void = () => undefined;
+    githubPrOffer.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          late = resolve;
+        }),
+    );
+    render([session(1)]);
+    await wait(OFFER_BATCH_MS);
+    expect(asked()).toEqual([1]);
+
+    // The session changes; the newer question finds nothing to offer any more.
+    githubPrOffer.mockImplementation(() => Promise.resolve({ kind: "nothingAhead", base: "main" }));
+    render([session(1, "working")]);
+    await wait(OFFER_BATCH_MS);
+    expect(asked()).toEqual([1]);
+    expect(shown()).toBe("");
+
+    // The first question answers last, with an offer that is no longer true.
+    await act(async () => {
+      late({ kind: "ready", branch: "hangar/s1-1a2b3c", base: "main", ahead: 1, repo: "o/r" });
+      await Promise.resolve();
+    });
+    expect(shown()).toBe("");
+  });
 });

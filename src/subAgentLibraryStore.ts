@@ -30,6 +30,8 @@ let state: LibraryState = { library: EMPTY_LIBRARY, figures: new Map(), error: n
 let folders: readonly string[] = [];
 /** Answers of older refreshes are dropped. */
 let generation = 0;
+/** Counts the syncs: the failure of an older one says nothing about the newest. */
+let syncs = 0;
 const listeners = new Set<() => void>();
 
 function publish(next: LibraryState): void {
@@ -67,6 +69,8 @@ export async function refreshLibrary(): Promise<void> {
  * listing again. A failed sync still reads the listing.
  */
 export async function syncLibrary(): Promise<void> {
+  syncs += 1;
+  const mine = syncs;
   let failed: string | null = null;
   try {
     await api.syncSubAgents(folders);
@@ -76,7 +80,7 @@ export async function syncLibrary(): Promise<void> {
   await refreshLibrary();
   // The listing still shows what is there; why the copies were not brought up to date stays
   // visible until the next run.
-  if (failed !== null) publish({ ...state, error: failed });
+  if (failed !== null && mine === syncs) publish({ ...state, error: failed });
 }
 
 /** The project folders whose `.claude/agents` count; a change syncs and reads the listing again. */
@@ -113,6 +117,7 @@ export function useSubAgentLibrary(): LibraryState {
 /** For tests: back to the empty start. */
 export function resetLibraryStore(): void {
   generation += 1;
+  syncs += 1;
   folders = [];
   state = { library: EMPTY_LIBRARY, figures: new Map(), error: null, read: null };
 }

@@ -204,6 +204,25 @@ export function newLineNumbers(lines: readonly string[]): (number | null)[] {
 }
 
 /**
+ * Where the line at `index` of an earlier diff stands in the one read again: the same line at the
+ * same number, else the only line with its text. `null`: gone, or no telling which one it is.
+ */
+export function followLine(
+  before: readonly string[],
+  index: number,
+  lines: readonly string[],
+): number | null {
+  const text = before[index];
+  const number = newLineNumbers(before)[index] ?? null;
+  if (text === undefined || number === null) return null;
+  const numbers = newLineNumbers(lines);
+  const same = numbers.findIndex((value, at) => value === number && lines[at] === text);
+  if (same >= 0) return same;
+  const alike = numbers.flatMap((value, at) => (value !== null && lines[at] === text ? [at] : []));
+  return alike.length === 1 ? (alike[0] ?? null) : null;
+}
+
+/**
  * What a line comment sends into the agent's prompt: `@path:line: comment`, the path relative to
  * the repository and quoted as a mention is (fileTree.ts, `mentionText`), the comment on one line.
  * A path with control or reordering characters comes in git's quoting (`visiblePath`), so a file

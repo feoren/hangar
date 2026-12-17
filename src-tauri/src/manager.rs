@@ -724,7 +724,7 @@ impl Shared {
             }
             Err(error) => {
                 eprintln!("hangar: session {id}: normal start after resume failed: {error}");
-                self.finish(id, next, None);
+                self.finish(id, next, code);
                 sink.emit(SessionEvent::Exit { code });
             }
         }
@@ -4430,6 +4430,48 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         }
         assert!(live_flow.wait_below_high());
         assert_eq!(live_kills.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_failed_normal_start_after_resume_keeps_the_exit_code_of_the_resume_attempt() {
+        let shared = Arc::new(Shared::new(Arc::new(KeyringStore::default())));
+        let id: SessionId = 9;
+        // The command is not installed, so the normal start after the failed resume cannot spawn.
+        let source =
+            "[[agent]]\nid = 'p'\nname = 'P'\ncommands = ['hangar-test-missing-program']\n";
+        let agent = Agent::from_catalog(crate::agent_catalog::parse(source).unwrap().remove(0));
+        lock(&shared.sessions).insert(
+            id,
+            Entry {
+                info: SessionInfo::new(id, "p".into(), "T".into(), PathBuf::from("/w"), 0),
+                agent,
+                generation: 0,
+                runtime: None,
+                size: TermSize { cols: 80, rows: 24 },
+                instructions: None,
+                sub_agent: None,
+                model: None,
+                kill_requested: false,
+                unattended: None,
+            },
+        );
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink: Arc<dyn EventSink> = {
+            let events = Arc::clone(&events);
+            Arc::new(move |event: SessionEvent| lock(&events).push(event))
+        };
+
+        assert!(shared.resume_fallback(id, 0, Some(7), &sink));
+
+        let sessions = lock(&shared.sessions);
+        let info = &sessions[&id].info;
+        assert_eq!(info.status, Status::Exited);
+        assert_eq!(info.exit_code, Some(7));
+        let events = lock(&events);
+        assert!(matches!(
+            events.last(),
+            Some(SessionEvent::Exit { code: Some(7) })
+        ));
     }
 
     #[test]

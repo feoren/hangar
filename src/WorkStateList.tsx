@@ -157,7 +157,10 @@ export function RenameWorkStateDialog({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onRename(name);
+          // The shown name comes from the folders until one is typed; confirming it unchanged must
+          // not fix it, or it stays when the folders change.
+          const derived = state.name === undefined && name === workStateName(state);
+          onRename(derived ? "" : name);
         }}
       >
         <label className="template-name">

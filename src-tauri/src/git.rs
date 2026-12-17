@@ -242,6 +242,11 @@ pub fn parse_head(content: &str) -> Option<String> {
     let content = content.trim();
     if let Some(reference) = content.strip_prefix("ref:") {
         let reference = reference.trim();
+        // The placeholder of a repository with the reftable backend, whose real HEAD only git
+        // can read: unknown, not a branch of that name.
+        if reference == "refs/heads/.invalid" {
+            return None;
+        }
         let name = reference
             .strip_prefix("refs/heads/")
             .or_else(|| reference.strip_prefix("refs/"))
@@ -1380,6 +1385,8 @@ pub(crate) mod tests {
             "",
             "ref:",
             "ref: refs/",
+            // What git writes there with the reftable backend.
+            "ref: refs/heads/.invalid",
             "xyz",
             "12345",
             "not a head file at all",

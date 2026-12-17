@@ -60,7 +60,7 @@ export function parseSnippets(value: unknown, language: Language): Snippet[] {
  * At most `limit` UTF-16 units, never ending on half a surrogate pair: the backend store reads the
  * value as UTF-8 and refuses a lone surrogate, which would fail the whole save.
  */
-function cutUnits(text: string, limit: number): string {
+export function cutUnits(text: string, limit: number): string {
   if (text.length <= limit) return text;
   const end = /[\uD800-\uDBFF]/u.test(text.charAt(limit - 1)) ? limit - 1 : limit;
   return text.slice(0, end);

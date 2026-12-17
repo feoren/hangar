@@ -1,6 +1,8 @@
 // Export of a session's scrollback as a text or HTML file. The backend opens the save dialog
 // and writes the file (`export_session`); here the content and the suggested name are built.
 
+import { cutUnits } from "./snippets";
+
 export type ExportFormat = "text" | "html";
 
 /** What a file holds: the scrollback as text or HTML, or the session report as Markdown. */
@@ -40,14 +42,13 @@ function pad(value: number): string {
  */
 export function exportFileName(title: string, date: Date, kind: ExportKind): string {
   const stamp = `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}-${pad(date.getMinutes())}`;
-  const clean = title
+  const name = title
     // eslint-disable-next-line no-control-regex
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/[. ]+$/, "")
-    .slice(0, 80)
-    .trim();
+    .replace(/[. ]+$/, "");
+  const clean = cutUnits(name, 80).trim();
   const base = clean === "" ? "Hangar" : clean;
   return `${base} ${stamp}.${EXTENSIONS[kind]}`;
 }

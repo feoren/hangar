@@ -14,19 +14,30 @@ export function devicePxValue(devicePixelRatio: number): string {
   return `${String(Math.round(devicePx(devicePixelRatio) * 1e6) / 1e6)}px`;
 }
 
-/** Keeps --device-px on `root` current; returns the function that stops watching. */
-export function watchDevicePx(root: HTMLElement): () => void {
+/** Calls `changed` whenever the pixel ratio changes; returns the function that stops watching. */
+export function watchPixelRatio(changed: () => void): () => void {
   let query: MediaQueryList | null = null;
   const update = (): void => {
+    watch();
+    changed();
+  };
+  const watch = (): void => {
     query?.removeEventListener("change", update);
-    const ratio = window.devicePixelRatio;
-    root.style.setProperty("--device-px", devicePxValue(ratio));
     // Fires once the ratio is no longer this one; then the next ratio gets its own query.
-    query = window.matchMedia(`(resolution: ${String(ratio)}dppx)`);
+    query = window.matchMedia(`(resolution: ${String(window.devicePixelRatio)}dppx)`);
     query.addEventListener("change", update);
   };
-  update();
+  watch();
   return () => {
     query?.removeEventListener("change", update);
   };
+}
+
+/** Keeps --device-px on `root` current; returns the function that stops watching. */
+export function watchDevicePx(root: HTMLElement): () => void {
+  const update = (): void => {
+    root.style.setProperty("--device-px", devicePxValue(window.devicePixelRatio));
+  };
+  update();
+  return watchPixelRatio(update);
 }
