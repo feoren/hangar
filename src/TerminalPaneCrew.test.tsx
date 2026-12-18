@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 // The crew's form follows the pane's width for its size: in the figures size below 560 px the strip
-// above the terminal, from 560 px on the column beside it; cards need 660 px. The column stands on
+// above the terminal, from 560 px on the column beside it; cards need 670 px. The column stands on
 // the side the setting names. The pane is rendered with a fake terminal and a stand-in crew; the
 // ResizeObserver is replaced by one the test drives.
 
@@ -123,7 +123,7 @@ afterEach(() => {
 
 describe("TerminalPane crew form", () => {
   it("has the documented threshold", () => {
-    expect(CREW_COLUMN_MIN_PANE).toEqual({ figures: 560, cards: 660, rows: 620 });
+    expect(CREW_COLUMN_MIN_PANE).toEqual({ figures: 560, cards: 670, rows: 630 });
   });
 
   it("shows the column before the pane is measured", () => {
@@ -155,7 +155,7 @@ describe("TerminalPane crew form", () => {
     mount(true, { size: "cards" });
     resize(600);
     expect(form()).toBe("strip");
-    resize(660);
+    resize(670);
     expect(form()).toBe("column");
     act(() => {
       root?.unmount();

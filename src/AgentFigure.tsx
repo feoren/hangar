@@ -2,8 +2,9 @@
 // tools/figures.py), an own image the backend checked, or the initial on the agent's color.
 // No CSS moves a figure. A whole bundled figure may play its own calm idle loop, an animated WebP
 // (figureMotion.ts decides when). The whole figure (`full`) is a portrait box, 2 : 3 like the
-// bundled files (tools/figures.py); where there is no room for that, `head` shows the face in a
-// round box.
+// bundled files (tools/figures.py); `bust` shows head and chest larger in a box of 7 : 8, where the
+// figure is the way to tell sub-agents apart (the crew's cards); where there is no room for
+// either, `head` shows the face in a round box.
 
 import { useRef, type CSSProperties } from "react";
 
@@ -27,25 +28,27 @@ type FigureStyle = CSSProperties & { "--figure-lift"?: string };
 interface Props {
   figure: Figure;
   /**
-   * `full`: the height in CSS pixels, the width is two thirds of it; `head`: the edge of the
-   * round face. Missing: the surrounding CSS sets it (a session's look).
+   * `full`: the height in CSS pixels, the width is two thirds of it; `bust`: the height, the
+   * width is seven eighths of it; `head`: the edge of the round face. Missing: the surrounding
+   * CSS sets it (a session's look).
    */
   size?: number;
-  /** `full`: the whole figure; `head`: the face only, for places too small for the figure. */
-  crop?: "head" | "full";
+  /**
+   * `full`: the whole figure; `bust`: head and chest, larger; `head`: the face only, for places
+   * too small for the figure.
+   */
+  crop?: "head" | "bust" | "full";
   /** Without a label the figure is decoration next to the agent's name. */
   label?: string;
 }
 
 export function AgentFigure({ figure, size, crop = "full", label }: Props) {
-  const classes = `agent-figure ${crop === "head" ? "head" : "full"}`;
+  const classes = `agent-figure ${crop}`;
   const style: FigureStyle =
-    size === undefined
-      ? {}
-      : { width: crop === "head" ? size : Math.round((size * 2) / 3), height: size };
+    size === undefined ? {} : { width: Math.round(size * WIDTH_PER_HEIGHT[crop]), height: size };
   const a11y =
     label === undefined ? { "aria-hidden": true as const } : { role: "img", "aria-label": label };
-  if (figure.kind === "initial" && crop === "full") {
+  if (figure.kind === "initial" && crop !== "head") {
     return (
       <span className={`${classes} guest`} style={style} {...a11y}>
         <GuestFigure letter={figure.letter} color={figure.color} />
@@ -67,15 +70,16 @@ export function AgentFigure({ figure, size, crop = "full", label }: Props) {
     );
   }
   const url = figure.kind === "builtin" ? builtinFigureUrl(figure.id) : figure.url;
-  // A wide bundled figure sits lower in its file; the face crop moves it up by the difference.
+  // A wide bundled figure sits lower in its file; the face and bust crops move it up by the
+  // difference.
   const lift =
-    figure.kind === "builtin" && crop === "head" ? figureTop(figure.id) - FIGURE_PADDING : 0;
+    figure.kind === "builtin" && crop !== "full" ? figureTop(figure.id) - FIGURE_PADDING : 0;
   const lifted: FigureStyle = lift > 0 ? { ...style, "--figure-lift": String(lift) } : style;
-  // Only a whole bundled figure moves. The face crop of 14 to 26 px would show the idle loop as a
-  // flicker of a few pixels in busy places (pane headers, search results) and decode 80 frames
-  // for it; an own image is shown as the user gave it.
+  // Only a whole bundled figure or its bust moves. The face crop of 14 to 26 px would show the
+  // idle loop as a flicker of a few pixels in busy places (pane headers, search results) and
+  // decode 80 frames for it; an own image is shown as the user gave it.
   const animated =
-    figure.kind === "builtin" && crop === "full" ? animatedFigureUrl(figure.id) : undefined;
+    figure.kind === "builtin" && crop !== "head" ? animatedFigureUrl(figure.id) : undefined;
   return (
     <span
       className={figure.kind === "image" ? `${classes} custom` : classes}
@@ -91,6 +95,13 @@ export function AgentFigure({ figure, size, crop = "full", label }: Props) {
     </span>
   );
 }
+
+/** Width of each crop's box per pixel of its height. */
+const WIDTH_PER_HEIGHT: Record<"head" | "bust" | "full", number> = {
+  head: 1,
+  bust: 7 / 8,
+  full: 2 / 3,
+};
 
 /** Outline of the guest figure, the dark ink line the bundled figures are drawn with. */
 const INK = "#1b1712";

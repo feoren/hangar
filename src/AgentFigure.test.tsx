@@ -82,6 +82,19 @@ describe("AgentFigure", () => {
     expect(figureTop("no-such-figure")).toBe(2);
   });
 
+  it("shows head and chest in a 7 : 8 box for the bust, lifted like the face", () => {
+    const bust = (figure: Figure) =>
+      renderToStaticMarkup(<AgentFigure figure={figure} size={72} crop="bust" />);
+    const wide = bust({ kind: "builtin", id: "sysadmin-01" });
+    expect(wide).toContain('class="agent-figure bust"');
+    expect(wide).toContain("width:63px;height:72px");
+    expect(wide).toContain("--figure-lift:65");
+    // The drawn visitor is cropped the same way; it is no round initial.
+    const guest = bust({ kind: "initial", letter: "E", color: "#336699" });
+    expect(guest).toContain("agent-figure bust guest");
+    expect(guest).toContain("<svg");
+  });
+
   it("draws a bundled figure, an own image or an initial", () => {
     const builtin = renderToStaticMarkup(
       <AgentFigure figure={{ kind: "builtin", id: "tester-01" }} size={28} crop="head" />,

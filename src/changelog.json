@@ -4,6 +4,20 @@
     "date": null,
     "items": [
       {
+        "de": "Die Crew ist neu: Jeder Sub-Agent zeigt sein Porträt, das Licht verrät den Zustand, und er sagt in Worten, was er tut; Zahlen stehen im Tooltip.",
+        "en": "The crew is new: each sub-agent shows its portrait, its light tells the state, and it says in words what it does; numbers wait in the tooltip.",
+        "el": "Νέα ομάδα: κάθε υπο-πράκτορας δείχνει το πορτρέτο του, το φως δείχνει την κατάσταση και λέει με λόγια τι κάνει· οι αριθμοί είναι στη συμβουλή.",
+        "es": "Nuevo equipo: cada subagente muestra su retrato, la luz indica su estado y dice con palabras qué hace; los números están en la descripción emergente.",
+        "fr": "Nouvelle équipe : chaque sous-agent montre son portrait, sa lumière dit son état et il dit en mots ce qu'il fait ; les chiffres sont dans l'info-bulle.",
+        "it": "La squadra è nuova: ogni sotto-agente mostra il suo ritratto, la luce dice lo stato e dice a parole cosa fa; i numeri sono nel suggerimento.",
+        "ja": "クルーを一新。各サブエージェントは肖像を表示し、光で状態を示し、していることを言葉で伝えます。数値はツールチップにあります。",
+        "pl": "Nowa załoga: każdy podagent pokazuje swój portret, światło zdradza stan, a on mówi słowami, co robi; liczby są w podpowiedzi.",
+        "pt": "Nova equipa: cada subagente mostra o seu retrato, a luz indica o estado e diz por palavras o que faz; os números ficam na dica.",
+        "ru": "Новая команда: каждый субагент показывает свой портрет, свет выдаёт состояние, а словами он говорит, что делает; числа во всплывающей подсказке.",
+        "tr": "Ekip yenilendi: her alt ajan portresini gösterir, ışığı durumunu belli eder ve ne yaptığını kelimelerle söyler; sayılar ipucunda.",
+        "zh": "全新的团队栏：每个子代理显示自己的头像，光效表明状态，并用文字说明正在做什么；数字放在提示里。"
+      },
+      {
         "de": "Das zweite Gehirn lebt: Planeten kreisen mit ihren Monden um die Sonne, Elektronen ums Atom, die Galaxie dreht sich; es hält still, wenn du eine Datei ansiehst.",
         "en": "The second brain comes alive: planets circle the sun with their moons, electrons circle the atom and the galaxy turns; it holds still while you look at a file.",
         "el": "Ο δεύτερος εγκέφαλος ζωντανεύει: πλανήτες και φεγγάρια γύρω από τον ήλιο, ηλεκτρόνια γύρω από το άτομο, ο γαλαξίας γυρίζει· σταματά όσο κοιτάς ένα αρχείο.",

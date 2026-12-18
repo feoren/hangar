@@ -5,6 +5,7 @@ import {
   bubbleText,
   bubbleTyping,
   clip,
+  commandPurpose,
   isFileTool,
   MAX_RESULT,
   MAX_TARGET,
@@ -47,13 +48,14 @@ describe("bubble text", () => {
     expect(say("Grep", "trackTyped")).toBe("Searching for trackTyped");
     expect(say("Edit", "src/SessionLook.tsx")).toBe("Editing SessionLook.tsx");
     expect(say("Write", "notes.md")).toBe("Writing notes.md");
-    expect(say("Bash", "cargo test")).toBe("Running cargo test");
-    expect(say("PowerShell", "cargo test")).toBe("Running cargo test");
+    expect(say("Bash", "cargo test")).toBe("Running the tests");
+    expect(say("PowerShell", "cargo test")).toBe("Running the tests");
   });
 
   it("speaks German too, in the first person like the figure doing the work", () => {
     expect(say("Read", "src/terminal.ts", de)).toBe("Lese terminal.ts");
-    expect(say("Bash", "cargo test", de)).toBe("Führe cargo test aus");
+    expect(say("Bash", "cargo test", de)).toBe("Lasse die Tests laufen");
+    expect(say("Bash", "sed -n 100,125p src-tauri/src/subagents.rs", de)).toBe("Lese subagents.rs");
     expect(say("Bash", null, de)).toBe("Führe einen Befehl aus");
   });
 
@@ -77,12 +79,10 @@ describe("bubble text", () => {
     expect(bubbleText(agent({ tool: "Read" }), "waiting", de)).toBe("Brauche dein Okay");
   });
 
-  it("shortens long commands to their first line and a fixed length", () => {
+  it("reads only the first line of a command", () => {
     const long = `cargo test --manifest-path src-tauri/Cargo.toml --all-targets\nsecond`;
-    const text = say("Bash", long);
-    expect(text).toBe(
-      `Running ${clip("cargo test --manifest-path src-tauri/Cargo.toml --all-targets", MAX_TARGET)}`,
-    );
+    expect(say("Bash", long)).toBe("Running the tests");
+    expect(say("Bash", "python\ncargo test")).toBe("Running python");
     expect(Array.from(shortTarget("run", long)).length).toBeLessThanOrEqual(MAX_TARGET);
     expect(shortTarget("run", long)).not.toContain("second");
   });
@@ -172,5 +172,45 @@ describe("file tools", () => {
     for (const tool of ["Grep", "Glob", "Bash", "WebFetch", "Task", "mcp__x__y"]) {
       expect(isFileTool(tool)).toBe(false);
     }
+  });
+});
+
+describe("commands in words", () => {
+  const run = (command: string) => say("Bash", command);
+
+  it("names the purpose instead of the raw command", () => {
+    expect(run("pnpm test")).toBe("Running the tests");
+    expect(run("py -3 -m unittest discover tools")).toBe("Running the tests");
+    expect(run("npx vitest run src/crew.test.ts")).toBe("Running the tests");
+    expect(run("pnpm build")).toBe("Building the project");
+    expect(run("cargo clippy --all-targets -- -D warnings")).toBe("Checking the code");
+    expect(run("npx prettier --check .")).toBe("Checking the code");
+    expect(run("pnpm install")).toBe("Installing packages");
+    expect(run("git diff --stat")).toBe("Looking at the changes");
+    expect(run("git commit -m x")).toBe("Working with Git");
+    expect(run("ls -la src")).toBe("Looking through folders");
+    expect(run("curl -s https://example.com")).toBe("Fetching a page");
+  });
+
+  it("reads files, searches and edits by the program's own job", () => {
+    expect(run("cat src/crew.ts")).toBe("Reading crew.ts");
+    expect(run("head -50 README")).toBe("Reading a file");
+    expect(run("Get-Content C:\\src\\App.tsx")).toBe("Reading App.tsx");
+    expect(run("sed -i 's/a/b/' src/crew.ts")).toBe("Editing crew.ts");
+    // A search for "test" runs no tests.
+    expect(run("grep -rn test src")).toBe("Searching the project");
+    expect(run("git grep crewOf")).toBe("Searching the project");
+  });
+
+  it("picks the most telling program of a chain and skips setup", () => {
+    expect(run("cd src-tauri && cargo test 2>&1 | tail -20")).toBe("Running the tests");
+    expect(run("FOO=1 sudo make")).toBe("Building the project");
+    expect(run("cd somewhere")).toBe("Running a command");
+    expect(commandPurpose("cd x; export A=1")).toBeNull();
+  });
+
+  it("names any other program by its plain name", () => {
+    expect(run("C:\\Tools\\Node.EXE script.js")).toBe("Running node");
+    expect(commandPurpose("python tools/x.py")).toEqual({ kind: "program", program: "python" });
   });
 });

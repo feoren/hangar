@@ -2701,3 +2701,7 @@ Pages changed: [[software-rendering]], [[software-rendering-measurement]], [[pow
 ## [2026-12-18] schema | Settings sync and community gallery decided
 Decided settings sync through the account with end-to-end encryption and a curated community gallery, both with their server API for the website.
 Pages changed: [[0048-settings-sync]], [[0049-community-gallery]].
+
+## [2026-12-18] update | Crew column redesign
+Cards became lit portraits that show the state at the figure, commands are said in words, numbers moved to the tooltip, the org-chart lines went, and each size holds its own number of sub-agents.
+Pages changed: [[crew-column]].

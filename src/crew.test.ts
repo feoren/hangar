@@ -9,6 +9,7 @@ import {
   CREW_COLUMN_MIN_PANE,
   crewCalmLook,
   crewForm,
+  crewLimit,
   crewSizeShown,
   DEFAULT_CREW_SIDE,
   DEFAULT_CREW_SIZE,
@@ -300,6 +301,15 @@ describe("settings of the crew", () => {
     expect(DEFAULT_CREW_SIDE).toBe("right");
     expect(parseCrewSide("left")).toBe("left");
     expect(parseCrewSide(3)).toBe("right");
+  });
+
+  it("holds more sub-agents in the smaller sizes, the strip keeps the old limit", () => {
+    expect(crewLimit("column", "figures")).toBe(MAX_CREW);
+    expect(crewLimit("column", "cards")).toBe(8);
+    expect(crewLimit("column", "rows")).toBe(10);
+    for (const size of ["figures", "cards", "rows"] as const) {
+      expect(crewLimit("strip", size)).toBe(MAX_CREW);
+    }
   });
 
   it("uses the calm look when chosen and always in calm mode", () => {

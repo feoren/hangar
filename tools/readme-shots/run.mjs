@@ -157,8 +157,8 @@ const SINGLE = { snapLayout: "single", closedGroups: FOLDED };
  */
 const SCENES = [
   {
-    // The hero: the lead in acme-shop with its crew beside the terminal as compact cards (each
-    // sub-agent's figure, run time, tokens, cost, last step and files) and Hangar's status line
+    // The hero: the lead in acme-shop with its crew beside the terminal as cards (each
+    // sub-agent's portrait, run time, task, what it does in words and files) and Hangar's status line
     // under the prompt. In the sidebar every row wears its model as a pill, the lead writes
     // 84 tok/s, its last test run lit the green test light, the red dot after its title counts its
     // three running sub-agents, the link group's boxes and light flow to the working sessions, and
@@ -195,8 +195,8 @@ const SCENES = [
   },
   {
     // The crew: five sub-agents as cards, the one that needs an approval on top with "View", the
-    // working ones with run time, tokens, cost and the files they touched, the finished one last
-    // with its result. The approval it waits for stands above the terminal.
+    // working ones with run time, what they do in words and the files they touched, the finished
+    // one last with its result and a check on its portrait. The approval it waits for stands above the terminal.
     name: "crew",
     file: "hangar-crew",
     maxBytes: 300 * KB,

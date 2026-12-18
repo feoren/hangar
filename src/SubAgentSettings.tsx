@@ -11,7 +11,7 @@ import { ANIMATED_FIGURES } from "./figureFiles";
 import { withExtras } from "./agentStartMenu";
 import { api, errorText } from "./api";
 import { CREW_SIZES, type CrewSide, type CrewSize } from "./crew";
-import { FIGURE_MOTIONS, type FigureMotion, type StillReason } from "./figureMotion";
+import type { FigureMotion, StillReason } from "./figureMotion";
 import { useFigureStillReason } from "./useFigureMotion";
 import { useT, type MessageKey } from "./i18n";
 import { ChevronIcon, CloseIcon, GridIcon, RowsIcon } from "./icons";
@@ -335,19 +335,15 @@ const SIDE_NAMES: Record<CrewSide, MessageKey> = {
   right: "settings.crewSide.right",
 };
 
-const MOTION_NAMES: Record<FigureMotion, MessageKey> = {
-  animated: "settings.figureMotion.animated",
-  still: "settings.figureMotion.still",
-};
-
 const STILL_REASONS: Record<StillReason, MessageKey> = {
   reducedMotion: "settings.figureMotionReduced",
   powerSaving: "settings.figureMotionSaving",
 };
 
 /**
- * "Figures: Animated / Still". While reduced motion or power saving keeps them still anyway, the
- * help line says so instead of the usual sentence, so the choice never seems broken.
+ * "Figures move", a switch for the two values of `figureMotion` (animated, still), which stay
+ * the stored ones. While reduced motion or power saving keeps them still anyway, the help line
+ * says so instead of the usual sentence, so the choice never seems broken.
  */
 function FigureMotionField({
   value,
@@ -359,13 +355,14 @@ function FigureMotionField({
   const t = useT();
   const reason = useFigureStillReason();
   return (
-    <SegmentedField
+    <SwitchRow
       setting="figureMotion"
       label={t("settings.figureMotion")}
       help={t(reason === null ? "settings.figureMotionHelp" : STILL_REASONS[reason])}
-      value={value}
-      options={FIGURE_MOTIONS.map((motion) => ({ value: motion, label: t(MOTION_NAMES[motion]) }))}
-      onChange={onChange}
+      checked={value === "animated"}
+      onChange={(moves) => {
+        onChange(moves ? "animated" : "still");
+      }}
     />
   );
 }

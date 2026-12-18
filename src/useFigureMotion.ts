@@ -73,7 +73,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** The setting "Figures: Animated / Still" (App.tsx keeps it equal to the settings). */
+/** The setting "Figures move" (App.tsx keeps it equal to the settings). */
 export function setFigureMotion(next: FigureMotion): void {
   if (next === choice) return;
   choice = next;

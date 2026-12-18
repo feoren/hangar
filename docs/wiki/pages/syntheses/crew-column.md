@@ -4,17 +4,17 @@ type: synthesis
 tags: [agents, claude-code, sub-agents, layout, figures]
 sources: [[sub-agent-library]], [[agent-workflow-features]], [[claude-hook-agent-id-measurement]], [[crew-paint-measurement-2026-11-22]], [[figure-motion-measurement-2026-11-22]]
 created: 2026-11-16
-updated: 2026-12-08
+updated: 2026-12-18
 ---
 
 # Crew column
 
 While an agent session has sub-agents running, they stand in a column beside that session's
 terminal, one below the other, in one of three sizes (setting `crewSize`, see "Sizes, look and
-side"): **cards** (the default: a small figure on the left, name, run time, tokens and cost, the
-task and the last step on the right, file chips below), **rows** (one line each) or **figures** (the
-earlier form: a whole figure on a round stage whose light ring shows its state, with a speech
-bubble). No CSS moves a figure; a bundled figure with an idle loop plays it while it is on screen
+side"): **cards** (the default: a lit portrait of the figure on the left that shows the state,
+name, run time, the task and what it does in words on the right, file chips below), **rows** (a
+face with a state ring and two short lines) or **figures** (a whole figure on a round stage whose
+light ring shows its state, with a speech bubble). No CSS moves a figure; a bundled figure with an idle loop plays it while it is on screen
 and the setting allows ([[sub-agent-library]] "Idle loops").
 Data comes from the existing sub-agent watch ([[agent-workflow-features]], item 23) and, for
 who waits, from the gate's pending decisions (see "Who waits" below).
@@ -26,14 +26,14 @@ who waits, from the gate's pending decisions (see "Who waits" below).
   follows the screen). The terminal fits to the remaining width through its existing resize
   observer and the PTY gets the new size as usual. Width per size, not resizable and not
   remembered: figures 156 px (an 88 px high figure, its bubble, stage and name tag) on a floor
-  that darkens softly towards the bottom; cards 248 px and rows 224 px on a plain panel.
+  that darkens softly towards the bottom; cards 264 px and rows 232 px on a plain panel.
 - **Shown** only when the session supports sub-agents (`SessionInfo.subAgents`), the switch is on
   and at least one sub-agent is running, quiet, or finished at most `RESULT_SHOWN_MS` (60 s) ago
   (see "Finished ones leave"). A quiet one older than `QUIET_SHOWN_MS` (10 min) is not shown: it is
   history, not crew. Sub-agents the user dismissed in the sidebar tree stay hidden here too. With
   nobody left the column is gone and the terminal takes the full width again.
 - **Fallback, crew strip:** a pane narrower than `CREW_COLUMN_MIN_PANE` for the chosen size
-  (figures 560 px, rows 620 px, cards 660 px, so the terminal keeps about 400 px) gets a strip
+  (figures 560 px, rows 630 px, cards 670 px, so the terminal keeps about 400 px) gets a strip
   between header and terminal instead: one pill per sub-agent with the face (30 px) in a ring of
   the state color, the name on the first line and the text on the second, a "View" button beside a
   waiting one. Chips wrap, no horizontal scrollbar. At the app's minimum window width (720 px) with
@@ -50,31 +50,43 @@ who waits, from the gate's pending decisions (see "Who waits" below).
   The strip cannot fold: it is already one line.
 - **Split view:** the watch is one per window, so only the active pane shows its crew.
 - **Order:** waiting first, then working, quiet, done; within each group the start order, so
-  nobody jumps while its state stays (`crewOf`). At most `MAX_CREW` (6); the rest is a "+N more"
-  line that opens the list of all of them.
+  nobody jumps while its state stays (`crewOf`). How many stand there depends on the size
+  (`crewLimit`, `CREW_LIMITS`): figures 6 (`MAX_CREW`), cards 8, rows 10, the strip always 6, so
+  a crew of 5 to 10 fits without scrolling in the smaller sizes. The rest is a "+N more" line that
+  opens the list of all of them.
 - **Click** on a card, row or figure opens the sub-agent view with that sub-agent's log (same as
   a row in the tree).
-- **Team view (cards and rows):** the main agent heads the crew in a quiet line ("Main agent" and
-  its state word: working, waiting for you, ready, from the session's attention state,
-  `mainAgentState`), and the sub-agents hang below it with thin lines like a small org chart. The
-  data knows no parent of a sub-agent: the transcript gives only `spawnDepth`, not which agent
-  started it, so every sub-agent hangs directly below the main agent, nothing is guessed. The
-  figures size keeps its earlier form without a head.
+- **Main agent head (cards and rows):** the main agent heads the crew in a quiet line ("Main
+  agent" and its state word: working, waiting for you, ready, from the session's attention state,
+  `mainAgentState`) above a hairline. The org-chart lines below it are gone since 2026-12-18:
+  the data knows no parent of a sub-agent (the transcript gives only `spawnDepth`), so every line
+  said the same thing and only added noise. The figures size has no head.
 
 ## Sizes, look and side
 
 Settings, Sub-agents, below "Show sub-agents next to the terminal" (only while it is on):
-"Size" (figures, cards, rows; `crewSize`, default cards), "Side" (left, right; `crewSide`, default
-right) and "Calm look" (`crewCalm`, default off). Stored settings without these keys and unknown
-values read as the defaults (`parseCrewSize`, `parseCrewSide`).
+"Size" with the labels Large, Medium and Compact (stored as `figures`, `cards`, `rows` in
+`crewSize`, default `cards`; the labels name how big, the values stay, so no migration), "Side"
+(left, right; `crewSide`, default right) and "Calm look" (`crewCalm`, default off). Below the
+group, "Figures move" is a switch (stored as `figureMotion` `animated` or `still`, unchanged)
+whose help line says why figures stand still when reduced motion or power saving holds them.
+Stored settings without these keys and unknown values read as the defaults (`parseCrewSize`,
+`parseCrewSide`).
 
-- **Cards:** the figure 44 px high on a small plinth whose rim has the state color; to its right
-  the name (cut, whole in the tooltip) with run time, tokens and cost (`4:12 · ↓ 96.3k · ~$0.42`;
-  the numbers wrap below the name rather than cut it), the task (`description`) when it differs
-  from the name, and the last step or result in up to two lines. A value the data lacks (no start
-  time, no tokens, no cost) is left out.
-- **Rows:** face (22 px) or dot, name, last step, run time and cost, all on one line; the tooltip
-  and the accessible name carry the rest.
+- **Cards:** a portrait (`crop="bust"`, 63 by 72 px: head and chest of the figure at about
+  160 %, lifted like the face crop for wide figures) in a rounded frame lit from below in the
+  state color with a rim of the same color. The state reads at the figure: a corner mark ("!" on
+  amber for waiting, a check on green for done), a breathing amber halo for waiting, and a quiet
+  one greyed and faded. To its right the name (cut, whole in the tooltip) with the run time, the
+  task (`description`) when it differs from the name, and what it does in words in up to two
+  lines. Tokens and cost are not on the card: the tooltip has them on its third line
+  (`4:12 · ↓ 96.3k · ~$0.42`) and the accessible name names them, so the card stays calm with
+  eight. File chips show only while it works or waits.
+- **Rows:** a face (26 px) in a ring of the state color, the name above what it does, the run
+  time on the right; cost and tokens in the tooltip and the accessible name.
+- **Tooltip (all sizes and the strip):** three lines, "name, state word", the task when it
+  differs from the name, and run time, tokens and cost; a value the data lacks (no start time, no
+  tokens, no cost) is left out, calm mode leaves out the numbers.
 - **Cost per sub-agent:** the cost overview ([[costs-and-handover]]) already reads every
   `subagents/agent-<id>.jsonl` of a session and prices it; `agent_costs` in `cost_service.rs`
   sums each file (`SessionTally::files`) and keeps the result by agent id, and the sub-agent watch
@@ -83,14 +95,16 @@ values read as the defaults (`parseCrewSize`, `parseCrewSide`).
   rather than too small a one. It lags the overview's 5 s poll at most. Older backends send no
   field, which parses as unknown. Calm mode leaves it out with the other numbers.
 - **Figures:** as before, see "States, colors, texts".
-- **Calm look:** no stage, no plinth, no light ring and no typing dots; a state dot whose shape
+- **Calm look:** no stage, no light, no ring, no corner mark, no halo and no typing dots; the
+  figure stays, and a state dot by the name whose shape
   tells the state as well as its color (filled works, filled with a ring waits, a ring is quiet, a
   small square is done). Calm mode ([[0042-many-sessions-daily-use]]) always uses it and also leaves out figures
   and numbers; the figures size then shows as cards (`crewSizeShown`). Before this change the crew
   was off in calm mode altogether; now it stays, calm.
 
 **Waiting signal.** Only the card or row of a sub-agent that waits for a decision stands out: a
-warm tint, an edge in `--warn`, its step "I need your OK" in bold, and a "View" button. View
+warm tint, an edge in `--warn`, the amber halo and "!" mark on its portrait, its step "I need
+your OK" in bold, and a "View" button. View
 activates the session and gives the decision card the focus, like Ctrl+Shift+A (`lookAtDecision`
 in `App.tsx`); without a card on screen the session's terminal gets the focus.
 
@@ -192,8 +206,14 @@ sub-agent that wrote last before the decision, which marked a quiet sub-agent as
 you" while the main agent was the one asking.
 
 Bubble text from the newest tool call (`crewText.ts`): known tools get a verb with the target
-("Reading terminal.ts", "Searching for trackTyped", "Editing SessionLook.tsx", "Running cargo test"),
-paths shortened to the file name, commands and patterns cut at 28 characters on the first line.
+("Reading terminal.ts", "Searching for trackTyped", "Editing SessionLook.tsx"), paths shortened to
+the file name, patterns cut at 28 characters on the first line. A shell command (Bash,
+PowerShell) is said in words by its purpose (`commandPurpose`): the first line is split at
+`&&`, `||`, `|` and `;`, setup words (`cd`, `export`, `echo`) and prefixes (`sudo`, `env`, `npx`,
+`VAR=`) are skipped, and the most telling part wins (tests, build, check, install, edit, Git,
+fetch, search, read, list). So `cd src-tauri && cargo test 2>&1 | tail` says "Running the
+tests", `sed -n 1,9p src/crew.ts` says "Reading crew.ts", `grep -rn test` says "Searching the
+project", and any other program says "Running node" by its plain name.
 Without a target (excerpts switched off) the verb stands alone ("Reading a file"). Unknown tools:
 "Using {tool}" with the tool name cut to 24 characters (MCP names to their last segment). No
 tool yet: "Starting …", which the bubble shows as typing dots (see "Typing dots").

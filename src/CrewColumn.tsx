@@ -1,13 +1,15 @@
 // The crew beside a session's terminal (docs/wiki/pages/syntheses/crew-column.md), in one of three
-// sizes: cards (the default: a small figure, the task, run time and tokens, the last step and the
-// files it touched), rows (one line each) or figures (a whole figure on a round stage with a
-// speech bubble). The one who needs you stands first and alone carries a highlight and a "Look"
-// button; a finished one says its result for a minute, then leaves. In cards and rows the main
-// agent heads the crew and the sub-agents hang below it like a small org chart. The calm look
-// (chosen, or always in calm mode) leaves out stage and light ring and shows a state dot; calm
-// mode also leaves out figures and numbers. In a narrow pane the same crew is a strip of faces
-// with one line of text. Which sub-agents stand here, their order, states and texts are decided
-// by crew.ts and crewText.ts.
+// sizes: cards (the default: a lit portrait of the figure, its name, task and what it does in
+// words, the files it touched), rows (a face and one line each) or figures (a whole figure on a
+// round stage with a speech bubble). The figure is how a sub-agent is recognized, so it carries
+// the state too: the portrait's light and rim, and a mark for who waits or is done. Run time
+// stays small beside the name; tokens and cost wait in the tooltip and the accessible name. The
+// one who needs you stands first and alone carries a highlight and a "View" button; a finished
+// one says its result for a minute, then leaves. In cards and rows the main agent heads the
+// crew. The calm look (chosen, or always in calm mode) leaves out light, rim and marks and shows
+// a state dot; calm mode also leaves out figures and numbers. In a narrow pane the same crew is
+// a strip of faces with one line of text. Which sub-agents stand here, their order, states and
+// texts are decided by crew.ts and crewText.ts.
 
 import { useState } from "react";
 
@@ -15,6 +17,7 @@ import { AgentFigure, useCrewFigure } from "./AgentFigure";
 import { useCalm } from "./calm";
 import {
   BubbleThrottle,
+  crewLimit,
   crewOf,
   RecentFiles,
   type CrewEntry,
@@ -46,6 +49,9 @@ const NO_FILES: readonly string[] = [];
 
 /** The texts, run times and the minute of finished ones move on with this clock. */
 const TICK_MS = 500;
+
+/** Height of a card's portrait: big enough to tell the figures apart at a glance. */
+const PORTRAIT_PX = 72;
 
 const STATE_LABELS: Record<CrewState, MessageKey> = {
   working: "crew.state.working",
@@ -132,7 +138,7 @@ function CrewBody({
   const calmMode = useCalm();
   const [throttle] = useState(() => new BubbleThrottle());
   const [recent] = useState(() => new RecentFiles());
-  const crew = crewOf(agents, now, sessionWaits ? waiting : NOBODY);
+  const crew = crewOf(agents, now, sessionWaits ? waiting : NOBODY, crewLimit(form, size));
   const wanted = new Map(
     crew.entries.map(({ agent, state }) => [
       agent.id,
@@ -228,7 +234,7 @@ function CrewBody({
           {foldButton}
         </div>
       )}
-      <ul className={team ? "crew-list crew-team" : "crew-list"}>
+      <ul className="crew-list">
         {crew.entries.map((entry) => (
           <CrewItem
             key={entry.agent.id}
@@ -349,6 +355,17 @@ function CrewItem({
   ]
     .filter((part) => part !== null)
     .join(", ");
+  // Names and tasks are cut on screen, and tokens and cost stay off it: the tooltip has them all.
+  const numbers = [time, tokens === null ? null : `↓ ${tokens}`, cost].filter(
+    (part) => part !== null,
+  );
+  const tooltip = [
+    `${name}, ${stateLabel}`,
+    task === name ? null : task,
+    numbers.length === 0 ? null : numbers.join(" · "),
+  ]
+    .filter((part) => part !== null)
+    .join("\n");
   const look =
     state === "waiting" && onLook !== undefined ? (
       <button
@@ -361,8 +378,8 @@ function CrewItem({
         {t("crew.look")}
       </button>
     ) : null;
-  const say = (className: string) => (
-    <CrewSay text={text} state={state} typing={typing} className={className} />
+  const say = (className: string, check = true) => (
+    <CrewSay text={text} state={state} typing={typing} check={check} className={className} />
   );
 
   let body: React.ReactNode;
@@ -397,50 +414,56 @@ function CrewItem({
   } else if (size === "rows") {
     body = (
       <span className="crew-row-line" aria-hidden="true">
-        {showFigure && !calmLook ? (
-          <AgentFigure figure={figure} size={22} crop="head" />
+        {showFigure ? (
+          <span className="crew-face">
+            <AgentFigure figure={figure} size={26} crop="head" />
+          </span>
         ) : (
           <span className="crew-dot" />
         )}
-        <span className="crew-row-name">{name}</span>
-        {say("crew-row-say")}
-        {(time !== null || cost !== null) && (
-          <span className="crew-row-time">
-            {[time, cost].filter((part) => part !== null).join(" · ")}
+        <span className="crew-row-text">
+          <span className="crew-row-name">
+            {/* The calm look keeps the face but drops its ring: a dot tells the state. */}
+            {calmLook && showFigure && <span className="crew-dot" />}
+            {name}
           </span>
-        )}
+          {say("crew-row-say")}
+        </span>
+        {time !== null && <span className="crew-row-time">{time}</span>}
       </span>
     );
   } else {
+    // The portrait tells the state by its light, rim and mark; in the calm look or without
+    // figures a dot before the name does.
+    const marked = showFigure && !calmLook;
     body = (
       <>
         {showFigure && (
-          <span className="crew-card-figure" aria-hidden="true">
-            <AgentFigure figure={figure} size={44} crop="full" />
-            {!calmLook && <span className="crew-plinth" />}
+          <span className="crew-portrait" aria-hidden="true">
+            <span className="crew-portrait-frame">
+              <AgentFigure figure={figure} size={PORTRAIT_PX} crop="bust" />
+            </span>
+            {marked && <StateMark state={state} />}
           </span>
         )}
         <span className="crew-card-main" aria-hidden="true">
           <span className="crew-card-head">
-            {(calmLook || !showFigure) && <span className="crew-dot" />}
+            {!marked && <span className="crew-dot" />}
             <span className="crew-card-name">{name}</span>
-            {(time !== null || tokens !== null || cost !== null) && (
-              <span className="crew-card-meta">
-                {[time, tokens === null ? null : `↓ ${tokens}`, cost]
-                  .filter((part) => part !== null)
-                  .join(" · ")}
-              </span>
-            )}
+            {time !== null && <span className="crew-card-time">{time}</span>}
           </span>
           {task !== name && <span className="crew-card-task">{task}</span>}
-          {say("crew-card-say")}
+          {say("crew-card-say", !marked)}
         </span>
       </>
     );
   }
 
   const chips =
-    form === "column" && size === "cards" && state !== "done" && files.length > 0 ? (
+    form === "column" &&
+    size === "cards" &&
+    (state === "working" || state === "waiting") &&
+    files.length > 0 ? (
       <ul className="crew-files" aria-label={t("crew.files")}>
         {files.map((path) =>
           onFile === undefined ? (
@@ -474,8 +497,7 @@ function CrewItem({
         type="button"
         className="crew-button"
         aria-label={label}
-        // Names and texts are cut on screen; the tooltip shows the name whole, with the state word.
-        title={`${name}, ${stateLabel}`}
+        title={tooltip}
         aria-current={picked ? "true" : undefined}
         onClick={(event) => {
           onShow(event.detail === 0);
@@ -490,19 +512,37 @@ function CrewItem({
 }
 
 /**
+ * The mark on a portrait's corner for the two states that ask for a glance: an exclamation mark
+ * for who waits, a check for who is done. Working is the usual case and quiet steps back, so
+ * neither gets a mark; a shape as well as a color, so the state never hangs on color alone.
+ */
+function StateMark({ state }: { state: CrewState }) {
+  if (state === "waiting") return <span className="crew-mark">!</span>;
+  if (state === "done")
+    return (
+      <span className="crew-mark">
+        <CheckIcon size={10} />
+      </span>
+    );
+  return null;
+}
+
+/**
  * What a sub-agent says: typing dots while a figure has not used a tool yet, else the text, keyed
  * by it. Only a text that replaces another fades in (opacity only); the first one simply stands
- * there. A finished one gets a small check before its result.
+ * there. A finished one gets a small check before its result, unless its portrait carries one.
  */
 function CrewSay({
   text,
   state,
   typing,
+  check,
   className,
 }: {
   text: string;
   state: CrewState;
   typing: boolean;
+  check: boolean;
   className: string;
 }) {
   const [first] = useState(text);
@@ -517,7 +557,7 @@ function CrewSay({
   }
   return (
     <span key={text} className={`${className} crew-say${text === first ? "" : " crew-say-new"}`}>
-      {state === "done" && <CheckIcon size={12} />}
+      {check && state === "done" && <CheckIcon size={12} />}
       {text}
     </span>
   );

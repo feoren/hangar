@@ -5,7 +5,7 @@
 // both files hold the figure in the same place, so swapping them never moves it.
 
 export const FIGURE_MOTIONS = ["animated", "still"] as const;
-/** The setting "Figures: Animated / Still". */
+/** The setting "Figures move", a switch: on is `animated`, off is `still`. */
 export type FigureMotion = (typeof FIGURE_MOTIONS)[number];
 
 export const DEFAULT_FIGURE_MOTION: FigureMotion = "animated";

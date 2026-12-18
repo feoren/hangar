@@ -15,7 +15,7 @@ export const DONE_LINGER_MS = RESULT_SHOWN_MS;
 export const QUIET_SHOWN_MS = 10 * 60 * 1000;
 /** A text changes at most this often per sub-agent. */
 export const BUBBLE_MIN_MS = 2000;
-/** Sub-agents the column holds; the rest is a "+N more" line. */
+/** Sub-agents the strip and the figures size hold; the rest is a "+N more" line. */
 export const MAX_CREW = 6;
 
 /** How big each sub-agent stands in the column (setting `crewSize`). */
@@ -55,11 +55,22 @@ export function crewSizeShown(size: CrewSize, calmMode: boolean): CrewSize {
  */
 export const CREW_COLUMN_MIN_PANE: Record<CrewSize, number> = {
   figures: 560,
-  cards: 660,
-  rows: 620,
+  cards: 670,
+  rows: 630,
 };
 
 export type CrewForm = "column" | "strip";
+
+/**
+ * Sub-agents each column size holds before the "+N more" line: the smaller each one stands, the
+ * more fit without scrolling past the waiting one at the top. The strip keeps `MAX_CREW`, as its
+ * chips wrap above the terminal and take its rows.
+ */
+export const CREW_LIMITS: Record<CrewSize, number> = { figures: MAX_CREW, cards: 8, rows: 10 };
+
+export function crewLimit(form: CrewForm, size: CrewSize): number {
+  return form === "strip" ? MAX_CREW : CREW_LIMITS[size];
+}
 
 /** The column in a wide pane, the strip in a narrow one; an unmeasured pane counts as wide. */
 export function crewForm(paneWidth: number | null, size: CrewSize = DEFAULT_CREW_SIZE): CrewForm {

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCalm } from "./calm";
 import { CrewColumn } from "./CrewColumn";
 import { createTranslator, getCurrentLanguage, I18nContext, setCurrentLanguage } from "./i18n";
-import { MAX_CREW, type CrewForm, type CrewSize, type MainAgentState } from "./crew";
+import { CREW_LIMITS, MAX_CREW, type CrewForm, type CrewSize, type MainAgentState } from "./crew";
 import { EMPTY_VIEW, type SubAgent, type SubAgentView } from "./subAgents";
 
 const view = vi.hoisted((): { current: SubAgentView } => ({
@@ -206,6 +206,26 @@ describe("CrewColumn", () => {
     expect(host.querySelector(".crew-more")).toBeNull();
   });
 
+  it("holds more sub-agents the smaller each one stands", () => {
+    view.current = {
+      located: null,
+      agents: Array.from({ length: 12 }, (_, i) => subAgent(`a${String(i)}`)),
+    };
+    mount("column", {}, null, null, { size: "rows" });
+    expect(buttons()).toHaveLength(CREW_LIMITS.rows);
+    expect(host.querySelector("button.crew-more")?.textContent).toBe("+2 weitere");
+    act(() => {
+      root?.unmount();
+    });
+    mount("column", {}, null, null, { size: "cards" });
+    expect(buttons()).toHaveLength(CREW_LIMITS.cards);
+    act(() => {
+      root?.unmount();
+    });
+    mount("strip", {}, null, null, { size: "rows" });
+    expect(buttons()).toHaveLength(MAX_CREW);
+  });
+
   it("offers the 'more' button from seven sub-agents on and opens the whole list", () => {
     view.current = {
       located: null,
@@ -229,17 +249,22 @@ describe("CrewColumn", () => {
     expect(label).toMatch(new RegExp(`^Explore, Arbeitet, Task a1, ${text}, Laufzeit 0:0[0-9]$`));
   });
 
-  it("shows the whole name and the state word in the tooltip, as the name tag cuts long names", () => {
+  it("shows the whole name, state word, task and numbers in the tooltip", () => {
     const long = "hangar-social-media-campaign-planner";
-    view.current = { located: null, agents: [subAgent("a1", { agentType: long })] };
+    view.current = {
+      located: null,
+      agents: [subAgent("a1", { agentType: long, tokens: 96_300, cost: 0.42 })],
+    };
     mount("column");
-    expect(buttons()[0]?.getAttribute("title")).toBe(`${long}, Arbeitet`);
+    expect(buttons()[0]?.getAttribute("title")).toMatch(
+      new RegExp(`^${long}, Arbeitet\\nTask a1\\n0:0[0-9] · ↓ 96\\.3k · ~0,42\\s\\$$`),
+    );
     expect(host.querySelector(".crew-name")?.textContent).toBe(long);
   });
 
   it("uses the same tooltip in the strip", () => {
     mount("strip");
-    expect(buttons()[0]?.getAttribute("title")).toBe("Explore, Arbeitet");
+    expect(buttons()[0]?.getAttribute("title")).toMatch(/^Explore, Arbeitet\nTask a1\n0:0[0-9]$/);
   });
 
   it("uses the same accessible name in the strip", () => {
@@ -374,7 +399,7 @@ describe("CrewColumn", () => {
   });
 
   describe("cards", () => {
-    it("puts a small figure left of name, run time, tokens, task and the last step", () => {
+    it("puts a portrait left of name, run time, task and what it does", () => {
       view.current = {
         located: null,
         agents: [subAgent("a1", { tokens: 96_300, tool: "Read", target: "C:\\src\\crew.ts" })],
@@ -383,10 +408,13 @@ describe("CrewColumn", () => {
       expect(host.querySelector("aside")?.className).toBe(
         "crew crew-column crew-size-cards crew-side-right",
       );
-      expect(host.querySelector(".crew-card-figure .agent-figure.full")).not.toBeNull();
-      expect(host.querySelector(".crew-plinth")).not.toBeNull();
+      expect(host.querySelector(".crew-portrait .agent-figure.bust")).not.toBeNull();
+      // Working is the usual case: no mark on the portrait.
+      expect(host.querySelector(".crew-mark")).toBeNull();
       expect(host.querySelector(".crew-card-name")?.textContent).toBe("Explore");
-      expect(host.querySelector(".crew-card-meta")?.textContent).toMatch(/^0:0[0-9] · ↓ 96\.3k$/);
+      // Only the run time stands on the card; tokens wait in the tooltip and the label.
+      expect(host.querySelector(".crew-card-time")?.textContent).toMatch(/^0:0[0-9]$/);
+      expect(host.querySelector(".crew-card-main")?.textContent).not.toContain("96.3k");
       expect(host.querySelector(".crew-card-task")?.textContent).toBe("Task a1");
       expect(host.querySelector(".crew-card-say")?.textContent).toBe("Lese crew.ts");
       expect(host.querySelector(".crew-bubble")).toBeNull();
@@ -428,22 +456,21 @@ describe("CrewColumn", () => {
       expect(onShow).not.toHaveBeenCalled();
     });
 
-    it("shows each sub-agent's estimated cost on the card and in the label", () => {
+    it("keeps the estimated cost in the tooltip and the label, off the card", () => {
       view.current = {
         located: null,
         agents: [subAgent("a1", { tokens: 96_300, cost: 0.42 })],
       };
       mount("column", {}, null, null, { size: "cards" });
-      expect(host.querySelector(".crew-card-meta")?.textContent).toMatch(
-        /^0:0[0-9] · ↓ 96\.3k · ~0,42\s\$$/,
-      );
+      expect(host.querySelector(".crew-card-main")?.textContent).not.toContain("$");
+      expect(buttons()[0]?.getAttribute("title")).toMatch(/~0,42\s\$$/);
       expect(buttons()[0]?.getAttribute("aria-label")).toMatch(/Geschätzte Kosten: ~0,42\s\$/);
     });
 
     it("leaves the cost out while it is unknown and in calm mode", () => {
       view.current = { located: null, agents: [subAgent("a1", { tokens: 96_300 })] };
       mount("column", {}, null, null, { size: "cards" });
-      expect(host.querySelector(".crew-card-meta")?.textContent).not.toContain("$");
+      expect(buttons()[0]?.getAttribute("title")).not.toContain("$");
       act(() => {
         root?.unmount();
       });
@@ -494,7 +521,9 @@ describe("CrewColumn", () => {
       };
       mount("column", {}, null, null, { size: "cards" });
       expect(host.querySelector(".crew-card-say")?.textContent).toBe("Alle Tests laufen.");
-      expect(host.querySelector(".crew-card-say svg")).not.toBeNull();
+      // The check sits on the portrait's corner, not twice in the text.
+      expect(host.querySelector(".crew-mark svg")).not.toBeNull();
+      expect(host.querySelector(".crew-card-say svg")).toBeNull();
       expect(host.querySelector(".crew-files")).toBeNull();
     });
 
@@ -503,7 +532,6 @@ describe("CrewColumn", () => {
       const head = host.querySelector(".crew-main");
       expect(head?.textContent).toBe("HauptagentArbeitet");
       expect(head?.classList.contains("main-working")).toBe(true);
-      expect(host.querySelector(".crew-list")?.classList.contains("crew-team")).toBe(true);
     });
 
     it("has no team head without a main agent or in the figures size", () => {
@@ -538,21 +566,36 @@ describe("CrewColumn", () => {
       act(() => {
         root?.unmount();
       });
+      // The figure stays, the marks go: a dot by the name tells the state.
+      view.current = {
+        located: null,
+        agents: [subAgent("a1", { status: "finished", lastActivity: Date.now() })],
+      };
       mount("column", {}, null, null, { size: "cards", calmLook: true });
-      expect(host.querySelector(".crew-plinth")).toBeNull();
+      expect(host.querySelector(".crew-portrait .agent-figure")).not.toBeNull();
+      expect(host.querySelector(".crew-mark")).toBeNull();
       expect(host.querySelector(".crew-card-head .crew-dot")).not.toBeNull();
+      expect(host.querySelector(".crew-card-say svg")).not.toBeNull();
       act(() => {
         root?.unmount();
       });
       mount("column", {}, null, null, { size: "rows", calmLook: true });
-      expect(host.querySelector(".crew-row-line .agent-figure")).toBeNull();
-      expect(host.querySelector(".crew-row-line .crew-dot")).not.toBeNull();
+      expect(host.querySelector(".crew-row-line .crew-face .agent-figure")).not.toBeNull();
+      expect(host.querySelector(".crew-row-name .crew-dot")).not.toBeNull();
     });
 
-    it("puts the cost after the run time in a row", () => {
+    it("keeps the cost off a row, in its tooltip", () => {
       view.current = { located: null, agents: [subAgent("a1", { cost: 1.5 })] };
       mount("column", {}, null, null, { size: "rows" });
-      expect(host.querySelector(".crew-row-time")?.textContent).toMatch(/^0:0[0-9] · ~1,50\s\$$/);
+      expect(host.querySelector(".crew-row-time")?.textContent).toMatch(/^0:0[0-9]$/);
+      expect(buttons()[0]?.getAttribute("title")).toMatch(/~1,50\s\$$/);
+    });
+
+    it("drops the figures in calm mode and shows a dot instead", () => {
+      setCalm(true);
+      mount("column", {}, null, null, { size: "cards" });
+      expect(host.querySelector(".agent-figure")).toBeNull();
+      expect(host.querySelector(".crew-card-head .crew-dot")).not.toBeNull();
     });
 
     it("marks the left side for the column", () => {

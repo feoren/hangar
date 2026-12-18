@@ -146,8 +146,8 @@ describe("SubAgentSettings", () => {
   it("leaves out the model and file groups while no program is installed", async () => {
     await render(EMPTY_LIBRARY);
     expect(titles()).toEqual([t("settings.groupSubAgentDisplay")]);
-    // Crew, its calm look (under the crew switch) and the sub-agent texts.
-    expect(host.querySelectorAll('input[role="switch"]')).toHaveLength(3);
+    // Crew, its calm look (under the crew switch), figure motion and the sub-agent texts.
+    expect(host.querySelectorAll('input[role="switch"]')).toHaveLength(4);
   });
 
   it("shows only the switch for a program that gets copies but no model", async () => {
@@ -199,36 +199,47 @@ describe("SubAgentSettings", () => {
     expect(patches).toEqual([{ crewColumn: false }, { subAgentExcerpts: true }]);
   });
 
-  /** The segmented "Figures" choice: its radio buttons and its help line. */
+  /** The switch "Figures move" and its help line. */
   function figureMotionField() {
-    const group = [...host.querySelectorAll('[role="radiogroup"]')].find(
-      (element) =>
-        document.getElementById(element.getAttribute("aria-labelledby") ?? "")?.textContent ===
-        t("settings.figureMotion"),
-    );
-    if (group === undefined) throw new Error("no figure motion field");
-    const radios = [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    const help = document.getElementById(group.getAttribute("aria-describedby") ?? "");
-    return { radios, help: help?.textContent };
+    const input = switchNamed(t("settings.figureMotion"));
+    const help = document.getElementById(input.getAttribute("aria-describedby") ?? "");
+    return { input, help: help?.textContent };
   }
 
-  it("offers figures animated or still, animated by default, and saves the choice", async () => {
+  it("lets figures move by default and saves the choice as still", async () => {
     motion.reason = null;
     const patches: Partial<Settings>[] = [];
     await render(installed, {}, (patch) => {
       patches.push(patch);
     });
-    const { radios, help } = figureMotionField();
-    expect(radios.map((radio) => radio.parentElement?.textContent)).toEqual([
-      t("settings.figureMotion.animated"),
-      t("settings.figureMotion.still"),
-    ]);
-    expect(radios.map((radio) => radio.checked)).toEqual([true, false]);
+    const { input, help } = figureMotionField();
+    expect(input.checked).toBe(true);
     expect(help).toBe(t("settings.figureMotionHelp"));
     act(() => {
-      radios[1]?.click();
+      input.click();
     });
+    // The stored values stay the same two words.
     expect(patches).toEqual([{ figureMotion: "still" }]);
+  });
+
+  it("shows still figures as a switch that is off", async () => {
+    await render(installed, { figureMotion: "still" });
+    expect(figureMotionField().input.checked).toBe(false);
+  });
+
+  it("names the crew sizes by how big they are", async () => {
+    await render(installed, { crewColumn: true });
+    const labels = [...host.querySelectorAll('[role="radiogroup"] label')].map(
+      (label) => label.textContent,
+    );
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        t("settings.crewSize.figures"),
+        t("settings.crewSize.cards"),
+        t("settings.crewSize.rows"),
+      ]),
+    );
+    expect(t("settings.crewSize.cards")).toBe("Medium");
   });
 
   it("says why figures stand still although animated is chosen", async () => {
@@ -244,7 +255,7 @@ describe("SubAgentSettings", () => {
   it("leaves the choice out while no figure has an idle loop", async () => {
     motion.loops = [];
     await render(installed);
-    expect(host.textContent).not.toContain(t("settings.figureMotion.animated"));
+    expect(host.textContent).not.toContain(t("settings.figureMotion"));
     motion.loops = ["backend-03"];
   });
 
