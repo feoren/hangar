@@ -116,20 +116,6 @@
         "zh": "Hangar Backup 加入 Hangar 家族：将电脑的加密备份存放在你自己的服务器上，见设置 > 更新。"
       },
       {
-        "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
-        "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
-        "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",
-        "es": "Pequeñas correcciones: {{file}} en el panel lateral separado, instantáneas en repositorios SHA-256, foco en diálogos y más.",
-        "fr": "Petites corrections : {{file}} dans le panneau latéral détaché, instantanés dans les dépôts SHA-256, focus des dialogues et plus.",
-        "it": "Piccole correzioni: {{file}} nel pannello laterale staccato, istantanee nei repository SHA-256, focus nei dialoghi e altro.",
-        "ja": "小さな修正: 切り離したサイドパネルでの {{file}}、SHA-256 リポジトリのスナップショット、ダイアログのフォーカスなど。",
-        "pl": "Drobne poprawki: {{file}} w odłączonym panelu bocznym, migawki w repozytoriach SHA-256, fokus w oknach dialogowych i więcej.",
-        "pt": "Pequenas correções: {{file}} no painel lateral separado, instantâneos em repositórios SHA-256, foco em diálogos e mais.",
-        "ru": "Мелкие исправления: {{file}} в отдельной боковой панели, снимки в репозиториях SHA-256, фокус в диалогах и другое.",
-        "tr": "Küçük düzeltmeler: ayrılmış yan panelde {{file}}, SHA-256 depolarında anlık görüntüler, iletişim kutularında odak ve daha fazlası.",
-        "zh": "小修复：分离侧边面板中的 {{file}}、SHA-256 仓库中的快照、对话框焦点等。"
-      },
-      {
         "de": "Was hat der Agent gesehen? Bei Claude Code listet das Session-Menü Dateien, Befehle und Webseiten, die an den Anbieter gingen; Geheimnisse sind markiert.",
         "en": "What did the agent see? For Claude Code, the session menu lists the files, commands and web pages sent to the provider, with secrets marked.",
         "el": "Τι είδε ο πράκτορας; Στο Claude Code, το μενού συνεδρίας δείχνει τα αρχεία, τις εντολές και τις σελίδες που στάλθηκαν στον πάροχο, με σήμανση μυστικών.",
@@ -142,6 +128,20 @@
         "ru": "Что видел агент? Для Claude Code меню сессии показывает файлы, команды и страницы, отправленные провайдеру; секреты отмечены.",
         "tr": "Ajan neleri gördü? Claude Code için oturum menüsü, sağlayıcıya giden dosyaları, komutları ve web sayfalarını listeler; gizli bilgiler işaretlenir.",
         "zh": "智能体看到了什么？对于 Claude Code，会话菜单会列出发送给服务商的文件、命令和网页，并标出机密信息。"
+      },
+      {
+        "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
+        "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
+        "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",
+        "es": "Pequeñas correcciones: {{file}} en el panel lateral separado, instantáneas en repositorios SHA-256, foco en diálogos y más.",
+        "fr": "Petites corrections : {{file}} dans le panneau latéral détaché, instantanés dans les dépôts SHA-256, focus des dialogues et plus.",
+        "it": "Piccole correzioni: {{file}} nel pannello laterale staccato, istantanee nei repository SHA-256, focus nei dialoghi e altro.",
+        "ja": "小さな修正: 切り離したサイドパネルでの {{file}}、SHA-256 リポジトリのスナップショット、ダイアログのフォーカスなど。",
+        "pl": "Drobne poprawki: {{file}} w odłączonym panelu bocznym, migawki w repozytoriach SHA-256, fokus w oknach dialogowych i więcej.",
+        "pt": "Pequenas correções: {{file}} no painel lateral separado, instantâneos em repositórios SHA-256, foco em diálogos e mais.",
+        "ru": "Мелкие исправления: {{file}} в отдельной боковой панели, снимки в репозиториях SHA-256, фокус в диалогах и другое.",
+        "tr": "Küçük düzeltmeler: ayrılmış yan panelde {{file}}, SHA-256 depolarında anlık görüntüler, iletişim kutularında odak ve daha fazlası.",
+        "zh": "小修复：分离侧边面板中的 {{file}}、SHA-256 仓库中的快照、对话框焦点等。"
       }
     ]
   },
