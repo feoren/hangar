@@ -183,6 +183,7 @@ const COMMANDS: &[&str] = &[
     "session_limits",
     "sub_agent_counts",
     "cost_report",
+    "session_seen",
     "account_status",
     "account_sign_in",
     "account_cancel_sign_in",

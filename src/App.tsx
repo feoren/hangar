@@ -151,6 +151,7 @@ import {
   summaryRequest,
   waitUntilReady,
 } from "./handover";
+import { AgentSeenDialog } from "./AgentSeenDialog";
 import { HandoverDialog } from "./HandoverDialog";
 import { LimitNotice } from "./LimitNotice";
 import {
@@ -1231,6 +1232,8 @@ export function App() {
   const [markerId, setMarkerId] = useState<number | null>(null);
   /** The session whose "Hand over to" dialog is open. */
   const [handoverId, setHandoverId] = useState<number | null>(null);
+  /** The session whose "What did the agent see?" list is open. */
+  const [seenId, setSeenId] = useState<number | null>(null);
   /** The program the limit rescue opened that dialog for: listed first and focused (ADR 0029). */
   const [handoverPreferred, setHandoverPreferred] = useState<string | null>(null);
   /** Claude Code's limits per session, from its status line (limitRescue.ts). */
@@ -7733,6 +7736,9 @@ export function App() {
         if (group !== undefined) api.unlinkGroup(group.id).catch(showError);
         break;
       }
+      case "seen":
+        setSeenId(id);
+        break;
       case "report":
         exportReport(id);
         break;
@@ -7828,6 +7834,7 @@ export function App() {
     markerId === null ? undefined : state.sessions.find((s) => s.id === markerId);
   const handoverSession =
     handoverId === null ? undefined : state.sessions.find((s) => s.id === handoverId);
+  const seenSession = seenId === null ? undefined : state.sessions.find((s) => s.id === seenId);
   const closeHandover = () => {
     setHandoverId(null);
     focusActive();
@@ -10533,6 +10540,19 @@ export function App() {
             }}
             onClose={() => {
               setSnippetDraft(null);
+              focusActive();
+            }}
+          />
+        )}
+        {seenSession !== undefined && (
+          <AgentSeenDialog
+            sessionId={seenSession.id}
+            title={seenSession.title}
+            onOpenFile={(path) => {
+              api.openFileViewer(seenSession.id, path).catch(showError);
+            }}
+            onClose={() => {
+              setSeenId(null);
               focusActive();
             }}
           />

@@ -1158,6 +1158,7 @@ pub async fn close_session(app: tauri::AppHandle, id: SessionId) -> Result<(), M
         app.state::<WorkLog>().ended(id, work_log::now_ms());
         app.state::<Watchers>().stop(id);
         app.state::<Notifier>().forget(id);
+        app.state::<crate::agent_seen::SeenService>().forget(id);
         Ok(())
     })
     .await
@@ -1255,6 +1256,23 @@ pub fn cost_report(
     costs: State<'_, crate::cost_service::CostService>,
 ) -> crate::cost_service::CostReport {
     costs.report()
+}
+
+/// What the session's agent sent to its provider: the files, folders, commands and web pages of
+/// its Claude Code conversation, with marks for secrets and paths outside the folder
+/// (agent_seen.rs). Reads the transcripts on a blocking thread; only sessions with readable
+/// transcripts are answered (`ReportError::Unsupported` otherwise).
+#[tauri::command]
+pub async fn session_seen(
+    manager: Manager<'_>,
+    seen: State<'_, crate::agent_seen::SeenService>,
+    session_id: SessionId,
+) -> Result<crate::agent_seen::SeenReport, ReportError> {
+    let (target, _) = manager.report_target(session_id)?;
+    let service = seen.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.report(session_id, &target))
+        .await
+        .map_err(|error| ReportError::Task(error.to_string()))
 }
 
 // Sub-agent definitions and their figures (agent_defs.rs, agent_figures.rs), their models

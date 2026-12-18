@@ -20,6 +20,7 @@ export type SessionAction =
   | "linkHistory"
   | "unlink"
   | "commands"
+  | "seen"
   | "report"
   | "pullRequest"
   | "drive"
@@ -131,7 +132,8 @@ const NO_EXTRAS: SessionMenuExtras = { queue: null, stall: null };
  * Rename, marker, pin to the top of the group (or release it), hand over (only agent sessions,
  * `handover`), send to a partner project (only where the project has partners, `partner`), link
  * with other sessions or edit and unlink the session's group (`link`), then the program's commands (only while the session offers some,
- * agentCommands.ts), export as report (only for programs whose transcript Hangar reads), create a
+ * agentCommands.ts), what the agent saw and export as report (only for programs whose transcript
+ * Hangar reads), create a
  * pull request (only for an own worktree branch GitHub can take, `pullRequest`), back up
  * with Hangar Drive (only where it can take the folder and does not hold it yet), a new note in
  * Hangar Note (only while it is installed and the session has a local folder), set up the
@@ -226,8 +228,12 @@ export function sessionMenuEntries(
     ...(extras.commands === true
       ? [{ type: "action", key: "commands", label: t("agentCommand.menu") } as const]
       : []),
+    // Same gate as the report: only where Hangar reads the agent's transcript.
     ...(canExportReport(session)
-      ? [{ type: "action", key: "report", label: t("session.exportReport") } as const]
+      ? [
+          { type: "action", key: "seen", label: t("seen.menu") } as const,
+          { type: "action", key: "report", label: t("session.exportReport") } as const,
+        ]
       : []),
     ...(extras.pullRequest === true
       ? [{ type: "action", key: "pullRequest", label: t("github.prMenu") } as const]

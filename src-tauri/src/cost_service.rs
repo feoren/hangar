@@ -335,7 +335,7 @@ pub type UncountedPrograms = Box<dyn Fn() -> Vec<String> + Send>;
 
 /// The main transcript and the transcripts of the conversation's sub-agents, newest
 /// [`MAX_AGENTS`]. Only real files in real folders count, never links.
-fn transcript_files(main: &Path, session: &str) -> Vec<PathBuf> {
+pub(crate) fn transcript_files(main: &Path, session: &str) -> Vec<PathBuf> {
     let mut files = vec![main.to_path_buf()];
     let Some(project) = main.parent() else {
         return files;

@@ -2705,3 +2705,7 @@ Pages changed: [[0048-settings-sync]], [[0049-community-gallery]].
 ## [2026-12-18] update | Crew column redesign
 Cards became lit portraits that show the state at the figure, commands are said in words, numbers moved to the tooltip, the org-chart lines went, and each size holds its own number of sub-agents.
 Pages changed: [[crew-column]].
+
+## [2026-12-18] decision | What did the agent see?
+ADR 0047: a list per Claude Code session of the files, folders, commands and web pages the conversation sent to its provider, with marks for secret files, outside paths and secrets in calls or results; Codex and other programs are left out because their logs cannot be tied to a session.
+Pages changed: [[0047-what-the-agent-saw]].

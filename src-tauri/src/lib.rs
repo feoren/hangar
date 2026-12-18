@@ -9,6 +9,7 @@ pub mod agent_defs;
 pub mod agent_figures;
 pub mod agent_models;
 pub mod agent_provision;
+pub mod agent_seen;
 pub mod agent_turns;
 pub mod app_menu;
 pub mod arena;
@@ -512,6 +513,7 @@ pub fn run() -> tauri::Result<()> {
                 eprintln!("hangar: cost overview not started: {error}");
             }
             app.manage(costs);
+            app.manage(agent_seen::SeenService::default());
             // Local rather than roaming: scrollback is large, may contain secrets and belongs to
             // this machine (Windows: %LOCALAPPDATA%\<identifier>).
             let local_dir = app.path().app_local_data_dir()?;
@@ -1101,6 +1103,7 @@ pub fn run() -> tauri::Result<()> {
             commands::session_limits,
             commands::sub_agent_counts,
             commands::cost_report,
+            commands::session_seen,
             commands::provider_usage,
             commands::account_status,
             commands::account_sign_in,

@@ -183,6 +183,7 @@ describe("sessionMenuEntries", () => {
       "rename",
       "marker",
       "pin",
+      "seen",
       "report",
       "sep-sub-agents",
       "subAgents",
@@ -265,6 +266,16 @@ describe("sessionMenuEntries", () => {
     // Codex, terminals and every other program: hidden, not disabled.
     expect(report({ status: "running" })).toBeUndefined();
     expect(report({ status: "running", subAgents: false })).toBeUndefined();
+  });
+
+  it("offers what the agent saw exactly where the report is offered", () => {
+    const seen = (session: { status: "running" | "exited"; subAgents?: boolean }) =>
+      sessionMenuEntries(session, t).find((entry) => entry.key === "seen");
+    const entry = seen({ status: "running", subAgents: true });
+    expect(entry?.type === "action" ? entry.label : "").toBe(t("seen.menu"));
+    expect(seen({ status: "exited", subAgents: true })).toBeDefined();
+    expect(seen({ status: "running" })).toBeUndefined();
+    expect(seen({ status: "running", subAgents: false })).toBeUndefined();
   });
 });
 

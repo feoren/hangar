@@ -501,6 +501,13 @@ export const api = {
    */
   costReport: () => invoke<unknown>("cost_report"),
   /**
+   * What the session's agent sent to its provider (files, folders, commands, web pages, with
+   * marks for secrets and outside paths), read by the backend from the agent's own transcript;
+   * only for sessions with `subAgents` (see `canExportReport`). Check with `parseSeenReport`
+   * (agentSeen.ts). Rejects with a text for an unknown session or a program Hangar cannot read.
+   */
+  sessionSeen: (sessionId: number) => invoke<unknown>("session_seen", { sessionId }),
+  /**
    * Version per profile ID (`Record<string, string | null>`), installed programs only.
    * Slow (up to 5 s) because the backend starts the programs to ask. Check with `parseVersions`.
    */

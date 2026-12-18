@@ -472,3 +472,4 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Variantenübersicht                              | variant summary                   | counts per fit light and the recommended variant on a closed repo card                                |
 | Modellfilter                                    | model filter                      | field atop the model flyout from ten models on; `modelMenuRows.ts`                                    |
 | Dialograhmen                                    | dialog frame                      | holds role, chosen size and resize grips of every `Dialog`; size per kind                             |
+| Gesehen-Liste                                   | seen list                         | what a session's conversation sent to the provider, with marks; `agent_seen.rs`, ADR 0047             |

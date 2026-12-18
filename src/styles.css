@@ -16862,6 +16862,106 @@ body.session-dragging .session-actions {
   margin: 0;
 }
 
+/* What did the agent see? (AgentSeenDialog.tsx, ADR 0047): a summary, a search, warnings first,
+   then the files, commands and web addresses. Targets are foreign text: they wrap, never overflow. */
+.dialog.seen-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.seen-summary {
+  margin: 8px 0 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.seen-search {
+  width: 100%;
+}
+
+.seen-body {
+  max-height: min(420px, 55vh);
+  margin-top: 6px;
+  overflow-y: auto;
+}
+
+.seen-status {
+  margin: 12px 0 4px;
+}
+
+.seen-problem {
+  color: var(--error);
+}
+
+.seen-group {
+  margin-top: 10px;
+}
+
+.seen-group-warn .settings-subhead {
+  color: var(--warn);
+}
+
+.seen-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seen-entry {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.seen-open {
+  cursor: pointer;
+}
+
+.seen-open:hover,
+.seen-open:focus-visible {
+  background: var(--hover);
+}
+
+.seen-access {
+  flex: 0 0 auto;
+  min-width: 5.5em;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.seen-target {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.seen-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.seen-marks {
+  margin: 0 6px 4px calc(6px + 5.5em + 8px);
+  font-size: 12px;
+  color: var(--warn);
+}
+
+.seen-more,
+.seen-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+
 .budget-input,
 .setting-control > .budget-select {
   width: 10em;
