@@ -2697,3 +2697,7 @@ Pages changed: [[notes]].
 ## [2026-12-18] ingest | Software rendering in a Linux VM
 Measured Hangar in a VM without 3D acceleration and how WebKitGTK names its renderer; Hangar now saves energy where it draws without a graphics processor.
 Pages changed: [[software-rendering]], [[software-rendering-measurement]], [[power-detection]].
+
+## [2026-12-18] schema | Settings sync and community gallery decided
+Decided settings sync through the account with end-to-end encryption and a curated community gallery, both with their server API for the website.
+Pages changed: [[0048-settings-sync]], [[0049-community-gallery]].

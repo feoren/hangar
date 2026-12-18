@@ -98,6 +98,10 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Gemerkte Gruppe                                 | remembered group                  | a link group's composition by workspace key, offered again after a restart                            |
 | Angebot (Link-Gruppe)                           | offer (link group)                | a remembered group the person may link again ("Link again?"); `link_offers`                           |
 | Arbeitsstand                                    | work state                        | a group of sessions with panes and link group, kept in "Recently opened"; `workStates.ts`, ADR 0046   |
+| Einstellungsabgleich                            | settings sync                     | profiles, own sub-agents and portable settings, end-to-end encrypted on the account; ADR 0048         |
+| Abgleich-Wiederherstellungscode                 | sync recovery code                | shown once, opens the settings sync on a new device; ADR 0048                                         |
+| Galerie                                         | gallery                           | curated community profiles, sub-agents and skills on the website; ADR 0049                            |
+| Galerie-Eintrag                                 | gallery entry                     | one shared profile, sub-agent or skill with id and version; ADR 0049                                  |
 | Sammelfenster                                   | settle window                     | 3 s an introduction waits so a further join replaces it; `INTRO_SETTLE_MS`                            |
 | Leitung (Link-Gruppe)                           | lead                              | member that hands out tasks and collects results; `hangar-send lead`                                  |
 | Verlauf (Link-Gruppe)                           | link history                      | last 200 messages of a link group, in memory until it ends; `History`                                 |
