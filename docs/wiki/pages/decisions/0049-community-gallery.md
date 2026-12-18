@@ -51,6 +51,14 @@ keys away, published under the operator's name.
   ([[0015-secret-guard]], the same vectors) and absolute home paths, and shows the operator a
   review queue with the full content, approve or reject with a reason. Reports go to the same
   queue; a reported entry stays visible until the operator acts.
+- **Problems as the website built them (2026-12-18):** 400 `invalid_request` with `field`; 413
+  `too_large`; 422 `secret_found` with `kinds` (never the match); 422 `home_path`; 422
+  `invalid_content` with `problems` (`shape`, `encoding`; `encoding` also for invisible and
+  bidirectional characters U+200B to U+200F, U+2028 to U+202E, U+2060 to U+2069 and U+FEFF,
+  refused in `name`, `summary` and `description` too); 404 `entry_not_found` for an entry (a
+  bare 404 means the path is unknown); 429 `rate_limited` with `Retry-After: 86400`. Reports:
+  at most 20 a day per account and one open report per account and entry. `GET /gallery/mine`
+  shows a pending update as `update: {status, reason, submitted_at}`.
 - **Agreed with the website on 2026-12-18:** `id` is an opaque string of 12 characters
   `[a-z0-9]` that stays the same across updates; tags v1 are `git`, `review`, `testing`, `docs`,
   `refactoring`, `security`, `frontend`, `backend`, `devops`, `data`, `writing`, `planning`,
@@ -62,7 +70,7 @@ keys away, published under the operator's name.
   `downloads`, `license`, `created_at`, `updated_at`; the details add `description`, `content`
   and `sha256`. Content shape: a profile is exactly one `[[profile]]` with `id`, `name` and
   `command`, without `cwd` and without `env` values (`secret_env` names are allowed), refused
-  otherwise as `gallery_invalid_content`; a sub-agent and a skill have a frontmatter with `name`
+  otherwise as `invalid_content`; a sub-agent and a skill have a frontmatter with `name`
   and `description`.
 - **Taking an entry (app):** a "Gallery" view (Quick access and Settings > Sub-agents, Programs,
   Skills) with search, kinds, tags and sort. Before anything is written the app shows the whole

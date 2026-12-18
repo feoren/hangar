@@ -58,7 +58,8 @@ sub-agents hold the person's instructions.
   keep counting after a `DELETE` (agreed with the website on 2026-12-18): on an empty copy a `PUT`
   with `base_revision: null` gets the last revision plus one, any other `base_revision` gets 409
   with `revision: null`, so an old device never silently overwrites a fresh start. `DELETE`
-  counts toward the 30 writes. The
+  counts toward the 30 writes. The website's build (2026-12-18) answers 429 with
+  `Retry-After: 3600`, takes `PUT` only as `application/json` and a body of at most 2112 KiB. The
   body limit of 16 KiB of the account API does not apply to `PUT /sync`. No server-side reading,
   no history kept beyond the current copy.
 - **When:** at start and when the window gains focus (at most every 5 minutes) it reads; after a
