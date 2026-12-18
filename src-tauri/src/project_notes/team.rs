@@ -462,16 +462,26 @@ impl ProjectNotes {
         self.trash_root.join(vault.to_hex()).join(TEAM_MARK_FILE)
     }
 
-    /// Whether this computer knew `vault` as a team's. A record that cannot be read, or is no
-    /// small regular file, counts as present: locked is the safe answer; only an I/O error that
-    /// is not "missing" is an error.
+    /// Whether this computer knew `vault` as a team's, in Hangar's own record or in Hangar
+    /// Note's (same format, read only), so a downgrade either app saw first locks both.
     pub(super) fn team_marked(&self, vault: &VaultId) -> Result<bool, ProjectNotesError> {
-        let path = self.team_mark(vault);
-        match read_regular_capped(&path, TEAM_MARK_MAX) {
+        if Self::mark_present(&self.team_mark(vault))? {
+            return Ok(true);
+        }
+        match &self.peer_marks {
+            Some(root) => Self::mark_present(&root.join(vault.to_hex()).join(TEAM_MARK_FILE)),
+            None => Ok(false),
+        }
+    }
+
+    /// A record that cannot be read, or is no small regular file, counts as present: locked is
+    /// the safe answer; only an I/O error that is not "missing" is an error.
+    fn mark_present(path: &std::path::Path) -> Result<bool, ProjectNotesError> {
+        match read_regular_capped(path, TEAM_MARK_MAX) {
             Ok(_) => Ok(true),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
             Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => Ok(true),
-            Err(error) => Err(io_error(&path)(error)),
+            Err(error) => Err(io_error(path)(error)),
         }
     }
 

@@ -847,6 +847,9 @@ pub struct ProjectNotes {
     /// Note files known before their key went old. Taken after `state` when both are needed,
     /// never the other way round.
     seen: Arc<Mutex<seen::Seen>>,
+    /// Hangar Note's folder of team records (`shared/` in its data folder), read only: a vault
+    /// Hangar Note knew as a team's is locked here too when its file turns solo.
+    peer_marks: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for ProjectNotes {
@@ -969,7 +972,16 @@ impl ProjectNotes {
             state: Arc::default(),
             resolving: Arc::default(),
             team: Arc::default(),
+            peer_marks: None,
         }
+    }
+
+    /// Also honours the team records Hangar Note keeps below `root` (`<root>/<vault>/team`),
+    /// without ever writing there.
+    #[must_use]
+    pub fn with_peer_marks(mut self, root: Option<PathBuf>) -> Self {
+        self.peer_marks = root;
+        self
     }
 
     // ----- Locating the project ------------------------------------------------------------

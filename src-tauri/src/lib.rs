@@ -561,7 +561,9 @@ pub fn run() -> tauri::Result<()> {
                 std::sync::Arc::new(secrets::KeyringStore::with_service(
                     project_notes::KEYCHAIN_SERVICE,
                 )),
-            );
+            )
+            // Hangar Note keeps the same team records; a downgrade it saw locks here too.
+            .with_peer_marks(hangar_note::data_dir().map(|dir| dir.join("shared")));
             // Team vaults take their key ring from the team (ADR 0006, phase 2).
             shared_notes.set_team(std::sync::Arc::new(
                 app.state::<team_service::TeamService>().inner().clone(),

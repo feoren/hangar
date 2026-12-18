@@ -1683,6 +1683,39 @@ fn a_team_vault_rewritten_to_solo_stays_locked_and_learns_nothing() {
     assert_eq!(fs::read(&planted_path).unwrap(), planted_file);
 }
 
+/// Hangar Note keeps the same team record in its own data folder: a vault only Hangar Note knew
+/// as a team's is locked here too when its file is solo, and Hangar never writes there.
+#[test]
+fn a_team_record_of_hangar_note_locks_a_solo_vault_too() {
+    let Some(g) = git() else { return };
+    let dir = TempDir::new("team-notes-peer-mark");
+    let (repo, notes, _) = enabled(&g, dir.path());
+    let folder = shared(&repo);
+    notes.enable(&folder, LABEL, UNTITLED).unwrap();
+    let peer = dir.path().join("hangar-note").join("shared");
+    let notes = notes.with_peer_marks(Some(peer.clone()));
+    assert!(matches!(
+        notes.status(&folder, LABEL, UNTITLED).unwrap(),
+        SharedStatus::Unlocked { .. }
+    ));
+    let vault = vault_of(&repo);
+    let mark = peer.join(vault.vault.to_hex()).join("team");
+    fs::create_dir_all(mark.parent().unwrap()).unwrap();
+    fs::write(&mark, "hangar-team-vault 1\n").unwrap();
+    assert_eq!(
+        notes.status(&folder, LABEL, UNTITLED).unwrap(),
+        SharedStatus::Locked {
+            reason: LockReason::Downgraded
+        }
+    );
+    assert!(matches!(
+        notes.create_note(&folder, "New"),
+        Err(ProjectNotesError::Downgraded)
+    ));
+    assert_eq!(fs::read(&mark).unwrap(), b"hangar-team-vault 1\n");
+    assert_eq!(fs::read_dir(&peer).unwrap().count(), 1);
+}
+
 /// The file is written first, the record after: a switch that fails (here: the repository's lock
 /// is held) leaves the vault solo, usable and without a record, so its honest owner is not locked.
 #[test]
