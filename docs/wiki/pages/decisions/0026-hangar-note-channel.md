@@ -6,7 +6,7 @@ superseded_by:
 tags: [hangar-note, notes, ipc, cli, security, loopback, hmac]
 sources: []
 created: 2026-11-28
-updated: 2026-12-04
+updated: 2026-12-18
 ---
 
 # ADR 0026: Finding, starting and asking Hangar Note (contract 1, Hangar as a client)
@@ -207,6 +207,17 @@ Rules for a later connection of these routes:
 - This narrows the start rules above ("The folder must be absolute"): a mapped network drive
   that `open` accepted before is refused now. Tests: `hangar_note_works_only_on_local_drive_letters`
   and `hangar_note_works_in_any_absolute_unix_folder` in `hangar_note.rs`.
+
+## Addendum 2026-12-18: Hangar Backup in the Hangar family
+- Settings > Updates lists Hangar Backup as a third line (logo `src/assets/hangar-backup/`, MIT).
+  Hangar Backup has no desktop program Hangar could start (a background agent on each computer, a
+  web interface on the person's own server), so its line only ever shows "Learn more"; Hangar asks
+  nothing about it and needs no backend command for it.
+- "Learn more" opens a fixed https address from `HangarFamily.tsx` through `open_web_url` (the
+  plain web link opener of terminal links), not through `family_open_page`, whose `FamilyApp` list
+  stays the desktop apps. The address is the GitHub repository until the product site serves
+  `/products/backup` (404 on 2026-12-18); moving it to the product page is a frontend change, or a
+  `FamilyApp::Backup` entry in `family.rs` if the fixed backend list should hold it too.
 
 ## Consequences
 - The other direction, Hangar's own `install.json` for Hangar Note and Hangar Drive, is

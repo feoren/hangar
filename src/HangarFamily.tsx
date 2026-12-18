@@ -1,12 +1,14 @@
 // The Hangar family in the settings, below Hangar's own version: one line per sibling desktop app
 // with its logo, name, one line about it and exactly one button. "Open" while Hangar can start the
-// app, otherwise "Learn more", which opens the app's product page in the browser. Hangar Server
-// has no desktop app and is not listed.
+// app, otherwise "Learn more", which opens the app's product page in the browser. Hangar Backup
+// has no desktop app Hangar could start (a background agent with a web interface on the person's
+// own server), so its line only ever offers "Learn more". Hangar Server is not listed.
 
 import { useEffect, useState } from "react";
 
 import { api, errorText, type FamilyApp } from "./api";
 import { AppLogo, logoShapes, type LogoShapes } from "./AppLogo";
+import backupSvg from "./assets/hangar-backup/hangar-backup.svg?raw";
 import driveSvg from "./assets/hangar-drive/hangar-drive.svg?raw";
 import noteSvg from "./assets/hangar-note/hangar-note.svg?raw";
 import { useT, type MessageKey } from "./i18n";
@@ -14,18 +16,59 @@ import { GENERAL_FOLDER } from "./notes";
 import { parseNoteAppStatus } from "./notesMode";
 import { SettingsGroup } from "./SettingsParts";
 
-interface Sibling {
-  app: FamilyApp;
+interface SiblingBase {
   /** A product name, the same in every language. */
   name: string;
   about: MessageKey;
   shapes: LogoShapes;
 }
 
+/** A desktop app Hangar can start; its page comes from the backend's fixed list (family.rs). */
+interface DesktopSibling extends SiblingBase {
+  kind: "desktop";
+  app: FamilyApp;
+}
+
+/** An app without a desktop program to start: its line only opens its public page. */
+interface WebSibling extends SiblingBase {
+  kind: "web";
+  id: string;
+  /** A fixed https address, opened like a plain web link from the terminal. */
+  page: string;
+}
+
+type Sibling = DesktopSibling | WebSibling;
+
+/** Hangar Backup's page until the product site has one of its own. */
+export const BACKUP_PAGE = "https://github.com/feoren/hangar-backup";
+
 export const SIBLINGS: readonly Sibling[] = [
-  { app: "note", name: "Hangar Note", about: "family.noteAbout", shapes: logoShapes(noteSvg) },
-  { app: "drive", name: "Hangar Drive", about: "family.driveAbout", shapes: logoShapes(driveSvg) },
+  {
+    kind: "desktop",
+    app: "note",
+    name: "Hangar Note",
+    about: "family.noteAbout",
+    shapes: logoShapes(noteSvg),
+  },
+  {
+    kind: "desktop",
+    app: "drive",
+    name: "Hangar Drive",
+    about: "family.driveAbout",
+    shapes: logoShapes(driveSvg),
+  },
+  {
+    kind: "web",
+    id: "backup",
+    page: BACKUP_PAGE,
+    name: "Hangar Backup",
+    about: "family.backupAbout",
+    shapes: logoShapes(backupSvg),
+  },
 ];
+
+const siblingKey = (sibling: Sibling): string =>
+  sibling.kind === "desktop" ? sibling.app : sibling.id;
 
 /** Whether Hangar can start each app; `null` while the backend has not answered. */
 export type Installed = Readonly<Record<FamilyApp, boolean | null>>;
@@ -57,7 +100,9 @@ function useInstalled(): [Installed, () => void] {
   useEffect(() => {
     let alive = true;
     const look = () => {
-      for (const { app } of SIBLINGS) {
+      for (const sibling of SIBLINGS) {
+        if (sibling.kind !== "desktop") continue;
+        const { app } = sibling;
         void canOpen(app)
           .catch(() => false)
           .then((answer) => {
@@ -94,7 +139,12 @@ function FamilyRow({
   const action = familyAction(installed);
   const run = () => {
     setError(null);
-    const done = action === "open" ? openApp(sibling.app) : api.familyOpenPage(sibling.app);
+    const done =
+      sibling.kind === "web"
+        ? api.openWebUrl(sibling.page)
+        : action === "open"
+          ? openApp(sibling.app)
+          : api.familyOpenPage(sibling.app);
     done.catch((e: unknown) => {
       setError(errorText(e));
       onFailed();
@@ -141,9 +191,10 @@ export function HangarFamily() {
     <SettingsGroup setting="family" title={t("family.title")}>
       {SIBLINGS.map((sibling) => (
         <FamilyRow
-          key={sibling.app}
+          key={siblingKey(sibling)}
           sibling={sibling}
-          installed={installed[sibling.app]}
+          // Nothing to start, so nothing to ask: its line offers its page right away.
+          installed={sibling.kind === "desktop" ? installed[sibling.app] : false}
           onFailed={recheck}
         />
       ))}

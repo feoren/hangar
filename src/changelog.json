@@ -102,6 +102,20 @@
         "zh": "对差异行的评论会保留在原来的行上，即使代理在此期间修改了文件。"
       },
       {
+        "de": "Hangar Backup gehört zur Hangar-Familie: verschlüsselte Backups deiner Computer auf deinem eigenen Server, unter Einstellungen > Updates.",
+        "en": "Hangar Backup joins the Hangar family: encrypted backups of your computers on your own server, listed under Settings > Updates.",
+        "el": "Το Hangar Backup μπαίνει στην οικογένεια Hangar: κρυπτογραφημένα αντίγραφα των υπολογιστών σου στον δικό σου διακομιστή, στις Ρυθμίσεις > Ενημερώσεις.",
+        "es": "Hangar Backup se une a la familia Hangar: copias cifradas de tus ordenadores en tu propio servidor, en Configuración > Actualizaciones.",
+        "fr": "Hangar Backup rejoint la famille Hangar : sauvegardes chiffrées de tes ordinateurs sur ton propre serveur, dans Paramètres > Mises à jour.",
+        "it": "Hangar Backup entra nella famiglia Hangar: backup cifrati dei tuoi computer sul tuo server, in Impostazioni > Aggiornamenti.",
+        "ja": "Hangar Backup が Hangar ファミリーに加わりました。コンピューターの暗号化バックアップを自分のサーバーに。設定 > アップデートにあります。",
+        "pl": "Hangar Backup dołącza do rodziny Hangar: szyfrowane kopie twoich komputerów na twoim serwerze, w Ustawienia > Aktualizacje.",
+        "pt": "O Hangar Backup junta-se à família Hangar: backups criptografados dos seus computadores no seu servidor, em Configurações > Atualizações.",
+        "ru": "Hangar Backup в семье Hangar: зашифрованные копии твоих компьютеров на твоём сервере, в Настройки > Обновления.",
+        "tr": "Hangar Backup, Hangar ailesine katıldı: bilgisayarlarının şifreli yedekleri kendi sunucunda, Ayarlar > Güncellemeler altında.",
+        "zh": "Hangar Backup 加入 Hangar 家族：将电脑的加密备份存放在你自己的服务器上，见设置 > 更新。"
+      },
+      {
         "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
         "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
         "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",

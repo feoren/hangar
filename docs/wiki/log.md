@@ -2709,3 +2709,7 @@ Pages changed: [[crew-column]].
 ## [2026-12-18] decision | What did the agent see?
 ADR 0047: a list per Claude Code session of the files, folders, commands and web pages the conversation sent to its provider, with marks for secret files, outside paths and secrets in calls or results; Codex and other programs are left out because their logs cannot be tied to a session.
 Pages changed: [[0047-what-the-agent-saw]].
+
+## [2026-12-18] ingest | Hangar Backup in the Hangar family
+Recorded Hangar Backup's line in Settings > Updates: only "Learn more", opened through `open_web_url` with the GitHub repository until the product site has its page.
+Pages changed: [[0026-hangar-note-channel]].

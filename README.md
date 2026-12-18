@@ -426,16 +426,18 @@ Team features need the Team plan; the free plan is for one person. See
 
 ## The Hangar family
 
-Hangar is at the center, alongside apps for notes and files and a server of your own for teams.
-Hangar, Hangar Note and Hangar Drive are open source (MIT), hangar-server is source-available
-(Elastic License 2.0). All four are in beta.
+Hangar is at the center, alongside apps for notes, files and backups and a server of your own for
+teams. Hangar, Hangar Note, Hangar Drive and Hangar Backup are open source (MIT), hangar-server is
+source-available (Elastic License 2.0). Hangar Backup is at an early stage and has no release yet;
+the others are in beta.
 
-| Product                                                      | What it does                                                                                                                                            | Platforms                                  |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| **Hangar** (this repository)                                 | Run AI coding agents in parallel and as a team, all in one window.                                                                                      | Windows, Linux                             |
-| **[Hangar Note](https://github.com/feoren/hangar-note)**     | Your Hangar notes in an app of their own and as sticky notes on the desktop, with encrypted project notes for you alone or your whole team.             | Windows 10 and 11                          |
-| **[Hangar Drive](https://github.com/feoren/hangar-drive)**   | Keeps your folders the same on all your computers, end-to-end encrypted, through a server you run yourself, which also keeps every version as a backup. | Windows 10 and 11                          |
-| **[hangar-server](https://github.com/feoren/hangar-server)** | Your team's own server, end-to-end encrypted and installed with one command. Free for one person, teams need a license.                                 | Linux (Docker or native), x86_64 and ARM64 |
+| Product                                                      | What it does                                                                                                                                                                                                                                                                                                                                                     | Platforms                                      |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| **Hangar** (this repository)                                 | Run AI coding agents in parallel and as a team, all in one window.                                                                                                                                                                                                                                                                                               | Windows, Linux                                 |
+| **[Hangar Note](https://github.com/feoren/hangar-note)**     | Your Hangar notes in an app of their own and as sticky notes on the desktop, with encrypted project notes for you alone or your whole team.                                                                                                                                                                                                                      | Windows 10 and 11                              |
+| **[Hangar Drive](https://github.com/feoren/hangar-drive)**   | Keeps your folders the same on all your computers, end-to-end encrypted, through a server you run yourself, which also keeps every version as a backup.                                                                                                                                                                                                          | Windows 10 and 11                              |
+| **[Hangar Backup](https://github.com/feoren/hangar-backup)** | Backups of Windows, Linux and macOS computers to your own server in Docker. Full, incremental and differential backups with AES-encrypted storage and deduplication, restore of whole folders or single files from the web interface. A small agent on each computer is added in one step from the browser, keeps its own schedule and resumes interrupted runs. | Windows, Linux, macOS (agent), Docker (server) |
+| **[hangar-server](https://github.com/feoren/hangar-server)** | Your team's own server, end-to-end encrypted and installed with one command. Free for one person, teams need a license.                                                                                                                                                                                                                                          | Linux (Docker or native), x86_64 and ARM64     |
 
 ## Getting started
 

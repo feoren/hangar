@@ -450,6 +450,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Ordnerliste (Hangar Drive)                      | folder list                       | Hangar Drive's public `folders.json`, read only; `hangar_drive.rs`                                    |
 | Hangar-Drive-Logo (Sidebar)                     | Hangar Drive logo                 | sidebar mark: logo with "+" backs up, with a check Drive holds it; `drivePlace`                       |
 | Hangar Note                                     | Hangar Note                       | the separate notes app; a product name, never translated; ADR 0025, ADR 0026                          |
+| Hangar Backup                                   | Hangar Backup                     | the separate backup app (agent plus own server); a product name, never translated; ADR 0026           |
 | Installationsdatei                              | install file                      | an app's `install.json`, information only; Hangar Note's read, Hangar's written (ADR 0028)            |
 | Lokaler Kanal (Hangar Note)                     | local channel                     | loopback HTTP to Hangar Note, contract 1; `hangar_note_channel.rs`                                    |
 | Hangars Kanal                                   | Hangar's channel                  | Hangar's own loopback server for Hangar Note (`sessions`, `send`, `events`); ADR 0035                 |
@@ -459,7 +460,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Eigener Weg (Hangar)                            | own way                           | Hangar writes the note itself, only when nothing reached Hangar Note; ADR 0027                        |
 | Vielleicht angekommen                           | maybe delivered                   | sent without a proven answer; only the person may save it in Hangar too; ADR 0027                     |
 | Hangar-Note-Logo (Sidebar)                      | Hangar Note logo                  | sidebar button that starts a new note in Hangar Note in the session's folder; `notePlace`             |
-| Hangar-Familie                                  | Hangar family                     | Hangar Note and Hangar Drive in the settings (`family.rs`); the README adds hangar-server             |
+| Hangar-Familie                                  | Hangar family                     | Hangar Note, Hangar Drive and Hangar Backup in the settings; the README adds hangar-server            |
 | Sync-Wurzel                                     | sync root                         | a folder Hangar Drive syncs, marked by a `.hangar-drive` directory; `sync_root.rs`, ADR 0028          |
 | Geschwister-App                                 | sibling app                       | Hangar Note or Hangar Drive as Hangar starts it; `desktop::sibling_app_command`                       |
 | Serverbeweis                                    | server proof                      | `X-Channel-Proof`, HMAC over nonce, path, status and body; before the token is sent                   |
