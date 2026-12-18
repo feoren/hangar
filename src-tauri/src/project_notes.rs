@@ -2710,9 +2710,7 @@ pub fn move_note(
     let new_id = if to.shared {
         shared.create_with(to, &title, &body)?
     } else {
-        let new_id = private.create_note(to, &title)?;
-        private.write_note(to, &new_id, &body)?;
-        new_id
+        private.create_note_with(to, &title, &body)?
     };
     if from.shared {
         if shared.delete_note_checked(from, id, version.as_deref())? == NoteDelete::Changed {

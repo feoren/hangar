@@ -1706,7 +1706,10 @@ impl NotesStore {
         })
     }
 
-    /// Writes a note without a version check (Hangar's own new notes, the daily review, moves).
+    /// Writes a note without a version check. Tests only: every write in the app either checks
+    /// the version it read ([`Self::write_note_checked`]) or creates the note with its text under
+    /// one lock ([`Self::create_note_with`]), so a save from Hangar Note is never overwritten.
+    #[cfg(test)]
     pub fn write_note(
         &self,
         folder: &NoteFolder,
@@ -1774,6 +1777,24 @@ impl NotesStore {
 
     /// Creates an empty note and returns its ID.
     pub fn create_note(&self, folder: &NoteFolder, title: &str) -> Result<String, NotesError> {
+        self.create_note_with(folder, title, "")
+    }
+
+    /// Creates a note holding `body` and returns its ID. File, text and index entry are made
+    /// under one scope lock, so Hangar Note cannot save into the new note before its text is in
+    /// (a move once created the note and wrote the text in two lock phases).
+    pub fn create_note_with(
+        &self,
+        folder: &NoteFolder,
+        title: &str,
+        body: &str,
+    ) -> Result<String, NotesError> {
+        if body.len() > MAX_NOTE_BYTES {
+            return Err(NotesError::TooLarge {
+                size: body.len(),
+                max: MAX_NOTE_BYTES,
+            });
+        }
         let title = validate_title(title)?;
         let mut opened = self
             .open(folder, true)?
@@ -1785,6 +1806,12 @@ impl NotesStore {
         // Created new, never over a file that appeared under this name meanwhile.
         create_private_file(&path).map_err(io_error(&path))?;
         self.own.wrote(&path);
+        if !body.is_empty() {
+            if let Err(error) = write_file(&self.own, &path, body.as_bytes()) {
+                let _ = fs::remove_file(&path);
+                return Err(error);
+            }
+        }
         let id = new_id();
         let order = opened.next_order();
         opened.meta.notes.push(NoteEntry {
@@ -1795,9 +1822,12 @@ impl NotesStore {
             extra: Extra::new(),
         });
         if let Err(error) = opened.save() {
-            // The empty file made above has no entry now; while it is still empty nobody wrote
-            // into it, so it goes again instead of showing up as an adopted note.
-            if fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() == 0) {
+            // The file made above has no entry now; while it still holds only the text written
+            // here nobody else wrote into it, so it goes again instead of showing up as an
+            // adopted note.
+            let untouched = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file())
+                && fs::read(&path).is_ok_and(|data| data == body.as_bytes());
+            if untouched {
                 let _ = fs::remove_file(&path);
             }
             return Err(error);
@@ -2451,6 +2481,26 @@ mod tests {
         assert!(validate_title("a\nb").is_err());
         assert!(validate_title(&"x".repeat(MAX_TITLE_CHARS + 1)).is_err());
         assert_eq!(validate_title("  Title ").unwrap(), "Title");
+    }
+
+    #[test]
+    fn a_note_is_created_with_its_text_in_one_step() {
+        let t = TempNotes::new("create-with");
+        let folder = project();
+        let text = "moved text marker\n";
+        let id = t.0.create_note_with(&folder, "Moved", text).unwrap();
+        assert_eq!(t.0.read_note(&folder, &id).unwrap(), text);
+        let dir = t.0.root().join(folder_key(&folder).unwrap());
+        assert_eq!(fs::read_to_string(dir.join("Moved.md")).unwrap(), text);
+
+        // Too large: refused before anything is created.
+        let big = "x".repeat(MAX_NOTE_BYTES + 1);
+        assert!(matches!(
+            t.0.create_note_with(&folder, "Big", &big),
+            Err(NotesError::TooLarge { .. })
+        ));
+        assert_eq!(t.0.list_notes(&folder).unwrap().len(), 1);
+        assert!(!dir.join("Big.md").exists());
     }
 
     #[test]
