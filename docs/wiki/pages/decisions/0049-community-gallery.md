@@ -51,6 +51,19 @@ keys away, published under the operator's name.
   ([[0015-secret-guard]], the same vectors) and absolute home paths, and shows the operator a
   review queue with the full content, approve or reject with a reason. Reports go to the same
   queue; a reported entry stays visible until the operator acts.
+- **Agreed with the website on 2026-12-18:** `id` is an opaque string of 12 characters
+  `[a-z0-9]` that stays the same across updates; tags v1 are `git`, `review`, `testing`, `docs`,
+  `refactoring`, `security`, `frontend`, `backend`, `devops`, `data`, `writing`, `planning`,
+  `local-llm`, `productivity`, `fun`; `language` is a two-letter code with an optional region
+  (`en`, `de`, `pt-BR`); `replaces` on an own entry not yet approved replaces it at once, on an
+  approved one it files a pending update while the old version stays visible, and 201 answers
+  the entry's id; `GET /gallery/mine` adds `update: {status, reason}` where one waits. A list
+  entry carries `id`, `kind`, `name`, `summary`, `tags`, `author_name`, `language`, `version`,
+  `downloads`, `license`, `created_at`, `updated_at`; the details add `description`, `content`
+  and `sha256`. Content shape: a profile is exactly one `[[profile]]` with `id`, `name` and
+  `command`, without `cwd` and without `env` values (`secret_env` names are allowed), refused
+  otherwise as `gallery_invalid_content`; a sub-agent and a skill have a frontmatter with `name`
+  and `description`.
 - **Taking an entry (app):** a "Gallery" view (Quick access and Settings > Sub-agents, Programs,
   Skills) with search, kinds, tags and sort. Before anything is written the app shows the whole
   content, the author, the version and the `sha256` it checked; for a profile it names the
