@@ -694,6 +694,27 @@ pub struct ClosedSession {
         deserialize_with = "crate::start_model::lenient_stored"
     )]
     pub model: Option<crate::start_model::StartModel>,
+    /// The model the session was seen to run with (the newest response in its transcript), for
+    /// display only: a reopen never starts with it, so a program's default model stays the
+    /// default. Left out when unknown; an invalid id is dropped on reading, the entry stays.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_seen_model"
+    )]
+    pub seen_model: Option<String>,
+}
+
+/// Reads the seen model, dropping a value that is no model id instead of failing the file.
+fn lenient_seen_model<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = <Option<serde_json::Value> as Deserialize>::deserialize(deserializer)?;
+    Ok(match value {
+        Some(serde_json::Value::String(id)) if crate::start_model::valid_id(&id) => Some(id),
+        _ => None,
+    })
 }
 
 /// The bounds the window keeps (`parseRecentSessions`): not too many entries, a program ID like
@@ -738,6 +759,13 @@ pub fn validate_recently_closed(entries: &[ClosedSession]) -> Result<(), MainSto
             .is_some_and(|icon| !crate::persist::is_icon_id(icon))
         {
             return Err(MainStoreError::InvalidClosed("icon"));
+        }
+        if entry
+            .seen_model
+            .as_deref()
+            .is_some_and(|id| !crate::start_model::valid_id(id))
+        {
+            return Err(MainStoreError::InvalidClosed("seen model"));
         }
         if let Some(id) = &entry.cli_session_id {
             if normalize_key(id).ok().as_deref() != Some(id.as_str()) || !ids.insert(id.as_str()) {
@@ -1747,7 +1775,45 @@ mod tests {
             cli_session_id: id.map(str::to_owned),
             closed_at: 1_700_000_000_000,
             model: None,
+            seen_model: None,
         }
+    }
+
+    #[test]
+    fn a_recent_session_keeps_its_seen_model_and_a_bad_one_costs_only_itself() {
+        let tmp = TempDir::new("main-store-closed-seen");
+        let store = MainStore::new(tmp.path().to_owned());
+        let entries = vec![
+            ClosedSession {
+                seen_model: Some("claude-opus-5-5".into()),
+                ..closed(r"C:\work\app", None)
+            },
+            closed("/srv/plain", None),
+        ];
+        store.save_recently_closed(entries.clone()).unwrap();
+        assert_eq!(store.load_recently_closed(), entries);
+        let path = tmp.path().join(RECENTLY_CLOSED_FILE);
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(json[0]["seenModel"], "claude-opus-5-5");
+        assert!(json[1].get("seenModel").is_none());
+        // A value that is no model id costs only the field, not the entry or the list.
+        std::fs::write(
+            &path,
+            r#"[{"profileId":"cmd","cwd":"C:\\","title":"cmd","closedAt":1,"seenModel":"a b"},
+               {"profileId":"cmd","cwd":"C:\\","title":"cmd","closedAt":2,"seenModel":7},
+               {"profileId":"cmd","cwd":"C:\\","title":"cmd","closedAt":3,"seenModel":"-x"}]"#,
+        )
+        .unwrap();
+        let loaded = store.load_recently_closed();
+        assert_eq!(loaded.len(), 3);
+        assert!(loaded.iter().all(|entry| entry.seen_model.is_none()));
+        // Built by hand, it must be an id.
+        let bad = ClosedSession {
+            seen_model: Some("a b".into()),
+            ..closed("/srv/app", None)
+        };
+        assert!(validate_recently_closed(std::slice::from_ref(&bad)).is_err());
     }
 
     #[test]

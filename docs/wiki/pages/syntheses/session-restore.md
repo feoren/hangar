@@ -4,7 +4,7 @@ type: synthesis
 tags: [sessions, persistence, resume, contract]
 sources: ["[[resume-measurement]]", "[[resume-id-measurement]]"]
 created: 2026-11-07
-updated: 2026-11-24
+updated: 2026-12-18
 ---
 
 # Restoring sessions after a restart
@@ -180,6 +180,31 @@ A shell has no conversation and just starts fresh in its folder. Code: `src/rece
   name when the title is just the folder name) and a short relative time (`format.ts` `shortAge`,
   `Intl.RelativeTimeFormat` in the UI language) on the second. Title, program and full path in
   the tooltip.
+- **Model (2026-12-18):** a pill beside the folder names the model. The model chosen at the start
+  (`model`, ADR 0022, with its effort) comes first and is the only one a reopen starts with
+  (`reopenModel`). Without a choice the pill shows `seenModel`, the model id of the session's
+  newest main-transcript response, read by `context_usage.rs` (`SessionContext.model`, only a
+  valid id, [[context-window-measurement]]); `close` copies it into the entry
+  (`seenModelOf` keeps it after the backend stops listing the session). It is display only: a
+  reopen never passes it on, or the program's default model would be pinned. The name comes from
+  `localLlm.ts` `seenModelName` (the program's own label for a listed id, else `claude-opus-5-5`
+  reads "Opus 5.5", a date suffix and `[1m]` dropped, else the id after its last `/`); the session
+  rows, the peek and Hangar's bar use the same `shownModel`. The stored field is checked like a
+  model id (1 to 160 characters, no leading `-`); a bad one costs only the field, an old entry
+  without it stays valid. Entries written before the field existed are filled once after the list
+  loads: the command `recent_seen_models` (main window only, `seen_models.rs`) takes the stored
+  entries that have a conversation id and no `seenModel`, builds the transcript target as a
+  running session's (`SessionManager::transcript_target`: only programs with `sub_agents =
+  "claude"`, the profile's `CLAUDE_CONFIG_DIR`, the folder, the conversation id), reads the last
+  4 MiB of the main transcript and answers conversation id to model id (valid ids only; no file,
+  no response or another program gives nothing). The window adds them and saves the list once.
+  A start that resumes a conversation keeps the seen model the list already holds for it
+  (`pushRecent`), so the pill does not vanish before the first response. Limits: only Claude Code transcripts name a model. Codex CLI, Gemini
+  CLI and the other programs show none unless one was chosen: the rollout cannot be linked to a
+  session ([[codex-usage-reading]]), and a default read from the program's config file would
+  guess (profiles, project files, `/model` and a built-in default that no file names). Entries
+  taken over from the recent folders never ran, so they show none, and neither does an entry
+  whose session closed before its first response, or a start that a crash left behind.
 - **First list:** when the backend holds no list yet, the recent folders (`folders.ts`, newest
   first) are offered with the program the next start would use (`launch.ts` `pickProgram`, only
   installed and shown programs), up to 5, with the folder's name as the title and no
@@ -194,7 +219,7 @@ A shell has no conversation and just starts fresh in its folder. Code: `src/rece
   `localStorage`. Both sides check every field (program id, folder, title up to 256 characters,
   `#rrggbb` color, emoji up to 16 bytes, lowercase UUID used once, `closedAt` up to
   `Number.MAX_SAFE_INTEGER`). A file with one bad entry, an unknown field or more than 10 entries
-  reads as an empty list.
+  reads as an empty list. The optional `seenModel` is dropped when invalid, the entry stays.
 - **Shortcut:** Ctrl+Shift+T, the browsers' key for reopening, already starts a new session, so
   reopening uses Ctrl+Shift+O (`reopenRecent`). Without Shift, Ctrl+O stays with the shell
   (operate-and-get-next in Readline).

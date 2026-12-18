@@ -1293,6 +1293,12 @@
           "markdownDescription": "Enables the read_note command without any pre-configured scope."
         },
         {
+          "description": "Enables the recent_seen_models command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recent-seen-models",
+          "markdownDescription": "Enables the recent_seen_models command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reload_profiles command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reload-profiles",
@@ -3025,6 +3031,12 @@
           "type": "string",
           "const": "deny-read-note",
           "markdownDescription": "Denies the read_note command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recent_seen_models command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recent-seen-models",
+          "markdownDescription": "Denies the recent_seen_models command without any pre-configured scope."
         },
         {
           "description": "Denies the reload_profiles command without any pre-configured scope.",

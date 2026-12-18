@@ -105,6 +105,20 @@ describe("RecentSessionList", () => {
     expect(onReopen).toHaveBeenCalledWith(named);
   });
 
+  it("shows the chosen model, else the one the session was seen to run with", () => {
+    render([
+      { ...named, seenModel: "claude-opus-5-5" },
+      { ...seeded, model: { source: "ollama", id: "qwen3:8b" }, seenModel: "claude-opus-5-5" },
+      { ...seeded, cwd: "C:\\work\\none" },
+    ]);
+    const pills = [...host.querySelectorAll(".recent-row")].map(
+      (row) => row.querySelector(".recent-model")?.textContent ?? null,
+    );
+    expect(pills).toEqual(["Opus 5.5", "qwen3:8b", null]);
+    const first = host.querySelector<HTMLButtonElement>("button.recent-open");
+    expect(first?.title).toContain("Modell: Opus 5.5");
+  });
+
   it("names the program and no age for an entry from the recent folders", () => {
     render([seeded]);
     const button = host.querySelector<HTMLButtonElement>("button.recent-open");

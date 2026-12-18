@@ -130,6 +130,20 @@
         "zh": "智能体看到了什么？对于 Claude Code，会话菜单会列出发送给服务商的文件、命令和网页，并标出机密信息。"
       },
       {
+        "de": "„Zuletzt geöffnet“ nennt bei Claude Code das Modell, mit dem die Session wirklich lief, auch ohne eigene Wahl.",
+        "en": "“Recently opened” names the model a Claude Code session really ran with, even when you did not pick one.",
+        "el": "Το «Πρόσφατα ανοιγμένες» δείχνει στο Claude Code το μοντέλο που έτρεξε πραγματικά η συνεδρία, ακόμη και χωρίς δική σου επιλογή.",
+        "es": "«Abiertas hace poco» indica en Claude Code el modelo con el que se ejecutó la sesión, aunque no lo hayas elegido.",
+        "fr": "« Ouvertes récemment » indique, pour Claude Code, le modèle réellement utilisé par la session, même sans choix de ta part.",
+        "it": "«Aperte di recente» indica, per Claude Code, il modello con cui la sessione è girata davvero, anche senza una tua scelta.",
+        "ja": "「最近開いたセッション」に、Claude Codeでは自分で選んでいなくても、セッションが実際に使ったモデルが表示されます。",
+        "pl": "„Ostatnio otwarte” pokazuje w Claude Code model, na którym sesja naprawdę działała, także gdy go nie wybrałeś.",
+        "pt": "«Abertas há pouco» mostra, no Claude Code, o modelo com que a sessão realmente rodou, mesmo sem você escolher um.",
+        "ru": "«Недавно открытые» показывает для Claude Code модель, на которой сеанс реально работал, даже если ты её не выбирал.",
+        "tr": "“Son açılanlar”, Claude Code için sen seçmesen bile oturumun gerçekte çalıştığı modeli gösterir.",
+        "zh": "“最近打开”会显示 Claude Code 会话实际使用的模型，即使你没有手动选择。"
+      },
+      {
         "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
         "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
         "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",

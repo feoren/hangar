@@ -741,6 +741,11 @@ export const api = {
   loadRecentlyClosed: () => invoke<unknown>("load_recently_closed"),
   saveRecentlyClosed: (entries: readonly RecentSession[]) =>
     invoke<null>("save_recently_closed", { entries }),
+  /**
+   * The model each stored recently opened Claude Code conversation last ran with, by conversation
+   * id, for entries written before the list kept it; check with `parseSeenModels`.
+   */
+  recentSeenModels: () => invoke<unknown>("recent_seen_models"),
   /** The work states (ADR 0046), most recent first; check with `parseWorkStates`. */
   loadWorkStates: () => invoke<unknown>("load_work_states"),
   saveWorkStates: (entries: readonly WorkState[]) => invoke<null>("save_work_states", { entries }),

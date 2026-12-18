@@ -9,7 +9,7 @@ import { shortAge } from "./format";
 import type { Profile } from "./api";
 import { useT } from "./i18n";
 import { CloseIcon } from "./icons";
-import { modelBadge, modelNote } from "./localLlm";
+import { shownModel } from "./localLlm";
 import type { BadgeLook } from "./programPrefs";
 import { UNKNOWN_TIME, type RecentSession } from "./recentlyOpened";
 
@@ -66,8 +66,10 @@ export function RecentSessionList({
         const name = programName(entry.profileId);
         const detail = recentDetail(entry, name);
         const profile = profileFor?.(entry.profileId);
-        const model = modelBadge(entry.model, profile, t);
-        const modelTitle = modelNote(entry.model, profile, t);
+        // The chosen model first, else the one the session was seen to run with.
+        const shown = shownModel(entry.model, entry.seenModel, profile, t);
+        const model = shown?.text ?? null;
+        const modelTitle = shown?.title ?? null;
         const age =
           entry.closedAt === UNKNOWN_TIME ? null : shortAge(entry.closedAt, now, language);
         return (

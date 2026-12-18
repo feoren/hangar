@@ -17,6 +17,11 @@ import {
 
 let sessions: ReadonlyMap<number, SessionContext> = new Map();
 let rates: ReadonlyMap<number, OutputRate> = new Map();
+/**
+ * The newest model seen per session, kept after the backend stops listing the session: a close
+ * reads it once the process is gone. Dropped by `forgetSeenModel`.
+ */
+const seenModels = new Map<number, string>();
 const listeners = new Set<() => void>();
 let started = false;
 
@@ -27,7 +32,14 @@ function accept(value: unknown): void {
   // Unchanged numbers keep their object, so their meter does not re-render.
   for (const [id, context] of parsed) {
     const before = sessions.get(id);
-    if (before?.used === context.used && before.window === context.window) parsed.set(id, before);
+    if (
+      before?.used === context.used &&
+      before.window === context.window &&
+      before.model === context.model
+    ) {
+      parsed.set(id, before);
+    }
+    if (context.model !== undefined) seenModels.set(id, context.model);
   }
   for (const [id, rate] of parsedRates) {
     const before = rates.get(id);
@@ -73,4 +85,14 @@ export function useSessionContext(sessionId: number): SessionContext | undefined
  */
 export function useSessionOutputRate(sessionId: number): OutputRate | undefined {
   return useSyncExternalStore(subscribe, () => rates.get(sessionId));
+}
+
+/** The model the session was last seen to run with (its newest response), for a closing entry. */
+export function seenModelOf(sessionId: number): string | undefined {
+  return seenModels.get(sessionId);
+}
+
+/** Drops what `seenModelOf` kept for a session that is gone. */
+export function forgetSeenModel(sessionId: number): void {
+  seenModels.delete(sessionId);
 }

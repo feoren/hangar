@@ -5091,6 +5091,26 @@ pub async fn load_recently_closed(
         .map_err(|error| MainStoreError::Task(error.to_string()))
 }
 
+/// The model each stored recently opened Claude Code conversation last ran with, by conversation
+/// id, for the entries that do not carry one yet (written before Hangar kept it). Read from the
+/// end of each transcript off the main thread; only model ids leave the backend.
+#[tauri::command]
+pub async fn recent_seen_models(
+    window: tauri::Window,
+    app: tauri::AppHandle,
+) -> Result<std::collections::BTreeMap<String, String>, MainStoreError> {
+    main_store::check_main(window.label())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let entries = app.state::<MainStore>().load_recently_closed();
+        let manager = app.state::<SessionManager>();
+        crate::seen_models::missing_models(&entries, |entry, id| {
+            manager.transcript_target(&entry.profile_id, &entry.cwd, id)
+        })
+    })
+    .await
+    .map_err(|error| MainStoreError::Task(error.to_string()))
+}
+
 /// Replaces the stored recently closed sessions; an empty list forgets them all.
 #[tauri::command]
 pub async fn save_recently_closed(

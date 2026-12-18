@@ -728,6 +728,53 @@ export function modelBadge(
 }
 
 /**
+ * The name of a model the transcript showed, for display: the program's own label for an id it
+ * lists, "Opus 5.5" for `claude-opus-5-5` (a date suffix and the `[1m]` mark dropped), else the
+ * id itself.
+ */
+export function seenModelName(id: string, profile: Pick<Profile, "models"> | undefined): string {
+  const listed =
+    profile === undefined ? undefined : profileModels(profile).find((m) => m.id === id);
+  if (listed !== undefined) return listed.label;
+  const claude = CLAUDE_MODEL.exec(id);
+  if (claude !== null) {
+    const [, family = "", major = "", minor] = claude;
+    const name = family.charAt(0).toUpperCase() + family.slice(1);
+    return `${name} ${major}${minor === undefined ? "" : `.${minor}`}`;
+  }
+  return id.split("/").pop() ?? id;
+}
+
+/** `claude-opus-5-5`, `claude-sonnet-4-5-20250929`, `claude-opus-5-5[1m]`: family, major, minor. */
+const CLAUDE_MODEL =
+  /^claude-(fable|mythos|opus|sonnet|haiku)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/;
+
+/** What a session row, its bar and a recent entry say about the model: a short text and a note. */
+export interface ShownModel {
+  text: string;
+  title: string;
+}
+
+/**
+ * The model to show for a session: the chosen one (`modelBadge`, `modelNote`, with its effort)
+ * first; else the one its transcript showed (`seen`), by its friendly name. `null` when neither
+ * is known, which is the case for programs whose model Hangar cannot read.
+ */
+export function shownModel(
+  chosen: SessionModel | null | undefined,
+  seen: string | null | undefined,
+  profile: Pick<Profile, "models"> | undefined,
+  t: Translate,
+): ShownModel | null {
+  const text = modelBadge(chosen, profile, t);
+  if (text !== null) return { text, title: modelNote(chosen, profile, t) ?? text };
+  if (seen === null || seen === undefined || !validModelId(seen)) return null;
+  const name = seenModelName(seen, profile);
+  const short = name.length <= BADGE_CHARS ? name : `${name.slice(0, BADGE_CHARS - 1)}…`;
+  return { text: short, title: t("model.note", { model: name }) };
+}
+
+/**
  * The session as the backend answered, with the model it really started with. The backend's
  * answer wins, `null` included: a restore whose stored model is gone starts without it, and the
  * session must not keep claiming it. Only an answer without the field (an older backend) keeps

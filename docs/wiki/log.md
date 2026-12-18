@@ -2713,3 +2713,7 @@ Pages changed: [[0047-what-the-agent-saw]].
 ## [2026-12-18] ingest | Hangar Backup in the Hangar family
 Recorded Hangar Backup's line in Settings > Updates: only "Learn more", opened through `open_web_url` with the GitHub repository until the product site has its page.
 Pages changed: [[0026-hangar-note-channel]].
+
+## [2026-12-18] ingest | Seen model in "Recently opened"
+The list now names the model a session really ran with (newest transcript response), the chosen model stays first and the only start option; programs whose model Hangar cannot read show none.
+Pages changed: [[session-restore]].

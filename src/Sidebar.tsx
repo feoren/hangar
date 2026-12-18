@@ -75,13 +75,7 @@ import type { BadgeLook } from "./programPrefs";
 import type { SessionView } from "./sessions";
 import { labelWithVersion, type ProgramVersions } from "./programs";
 import { offerShowsInstalled, runnableUpdate, type ProgramUpdates } from "./programUpdates";
-import {
-  modelBadge,
-  modelNote,
-  modelSections,
-  type InstallServer,
-  type LocalLlmState,
-} from "./localLlm";
+import { shownModel, modelSections, type InstallServer, type LocalLlmState } from "./localLlm";
 import { RemoveModelDialog } from "./RemoveModelDialog";
 import { startLocalServer, useStartStatus } from "./useLocalLlm";
 import { modelPresets } from "./modelPresets";
@@ -975,7 +969,13 @@ export function Sidebar(props: Props) {
           cost: costNote(peekCost, props.language, t),
           devServer: props.devServers.get(peekSession.id),
           program: programLine(profileById.get(peekSession.profileId), versions),
-          model: modelNote(peekSession.model, profileById.get(peekSession.profileId), t),
+          model:
+            shownModel(
+              peekSession.model,
+              peekContext?.model,
+              profileById.get(peekSession.profileId),
+              t,
+            )?.title ?? null,
           cwd: peekSession.cwd,
         })}
         badge={
@@ -2644,11 +2644,8 @@ function SessionItem({
     (rowDrivePlace === "besideCard" && driveMarks.size > 0 ? 1 : 0) +
       (rowNotePlace === "besideCard" && noteFolders.size > 0 ? 1 : 0),
   );
-  const modelText = modelBadge(session.model, profile, t);
-  const modelFact =
-    modelText === null
-      ? null
-      : { text: modelText, title: modelNote(session.model, profile, t) ?? modelText };
+  // The chosen model, else the one the transcript showed (already read for the meter).
+  const modelFact = shownModel(session.model, context?.model, profile, t);
   const className = [
     "session",
     active ? "active" : "",

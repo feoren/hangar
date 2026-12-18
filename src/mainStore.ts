@@ -45,7 +45,7 @@ import {
 } from "./messageQueue";
 import type { Language } from "./i18n";
 import { parseQuietHours } from "./quietHours";
-import { parseRecentSessions, type RecentSession } from "./recentlyOpened";
+import { parseRecentSessions, parseSeenModels, type RecentSession } from "./recentlyOpened";
 import { parseWorkStates, type WorkState } from "./workStates";
 import {
   defaultSettings,
@@ -543,6 +543,20 @@ export async function loadRecentSessions(backend: RecentBackend = api): Promise<
     return parseRecentSessions(await backend.loadRecentlyClosed());
   } catch {
     return [];
+  }
+}
+
+/**
+ * The models the backend read from the transcripts of stored entries that lack one, by
+ * conversation id. Without a backend or on an error: none.
+ */
+export async function loadSeenModels(
+  backend: { recentSeenModels: () => Promise<unknown> } = api,
+): Promise<Map<string, string>> {
+  try {
+    return parseSeenModels(await backend.recentSeenModels());
+  } catch {
+    return new Map();
   }
 }
 

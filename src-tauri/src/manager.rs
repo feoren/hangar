@@ -2042,6 +2042,36 @@ impl SessionManager {
         })
     }
 
+    /// The transcript target of a conversation of the program `profile_id` in `cwd`, for entries
+    /// that are no running session (the recently opened list); `None` for a program without
+    /// transcripts Hangar reads and for an id that is no conversation id.
+    pub fn transcript_target(
+        &self,
+        profile_id: &str,
+        cwd: &str,
+        cli_session_id: &str,
+    ) -> Option<subagents::Target> {
+        let agents = self.agents();
+        let agent = agents.iter().find(|agent| agent.id() == profile_id)?;
+        let kind = agent.profile.sub_agents?;
+        let session = crate::persist::normalize_key(cli_session_id).ok()?;
+        let env = kind
+            .env_names()
+            .iter()
+            .filter_map(|name| {
+                let value = agent.profile.env.get(*name)?;
+                Some(((*name).to_owned(), value.clone()))
+            })
+            .collect();
+        Some(subagents::Target {
+            kind,
+            session,
+            cwd: PathBuf::from(cwd),
+            env,
+            home: self.home.clone(),
+        })
+    }
+
     /// The transcript target of a session and its program's name, for the session report
     /// (`crate::report`); the same sessions as the sub-agent view.
     pub fn report_target(

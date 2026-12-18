@@ -8,7 +8,7 @@
 
 import type { SessionModel } from "./api";
 import { folderName, samePath } from "./folders";
-import { parseSessionModel } from "./localLlm";
+import { parseSessionModel, validModelId } from "./localLlm";
 import { normalizeMarkerColor, parseEmoji, storedIcon, type Marker } from "./marker";
 import { normalizeCliSessionId } from "./workspace";
 
@@ -44,6 +44,12 @@ export interface RecentSession {
    */
   model?: SessionModel;
   /**
+   * The model the session was seen to run with (its newest response), a model id for display
+   * only. Never a start option: a reopen starts with `model` alone, so a program's default model
+   * stays the default. Left out when unknown (programs whose model Hangar cannot read).
+   */
+  seenModel?: string;
+  /**
    * The marker's line icon (ADR 0042), reopened with it. Left out without one, as the backend
    * writes it; an id this version does not know is not kept.
    */
@@ -62,6 +68,8 @@ export interface SessionSource {
   cliSessionId?: string | null | undefined;
   marker?: Marker | undefined;
   model?: SessionModel | null | undefined;
+  /** The model its transcript showed last (`seenModelOf`). */
+  seenModel?: string | null | undefined;
 }
 
 /**
@@ -120,6 +128,7 @@ export function recentEntry(session: SessionSource, at: number): RecentSession |
     cliSessionId: normalizeCliSessionId(session.cliSessionId),
     closedAt: at,
     ...modelField(session.model),
+    ...seenModelField(session.seenModel),
     ...iconField(session.marker?.icon),
   };
   return validEntry(entry) ? entry : null;
@@ -140,7 +149,57 @@ function sameEntry(a: RecentSession, b: RecentSession): boolean {
  */
 export function pushRecent(list: readonly RecentSession[], entry: RecentSession): RecentSession[] {
   if (!validEntry(entry)) return [...list];
-  return [entry, ...list.filter((other) => !sameEntry(other, entry))].slice(0, KEEP_LIMIT);
+  const next = withKnownSeenModel(list, entry);
+  return [next, ...list.filter((other) => !sameEntry(other, next))].slice(0, KEEP_LIMIT);
+}
+
+/**
+ * `entry` with the seen model the list already holds for its conversation, so a reopen that
+ * resumes it does not lose the model before its first response.
+ */
+function withKnownSeenModel(list: readonly RecentSession[], entry: RecentSession): RecentSession {
+  if (entry.seenModel !== undefined || entry.cliSessionId === null) return entry;
+  const known = list.find(
+    (other) => other.cliSessionId === entry.cliSessionId && other.seenModel !== undefined,
+  );
+  return known?.seenModel === undefined ? entry : { ...entry, seenModel: known.seenModel };
+}
+
+/** Whether some entry has a conversation but no seen model: the backend may know it. */
+export function lacksSeenModel(list: readonly RecentSession[]): boolean {
+  return list.some((entry) => entry.cliSessionId !== null && entry.seenModel === undefined);
+}
+
+/**
+ * The backend's answer to `recent_seen_models` (conversation id to model id); anything that is
+ * not a valid pair is left out.
+ */
+export function parseSeenModels(value: unknown): Map<string, string> {
+  const found = new Map<string, string>();
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return found;
+  for (const [id, model] of Object.entries(value)) {
+    if (normalizeCliSessionId(id) === id && validModelId(model)) found.set(id, model);
+  }
+  return found;
+}
+
+/**
+ * The list with the seen models of `found` added to the entries that lack one; the same list
+ * when nothing changes. A model an entry already has stays.
+ */
+export function withSeenModels(
+  list: readonly RecentSession[],
+  found: ReadonlyMap<string, string>,
+): readonly RecentSession[] {
+  const modelOf = (entry: RecentSession): string | undefined =>
+    entry.seenModel !== undefined || entry.cliSessionId === null
+      ? undefined
+      : found.get(entry.cliSessionId);
+  if (!list.some((entry) => modelOf(entry) !== undefined)) return list;
+  return list.map((entry) => {
+    const seenModel = modelOf(entry);
+    return seenModel === undefined ? entry : { ...entry, seenModel };
+  });
 }
 
 /** The list without `entry` (removed by the person, or no longer startable). */
@@ -281,6 +340,19 @@ function modelField(value: unknown): { model?: SessionModel } {
   return model === null ? {} : { model };
 }
 
+/**
+ * The model a reopen starts with: the one chosen at the start, or none (the program's default).
+ * Never `seenModel`, which only shows what ran: passing it on would pin the default model.
+ */
+export function reopenModel(entry: Pick<RecentSession, "model">): SessionModel | null {
+  return entry.model ?? null;
+}
+
+/** The `seenModel` field of an entry: present only for a valid model id. */
+function seenModelField(value: unknown): { seenModel?: string } {
+  return validModelId(value) ? { seenModel: value } : {};
+}
+
 /** One stored entry as `parseRecentSessions` reads it; the work states reuse it per session. */
 export function parseRecentEntry(value: unknown): RecentSession | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -313,6 +385,8 @@ export function parseRecentEntry(value: unknown): RecentSession | null {
     closedAt,
     // An invalid choice only costs the model, not the entry.
     ...modelField(Reflect.get(value, "model")),
+    // As does a seen model that is no model id.
+    ...seenModelField(Reflect.get(value, "seenModel")),
     // An unknown or odd icon only costs the icon, not the entry.
     ...iconField(Reflect.get(value, "icon")),
   };

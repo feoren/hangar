@@ -202,7 +202,8 @@ import {
   type TakenPrompts,
 } from "./links";
 import { memberAliases, type AliasSource } from "./linkAliases";
-import { modelBadge, modelNote, withModel } from "./localLlm";
+import { shownModel, withModel } from "./localLlm";
+import { forgetSeenModel, seenModelOf } from "./useContextUsage";
 import { startProblem } from "./cloudModels";
 import { introKind, introSummary, type IntroKind } from "./linkIntro";
 import {
@@ -476,6 +477,7 @@ import {
   loadProtectedSettings,
   loadSecuritySwitches,
   loadRecentSessions,
+  loadSeenModels,
   loadStoredTemplates,
   loadStoredWorkStates,
   migrateQueuedMessages,
@@ -490,13 +492,16 @@ import {
   browserStorage,
   markSeeded,
   needsSeed,
+  lacksSeenModel,
   pushRecent,
+  reopenModel,
   recentEntry,
   seedReady,
   seedRecent,
   shownRecent,
   UNKNOWN_TIME,
   withoutRecent,
+  withSeenModels,
   type RecentSession,
 } from "./recentlyOpened";
 import {
@@ -1788,7 +1793,11 @@ export function App() {
     const session = stateRef.current.sessions.find((s) => s.id === id);
     const terminal = terminals.get(id);
     if (session === undefined || terminal === undefined) return;
-    const input = closedInput(terminal.key, session, Date.now());
+    const input = closedInput(
+      terminal.key,
+      { ...session, seenModel: seenModelOf(id) ?? null },
+      Date.now(),
+    );
     if (input === null) return;
     const text = plainText(terminal.rowSource());
     if (text === "") return;
@@ -4100,7 +4109,12 @@ export function App() {
       forgetRecap(id);
       // Only once the process is gone: a still running one holds the conversation. Replaces the
       // entry of its start with the final title, marker and conversation.
-      const entry = closed && session !== undefined ? recentEntry(session, Date.now()) : null;
+      // With the model its transcript showed last, so the list names it beside the folder.
+      const entry =
+        closed && session !== undefined
+          ? recentEntry({ ...session, seenModel: seenModelOf(id) ?? null }, Date.now())
+          : null;
+      forgetSeenModel(id);
       if (entry !== null) setRecentSessions((current) => pushRecent(current, entry));
       dispatch({ type: "removed", id });
       forgetAttention(id);
@@ -5927,6 +5941,12 @@ export function App() {
       setRecentSessions((current) =>
         current.reduceRight((list, entry) => pushRecent(list, entry), base),
       );
+      // Entries from before the list kept the model: the backend reads it from the transcripts,
+      // and the list is saved once more with it.
+      if (!lacksSeenModel(stored)) return;
+      void loadSeenModels().then((found) => {
+        if (found.size > 0) setRecentSessions((current) => [...withSeenModels(current, found)]);
+      });
     });
   }, [recentReadable, folders.recent, seedProgram]);
   /**
@@ -5958,7 +5978,7 @@ export function App() {
       undefined,
       null,
       seeded ? null : { cliSessionId: entry.cliSessionId },
-      entry.model ?? null,
+      reopenModel(entry),
     )
       .then((id) => {
         // It did not start (a folder that is gone): not offered again.
@@ -6782,7 +6802,6 @@ export function App() {
       statusLine: session.statusLine,
     });
     if (!show) return null;
-    const modelText = modelBadge(session.model, profile, t);
     // A worktree's folder name repeats its branch; the repository's name says more.
     const folder = projectFolder(session.worktree?.repoRoot ?? session.cwd);
     return (
@@ -6790,11 +6809,7 @@ export function App() {
         sessionId={session.id}
         createdAt={session.createdAt}
         exited={session.status === "exited"}
-        model={
-          modelText === null
-            ? null
-            : { text: modelText, title: modelNote(session.model, profile, t) ?? modelText }
-        }
+        modelFor={(seen) => shownModel(session.model, seen, profile, t)}
         folder={folder === "" ? null : folder}
         worktree={session.worktree !== undefined}
         branch={branches.get(session.cwd) ?? session.worktree?.branch ?? null}

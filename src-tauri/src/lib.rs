@@ -128,6 +128,7 @@ pub mod resolve;
 pub mod resources;
 pub mod secret_scan;
 pub mod secrets;
+pub mod seen_models;
 pub mod send_bin;
 pub mod server_check;
 pub mod session;
@@ -1142,6 +1143,7 @@ pub fn run() -> tauri::Result<()> {
             commands::load_templates,
             commands::save_templates,
             commands::load_recently_closed,
+            commands::recent_seen_models,
             commands::save_recently_closed,
             commands::load_work_states,
             commands::save_work_states,

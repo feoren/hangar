@@ -17,7 +17,9 @@ import {
   sameLocalLlmState,
   SERVER_NAMES,
   hintText,
+  seenModelName,
   serverText,
+  shownModel,
   validModelId,
   withModel,
   type LocalLlmState,
@@ -636,5 +638,37 @@ describe("withModel", () => {
   it("drops a stored model the backend started without", () => {
     const gone = { source: "provider", id: "opus-4" } as const;
     expect(withModel({ ...info, model: null }, gone).model).toBeNull();
+  });
+});
+
+describe("seenModelName", () => {
+  it("reads a Claude model id as family and version", () => {
+    expect(seenModelName("claude-opus-5-5", undefined)).toBe("Opus 5.5");
+    expect(seenModelName("claude-sonnet-5", undefined)).toBe("Sonnet 5");
+    expect(seenModelName("claude-sonnet-4-5-20250929", undefined)).toBe("Sonnet 4.5");
+    expect(seenModelName("claude-opus-5-5[1m]", undefined)).toBe("Opus 5.5");
+    expect(seenModelName("claude-fable-5-2", undefined)).toBe("Fable 5.2");
+  });
+
+  it("takes the program's own label for an id it lists, else the id without its folders", () => {
+    expect(seenModelName("opus", CLAUDE)).toBe("Opus 5.5");
+    expect(seenModelName("qwen/qwen3-coder", CLAUDE)).toBe("qwen3-coder");
+    expect(seenModelName("gpt-6.2-sol", undefined)).toBe("gpt-6.2-sol");
+  });
+});
+
+describe("shownModel", () => {
+  it("prefers the chosen model and falls back to the one seen", () => {
+    const chosen = { source: "provider", id: "sonnet", effort: "high" } as const;
+    expect(shownModel(chosen, "claude-opus-5-5", CLAUDE, en)).toEqual({
+      text: "Sonnet 5.5 · High",
+      title: "Model: Sonnet 5.5 · High",
+    });
+    expect(shownModel(null, "claude-opus-5-5", CLAUDE, en)).toEqual({
+      text: "Opus 5.5",
+      title: "Model: Opus 5.5",
+    });
+    expect(shownModel(undefined, undefined, CLAUDE, en)).toBeNull();
+    expect(shownModel(null, "bad model", CLAUDE, en)).toBeNull();
   });
 });

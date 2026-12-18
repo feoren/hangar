@@ -29,7 +29,8 @@ export interface HangarBarProps {
   /** Start of the process (epoch milliseconds). */
   createdAt: number;
   exited: boolean;
-  model: { text: string; title: string } | null;
+  /** The model to show for what the transcript last showed (`undefined`: nothing yet). */
+  modelFor: (seen: string | undefined) => { text: string; title: string } | null;
   folder: string | null;
   worktree: boolean;
   branch: string | null;
@@ -46,7 +47,7 @@ export function HangarBar(props: HangarBarProps) {
   return (
     <HangarBarView
       facts={{
-        model: props.model,
+        model: props.modelFor(context?.model),
         folder: props.folder,
         worktree: props.worktree,
         branch: props.branch,

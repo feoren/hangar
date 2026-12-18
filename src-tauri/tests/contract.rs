@@ -176,6 +176,8 @@ fn commands_are_registered_allowed_and_wired() {
         // A recently closed session starts a program in a folder on one click.
         "load_recently_closed",
         "save_recently_closed",
+        // Reads the model id from the end of the transcripts of the stored entries.
+        "recent_seen_models",
         // Partner projects decide which agent a message reaches (ADR 0012).
         "partner_projects",
         "link_partner",

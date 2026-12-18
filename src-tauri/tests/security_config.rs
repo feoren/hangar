@@ -234,6 +234,7 @@ fn blocking_commands_run_off_the_main_thread() {
         "save_templates",
         "load_recently_closed",
         "save_recently_closed",
+        "recent_seen_models",
         "partner_projects",
         "link_partner",
         "unlink_partner",

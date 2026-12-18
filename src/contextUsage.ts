@@ -3,6 +3,7 @@
 // Pure, so it is tested without React; numbers only, nothing here is persisted.
 
 import type { Translate } from "./i18n";
+import { validModelId } from "./localLlm";
 import { formatTokens } from "./subAgents";
 
 /** Context use of one session (Rust: `SessionContext`). */
@@ -11,6 +12,8 @@ export interface SessionContext {
   used: number;
   /** Size of the model's context window. */
   window: number;
+  /** The model that wrote the newest response, as the transcript names it; absent when unknown. */
+  model?: string;
 }
 
 /** Output tokens per second of a session (Rust: `Rate`). */
@@ -45,7 +48,9 @@ export function parseContextSnapshot(value: unknown): Map<number, SessionContext
     const used = count(Reflect.get(item, "used"));
     const window = count(Reflect.get(item, "window"));
     if (id === null || used === null || window === null || window === 0) continue;
-    sessions.set(id, { used, window });
+    const model: unknown = Reflect.get(item, "model");
+    // An odd model costs only the model, not the meter.
+    sessions.set(id, validModelId(model) ? { used, window, model } : { used, window });
   }
   return sessions;
 }

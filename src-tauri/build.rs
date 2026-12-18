@@ -221,6 +221,7 @@ const COMMANDS: &[&str] = &[
     "load_templates",
     "save_templates",
     "load_recently_closed",
+    "recent_seen_models",
     "save_recently_closed",
     "load_work_states",
     "save_work_states",

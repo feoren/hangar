@@ -63,10 +63,10 @@ pub const DEFAULT_WINDOW: u64 = 200_000;
 pub const LARGE_WINDOW: u64 = 1_000_000;
 /// The first read of a transcript takes only its end: the newest response is all that counts.
 /// Transcripts reach 12 MB and single records exceed 1 MB, so the end is generous.
-const INITIAL_TAIL: u64 = 4 * 1024 * 1024;
+pub(crate) const INITIAL_TAIL: u64 = 4 * 1024 * 1024;
 
 /// Context use of one session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionContext {
     pub session_id: SessionId,
@@ -74,6 +74,11 @@ pub struct SessionContext {
     pub used: u64,
     /// Size of the model's context window.
     pub window: u64,
+    /// The model that wrote the newest response, as the transcript names it (for the "Recently
+    /// opened" list and the session rows); left out when it is no id Hangar could show
+    /// ([`crate::start_model::valid_id`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     /// Output tokens per second of the latest responses ([`OutputRate`]); `None` until one could
     /// be measured.
     pub output_rate: Option<Rate>,
@@ -348,6 +353,8 @@ struct Tracker {
     /// opened again, so an idle session costs one `stat` per poll.
     stamp: Option<Stamp>,
     latest: Option<(u64, u64)>,
+    /// The model of the newest response, when it is a valid id.
+    model: Option<String>,
     rate: OutputRate,
     /// The tail's start count at the last read: another one means the file was read anew.
     generation: u32,
@@ -367,6 +374,7 @@ impl Tracker {
             tail: Tail::with_initial(INITIAL_TAIL),
             stamp: None,
             latest: None,
+            model: None,
             rate: OutputRate::default(),
             generation: 0,
             grew: None,
@@ -423,6 +431,7 @@ impl Tracker {
                 }
                 if let Some(ResponseLine { used, model, .. }) = newest {
                     self.latest = Some((used, context_window(model.as_deref(), used)));
+                    self.model = model.filter(|id| crate::start_model::valid_id(id));
                 }
             }
         }
@@ -474,6 +483,7 @@ impl Poller {
                     session_id: *id,
                     used,
                     window,
+                    model: tracker.model.clone(),
                     output_rate: tracker.rate.per_second(now),
                 });
             }
@@ -693,6 +703,7 @@ mod tests {
                 session_id: 4,
                 used: 101_000,
                 window: LARGE_WINDOW,
+                model: Some("claude-opus-5-5".into()),
                 output_rate: None,
             }]
         );
@@ -701,7 +712,8 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&first).unwrap(),
             serde_json::json!({ "sessions": [{
-                "sessionId": 4, "used": 101_000, "window": 1_000_000, "outputRate": null
+                "sessionId": 4, "used": 101_000, "window": 1_000_000,
+                "model": "claude-opus-5-5", "outputRate": null
             }] })
         );
         // Lines without a response keep the last numbers; a new response replaces them.
@@ -717,6 +729,7 @@ mod tests {
                 session_id: 4,
                 used: 20_020,
                 window: DEFAULT_WINDOW,
+                model: Some("claude-haiku-4-5".into()),
                 output_rate: None,
             }
         );
@@ -882,6 +895,12 @@ mod tests {
             serde_json::json!({ "value": 50, "live": true })
         );
         assert!(!serde_json::to_string(&first).unwrap().contains("MARKER"));
+        // The model of the newest response goes along, for the recently opened list.
+        assert_eq!(first.sessions[0].model.as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(
+            serde_json::to_value(&first).unwrap()["sessions"][0]["model"],
+            "claude-opus-5-5"
+        );
         // The next response raises it: 450 tokens in 3 s plus 2 s.
         append(&transcript, &user_at(3_100));
         append(&transcript, &response_at(5_100, "msg_b", 300));
@@ -943,5 +962,43 @@ mod tests {
             poller.poll(&targets, NOW + 6_000).sessions[0].output_rate,
             live(70)
         );
+    }
+
+    #[test]
+    fn the_newest_response_names_the_model_and_an_odd_id_is_left_out() {
+        let dir = TempDir::new("context-model");
+        let project = dir.path().join("config").join("projects").join("p");
+        fs::create_dir_all(&project).unwrap();
+        let transcript = project.join(format!("{SESSION}.jsonl"));
+        append(&transcript, &user_at(0));
+        append(&transcript, &response_at(2_000, "msg_a", 100));
+        let targets = vec![(7, target(&dir, SESSION))];
+        let mut poller = Poller::default();
+        assert_eq!(
+            poller.poll(&targets, NOW + 2_000).sessions[0]
+                .model
+                .as_deref(),
+            Some("claude-opus-5-5")
+        );
+        // The model changes mid-conversation (a switch with /model): the newest one counts.
+        append(&transcript, &user_at(3_000));
+        let sonnet =
+            response_at(4_000, "msg_b", 100).replace("claude-opus-5-5", "claude-sonnet-5-5");
+        append(&transcript, &sonnet);
+        assert_eq!(
+            poller.poll(&targets, NOW + 4_000).sessions[0]
+                .model
+                .as_deref(),
+            Some("claude-sonnet-5-5")
+        );
+        // An id with characters Hangar does not pass on is not shown; the meter stays.
+        append(&transcript, &user_at(5_000));
+        let odd = response_at(6_000, "msg_c", 100).replace("claude-opus-5-5", "bad model!");
+        append(&transcript, &odd);
+        let snapshot = poller.poll(&targets, NOW + 6_000);
+        assert_eq!(snapshot.sessions[0].model, None);
+        assert!(serde_json::to_value(&snapshot).unwrap()["sessions"][0]
+            .get("model")
+            .is_none());
     }
 }

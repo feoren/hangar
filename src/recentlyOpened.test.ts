@@ -9,6 +9,9 @@ import {
   parseRecentSessions,
   pushRecent,
   recentEntry,
+  lacksSeenModel,
+  parseSeenModels,
+  reopenModel,
   SEEDED_STORAGE_KEY,
   seedReady,
   seedRecent,
@@ -16,6 +19,7 @@ import {
   shownRecent,
   UNKNOWN_TIME,
   withoutRecent,
+  withSeenModels,
   type RecentSession,
   type SessionSource,
 } from "./recentlyOpened";
@@ -91,6 +95,45 @@ describe("recentEntry", () => {
     const broken = parseRecentSessions([{ ...entry(), model: { source: "cloud", id: "x" } }]);
     expect(broken).toHaveLength(1);
     expect(broken[0]).not.toHaveProperty("model");
+  });
+
+  it("keeps the seen model as a display field and drops an odd one", () => {
+    expect(recentEntry(session({ seenModel: "claude-opus-5-5" }), 42)?.seenModel).toBe(
+      "claude-opus-5-5",
+    );
+    expect(recentEntry(session({ seenModel: null }), 42)).not.toHaveProperty("seenModel");
+    expect(recentEntry(session(), 42)).not.toHaveProperty("seenModel");
+    // The entry stays; only the field goes.
+    for (const odd of ["bad model", "-x", "", "a".repeat(161), 7]) {
+      if (typeof odd === "string") {
+        const kept = recentEntry(session({ seenModel: odd }), 42);
+        expect(kept).not.toBeNull();
+        expect(kept).not.toHaveProperty("seenModel");
+      }
+      const parsed = parseRecentSessions([{ ...entry(), seenModel: odd }]);
+      expect(parsed).toHaveLength(1);
+      expect(parsed[0]).not.toHaveProperty("seenModel");
+    }
+    expect(parseRecentSessions([{ ...entry(), seenModel: "claude-opus-5-5" }])[0]?.seenModel).toBe(
+      "claude-opus-5-5",
+    );
+    // An old entry without the field stays valid.
+    expect(parseRecentSessions([entry()])).toHaveLength(1);
+  });
+
+  it("starts a reopen with the chosen model only, never the seen one", () => {
+    const seen = recentEntry(session({ seenModel: "claude-opus-5-5" }), 42);
+    expect(seen).not.toBeNull();
+    if (seen === null) return;
+    expect(reopenModel(seen)).toBeNull();
+    const chosen = recentEntry(
+      session({ model: { source: "ollama", id: "qwen3:8b" }, seenModel: "qwen3:8b" }),
+      42,
+    );
+    expect(chosen === null ? null : reopenModel(chosen)).toEqual({
+      source: "ollama",
+      id: "qwen3:8b",
+    });
   });
 
   it("works without marker and conversation, as a fresh start tells it", () => {
@@ -348,5 +391,59 @@ describe("marker icon (ADR 0042)", () => {
       expect(parsed).toHaveLength(1);
       expect(parsed[0]).not.toHaveProperty("icon");
     }
+  });
+});
+
+describe("seen models read by the backend", () => {
+  const found = new Map([[ID, "claude-opus-5-5"]]);
+  const old = (cliSessionId: string | null): RecentSession => ({
+    profileId: "claude",
+    cwd: "C:\\work\\app",
+    title: "Claude Code",
+    color: null,
+    emoji: null,
+    cliSessionId,
+    closedAt: 5,
+  });
+
+  it("gives an entry without a seen model the one read for its conversation", () => {
+    const list = [old(ID), old(null), old(OTHER_ID)];
+    expect(lacksSeenModel(list)).toBe(true);
+    const filled = withSeenModels(list, found);
+    expect(filled[0]?.seenModel).toBe("claude-opus-5-5");
+    expect(filled[1]).not.toHaveProperty("seenModel");
+    expect(filled[2]).not.toHaveProperty("seenModel");
+    // Nothing to fill: the same list, so nothing is saved again.
+    expect(withSeenModels(filled, found)).toBe(filled);
+    expect(withSeenModels(list, new Map())).toBe(list);
+    expect(lacksSeenModel([{ ...old(ID), seenModel: "claude-opus-5-5" }, old(null)])).toBe(false);
+  });
+
+  it("keeps a model an entry already has", () => {
+    const list = [{ ...old(ID), seenModel: "claude-haiku-4-5" }];
+    expect(withSeenModels(list, found)).toBe(list);
+  });
+
+  it("reads only valid pairs from the backend's answer", () => {
+    expect(
+      parseSeenModels({
+        [ID]: "claude-opus-5-5",
+        "not-an-id": "claude-opus-5-5",
+        [OTHER_ID]: "a b",
+      }),
+    ).toEqual(found);
+    expect(parseSeenModels(null)).toEqual(new Map());
+    expect(parseSeenModels([ID])).toEqual(new Map());
+  });
+
+  it("carries the seen model over to a start that resumes the conversation", () => {
+    const list = [{ ...old(ID), seenModel: "claude-opus-5-5" }];
+    const start = recentEntry(session({ cliSessionId: ID }), 9);
+    expect(start).not.toBeNull();
+    if (start === null) return;
+    expect(pushRecent(list, start)[0]?.seenModel).toBe("claude-opus-5-5");
+    // Another conversation does not inherit it.
+    const other = recentEntry(session({ cliSessionId: OTHER_ID, cwd: "C:\\other" }), 9);
+    expect(other === null ? null : pushRecent(list, other)[0]).not.toHaveProperty("seenModel");
   });
 });

@@ -29,6 +29,23 @@ describe("parseContextSnapshot", () => {
     );
   });
 
+  it("carries the model of the newest response, and an odd one costs only itself", () => {
+    const parsed = parseContextSnapshot({
+      sessions: [
+        { sessionId: 4, used: 1, window: 2, model: "claude-opus-5-5" },
+        { sessionId: 5, used: 1, window: 2, model: "bad model" },
+        { sessionId: 6, used: 1, window: 2, model: 7 },
+      ],
+    });
+    expect(parsed).toEqual(
+      new Map([
+        [4, { used: 1, window: 2, model: "claude-opus-5-5" }],
+        [5, { used: 1, window: 2 }],
+        [6, { used: 1, window: 2 }],
+      ]),
+    );
+  });
+
   it("drops broken entries and ignores other payloads", () => {
     const parsed = parseContextSnapshot({
       sessions: [
