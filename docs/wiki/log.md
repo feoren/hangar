@@ -2733,3 +2733,23 @@ Pages changed: [[0049-community-gallery]].
 ## [2026-12-20] update | Community gallery: Unicode spaces in the front matter
 A space other than U+0020 at the edge of a value, list entry or block line is refused, because Hangar's reader cuts it and YAML does not; the review's tools were compared with a separate YAML reader on random heads.
 Pages changed: [[0049-community-gallery]].
+
+## [2026-12-18] build | Settings sync built
+Built the settings sync of ADR 0048: sealed bundle of portable settings, profiles and own sub-agents on the account, merged per item, with the sync recovery code, in Settings > Account. Recorded what is built and what is left out on purpose.
+Pages changed: [[0048-settings-sync]], [[hangar-account-api]].
+
+## [2026-12-18] review | Settings sync hardened after review
+Held back start commands of other computers until confirmed, turned the sync off on a computer when the copy was reset elsewhere, always wrote the first copy, kept unreadable files out of deletions, bound the code to the account and retried after problems that pass.
+Pages changed: [[0048-settings-sync]].
+
+## [2026-12-20] review | Settings sync, fifth round
+Kept the ledger entry of held-back things so an unanswered offer is not replaced, showed problems of a switched-off sync, reported unsendable settings as present, checked files again before writing, limited sub-agents without false deletions, and rechecked the account before deleting the code.
+Pages changed: [[0048-settings-sync]].
+
+## [2026-12-20] review | Settings sync, sixth round
+Split unsendable settings (too large) from misread ones, handed the account's state back for misread keys every run, kept the note per account with the cut value, and never replaced a profiles file that does not parse.
+Pages changed: [[0048-settings-sync]].
+
+## [2026-12-20] review | Settings sync, seventh round
+Told deleted from never-had for misread settings, kept changes made during a run, stored the notes per account with a limit, tested a real account switch, and added a test that every setting is decided.
+Pages changed: [[0048-settings-sync]].

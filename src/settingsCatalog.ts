@@ -369,6 +369,7 @@ const CATALOG = {
 
   // Account
   accountServer: { section: "account", label: "account.server", help: "account.intro" },
+  settingsSync: { section: "account", label: "sync.title", help: "sync.help" },
 
   // Updates
   hangarUpdate: { section: "updates", label: "menu.checkUpdates", keywords: ["settings.checkNow"] },

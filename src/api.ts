@@ -1313,6 +1313,26 @@ export const api = {
   accountOpen: (page: AccountPage) => invoke<null>("account_open", { page }),
   /** Tests the chosen server: account API, relay, live channel (checked in serverCheck.ts). */
   accountCheckServer: () => invoke<unknown>("account_check_server"),
+  // Settings sync (settingsSync.ts; contract: ADR 0048). Answers are checked there.
+  settingsSyncStatus: () => invoke<unknown>("settings_sync_status"),
+  settingsSyncEnable: () => invoke<unknown>("settings_sync_enable"),
+  settingsSyncEnterCode: (code: string) => invoke<unknown>("settings_sync_enter_code", { code }),
+  settingsSyncShowCode: () => invoke<string>("settings_sync_show_code"),
+  settingsSyncDisable: () => invoke<unknown>("settings_sync_disable"),
+  settingsSyncReset: () => invoke<unknown>("settings_sync_reset"),
+  settingsSyncAcceptPending: (hash: string) =>
+    invoke<unknown>("settings_sync_accept_pending", { hash }),
+  settingsSyncRejectPending: (hash: string) =>
+    invoke<unknown>("settings_sync_reject_pending", { hash }),
+  settingsSyncRun: (input: {
+    settings: { key: string; value: string }[];
+    knownKeys: readonly string[];
+    /** Values too large to send: present, not removed, not overwritten. */
+    unreadableKeys: readonly string[];
+    /** Keys held at what they became from another computer's value: present, handed back. */
+    misreadKeys: readonly string[];
+    choice: "merge" | "account" | null;
+  }) => invoke<unknown>("settings_sync_run", { input }),
 
   // The community gallery (gallery_commands.rs, ADR 0049). Answers are checked in gallery.ts
   // (`parsePage`, `parseDetail`, ...); a rejection is a flat object (`parseProblem`).

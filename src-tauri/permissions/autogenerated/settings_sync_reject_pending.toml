@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-settings-sync-reject-pending"
+description = "Enables the settings_sync_reject_pending command without any pre-configured scope."
+commands.allow = ["settings_sync_reject_pending"]
+
+[[permission]]
+identifier = "deny-settings-sync-reject-pending"
+description = "Denies the settings_sync_reject_pending command without any pre-configured scope."
+commands.deny = ["settings_sync_reject_pending"]

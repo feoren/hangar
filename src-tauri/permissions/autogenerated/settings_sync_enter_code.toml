@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-settings-sync-enter-code"
+description = "Enables the settings_sync_enter_code command without any pre-configured scope."
+commands.allow = ["settings_sync_enter_code"]
+
+[[permission]]
+identifier = "deny-settings-sync-enter-code"
+description = "Denies the settings_sync_enter_code command without any pre-configured scope."
+commands.deny = ["settings_sync_enter_code"]

@@ -1605,6 +1605,60 @@
           "markdownDescription": "Enables the set_sub_agent_model command without any pre-configured scope."
         },
         {
+          "description": "Enables the settings_sync_accept_pending command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-settings-sync-accept-pending",
+          "markdownDescription": "Enables the settings_sync_accept_pending command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the settings_sync_disable command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-settings-sync-disable",
+          "markdownDescription": "Enables the settings_sync_disable command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the settings_sync_enable command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-settings-sync-enable",
+          "markdownDescription": "Enables the settings_sync_enable command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the settings_sync_enter_code command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-settings-sync-enter-code",
+          "markdownDescription": "Enables the settings_sync_enter_code command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the settings_sync_reject_pending command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-settings-sync-reject-pending",
+          "markdownDescription": "Enables the settings_sync_reject_pending command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the settings_sync_reset command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-settings-sync-reset",
+          "markdownDescription": "Enables the settings_sync_reset command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the settings_sync_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-settings-sync-run",
+          "markdownDescription": "Enables the settings_sync_run command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the settings_sync_show_code command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-settings-sync-show-code",
+          "markdownDescription": "Enables the settings_sync_show_code command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the settings_sync_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-settings-sync-status",
+          "markdownDescription": "Enables the settings_sync_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the shared_notes_cancel command without any pre-configured scope.",
           "type": "string",
           "const": "allow-shared-notes-cancel",
@@ -3403,6 +3457,60 @@
           "type": "string",
           "const": "deny-set-sub-agent-model",
           "markdownDescription": "Denies the set_sub_agent_model command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the settings_sync_accept_pending command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-settings-sync-accept-pending",
+          "markdownDescription": "Denies the settings_sync_accept_pending command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the settings_sync_disable command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-settings-sync-disable",
+          "markdownDescription": "Denies the settings_sync_disable command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the settings_sync_enable command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-settings-sync-enable",
+          "markdownDescription": "Denies the settings_sync_enable command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the settings_sync_enter_code command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-settings-sync-enter-code",
+          "markdownDescription": "Denies the settings_sync_enter_code command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the settings_sync_reject_pending command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-settings-sync-reject-pending",
+          "markdownDescription": "Denies the settings_sync_reject_pending command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the settings_sync_reset command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-settings-sync-reset",
+          "markdownDescription": "Denies the settings_sync_reset command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the settings_sync_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-settings-sync-run",
+          "markdownDescription": "Denies the settings_sync_run command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the settings_sync_show_code command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-settings-sync-show-code",
+          "markdownDescription": "Denies the settings_sync_show_code command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the settings_sync_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-settings-sync-status",
+          "markdownDescription": "Denies the settings_sync_status command without any pre-configured scope."
         },
         {
           "description": "Denies the shared_notes_cancel command without any pre-configured scope.",

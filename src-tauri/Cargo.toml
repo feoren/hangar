@@ -118,6 +118,13 @@ tokio = { version = "1", default-features = false, features = ["sync", "time", "
 # BSD-3-Clause, one RustCrypto and dalek generation, listed in its own manifest).
 hangar-team-protocol = { path = "../crates/hangar-team-protocol" }
 hangar-team-crypto = { path = "../crates/hangar-team-crypto" }
+# Settings sync (settings_sync.rs, ADR 0048): the bundle is sealed with XChaCha20-Poly1305 (192-bit
+# random nonces), the cipher of the notes and of the team records. Purpose: the app seals and
+# opens its own bundle, which the crypto crate (kept untouched, the relay vendors it) offers
+# only for notes. The alternative, AES-GCM, has 96-bit nonces and no second implementation in the
+# tree. Same version and features as hangar-team-crypto, so it adds no code: MIT/Apache-2.0,
+# RustCrypto, maintained. HKDF-SHA256 comes through `hangar_team_protocol::hash::hkdf_sha256`.
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
 # The relay's WebSocket. tokio-tungstenite is the de facto standard WebSocket for tokio
 # (MIT, snapview org, maintained); only the handshake feature: TCP comes from tokio and
 # TLS from tokio-rustls with the platform verifier below, the same stack reqwest uses, so no

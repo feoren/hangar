@@ -1034,6 +1034,9 @@ pub enum AccountError {
     Config(String),
     #[error("A connection test is already running")]
     CheckRunning,
+    /// The settings sync hit the server's write limit; seconds until it may write again.
+    #[error("Too many requests; try again later")]
+    RateLimited(u64),
 }
 
 impl AccountError {
@@ -1052,6 +1055,7 @@ impl AccountError {
             Self::NothingToOpen => "nothingToOpen",
             Self::Config(_) => "config",
             Self::CheckRunning => "checkRunning",
+            Self::RateLimited(_) => "rateLimited",
         }
     }
 

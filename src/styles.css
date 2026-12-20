@@ -13803,6 +13803,73 @@ body.session-dragging .session-actions {
   min-width: 0;
 }
 
+/* Settings sync (SettingsSyncSection.tsx): the blocks below the switch. */
+.sync-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sync-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sync-block p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.sync-title {
+  font-weight: 600;
+}
+
+.sync-code {
+  padding: var(--space-1) calc(var(--space-1) * 1.5);
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+  user-select: all;
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.sync-commands {
+  margin: 0;
+  padding-left: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.sync-toml {
+  max-height: 12em;
+  margin: 0;
+  padding: var(--space-1);
+  overflow: auto;
+  font-family: var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.sync-code-input {
+  flex: 1 1 320px;
+  min-width: 0;
+  font-family: var(--mono);
+  text-transform: uppercase;
+}
+
+.sync-reset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .server-check {
   display: grid;
   gap: 6px;

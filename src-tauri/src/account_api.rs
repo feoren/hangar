@@ -22,6 +22,8 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 pub const REVOKE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Far above any real answer (a project list of a few hundred entries).
 pub const RESPONSE_LIMIT: usize = 512 * 1024;
+/// The sealed copy is at most 1.5 MiB, which base64url turns into 2 MiB.
+pub const SYNC_LIMIT: usize = 3 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ApiError {
@@ -43,6 +45,9 @@ pub enum ApiError {
         /// Boxed: the error travels through every `Result` of this module.
         problem: Option<Box<Problem>>,
     },
+    /// 429 on `/sync`: nothing may be written before this many seconds passed.
+    #[error("rate limited")]
+    RateLimited(u64),
     #[error("unexpected answer")]
     Malformed,
 }
@@ -81,6 +86,7 @@ impl From<ApiError> for account::AccountError {
             ApiError::Unauthorized => Self::SessionEnded,
             ApiError::OAuth(_, detail) => Self::Server(detail),
             ApiError::Status { problem, .. } => Self::Server(problem.and_then(|p| p.message())),
+            ApiError::RateLimited(seconds) => Self::RateLimited(seconds),
             ApiError::TooLarge | ApiError::Malformed => Self::BadResponse,
         }
     }
@@ -113,6 +119,37 @@ pub enum AvatarAnswer {
         bytes: Vec<u8>,
         /// The `ETag` header, when it is a valid etag.
         etag: Option<String>,
+    },
+}
+
+/// The sealed settings copy of the account (`GET /sync`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncCopy {
+    pub revision: u64,
+    /// The sealed bundle, base64url.
+    pub blob: String,
+}
+
+/// What `GET /sync` gave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SyncRead {
+    Copy(SyncCopy),
+    /// 404 `sync_empty`: the server can do it, nothing is stored yet.
+    Empty,
+    /// 404 for another reason: this server has no `/sync`.
+    Unsupported,
+}
+
+/// What `PUT /sync` gave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SyncWrite {
+    Written {
+        revision: u64,
+    },
+    /// 409 `sync_conflict`: another device wrote first. `revision` is the stored one, `None` for
+    /// an empty copy.
+    Conflict {
+        revision: Option<u64>,
     },
 }
 
@@ -165,16 +202,18 @@ impl AccountApi {
         bearer: Option<&str>,
         body: Body,
     ) -> Result<Answer, ApiError> {
-        self.send_query(method, path, &[], bearer, body).await
+        self.send_limited(method, path, &[], bearer, body, RESPONSE_LIMIT)
+            .await
     }
 
-    async fn send_query(
+    async fn send_limited(
         &self,
         method: Method,
         path: &str,
         query: &[(&str, &str)],
         bearer: Option<&str>,
         body: Body,
+        limit: usize,
     ) -> Result<Answer, ApiError> {
         let mut url = self.base.endpoint(path);
         if !query.is_empty() {
@@ -212,7 +251,7 @@ impl AccountApi {
             .get(reqwest::header::RETRY_AFTER)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.trim().parse::<u64>().ok());
-        let body = read_limited(&mut response, RESPONSE_LIMIT).await?;
+        let body = read_limited(&mut response, limit).await?;
         Ok(Answer {
             status,
             body,
@@ -232,7 +271,9 @@ impl AccountApi {
         body: Option<serde_json::Value>,
     ) -> Result<RawAnswer, ApiError> {
         let body = body.map_or(Body::None, Body::Json);
-        let answer = self.send_query(method, path, query, bearer, body).await?;
+        let answer = self
+            .send_limited(method, path, query, bearer, body, RESPONSE_LIMIT)
+            .await?;
         if bearer.is_some() && answer.status == StatusCode::UNAUTHORIZED {
             return Err(ApiError::Unauthorized);
         }
@@ -422,6 +463,83 @@ impl AccountApi {
         ProjectMember::parse_list(&body).ok_or(ApiError::Malformed)
     }
 
+    /// `GET /sync`: the sealed settings copy of the account.
+    pub async fn sync_get(&self, access: &str) -> Result<SyncRead, ApiError> {
+        let answer = self
+            .send_limited(
+                Method::GET,
+                "sync",
+                &[],
+                Some(access),
+                Body::None,
+                SYNC_LIMIT,
+            )
+            .await?;
+        if answer.status == StatusCode::NOT_FOUND {
+            let problem = Problem::parse(&answer.body);
+            return Ok(if problem.as_ref().is_some_and(is_sync_empty) {
+                SyncRead::Empty
+            } else {
+                SyncRead::Unsupported
+            });
+        }
+        let body = checked_sync(answer)?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&body).map_err(|_| ApiError::Malformed)?;
+        let revision = value
+            .get("revision")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or(ApiError::Malformed)?;
+        let blob = value
+            .get("blob")
+            .and_then(serde_json::Value::as_str)
+            .ok_or(ApiError::Malformed)?;
+        Ok(SyncRead::Copy(SyncCopy {
+            revision,
+            blob: blob.to_owned(),
+        }))
+    }
+
+    /// `PUT /sync` with the revision the write builds on (`None` only for an empty copy).
+    pub async fn sync_put(
+        &self,
+        access: &str,
+        blob: &str,
+        base_revision: Option<u64>,
+    ) -> Result<SyncWrite, ApiError> {
+        let body = serde_json::json!({ "blob": blob, "base_revision": base_revision });
+        let answer = self
+            .send_limited(
+                Method::PUT,
+                "sync",
+                &[],
+                Some(access),
+                Body::Json(body),
+                SYNC_LIMIT,
+            )
+            .await?;
+        if answer.status == StatusCode::CONFLICT {
+            let revision = serde_json::from_slice::<serde_json::Value>(&answer.body)
+                .ok()
+                .and_then(|value| value.get("revision").and_then(serde_json::Value::as_u64));
+            return Ok(SyncWrite::Conflict { revision });
+        }
+        let body = checked_sync(answer)?;
+        let revision = serde_json::from_slice::<serde_json::Value>(&body)
+            .ok()
+            .and_then(|value| value.get("revision").and_then(serde_json::Value::as_u64))
+            .ok_or(ApiError::Malformed)?;
+        Ok(SyncWrite::Written { revision })
+    }
+
+    /// `DELETE /sync`: removes the stored copy (204, also when there was none).
+    pub async fn sync_delete(&self, access: &str) -> Result<(), ApiError> {
+        let answer = self
+            .send(Method::DELETE, "sync", Some(access), Body::None)
+            .await?;
+        checked_sync(answer).map(|_| ())
+    }
+
     /// `POST /relay-ticket` for a project the person is a member of (404 otherwise).
     pub async fn relay_ticket(
         &self,
@@ -458,6 +576,19 @@ async fn read_limited(
     Ok(body)
 }
 
+/// Default wait of a 429 without `Retry-After`: the sync's hourly limit.
+const DEFAULT_RETRY_AFTER: u64 = 3600;
+
+/// [`checked`], with a 429 as [`ApiError::RateLimited`].
+fn checked_sync(answer: Answer) -> Result<Zeroizing<Vec<u8>>, ApiError> {
+    if answer.status == StatusCode::TOO_MANY_REQUESTS {
+        return Err(ApiError::RateLimited(
+            answer.retry_after.unwrap_or(DEFAULT_RETRY_AFTER),
+        ));
+    }
+    checked(answer)
+}
+
 fn checked(answer: Answer) -> Result<Zeroizing<Vec<u8>>, ApiError> {
     if answer.status == StatusCode::UNAUTHORIZED {
         return Err(ApiError::Unauthorized);
@@ -469,6 +600,15 @@ fn checked(answer: Answer) -> Result<Zeroizing<Vec<u8>>, ApiError> {
         });
     }
     Ok(answer.body)
+}
+
+/// The problem says `sync_empty`, by its machine code or the tail of its type.
+fn is_sync_empty(problem: &Problem) -> bool {
+    problem.code.as_deref() == Some("sync_empty")
+        || problem
+            .kind
+            .as_deref()
+            .is_some_and(|kind| kind.ends_with(":sync_empty"))
 }
 
 /// The OAuth error of a failed token or device request; a problem without `error` stays a

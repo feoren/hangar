@@ -455,6 +455,7 @@ import {
 } from "./startMode";
 import { offersTeam, showsSupportLink, teamAccess } from "./teamPlan";
 import { useAccount } from "./useAccount";
+import { useSettingsSyncRunner } from "./useSettingsSync";
 import {
   backgroundSessions,
   initialSessions,
@@ -2168,6 +2169,16 @@ export function App() {
   useEffect(() => {
     saveSettings(settings);
   }, [settings]);
+
+  // Settings sync (ADR 0048): reads the account's copy at start and on focus, writes after changes.
+  useSettingsSyncRunner({
+    settings,
+    setSettings,
+    touch: profiles,
+    reloadProfiles: () => {
+      reloadProfiles().catch(() => undefined);
+    },
+  });
 
   // The switches go to the backend, the one place other windows cannot write to.
   useEffect(() => {

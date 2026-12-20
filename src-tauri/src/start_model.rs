@@ -484,10 +484,14 @@ pub fn valid_id(id: &str) -> bool {
 
 /// Characters a hostile model name could use to reorder or hide text: control characters, the
 /// bidi embeddings and isolates (U+202A to U+202E, U+2066 to U+2069), the zero-width characters
-/// and marks (U+200B to U+200F) and the byte order mark (U+FEFF).
-fn hidden(c: char) -> bool {
+/// and marks (U+200B to U+200F), the byte order mark (U+FEFF), and every other invisible
+/// character ([`crate::text::is_invisible`]: soft hyphen, Arabic letter mark, word joiner and
+/// invisible operators, tag characters) and the line and paragraph separators.
+pub(crate) fn hidden(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200B}'..='\u{200F}' | '\u{FEFF}')
+        || crate::text::is_invisible(c)
+        || matches!(c, '\u{2028}' | '\u{2029}')
+        || matches!(c, '\u{2066}'..='\u{2069}')
 }
 
 /// A model name from outside (a cloud provider's list, a local server) for display: the
@@ -2120,5 +2124,26 @@ mod tests {
             CloudProvider::Openrouter.base(Protocol::Openai),
             "https://openrouter.ai/api/v1"
         );
+    }
+
+    #[test]
+    fn a_display_label_loses_every_invisible_character() {
+        for c in [
+            '\u{061C}',
+            '\u{2060}',
+            '\u{2064}',
+            '\u{00AD}',
+            '\u{2028}',
+            '\u{2029}',
+            '\u{E0041}',
+            '\u{202E}',
+            '\u{200B}',
+            '\u{FEFF}',
+            '\u{0007}',
+        ] {
+            assert_eq!(display_label(&format!("a{c}b"), 10), "ab", "{c:?}");
+        }
+        assert_eq!(display_label("  Llama 3.1 8B  ", 10), "Llama 3.1 ");
+        assert_eq!(display_label("Ünï-ço", 10), "Ünï-ço");
     }
 }

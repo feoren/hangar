@@ -139,6 +139,10 @@ pub mod send_bin;
 pub mod server_check;
 pub mod session;
 pub mod session_recap;
+pub mod settings_sync;
+pub mod settings_sync_commands;
+pub mod settings_sync_files;
+pub mod settings_sync_service;
 pub mod single_instance;
 pub mod skill_groups;
 pub mod skill_switch;
@@ -354,6 +358,26 @@ pub fn run() -> tauri::Result<()> {
                 path: profile_path,
                 edit: Mutex::new(()),
             });
+            // Settings sync (ADR 0048): the sealed copy of profiles, own sub-agents and portable
+            // settings on the Hangar account. Writing profiles.toml takes the Settings edit lock.
+            let edit_lock = app.handle().clone();
+            app.manage(settings_sync_service::SettingsSyncService::new(
+                app.state::<account_service::AccountService>()
+                    .inner()
+                    .clone(),
+                std::sync::Arc::new(secrets::KeyringStore::with_service(
+                    settings_sync_service::KEYCHAIN_SERVICE,
+                )),
+                settings_sync_service::Options::new(
+                    app.path().app_config_dir()?,
+                    app.path().home_dir()?,
+                    std::sync::Arc::new(move |work: &mut dyn FnMut()| {
+                        let load = edit_lock.state::<ProfileLoad>();
+                        let _edit = lock(&load.edit);
+                        work();
+                    }),
+                ),
+            ));
             // WSL detection takes a few hundred milliseconds; started now, it is usually done
             // before the window asks for the list (which otherwise detects itself).
             let handle = app.handle().clone();
@@ -1150,6 +1174,15 @@ pub fn run() -> tauri::Result<()> {
             gallery_commands::gallery_mine,
             gallery_commands::gallery_delete,
             gallery_commands::gallery_report,
+            settings_sync_commands::settings_sync_status,
+            settings_sync_commands::settings_sync_enable,
+            settings_sync_commands::settings_sync_enter_code,
+            settings_sync_commands::settings_sync_show_code,
+            settings_sync_commands::settings_sync_disable,
+            settings_sync_commands::settings_sync_reset,
+            settings_sync_commands::settings_sync_run,
+            settings_sync_commands::settings_sync_accept_pending,
+            settings_sync_commands::settings_sync_reject_pending,
             commands::team_status,
             commands::team_enable,
             commands::team_disable,

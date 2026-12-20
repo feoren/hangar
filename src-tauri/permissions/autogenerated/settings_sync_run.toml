@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-settings-sync-run"
+description = "Enables the settings_sync_run command without any pre-configured scope."
+commands.allow = ["settings_sync_run"]
+
+[[permission]]
+identifier = "deny-settings-sync-run"
+description = "Denies the settings_sync_run command without any pre-configured scope."
+commands.deny = ["settings_sync_run"]

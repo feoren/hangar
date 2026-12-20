@@ -158,6 +158,20 @@
         "zh": "新增：社区图库。浏览配置、子代理和技能，安全获取，也可分享你自己的。"
       },
       {
+        "de": "Einstellungsabgleich: Profile, eigene Sub-Agenten und Darstellung bleiben auf allen Rechnern gleich, Ende-zu-Ende verschlüsselt über dein Konto.",
+        "en": "Settings sync: profiles, your own sub-agents and appearance stay the same on all your computers, end-to-end encrypted through your account.",
+        "el": "Συγχρονισμός ρυθμίσεων: προφίλ, δικοί σου υπο-πράκτορες και εμφάνιση μένουν ίδια σε όλους τους υπολογιστές, κρυπτογραφημένα από άκρο σε άκρο.",
+        "es": "Sincronización de ajustes: perfiles, tus subagentes y apariencia iguales en todos tus equipos, cifrados de extremo a extremo con tu cuenta.",
+        "fr": "Synchronisation des réglages : profils, tes sous-agents et apparence identiques sur tous tes ordinateurs, chiffrés de bout en bout via ton compte.",
+        "it": "Sincronizzazione delle impostazioni: profili, sub-agenti e aspetto uguali su tutti i tuoi computer, cifrati end-to-end tramite il tuo account.",
+        "ja": "設定の同期: プロファイル、自分のサブエージェント、外観をすべてのパソコンで同じに保ちます。アカウント経由でエンドツーエンド暗号化されます。",
+        "pl": "Synchronizacja ustawień: profile, własne subagenty i wygląd są takie same na wszystkich komputerach, szyfrowane end-to-end przez Twoje konto.",
+        "pt": "Sincronização de configurações: perfis, seus subagentes e aparência iguais em todos os seus computadores, com criptografia de ponta a ponta pela sua conta.",
+        "ru": "Синхронизация настроек: профили, твои субагенты и оформление одинаковы на всех компьютерах, со сквозным шифрованием через твой аккаунт.",
+        "tr": "Ayar eşitleme: profiller, kendi alt ajanların ve görünüm tüm bilgisayarlarında aynı kalır, hesabın üzerinden uçtan uca şifrelenir.",
+        "zh": "设置同步：配置文件、你的子代理和外观在所有电脑上保持一致，通过你的账户端到端加密。"
+      },
+      {
         "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
         "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
         "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",

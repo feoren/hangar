@@ -5,6 +5,7 @@ import {
   displayName,
   failText,
   focusAfterChange,
+  isSignedIn,
   minutesLeft,
   otherSignInsText,
   seatsText,
@@ -18,6 +19,7 @@ import { writeClipboard } from "./clipboard";
 import { useT } from "./i18n";
 import { CheckIcon, CloseIcon } from "./icons";
 import { DisclosureRow, SettingsGroup } from "./SettingsParts";
+import { SettingsSyncSection } from "./SettingsSyncSection";
 import {
   checkForServer,
   checkProblemText,
@@ -57,6 +59,7 @@ export function AccountSettings() {
       <div className="setting">
         <AccountStateSection view={view} showServer={false} />
       </div>
+      {isSignedIn(view) && <SettingsSyncSection />}
       <DisclosureRow
         setting="accountServer"
         label={t("account.server")}

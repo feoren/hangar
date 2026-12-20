@@ -52,6 +52,7 @@ Base `/api/v1`, default `https://hangar.feoren.com/api/v1`. All answers JSON wit
 | `POST /relay-ticket` | Bearer | `{"project_id"}` -> `{"ticket","expires_at","relay_url"}`; 404 for non-members and unknown projects |
 | `GET /keys` | none | public Ed25519 keys (not used by the app yet) |
 | `GET/POST /devices` | none | reserved, 501 |
+| `GET`, `PUT`, `DELETE /sync` | Bearer | the sealed settings copy of the account (ADR 0048, `settings_sync_service.rs`): `{"revision","updated_at","blob"}`, 404 problem `sync_empty` when nothing is stored; `PUT {"blob","base_revision"}` answers 409 `sync_conflict` with the stored `revision` (`null` when empty); revisions count on after a delete. Answers may be 2 MiB, so these calls read up to 3 MiB (the other endpoints 512 KiB) |
 
 `seats_account_used` (in `/me` and `/projects`) counts members only, the owner included; pending
 invitations are not part of it (changed by the website on 2026-11-09).

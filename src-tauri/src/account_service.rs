@@ -41,7 +41,7 @@ use crate::account::{
     self, AccountError, AccountPage, AccountState, AccountView, BaseUrl, DevicePoll, FailKind,
     FailReason, IdleNotice, OAuthCode, PollStep, Project, TokenSet,
 };
-use crate::account_api::{AccountApi, ApiError, AvatarAnswer};
+use crate::account_api::{AccountApi, ApiError, AvatarAnswer, SyncRead, SyncWrite};
 use crate::avatar::{AvatarCache, Cached};
 use crate::lock;
 use crate::secrets::{SecretError, SecretStore};
@@ -1285,6 +1285,48 @@ impl AccountService {
         .await
     }
 
+    /// The signed-in person's id, as `/me` names it (the settings sync binds its sealing to it).
+    pub async fn account_id(&self) -> Result<String, AccountError> {
+        if let AccountState::SignedIn { user: Some(user) } = self.view().state {
+            return Ok(user.id);
+        }
+        let me = self
+            .authorized(|api, token| async move { api.me(&token).await })
+            .await?;
+        Ok(me.id)
+    }
+
+    /// The chosen server's address, the account name of per-server keychain entries.
+    pub fn base_name(&self) -> String {
+        lock(&self.inner.core).base.as_str().to_owned()
+    }
+
+    /// `GET /sync`, with token refresh like every authorized call.
+    pub async fn sync_get(&self) -> Result<SyncRead, AccountError> {
+        self.authorized(|api, token| async move { api.sync_get(&token).await })
+            .await
+    }
+
+    /// `PUT /sync` building on `base_revision`.
+    pub async fn sync_put(
+        &self,
+        blob: &str,
+        base_revision: Option<u64>,
+    ) -> Result<SyncWrite, AccountError> {
+        let blob = blob.to_owned();
+        self.authorized(move |api, token| {
+            let blob = blob.clone();
+            async move { api.sync_put(&token, &blob, base_revision).await }
+        })
+        .await
+    }
+
+    /// `DELETE /sync`.
+    pub async fn sync_delete(&self) -> Result<(), AccountError> {
+        self.authorized(|api, token| async move { api.sync_delete(&token).await })
+            .await
+    }
+
     /// Tests the connection to the chosen server (Settings, own server): the account API, the
     /// relay's health check and the live channel's upgrade ([`server_check`]). Signed in, the
     /// relay is the one a ticket names, as for the team connection; the ticket itself is dropped
@@ -1456,9 +1498,10 @@ fn fail_reason(error: &ApiError) -> FailReason {
         ApiError::Status { problem, .. } => {
             (FailKind::Server, problem.as_ref().and_then(|p| p.message()))
         }
-        ApiError::TooLarge | ApiError::Malformed | ApiError::Unauthorized => {
-            (FailKind::BadResponse, None)
-        }
+        ApiError::TooLarge
+        | ApiError::Malformed
+        | ApiError::Unauthorized
+        | ApiError::RateLimited(_) => (FailKind::BadResponse, None),
     };
     FailReason { kind, detail }
 }
