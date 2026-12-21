@@ -84,8 +84,9 @@ pub struct SessionInfo {
     pub exit_code: Option<u32>,
     /// Unix time in milliseconds.
     pub created_at: u64,
-    /// The current process was started with `resume_args` (conversation resumed). `false` after
-    /// a fallback to the normal start or after a restart. This lets the frontend
+    /// The current process was started with `resume_args` or `resume_id_args` (conversation
+    /// resumed). `false` after a fallback to the normal start or after a restart that begins a
+    /// new conversation; `true` when a restart continues the same one. This lets the frontend
     /// show whether the conversation carries on or started fresh.
     pub resumed: bool,
     pub kind: SessionKind,

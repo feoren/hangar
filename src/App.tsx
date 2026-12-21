@@ -4080,9 +4080,7 @@ export function App() {
         terminal.markRestarted();
         const info = await api.restart(id, terminal.startSize(), terminal.createChannel());
         dispatch({ type: "updated", session: info });
-        if (terminal.exitCode !== undefined) {
-          dispatch({ type: "exited", id, code: terminal.exitCode });
-        }
+        catchUp(terminal, id);
       } catch (e) {
         showError(e);
       }

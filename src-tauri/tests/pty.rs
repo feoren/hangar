@@ -1667,6 +1667,171 @@ fn restore_resumes_the_stored_id_and_falls_back_under_the_same_id() {
     assert!(!listed[0].resumed);
 }
 
+/// A program whose `--resume` prints the id and, after `wait`, ends with `code`; its normal start
+/// ends with 1, like Claude Code's `--session-id` with an id that already names a conversation.
+fn declining_profile(wait: bool, code: u32) -> Profile {
+    let resume = match (cfg!(windows), wait) {
+        (true, true) => {
+            format!("echo hangar-resume-id {{id}} & ping -n 7 127.0.0.1 >nul & exit {code}")
+        }
+        (true, false) => format!("echo hangar-resume-id {{id}} & exit {code}"),
+        (false, true) => format!("echo hangar-resume-id {{id}}; sleep 6; exit {code}"),
+        (false, false) => format!("echo hangar-resume-id {{id}}; exit {code}"),
+    };
+    let mut p = if cfg!(windows) {
+        let mut p = profile("ids", "cmd", &["/d", "/c", "exit 1"]);
+        p.resume_id_args = Some(vec!["/d".into(), "/c".into(), resume]);
+        p
+    } else {
+        let mut p = profile("ids", "sh", &["-c", "exit 1"]);
+        p.resume_id_args = Some(vec!["-c".into(), resume]);
+        p
+    };
+    p.session_id_args = Some(vec!["hangar-sid={id}".into()]);
+    p
+}
+
+/// Restores [`STORED_ID`] with the profile `ids`.
+fn restore_stored(manager: &SessionManager) -> (u64, Receiver<SessionEvent>) {
+    let (tx, rx) = channel();
+    let info = manager
+        .create_resuming(
+            "ids",
+            None,
+            SIZE,
+            true,
+            Some(STORED_ID),
+            SessionMode::Private,
+            move |e| tx.send(e).unwrap_or(()),
+        )
+        .unwrap();
+    (info.id, rx)
+}
+
+/// A session that restored [`STORED_ID`] and has ended by itself.
+fn restored_and_ended(profile: Profile) -> (SessionManager, u64) {
+    let manager = SessionManager::new(vec![profile], Vec::new(), common::home());
+    let (id, rx) = restore_stored(&manager);
+    collect_until_exit(&manager, id, &rx);
+    wait_for_status(&manager, id, Status::Exited);
+    (manager, id)
+}
+
+/// Restarts and waits for the end; the info of the restart and the output.
+fn restart_to_end(manager: &SessionManager, id: u64) -> (SessionInfo, String) {
+    let (tx, rx) = channel();
+    let info = manager
+        .restart(id, SIZE, move |e| tx.send(e).unwrap_or(()))
+        .unwrap();
+    let (output, _) = collect_until_exit(manager, id, &rx);
+    wait_for_status(manager, id, Status::Exited);
+    (info, output)
+}
+
+fn assert_resumes_stored((info, output): &(SessionInfo, String)) {
+    assert_eq!(info.cli_session_id.as_deref(), Some(STORED_ID));
+    assert!(
+        output.contains(&format!("hangar-resume-id {STORED_ID}")),
+        "Output: {output:?}"
+    );
+}
+
+fn assert_starts_new((info, output): &(SessionInfo, String)) {
+    assert!(!info.resumed);
+    assert_ne!(info.cli_session_id.as_deref(), Some(STORED_ID));
+    assert!(!output.contains("hangar-resume-id"), "Output: {output:?}");
+}
+
+#[test]
+fn a_restart_after_a_declined_resume_resumes_the_same_conversation() {
+    // Claude Code asks before it resumes a conversation of another account; its preselected
+    // answer ends the program with 1, long after the window of the fallback.
+    let (manager, id) = restored_and_ended(declining_profile(true, 1));
+    let first = restart_to_end(&manager, id);
+    assert!(first.0.resumed);
+    assert_resumes_stored(&first);
+    // Declined again: still the same conversation.
+    assert_resumes_stored(&restart_to_end(&manager, id));
+}
+
+#[test]
+fn a_restart_retries_a_resume_that_failed_at_once_only_once() {
+    // The fallback starts under an id that is taken and fails too.
+    let (manager, id) = restored_and_ended(declining_profile(false, 1));
+    assert_resumes_stored(&restart_to_end(&manager, id));
+    // A conversation that cannot be resumed at all must not block the session for good.
+    assert_starts_new(&restart_to_end(&manager, id));
+}
+
+#[test]
+fn a_restart_after_a_resumed_session_was_quit_starts_a_new_conversation() {
+    let (manager, id) = restored_and_ended(declining_profile(false, 0));
+    assert_starts_new(&restart_to_end(&manager, id));
+}
+
+#[test]
+fn a_restart_after_the_user_ended_a_resumed_session_starts_a_new_conversation() {
+    let profile = declining_profile(true, 1);
+    let manager = SessionManager::new(vec![profile], Vec::new(), common::home());
+    let (id, rx) = restore_stored(&manager);
+    manager.kill(id).unwrap();
+    collect_until_exit(&manager, id, &rx);
+    wait_for_status(&manager, id, Status::Exited);
+    assert_starts_new(&restart_to_end(&manager, id));
+}
+
+#[test]
+fn a_restart_never_resumes_a_conversation_another_session_runs() {
+    let (manager, id) = restored_and_ended(declining_profile(true, 1));
+    let (other, _rx) = restore_stored(&manager);
+    assert_starts_new(&restart_to_end(&manager, id));
+    manager.close(other).unwrap();
+}
+
+#[test]
+fn a_restart_without_resume_id_args_never_continues_some_other_conversation() {
+    let mut profile = declining_profile(false, 1);
+    profile.resume_args = profile.resume_id_args.take();
+    let (manager, id) = restored_and_ended(profile);
+    assert!(!restart_to_end(&manager, id).1.contains("hangar-resume-id"));
+}
+
+#[test]
+fn a_restart_after_a_continue_that_fell_back_starts_a_new_conversation() {
+    // Restored without a stored id: `--continue` fails, the fallback starts a fresh
+    // conversation. Nothing was resumed, so a later failure starts fresh again.
+    let mut profile = declining_profile(false, 1);
+    let flags: &[&str] = if cfg!(windows) {
+        &["/d", "/c"]
+    } else {
+        &["-c"]
+    };
+    profile.resume_args = Some(
+        flags
+            .iter()
+            .chain(&["exit 2"])
+            .map(|a| (*a).into())
+            .collect(),
+    );
+    let manager = SessionManager::new(vec![profile], Vec::new(), common::home());
+    let (tx, rx) = channel();
+    let id = manager
+        .create_resuming(
+            "ids",
+            None,
+            SIZE,
+            true,
+            None,
+            SessionMode::Private,
+            move |e| tx.send(e).unwrap_or(()),
+        )
+        .unwrap()
+        .id;
+    collect_until_exit(&manager, id, &rx);
+    wait_for_status(&manager, id, Status::Exited);
+    assert!(!restart_to_end(&manager, id).1.contains("hangar-resume-id"));
+}
+
 #[test]
 fn a_conversation_id_in_use_is_not_resumed_twice() {
     let mut long = id_profile();

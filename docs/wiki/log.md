@@ -2753,3 +2753,7 @@ Pages changed: [[0048-settings-sync]].
 ## [2026-12-20] review | Settings sync, seventh round
 Told deleted from never-had for misread settings, kept changes made during a run, stored the notes per account with a limit, tested a real account switch, and added a test that every setting is decided.
 Pages changed: [[0048-settings-sync]].
+
+## [2026-12-18] ingest | Restart after a declined resume
+Claude Code asks before it resumes a conversation of another account and its preselected answer exits with code 1; Restart now resumes that conversation again instead of starting an empty one. A restart that keeps the conversation id also keeps the sub-agent watch running.
+Pages changed: [[resume]], [[agent-workflow-features]].

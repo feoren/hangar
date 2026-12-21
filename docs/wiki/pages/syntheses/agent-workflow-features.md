@@ -5,7 +5,7 @@ status: accepted
 tags: [notifications, search, split-view, launcher, git, worktree, snippets, themes, profiles, secrets, tray]
 sources: ["[[terminal-font-coverage-measurement]]", "[[session-report-transcripts]]", "[[worktree-remove-missing-measurement]]"]
 created: 2026-11-08
-updated: 2026-12-03
+updated: 2026-12-18
 ---
 
 # Agent workflow features (0.3.0)
@@ -701,8 +701,10 @@ menu paste uses the clipboard plugin.
     - `unwatch_sub_agents(sessionId: number)`: `true` if a watch was running. `close_session` and
       app exit end the watch too, as does a channel the window dropped (noticed at the next
       change; a reload that calls `watch_sub_agents` again replaces the old watch).
-      `restart_session` ends it as well, because the restart runs under a new `cliSessionId`: the
+      `restart_session` ends it as well when the restart runs under a new `cliSessionId`: the
       window calls `watch_sub_agents` again with the returned `SessionInfo` if the view is open.
+      A restart that resumes the same conversation ([[resume]]) keeps the watch running, because
+      the window starts a new one only for a new `cliSessionId`.
       A `resumeFallback` carries the current `cliSessionId` and `subAgents`: the same id after
       `resume_id_args`, a new one after `resume_args` (`--continue`), which had none. While a
       `--continue` resume runs, `subAgents` is `false`.

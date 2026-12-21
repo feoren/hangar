@@ -4,7 +4,7 @@ type: agent
 tags: [agents, resume, catalog]
 sources: ["[[resume-measurement]]", "[[resume-id-measurement]]", "[[agent-clis-research]]", "[[subagent-transcripts]]"]
 created: 2026-11-07
-updated: 2026-11-08
+updated: 2026-12-18
 ---
 
 # Resuming a conversation (resume_args)
@@ -39,8 +39,8 @@ Since 0.3.0 Hangar gives every session of an agent that accepts one a conversati
 - A user profile with the catalog's id and program inherits `session_id_args` and
   `resume_id_args` only if its own `args` contain none of `--session-id`, `--resume`,
   `--continue`, `-c`, `-r` (also as `--option=value`); `session_id_args = []` turns the ids off.
-- Restart (`restart_session`) starts a fresh conversation with a new id; the old id may already name
-  a conversation.
+- Restart (`restart_session`) starts a fresh conversation with a new id, since the old id may already
+  name one; the exception after a failed resume is described below.
 - `{id}` must appear in every non-empty list (checked when the catalog and profiles.toml load).
 - Only claude has the fields so far (`claude --help` 2.1.319 lists `--session-id <uuid>` and
   `--resume [id]`, [[subagent-transcripts]]). pi supports `--session-id` too, without evidence for
@@ -53,11 +53,21 @@ Since 0.3.0 Hangar gives every session of an agent that accepts one a conversati
 - `--session-id` refuses an id whose transcript exists (`Error: Session ID <id> is already in use.`,
   read from the 2.1.319 executable, [[resume-id-measurement]]). Reusing the id in the fallback is
   therefore safe only when the conversation is unknown; when `--resume` fails on an existing but
-  unreadable conversation, the fallback exits with that error and a restart starts fresh. The
-  same rule is why a restart never reuses the id with `--session-id`.
-- Restart deliberately starts a new conversation: "Restart" has always meant "start the program
-  again" with `args`, never `resume_args`, and a restart is mostly used after the program ended on
-  purpose (`/exit`) or failed. The previous conversation stays available in claude's own
+  unreadable conversation, the fallback exits with that error. Restart then tries `--resume` once
+  more (next point) and, if that fails at once too, the next Restart starts fresh under a new id.
+  The same rule is why a restart never reuses the id with `--session-id`.
+- Exception since 0.23.0: when a session was resuming a conversation by its stored id and ended
+  with an error (not with code 0 and not stopped by the user), Restart resumes the same
+  conversation, unless another session runs it. Reason: after a change of the signed-in account,
+  Claude Code (2.1.35x, seen in a session on 2026-12-18) asks "This session belongs to another
+  account" before it resumes. "Exit Claude Code" is preselected, so Enter ends it with code 1, long
+  after the 5 s window; Restart then used to open an empty conversation. Hangar does not answer the
+  question itself: which account gets the conversation is the user's decision. Claude Code keeps a
+  "don't ask again" answer per direction (`approvedAccountMoves` in `~/.claude.json`). A session
+  resumed with `--continue` (no stored id, other programs) still starts fresh on Restart.
+- Otherwise Restart deliberately starts a new conversation: "Restart" has always meant "start the
+  program again" with `args`, never `resume_args`, and a restart is mostly used after the program ended on
+  purpose (`/exit`). The previous conversation stays available in claude's own
   `--resume` picker. Continuing it from Hangar would be a separate action.
 
 ## Values in the catalog (as of 2026-11-07)

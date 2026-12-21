@@ -1172,11 +1172,11 @@ pub async fn restart_session(
     tauri::async_runtime::spawn_blocking(move || {
         let manager = app.state::<SessionManager>();
         let work_log = app.state::<WorkLog>();
+        let before = manager.list().into_iter().find(|info| info.id == id);
+        let previous = before.as_ref().and_then(|info| info.cli_session_id.clone());
         // Restarting an update session repeats the update; after that it behaves like a start.
-        let update_profile = manager
-            .list()
-            .into_iter()
-            .find(|info| info.id == id && info.kind == SessionKind::Update)
+        let update_profile = before
+            .filter(|info| info.kind == SessionKind::Update)
             .map(|info| info.profile_id);
         let info = if let Some(profile_id) = update_profile {
             let watch = UpdateWatch::new(&app, &profile_id);
@@ -1188,9 +1188,8 @@ pub async fn restart_session(
             manager.restart(id, size, sink)
         }?;
         log_started(&work_log, &manager, &info);
-        // The restart runs under a new conversation id; a watch would keep following the old
-        // one. The window starts a new watch with the returned `SessionInfo` if it wants one.
-        app.state::<Watchers>().stop(id);
+        app.state::<Watchers>()
+            .restarted(id, previous.as_deref(), info.cli_session_id.as_deref());
         Ok(info)
     })
     .await

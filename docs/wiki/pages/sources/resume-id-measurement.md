@@ -35,7 +35,8 @@ folder), unless combined with `--fork-session` and `--resume <same uuid>`.
 
 Consequence for Hangar: when `--resume <id>` fails although the conversation exists (corrupt or
 unreadable transcript), the fallback `--session-id <same id>` ends with that error and the
-session shows its exit; a restart then starts fresh under a new id. When the conversation is
+session shows its exit; since 0.23.0 a restart tries `--resume` once more, and the next one starts
+fresh under a new id ([[resume]]). When the conversation is
 unknown (the measured and usual case: deleted or cleaned up after `cleanupPeriodDays`), the
 fallback works.
 

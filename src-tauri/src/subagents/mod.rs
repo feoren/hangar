@@ -384,6 +384,16 @@ impl Watchers {
         removed.is_some()
     }
 
+    /// A restart replaced the session's process; `previous` and `current` are its conversation
+    /// ids before and after. A new conversation ends the watch, which would keep following the
+    /// old one; the window starts another. With the same id (a resumed conversation) the window
+    /// starts none, so this one has to keep running.
+    pub fn restarted(&self, session: SessionId, previous: Option<&str>, current: Option<&str>) {
+        if previous != current {
+            self.stop(session);
+        }
+    }
+
     /// Switches the running watch's log to `agent` (validated by the caller); `false` if no
     /// watch runs for the session. The watch polls at once, so the log follows without delay.
     pub fn focus(&self, session: SessionId, agent: Option<String>) -> bool {
@@ -720,5 +730,19 @@ mod tests {
         std::thread::sleep(POLL_INTERVAL * 4);
         assert_eq!(*calls.lock().unwrap(), 1);
         watchers.stop_all();
+    }
+
+    #[test]
+    fn a_restart_keeps_the_watch_only_while_the_conversation_stays_the_same() {
+        // The window starts a new watch only for a new conversation id.
+        let watchers = Watchers::default();
+        let script = Arc::new(StdMutex::new(vec![snapshot(true)]));
+        watchers
+            .start(5, Box::new(Scripted(script)), |_| true)
+            .unwrap();
+        watchers.restarted(5, Some("first"), Some("first"));
+        assert!(watchers.focus(5, None));
+        watchers.restarted(5, Some("first"), Some("second"));
+        assert!(!watchers.focus(5, None));
     }
 }

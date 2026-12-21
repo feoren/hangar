@@ -172,6 +172,20 @@
         "zh": "设置同步：配置文件、你的子代理和外观在所有电脑上保持一致，通过你的账户端到端加密。"
       },
       {
+        "de": "Claude Code: „Neu starten“ setzt dasselbe Gespräch fort, wenn eine wiederhergestellte Session mit einem Fehler endete, etwa nach einem Kontowechsel.",
+        "en": "Claude Code: “Restart” continues the same conversation when a restored session ended with an error, for example after switching accounts.",
+        "el": "Claude Code: Η «Επανεκκίνηση» συνεχίζει την ίδια συνομιλία όταν μια συνεδρία που επαναφέρθηκε τερμάτισε με σφάλμα, π.χ. μετά από αλλαγή λογαριασμού.",
+        "es": "Claude Code: «Reiniciar» continúa la misma conversación si una sesión restaurada terminó con un error, por ejemplo tras cambiar de cuenta.",
+        "fr": "Claude Code : « Redémarrer » reprend la même conversation quand une session restaurée s'est terminée par une erreur, par exemple après un changement de compte.",
+        "it": "Claude Code: «Riavvia» continua la stessa conversazione se una sessione ripristinata è terminata con un errore, ad esempio dopo un cambio di account.",
+        "ja": "Claude Code：復元したセッションがエラーで終了した場合（アカウントの切り替え後など）、「再起動」で同じ会話が続きます。",
+        "pl": "Claude Code: „Uruchom ponownie” kontynuuje tę samą rozmowę, gdy przywrócona sesja zakończyła się błędem, np. po zmianie konta.",
+        "pt": "Claude Code: «Reiniciar» continua a mesma conversa quando uma sessão restaurada terminou com erro, por exemplo após trocar de conta.",
+        "ru": "Claude Code: «Перезапустить» продолжает тот же разговор, если восстановленный сеанс завершился с ошибкой, например после смены аккаунта.",
+        "tr": "Claude Code: “Yeniden başlat”, geri yüklenen bir oturum hatayla bittiyse, örneğin hesap değişince, aynı konuşmayı sürdürür.",
+        "zh": "Claude Code：恢复的会话因错误结束时（例如切换账户后），“重启”会继续同一对话。"
+      },
+      {
         "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
         "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
         "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",

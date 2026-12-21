@@ -517,6 +517,19 @@ impl Runtime {
     }
 }
 
+/// How the conversation of a session's process came about, for a restart after a failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Resuming {
+    /// A new conversation: a restart starts another one.
+    No,
+    /// Resumed when the session was created. Stays when the fallback takes over, so a restart
+    /// tries the conversation once more.
+    First,
+    /// Resumed by a restart. When that fails at once too, the fallback sets [`Resuming::No`]: a
+    /// conversation that cannot be resumed must not keep the session from ever starting.
+    Retry,
+}
+
 struct Entry {
     info: SessionInfo,
     /// The entry the session was started from; a restart looks up the program again.
@@ -535,6 +548,8 @@ struct Entry {
     /// The user ended the running process. Its exit code is then no sign of a
     /// failed resume.
     kill_requested: bool,
+    /// Whether a restart after a failure tries the session's conversation again.
+    resuming: Resuming,
     /// Whether the process of that generation runs without asking before tools, once read
     /// ([`SessionManager::unattended_known`]).
     unattended: Option<(u64, bool)>,
@@ -680,6 +695,9 @@ impl Shared {
             // so the fresh conversation starts with a clean slate like a restart.
             self.gate_ended(id);
             entry.info.resumed = false;
+            if entry.resuming == Resuming::Retry {
+                entry.resuming = Resuming::No;
+            }
             entry.generation += 1;
             let plan = Plan::fallback(&entry.agent.profile, entry.info.cli_session_id.take());
             set_cli_session(&mut entry.info, &entry.agent, plan.cli_session_id.clone());
@@ -1840,6 +1858,13 @@ impl SessionManager {
                     sub_agent: extras.sub_agent.clone(),
                     model: extras.model.clone(),
                     kill_requested: false,
+                    // Without an id (`--continue`) Hangar does not know the conversation; the
+                    // one its fallback starts is new.
+                    resuming: if plan.resume && plan.cli_session_id.is_some() {
+                        Resuming::First
+                    } else {
+                        Resuming::No
+                    },
                     unattended: None,
                 },
             );
@@ -1877,6 +1902,10 @@ impl SessionManager {
         }
     }
 
+    /// Starts the session's program again. Normally that is a new conversation. When the session
+    /// was resuming one and ended with an error, it resumes that conversation again instead:
+    /// Claude Code asks before it continues a conversation of another account, and its preselected
+    /// answer ends the program with code 1, which must not cost the user the conversation.
     pub fn restart(
         &self,
         id: SessionId,
@@ -1895,19 +1924,33 @@ impl SessionManager {
                     .map_or(profile_id.clone(), |e| e.agent.profile.name.clone());
                 return Err(ManagerError::UpdateRunning(name));
             }
+            // Two processes writing one conversation would corrupt it.
+            let free = sessions
+                .get(&id)
+                .and_then(|e| e.info.cli_session_id.clone())
+                .filter(|cli| !cli_session_in_use(&sessions, cli));
             let entry = sessions
                 .get_mut(&id)
                 .ok_or(ManagerError::UnknownSession(id))?;
             if entry.info.status != Status::Exited {
                 return Err(ManagerError::StillRunning(id));
             }
+            let failed = entry.info.exit_code != Some(0) && !entry.kill_requested;
+            // Without `resume_id_args`, `--continue` could pick another conversation.
+            let by_id = entry.agent.profile.resume_id_args().is_some();
+            let retry = free.filter(|_| entry.resuming != Resuming::No && failed && by_id);
             entry.info.mark_restarting()?;
-            entry.info.resumed = false;
             entry.generation += 1;
             entry.size = size.clamped();
             entry.kill_requested = false;
-            // A fresh conversation under a new id: the old id may already name one.
-            let plan = Plan::normal(&entry.agent.profile, None);
+            // Otherwise a fresh conversation under a new id: the old id may already name one.
+            let plan = Plan::first(&entry.agent.profile, retry.is_some(), retry.as_deref());
+            entry.info.resumed = plan.resume;
+            entry.resuming = if plan.resume {
+                Resuming::Retry
+            } else {
+                Resuming::No
+            };
             set_cli_session(&mut entry.info, &entry.agent, plan.cli_session_id.clone());
             (
                 entry.agent.clone(),
@@ -1931,7 +1974,10 @@ impl SessionManager {
             id,
             generation,
             &agent,
-            &Launch::normal(&plan.args, kind, mode, instructions),
+            &Launch {
+                resume: plan.resume,
+                ..Launch::normal(&plan.args, kind, mode, instructions)
+            },
             &cwd,
             size,
             Arc::new(sink),
@@ -3638,6 +3684,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
                     sub_agent: None,
                     model: None,
                     kill_requested: false,
+                    resuming: Resuming::No,
                     unattended: None,
                 },
             );
@@ -3710,6 +3757,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
                     sub_agent: None,
                     model: None,
                     kill_requested: false,
+                    resuming: Resuming::No,
                     unattended: None,
                 },
             );
@@ -3738,6 +3786,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
             sub_agent: None,
             model: None,
             kill_requested: false,
+            resuming: Resuming::No,
             unattended: None,
         };
         lock(&manager.shared.sessions).insert(1, entry(0));
@@ -4427,6 +4476,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
                 sub_agent: None,
                 model: None,
                 kill_requested: false,
+                resuming: Resuming::No,
                 unattended: None,
             },
         );
@@ -4482,6 +4532,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
                 sub_agent: None,
                 model: None,
                 kill_requested: false,
+                resuming: Resuming::No,
                 unattended: None,
             },
         );
