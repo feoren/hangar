@@ -48,6 +48,12 @@ pub mod family;
 pub mod file_tree;
 pub mod file_viewer;
 pub mod filecache;
+pub mod gallery;
+pub mod gallery_api;
+pub mod gallery_commands;
+pub mod gallery_install;
+pub mod gallery_service;
+pub mod gallery_share;
 pub mod gate;
 pub mod gate_hook;
 pub mod gate_rules;
@@ -322,6 +328,25 @@ pub fn run() -> tauri::Result<()> {
             app.manage(push::PushService::new(
                 &config_dir,
                 std::sync::Arc::new(secrets::KeyringStore::with_service(push::KEYCHAIN_SERVICE)),
+            ));
+            // The community gallery (ADR 0049): browsing, taking and sharing entries. Taking a
+            // profile edits profiles.toml under the same lock as Settings.
+            let adder = app.handle().clone();
+            let gallery_home = app.state::<SessionManager>().home().to_path_buf();
+            app.manage(gallery_service::GalleryService::new(
+                app.state::<account_service::AccountService>()
+                    .inner()
+                    .clone(),
+                config_dir.clone(),
+                config_dir.clone(),
+                gallery_home,
+                std::sync::Arc::new(
+                    move |record_dir: &std::path::Path,
+                          table: &str,
+                          entry: &gallery_install::Installed| {
+                        commands::add_gallery_profile(&adder, record_dir, table, entry)
+                    },
+                ),
             ));
             app.manage(ProfileLoad {
                 error: Mutex::new(error),
@@ -1115,6 +1140,16 @@ pub fn run() -> tauri::Result<()> {
             commands::account_set_base_url,
             commands::account_open,
             commands::account_check_server,
+            gallery_commands::gallery_available,
+            gallery_commands::gallery_list,
+            gallery_commands::gallery_entry,
+            gallery_commands::gallery_take,
+            gallery_commands::gallery_installed,
+            gallery_commands::gallery_share_draft,
+            gallery_commands::gallery_share_submit,
+            gallery_commands::gallery_mine,
+            gallery_commands::gallery_delete,
+            gallery_commands::gallery_report,
             commands::team_status,
             commands::team_enable,
             commands::team_disable,

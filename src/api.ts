@@ -6,6 +6,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { t } from "./i18n";
 import type { AccountPage } from "./account";
 import { parseImagePaste, type ImagePaste } from "./clipboardPaste";
+import type { GalleryKind, GalleryMeta, GalleryQuery } from "./gallery";
 import type { DictationLanguage, DictationModel } from "./dictation";
 import type { GateAnswer } from "./gate";
 import type { MainPrefs } from "./mainStore";
@@ -1312,6 +1313,24 @@ export const api = {
   accountOpen: (page: AccountPage) => invoke<null>("account_open", { page }),
   /** Tests the chosen server: account API, relay, live channel (checked in serverCheck.ts). */
   accountCheckServer: () => invoke<unknown>("account_check_server"),
+
+  // The community gallery (gallery_commands.rs, ADR 0049). Answers are checked in gallery.ts
+  // (`parsePage`, `parseDetail`, ...); a rejection is a flat object (`parseProblem`).
+  /** Whether to offer the gallery with the chosen server (the official one always has it). */
+  galleryAvailable: () => invoke<unknown>("gallery_available"),
+  galleryList: (query: GalleryQuery) => invoke<unknown>("gallery_list", { query }),
+  galleryEntry: (id: string) => invoke<unknown>("gallery_entry", { id }),
+  /** Takes an entry as a new file; `seen` is the digest of the text the person read. */
+  galleryTake: (id: string, seen: string, confirmed: boolean) =>
+    invoke<unknown>("gallery_take", { id, seen, confirmed }),
+  galleryInstalled: () => invoke<unknown>("gallery_installed"),
+  galleryShareDraft: (kind: GalleryKind, name: string) =>
+    invoke<unknown>("gallery_share_draft", { kind, name }),
+  gallerySubmit: (kind: GalleryKind, name: string, seen: string, meta: GalleryMeta) =>
+    invoke<unknown>("gallery_share_submit", { kind, name, seen, meta }),
+  galleryMine: () => invoke<unknown>("gallery_mine"),
+  galleryDelete: (id: string) => invoke<null>("gallery_delete", { id }),
+  galleryReport: (id: string, reason: string) => invoke<null>("gallery_report", { id, reason }),
 
   // Team connection per project. Answers and errors are checked in team.ts
   // (`parseTeamStatus`, `parsePendingConfirmations`, `parseTeamError`).

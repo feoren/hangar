@@ -11,6 +11,8 @@ import { useT, type MessageKey } from "./i18n";
 import { AlertIcon, ChevronIcon, MoreIcon, PlusIcon, RestartIcon, SearchIcon } from "./icons";
 import type { BadgeLook } from "./programPrefs";
 import { Advanced, Switch, useSettingAnchor } from "./SettingsParts";
+import { GalleryLink } from "./GalleryLink";
+import { onTaken } from "./galleryStore";
 import { MenuButton, NameForm } from "./SkillParts";
 import { SkillRow } from "./SkillRow";
 import {
@@ -252,8 +254,18 @@ export function SkillSettings({ profiles, badgeFor, language, onTask }: Props) {
     return t(data.groups.length === 0 ? "skills.all" : "skills.groupNone");
   };
 
+  // A skill taken from the gallery lies in the global folder now.
+  useEffect(
+    () =>
+      onTaken((entry) => {
+        if (entry.kind === "skill") load();
+      }),
+    [load],
+  );
+
   return (
     <>
+      <GalleryLink kind="skill" />
       <NewSkill
         agents={agents}
         agent={agent}

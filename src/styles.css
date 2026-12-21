@@ -21557,3 +21557,362 @@ button.skills-section-open:hover {
 .dialog.hf-remove {
   width: min(460px, calc(100vw - 32px));
 }
+
+/* --- Community gallery (GalleryDialog.tsx, GalleryMine.tsx, GalleryShare.tsx; ADR 0049) ---
+   A calm list: entries are plain rows divided by hairlines, not cards. What an entry would do on
+   this computer is set apart in a block with a warm edge; warnings use the warn color. Texts of
+   entries are foreign: they wrap, never overflow, and are never drawn as markup. */
+.dialog.gallery-dialog {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.gallery-tabs {
+  margin-bottom: 10px;
+}
+
+.gallery-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gallery-search {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.gallery-search:focus-within {
+  border-color: var(--accent);
+}
+
+.gallery-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  font: inherit;
+  color: var(--text);
+  background: none;
+  border: 0;
+  outline: none;
+}
+
+.gallery-selects {
+  display: flex;
+  gap: 8px;
+}
+
+.gallery-select,
+.gallery-pick {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.gallery-body {
+  max-height: min(480px, 58vh);
+  margin-top: 8px;
+  overflow-y: auto;
+}
+
+.gallery-status {
+  margin: 14px 0 6px;
+}
+
+.gallery-problem {
+  margin: 8px 0;
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+
+.gallery-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery-row {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 8px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.gallery-row:hover,
+.gallery-row:focus-visible {
+  background: var(--hover);
+}
+
+.gallery-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.gallery-row-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gallery-row-kind,
+.gallery-row-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.gallery-row-summary {
+  overflow-wrap: anywhere;
+}
+
+.gallery-mark {
+  font-size: 12px;
+  color: var(--ok);
+}
+
+.gallery-mark-new {
+  color: var(--accent);
+}
+
+.gallery-more {
+  display: block;
+  margin: 12px auto 4px;
+}
+
+.gallery-detail {
+  max-height: min(560px, 68vh);
+  margin-top: 4px;
+  overflow-y: auto;
+}
+
+.gallery-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 0;
+}
+
+.gallery-title {
+  margin: 6px 0 2px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.gallery-facts {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.gallery-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gallery-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.gallery-tag {
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+label.gallery-tag {
+  position: relative;
+  cursor: pointer;
+}
+
+label.gallery-tag input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+label.gallery-tag:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.gallery-tag-on {
+  color: var(--text);
+  background: var(--hover);
+  border-color: var(--accent);
+}
+
+.gallery-review {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn);
+  background: var(--panel);
+  border-radius: 0 6px 6px 0;
+}
+
+.gallery-review p {
+  margin: 4px 0;
+}
+
+.gallery-command {
+  display: grid;
+  gap: 2px;
+}
+
+.gallery-command code,
+.gallery-content {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.gallery-command code {
+  overflow-wrap: anywhere;
+}
+
+.gallery-warning {
+  color: var(--warn);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gallery-content {
+  max-height: 260px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.gallery-digest {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gallery-confirm {
+  margin: 8px 0;
+}
+
+.gallery-done {
+  margin: 10px 0;
+  color: var(--ok);
+}
+
+.gallery-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.gallery-inline-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.gallery-report {
+  flex: 1;
+}
+
+.gallery-textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.gallery-mine {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.gallery-status-chip {
+  font-size: 12px;
+}
+
+.gallery-status-pending {
+  color: var(--warn);
+}
+
+.gallery-status-approved {
+  color: var(--ok);
+}
+
+.gallery-status-rejected {
+  color: var(--error);
+}
+
+.gallery-reason {
+  margin: 4px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.gallery-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.gallery-field {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+
+.gallery-field > span,
+.gallery-field > legend {
+  padding: 0;
+  color: var(--muted);
+}
+
+.gallery-link {
+  margin: 0 0 10px;
+}
+
+.gallery-link .link-button {
+  padding-left: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-row {
+    transition: none;
+  }
+}
+
+.gallery-dialog .segmented {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.gallery-needs {
+  margin: 10px 0 0;
+  font-size: 12px;
+  text-align: right;
+}

@@ -51,6 +51,9 @@ pub enum EditError {
     Invalid(#[from] ProfileError),
     #[error("Background task aborted: {0}")]
     Task(String),
+    /// A gallery entry that was taken before is still here under this id; nothing was written.
+    #[error("'{0}' was taken from the gallery before and is still here")]
+    AlreadyTaken(String),
 }
 
 impl Serialize for EditError {
@@ -175,6 +178,70 @@ pub fn upsert(
         profiles,
         dropped_secrets,
     })
+}
+
+/// Appends the one `[[profile]]` of `table_text` (a gallery entry, already checked by
+/// [`crate::gallery`]) as a new profile and never replaces one: an id that is taken, by the file
+/// by `known_ids` or by `occupied` (an id that still has keychain entries of an earlier
+/// profile), also in another case, becomes `<id>-2`, `<id>-3` and so on. Returns the
+/// edit and the id the profile got. The file's own text stays as it is; the new table is added at
+/// the end.
+pub fn add_new(
+    source: &str,
+    table_text: &str,
+    known_ids: &[String],
+    occupied: &dyn Fn(&str) -> bool,
+    taken_before: Option<&str>,
+) -> Result<(Edited, String), EditError> {
+    let mut entry = document(table_text)?;
+    let table = profiles_mut(&mut entry)?
+        .iter_mut()
+        .next()
+        .ok_or(EditError::Layout)?;
+    let wanted = table_id(table)
+        .ok_or_else(|| EditError::InvalidId(String::new()))?
+        .to_owned();
+    let mut doc = document(source)?;
+    let mut taken: Vec<String> = profiles_mut(&mut doc)?
+        .iter()
+        .filter_map(|table| table_id(table).map(profile::fold_id))
+        .collect();
+    taken.extend(known_ids.iter().map(|id| profile::fold_id(id)));
+    if let Some(before) = taken_before {
+        if taken.contains(&profile::fold_id(before)) {
+            return Err(EditError::AlreadyTaken(before.to_owned()));
+        }
+    }
+    // A hundred numbers are plenty; a file that holds them all gets a plain error, not a hang.
+    let id = (1_u32..=100)
+        .map(|n| {
+            if n == 1 {
+                wanted.clone()
+            } else {
+                format!("{wanted}-{n}")
+            }
+        })
+        .find(|id| !taken.contains(&profile::fold_id(id)) && !occupied(id))
+        .ok_or_else(|| EditError::InvalidId(wanted.clone()))?;
+    if !crate::secrets::is_valid_profile_id(&id) {
+        return Err(EditError::InvalidId(id));
+    }
+    set_value(table, "id", Value::from(id.as_str()));
+    let mut text = source.trim_end().to_owned();
+    if !text.is_empty() {
+        text.push_str("\n\n");
+    }
+    text.push_str(entry.to_string().trim());
+    text.push('\n');
+    let profiles = profile::parse(&text)?;
+    Ok((
+        Edited {
+            source: text,
+            profiles,
+            dropped_secrets: Vec::new(),
+        },
+        id,
+    ))
 }
 
 /// Whether two names are the same keychain entry: the Windows Credential Manager ignores case, so
@@ -591,5 +658,61 @@ command = \"cmd\"
             "id": "x", "name": "X", "command": "x", "icon": "y"
         }))
         .is_err());
+    }
+
+    const ENTRY: &str = "[[profile]]\nid = \"own\"\nname = \"Gallery agent\"\ncommand = \"gal-agent\"\n\n[[profile.models]]\nid = \"m1\"\nlabel = \"M1\"\n";
+    const NONE: &dyn Fn(&str) -> bool = &|_| false;
+
+    #[test]
+    fn a_new_profile_goes_into_an_empty_file() {
+        let (edited, id) = add_new("", ENTRY, &[], NONE, None).unwrap();
+        assert_eq!(id, "own");
+        assert_eq!(edited.profiles.len(), 1);
+        assert!(edited.source.starts_with("[[profile]]"));
+        assert!(edited.source.contains("[[profile.models]]"));
+    }
+
+    #[test]
+    fn a_taken_id_gets_a_number_also_in_another_case_and_from_known_ids() {
+        let (_, id) = add_new(FILE, ENTRY, &[], NONE, None).unwrap();
+        assert_eq!(id, "own-2");
+        let (_, id) = add_new(&FILE.replace("\"own\"", "\"OWN\""), ENTRY, &[], NONE, None).unwrap();
+        assert_eq!(id, "own-2");
+        let known = vec!["own".to_owned(), "Own-2".to_owned()];
+        let (_, id) = add_new("", ENTRY, &known, NONE, None).unwrap();
+        assert_eq!(id, "own-3");
+    }
+
+    #[test]
+    fn an_id_with_surviving_keychain_entries_counts_as_taken() {
+        let (_, id) = add_new("", ENTRY, &[], &|id| id == "own", None).unwrap();
+        assert_eq!(id, "own-2");
+    }
+
+    #[test]
+    fn the_rest_of_the_file_stays_byte_for_byte() {
+        let (edited, _) = add_new(FILE, ENTRY, &[], NONE, None).unwrap();
+        assert!(edited.source.starts_with(FILE.trim_end()));
+        assert!(edited.source.ends_with("\n"));
+    }
+
+    #[test]
+    fn taking_the_same_entry_again_while_its_profile_exists_writes_nothing() {
+        let before = add_new(FILE, ENTRY, &[], NONE, Some("own"));
+        assert!(matches!(before, Err(EditError::AlreadyTaken(id)) if id == "own"));
+        // Another case of the same id counts, and so does an id only the manager knows.
+        let known = vec!["Gal-Agent".to_owned()];
+        assert!(matches!(
+            add_new("", ENTRY, &known, NONE, Some("gal-agent")),
+            Err(EditError::AlreadyTaken(_))
+        ));
+        // Once the first profile is gone, taking it again is a new profile.
+        assert!(add_new("", ENTRY, &[], NONE, Some("own")).is_ok());
+    }
+
+    #[test]
+    fn a_file_that_holds_every_number_ends_in_an_error() {
+        let result = add_new("", ENTRY, &[], &|_| true, None);
+        assert!(matches!(result, Err(EditError::InvalidId(_))));
     }
 }

@@ -120,6 +120,18 @@ struct Answer {
     status: StatusCode,
     /// Token answers carry tokens; wiped when dropped.
     body: Zeroizing<Vec<u8>>,
+    /// The `Retry-After` header in seconds, when it holds a plain number.
+    retry_after: Option<u64>,
+}
+
+/// An answer of any status, for endpoints whose error codes the caller reads itself (the gallery,
+/// [`crate::gallery_api`]). A 401 on a request with a bearer token is still
+/// [`ApiError::Unauthorized`], so the token refresh applies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawAnswer {
+    pub status: u16,
+    pub body: Vec<u8>,
+    pub retry_after: Option<u64>,
 }
 
 impl AccountApi {
@@ -153,9 +165,24 @@ impl AccountApi {
         bearer: Option<&str>,
         body: Body,
     ) -> Result<Answer, ApiError> {
+        self.send_query(method, path, &[], bearer, body).await
+    }
+
+    async fn send_query(
+        &self,
+        method: Method,
+        path: &str,
+        query: &[(&str, &str)],
+        bearer: Option<&str>,
+        body: Body,
+    ) -> Result<Answer, ApiError> {
+        let mut url = self.base.endpoint(path);
+        if !query.is_empty() {
+            url.query_pairs_mut().extend_pairs(query);
+        }
         let mut request = self
             .client
-            .request(method, self.base.endpoint(path))
+            .request(method, url)
             .header(reqwest::header::ACCEPT, "application/json");
         if let Some(token) = bearer {
             request = request.bearer_auth(token);
@@ -180,8 +207,40 @@ impl AccountApi {
         }
         let mut response = request.send().await.map_err(map_reqwest)?;
         let status = response.status();
+        let retry_after = response
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.trim().parse::<u64>().ok());
         let body = read_limited(&mut response, RESPONSE_LIMIT).await?;
-        Ok(Answer { status, body })
+        Ok(Answer {
+            status,
+            body,
+            retry_after,
+        })
+    }
+
+    /// One request to `path` below the base with an optional bearer token and JSON body, answered
+    /// whatever the status (except 401 with a token, see [`RawAnswer`]). The token goes only to
+    /// the configured base; redirects are never followed.
+    pub async fn raw(
+        &self,
+        method: Method,
+        path: &str,
+        query: &[(&str, &str)],
+        bearer: Option<&str>,
+        body: Option<serde_json::Value>,
+    ) -> Result<RawAnswer, ApiError> {
+        let body = body.map_or(Body::None, Body::Json);
+        let answer = self.send_query(method, path, query, bearer, body).await?;
+        if bearer.is_some() && answer.status == StatusCode::UNAUTHORIZED {
+            return Err(ApiError::Unauthorized);
+        }
+        Ok(RawAnswer {
+            status: answer.status.as_u16(),
+            body: answer.body.to_vec(),
+            retry_after: answer.retry_after,
+        })
     }
 
     /// `POST /oauth/device` (RFC 8628 3.1).

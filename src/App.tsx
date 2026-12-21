@@ -73,7 +73,7 @@ import { AgentFigure } from "./AgentFigure";
 import { SessionLook } from "./SessionLook";
 import { agentOrigin } from "./agentStartMenu";
 import { defFigure, defsFor, type AgentDef } from "./subAgentLibrary";
-import { setLibraryFolders, useSubAgentLibrary } from "./subAgentLibraryStore";
+import { refreshLibrary, setLibraryFolders, useSubAgentLibrary } from "./subAgentLibraryStore";
 import { broadcastCandidates, defaultTargets, sendToTargets } from "./broadcast";
 import { BroadcastDialog } from "./BroadcastDialog";
 import {
@@ -152,6 +152,8 @@ import {
   waitUntilReady,
 } from "./handover";
 import { AgentSeenDialog } from "./AgentSeenDialog";
+import { GalleryHost } from "./GalleryHost";
+import { onTaken, openGallery, useGalleryAvailable, useGalleryRequest } from "./galleryStore";
 import { HandoverDialog } from "./HandoverDialog";
 import { LimitNotice } from "./LimitNotice";
 import {
@@ -1070,6 +1072,26 @@ export function App() {
   const [version, setVersion] = useState<string | null>(null);
   const [profilePath, setProfilePath] = useState<string | null>(null);
   const [dialog, setDialog] = useState<OpenDialog>(null);
+  // The community gallery (ADR 0049): offered only with a server that has one.
+  const galleryRequest = useGalleryRequest();
+  const galleryOffered = useGalleryAvailable();
+  // What was taken from it shows up in its list at once (a skill reads itself in Settings).
+  useEffect(
+    () =>
+      onTaken((entry) => {
+        if (entry.kind === "profile") {
+          api
+            .listProfiles()
+            .then((next) => {
+              setProfiles((current) => (sameProfiles(current, next) ? current : next));
+            })
+            .catch(() => undefined);
+        } else if (entry.kind === "subagent") {
+          void refreshLibrary();
+        }
+      }),
+    [],
+  );
   /** The section Settings opens on; `null`: the one chosen last. */
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   /** A single setting to open the Settings on (quick access); `null`: the section only. */
@@ -2253,8 +2275,18 @@ export function App() {
       queueEditor !== null ||
       templateDialog !== null ||
       snippetDraft !== null ||
-      commandAsk !== null;
-  }, [dialog, closingId, markerId, queueEditor, templateDialog, snippetDraft, commandAsk]);
+      commandAsk !== null ||
+      galleryRequest !== null;
+  }, [
+    dialog,
+    closingId,
+    markerId,
+    queueEditor,
+    templateDialog,
+    snippetDraft,
+    commandAsk,
+    galleryRequest,
+  ]);
 
   useEffect(() => {
     orphansShown.current = orphans.length > 0;
@@ -7171,6 +7203,17 @@ export function App() {
             openSettings();
           },
         },
+        ...(galleryOffered
+          ? [
+              {
+                type: "action" as const,
+                label: t("menu.gallery"),
+                run: () => {
+                  openGallery();
+                },
+              },
+            ]
+          : []),
         { type: "separator" },
         { type: "action", label: t("menu.quit"), run: () => void quit() },
       ],
@@ -10559,6 +10602,12 @@ export function App() {
             }}
           />
         )}
+        <GalleryHost
+          onClosed={focusActive}
+          onSignIn={() => {
+            openSettings("account");
+          }}
+        />
         {seenSession !== undefined && (
           <AgentSeenDialog
             sessionId={seenSession.id}

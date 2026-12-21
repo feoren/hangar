@@ -2717,3 +2717,19 @@ Pages changed: [[0026-hangar-note-channel]].
 ## [2026-12-18] ingest | Seen model in "Recently opened"
 The list now names the model a session really ran with (newest transcript response), the chosen model stays first and the only start option; programs whose model Hangar cannot read show none.
 Pages changed: [[session-restore]].
+
+## [2026-12-18] update | Community gallery built
+The gallery of ADR 0049 is in the app: list, search, whole content before taking, new file only, second confirmation for entries that can run things, sharing with the secret guard and home folder replaced, "My entries" with status and pending update. Deviations (install record file, no update diff, sharing inside the gallery window) are in the ADR's "As built" section.
+Pages changed: [[0049-community-gallery]].
+
+## [2026-12-20] update | Community gallery: stricter review and record
+Comments can no longer hide list entries in the front matter, fenced shell blocks and unknown fields are risky, TOML escapes are checked as read, more home folder forms become `~`, comments stay out of a shared profile, and a taken profile is noted as not started before it appears.
+Pages changed: [[0049-community-gallery]].
+
+## [2026-12-20] update | Community gallery: front matter as Claude Code reads it
+Measured with `claude plugin validate` 2.1.353 how Claude Code reads the head of a sub-agent or skill (cut at the first `---`, second reading with quoted values, all fields dropped when still invalid); Hangar now takes only a fixed set of value forms, and unknown fields have their own sentence.
+Pages changed: [[0049-community-gallery]].
+
+## [2026-12-20] update | Community gallery: Unicode spaces in the front matter
+A space other than U+0020 at the edge of a value, list entry or block line is refused, because Hangar's reader cuts it and YAML does not; the review's tools were compared with a separate YAML reader on random heads.
+Pages changed: [[0049-community-gallery]].

@@ -26,6 +26,7 @@ import { ProgramUpdateOffer, type UpdateActions } from "./ProgramUpdateOffer";
 import type { Settings } from "./settings";
 import { SettingScope, SettingsGroup, Switch, SwitchRow, useSettingAnchor } from "./SettingsParts";
 import type { ProgramUpdateState } from "./useProgramUpdates";
+import { GalleryLink } from "./GalleryLink";
 
 interface Props {
   settings: Settings;
@@ -227,6 +228,7 @@ export function ProgramsSettings(props: Props) {
 
   return (
     <>
+      <GalleryLink kind="profile" />
       {anchor.shown && (
         <section
           className={anchor.flash ? "setting-group setting-flash" : "setting-group"}

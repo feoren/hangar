@@ -144,6 +144,20 @@
         "zh": "“最近打开”会显示 Claude Code 会话实际使用的模型，即使你没有手动选择。"
       },
       {
+        "de": "Neu: die Galerie der Gemeinschaft. Profile, Sub-Agenten und Skills ansehen, sicher übernehmen und eigene teilen.",
+        "en": "New: the community gallery. Browse profiles, sub-agents and skills, take them safely and share your own.",
+        "el": "Νέο: η γκαλερί της κοινότητας. Περιήγηση σε προφίλ, υποπράκτορες και skills, ασφαλής λήψη και κοινοποίηση των δικών σου.",
+        "es": "Nuevo: la galería de la comunidad. Explora perfiles, subagentes y skills, adóptalos con seguridad y comparte los tuyos.",
+        "fr": "Nouveau : la galerie de la communauté. Parcours profils, sous-agents et skills, reprends-les en sécurité et partage les tiens.",
+        "it": "Novità: la galleria della community. Sfoglia profili, sub-agenti e skill, adottali in sicurezza e condividi i tuoi.",
+        "ja": "新機能: コミュニティギャラリー。プロファイル、サブエージェント、スキルを見て安全に取り込み、自分のものも共有できます。",
+        "pl": "Nowość: galeria społeczności. Przeglądaj profile, subagentów i skille, przejmuj je bezpiecznie i udostępniaj własne.",
+        "pt": "Novo: a galeria da comunidade. Veja perfis, subagentes e skills, adote-os com segurança e compartilhe os seus.",
+        "ru": "Новое: галерея сообщества. Смотри профили, субагентов и скиллы, безопасно устанавливай их и делись своими.",
+        "tr": "Yeni: topluluk galerisi. Profillere, alt ajanlara ve skill'lere göz at, güvenle al ve kendininkileri paylaş.",
+        "zh": "新增：社区图库。浏览配置、子代理和技能，安全获取，也可分享你自己的。"
+      },
+      {
         "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
         "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
         "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",

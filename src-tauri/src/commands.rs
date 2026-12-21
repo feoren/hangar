@@ -118,7 +118,8 @@ pub struct ProfileLoad {
     pub dir: PathBuf,
     pub path: PathBuf,
     /// Held while Settings reads, changes and writes the file, so two saves do not lose each
-    /// other's change. Never held together with another lock.
+    /// other's change. Held together with no other lock but that of the gallery's record
+    /// ([`crate::gallery_install`]), which is taken inside it, never the other way round.
     pub edit: Mutex<()>,
 }
 
@@ -344,10 +345,51 @@ fn edit_profiles(
         let _edit = crate::lock(&load.edit);
         profile_edit::edit_file(&load.dir, change)?
     };
+    load_edited(app, &load)?;
+    Ok(edited)
+}
+
+/// Loads profiles.toml again after an edit, once the edit lock is free.
+fn load_edited(app: &tauri::AppHandle, load: &ProfileLoad) -> Result<(), profile::ProfileError> {
     let profiles = profile::load_or_init(&load.dir)?;
     app.state::<SessionManager>().set_profiles(profiles);
     *crate::lock(&load.error) = None;
-    Ok(edited)
+    Ok(())
+}
+
+/// Adds the profile of a gallery entry (ADR 0049) to profiles.toml as a new one, under the same
+/// edit lock as Settings, and answers the id it got (a taken id gets a number). Never replaces;
+/// the note in `record_dir` comes first ([`crate::gallery_install::add_profile`]).
+pub(crate) fn add_gallery_profile(
+    app: &tauri::AppHandle,
+    record_dir: &std::path::Path,
+    table: &str,
+    entry: &crate::gallery_install::Installed,
+) -> Result<String, crate::gallery::GalleryError> {
+    let manager = app.state::<SessionManager>();
+    manager.ensure_wsl();
+    let known = manager.ids();
+    // An id whose keychain entries survived an earlier profile would hand those keys to this one.
+    let store = manager.secret_store();
+    let names = profile::parse(table)
+        .ok()
+        .and_then(|profiles| profiles.into_iter().next())
+        .map(|profile| profile.secret_env)
+        .unwrap_or_default();
+    let occupied = |id: &str| {
+        names.iter().any(|name| {
+            secrets::account(id, name)
+                .ok()
+                .is_some_and(|account| store.exists(&account).unwrap_or(true))
+        })
+    };
+    let load = app.state::<ProfileLoad>();
+    let id = {
+        let _edit = crate::lock(&load.edit);
+        crate::gallery_install::add_profile(record_dir, &load.dir, table, entry, &known, &occupied)?
+    };
+    load_edited(app, &load).map_err(|error| crate::gallery::GalleryError::Io(error.to_string()))?;
+    Ok(id)
 }
 
 /// Keychain entries of names a profile no longer lists; best effort.
@@ -635,6 +677,18 @@ pub async fn open_profile_file(app: tauri::AppHandle) -> Result<(), String> {
     .map_err(|error| error.to_string())?
 }
 
+/// `installed` without the gallery profiles the person has not started yet (ADR 0049): running
+/// a program for its version or icon would start code an entry brought before anyone chose it.
+fn without_unstarted(
+    app: &tauri::AppHandle,
+    installed: &[(crate::agent_catalog::Agent, PathBuf)],
+) -> Vec<(crate::agent_catalog::Agent, PathBuf)> {
+    let held = app
+        .state::<crate::gallery_service::GalleryService>()
+        .held_profiles();
+    crate::gallery_install::without_held(installed, |(agent, _)| agent.id(), &held)
+}
+
 /// The version query, run in Hangar's own probe folder in the app data folder
 /// ([`version::probe_folder`]). Without that folder nothing is started and every version is
 /// unknown. `refresh` asks the programs again even when a version is remembered, except those an
@@ -645,6 +699,8 @@ fn query_versions(
     refresh: bool,
 ) -> HashMap<String, Option<String>> {
     let cache = &app.state::<ProbeCaches>().versions;
+    // A profile taken from the gallery is asked nothing before the person started it.
+    let installed = &without_unstarted(app, installed);
     match version::probe_folder(app.state::<Store>().dir()) {
         Ok(cwd) if refresh => {
             let updating = app.state::<SessionManager>().updating_profiles();
@@ -696,6 +752,7 @@ pub async fn program_icons(
 ) -> Result<HashMap<String, Option<String>>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let installed = app.state::<SessionManager>().installed();
+        let installed = without_unstarted(&app, &installed);
         icon::icons(&installed, &app.state::<ProbeCaches>().icons)
     })
     .await
@@ -798,6 +855,9 @@ pub async fn create_session(
 ) -> Result<SessionInfo, ManagerError> {
     tauri::async_runtime::spawn_blocking(move || {
         let manager = app.state::<SessionManager>();
+        // The person's own start: from now on the gallery profile is asked for version and icon.
+        app.state::<crate::gallery_service::GalleryService>()
+            .mark_started(&profile_id);
         let work_log = app.state::<WorkLog>();
         let session = Arc::new(OnceLock::new());
         let sink = work_log_sink(

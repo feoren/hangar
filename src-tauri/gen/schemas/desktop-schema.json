@@ -645,6 +645,66 @@
           "markdownDescription": "Enables the focus_sub_agent command without any pre-configured scope."
         },
         {
+          "description": "Enables the gallery_available command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-gallery-available",
+          "markdownDescription": "Enables the gallery_available command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the gallery_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-gallery-delete",
+          "markdownDescription": "Enables the gallery_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the gallery_entry command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-gallery-entry",
+          "markdownDescription": "Enables the gallery_entry command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the gallery_installed command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-gallery-installed",
+          "markdownDescription": "Enables the gallery_installed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the gallery_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-gallery-list",
+          "markdownDescription": "Enables the gallery_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the gallery_mine command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-gallery-mine",
+          "markdownDescription": "Enables the gallery_mine command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the gallery_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-gallery-report",
+          "markdownDescription": "Enables the gallery_report command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the gallery_share_draft command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-gallery-share-draft",
+          "markdownDescription": "Enables the gallery_share_draft command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the gallery_share_submit command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-gallery-share-submit",
+          "markdownDescription": "Enables the gallery_share_submit command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the gallery_take command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-gallery-take",
+          "markdownDescription": "Enables the gallery_take command without any pre-configured scope."
+        },
+        {
           "description": "Enables the gate_rules command without any pre-configured scope.",
           "type": "string",
           "const": "allow-gate-rules",
@@ -2383,6 +2443,66 @@
           "type": "string",
           "const": "deny-focus-sub-agent",
           "markdownDescription": "Denies the focus_sub_agent command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the gallery_available command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-gallery-available",
+          "markdownDescription": "Denies the gallery_available command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the gallery_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-gallery-delete",
+          "markdownDescription": "Denies the gallery_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the gallery_entry command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-gallery-entry",
+          "markdownDescription": "Denies the gallery_entry command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the gallery_installed command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-gallery-installed",
+          "markdownDescription": "Denies the gallery_installed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the gallery_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-gallery-list",
+          "markdownDescription": "Denies the gallery_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the gallery_mine command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-gallery-mine",
+          "markdownDescription": "Denies the gallery_mine command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the gallery_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-gallery-report",
+          "markdownDescription": "Denies the gallery_report command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the gallery_share_draft command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-gallery-share-draft",
+          "markdownDescription": "Denies the gallery_share_draft command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the gallery_share_submit command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-gallery-share-submit",
+          "markdownDescription": "Denies the gallery_share_submit command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the gallery_take command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-gallery-take",
+          "markdownDescription": "Denies the gallery_take command without any pre-configured scope."
         },
         {
           "description": "Denies the gate_rules command without any pre-configured scope.",

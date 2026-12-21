@@ -1226,6 +1226,27 @@ impl AccountService {
             .ok()
     }
 
+    /// The chosen server's API without any token, for what needs no sign-in (the public gallery).
+    pub fn public_api(&self) -> Result<Arc<AccountApi>, AccountError> {
+        lock(&self.inner.core).api()
+    }
+
+    /// The chosen server's address.
+    pub fn base_url(&self) -> BaseUrl {
+        lock(&self.inner.core).base.clone()
+    }
+
+    /// Runs `call` with the signed-in person's access token: one refresh and one more try on a
+    /// 401, a second 401 ends the sign-in. For the parts of the API other modules own (the
+    /// gallery); nothing here learns the token beyond the closure.
+    pub async fn with_access<T, F, Fut>(&self, call: F) -> Result<T, AccountError>
+    where
+        F: Fn(Arc<AccountApi>, Zeroizing<String>) -> Fut,
+        Fut: Future<Output = Result<T, ApiError>>,
+    {
+        self.authorized(call).await
+    }
+
     /// The account's projects (teams), fresh from the server.
     pub async fn projects(&self) -> Result<Vec<Project>, AccountError> {
         let projects = self

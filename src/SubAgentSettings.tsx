@@ -4,6 +4,7 @@
 // for a new definition right below it; the display, the default models and which files Hangar
 // adds follow as groups of settings.
 
+import { GalleryLink } from "./GalleryLink";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AgentFigure } from "./AgentFigure";
@@ -213,6 +214,7 @@ export function SubAgentSettings({
   return (
     <div className="sub-agent-settings">
       <p className="muted settings-intro">{t("subAgentLib.intro")}</p>
+      <GalleryLink kind="subagent" />
       {error !== null && <p className="muted error-text">{error}</p>}
       <AgentBrowser library={library} bundledOff={settings?.bundledOff === true} />
       {library.problems.length > 0 && (

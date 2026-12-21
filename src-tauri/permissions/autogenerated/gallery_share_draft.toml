@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-gallery-share-draft"
+description = "Enables the gallery_share_draft command without any pre-configured scope."
+commands.allow = ["gallery_share_draft"]
+
+[[permission]]
+identifier = "deny-gallery-share-draft"
+description = "Denies the gallery_share_draft command without any pre-configured scope."
+commands.deny = ["gallery_share_draft"]
