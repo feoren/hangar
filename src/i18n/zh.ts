@@ -1597,6 +1597,12 @@ export const zh: Dictionary = {
     "[{program} 无法向 {server} 传递密钥，而 {server} 只在带密钥时才响应。请启动其他程序，或在服务器上关闭密钥。]",
   "terminal.localDefaultOnly":
     "[{program} 只能通过默认地址访问 {server}。请在设置的“提供商”中重置地址，然后重新启动会话。]",
+  "terminal.localNotHeld":
+    "[无法将 {program} 限定为所选模型，因此没有启动任何内容。请更新 {program}，从其设置中移除自定义提供商，或不选模型直接启动。]",
+  "terminal.modelSettings":
+    "[{file} 指定了自己的模型或提供商，或无法读取。{program} 可能因此离开所选模型，所以没有启动任何内容。请删除该条目，或不选模型直接启动。]",
+  "terminal.modelNeedsVersion":
+    "[{program} 从版本 {version} 起才会遵守所选模型。请更新 {program}，或不选模型直接启动。]",
   "terminal.localGone":
     "[{program} 无法再使用 {server}。请关闭此会话，然后用其他模型重新启动 {program}。]",
   "terminal.localModelGone":
@@ -1629,6 +1635,10 @@ export const zh: Dictionary = {
   "providers.reason.key_as_argument_only": "密钥会被其他程序看到",
   "providers.reason.other_protocol": "不同的接口",
   "providers.reason.writes_user_settings": "会覆盖其默认选择",
+  "providers.reason.resume_keeps_model": "恢复会话会沿用之前的模型",
+  "providers.reason.keeps_first_settings": "后台服务会保留首次的设置",
+  "providers.reason.sub_agents_switch_model": "子代理可以切换模型",
+  "providers.reason.needs_newer_version": "需要更新的版本",
   "model.searchCloud": "搜索模型…",
   "model.searchCloudHint": "搜索 {provider} 的全部模型",
   "model.top": "前 {count} 名",

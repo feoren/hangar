@@ -1713,6 +1713,12 @@ export const pl: Dictionary = {
     "[{program} nie może przekazać klucza do {server}, a {server} odpowiada tylko z kluczem. Uruchom inny program albo wyłącz klucz na serwerze.]",
   "terminal.localDefaultOnly":
     "[{program} dociera do {server} tylko pod adresem domyślnym. Przywróć adres w Ustawieniach, w sekcji Dostawcy, i uruchom sesję ponownie.]",
+  "terminal.localNotHeld":
+    "[Nie udało się ograniczyć {program} do wybranego modelu, więc nic nie uruchomiono. Zaktualizuj {program}, usuń własnych dostawców z jego ustawień albo uruchom bez wybranego modelu.]",
+  "terminal.modelSettings":
+    "[{file} wskazuje własne modele lub dostawców albo nie da się go odczytać. {program} mógłby porzucić wybrany model, więc nic nie uruchomiono. Usuń ten wpis albo uruchom bez wybranego modelu.]",
+  "terminal.modelNeedsVersion":
+    "[{program} trzyma się wybranego modelu dopiero od wersji {version}. Zaktualizuj {program} albo uruchom bez wybranego modelu.]",
   "terminal.localGone":
     "[{program} nie może już korzystać z {server}. Zamknij tę sesję i uruchom {program} ponownie z innym modelem.]",
   "terminal.localModelGone":
@@ -1746,6 +1752,10 @@ export const pl: Dictionary = {
   "providers.reason.key_as_argument_only": "Klucz byłby widoczny dla innych programów",
   "providers.reason.other_protocol": "Inny interfejs",
   "providers.reason.writes_user_settings": "Nadpisałoby jego wybór domyślny",
+  "providers.reason.resume_keeps_model": "Wznowienie zachowuje wcześniejszy model",
+  "providers.reason.keeps_first_settings": "Usługa w tle zachowuje pierwsze ustawienia",
+  "providers.reason.sub_agents_switch_model": "Podagenci mogą zmienić model",
+  "providers.reason.needs_newer_version": "Wymaga nowszej wersji",
   "model.searchCloud": "Szukaj modelu…",
   "model.searchCloudHint": "Przeszukaj wszystkie modele {provider}",
   "model.top": "Top {count}",

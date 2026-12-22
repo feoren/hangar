@@ -88,8 +88,10 @@ pub mod limit_usage;
 pub mod link_memory;
 pub mod link_service;
 pub mod links;
+pub mod local_adapter;
 pub mod local_address;
 pub mod local_apps;
+pub mod local_guard;
 pub mod local_keys;
 pub mod local_llm;
 pub mod local_start;
@@ -783,6 +785,8 @@ pub fn run() -> tauri::Result<()> {
             gate.load_command_guard(guard_file);
             app.state::<SessionManager>()
                 .set_launch_gate(std::sync::Arc::new(gate.clone()));
+            app.state::<SessionManager>()
+                .set_local_plugin_dir(app.path().app_data_dir()?.join("local-models"));
             // The team shares the sessions of repositories linked to a shared project; the gate
             // pauses an edit of a file a teammate's session is changing (step F part 2b).
             let teammates = app.handle().clone();

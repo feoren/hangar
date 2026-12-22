@@ -1690,6 +1690,12 @@ export const en: Dictionary = {
     "[{program} cannot pass a key to {server}, and {server} only answers with one. Start another program or turn the key off on the server.]",
   "terminal.localDefaultOnly":
     "[{program} reaches {server} only at its default address. Reset the address in Settings under Providers, then restart the session.]",
+  "terminal.localNotHeld":
+    "[{program} could not be limited to the chosen model, so nothing was started. Update {program}, remove your own providers from its settings, or start without a chosen model.]",
+  "terminal.modelSettings":
+    "[{file} names its own models or providers, or cannot be read. {program} could leave the chosen model this way, so nothing was started. Remove the entry, or start without a chosen model.]",
+  "terminal.modelNeedsVersion":
+    "[{program} keeps a chosen model only from version {version}. Update {program}, or start without a chosen model.]",
   "terminal.localGone":
     "[{program} can no longer use {server}. Close this session and start {program} again with another model.]",
   "terminal.localModelGone":
@@ -1723,6 +1729,10 @@ export const en: Dictionary = {
   "providers.reason.key_as_argument_only": "Key would be visible to other programs",
   "providers.reason.other_protocol": "Different interface",
   "providers.reason.writes_user_settings": "Would overwrite its default",
+  "providers.reason.resume_keeps_model": "Resuming keeps the earlier model",
+  "providers.reason.keeps_first_settings": "Background service keeps its first settings",
+  "providers.reason.sub_agents_switch_model": "Sub-agents can switch the model",
+  "providers.reason.needs_newer_version": "Needs a newer version",
   "model.searchCloud": "Search model…",
   "model.searchCloudHint": "Search all models of {provider}",
   "model.top": "Top {count}",

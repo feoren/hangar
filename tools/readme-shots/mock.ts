@@ -251,8 +251,9 @@ const profiles = [
   },
   {
     ...catalogProfile("aider", "Aider", null),
+    localSources: LOCAL,
     remoteSources: REMOTE,
-    modelSupport: { ...ALL_YES, unsloth: { state: "no", reason: "config_file_only" } },
+    modelSupport: ALL_YES,
   },
   {
     id: "pwsh",

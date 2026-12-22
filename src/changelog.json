@@ -298,6 +298,48 @@
         "zh": "Magnitude 成为第六个本地模型服务器：Hangar 会自动找到它，下载和删除模型，并用它们启动 Claude Code、Codex CLI 和 Aider。"
       },
       {
+        "de": "Lokale Modelle jetzt auch mit OpenCode und Pi. Oh My Pi, Aider, Qwen Code und Kimi nutzen alle sechs Server, Goose fünf, auch Unsloth.",
+        "en": "Local models now also in OpenCode and Pi. Oh My Pi, Aider, Qwen Code and Kimi use all six servers, Goose five, Unsloth included.",
+        "el": "Τοπικά μοντέλα και σε OpenCode και Pi. Oh My Pi, Aider, Qwen Code και Kimi χρησιμοποιούν και τους έξι διακομιστές, το Goose πέντε.",
+        "es": "Modelos locales también en OpenCode y Pi. Oh My Pi, Aider, Qwen Code y Kimi usan los seis servidores; Goose, cinco, incluido Unsloth.",
+        "fr": "Modèles locaux aussi dans OpenCode et Pi. Oh My Pi, Aider, Qwen Code et Kimi utilisent les six serveurs, Goose cinq, dont Unsloth.",
+        "it": "Modelli locali anche in OpenCode e Pi. Oh My Pi, Aider, Qwen Code e Kimi usano tutti e sei i server, Goose cinque, Unsloth compreso.",
+        "ja": "OpenCode と Pi でもローカルモデルが使えます。Oh My Pi、Aider、Qwen Code、Kimi は6サーバーすべて、Goose は Unsloth を含む5つに対応。",
+        "pl": "Modele lokalne także w OpenCode i Pi. Oh My Pi, Aider, Qwen Code i Kimi korzystają z sześciu serwerów, Goose z pięciu, w tym Unsloth.",
+        "pt": "Modelos locais também no OpenCode e no Pi. Oh My Pi, Aider, Qwen Code e Kimi usam os seis servidores; o Goose, cinco, incluindo o Unsloth.",
+        "ru": "Локальные модели теперь и в OpenCode и Pi. Oh My Pi, Aider, Qwen Code и Kimi работают со всеми шестью серверами, Goose с пятью.",
+        "tr": "Yerel modeller artık OpenCode ve Pi'de de var. Oh My Pi, Aider, Qwen Code ve Kimi altı sunucuyu, Goose ise Unsloth dahil beşini kullanır.",
+        "zh": "OpenCode 和 Pi 现在也支持本地模型。Oh My Pi、Aider、Qwen Code 和 Kimi 支持全部六种服务器，Goose 支持含 Unsloth 在内的五种。"
+      },
+      {
+        "de": "Goose, Qwen Code und Kimi starten nicht mit gewähltem Modell, wenn Einstellungen es umlenken würden; Kimi beginnt dabei stets neu.",
+        "en": "Goose, Qwen Code and Kimi refuse a chosen model if their settings would redirect it; with one, Kimi always starts a fresh conversation.",
+        "el": "Goose, Qwen Code και Kimi δεν ξεκινούν αν ρυθμίσεις τους θα άλλαζαν το επιλεγμένο μοντέλο. Με μοντέλο, το Kimi ξεκινά νέα συνομιλία.",
+        "es": "Goose, Qwen Code y Kimi no inician si sus ajustes desviarían el modelo elegido; con modelo elegido, Kimi empieza siempre de cero.",
+        "fr": "Goose, Qwen Code et Kimi ne démarrent pas si leurs réglages détournaient le modèle choisi ; avec un modèle, Kimi repart de zéro.",
+        "it": "Goose, Qwen Code e Kimi non partono se le impostazioni devierebbero il modello scelto; con un modello, Kimi inizia sempre da capo.",
+        "ja": "設定で選択モデルから外れる場合、Goose、Qwen Code、Kimi は起動しません。モデル指定時の Kimi は常に新しい会話で始まります。",
+        "pl": "Goose, Qwen Code i Kimi nie ruszą, gdy ustawienia zmieniłyby wybrany model; z wybranym modelem Kimi zawsze zaczyna od nowa.",
+        "pt": "Goose, Qwen Code e Kimi não iniciam se as definições desviassem o modelo escolhido; com modelo escolhido, o Kimi começa sempre do zero.",
+        "ru": "Goose, Qwen Code и Kimi не запустятся, если настройки увели бы с выбранной модели; с моделью Kimi всегда начинает заново.",
+        "tr": "Ayarlar seçilen modeli değiştirecekse Goose, Qwen Code ve Kimi başlamaz; model seçiliyken Kimi her zaman yeni sohbet açar.",
+        "zh": "如果设置会改走别的模型，Goose、Qwen Code 和 Kimi 将拒绝启动；选了模型时，Kimi 总是开始新对话。"
+      },
+      {
+        "de": "Entfallen: lokale Modelle und OpenRouter bei Hermes. Eine fortgesetzte Session blieb bei ihren ersten Einstellungen.",
+        "en": "Removed: local models and OpenRouter for Hermes. A resumed session kept its first settings.",
+        "el": "Καταργήθηκαν τοπικά μοντέλα και OpenRouter στο Hermes: μια συνεδρία που συνεχιζόταν κρατούσε τις πρώτες της ρυθμίσεις.",
+        "es": "Eliminados los modelos locales y OpenRouter en Hermes: una sesión reanudada conservaba sus primeros ajustes.",
+        "fr": "Retiré : modèles locaux et OpenRouter pour Hermes. Une session reprise gardait ses premiers réglages.",
+        "it": "Rimossi modelli locali e OpenRouter in Hermes: una sessione ripresa manteneva le prime impostazioni.",
+        "ja": "Hermes のローカルモデルと OpenRouter を削除しました。再開したセッションは最初の設定のままでした。",
+        "pl": "Usunięto modele lokalne i OpenRouter w Hermes: wznowiona sesja zachowywała pierwsze ustawienia.",
+        "pt": "Removidos os modelos locais e o OpenRouter no Hermes: uma sessão retomada mantinha as primeiras definições.",
+        "ru": "Убраны локальные модели и OpenRouter в Hermes: продолженная сессия сохраняла первые настройки.",
+        "tr": "Hermes'te yerel modeller ve OpenRouter kaldırıldı: sürdürülen bir oturum ilk ayarlarında kalıyordu.",
+        "zh": "Hermes 移除了本地模型和 OpenRouter：恢复的会话会沿用最初的设置。"
+      },
+      {
         "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
         "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
         "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",

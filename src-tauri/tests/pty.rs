@@ -2653,6 +2653,7 @@ fn model_profile() -> Profile {
                 ("M_PROFILE".to_owned(), "local".to_owned()),
             ]
             .into(),
+            adapter: None,
         }),
         lmstudio: None,
         llamaapp: None,

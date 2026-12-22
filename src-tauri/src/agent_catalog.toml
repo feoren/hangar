@@ -187,6 +187,10 @@
 #                    the model only from a variable). args go where model_args go; env is
 #                    applied last, after the profile's env and its secret_env, so a real
 #                    provider key never goes to the local server.
+#                    adapter = "opencode" | "pi" | "omp" | "aider" | "qwen" | "goose" | "kimi": for a program that takes no address
+#                    and model from arguments or variables; Hangar hands them over from the
+#                    env values HANGAR_LOCAL_BASE, HANGAR_LOCAL_MODEL and HANGAR_LOCAL_KEY,
+#                    which such an entry must set (src-tauri/src/local_adapter.rs).
 #                    Placeholders in args and env values: {model} and {base} (the server's base
 #                    URL, http://127.0.0.1:11434 for Ollama, http://127.0.0.1:1234 for LM
 #                    Studio, http://127.0.0.1:9931 for Llama (llama.app), http://127.0.0.1:8080
@@ -214,7 +218,8 @@
 #                    `remote` launch for: { openrouter = "login_required", ollama = "...",
 #                    lmstudio = "...", llamaapp = "...", strata = "...", unsloth = "..." }, each one of own_models_only, config_file_only,
 #                    login_required, no_model_per_start, key_as_argument_only, other_protocol,
-#                    writes_user_settings (an unknown name is an error, and so is a reason beside a
+#                    writes_user_settings, resume_keeps_model, keeps_first_settings,
+#                    sub_agents_switch_model (an unknown name is an error, and so is a reason beside a
 #                    launch). Settings > Providers shows it in its table; a source with neither a
 #                    launch nor a reason shows as "not checked".
 #                    docs/wiki/pages/syntheses/cloud-models-per-agent.md,
@@ -474,13 +479,15 @@ agent_program = "copilot"
 # `--model` sets the provider's model id before COPILOT_MODEL (changelog 1.0.109,
 # https://raw.githubusercontent.com/github/copilot-cli/main/changelog.md). GitHub sign-in is not
 # required with an own provider: https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli.
-# No LM Studio: neither GitHub nor LM Studio documents that route
-# (docs/wiki/pages/syntheses/local-models-per-agent.md).
 # LM Studio the same way: GitHub's BYOK page takes any OpenAI-compatible server with its /v1 URL,
 # and LM Studio serves POST /v1/responses (lmstudio.ai/docs/developer/openai-compat); only the
 # value "responses" is documented for COPILOT_PROVIDER_WIRE_API.
-# Llama (llama.app) and Strata the same way as LM Studio: both serve POST /v1/responses.
-local = { ollama = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses" } }, lmstudio = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses" } }, llamaapp = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses" } }, strata = { args = ["--model", "{model}"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses" } } }
+# Llama (llama.app), Strata and Unsloth (with its key) the same way as LM Studio: all serve
+# POST /v1/responses; Magnitude serves it below /inference.
+# `--excluded-tools=task` takes the sub-agents away: their tool and a custom agent's `model:` named
+# another model (measured with 1.0.129; built-in agents and a resumed session keep the session's).
+# COPILOT_PROVIDERS_CONFIG is emptied, so no file of further providers is read for the session.
+local = { ollama = { args = ["--model", "{model}", "--excluded-tools=task"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses", COPILOT_PROVIDERS_CONFIG = "" } }, lmstudio = { args = ["--model", "{model}", "--excluded-tools=task"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses", COPILOT_PROVIDERS_CONFIG = "" } }, llamaapp = { args = ["--model", "{model}", "--excluded-tools=task"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses", COPILOT_PROVIDERS_CONFIG = "" } }, strata = { args = ["--model", "{model}", "--excluded-tools=task"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses", COPILOT_PROVIDERS_CONFIG = "" } }, unsloth = { args = ["--model", "{model}", "--excluded-tools=task"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/v1", COPILOT_PROVIDER_API_KEY = "{key}", COPILOT_PROVIDER_WIRE_API = "responses", COPILOT_PROVIDERS_CONFIG = "" } }, magnitude = { args = ["--model", "{model}", "--excluded-tools=task"], env = { COPILOT_PROVIDER_BASE_URL = "{base}/inference/v1", COPILOT_PROVIDER_API_KEY = "{key:}", COPILOT_PROVIDER_WIRE_API = "responses", COPILOT_PROVIDERS_CONFIG = "" } } }
 # OpenRouter through the same provider variables, without the wire API (chat completions, which
 # OpenRouter serves). Measured 2026-12-05 with 1.0.121 against a local probe server, headless and
 # interactive: the id keeps its `/` and `:free`, the key arrives as a Bearer token, no GitHub
@@ -525,16 +532,13 @@ commands = ["kimi"]
 capabilities = { pre_edit_block = true, context_inject = false, per_session_config = false, hook_format = "kimi_user_config", measured = true, min_version = "2.10.2" }
 skill_dirs = { global = [".kimi-code/skills", ".agents/skills"], project = [".kimi-code/skills", ".agents/skills"] }
 resume_args = ["--continue"]
-# A model from the environment alone: KIMI_MODEL_* define a provider in memory that wins over
-# default_model and writes nothing (docs/en/configuration/env-vars.md); with it the TUI counts as
-# signed in, so no /login (envOverlay.ts, tui welcome.ts at 62402f17). The key is required, a
-# placeholder serves a local server; the OpenAI provider type takes any /v1 base.
-# Llama (llama.app) and Strata: the OpenAI provider type with their /v1 base; from the docs only,
-# not installed here.
-local = { ollama = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:ollama}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, lmstudio = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:lm-studio}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, llamaapp = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:llama-app}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, strata = { env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:strata}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } } }
-# OpenRouter through the same KIMI_MODEL_* provider, with the key in the variable. From the docs
-# and the source only, not installed here (docs/wiki/pages/syntheses/cloud-models-per-agent.md).
-remote = { openrouter = { protocol = "openai", env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}" } } }
+# A model from the environment alone: KIMI_MODEL_* define a provider in memory and write nothing
+# (docs/en/configuration/env-vars.md). A session with a chosen model never resumes: a resumed
+# conversation keeps its own model, and a resumed sub-agent keeps it even when the model is named
+# with `-m`. No start while config.toml has `[secondary_model]`, which moves sub-agents to another
+# model (measured with 2.10.2, docs/wiki/pages/sources/local-guard-measurement.md).
+local = { ollama = { adapter = "kimi", env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:ollama}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, lmstudio = { adapter = "kimi", env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:lm-studio}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, llamaapp = { adapter = "kimi", env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:llama-app}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, strata = { adapter = "kimi", env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:strata}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, unsloth = { adapter = "kimi", env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/v1" } }, magnitude = { adapter = "kimi", env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key:magnitude}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}/inference/v1" } } }
+remote = { openrouter = { protocol = "openai", adapter = "kimi", env = { KIMI_MODEL_NAME = "{model}", KIMI_MODEL_API_KEY = "{key}", KIMI_MODEL_PROVIDER_TYPE = "openai", KIMI_MODEL_BASE_URL = "{base}" } } }
 icon = "K"
 homepage = "https://github.com/MoonshotAI/kimi-code"
 install_windows = "irm https://code.kimi.com/kimi-code/install.ps1 | iex"
@@ -552,21 +556,12 @@ skill_dirs = { global = [".qwen/skills", ".agents/skills"], project = [".qwen/sk
 # per-session system settings file (QWEN_CODE_SYSTEM_SETTINGS_PATH):
 # docs/wiki/pages/syntheses/agent-gate-adapters.md.
 capabilities = { pre_edit_block = true, context_inject = true, per_session_config = true, hook_format = "qwen_system_settings", measured = true, min_version = "0.27.2" }
-# OpenAI-compatible auth from the environment alone: OPENAI_API_KEY, OPENAI_BASE_URL and
-# OPENAI_MODEL must all be set, so the key is a dummy (getAuthTypeFromEnv in
-# packages/cli/src/utils/modelConfigUtils.ts; docs/users/configuration/auth.md, both at
-# https://github.com/QwenLM/qwen-code/tree/1a5c8bb49fa388b81e4df8dcf7b37f47a3d8ca07). `--auth-type
-# openai` because a saved security.auth.selectedType wins over the environment
-# (packages/cli/src/config/config.ts); Ollama and LM Studio are named as OpenAI-compatible servers
-# in docs/users/configuration/model-providers.md.
-# Llama (llama.app) and Strata: the same OpenAI-compatible variables; from the docs only, not installed
-# here.
-local = { ollama = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:ollama}", OPENAI_MODEL = "{model}" } }, lmstudio = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:lm-studio}", OPENAI_MODEL = "{model}" } }, llamaapp = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:llama-app}", OPENAI_MODEL = "{model}" } }, strata = { args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:strata}", OPENAI_MODEL = "{model}" } } }
-# OpenRouter (ADR 0038): the same OpenAI-compatible auth with OpenRouter's base and the key as
-# OPENAI_API_KEY; a provider-specific key variable alone does not select the auth type
-# (docs/users/configuration/auth.md at https://github.com/QwenLM/qwen-code/tree/e35f2ce0d71aade418a0d1104351c3d8b5c5692a,
-# which names OpenRouter with OPENAI_BASE_URL=https://openrouter.ai/api/v1).
-remote = { openrouter = { protocol = "openai", args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}", OPENAI_API_KEY = "{key}", OPENAI_MODEL = "{model}" } } }
+# `--auth-type openai` because a saved auth type wins over the environment. No start while a
+# settings file (project, user or system) has `modelProviders` or `providerProtocol`: they win over
+# arguments and variables and can send prompts and key elsewhere (measured with 0.31.0,
+# docs/wiki/pages/sources/local-guard-measurement.md).
+local = { ollama = { adapter = "qwen", args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:ollama}", OPENAI_MODEL = "{model}" } }, lmstudio = { adapter = "qwen", args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:lm-studio}", OPENAI_MODEL = "{model}" } }, llamaapp = { adapter = "qwen", args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:llama-app}", OPENAI_MODEL = "{model}" } }, strata = { adapter = "qwen", args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key:strata}", OPENAI_MODEL = "{model}" } }, unsloth = { adapter = "qwen", args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/v1", OPENAI_API_KEY = "{key}", OPENAI_MODEL = "{model}" } }, magnitude = { adapter = "qwen", args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}/inference/v1", OPENAI_API_KEY = "{key:magnitude}", OPENAI_MODEL = "{model}" } } }
+remote = { openrouter = { protocol = "openai", adapter = "qwen", args = ["--auth-type", "openai", "--model", "{model}"], env = { OPENAI_BASE_URL = "{base}", OPENAI_API_KEY = "{key}", OPENAI_MODEL = "{model}" } } }
 icon = "Q"
 homepage = "https://github.com/QwenLM/qwen-code"
 install_windows = "irm https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1 | iex"
@@ -616,12 +611,16 @@ capabilities = { pre_edit_block = true, context_inject = false, per_session_conf
 # (`opencode debug agents --standalone` lists the copy); 1.x is not measured and gets no copies:
 # docs/wiki/pages/sources/sub-agent-formats-measurement.md.
 agent_program = "opencode"
-# The model is a key of its configuration (`model`, from 2.x also `providers.<id>.settings`), which
-# OpenCode reads from OPENCODE_CONFIG_CONTENT. Not offered: that variable already carries Hangar's
-# gate plugin, a catalog launch cannot merge two JSON objects (`{` and `}` are placeholder
-# characters), 1.x and 2.x differ in schema, and an id missing from OpenCode's own list silently
-# starts another model (measured 2.4.4): docs/wiki/pages/sources/provider-probe-measurement.md.
-model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only", magnitude = "config_file_only" }
+# The model is a key of its configuration, which OpenCode 2.x reads from OPENCODE_CONFIG_CONTENT.
+# For a local server Hangar declares the model there as the provider `hangar-local`, merged with
+# the gate's plugin, starts `--standalone` and first asks `opencode models` whether the model is
+# listed: the user's own settings can shut the provider out, and OpenCode would then answer with
+# another model (src-tauri/src/local_adapter.rs). Offered from 2.4.6; 1.x has another schema.
+# Measured: docs/wiki/pages/sources/local-adapter-measurement.md. Not OpenRouter: an id missing
+# from OpenCode's own list silently starts another model (measured 2.4.4):
+# docs/wiki/pages/sources/provider-probe-measurement.md.
+model_sources_not = { openrouter = "config_file_only" }
+local = { ollama = { adapter = "opencode", env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:ollama}" } }, lmstudio = { adapter = "opencode", env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:lm-studio}" } }, llamaapp = { adapter = "opencode", env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:llama-app}" } }, strata = { adapter = "opencode", env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:strata}" } }, unsloth = { adapter = "opencode", env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key}" } }, magnitude = { adapter = "opencode", env = { HANGAR_LOCAL_BASE = "{base}/inference/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:magnitude}" } } }
 icon = "O"
 homepage = "https://opencode.ai"
 install_windows = "npm install -g @opencode/cli"
@@ -650,11 +649,16 @@ instruction_args = ["--read", "{file}"]
 # 0.86.2 against a local probe server: POST /v1/chat/completions with the chosen model and the key.
 # Magnitude: the openai/ route as for Llama, below /inference/v1; measured 2026-12-22 with
 # Magnitude 0.3.48 and Aider.
-# Not Unsloth: its key could only go in OPENAI_API_KEY (an argument would be visible to other
-# programs), and a user's .aider.conf.yml or a project's .env wins over the environment (measured
-# above), so a real OpenAI key from there would be sent to Unsloth. Hence `model_sources_not` below.
-local = { ollama = { args = ["--model", "ollama_chat/{model}"], env = { OLLAMA_API_BASE = "{base}" } }, lmstudio = { args = ["--model", "lm_studio/{model}"], env = { LM_STUDIO_API_BASE = "{base}/v1", LM_STUDIO_API_KEY = "dummy-api-key" } }, llamaapp = { args = ["--model", "openai/{model}", "--openai-api-base", "{base}/v1", "--openai-api-key", "llama-app"] }, strata = { args = ["--model", "openai/{model}", "--openai-api-base", "{base}/v1", "--openai-api-key", "strata"] }, magnitude = { args = ["--model", "openai/{model}", "--openai-api-base", "{base}/inference/v1", "--openai-api-key", "magnitude"] } }
-model_sources_not = { unsloth = "config_file_only" }
+# Unsloth: its key goes in AIDER_OPENAI_API_KEY (never an argument), which wins over the user's
+# .aider.conf.yml and a .env's OPENAI_API_KEY, and the address as a flag, which wins over every
+# file, so the key only goes to the address it was entered for. Only a .env that names
+# AIDER_OPENAI_API_KEY replaces it, towards that same server. Measured 2026-12-22 with 0.86.2.
+# Every entry names the model for commits, summaries (`--weak-model`) and edits too, and pins the
+# address: a flag for the openai/ route, `--set-env` for Ollama and LM Studio, since a project's
+# .env wins over variables. Hangar adds `--model-settings-file` with `aider/extra_params`, which
+# Aider applies last, or a project's .aider.model.settings.yml could send the requests elsewhere
+# (measured with 0.86.2, docs/wiki/pages/sources/local-adapter-measurement.md).
+local = { ollama = { adapter = "aider", args = ["--model", "ollama_chat/{model}", "--weak-model", "ollama_chat/{model}", "--editor-model", "ollama_chat/{model}", "--set-env", "OLLAMA_API_BASE={base}"], env = { OLLAMA_API_BASE = "{base}", HANGAR_LOCAL_BASE = "{base}", HANGAR_LOCAL_MODEL = "ollama_chat/{model}" } }, lmstudio = { adapter = "aider", args = ["--model", "lm_studio/{model}", "--weak-model", "lm_studio/{model}", "--editor-model", "lm_studio/{model}", "--set-env", "LM_STUDIO_API_BASE={base}/v1"], env = { LM_STUDIO_API_BASE = "{base}/v1", LM_STUDIO_API_KEY = "dummy-api-key", HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "lm_studio/{model}" } }, llamaapp = { adapter = "aider", args = ["--model", "openai/{model}", "--weak-model", "openai/{model}", "--editor-model", "openai/{model}", "--openai-api-base", "{base}/v1", "--openai-api-key", "llama-app"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "openai/{model}" } }, strata = { adapter = "aider", args = ["--model", "openai/{model}", "--weak-model", "openai/{model}", "--editor-model", "openai/{model}", "--openai-api-base", "{base}/v1", "--openai-api-key", "strata"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "openai/{model}" } }, unsloth = { adapter = "aider", args = ["--model", "openai/{model}", "--weak-model", "openai/{model}", "--editor-model", "openai/{model}", "--openai-api-base", "{base}/v1"], env = { AIDER_OPENAI_API_KEY = "{key}", HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "openai/{model}" } }, magnitude = { adapter = "aider", args = ["--model", "openai/{model}", "--weak-model", "openai/{model}", "--editor-model", "openai/{model}", "--openai-api-base", "{base}/inference/v1", "--openai-api-key", "magnitude"], env = { HANGAR_LOCAL_BASE = "{base}/inference/v1", HANGAR_LOCAL_MODEL = "openai/{model}" } } }
 # OpenRouter (ADR 0038): LiteLLM's openrouter/ prefix with OPENROUTER_API_KEY
 # (https://aider.chat/docs/llms/openrouter.html). The base is pinned so a project's own .env
 # cannot send the key elsewhere: LiteLLM takes OPENROUTER_API_BASE (litellm/main.py, the
@@ -688,29 +692,16 @@ install_windows = "Invoke-WebRequest -Uri \"https://raw.githubusercontent.com/aa
 install_unix = "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash"
 latest = { github = "aaif-goose/goose", tag_prefix = "v" }
 self_update = { args = ["update"], aware = true }
-# Ollama from the environment alone: GOOSE_PROVIDER and GOOSE_MODEL override the config file for
-# the process (documentation/docs/guides/config-files.md; `GOOSE_PROVIDER=ollama` in
-# documentation/docs/guides/custom-distributions.md), OLLAMA_HOST is the Ollama provider's host
-# (documentation/docs/getting-started/providers.md), all at
-# https://github.com/aaif-goose/goose/tree/v1.61.1. `goose session` takes the provider from the
-# environment before the config file (crates/goose-cli/src/session/builder.rs). The documented
-# `goose session` options have no model flag, so the model goes only into GOOSE_MODEL; on a
-# resume the session's saved provider and model win (same file). No LM Studio: the docs name the
-# provider only as "LM Studio" in `goose configure`, not its id
-# (docs/wiki/pages/syntheses/local-models-per-agent.md).
-# LM Studio: the declarative provider `lmstudio` reads its host from LMSTUDIO_HOST and appends
-# /v1/chat/completions itself, without a key (crates/oi-kit-providers/src/declarative/definitions/
-# lmstudio.json and declarative.rs at v1.61.1).
-local = { ollama = { env = { GOOSE_PROVIDER = "ollama", GOOSE_MODEL = "{model}", OLLAMA_HOST = "{base}" } }, lmstudio = { env = { GOOSE_PROVIDER = "lmstudio", GOOSE_MODEL = "{model}", LMSTUDIO_HOST = "{base}" } } }
-# OpenRouter (ADR 0038): the same variables as for Ollama, with OpenRouter's key variable
-# OPENROUTER_API_KEY (https://goose-docs.ai/docs/getting-started/providers,
-# https://goose-docs.ai/docs/guides/config-files). Provider id and key name from the source:
-# OPENROUTER_PROVIDER_NAME = "openrouter" and ConfigKey "OPENROUTER_API_KEY" in
-# crates/oi-kit-providers/src/openrouter.rs at v1.61.1. The host is pinned so a config file
-# cannot send the key elsewhere: OPENROUTER_HOST, default https://openrouter.ai, with api/v1/...
-# appended by the provider (same file and crates/goose/src/providers/openrouter_def.rs); a
-# variable wins over the config files (`get_param`, crates/goose/src/config/base.rs, v1.61.1).
-remote = { openrouter = { protocol = "origin", env = { GOOSE_PROVIDER = "openrouter", GOOSE_MODEL = "{model}", OPENROUTER_API_KEY = "{key}", OPENROUTER_HOST = "{base}" } } }
+# A session starts and resumes at the chosen provider and model: `--provider` and `--model` also on a resume,
+# sub-agents through GOOSE_SUBAGENT_PROVIDER and GOOSE_SUBAGENT_MODEL, no tool shim model, and no
+# start while a recipe names a provider or model, which would win over those (measured with 1.64.0,
+# docs/wiki/pages/sources/local-guard-measurement.md). Left open: an agent file with `model:` lets
+# a `provider` argument of the sub-agent tool win. The host is pinned, so a config file cannot
+# send OpenRouter's key elsewhere. No Magnitude: an agent file can name a model for a sub-agent,
+# and Magnitude answers an unknown name with another model without saying so.
+local = { ollama = { adapter = "goose", args = ["--provider", "ollama", "--model", "{model}"], env = { GOOSE_PROVIDER = "ollama", GOOSE_MODEL = "{model}", GOOSE_SUBAGENT_PROVIDER = "ollama", GOOSE_SUBAGENT_MODEL = "{model}", GOOSE_TOOLSHIM = "false", OLLAMA_HOST = "{base}" } }, lmstudio = { adapter = "goose", args = ["--provider", "lmstudio", "--model", "{model}"], env = { GOOSE_PROVIDER = "lmstudio", GOOSE_MODEL = "{model}", GOOSE_SUBAGENT_PROVIDER = "lmstudio", GOOSE_SUBAGENT_MODEL = "{model}", GOOSE_TOOLSHIM = "false", LMSTUDIO_HOST = "{base}" } }, llamaapp = { adapter = "goose", args = ["--provider", "openai", "--model", "{model}"], env = { GOOSE_PROVIDER = "openai", GOOSE_MODEL = "{model}", GOOSE_SUBAGENT_PROVIDER = "openai", GOOSE_SUBAGENT_MODEL = "{model}", GOOSE_TOOLSHIM = "false", OPENAI_HOST = "{base}", OPENAI_BASE_PATH = "v1/chat/completions", OPENAI_API_KEY = "{key:llama-app}" } }, strata = { adapter = "goose", args = ["--provider", "openai", "--model", "{model}"], env = { GOOSE_PROVIDER = "openai", GOOSE_MODEL = "{model}", GOOSE_SUBAGENT_PROVIDER = "openai", GOOSE_SUBAGENT_MODEL = "{model}", GOOSE_TOOLSHIM = "false", OPENAI_HOST = "{base}", OPENAI_BASE_PATH = "v1/chat/completions", OPENAI_API_KEY = "{key:strata}" } }, unsloth = { adapter = "goose", args = ["--provider", "openai", "--model", "{model}"], env = { GOOSE_PROVIDER = "openai", GOOSE_MODEL = "{model}", GOOSE_SUBAGENT_PROVIDER = "openai", GOOSE_SUBAGENT_MODEL = "{model}", GOOSE_TOOLSHIM = "false", OPENAI_HOST = "{base}", OPENAI_BASE_PATH = "v1/chat/completions", OPENAI_API_KEY = "{key}" } } }
+remote = { openrouter = { protocol = "origin", adapter = "goose", args = ["--provider", "openrouter", "--model", "{model}"], env = { GOOSE_PROVIDER = "openrouter", GOOSE_MODEL = "{model}", GOOSE_SUBAGENT_PROVIDER = "openrouter", GOOSE_SUBAGENT_MODEL = "{model}", GOOSE_TOOLSHIM = "false", OPENROUTER_API_KEY = "{key}", OPENROUTER_HOST = "{base}" } } }
+model_sources_not = { magnitude = "sub_agents_switch_model" }
 
 [[agent]]
 id = "crush"
@@ -740,9 +731,13 @@ capabilities = { pre_edit_block = true, context_inject = false, per_session_conf
 # an id with `/` and `:free`. Measured 2026-12-05 with 1.8.0 against a local probe server (the base
 # set in a test models.json, since the program offers no variable for it), headless and
 # interactive: docs/wiki/pages/sources/provider-probe-measurement.md. The address is the program's
-# own; the user's models.json can change it. Ollama and LM Studio only through models.json.
+# own; the user's models.json can change it.
+# Local servers: Pi takes no address from arguments or variables, so Hangar loads an extension of
+# its own with `-e` that registers the chosen model as the provider `hangar-local`
+# (src-tauri/src/local_adapter.rs). Without that extension `--provider hangar-local` stops Pi.
+# Measured with 1.8.0: docs/wiki/pages/sources/local-adapter-measurement.md.
 remote = { openrouter = { protocol = "openai", args = ["--model", "openrouter/{model}"], env = { OPENROUTER_API_KEY = "{key}" } } }
-model_sources_not = { ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only", magnitude = "config_file_only" }
+local = { ollama = { adapter = "pi", args = ["--provider", "hangar-local", "--model", "{model}"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:ollama}" } }, lmstudio = { adapter = "pi", args = ["--provider", "hangar-local", "--model", "{model}"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:lm-studio}" } }, llamaapp = { adapter = "pi", args = ["--provider", "hangar-local", "--model", "{model}"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:llama-app}" } }, strata = { adapter = "pi", args = ["--provider", "hangar-local", "--model", "{model}"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:strata}" } }, unsloth = { adapter = "pi", args = ["--provider", "hangar-local", "--model", "{model}"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key}" } }, magnitude = { adapter = "pi", args = ["--provider", "hangar-local", "--model", "{model}"], env = { HANGAR_LOCAL_BASE = "{base}/inference/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:magnitude}" } } }
 icon = "Pi"
 homepage = "https://github.com/earendil-works/pi"
 install_windows = "powershell -c \"irm https://pi.dev/install.ps1 | iex\""
@@ -758,12 +753,12 @@ commands = ["omp"]
 # Pi's extension with `-e <file>`; Oh My Pi also gates ast_edit and reads every edit mode:
 # docs/wiki/pages/syntheses/agent-gate-adapters.md.
 capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "omp_extension", measured = true, min_version = "19.8.8" }
-# Ollama and LM Studio are built-in, keyless providers found without a models.yml entry; their
-# bases come from OLLAMA_BASE_URL (no /v1) and LM_STUDIO_BASE_URL (with /v1). `--model
-# <provider>/<id>` picks the model; OMP_SKIP_SETUP skips the first-run setup scenes. docs/providers.md,
-# docs/cli-reference.md and docs/environment-variables.md at
-# https://github.com/can1357/oh-my-pi/tree/deddfd6134fbe856ef01cc306fb716fe6b91daa4/docs.
-local = { ollama = { args = ["--model", "ollama/{model}"], env = { OLLAMA_BASE_URL = "{base}", OMP_SKIP_SETUP = "1" } }, lmstudio = { args = ["--model", "lm-studio/{model}"], env = { LM_STUDIO_BASE_URL = "{base}/v1", OMP_SKIP_SETUP = "1" } } }
+# Every server through Hangar's extension (as for Pi) and a settings overlay (`--config`), which
+# names the model for every role (titles, sub-agents, advisor and the like), allows no fallback to
+# another model and switches off the tools that call models of their own. Without it titles and
+# sub-agents went to the roles the user's settings name (src-tauri/src/local_adapter.rs, measured
+# with 19.8.9: docs/wiki/pages/sources/local-adapter-measurement.md).
+local = { ollama = { adapter = "omp", args = ["--model", "hangar-local/{model}", "--smol", "hangar-local/{model}", "--slow", "hangar-local/{model}", "--plan", "hangar-local/{model}"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:ollama}", OMP_SKIP_SETUP = "1" } }, lmstudio = { adapter = "omp", args = ["--model", "hangar-local/{model}", "--smol", "hangar-local/{model}", "--slow", "hangar-local/{model}", "--plan", "hangar-local/{model}"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:lm-studio}", OMP_SKIP_SETUP = "1" } }, llamaapp = { adapter = "omp", args = ["--model", "hangar-local/{model}", "--smol", "hangar-local/{model}", "--slow", "hangar-local/{model}", "--plan", "hangar-local/{model}"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:llama-app}", OMP_SKIP_SETUP = "1" } }, strata = { adapter = "omp", args = ["--model", "hangar-local/{model}", "--smol", "hangar-local/{model}", "--slow", "hangar-local/{model}", "--plan", "hangar-local/{model}"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:strata}", OMP_SKIP_SETUP = "1" } }, unsloth = { adapter = "omp", args = ["--model", "hangar-local/{model}", "--smol", "hangar-local/{model}", "--slow", "hangar-local/{model}", "--plan", "hangar-local/{model}"], env = { HANGAR_LOCAL_BASE = "{base}/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key}", OMP_SKIP_SETUP = "1" } }, magnitude = { adapter = "omp", args = ["--model", "hangar-local/{model}", "--smol", "hangar-local/{model}", "--slow", "hangar-local/{model}", "--plan", "hangar-local/{model}"], env = { HANGAR_LOCAL_BASE = "{base}/inference/v1", HANGAR_LOCAL_MODEL = "{model}", HANGAR_LOCAL_KEY = "{key:magnitude}", OMP_SKIP_SETUP = "1" } } }
 # OpenRouter as a built-in provider with OPENROUTER_API_KEY and `--model openrouter/<id>`
 # (docs/providers.md, docs/cli-reference.md at https://github.com/can1357/oh-my-pi/tree/aa7699e,
 # v19.4.4). From the docs only, not installed here; ids outside its built-in list are open.
@@ -819,7 +814,11 @@ name = "Mistral Vibe"
 capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "vibe_hooks", measured = true, min_version = "3.2.7" }
 commands = ["vibe"]
 resume_args = ["--continue"]
-model_sources_not = { ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only", magnitude = "config_file_only" }
+# The model could come from VIBE_PROVIDERS, VIBE_MODELS and VIBE_ACTIVE_MODEL (they win over the
+# user's and the project's config.toml), but a resumed conversation keeps the model it had, so
+# `--continue` can answer with another provider (measured with 3.2.7,
+# docs/wiki/pages/sources/local-adapter-measurement.md).
+model_sources_not = { ollama = "resume_keeps_model", lmstudio = "resume_keeps_model", llamaapp = "resume_keeps_model", strata = "resume_keeps_model", unsloth = "resume_keeps_model", magnitude = "resume_keeps_model" }
 icon = "V"
 homepage = "https://github.com/mistralai/mistral-vibe"
 install_windows = "uv tool install mistral-vibe"
@@ -866,19 +865,11 @@ skill_dirs = { global = [".hermes/skills"], project = [".hermes/skills", ".agent
 # Its gateway runs on with CREATE_BREAKAWAY_FROM_JOB; without the job's leave Hermes stops with
 # "windows_breakaway_unavailable".
 job_breakaway = true
-# Ollama: `--provider ollama` (an alias of the custom endpoint) with the endpoint from
-# CUSTOM_BASE_URL. `--base-url` and `--api-key` are parsed but not passed on to the classic chat
-# (`_CHAT_PASSTHROUGH` in hermes_cli/main.py at bb834a2), so `--provider custom --base-url` stops
-# with "provider 'custom' resolved without credentials"; the alias with CUSTOM_BASE_URL answered
-# through Ollama when run on 2026-11-27 (docs/wiki/pages/syntheses/local-models-per-agent.md).
-local = { ollama = { args = ["chat", "--cli", "--provider", "ollama", "-m", "{model}"], env = { CUSTOM_BASE_URL = "{base}/v1" } }, lmstudio = { args = ["chat", "--provider", "lmstudio", "-m", "{model}"] } }
-# OpenRouter: `--provider openrouter` with OPENROUTER_API_KEY and OPENROUTER_BASE_URL from the
-# environment, which also skips the first-run setup question. Measured 2026-12-05 with 0.22.2
-# against a local probe server (headless and interactive): the id keeps its `/` and `:free`, no
-# setup, the key arrives as a Bearer token. A key in ~/.hermes/.env wins over the environment
-# (override), so a user with their own key there uses that one
-# (docs/wiki/pages/sources/provider-probe-measurement.md).
-remote = { openrouter = { protocol = "openai", args = ["chat", "--cli", "--provider", "openrouter", "-m", "{model}"], env = { OPENROUTER_API_KEY = "{key}", OPENROUTER_BASE_URL = "{base}" } } }
+# No local server and no OpenRouter: every chat runs in one background gateway per profile, which
+# keeps the environment it was started with, and no flag passes an address on. A running gateway
+# would take a session to another server or model, and that cannot be told from outside (measured
+# with 0.22.2, docs/wiki/pages/sources/local-adapter-measurement.md).
+model_sources_not = { openrouter = "keeps_first_settings", ollama = "keeps_first_settings", lmstudio = "keeps_first_settings", llamaapp = "keeps_first_settings", strata = "keeps_first_settings", unsloth = "keeps_first_settings", magnitude = "keeps_first_settings" }
 icon = "He"
 homepage = "https://github.com/NousResearch/hermes-agent"
 install_windows = "iex (irm https://hermes-agent.nousresearch.com/install.ps1)"

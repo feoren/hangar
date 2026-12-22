@@ -1719,6 +1719,12 @@ export const pt: Dictionary = {
     "[{program} não pode passar uma chave ao {server}, e o {server} só responde com uma. Inicie outro programa ou desative a chave no servidor.]",
   "terminal.localDefaultOnly":
     "[{program} só alcança o {server} no endereço padrão. Redefina o endereço nas Configurações, em Provedores, e reinicie a sessão.]",
+  "terminal.localNotHeld":
+    "[Não foi possível limitar o {program} ao modelo escolhido, por isso nada foi iniciado. Atualiza o {program}, remove os teus fornecedores das suas definições ou inicia sem modelo escolhido.]",
+  "terminal.modelSettings":
+    "[{file} define modelos ou fornecedores próprios ou não pode ser lido. O {program} poderia sair do modelo escolhido, por isso nada foi iniciado. Remove a entrada ou inicia sem modelo escolhido.]",
+  "terminal.modelNeedsVersion":
+    "[O {program} só respeita o modelo escolhido a partir da versão {version}. Atualiza o {program} ou inicia sem modelo escolhido.]",
   "terminal.localGone":
     "[{program} não pode mais usar o {server}. Feche esta sessão e inicie o {program} de novo com outro modelo.]",
   "terminal.localModelGone":
@@ -1752,6 +1758,10 @@ export const pt: Dictionary = {
   "providers.reason.key_as_argument_only": "A chave ficaria visível a outros programas",
   "providers.reason.other_protocol": "Outra interface",
   "providers.reason.writes_user_settings": "Substituiria a sua escolha padrão",
+  "providers.reason.resume_keeps_model": "Retomar mantém o modelo anterior",
+  "providers.reason.keeps_first_settings": "O serviço mantém as primeiras definições",
+  "providers.reason.sub_agents_switch_model": "Os subagentes podem mudar de modelo",
+  "providers.reason.needs_newer_version": "Precisa de uma versão mais recente",
   "model.searchCloud": "Buscar modelo…",
   "model.searchCloudHint": "Buscar em todos os modelos do {provider}",
   "model.top": "Top {count}",

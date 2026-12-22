@@ -2548,10 +2548,7 @@ commands=['x']
         sorted.sort_unstable();
         assert_eq!(
             sorted,
-            [
-                "aider", "claude", "codex", "copilot", "goose", "hermes", "kimi", "omp", "pi",
-                "qwen"
-            ]
+            ["aider", "claude", "codex", "copilot", "goose", "kimi", "omp", "pi", "qwen"]
         );
         // Every entry starts with an OpenRouter id, passes a cmd.exe launcher, keeps the key out
         // of its arguments and hands it over in a variable.
@@ -2642,9 +2639,7 @@ commands=['x']
         };
         assert_eq!(efforts("claude"), ["low", "medium", "high"]);
         assert_eq!(efforts("codex"), ["low", "medium", "high"]);
-        for id in [
-            "aider", "copilot", "goose", "hermes", "kimi", "omp", "pi", "qwen",
-        ] {
+        for id in ["aider", "copilot", "goose", "kimi", "omp", "pi", "qwen"] {
             assert!(efforts(id).is_empty(), "{id}");
         }
         // Aider and Goose get OpenRouter's address pinned, so a project's .env or config file
@@ -2720,22 +2715,6 @@ commands=['x']
             env_of(&copilot, "COPILOT_PROVIDER_API_KEY").as_deref(),
             Some(KEY)
         );
-        let hermes = model("hermes");
-        assert_eq!(
-            hermes.args,
-            [
-                "chat",
-                "--cli",
-                "--provider",
-                "openrouter",
-                "-m",
-                "qwen/qwen3-coder:free"
-            ]
-        );
-        assert_eq!(
-            env_of(&hermes, "OPENROUTER_BASE_URL").as_deref(),
-            Some("https://openrouter.ai/api/v1")
-        );
         for id in ["pi", "omp"] {
             assert_eq!(
                 model(id).args,
@@ -2783,19 +2762,27 @@ commands=['x']
                 }
             );
         }
-        assert_eq!(support("hermes").llamaapp, SourceSupport::Unchecked);
-        assert_eq!(support("goose").strata, SourceSupport::Unchecked);
-        assert_eq!(claude.unsloth, SourceSupport::Yes);
-        assert_eq!(support("qwen").unsloth, SourceSupport::Unchecked);
-        assert_eq!(claude.magnitude, SourceSupport::Yes);
-        assert_eq!(support("aider").magnitude, SourceSupport::Yes);
-        assert_eq!(support("qwen").magnitude, SourceSupport::Unchecked);
-        // Aider takes the others but not Unsloth: its own config and .env override the key.
-        assert_eq!(support("aider").strata, SourceSupport::Yes);
+        // Not offered where a session could end up at another model or address.
+        let hermes = support("hermes");
+        for found in [hermes.openrouter, hermes.ollama, hermes.magnitude] {
+            let reason = NoReason::KeepsFirstSettings;
+            assert_eq!(found, SourceSupport::No { reason });
+        }
+        let goose = support("goose");
+        assert_eq!(goose.openrouter, SourceSupport::Yes);
+        assert_eq!(goose.strata, SourceSupport::Yes);
+        let reason = NoReason::SubAgentsSwitchModel;
+        assert_eq!(goose.magnitude, SourceSupport::No { reason });
+        for id in ["qwen", "kimi"] {
+            let found = support(id);
+            for source in [found.openrouter, found.unsloth, found.magnitude] {
+                assert_eq!(source, SourceSupport::Yes, "{id}");
+            }
+        }
         assert_eq!(
-            support("aider").unsloth,
+            support("vibe").ollama,
             SourceSupport::No {
-                reason: NoReason::ConfigFileOnly
+                reason: NoReason::ResumeKeepsModel
             }
         );
         assert_eq!(
@@ -2806,12 +2793,7 @@ commands=['x']
         );
         let pi = support("pi");
         assert_eq!(pi.openrouter, SourceSupport::Yes);
-        assert_eq!(
-            pi.ollama,
-            SourceSupport::No {
-                reason: NoReason::ConfigFileOnly
-            }
-        );
+        assert_eq!(pi.ollama, SourceSupport::Yes);
         assert_eq!(
             support("amp").openrouter,
             SourceSupport::No {
@@ -2909,7 +2891,19 @@ commands=['x']
                 "KIMI_MODEL_API_KEY",
                 "llama-app",
             ),
-            ("qwen", ModelSource::Lmstudio, "OPENAI_API_KEY", "lm-studio"),
+            ("pi", ModelSource::Strata, "HANGAR_LOCAL_KEY", "strata"),
+            (
+                "opencode",
+                ModelSource::Magnitude,
+                "HANGAR_LOCAL_KEY",
+                "magnitude",
+            ),
+            (
+                "omp",
+                ModelSource::Llamaapp,
+                "HANGAR_LOCAL_KEY",
+                "llama-app",
+            ),
         ];
         let catalog = builtin().unwrap();
         let agent = |id: &str| {
@@ -2970,7 +2964,6 @@ commands=['x']
             // Aider's LM Studio key stays a fixed dummy: a project's `.env` can move its base
             // address, and a real key would follow it.
             ("aider", ModelSource::Lmstudio),
-            ("goose", ModelSource::Ollama),
         ] {
             let launch = started(id, source);
             assert_eq!(launch.key, None, "{id} {source:?}");
@@ -2987,6 +2980,22 @@ commands=['x']
                 .map(LocalSpecs::keyless)
                 .unwrap_or_default()
         };
+        // Unsloth demands its key: every program that takes it gets it from the keychain, never
+        // as an argument.
+        for id in ["pi", "opencode", "omp", "copilot", "aider"] {
+            let launch = started(id, ModelSource::Unsloth);
+            assert_eq!(
+                launch.key,
+                Some(KeyOwner::Local(LocalServer::Unsloth)),
+                "{id}"
+            );
+            assert!(launch.args.iter().all(|arg| !arg.contains("{key")), "{id}");
+            let filled = fill_key(&launch.env, Some("TESTMARKER-key"));
+            assert!(
+                filled.iter().any(|(_, v)| v.as_str() == "TESTMARKER-key"),
+                "{id}"
+            );
+        }
         use LocalServer::{Llamaapp, Lmstudio, Magnitude, Ollama, Strata};
         for id in ["codex", "aider"] {
             assert_eq!(
@@ -2995,10 +3004,7 @@ commands=['x']
                 "{id}"
             );
         }
-        for id in ["goose", "omp", "hermes"] {
-            assert_eq!(keyless(id), [Ollama, Lmstudio], "{id}");
-        }
-        for id in ["claude", "kimi", "qwen", "copilot"] {
+        for id in ["claude", "kimi", "copilot", "pi", "opencode", "omp"] {
             assert!(keyless(id).is_empty(), "{id}");
         }
     }
@@ -3036,42 +3042,29 @@ commands=['x']
         // Llama (llama.app) and Strata speak the OpenAI and Anthropic APIs: only the programs
         // that take an OpenAI-compatible or Anthropic base URL for one start are entered
         // (docs/wiki/pages/syntheses/local-models-per-agent.md); the others stay unchecked.
-        let all = vec![
-            LocalServer::Ollama,
-            LocalServer::Lmstudio,
-            LocalServer::Llamaapp,
-            LocalServer::Strata,
-        ];
-        // Unsloth only where the program takes a bearer key from a variable that nothing in the
-        // project can override: Claude Code and Codex CLI. Aider's environment loses to the user's
-        // .aider.conf.yml and a project's .env, so a real OpenAI key could end up at Unsloth.
-        let mut with_unsloth = all.clone();
-        with_unsloth.push(LocalServer::Unsloth);
-        // Magnitude only where it was measured: Claude Code, Codex CLI and Aider.
-        let with_magnitude = |mut servers: Vec<LocalServer>| {
-            servers.push(LocalServer::Magnitude);
-            servers
-        };
-        assert_eq!(servers("claude"), with_magnitude(with_unsloth.clone()));
-        assert_eq!(servers("codex"), with_magnitude(with_unsloth));
-        assert_eq!(servers("aider"), with_magnitude(all.clone()));
+        // Every server where the program takes address and model for one start
+        // (docs/wiki/pages/syntheses/local-models-per-agent.md, the table of the current state).
+        let every = LocalServer::ALL.to_vec();
+        for id in [
+            "claude", "codex", "aider", "copilot", "omp", "pi", "opencode", "kimi", "qwen",
+        ] {
+            assert_eq!(servers(id), every, "{id}");
+        }
+        // Goose without Magnitude, which would answer an agent file's model name with another one.
+        let goose: Vec<_> = every
+            .iter()
+            .copied()
+            .filter(|server| *server != LocalServer::Magnitude)
+            .collect();
+        assert_eq!(servers("goose"), goose);
         assert!(servers("gemini").is_empty());
-        assert_eq!(servers("hermes"), both);
-        assert_eq!(servers("qwen"), all);
-        assert_eq!(servers("omp"), both);
-        // Goose takes the model only from GOOSE_MODEL; Kimi from KIMI_MODEL_*.
-        assert_eq!(servers("goose"), both);
-        assert_eq!(servers("copilot"), all);
-        assert_eq!(servers("kimi"), all);
         // Evidenced as not startable against a local server from argv and env alone
         // (docs/wiki/pages/syntheses/local-models-per-agent.md).
         for id in [
             "antigravity",
             "cursor",
             "kiro",
-            "opencode",
             "crush",
-            "pi",
             "forge",
             "kode",
             "cline",
@@ -3079,6 +3072,7 @@ commands=['x']
             "droid",
             "amp",
             "openclaw",
+            "hermes",
         ] {
             assert!(servers(id).is_empty(), "{id}");
         }
@@ -3254,15 +3248,33 @@ commands=['x']
                 &Default::default(),
             )
             .unwrap();
-            assert_eq!(launch.args[..2], strings(&["--model", "openai/m"])[..]);
+            assert_eq!(
+                launch.args[..6],
+                strings(&[
+                    "--model",
+                    "openai/m",
+                    "--weak-model",
+                    "openai/m",
+                    "--editor-model",
+                    "openai/m"
+                ])[..]
+            );
             // The flags beat the user's .aider.conf.yml and a project's .env, which would
             // otherwise send the request to another server or with another key.
             assert_eq!(
-                launch.args[2..4],
+                launch.args[6..8],
                 strings(&["--openai-api-base", &format!("{base}/v1")])[..]
             );
-            assert_eq!(launch.args[4], "--openai-api-key");
-            assert!(launch.env.is_empty());
+            assert_eq!(launch.args[8], "--openai-api-key");
+            assert_eq!(
+                launch.env.get(..),
+                Some(
+                    &[
+                        ("HANGAR_LOCAL_BASE".to_owned(), format!("{base}/v1")),
+                        ("HANGAR_LOCAL_MODEL".to_owned(), "openai/m".to_owned()),
+                    ][..]
+                )
+            );
         }
         // Unsloth: the key never goes into an argument; it is `{key}` in a variable, filled from
         // the keychain at the start, and the launch names the server as the key's owner.
@@ -3352,6 +3364,10 @@ commands=['x']
             strings(&[
                 "--model",
                 "openai/hf:a/b/c.gguf",
+                "--weak-model",
+                "openai/hf:a/b/c.gguf",
+                "--editor-model",
+                "openai/hf:a/b/c.gguf",
                 "--openai-api-base",
                 "http://127.0.0.1:10100/inference/v1",
                 "--openai-api-key",
@@ -3370,7 +3386,19 @@ commands=['x']
             &Default::default(),
         )
         .unwrap();
-        assert_eq!(launch.args, strings(&["--model", "lm_studio/m"]));
+        assert_eq!(
+            launch.args,
+            strings(&[
+                "--model",
+                "lm_studio/m",
+                "--weak-model",
+                "lm_studio/m",
+                "--editor-model",
+                "lm_studio/m",
+                "--set-env",
+                "LM_STUDIO_API_BASE=http://127.0.0.1:1234/v1",
+            ])
+        );
         assert!(launch.env.contains(&(
             "LM_STUDIO_API_BASE".into(),
             "http://127.0.0.1:1234/v1".into()
@@ -3388,31 +3416,15 @@ commands=['x']
             )
             .unwrap()
         };
-        // Hermes reaches Ollama through its `ollama` alias, the endpoint from CUSTOM_BASE_URL.
-        let hermes = ollama("hermes", "qwen3:8b");
-        assert_eq!(
-            hermes.args,
-            strings(&["chat", "--cli", "--provider", "ollama", "-m", "qwen3:8b"])
-        );
-        assert_eq!(
-            hermes.env,
-            vec![(
-                "CUSTOM_BASE_URL".to_owned(),
-                "http://127.0.0.1:11434/v1".to_owned()
-            )]
-        );
-        // Goose: no model argument, the model and the host go into the environment.
-        let goose = ollama("goose", "qwen3:8b");
-        assert!(goose.args.is_empty());
-        assert!(goose
-            .env
-            .contains(&("GOOSE_MODEL".into(), "qwen3:8b".into())));
-        assert!(goose
-            .env
-            .contains(&("OLLAMA_HOST".into(), "http://127.0.0.1:11434".into())));
         // Copilot CLI: the empty key is set, not left out.
         let copilot = ollama("copilot", "qwen3:8b");
-        assert_eq!(copilot.args, strings(&["--model", "qwen3:8b"]));
+        assert_eq!(
+            copilot.args,
+            strings(&["--model", "qwen3:8b", "--excluded-tools=task"])
+        );
+        assert!(copilot
+            .env
+            .contains(&("COPILOT_PROVIDERS_CONFIG".into(), String::new())));
         assert!(copilot
             .env
             .contains(&("COPILOT_PROVIDER_API_KEY".into(), "{key:}".into())));
@@ -3430,13 +3442,7 @@ commands=['x']
                 (!servers.is_empty()).then_some((agent.id.as_str(), servers))
             })
             .collect();
-        assert_eq!(
-            default_only,
-            [
-                ("codex", both.clone()),
-                ("hermes", vec![LocalServer::Lmstudio])
-            ]
-        );
+        assert_eq!(default_only, [("codex", both.clone())]);
         // Every other entry carries the address set in Settings.
         let set = {
             let mut set = crate::local_address::LocalAddresses::default();
@@ -3541,6 +3547,7 @@ commands=['x']
             ollama: Some(crate::start_model::LocalLaunch {
                 args: strings(&["--model", "{model}"]),
                 env: Default::default(),
+                adapter: None,
             }),
             lmstudio: None,
             llamaapp: None,

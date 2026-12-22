@@ -1,7 +1,7 @@
 // Sidebar state: which sessions exist and which one is visible.
 // A pure reducer, so the logic can be tested without UI and without backend.
 
-import type { SessionInfo, Worktree } from "./api";
+import type { Profile, SessionInfo, SessionModel, Worktree } from "./api";
 import { hasMarker, type Marker } from "./marker";
 import {
   agentGroupOrder,
@@ -336,6 +336,19 @@ export function runningUpdateId(
     (s) => s.kind === "update" && s.profileId === profileId && s.status !== "exited",
   );
   return found?.id ?? null;
+}
+
+/**
+ * A program that can resume was asked to, with a chosen model, and started fresh all the same:
+ * Kimi Code would leave the chosen model on a resume (ADR 0022). The session has to say so, since
+ * the earlier conversation may still stand above it.
+ */
+export function startedFresh(
+  info: Pick<SessionInfo, "resumed">,
+  model: SessionModel | null,
+  profile: Pick<Profile, "resumeArgs"> | undefined,
+): boolean {
+  return info.resumed !== true && model !== null && (profile?.resumeArgs?.length ?? 0) > 0;
 }
 
 /** Running backend sessions that the UI does not know about (after a reload). */

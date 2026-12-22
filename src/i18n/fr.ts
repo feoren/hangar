@@ -1744,6 +1744,12 @@ export const fr: Dictionary = {
     "[{program} ne peut pas transmettre de clé à {server}, et {server} ne répond qu'avec une clé. Lance un autre programme ou désactive la clé sur le serveur.]",
   "terminal.localDefaultOnly":
     "[{program} n'atteint {server} qu'à son adresse par défaut. Réinitialise l'adresse dans les Réglages, sous Fournisseurs, puis relance la session.]",
+  "terminal.localNotHeld":
+    "[Impossible de limiter {program} au modèle choisi, rien n'a donc démarré. Mets {program} à jour, retire tes fournisseurs de ses réglages ou démarre sans modèle choisi.]",
+  "terminal.modelSettings":
+    "[{file} définit ses propres modèles ou fournisseurs, ou est illisible. {program} pourrait quitter le modèle choisi, rien n'a donc démarré. Retire l'entrée ou démarre sans modèle choisi.]",
+  "terminal.modelNeedsVersion":
+    "[{program} ne respecte le modèle choisi qu'à partir de la version {version}. Mets {program} à jour ou démarre sans modèle choisi.]",
   "terminal.localGone":
     "[{program} ne peut plus utiliser {server}. Ferme cette session et relance {program} avec un autre modèle.]",
   "terminal.localModelGone":
@@ -1777,6 +1783,10 @@ export const fr: Dictionary = {
   "providers.reason.key_as_argument_only": "La clé serait visible par d’autres programmes",
   "providers.reason.other_protocol": "Autre interface",
   "providers.reason.writes_user_settings": "Écraserait son choix par défaut",
+  "providers.reason.resume_keeps_model": "La reprise garde le modèle précédent",
+  "providers.reason.keeps_first_settings": "Le service de fond garde ses premiers réglages",
+  "providers.reason.sub_agents_switch_model": "Les sous-agents peuvent changer de modèle",
+  "providers.reason.needs_newer_version": "Nécessite une version plus récente",
   "model.searchCloud": "Chercher un modèle…",
   "model.searchCloudHint": "Chercher parmi tous les modèles de {provider}",
   "model.top": "Top {count}",

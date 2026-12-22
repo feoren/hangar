@@ -2813,3 +2813,15 @@ Pages changed: [[0051-one-language-at-a-time]], [[catalog]], [[0014-session-link
 ## [2026-12-22] ingest | A project's settings against the start's model address
 Measured Claude Code and Codex CLI against two probe servers. A start with a local or OpenRouter model now tells Claude Code that the start decides the route, so settings files cannot redirect it.
 Pages changed: [[claude-address-measurement]], [[0022-models-and-local-llm-servers]], [[0038-cloud-model-providers]], overview, index.
+
+## [2026-12-22] ingest | Local models for more agents: adapters for OpenCode, Pi and Oh My Pi
+Twelve agent programs against a probe server. OpenCode, Pi, Oh My Pi, Goose, Qwen Code, Copilot CLI and Aider now take more local servers; OpenCode is checked with `opencode models` before every start; Vibe and further Hermes servers stay out because a resumed conversation or a running gateway keeps its earlier setting.
+Pages changed: [[local-adapter-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], index.
+
+## [2026-12-22] ingest | A local session stays local
+Hostile settings against two probe servers. OpenCode, Oh My Pi, Copilot CLI and Aider are held at the local model; Goose, Qwen Code and Hermes are no longer offered; Claude Code and Kimi remain open.
+Pages changed: [[local-leak-measurement]], [[local-adapter-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[cloud-models-per-agent]], index.
+
+## [2026-12-22] ingest | Checks before the start bring Goose and Qwen Code back
+Goose and Qwen Code are offered again, Kimi Code now with all six servers; a settings file that would move the session stops the start, Kimi never resumes a chosen model, Aider is pinned without a model entry.
+Pages changed: [[local-guard-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[cloud-models-per-agent]], index.

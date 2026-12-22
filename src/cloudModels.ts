@@ -11,6 +11,7 @@ import {
   keyNeededProblem,
   keyRefusedProblem,
   localGoneProblem,
+  modelHoldProblem,
   modelGoneProblem,
   modelUncheckedProblem,
 } from "./localServers";
@@ -386,6 +387,7 @@ export function startProblem(error: string, t: Translate): string {
     keyNeededProblem(error, t) ??
     keyRefusedProblem(error, t) ??
     localGoneProblem(error, t) ??
+    modelHoldProblem(error, t) ??
     modelGoneProblem(error, t) ??
     modelUncheckedProblem(error, t) ??
     t("terminal.startFailed", { error })

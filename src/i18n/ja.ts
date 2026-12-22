@@ -1731,6 +1731,12 @@ export const ja: Dictionary = {
     "[{program} は {server} にキーを渡せず、{server} はキーがないと応答しません。別のプログラムを起動するか、サーバー側のキーをオフにしてください。]",
   "terminal.localDefaultOnly":
     "[{program} は {server} に既定のアドレスでしか接続できません。設定の「プロバイダー」でアドレスをリセットしてから、セッションを再起動してください。]",
+  "terminal.localNotHeld":
+    "[{program} を選択したモデルに限定できなかったため、何も起動しませんでした。{program} を更新するか、その設定から独自のプロバイダーを削除するか、モデルを選ばずに起動してください。]",
+  "terminal.modelSettings":
+    "[{file} が独自のモデルやプロバイダーを指定しているか、読み取れません。{program} が選択したモデルから外れる可能性があるため、何も起動しませんでした。該当の項目を削除するか、モデルを選ばずに起動してください。]",
+  "terminal.modelNeedsVersion":
+    "[{program} が選択したモデルを守るのはバージョン {version} 以降です。{program} を更新するか、モデルを選ばずに起動してください。]",
   "terminal.localGone":
     "[{program} は {server} を使えなくなりました。このセッションを閉じて、別のモデルで {program} を起動し直してください。]",
   "terminal.localModelGone":
@@ -1764,6 +1770,10 @@ export const ja: Dictionary = {
   "providers.reason.key_as_argument_only": "キーが他のプログラムから見えてしまう",
   "providers.reason.other_protocol": "別のインターフェース",
   "providers.reason.writes_user_settings": "既定の選択を上書きしてしまう",
+  "providers.reason.resume_keeps_model": "再開すると以前のモデルのままになる",
+  "providers.reason.keeps_first_settings": "バックグラウンドサービスが最初の設定を保持する",
+  "providers.reason.sub_agents_switch_model": "サブエージェントがモデルを切り替えられる",
+  "providers.reason.needs_newer_version": "新しいバージョンが必要",
   "model.searchCloud": "モデルを検索…",
   "model.searchCloudHint": "{provider} のすべてのモデルを検索",
   "model.top": "トップ {count}",

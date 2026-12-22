@@ -76,7 +76,7 @@ your own accounts, on your own machine. The desktop app is open source under the
   Face and installs the one you pick in Ollama or LM Studio. _Settings > Providers_ gives every
   local server its own address and key; keys stay in your system's keychain.
 - **Hundreds of models through OpenRouter.** Enter your OpenRouter key in Settings, and Claude
-  Code, Codex CLI, GitHub Copilot CLI, Aider, Qwen Code, Goose, Hermes Agent, Pi, Oh My Pi and
+  Code, Codex CLI, GitHub Copilot CLI, Aider, Qwen Code, Goose, Pi, Oh My Pi and
   Kimi Code CLI start with any OpenRouter model that can use tools. The start menu offers the
   week's top 20 from OpenRouter's ranking, refreshed by itself, and a search through all the
   others. The key stays in your system's keychain. Settings > Providers lists which agent can use

@@ -12,6 +12,7 @@ import {
   defaultOnlyPrograms,
   localGoneProblem,
   modelFileName,
+  modelHoldProblem,
   modelGoneProblem,
   modelUncheckedProblem,
   parseLocalAddresses,
@@ -177,6 +178,26 @@ describe("the refusals name the newer servers", () => {
     expect(localGoneProblem("Aider cannot run against Llama", en)).toBeNull();
   });
 
+  it("says what to do when a start could not keep the chosen model", () => {
+    const file = "C:\\work\\a b\\.qwen\\settings.json";
+    const redirect = modelHoldProblem(
+      `Qwen Code would leave the chosen model because of the settings in ${file}`,
+      en,
+    );
+    expect(redirect).toContain(file);
+    expect(redirect).toContain("Qwen Code");
+    expect(modelHoldProblem("Goose keeps a chosen model only from version 1.64.0", en)).toContain(
+      "1.64.0",
+    );
+    expect(
+      modelHoldProblem("OpenCode cannot be limited to the chosen local model: x", en),
+    ).toContain("OpenCode");
+    expect(modelHoldProblem("boom", en)).toBeNull();
+    expect(localGoneProblem("Hermes Agent cannot run against OpenRouter", en)).toContain(
+      "OpenRouter",
+    );
+  });
+
   it("reads Magnitude in every refusal a local server can have", () => {
     expect(
       defaultAddressProblem(
@@ -241,8 +262,9 @@ describe("localGoneProblem", () => {
     expect(localGoneProblem(NO_LOCAL_ERROR, createTranslator("de"))).toBe(
       "[Claude Code kann Ollama nicht mehr nutzen. Schließ diese Session und starte Claude Code mit einem anderen Modell neu.]",
     );
-    // A cloud provider's refusal reads the same up to the name; it is not a local server.
-    expect(localGoneProblem("Aider cannot run against OpenRouter", en)).toBeNull();
+    // A cloud provider the program no longer runs against reads the same and needs the same step.
+    expect(localGoneProblem("Aider cannot run against OpenRouter", en)).toContain("OpenRouter");
+    expect(localGoneProblem("Aider cannot run against Another", en)).toBeNull();
     expect(localGoneProblem(`${NO_LOCAL_ERROR}, not at all`, en)).toBeNull();
     expect(localGoneProblem(DEFAULT_ONLY_ERROR, en)).toBeNull();
     // The session's notice goes the same way.

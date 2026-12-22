@@ -40,6 +40,10 @@ export const REASON_KEYS: Readonly<Record<NoReason, MessageKey>> = {
   key_as_argument_only: "providers.reason.key_as_argument_only",
   other_protocol: "providers.reason.other_protocol",
   writes_user_settings: "providers.reason.writes_user_settings",
+  resume_keeps_model: "providers.reason.resume_keeps_model",
+  keeps_first_settings: "providers.reason.keeps_first_settings",
+  sub_agents_switch_model: "providers.reason.sub_agents_switch_model",
+  needs_newer_version: "providers.reason.needs_newer_version",
 };
 
 function isReason(value: unknown): value is NoReason {

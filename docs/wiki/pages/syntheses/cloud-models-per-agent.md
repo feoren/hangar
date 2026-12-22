@@ -24,6 +24,11 @@ argument.
 
 All sources were read on 2026-11-30.
 
+> [!warning] Contradiction
+> Hermes Agent is listed below as offered. Since 2026-12-22 it is not: its running gateway keeps its
+> first environment. Qwen Code, Goose and Kimi Code are offered with a check before the start
+> ([[local-guard-measurement]], [[local-models-per-agent]]).
+
 ## Offered (version 1)
 
 | Agent | Args | Env | Sources |

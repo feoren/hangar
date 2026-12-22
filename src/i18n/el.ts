@@ -1751,6 +1751,12 @@ export const el: Dictionary = {
     "[Το {program} δεν μπορεί να περάσει κλειδί στο {server}, και το {server} απαντά μόνο με κλειδί. Ξεκίνα άλλο πρόγραμμα ή κλείσε το κλειδί στον διακομιστή.]",
   "terminal.localDefaultOnly":
     "[Το {program} φτάνει στο {server} μόνο στην προεπιλεγμένη διεύθυνση. Επανάφερε τη διεύθυνση στις Ρυθμίσεις, στους Παρόχους, και ξεκίνα ξανά τη συνεδρία.]",
+  "terminal.localNotHeld":
+    "[Το {program} δεν μπόρεσε να περιοριστεί στο επιλεγμένο μοντέλο, γι' αυτό δεν ξεκίνησε τίποτα. Ενημέρωσε το {program}, αφαίρεσε δικούς σου παρόχους από τις ρυθμίσεις του ή ξεκίνα χωρίς επιλεγμένο μοντέλο.]",
+  "terminal.modelSettings":
+    "[Το {file} ορίζει δικά του μοντέλα ή παρόχους ή δεν διαβάζεται. Το {program} θα μπορούσε να αφήσει το επιλεγμένο μοντέλο, γι' αυτό δεν ξεκίνησε τίποτα. Αφαίρεσε την καταχώριση ή ξεκίνα χωρίς επιλεγμένο μοντέλο.]",
+  "terminal.modelNeedsVersion":
+    "[Το {program} τηρεί το επιλεγμένο μοντέλο μόνο από την έκδοση {version}. Ενημέρωσε το {program} ή ξεκίνα χωρίς επιλεγμένο μοντέλο.]",
   "terminal.localGone":
     "[Το {program} δεν μπορεί πλέον να χρησιμοποιήσει το {server}. Κλείσε αυτή τη συνεδρία και ξεκίνα ξανά το {program} με άλλο μοντέλο.]",
   "terminal.localModelGone":
@@ -1784,6 +1790,10 @@ export const el: Dictionary = {
   "providers.reason.key_as_argument_only": "Το κλειδί θα φαινόταν σε άλλα προγράμματα",
   "providers.reason.other_protocol": "Διαφορετική διεπαφή",
   "providers.reason.writes_user_settings": "Θα αντικαθιστούσε την προεπιλογή του",
+  "providers.reason.resume_keeps_model": "Η συνέχιση κρατά το προηγούμενο μοντέλο",
+  "providers.reason.keeps_first_settings": "Η υπηρεσία φόντου κρατά τις πρώτες ρυθμίσεις",
+  "providers.reason.sub_agents_switch_model": "Οι υπο-πράκτορες μπορούν να αλλάξουν μοντέλο",
+  "providers.reason.needs_newer_version": "Χρειάζεται νεότερη έκδοση",
   "model.searchCloud": "Αναζήτηση μοντέλου…",
   "model.searchCloudHint": "Αναζήτηση σε όλα τα μοντέλα του {provider}",
   "model.top": "Top {count}",

@@ -29,6 +29,14 @@ pub enum NoReason {
     OtherProtocol,
     /// Starting this way would save the choice as the program's new default.
     WritesUserSettings,
+    /// A resumed conversation keeps the model it had, whatever the start names.
+    ResumeKeepsModel,
+    /// A background service keeps the settings of its first start for later sessions.
+    KeepsFirstSettings,
+    /// Sub-agents can be given another provider or model than the session's.
+    SubAgentsSwitchModel,
+    /// Offered only from a newer version of the program than the installed one.
+    NeedsNewerVersion,
 }
 
 /// `model_sources_not = { openrouter = "login_required", ... }` of a catalog entry.
@@ -73,6 +81,35 @@ pub struct ModelSupport {
     pub strata: SourceSupport,
     pub unsloth: SourceSupport,
     pub magnitude: SourceSupport,
+}
+
+impl ModelSupport {
+    /// The installed version is too old for the program's cloud models.
+    pub fn openrouter_needs_newer_version(&mut self) {
+        if self.openrouter == SourceSupport::Yes {
+            self.openrouter = SourceSupport::No {
+                reason: NoReason::NeedsNewerVersion,
+            };
+        }
+    }
+
+    /// The installed version is too old for the program's local models.
+    pub fn local_needs_newer_version(&mut self) {
+        for source in [
+            &mut self.ollama,
+            &mut self.lmstudio,
+            &mut self.llamaapp,
+            &mut self.strata,
+            &mut self.unsloth,
+            &mut self.magnitude,
+        ] {
+            if *source == SourceSupport::Yes {
+                *source = SourceSupport::No {
+                    reason: NoReason::NeedsNewerVersion,
+                };
+            }
+        }
+    }
 }
 
 fn support(offered: bool, not: Option<NoReason>) -> SourceSupport {
@@ -271,6 +308,7 @@ mod tests {
                 protocol: crate::start_model::Protocol::Openai,
                 args: Vec::new(),
                 env: Default::default(),
+                adapter: None,
             }),
         };
         let cloud = SourceNots {

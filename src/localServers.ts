@@ -116,7 +116,13 @@ const KEY_NEEDED =
 const KEY_REFUSED =
   /^The (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth|Magnitude) server refused the stored key$/;
 const NO_LOCAL =
-  /^(.{1,200}) cannot run against (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth|Magnitude)$/;
+  /^(.{1,200}) cannot run against (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth|Magnitude|OpenRouter)$/;
+// The refusals of a start that could not keep the chosen model (start_model.rs `ProviderExcluded`,
+// `SettingsRedirect`, `NeedsVersion`).
+const NOT_HELD = /^(.{1,200}) cannot be limited to the chosen local model:/;
+const SETTINGS_REDIRECT =
+  /^(.{1,200}?) would leave the chosen model because of the settings in (.{1,400})$/;
+const NEEDS_VERSION = /^(.{1,200}) keeps a chosen model only from version ([0-9][0-9.]{0,20})$/;
 // Only a server that answers an unknown model name with another model is asked before a start
 // (start_model.rs `LocalServer::substitutes_unknown`).
 const MODEL_GONE = /^(Magnitude) no longer lists the model '([^'\s]{1,160})'; pick another model$/;
@@ -140,6 +146,23 @@ function programAndServer(
 export function defaultAddressProblem(error: string, t: Translate): string | null {
   const found = programAndServer(DEFAULT_ONLY, error);
   return found === null ? null : t("terminal.localDefaultOnly", found);
+}
+
+/**
+ * The notice for a start refused because the program could have left the chosen model, with what
+ * to do about it; `null` for any other error.
+ */
+export function modelHoldProblem(error: string, t: Translate): string | null {
+  const redirect = SETTINGS_REDIRECT.exec(error);
+  if (redirect?.[1] !== undefined && redirect[2] !== undefined) {
+    return t("terminal.modelSettings", { program: redirect[1], file: redirect[2] });
+  }
+  const version = NEEDS_VERSION.exec(error);
+  if (version?.[1] !== undefined && version[2] !== undefined) {
+    return t("terminal.modelNeedsVersion", { program: version[1], version: version[2] });
+  }
+  const program = NOT_HELD.exec(error)?.[1];
+  return program === undefined ? null : t("terminal.localNotHeld", { program });
 }
 
 /**

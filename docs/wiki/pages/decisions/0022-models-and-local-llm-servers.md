@@ -41,6 +41,11 @@ Facts this decision rests on (checked 2026-11-27 against the official docs; the 
 
 ## Decision
 
+> [!warning] Contradiction
+> Older amendments below speak of Hermes Agent, "not offered" for OpenCode and
+> Pi and "not checked" for Aider with Unsloth and for Magnitude. The amendments of 2026-12-22 at the
+> end and [[local-models-per-agent]] give the current state.
+
 ### Catalog (`agent_catalog.toml`, `profiles.toml`)
 Three new optional fields per agent, also accepted in a user's `[[profile]]` (a profile's value
 replaces the catalog's):
@@ -682,3 +687,57 @@ newer; it also replaces the person's sub-agent default for these sessions).
   of a trusted folder run code and are outside this; a profile that sets its own gateway through
   `env` without a model choice is not covered.
 - Codex CLI ignores these keys in project files; nothing to do there.
+
+## Amendment 2026-12-22: adapters, and every local server where a program can take it
+
+The owner wants every local server with every agent it can work with. Arguments and variables are
+not enough for some programs. Evidence: [[local-adapter-measurement]].
+
+- **`local.<server>.adapter`** = `opencode`, `pi`, `omp`, `aider`, `qwen`, `goose` or
+  `kimi` (the last three only check before the start, see below): Hangar adds what the entry's
+  arguments cannot, from its `HANGAR_LOCAL_*` values (`src-tauri/src/local_adapter.rs`). This
+  replaces the earlier rule "no file written by Hangar": Hangar writes small files into its own
+  data folder (an extension, a settings overlay, a model settings file), never the user's. The key
+  stays in the environment.
+- **OpenCode:** the configuration is merged with the gate's and the user's own
+  `OPENCODE_CONFIG_CONTENT`, also one from the profile's keychain (objects by key, lists joined,
+  the local model last). Offered from 2.4.6 (`local_adapter::OPENCODE_FROM`).
+
+## Amendment 2026-12-22: a local session stays local
+
+A session started with a local model sends nothing to another model or address: not through side
+models, sub-agents, a resume or a project's settings. What cannot be shown is not offered.
+Evidence: [[local-leak-measurement]], [[local-guard-measurement]]; the table of agents: [[local-models-per-agent]].
+
+- **OpenCode:** every built-in agent gets the model, and `policies` deny every other provider.
+  Before each process start Hangar asks `opencode models --standalone` (only the local model may be
+  listed) and `opencode debug config --standalone` (the provider may be defined once); otherwise
+  `ModelError::ProviderExcluded`. This covers project and managed settings, which rank above the
+  inline configuration. The whole process tree of a question is ended after 20 s.
+- **Oh My Pi** (from 19.8.9): a `--config` overlay names the model for every role, allows no
+  fallback and turns off the tools that call models of their own; it wins over user and project
+  settings. All six servers go this way.
+- **Copilot CLI:** `--excluded-tools=task` (a custom agent's `model:` named another model) and an
+  empty `COPILOT_PROVIDERS_CONFIG`.
+- **Aider:** the model also as weak and editor model, the address as a flag or `--set-env`, and a
+  settings file with one `aider/extra_params` entry that pins model and address over a project's. An
+  entry named like the model would turn off Aider's own rules for it (edit format, reasoning tags).
+- **Checked before the start** (`src-tauri/src/local_guard.rs`, adapters `qwen`, `goose`, `kimi`,
+  local and OpenRouter): a settings file that would move the session stops it and is named
+  (`ModelError::SettingsRedirect`). Qwen Code: `modelProviders` or `providerProtocol` in the folder's,
+  the user's or the system's settings; unreadable counts too. Goose: a recipe naming
+  `goose_provider` or `goose_model`; provider and model also go as arguments and as
+  `GOOSE_SUBAGENT_*`. Kimi Code: `[secondary_model]` in its config.
+- **Kimi Code never resumes a chosen model:** restore and reopen start it fresh with the model,
+  since a resumed sub-agent keeps the model it was created with.
+- **Removed:** Hermes Agent (local and OpenRouter; its gateway keeps the first environment). A stored
+  choice of a removed source starts nothing, also for a cloud source: `model_for_start` no longer
+  drops a cloud choice on a restore.
+- **Versions:** below an adapter's version (OpenCode 2.4.6, Oh My Pi 19.8.9, Qwen Code 0.31.0, Goose
+  1.64.0, Kimi Code 2.10.2) the menu offers no model, the table in Settings says
+  `needs_newer_version`, and a start is refused (`ModelError::NeedsVersion`).
+- **Not offered:** Goose with Magnitude, which answers an agent file's model name with another model.
+- **Open:** Goose: with an agent file that names `model:`, a `provider` argument the model passes to
+  `delegate` wins over `GOOSE_SUBAGENT_PROVIDER` and reaches a provider of the user's own. Not
+  blocked, since such agent files are common and name no provider themselves. Claude Code and
+  Codex CLI: see "the start decides the address" above.

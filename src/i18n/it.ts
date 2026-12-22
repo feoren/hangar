@@ -1727,6 +1727,12 @@ export const it: Dictionary = {
     "[{program} non può passare una chiave a {server}, e {server} risponde solo con una. Avvia un altro programma o disattiva la chiave sul server.]",
   "terminal.localDefaultOnly":
     "[{program} raggiunge {server} solo all'indirizzo predefinito. Reimposta l'indirizzo nelle Impostazioni, in Provider, poi riavvia la sessione.]",
+  "terminal.localNotHeld":
+    "[Non è stato possibile limitare {program} al modello scelto, quindi non è partito nulla. Aggiorna {program}, togli i tuoi provider dalle sue impostazioni o avvia senza scegliere un modello.]",
+  "terminal.modelSettings":
+    "[{file} indica modelli o provider propri o non è leggibile. {program} potrebbe lasciare il modello scelto, quindi non è partito nulla. Togli la voce o avvia senza scegliere un modello.]",
+  "terminal.modelNeedsVersion":
+    "[{program} rispetta il modello scelto solo dalla versione {version}. Aggiorna {program} o avvia senza scegliere un modello.]",
   "terminal.localGone":
     "[{program} non può più usare {server}. Chiudi questa sessione e avvia di nuovo {program} con un altro modello.]",
   "terminal.localModelGone":
@@ -1760,6 +1766,10 @@ export const it: Dictionary = {
   "providers.reason.key_as_argument_only": "La chiave sarebbe visibile ad altri programmi",
   "providers.reason.other_protocol": "Interfaccia diversa",
   "providers.reason.writes_user_settings": "Sovrascriverebbe la sua scelta predefinita",
+  "providers.reason.resume_keeps_model": "La ripresa mantiene il modello precedente",
+  "providers.reason.keeps_first_settings": "Il servizio tiene le prime impostazioni",
+  "providers.reason.sub_agents_switch_model": "I sotto-agenti possono cambiare modello",
+  "providers.reason.needs_newer_version": "Richiede una versione più recente",
   "model.searchCloud": "Cerca modello…",
   "model.searchCloudHint": "Cerca tra tutti i modelli di {provider}",
   "model.top": "Top {count}",

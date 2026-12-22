@@ -1720,6 +1720,12 @@ export const de = {
     "[{program} kann {server} keinen Schlüssel mitgeben, {server} antwortet aber nur mit einem. Starte ein anderes Programm oder schalte den Schlüssel am Server ab.]",
   "terminal.localDefaultOnly":
     "[{program} erreicht {server} nur unter der Standardadresse. Setz die Adresse in den Einstellungen unter Anbieter zurück und starte die Session dann neu.]",
+  "terminal.localNotHeld":
+    "[{program} ließ sich nicht auf das gewählte Modell festlegen, deshalb wurde nichts gestartet. Aktualisiere {program}, nimm eigene Anbieter aus seinen Einstellungen oder starte ohne gewähltes Modell.]",
+  "terminal.modelSettings":
+    "[{file} nennt eigene Modelle oder Anbieter oder ist nicht lesbar. {program} könnte so das gewählte Modell verlassen, deshalb wurde nichts gestartet. Entferne den Eintrag oder starte ohne gewähltes Modell.]",
+  "terminal.modelNeedsVersion":
+    "[{program} hält ein gewähltes Modell erst ab Version {version} ein. Aktualisiere {program} oder starte ohne gewähltes Modell.]",
   "terminal.localGone":
     "[{program} kann {server} nicht mehr nutzen. Schließ diese Session und starte {program} mit einem anderen Modell neu.]",
   "terminal.localModelGone":
@@ -1753,6 +1759,10 @@ export const de = {
   "providers.reason.key_as_argument_only": "Schlüssel wäre für andere Programme sichtbar",
   "providers.reason.other_protocol": "Andere Schnittstelle",
   "providers.reason.writes_user_settings": "Würde seine Standardwahl überschreiben",
+  "providers.reason.resume_keeps_model": "Fortsetzen behält das frühere Modell",
+  "providers.reason.keeps_first_settings": "Hintergrunddienst behält erste Einstellungen",
+  "providers.reason.sub_agents_switch_model": "Sub-Agenten können das Modell wechseln",
+  "providers.reason.needs_newer_version": "Braucht eine neuere Version",
   "model.searchCloud": "Modell suchen …",
   "model.searchCloudHint": "Alle Modelle von {provider} durchsuchen",
   "model.top": "Top {count}",

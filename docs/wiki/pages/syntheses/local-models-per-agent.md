@@ -2,7 +2,7 @@
 title: Local models per agent (Ollama, LM Studio, Llama, Strata, Unsloth, Magnitude)
 type: synthesis
 tags: [agents, catalog, models, ollama, lm-studio, llama-app, strata, unsloth, magnitude, local-llm]
-sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]", "[[magnitude-measurement]]"]
+sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]", "[[magnitude-measurement]]", "[[local-adapter-measurement]]", "[[local-leak-measurement]]"]
 created: 2026-11-27
 updated: 2026-12-22
 ---
@@ -16,111 +16,81 @@ or LM Studio (`{base}` = `http://127.0.0.1:1234`) server, through the `local` fi
 `src-tauri/src/agent_catalog.toml` ([[0022-models-and-local-llm-servers]], [[catalog]]). Since
 2026-12-03 `{base}` is the address set in Settings > Providers when there is one (another port or
 another computer in the network). An entry without `{base}` cannot follow it and is offered only
-while the server keeps its default address: Codex CLI (both servers) and Hermes Agent with LM
-Studio ("Server addresses" in [[0022-models-and-local-llm-servers]]).
+while the server keeps its default address: Codex CLI with Ollama and LM Studio
+("Server addresses" in [[0022-models-and-local-llm-servers]]).
 
 ## Rule
-An agent is offered for a server only when its official docs, README or source show that the
-interactive session starts against that server with a chosen model from command line arguments
-and environment variables alone: no edit of the user's config files, no prior interactive setup
-(login, `/connect`, onboarding), no file written by Hangar. Partial evidence means not offered.
-The catalog requires `{model}` in `local.*.args` or in at least one env value
-([[0022-models-and-local-llm-servers]]), so a program that takes the model only from a variable
-can be offered too.
+An agent is offered for a server only when the interactive session starts against that server with a
+chosen model for this one start, without touching the user's files or a prior setup, and when a
+session started that way sends nothing to another model or address: not through side models
+(titles, summaries, commits), sub-agents, a resume or a project's own settings. What cannot be
+shown is not offered. Hangar may hand over arguments, variables and files of its own in its data
+folder (an extension, a settings overlay; [[0022-models-and-local-llm-servers]]). The catalog
+requires `{model}` in `local.*.args` or in at least one env value.
 
-All sources were read on 2026-11-27. Source code links name the commit or tag that was read.
-Nothing on this page was run against a live server.
+Claude Code and Codex CLI were offered before this rule was tightened and have not been examined
+against all of it; see "Open".
 
-## Table
-Args are what Hangar appends after the catalog's `args`; env is set for the session.
+## Where it stands (2026-12-22)
+"measured" means the request was seen at a probe server with path and key
+([[local-leak-measurement]], [[local-adapter-measurement]]); "docs" means only the vendor's pages.
+Nothing was accepted by a real server except where [[provider-probe-measurement]] says so.
 
-| Agent | Ollama | LM Studio | Sources |
+| Agent | Offered servers | Evidence | How, and what holds the session |
 | --- | --- | --- | --- |
-| Claude Code (`claude`) | offered: `--model {model}`; `ANTHROPIC_BASE_URL={base}`, `ANTHROPIC_AUTH_TOKEN=ollama`, `ANTHROPIC_API_KEY=` (empty) | offered: `--model {model}`; `ANTHROPIC_BASE_URL={base}`, `ANTHROPIC_AUTH_TOKEN=lmstudio`, `CLAUDE_CODE_ATTRIBUTION_HEADER=0` | [[0022-models-and-local-llm-servers]] |
-| Codex CLI (`codex`) | offered: `--oss --local-provider ollama -m {model}` | offered: `--oss --local-provider lmstudio -m {model}` | [[0022-models-and-local-llm-servers]] |
-| Aider (`aider`) | offered: `--model ollama_chat/{model}`; `OLLAMA_API_BASE={base}` | offered: `--model lm_studio/{model}`; `LM_STUDIO_API_BASE={base}/v1`, `LM_STUDIO_API_KEY=dummy-api-key` | [[0022-models-and-local-llm-servers]] |
-| Hermes Agent (`hermes`) | offered: `chat --cli --provider ollama -m {model}`; `CUSTOM_BASE_URL={base}/v1` | offered: `chat --provider lmstudio -m {model}` | 1, 2 |
-| GitHub Copilot CLI (`copilot`) | offered: `--model {model}`; `COPILOT_PROVIDER_BASE_URL={base}/v1`, `COPILOT_PROVIDER_API_KEY=` (empty), `COPILOT_PROVIDER_WIRE_API=responses` | offered: the same; GitHub takes any OpenAI-compatible server with its `/v1` URL, LM Studio serves `/v1/responses` (no page names both together) | 3, 4, 5, 25 |
-| Qwen Code (`qwen`) | offered: `--auth-type openai --model {model}`; `OPENAI_BASE_URL={base}/v1`, `OPENAI_API_KEY=ollama`, `OPENAI_MODEL={model}` | offered: same args; `OPENAI_BASE_URL={base}/v1`, `OPENAI_API_KEY=lm-studio`, `OPENAI_MODEL={model}` | 6 |
-| Oh My Pi (`omp`) | offered: `--model ollama/{model}`; `OLLAMA_BASE_URL={base}`, `OMP_SKIP_SETUP=1` | offered: `--model lm-studio/{model}`; `LM_STUDIO_BASE_URL={base}/v1`, `OMP_SKIP_SETUP=1` | 7 |
-| Gemini CLI (`gemini`) | not offered: `GOOGLE_GEMINI_BASE_URL` only speaks the Gemini API, which neither server serves | not offered: same | 8 |
-| Antigravity CLI (`agy`) | not offered: Gemini API only, an API key needs `modelProvider` in its settings file, local servers only in the SDK | not offered: same | 9 |
-| Cursor CLI (`cursor-agent`) | not offered: no base URL option, sign-in required, requests go through Cursor's servers | not offered: same | 10 |
-| Kimi Code CLI (`kimi`) | offered: no args; `KIMI_MODEL_NAME={model}`, `KIMI_MODEL_API_KEY=ollama`, `KIMI_MODEL_PROVIDER_TYPE=openai`, `KIMI_MODEL_BASE_URL={base}/v1` | offered: the same with `KIMI_MODEL_API_KEY=lm-studio` | 11, 26 |
-| Kiro CLI (`kiro-cli`) | not offered: hosted models only, sign-in required | not offered: same | 12 |
-| OpenCode (`opencode`) | not offered: 2.x has no `--model` on the full TUI (only `opencode run` and `opencode mini`); 1.x would work with `OPENCODE_CONFIG_CONTENT`, but one catalog entry serves both lines | not offered: same | 13 |
-| Goose (`goose session`) | offered: no args; `GOOSE_PROVIDER=ollama`, `GOOSE_MODEL={model}`, `OLLAMA_HOST={base}` | offered: no args; `GOOSE_PROVIDER=lmstudio`, `GOOSE_MODEL={model}`, `LMSTUDIO_HOST={base}` (the provider id and host variable from the source at v1.61.1) | 14 |
-| Crush (`crush`) | not offered: local providers only through its config file, no base URL variable, no model flag | not offered: same | 15 |
-| Pi (`pi`) | not offered: Ollama and LM Studio only through `~/.pi/agent/models.json` | not offered: same | 16 |
-| ForgeCode (`forge`) | not offered: a provider needs an entry in its credentials file; env variables are migrated into that file once | not offered: same | 17 |
-| Kode CLI (`kode`) | not offered: models are profiles in `~/.kode.json`; `--model` only reaches print mode | not offered: same | 18 |
-| Cline CLI (`cline`) | not offered: `-P ollama -m <model>` works on the default address only (no base flag at the root) and Cline saves provider and model as its new default | not offered: same with `-P lmstudio` | 20 |
-| Mistral Vibe (`vibe`) | not offered: local models need `[[providers]]` and `[[models]]` in `config.toml`; `--model` picks a configured alias | not offered: same | 21 |
-| Droid (`droid`) | not offered: own models only in `customModels` of `~/.factory/settings.json` | not offered: same | 22 |
-| Amp (`amp`) | not offered: hosted models only | not offered: same | 23 |
-| OpenClaw (`openclaw tui --local`) | not offered: `openclaw tui` has no model or provider flag; Ollama needs `openclaw.json` | not offered: LM Studio only through `openclaw onboard`, which writes the config | 24 |
+| Claude Code | all six | measured in parts (Llama, Strata), else docs | variables; `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST` keeps settings files from redirecting it, sub-agents are forced onto the model ([[claude-address-measurement]]) |
+| Codex CLI | all six | measured (Llama, Strata), else docs | `-c` overrides, `--oss` |
+| OpenCode 2.4.6+ | all six | measured | adapter `opencode`: provider and `policies` in `OPENCODE_CONFIG_CONTENT`, every built-in agent on the model, two questions before each start |
+| Pi | all six | measured | adapter `pi`: extension |
+| Oh My Pi 19.8.9+ | all six | measured | adapter `omp`: extension, `--config` overlay, `--smol`, `--slow`, `--plan` |
+| Copilot CLI | all six | measured | `COPILOT_PROVIDER_*`, `--excluded-tools=task`, `COPILOT_PROVIDERS_CONFIG` emptied |
+| Aider | all six | measured | `--model`, `--weak-model`, `--editor-model`, address as a flag or `--set-env`, adapter `aider`: `--model-settings-file` |
+| Qwen Code 0.31.0+ | all six | measured (OpenAI path) | `--auth-type openai`, `OPENAI_*`, adapter `qwen`: no start with providers in a settings file |
+| Goose 1.64.0+ | all but Magnitude | measured (OpenAI and OpenRouter paths) | `--provider`, `--model`, `GOOSE_SUBAGENT_*`, adapter `goose`: no start with a recipe naming provider or model |
+| Kimi Code CLI 2.10.2+ | all six | measured (OpenAI path) | `KIMI_MODEL_*`, adapter `kimi`: no resume, no start with `[secondary_model]` |
+
+## Not offered, and why
+Settings > Providers shows one fixed reason from `model_sources_not`, "Not checked" for neither
+(`src-tauri/src/model_sources.rs`). A resumed or restored session whose stored choice is no longer
+offered starts nothing and says so; it never falls back to the program's own model.
+
+| Agent | Reason | Why |
+| --- | --- | --- |
+| Goose with Magnitude | `sub_agents_switch_model` | an agent file can name a model, and Magnitude answers an unknown name with another one |
+| Hermes Agent (also OpenRouter) | `keeps_first_settings` | a running background gateway keeps the environment of its first start |
+| Mistral Vibe | `resume_keeps_model` | a resumed conversation keeps its model |
+| Crush, ForgeCode, Kode, Droid, OpenClaw | `config_file_only` | a per-session configuration would replace the user's |
+| Cline | `writes_user_settings` | `-P` and `-m` are saved as the default |
+| Gemini CLI, Antigravity | `other_protocol` | Gemini API only |
+| Cursor, Kiro | `login_required` | sign-in through the vendor |
+| Amp | `own_models_only` | own models only |
+| any adapter below its version | `needs_newer_version` | the menu offers none either |
 
 ## Notes on the offered entries
-- **Hermes Agent, Ollama:** local Ollama is Hermes' custom endpoint ("base URL
-  `http://localhost:11434/v1`, no key"). The first entry used `--provider custom --base-url`,
-  which the owner saw fail with "provider 'custom' resolved without credentials (no endpoint or
-  API key configured)": in Hermes at `bb834a2cb329b27d67958036039d3e4fe9749a54` (2026-10-18)
-  `chat` parses `--base-url` and `--api-key` but the classic chat never receives them
-  (`_CHAT_PASSTHROUGH` and `cmd_chat` in `hermes_cli/main.py`), so the bare `custom` provider is
-  left without endpoint and key (`_raise_for_credentialless_bare_custom` in
-  `hermes_cli/runtime_provider.py`). The entry now uses the alias `ollama`, which resolves to the
-  custom endpoint, with the endpoint from `CUSTOM_BASE_URL` (an endpoint source the resolver
-  names, `_raise_if_local_alias_missing_endpoint`). Measured on Windows 11 on 2026-11-27 with
-  that Hermes and Ollama serving `gemma4:12b`: `CUSTOM_BASE_URL=http://127.0.0.1:11434/v1 hermes
-  chat --cli --provider ollama -m gemma4:12b -Q -q "Antworte nur mit OK"` answered `OK`; the same
-  with `--provider custom` failed with the message above, with and without `--api-key ollama`.
-  `--cli` keeps the classic REPL (`_resolve_use_tui`).
-- **Hermes Agent, both servers:** on an install where no provider is configured at all, the
-  classic chat shows its first-run prompt ("Run setup now?") before argv is used
-  (`_has_any_provider_configured` and `_first_run_setup_guard` in `hermes_cli/main.py`). The
-  official installer starts the setup wizard right away (source 2), so a set up Hermes is the
-  normal case; Hangar offers the entries for that case.
-- **Copilot CLI:** the variables are the ones Ollama's page gives; `--model` feeds the provider's
-  model id before `COPILOT_MODEL` (changelog 1.0.109). GitHub calls the `COPILOT_PROVIDER_*`
-  variables legacy next to `providers.json`; they take precedence over a saved `providers.json`
-  unless the user's own `COPILOT_PROVIDERS_CONFIG` names a file.
-- **Qwen Code:** all three `OPENAI_*` variables must be set for env auth, so the key is a dummy.
-  `--auth-type openai` because a saved `security.auth.selectedType` (for example Qwen OAuth) wins
-  over the environment. The interactive UI opens its auth dialog at startup only when no auth
-  type is resolved (`unAuthenticated` in `packages/cli/src/ui/auth/useAuth.ts`), and
-  `argv.authType` comes first in that resolution (`packages/cli/src/config/config.ts`).
-- **Goose:** `GOOSE_PROVIDER` and `GOOSE_MODEL` "override the config file for that process";
-  `goose session` stops with "No provider configured" only when no source has one
-  (`resolve_provider_and_model` in `crates/goose-cli/src/session/builder.rs`). The documented
-  `goose session` options list no `--provider` or `--model` (the source at v1.61.1 has them,
-  `ModelOptions` in `crates/goose-cli/src/cli.rs`); Hangar uses the documented variables. On a
-  resume, the provider and model saved with the session come before the variables (same
-  function), so a resumed Goose session keeps the model it was started with.
-- **Oh My Pi:** Ollama and LM Studio are built-in keyless providers discovered without
-  `models.yml`; a user's own `ollama` or `lm-studio` provider in `models.yml`, or one in
-  `disabledProviders`, takes precedence. Implicit Ollama uses `openai-responses`.
+- **Precedences.** OpenCode: managed settings load after the inline configuration, and a project can
+  add `policies`; both show in `models` or `debug config`, and the start is refused. Oh My Pi: the
+  `--config` overlay wins over user and project settings. Copilot: a custom agent's `model:` would
+  send another name, hence no sub-agents. Aider: a project's `.env` beats variables and
+  `.aider.model.settings.yml` can set `api_base`, hence flags and the settings file loaded last.
+- **Copilot CLI:** `--model` feeds the provider's model id before `COPILOT_MODEL` (changelog
+  1.0.109); `COPILOT_PROVIDER_*` win over a saved `providers.json` (3, 4, 5).
+- **Kimi Code CLI:** `KIMI_MODEL_*` build a provider in memory that wins over `default_model` and
+  writes nothing (11, 26). A resumed conversation, and each resumed sub-agent, keeps its own model
+  ([[local-guard-measurement]]), hence always a fresh start with a chosen one.
 
 > [!question] Unverified
-> No entry was run live. In particular: whether Oh My Pi resolves `--model ollama/...` before
-> discovery ends; the lowest Ollama version with `/v1/responses` (Copilot, Oh My Pi).
-
-- **Kimi Code CLI:** `KIMI_MODEL_*` build a provider in memory that wins over `default_model`
-  and writes nothing (env-vars.md). The TUI asks for `/login` only while no model is resolved
-  (`welcome.ts`), and the env overlay sets one (`envOverlay.ts`), so the first launch needs no
-  login; this is read from the code, the docs do not say it. The defaults for capabilities and
-  context size (`image_in,thinking`, 262144) rarely fit a local model.
-- **Goose, LM Studio:** the declarative provider definition names `lmstudio`, reads
-  `LMSTUDIO_HOST` (without `/v1`, it appends `/v1/chat/completions`) and needs no key; the
-  environment wins over the config file.
+> Whether the real Ollama, LM Studio, Llama, Strata, Unsloth and Magnitude accept what each program
+> sends.
 
 ## Open
-- OpenCode 2.x was measured on 2026-12-05 ([[provider-probe-measurement]]) and is still not offered, for
-  Ollama and LM Studio as for OpenRouter: the model comes from `OPENCODE_CONFIG_CONTENT`, which the gate
-  already uses and a catalog entry cannot merge (JSON braces, 1.x and 2.x schemas), and an id outside its
-  own list silently starts another model ([[cloud-models-per-agent]]).
-- Mistral Vibe could take `VIBE_PROVIDERS`, `VIBE_MODELS` and `VIBE_ACTIVE_MODEL` as JSON in the
-  environment (tests and source at v3.1.5); whether the environment reaches its app server is not
-  verified.
+- **Claude Code:** `CLAUDE_CODE_EXTRA_BODY` from a project can still change the model name, not the
+  address ([[0022-models-and-local-llm-servers]], "the start decides the address").
+- **Codex CLI:** provider and address keys in a project's configuration have no effect
+  ([[claude-address-measurement]]); side models and resume were not examined.
+- **Goose:** an agent file with `model:` plus a `provider` argument from the model reaches another
+  provider of the user's ([[local-guard-measurement]]).
+- Mistral Vibe takes `VIBE_PROVIDERS`, `VIBE_MODELS` and `VIBE_ACTIVE_MODEL` as JSON in the
+  environment, but a resumed conversation keeps its model ([[local-adapter-measurement]]).
 
 ## Llama (llama.app) and Strata (2026-12-07)
 Two more local servers, offered by the same rule as above. Both speak the OpenAI API under `/v1`
@@ -142,32 +112,14 @@ speaks the Gemini API. Facts read on 2026-12-07:
   is not matched against the loaded model. An API key is optional; its header for ordinary clients
   is not named.
 
-| Agent | Llama (llama.app) and Strata | Evidence |
-| --- | --- | --- |
-| Claude Code (`claude`) | offered: `--model {model}`; `ANTHROPIC_BASE_URL={base}` (no `/v1`), `ANTHROPIC_AUTH_TOKEN=llamaapp` / `strata`, `ANTHROPIC_API_KEY=` (empty), `CLAUDE_CODE_ATTRIBUTION_HEADER=0` | measured |
-| Codex CLI (`codex`) | offered: `-c model_provider=<id>`, `-c model_providers.<id>.name=...`, `.base_url={base}/v1`, `.wire_api=responses`, `-m {model}`; follows an address set in Settings | measured |
-| Aider (`aider`) | offered: `--model openai/{model} --openai-api-base {base}/v1 --openai-api-key <placeholder>` | measured |
-| GitHub Copilot CLI (`copilot`) | offered: as for LM Studio (`COPILOT_PROVIDER_BASE_URL={base}/v1`, empty key, `COPILOT_PROVIDER_WIRE_API=responses`) | docs only |
-| Kimi Code CLI (`kimi`) | offered: `KIMI_MODEL_*` with type `openai` and `{base}/v1` | docs only |
-| Qwen Code (`qwen`) | offered: `--auth-type openai --model {model}`, `OPENAI_BASE_URL={base}/v1`, a placeholder key, `OPENAI_MODEL={model}` | docs only |
-| Gemini CLI, Antigravity | not offered, `other_protocol` (Gemini API only) | as for LM Studio |
-| Cursor, Kiro | not offered, `login_required` | as for LM Studio |
-| Pi, Crush, Forge, Kode, Droid, OpenClaw, OpenCode, Vibe | not offered, `config_file_only` (Crush: `config_file_only` too) | as for LM Studio |
-| Cline | not offered, `writes_user_settings` | as for LM Studio |
-| Amp | not offered, `own_models_only` | as for LM Studio |
-| Goose, Hermes Agent, Oh My Pi | not checked: their built-in routes are provider names for Ollama and LM Studio (`GOOSE_PROVIDER=lmstudio`, `--provider lmstudio`, `lm-studio/...`), a generic OpenAI route was not looked at | open |
-
 "Measured" means run on 2026-12-07 on Windows 11 against a probe server on `127.0.0.1:9931` that
 logs the request line and answers 500: Claude Code 2.1.339 sent `POST /v1/messages` with the
 model and `Authorization: Bearer llamaapp`; Codex CLI 0.174.0 sent `GET /v1/models` and `POST
 /v1/responses` with the model `testmodel` through the `-c` provider; Aider 0.86.2 sent `POST
 /v1/chat/completions` with the model, the key from the flag. The same Aider run showed why the
 flags are used: the measuring machine's `.aider.conf.yml` held an `openai-api-base` for another
-server, which won over the environment and over `--set-env`. "Docs only" rows follow the pages and
-sources already cited for LM Studio in the table above and the vendors' statement that both servers
-are OpenAI-compatible; those programs were not installed here. Nothing ran against a real
-llama.app or Strata [UNVERIFIED]: whether their servers accept what these programs send (for
-example the Responses API with tools, or a model id that is no entry of `/v1/models`) is open.
+server, which won over the environment and over `--set-env`. Whether llama.app's and Strata's servers accept what these programs send (for example the
+Responses API with tools, or a model id that is no entry of `/v1/models`) is open [UNVERIFIED].
 Strata's own docs say its `model` field is not matched.
 
 How the servers are found is in [[0022-models-and-local-llm-servers]] (amendment 2026-12-07): Llama
@@ -183,11 +135,9 @@ proves nothing). Facts:
   marker. `/v1/models` and the inference routes need `Authorization: Bearer sk-unsloth-...`; the key
   is created in Studio under Settings > API.
 - OpenAI Chat Completions and Responses under `/v1`, Anthropic Messages at `POST /v1/messages`.
-- Offered: Claude Code (`ANTHROPIC_BASE_URL={base}`, `ANTHROPIC_AUTH_TOKEN={key}`) and Codex CLI
-  (`model_provider=unsloth`, `wire_api=responses`, `env_key=UNSLOTH_API_KEY`). Every other agent has
-  a `model_sources_not` reason. Aider is left out on purpose (2026-12-08 follow-up): its environment
-  loses to `.aider.conf.yml` and the project's `.env` (measured for the other servers, see the
-  catalog), so a real OpenAI key from there would be sent to Unsloth; reason `config_file_only`.
+- Every offered program gets the key from the keychain in an environment variable; Claude Code and
+  Codex CLI from the docs (`ANTHROPIC_AUTH_TOKEN={key}`, `env_key=UNSLOTH_API_KEY`), the others as
+  measured above.
 - The key is bound to the address it was entered for and sent only there ([[0022-models-and-local-llm-servers]]).
 - [UNVERIFIED] That Unsloth accepts the Bearer key on `/v1/messages` and on the Responses route as
   it does on Chat Completions; the process names `unsloth-studio` and `unsloth` for the
@@ -198,15 +148,8 @@ proves nothing). Facts:
 The sixth local server, measured with 0.3.48 ([[magnitude-measurement]]). Each API lies below
 `/inference`.
 
-| Agent | What Hangar passes |
-| --- | --- |
-| Claude Code | `--model {model}`; `ANTHROPIC_BASE_URL={base}/inference/anthropic`, `ANTHROPIC_AUTH_TOKEN={key:magnitude}`, `ANTHROPIC_API_KEY=` (empty), `CLAUDE_CODE_ATTRIBUTION_HEADER=0` |
-| Codex CLI | `model_provider=magnitude` with `base_url={base}/inference/v1`, `wire_api=responses`, no key |
-| Aider | `--model openai/{model} --openai-api-base {base}/inference/v1 --openai-api-key magnitude` (a placeholder) |
-
-Copilot CLI, Kimi and Qwen Code would take the same addresses, but nothing ran: not checked. Goose,
-Oh My Pi and Hermes use provider types bound to Ollama or LM Studio. An unknown model name gets
-another model's answer, so every start checks the list first
+Claude Code takes `{base}/inference/anthropic`, the others `{base}/inference/v1`. An unknown model
+name gets another model's answer, so every start checks the list first
 ([[0022-models-and-local-llm-servers]]).
 
 ## Keys for the local servers (2026-12-09)
@@ -259,11 +202,10 @@ needs stays as it was, so a keyless server and Ollama without a key behave uncha
 | --- | --- | --- |
 | Claude Code | `ANTHROPIC_AUTH_TOKEN={key:<dummy>}` (sent as a bearer token; measured with the dummy at Llama and Strata, see above) | env, from the docs |
 | Kimi Code CLI | `KIMI_MODEL_API_KEY={key:<dummy>}` (type `openai`) | docs only |
-| Qwen Code | `OPENAI_API_KEY={key:<dummy>}` | docs only |
+| Pi, Oh My Pi, OpenCode | `HANGAR_LOCAL_KEY={key:<dummy>}` | measured with the dummy |
 | GitHub Copilot CLI | `COPILOT_PROVIDER_API_KEY={key:}` (empty without a key, as before) | docs only |
-| Aider (all four) | unchanged, no key: Llama and Strata take a `--openai-api-key` argument (visible to other processes, so never a real key), Ollama's `OLLAMA_API_BASE` carries none, and LM Studio's `LM_STUDIO_API_KEY` stays the dummy `dummy-api-key`: a `.env` in the project can move Aider's base address (measured for the other servers, see above), and a real key would follow it to another host | not offered a key |
+| Aider | no key except Unsloth: a `--openai-api-key` argument is visible to other processes, so never a real key | not offered a key |
 | Codex CLI | unchanged: `--oss` for Ollama and LM Studio takes no key, and the Llama and Strata providers would need `env_key` always set, which stops Codex ("Missing environment variable") when no key is stored; a conditional argument is not possible in the catalog | not offered a key |
-| Goose, Oh My Pi, Hermes Agent | unchanged: built-in provider names with a host only, no documented key variable checked | not offered a key |
 
 Unsloth keeps `{key}` (required) for Claude Code and Codex CLI as before.
 
@@ -272,8 +214,8 @@ entries hold no `{key`; `LocalSpecs::keyless`, `local_keyless` in the profile vi
 answers only with its key (`keyNeeded` in its state: the plain request was refused and the one with
 the key worked), the window does not offer those programs for it and a start is refused with
 `ModelError::KeyNeeded` ("Codex CLI cannot pass a key to Llama (llama.app), which only answers with
-one"), on a restore too. Affected: Codex CLI, Aider (all four servers), Goose, Oh My Pi and Hermes
-Agent for the servers they list. Claude Code, Kimi, Qwen and Copilot CLI keep the server.
+one"), on a restore too. Affected: Codex CLI and Aider. Claude Code, Kimi, Copilot CLI, OpenCode,
+Pi and Oh My Pi keep the server.
 
 **Add model and remove behind a key.** The installation of a model (Ollama's `POST /api/pull`,
 LM Studio's download and its status polls) and the removal (`DELETE /api/delete`) are asked like
@@ -284,24 +226,6 @@ server's default address, which is where the key is bound.
 
 Nothing ran against a server with a key [UNVERIFIED]: the header names above are from the docs and
 the llama.cpp source, the unit tests use servers of their own.
-
-## Reasons shown in Settings
-Settings > Providers lists every catalog agent against OpenRouter, Ollama, LM Studio, Llama, Strata,
-Unsloth and Magnitude: "Yes" where
-the catalog has a launch, "No" with one fixed reason from `model_sources_not`, "Not checked" for
-neither. The categories ([[0022-models-and-local-llm-servers]], `src-tauri/src/model_sources.rs`):
-
-| Reason | Meaning | Agents (2026-12-05) |
-| --- | --- | --- |
-| `own_models_only` | only the vendor's own models | Amp |
-| `config_file_only` | the model can only be set in a configuration | Pi, Crush, Forge, Kode, Droid, OpenClaw, OpenCode, Vibe (local) |
-| `login_required` | sign-in routes requests through the vendor | Cursor, Kiro |
-| `no_model_per_start` | no model choice at the start | Crush (OpenRouter) |
-| `key_as_argument_only` | the key could only go as an argument | Cline (OpenRouter) |
-| `other_protocol` | speaks the Gemini API | Gemini CLI, Antigravity |
-| `writes_user_settings` | the start would save the choice as the default | Cline (local) |
-
-Mistral Vibe with OpenRouter is the one entry that is not checked.
 
 ## Sources
 1. Hermes Agent at `28ef6e4e7d1df3015bf786dea6b0d355baf5c211`:

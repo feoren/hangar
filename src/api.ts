@@ -143,7 +143,11 @@ export type NoReason =
   | "no_model_per_start"
   | "key_as_argument_only"
   | "other_protocol"
-  | "writes_user_settings";
+  | "writes_user_settings"
+  | "resume_keeps_model"
+  | "keeps_first_settings"
+  | "sub_agents_switch_model"
+  | "needs_newer_version";
 
 /** Whether a program can use one model source (Rust `SourceSupport`). */
 export type SourceSupport =

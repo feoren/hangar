@@ -473,6 +473,7 @@ import {
   numberedTitle,
   runningUpdateId,
   sessionsReducer,
+  startedFresh,
   type SessionView,
 } from "./sessions";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
@@ -3739,6 +3740,9 @@ export function App() {
         );
         terminal.setId(info.id);
         wire(terminal, info.id);
+        if (resume !== null && startedFresh(info, model, profile)) {
+          terminal.writeNotice(t("terminal.resumeFallback"));
+        }
         prepared?.onStarted?.(info.id);
         // The same program twice: "PowerShell 7 (2)", so the sidebar can tell them apart.
         // A real name, not a display trick: rename and restore keep it.
@@ -4012,6 +4016,9 @@ export function App() {
         );
         terminal.setId(info.id);
         wire(terminal, info.id);
+        if (startedFresh(info, saved.model ?? null, profile)) {
+          terminal.writeNotice(tr("terminal.resumeFallback"));
+        }
         dispatch({
           type: "restored",
           order: saved.order,
@@ -4057,6 +4064,7 @@ export function App() {
         // Placeholder: new process with a new ID, same terminal with its scrollback.
         const session = stateRef.current.sessions.find((s) => s.id === id);
         if (!session) return;
+        const profile = profilesRef.current.find((p) => p.id === session.profileId);
         try {
           terminal.markRestarted();
           const info = await api.createSession(
@@ -4066,10 +4074,7 @@ export function App() {
             terminal.createChannel(),
             true,
             session.cliSessionId ?? null,
-            sessionMode(
-              session,
-              profilesRef.current.find((p) => p.id === session.profileId),
-            ),
+            sessionMode(session, profile),
             startOptions(
               settingsRef.current,
               false,
@@ -4080,6 +4085,9 @@ export function App() {
           terminal.setId(info.id);
           terminals.delete(id);
           wire(terminal, info.id);
+          if (startedFresh(info, session.model ?? null, profile)) {
+            terminal.writeNotice(t("terminal.resumeFallback"));
+          }
           forgetAttention(id);
           dispatch({
             type: "replaced",

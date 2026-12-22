@@ -1,12 +1,15 @@
 //! The output of a short system tool (`pmset`, `ioreg` on macOS) within a time limit: a tool that
 //! hangs must not hold up the power thread or a GPU reading. Started as an argument list, stdin
-//! and stderr closed; past the limit the tool is killed and nothing is returned.
+//! and stderr closed; past the limit the tool and everything it started is killed (a shim such as
+//! npm's `.cmd` files runs the real program as a child) and nothing is returned.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
+
+use crate::proctree::ProcTree;
 
 /// How long the system tools get.
 pub const TOOL_LIMIT: Duration = Duration::from_secs(2);
@@ -17,13 +20,34 @@ const POLL: Duration = Duration::from_millis(10);
 /// Standard output of `program` with `args` when it ends successfully within `limit`; `None`
 /// when it cannot start, fails, or takes longer (then it is killed).
 pub fn output_within(program: &str, args: &[&str], limit: Duration) -> Option<Vec<u8>> {
-    let mut child = Command::new(program)
-        .args(args)
+    let mut command = Command::new(program);
+    command.args(args);
+    output_of(command, limit)
+}
+
+/// [`output_within`] for a command that needs its own folder or environment.
+pub fn output_of(mut command: Command, limit: Duration) -> Option<Vec<u8>> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // Own process group, so ProcTree (killpg) hits exactly this tree.
+        command.process_group(0);
+    }
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
+    // A tool that has already ended cannot join a job any more; it has no tree left to end.
+    let tree = ProcTree::attach(child.id()).ok();
+    let end = |child: &mut std::process::Child| {
+        if let Some(tree) = &tree {
+            let _ = tree.terminate();
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+    };
     let deadline = Instant::now() + limit;
     let (sender, receiver) = mpsc::channel();
     // Read on a thread of its own, so a tool that fills the pipe cannot block while this one
@@ -39,8 +63,7 @@ pub fn output_within(program: &str, args: &[&str], limit: Duration) -> Option<Ve
             .ok()
     });
     if reader.is_none() {
-        let _ = child.kill();
-        let _ = child.wait();
+        end(&mut child);
         return None;
     }
     loop {
@@ -52,12 +75,15 @@ pub fn output_within(program: &str, args: &[&str], limit: Duration) -> Option<Ve
                 // The tool has ended; its output follows at once unless a process it started
                 // still holds the pipe.
                 let left = deadline.saturating_duration_since(Instant::now());
-                return receiver.recv_timeout(left.max(POLL)).ok()?.ok();
+                let output = receiver.recv_timeout(left.max(POLL));
+                if output.is_err() {
+                    end(&mut child);
+                }
+                return output.ok()?.ok();
             }
             Ok(None) if Instant::now() < deadline => thread::sleep(POLL),
             _ => {
-                let _ = child.kill();
-                let _ = child.wait();
+                end(&mut child);
                 return None;
             }
         }
@@ -108,5 +134,26 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
+    }
+
+    #[test]
+    fn what_a_slow_tool_started_is_killed_with_it() {
+        // As npm's shims do: the program that does the work is a child of the one started.
+        let dir = crate::test_support::TempDir::new("bounded-tree");
+        let marker = dir.path().join("late.txt");
+        let mut command;
+        if cfg!(windows) {
+            let inner = "@ping -n 3 127.0.0.1 >nul\r\n@echo late>late.txt\r\n";
+            std::fs::write(dir.path().join("inner.cmd"), inner).unwrap();
+            command = Command::new("cmd");
+            command.args(["/C", "cmd /C inner.cmd"]);
+        } else {
+            command = Command::new("/bin/sh");
+            command.args(["-c", "/bin/sh -c 'sleep 2; echo late > late.txt'; true"]);
+        }
+        command.current_dir(dir.path());
+        assert_eq!(output_of(command, Duration::from_millis(500)), None);
+        thread::sleep(Duration::from_secs(4));
+        assert!(!marker.exists(), "the child outlived the time limit");
     }
 }

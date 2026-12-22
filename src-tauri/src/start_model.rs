@@ -76,6 +76,11 @@ pub struct LocalLaunch {
     /// goes to the local port. An empty value sets the variable empty.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// The program takes no address and model from arguments or variables of its own: Hangar
+    /// hands them over per session ([`crate::local_adapter`]), from the `HANGAR_LOCAL_*`
+    /// variables of `env`.
+    #[serde(default)]
+    pub adapter: Option<LocalAdapter>,
 }
 
 impl LocalLaunch {
@@ -87,6 +92,41 @@ impl LocalLaunch {
             .iter()
             .chain(self.env.values())
             .any(|text| text.contains(BASE))
+    }
+}
+
+/// How Hangar hands a local model to a program that cannot take it from its own arguments and
+/// variables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LocalAdapter {
+    /// OpenCode 2.x: a provider in `OPENCODE_CONFIG_CONTENT`.
+    Opencode,
+    /// Pi: an extension that registers a provider, loaded with `-e`.
+    Pi,
+    /// Oh My Pi: the same extension in its own form of naming the key variable, and a settings
+    /// overlay that names the model for every role.
+    Omp,
+    /// Aider: a model settings file laid over a project's last, which pins model and address.
+    Aider,
+    /// Qwen Code: no start while a settings file names providers of its own.
+    Qwen,
+    /// Goose: no start while a recipe names a provider or model.
+    Goose,
+    /// Kimi Code: no start while its configuration gives sub-agents another model.
+    Kimi,
+}
+
+impl LocalAdapter {
+    /// Only reads before the start and hands nothing over, so it also fits a cloud model.
+    pub fn only_checks(self) -> bool {
+        matches!(self, Self::Qwen | Self::Goose | Self::Kimi)
+    }
+
+    /// Whether a resumed conversation takes the chosen model. Kimi Code's keeps the one it (and
+    /// each of its sub-agents) was created with, so such a session always starts fresh.
+    pub fn resumes(self) -> bool {
+        self != Self::Kimi
     }
 }
 
@@ -339,6 +379,9 @@ pub struct RemoteLaunch {
     /// profile stores never goes to this one. `{key}` is filled at each process start.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// What Hangar checks before the start, as for a local model.
+    #[serde(default)]
+    pub adapter: Option<LocalAdapter>,
 }
 
 /// `remote = { openrouter = {...} }` of a catalog entry or profile.
@@ -438,6 +481,8 @@ pub struct ModelLaunch {
     /// ([`LocalServer::substitutes_unknown`]): every process start first asks that server whether
     /// it still lists the model.
     pub must_list: Option<MustList>,
+    /// Set for a local model the program gets through Hangar's own plugin or configuration.
+    pub adapter: Option<LocalAdapter>,
 }
 
 /// The model a start must still find in the server's list, at the address the launch goes to.
@@ -494,6 +539,27 @@ pub enum ModelError {
     /// Whether the model is still there cannot be checked, so nothing starts.
     #[error("{0} did not answer, so the chosen model could not be checked")]
     NotAnswering(&'static str),
+    /// The program's own settings shut out the provider Hangar adds; started, it would answer
+    /// with another model.
+    #[error(
+        "{0} cannot be limited to the chosen local model: its own settings exclude it, keep \
+         other providers usable or change its definition, or it is too old or did not answer in \
+         time; nothing was started"
+    )]
+    ProviderExcluded(String),
+    /// A settings file of the program would take the session to another model or address.
+    #[error("{program} would leave the chosen model because of the settings in {file}")]
+    SettingsRedirect { program: String, file: String },
+    /// The installed version was not measured to keep the chosen model.
+    #[error("{program} keeps a chosen model only from version {version}")]
+    NeedsVersion {
+        program: String,
+        version: &'static str,
+    },
+    #[error("The configuration for {0} could not be combined with OPENCODE_CONFIG_CONTENT")]
+    ConfigConflict(String),
+    #[error("The local model plugin for {0} could not be written")]
+    PluginFile(String),
     #[error("The model's arguments for {0} would not pass its cmd.exe launcher")]
     UnsafeArgument(String),
     #[error(
@@ -759,6 +825,22 @@ fn check_local(launch: &LocalLaunch, server: LocalServer) -> Result<(), &'static
     if launch.env.values().any(|value| value.contains('\0')) {
         return Err("local: env values must not contain NUL");
     }
+    if let Some(adapter) = launch.adapter {
+        // Aider takes the key itself; only model and address go into Hangar's file.
+        let names: &[&str] = match adapter {
+            LocalAdapter::Aider => &[
+                crate::local_adapter::BASE_ENV,
+                crate::local_adapter::MODEL_ENV,
+            ],
+            LocalAdapter::Qwen | LocalAdapter::Goose | LocalAdapter::Kimi => &[],
+            LocalAdapter::Opencode | LocalAdapter::Pi | LocalAdapter::Omp => {
+                &crate::local_adapter::ENV_NAMES
+            }
+        };
+        if !names.iter().all(|name| launch.env.contains_key(*name)) {
+            return Err("local: an adapter needs its HANGAR_LOCAL_* values in env");
+        }
+    }
     Ok(())
 }
 
@@ -799,6 +881,9 @@ fn check_remote(launch: &RemoteLaunch) -> Result<(), &'static str> {
     }
     if launch.env.values().any(|value| value.contains('\0')) {
         return Err("remote: env values must not contain NUL");
+    }
+    if launch.adapter.is_some_and(|adapter| !adapter.only_checks()) {
+        return Err("remote: this adapter only serves local models");
     }
     Ok(())
 }
@@ -926,6 +1011,7 @@ pub fn launch(
                 key: None,
                 key_base: None,
                 must_list: None,
+                adapter: None,
             }
         }
         // A local server's models take no effort from Hangar.
@@ -971,6 +1057,7 @@ pub fn launch(
                     base: base.to_owned(),
                     id: choice.id.clone(),
                 }),
+                adapter: local.adapter,
             }
         }
     };
@@ -1007,6 +1094,7 @@ fn remote_launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch
         key: Some(KeyOwner::Cloud(provider)),
         key_base: None,
         must_list: None,
+        adapter: remote.adapter,
     })
 }
 
@@ -1141,6 +1229,7 @@ mod tests {
                     ("ANTHROPIC_API_KEY".to_owned(), String::new()),
                 ]
                 .into(),
+                adapter: None,
             }),
             lmstudio: None,
             llamaapp: None,
@@ -1398,6 +1487,7 @@ mod tests {
             ollama: Some(LocalLaunch {
                 args: Vec::new(),
                 env: [("GOOSE_MODEL".to_owned(), "{model}".to_owned())].into(),
+                adapter: None,
             }),
             lmstudio: None,
             llamaapp: None,
@@ -1410,6 +1500,7 @@ mod tests {
             ollama: Some(LocalLaunch {
                 args: strings(&["--oss"]),
                 env: [("OLLAMA_HOST".to_owned(), "{base}".to_owned())].into(),
+                adapter: None,
             }),
             lmstudio: None,
             llamaapp: None,
@@ -1527,10 +1618,12 @@ mod tests {
                     ("ANTHROPIC_BASE_URL".to_owned(), "{base}".to_owned()),
                     ("ANTHROPIC_API_KEY".to_owned(), String::new()),
                 ]),
+                adapter: None,
             }),
             lmstudio: Some(LocalLaunch {
                 args: strings(&["--model", "{model}"]),
                 env: BTreeMap::from([("OPENAI_BASE_URL".to_owned(), "{base}/v1".to_owned())]),
+                adapter: None,
             }),
             ..LocalSpecs::default()
         };
@@ -1575,10 +1668,12 @@ mod tests {
             ollama: Some(LocalLaunch {
                 args: strings(&["--oss", "--local-provider", "ollama", "-m", "{model}"]),
                 env: BTreeMap::new(),
+                adapter: None,
             }),
             lmstudio: Some(LocalLaunch {
                 args: strings(&["-m", "{model}"]),
                 env: BTreeMap::from([("BASE".to_owned(), "{base}".to_owned())]),
+                adapter: None,
             }),
             ..LocalSpecs::default()
         };
@@ -1607,6 +1702,7 @@ mod tests {
             lmstudio: Some(LocalLaunch {
                 args: strings(&["--model", "{model}", "a(b)"]),
                 env: BTreeMap::new(),
+                adapter: None,
             }),
             ..LocalSpecs::default()
         };
@@ -1625,6 +1721,7 @@ mod tests {
                 .iter()
                 .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
                 .collect(),
+            adapter: None,
         };
         let local = LocalSpecs {
             ollama: Some(launch(&[("BASE", "{base}")])),
@@ -1715,6 +1812,7 @@ mod tests {
                     .iter()
                     .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
                     .collect(),
+                adapter: None,
             }),
             ..LocalSpecs::default()
         };
@@ -1776,6 +1874,7 @@ mod tests {
             llamaapp: Some(LocalLaunch {
                 args: strings(&["--model", "{model}"]),
                 env: BTreeMap::from([("ANTHROPIC_BASE_URL".to_owned(), "{base}".to_owned())]),
+                adapter: None,
             }),
             ..LocalSpecs::default()
         };
@@ -1826,6 +1925,7 @@ mod tests {
         let entry = Some(LocalLaunch {
             args: strings(&["--model", "{model}"]),
             env: BTreeMap::from([("ANTHROPIC_BASE_URL".to_owned(), "{base}".to_owned())]),
+            adapter: None,
         });
         let local = LocalSpecs {
             strata: entry.clone(),
@@ -1907,6 +2007,7 @@ mod tests {
                     .iter()
                     .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
                     .collect(),
+                adapter: None,
             }),
         }
     }
@@ -1958,6 +2059,7 @@ mod tests {
             ollama: Some(LocalLaunch {
                 args: strings(&["{model}"]),
                 env: [("KEY".to_owned(), "{key}".to_owned())].into(),
+                adapter: None,
             }),
             lmstudio: None,
             llamaapp: None,
@@ -2082,6 +2184,7 @@ mod tests {
         let entry = |args: &[&str], value: &str| LocalLaunch {
             args: strings(args),
             env: [("T".to_owned(), value.to_owned())].into(),
+            adapter: None,
         };
         let ok = |server: LocalServer, launch: LocalLaunch| check_local(&launch, server).is_ok();
         let m = &["--model", "{model}"];

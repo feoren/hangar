@@ -30,6 +30,7 @@ use crate::batch;
 use crate::cli_session::{self, Plan};
 use crate::install_source::{self, PlanInput, SystemProbe, UpdatePlan};
 use crate::instructions::{self, StartPrompt, StartPrompts};
+use crate::local_adapter::{BASE_ENV, MODEL_ENV};
 use crate::lock;
 use crate::no_links::{self, FolderPlace};
 use crate::output::{Batcher, Flow, Utf8Carry};
@@ -39,7 +40,7 @@ use crate::secrets::{self, KeyringStore, SecretStore};
 use crate::session::{
     GateStatus, SessionId, SessionInfo, SessionKind, SessionMode, Status, TransitionError,
 };
-use crate::start_model::{self, KeyOwner, ModelLaunch, StartModel};
+use crate::start_model::{self, KeyOwner, LocalAdapter, ModelError, ModelLaunch, StartModel};
 use crate::subagents;
 use crate::unattended;
 use crate::updates::{self, CommandError};
@@ -582,6 +583,9 @@ struct Shared {
     sub_agent_models: Mutex<BTreeMap<DefProgram, ModelChoice>>,
     /// The send client for agent sessions ([`SessionManager::set_launch_send`]).
     send: Mutex<Option<Arc<dyn LaunchSend>>>,
+    /// Where Hangar writes the Pi extension for a local model
+    /// ([`SessionManager::set_local_plugin_dir`]).
+    local_plugins: Mutex<Option<PathBuf>>,
     /// The local servers' addresses, for the binding of a key at a process start
     /// ([`SessionManager::with_local_addresses`]); without them no local key is filled in.
     local_addresses: Mutex<Option<Arc<crate::local_address::LocalAddressBook>>>,
@@ -597,6 +601,7 @@ impl Shared {
             sub_agent_models: Mutex::default(),
             send: Mutex::new(None),
             local_addresses: Mutex::new(None),
+            local_plugins: Mutex::new(None),
         }
     }
 
@@ -770,6 +775,173 @@ impl Shared {
 pub trait VersionSource: Send + Sync {
     /// profile id → version, for the given installed entries.
     fn versions(&self, installed: &[(Agent, PathBuf)]) -> HashMap<String, Option<String>>;
+}
+
+/// The adapter of the entry's local or cloud models that works only from some version on.
+fn versioned_adapter(agent: &Agent) -> Option<LocalAdapter> {
+    let local = agent.profile.local.as_ref();
+    let remote = agent.profile.remote.as_ref();
+    crate::start_model::LocalServer::ALL
+        .into_iter()
+        .filter_map(|server| local?.get(server)?.adapter)
+        .chain(
+            crate::start_model::CloudProvider::ALL
+                .into_iter()
+                .filter_map(|provider| remote?.get(provider)?.adapter),
+        )
+        .find(|adapter| crate::local_adapter::minimum_version(*adapter).is_some())
+}
+
+/// What a local model that goes through an adapter adds to one process start.
+#[derive(Debug, Default)]
+struct Adapted {
+    /// Placed right after the gate's options, never dropped for length.
+    args: Vec<String>,
+    /// Set last: the merged configuration must win over the gate's own variable.
+    env: Vec<(String, Zeroizing<String>)>,
+}
+
+/// Hands the model of a launch with an adapter to the program ([`crate::local_adapter`]). `env`
+/// is the environment the process would get so far (profile and inherited values), `secrets` the
+/// profile's values from the keychain, which replace those, and `gate` what the gate adds; each
+/// may carry an OpenCode configuration of its own, which is kept.
+fn adapt_local_model(
+    shared: &Shared,
+    agent: &Agent,
+    model: Option<&ModelLaunch>,
+    env: &CommandBuilder,
+    secrets: &[(String, Zeroizing<String>)],
+    gate: Option<&GateLaunch>,
+    start: &[String],
+) -> Result<Adapted, ModelError> {
+    let Some((adapter, model)) = model.and_then(|model| Some((model.adapter?, model))) else {
+        return Ok(Adapted::default());
+    };
+    let name = || agent.profile.name.clone();
+    let value = |wanted: &str| {
+        model
+            .env
+            .iter()
+            .find(|(name, _)| name == wanted)
+            .map(|(_, value)| value.as_str())
+            .unwrap_or_default()
+    };
+    // The folder for what Hangar writes; without it nothing starts.
+    let folder = || {
+        lock(&shared.local_plugins)
+            .clone()
+            .ok_or_else(|| ModelError::PluginFile(name()))
+    };
+    let written = |file: std::io::Result<PathBuf>| {
+        file.map(|file| file.to_string_lossy().into_owned())
+            .map_err(|error| {
+                eprintln!("hangar: local model file not written: {error}");
+                ModelError::PluginFile(name())
+            })
+    };
+    let extension = |omp: bool| {
+        let file = written(crate::local_adapter::pi_extension_file(&folder()?, omp))?;
+        Ok::<_, ModelError>([crate::hook_recipes::PI_EXTENSION_FLAG.to_owned(), file])
+    };
+    let files = |args: Vec<String>| Adapted {
+        args,
+        env: Vec::new(),
+    };
+    match adapter {
+        // Checked right before the process starts, with the session's own variables.
+        LocalAdapter::Qwen | LocalAdapter::Goose | LocalAdapter::Kimi => Ok(Adapted::default()),
+        LocalAdapter::Pi => Ok(files(extension(false)?.into())),
+        LocalAdapter::Omp => {
+            let overlay = written(crate::local_adapter::omp_overlay_file(
+                &folder()?,
+                value(MODEL_ENV),
+            ))?;
+            let mut args = vec!["--config".to_owned(), overlay];
+            args.extend(extension(true)?);
+            Ok(files(args))
+        }
+        LocalAdapter::Aider => {
+            let settings = written(crate::local_adapter::aider_settings_file(
+                &folder()?,
+                value(MODEL_ENV),
+                value(BASE_ENV),
+            ))?;
+            Ok(files(vec!["--model-settings-file".to_owned(), settings]))
+        }
+        LocalAdapter::Opencode => {
+            let variable = crate::hook_recipes::OPENCODE_CONFIG_CONTENT_ENV;
+            let own = secrets
+                .iter()
+                .find(|(name, _)| name == variable)
+                .map(|(_, value)| value.as_str())
+                .or_else(|| env.get_env(variable).and_then(|value| value.to_str()));
+            let gates = gate.into_iter().flat_map(|gate| {
+                gate.env
+                    .iter()
+                    .filter(|(name, _)| name == variable)
+                    .map(|(_, value)| value.as_str())
+            });
+            let texts: Vec<&str> = own
+                .filter(|text| !text.trim().is_empty())
+                .into_iter()
+                .chain(gates)
+                .collect();
+            let config = crate::local_adapter::opencode_config(value(BASE_ENV), value(MODEL_ENV));
+            let merged = crate::local_adapter::merge_config(&texts, config)
+                .ok_or_else(|| ModelError::ConfigConflict(name()))?;
+            // The background service never sees the session's variables: a private server does.
+            let standalone = crate::hook_recipes::OPENCODE_STANDALONE_FLAG;
+            let given = gate
+                .map(|gate| gate.prepend.as_slice())
+                .unwrap_or_default()
+                .iter()
+                .chain(start)
+                .any(|arg| arg == standalone);
+            Ok(Adapted {
+                args: if given {
+                    Vec::new()
+                } else {
+                    vec![standalone.to_owned()]
+                },
+                env: vec![(variable.to_owned(), Zeroizing::new(merged))],
+            })
+        }
+    }
+}
+
+/// Time limit of each question of [`opencode_stays_local`]; OpenCode took 1.4 s when measured.
+const LIST_LIMIT: Duration = Duration::from_secs(20);
+
+/// Asks OpenCode itself, in the session's folder and with its environment, what the session
+/// could reach: the local model and nothing else, from one definition of Hangar's provider
+/// ([`crate::local_adapter::only_local`], [`crate::local_adapter::defined_once`]). Its own and
+/// managed settings can change that, so nothing starts unless both answers hold.
+fn opencode_stays_local(
+    program: &Path,
+    command: &CommandBuilder,
+    cwd: &Path,
+    model: &str,
+    limit: Duration,
+) -> bool {
+    let ask = |args: &[&str]| {
+        let mut query = std::process::Command::new(program);
+        query
+            .args(args)
+            .arg(crate::hook_recipes::OPENCODE_STANDALONE_FLAG)
+            .current_dir(cwd)
+            .env_clear()
+            .envs(command.iter_full_env_as_str());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            query.creation_flags(CREATE_NO_WINDOW);
+        }
+        crate::bounded_output::output_of(query, limit)
+            .map(|output| String::from_utf8_lossy(&output).into_owned())
+    };
+    ask(&["models"]).is_some_and(|out| crate::local_adapter::only_local(&out, model))
+        && ask(&["debug", "config"]).is_some_and(|out| crate::local_adapter::defined_once(&out))
 }
 
 /// Why each of `agents` cannot be a team session on this machine, `None` when it can
@@ -1009,6 +1181,9 @@ struct ArgParts<'a> {
     /// [`SendLaunch::prepend`], right after the gate's options. Never dropped for length: without
     /// it the commands may lose `HANGAR_SEND` or get Hangar's tokens.
     send: &'a [String],
+    /// What hands the program a local model ([`Adapted::args`]): never dropped either, or the
+    /// session would start with another model.
+    local: &'a [String],
     /// Option and folder of programs that take the working folder as an argument.
     cwd_flag: Option<(&'static str, String)>,
 }
@@ -1024,6 +1199,7 @@ impl ArgParts<'_> {
         });
         let mut args: Vec<String> = prepend
             .iter()
+            .chain(self.local)
             .chain(self.send)
             .chain(before)
             .chain(&self.start)
@@ -1217,6 +1393,7 @@ impl SessionManager {
         let pathext = std::env::var_os("PATHEXT");
         let agents = self.agents();
         let blocks = self.team_blocks_for(&agents);
+        let unadapted = self.without_local_adapter(&agents);
         agents
             .iter()
             .map(|agent| {
@@ -1235,6 +1412,28 @@ impl SessionManager {
                     .unwrap_or(Some(TeamBlock::NoHooks));
                 view.team_capable = block.is_none();
                 view.team_block = shown_team_block(agent, block);
+                if unadapted.contains(agent.id()) {
+                    view.local_sources.clear();
+                    view.local_default_only.clear();
+                    view.local_keyless.clear();
+                    // A cloud model that needs the same version is not offered either.
+                    if agent.profile.remote.as_ref().is_some_and(|remote| {
+                        remote
+                            .openrouter
+                            .as_ref()
+                            .is_some_and(|r| r.adapter.is_some())
+                    }) {
+                        view.remote_sources.clear();
+                        view.remote_efforts.clear();
+                        if let Some(support) = view.model_support.as_mut() {
+                            support.openrouter_needs_newer_version();
+                        }
+                    }
+                    // The table in Settings says why the menu offers none.
+                    if let Some(support) = view.model_support.as_mut() {
+                        support.local_needs_newer_version();
+                    }
+                }
                 view
             })
             .collect()
@@ -1306,6 +1505,41 @@ impl SessionManager {
         running
             .iter()
             .map(|profile_id| self.usage_program(profile_id))
+            .collect()
+    }
+
+    /// The folder Hangar writes the Pi extension for a local model into ([`crate::local_adapter`]).
+    pub fn set_local_plugin_dir(&self, dir: PathBuf) {
+        // Sessions start after this, so no program is about to read one of these.
+        if lock(&self.shared.sessions).is_empty() {
+            crate::local_adapter::remove_model_files(&dir);
+        }
+        *lock(&self.shared.local_plugins) = Some(dir);
+    }
+
+    /// The entries whose local models go through an adapter the installed version does not take:
+    /// their local models are not offered.
+    fn without_local_adapter(&self, agents: &[Agent]) -> HashSet<String> {
+        let path = std::env::var_os("PATH");
+        let pathext = std::env::var_os("PATHEXT");
+        let needing: Vec<(Agent, PathBuf)> = agents
+            .iter()
+            .filter(|agent| versioned_adapter(agent).is_some())
+            .filter_map(|agent| installed_entry(agent, path.as_deref(), pathext.as_deref()))
+            .collect();
+        let source = lock(&self.shared.versions).clone();
+        let known = match (source, needing.is_empty()) {
+            (Some(source), false) => source.versions(&needing),
+            _ => HashMap::new(),
+        };
+        needing
+            .iter()
+            .filter(|(agent, _)| {
+                let version = known.get(agent.id()).and_then(Option::as_deref);
+                versioned_adapter(agent)
+                    .is_some_and(|adapter| !crate::local_adapter::supported(adapter, version))
+            })
+            .map(|(agent, _)| agent.id().to_owned())
             .collect()
     }
 
@@ -1713,6 +1947,12 @@ impl SessionManager {
             team_allowed(&agent, ready, cwd.as_deref())?;
         }
         let title = agent.profile.name.clone();
+        let resume = resume
+            && extras
+                .model
+                .as_ref()
+                .and_then(|model| model.adapter)
+                .is_none_or(LocalAdapter::resumes);
         let plan = Plan::first(&agent.profile, resume, stored.as_deref());
         let kind = Start {
             kind: SessionKind::Agent,
@@ -2562,6 +2802,29 @@ fn spawn(
         refused_key(model, book)?;
     }
     still_listed(shared, model)?;
+    // OpenCode is asked itself below; an older version of another program would skip a setting
+    // or a model name without a word.
+    let checked = model
+        .and_then(|model| model.adapter)
+        .filter(|adapter| *adapter != LocalAdapter::Opencode);
+    if let Some((adapter, from)) = checked.and_then(|adapter| {
+        crate::local_adapter::minimum_version(adapter).map(|from| (adapter, from))
+    }) {
+        let source = lock(&shared.versions).clone();
+        let version = source.and_then(|source| {
+            source
+                .versions(&[(agent.clone(), program.to_path_buf())])
+                .remove(agent.id())
+                .flatten()
+        });
+        if !crate::local_adapter::supported(adapter, version.as_deref()) {
+            return Err(ModelError::NeedsVersion {
+                program: profile.name.clone(),
+                version: from,
+            }
+            .into());
+        }
+    }
     // A cloud model's key, read from the keychain now: without it the process does not start, so
     // a session never runs with an empty key or falls back to another provider unasked.
     let model_env = model_env(shared.secrets.as_ref(), model, &|server, base| {
@@ -2569,10 +2832,29 @@ fn spawn(
             .as_ref()
             .is_some_and(|book| key_goes_to(book, server, base))
     })?;
+    let no_cwd_lookup = no_cwd_lookup(launch.kind, agent.source, batch, &program);
+    // argv array, never an assembled shell string.
+    let mut command = CommandBuilder::new(&program);
+    crate::child_env::apply(&mut command, &profile.env, no_cwd_lookup);
+    for (name, value) in &models.env {
+        command.env(name, value);
+    }
+    // Straight into the child's environment; the values are not kept anywhere else.
+    let secrets = secrets::for_launch(shared.secrets.as_ref(), &profile.id, &profile.secret_env);
+    let adapted = adapt_local_model(
+        shared,
+        agent,
+        model,
+        &command,
+        &secrets,
+        gate.as_ref(),
+        &start,
+    )?;
     let parts = ArgParts {
         start,
         gate: gate.as_ref(),
         send: &send.prepend,
+        local: &adapted.args,
         cwd_flag: agent
             .cwd_flag
             .map(|flag| (flag, cwd.to_string_lossy().into_owned())),
@@ -2585,23 +2867,17 @@ fn spawn(
         })?;
     }
 
+    command.args(&args);
+    command.cwd(cwd);
     let pair = native_pty_system()
         .openpty(size.to_pty())
         .map_err(pty_error)?;
-    // argv array, never an assembled shell string.
-    let mut command = CommandBuilder::new(&program);
-    command.args(&args);
-    command.cwd(cwd);
-    let no_cwd_lookup = no_cwd_lookup(launch.kind, agent.source, batch, &program);
-    crate::child_env::apply(&mut command, &profile.env, no_cwd_lookup);
-    for (name, value) in &models.env {
-        command.env(name, value);
-    }
-    // Straight into the child's environment; the values are not kept anywhere else.
-    let secrets = secrets::for_launch(shared.secrets.as_ref(), &profile.id, &profile.secret_env);
     apply_secrets_then_model(&mut command, &secrets, &model_env);
     // Last, so no profile variable can replace the gate's token.
     for (name, value) in gate.iter().flat_map(|gate| &gate.env) {
+        command.env(name, value.as_str());
+    }
+    for (name, value) in &adapted.env {
         command.env(name, value.as_str());
     }
     for (name, value) in &send.env {
@@ -2619,6 +2895,32 @@ fn spawn(
     // Read from what the child gets, after everything that sets a variable.
     if needs_entry && !crate::kimi_hook::ready_in(&command) {
         return Err(ManagerError::HookEntryMissing(profile.name.clone()));
+    }
+    if let Some(model) = model.filter(|model| model.adapter == Some(LocalAdapter::Opencode)) {
+        let id = model
+            .env
+            .iter()
+            .find(|(name, _)| name == MODEL_ENV)
+            .map(|(_, value)| value.as_str())
+            .unwrap_or_default();
+        if !opencode_stays_local(&program, &command, cwd, id, LIST_LIMIT) {
+            return Err(ModelError::ProviderExcluded(profile.name.clone()).into());
+        }
+    }
+    if let Some(adapter) = model.and_then(|model| model.adapter) {
+        let variable = |name: &str| {
+            command
+                .get_env(name)
+                .and_then(|value| value.to_str())
+                .map(str::to_owned)
+        };
+        if let Some(file) = crate::local_guard::redirecting_file(adapter, cwd, &variable) {
+            return Err(ModelError::SettingsRedirect {
+                program: profile.name.clone(),
+                file: file.display().to_string(),
+            }
+            .into());
+        }
     }
     let started = Instant::now();
     let mut child = pair
@@ -2877,7 +3179,7 @@ fn model_for_start(
         Err(error) if stays(&error) || !resume => return Err(error),
         Err(error) => error,
     };
-    let local = choice.source.server().is_some();
+    let elsewhere = choice.source.server().is_some() || choice.source.cloud().is_some();
     if choice.effort.is_some() {
         let plain = StartModel {
             effort: None,
@@ -2895,11 +3197,11 @@ fn model_for_start(
             }
         }
     }
-    // A local model that no longer fits (the entry lost that server, an id or argument the
-    // launcher refuses) is not swapped for the program's own model either: for most programs
-    // that is a cloud model, and whoever picked a local one may have picked it to keep the
-    // prompts on their own machine.
-    if local {
+    // A local or cloud model that no longer fits (the entry lost that source, an id or argument
+    // the launcher refuses) is not swapped for the program's own model either: that would send
+    // the conversation to another provider, and whoever picked a local one may have picked it to
+    // keep the prompts on their own machine.
+    if elsewhere {
         return Err(error);
     }
     eprintln!(
@@ -4429,6 +4731,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         let send = strings(&["-c", "shell_environment_policy.inherit=all"]);
         let before = with_overrides(strings(&["-c", "developer_instructions=x"]), &models);
         let parts = ArgParts {
+            local: &[],
             start: strings(&["resume", "--last"]),
             gate: None,
             send: &send,
@@ -4453,6 +4756,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
     fn a_too_long_command_line_keeps_the_send_overrides() {
         let send = strings(&["-c", "shell_environment_policy.exclude=['HANGAR_GATE']"]);
         let parts = ArgParts {
+            local: &[],
             start: strings(&["resume", "--last"]),
             gate: None,
             send: &send,
@@ -4480,6 +4784,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
             status_line: false,
         };
         let parts = ArgParts {
+            local: &[],
             start: strings(&["resume", "--last"]),
             gate: Some(&gate),
             send: &[],
@@ -4988,5 +5293,496 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
             json(SessionEvent::Exit { code: Some(0) }),
             serde_json::json!({ "type": "exit", "code": 0 })
         );
+    }
+
+    /// The builtin entry `id` with its launch for one local server, adapter and all.
+    fn local_launch(id: &str, source: crate::start_model::ModelSource) -> (Agent, ModelLaunch) {
+        let entry = crate::agent_catalog::builtin()
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.id == id)
+            .unwrap();
+        let agent = Agent::from_catalog(entry);
+        let choice = crate::start_model::StartModel {
+            source,
+            id: "local:q4:c6".into(),
+            effort: None,
+        };
+        let launch =
+            crate::start_model::launch(agent.profile.model_spec(), &choice, &Default::default())
+                .unwrap();
+        (agent, launch)
+    }
+
+    fn adapter_manager() -> SessionManager {
+        SessionManager::new(Vec::new(), Vec::new(), PathBuf::from("/home/me"))
+    }
+
+    fn opencode_gate(prepend: &[&str]) -> GateLaunch {
+        GateLaunch {
+            prepend: prepend.iter().map(|arg| (*arg).to_owned()).collect(),
+            args: Vec::new(),
+            env: vec![(
+                crate::hook_recipes::OPENCODE_CONFIG_CONTENT_ENV.to_owned(),
+                Zeroizing::new(r#"{"plugins":["gate"]}"#.to_owned()),
+            )],
+            status_line: false,
+        }
+    }
+
+    #[test]
+    fn opencode_gets_one_configuration_with_the_gate_and_its_own_server() {
+        let manager = adapter_manager();
+        let (agent, launch) = local_launch("opencode", crate::start_model::ModelSource::Magnitude);
+        let mut env = CommandBuilder::new("opencode");
+        env.env_clear();
+        env.env(
+            crate::hook_recipes::OPENCODE_CONFIG_CONTENT_ENV,
+            r#"{"theme":"own","plugins":["mine"]}"#,
+        );
+        let standalone = crate::hook_recipes::OPENCODE_STANDALONE_FLAG;
+
+        let adapt = |gate: Option<&GateLaunch>, start: &[String]| {
+            adapt_local_model(
+                &manager.shared,
+                &agent,
+                Some(&launch),
+                &env,
+                &[],
+                gate,
+                start,
+            )
+            .unwrap()
+        };
+        let gate = opencode_gate(&[]);
+        let adapted = adapt(Some(&gate), &[]);
+        assert_eq!(adapted.args, [standalone]);
+        let config: serde_json::Value = serde_json::from_str(&adapted.env[0].1).unwrap();
+        assert_eq!(config["theme"], "own");
+        assert_eq!(config["plugins"], serde_json::json!(["mine", "gate"]));
+        assert_eq!(config["model"], "hangar-local/local:q4:c6");
+
+        // Given once by the gate or by the start arguments, the flag is not repeated.
+        let gate = opencode_gate(&[standalone]);
+        assert!(adapt(Some(&gate), &[]).args.is_empty());
+        assert!(adapt(None, &[standalone.to_owned()]).args.is_empty());
+    }
+
+    #[test]
+    fn a_configuration_hangar_cannot_read_stops_the_start() {
+        let manager = adapter_manager();
+        let (agent, launch) = local_launch("opencode", crate::start_model::ModelSource::Ollama);
+        let mut env = CommandBuilder::new("opencode");
+        env.env_clear();
+        env.env(
+            crate::hook_recipes::OPENCODE_CONFIG_CONTENT_ENV,
+            "// not JSON",
+        );
+        let adapted =
+            adapt_local_model(&manager.shared, &agent, Some(&launch), &env, &[], None, &[]);
+        assert!(matches!(adapted, Err(ModelError::ConfigConflict(_))));
+    }
+
+    #[test]
+    fn pi_and_omp_load_their_extension_or_nothing_starts() {
+        let manager = adapter_manager();
+        let env = CommandBuilder::new("pi");
+        let (agent, launch) = local_launch("pi", crate::start_model::ModelSource::Strata);
+        let adapt = |agent: &Agent, launch: &ModelLaunch| {
+            adapt_local_model(&manager.shared, agent, Some(launch), &env, &[], None, &[])
+        };
+        assert!(matches!(
+            adapt(&agent, &launch),
+            Err(ModelError::PluginFile(_))
+        ));
+
+        let dir = crate::test_support::TempDir::new("local-plugin");
+        manager.set_local_plugin_dir(dir.path().to_owned());
+        let adapted = adapt(&agent, &launch).unwrap();
+        assert_eq!(adapted.args[0], crate::hook_recipes::PI_EXTENSION_FLAG);
+        assert!(adapted.args[1].ends_with(crate::local_adapter::PI_FILE));
+        assert!(dir.path().join(crate::local_adapter::PI_FILE).is_file());
+        assert!(adapted.env.is_empty());
+
+        let (agent, launch) = local_launch("omp", crate::start_model::ModelSource::Strata);
+        let adapted = adapt(&agent, &launch).unwrap();
+        assert_eq!(adapted.args[0], "--config");
+        assert!(adapted.args[1].starts_with(&dir.path().to_string_lossy().into_owned()));
+        assert!(std::fs::read_to_string(&adapted.args[1])
+            .unwrap()
+            .contains("hangar-local/local:q4:c6"));
+        assert_eq!(adapted.args[2], crate::hook_recipes::PI_EXTENSION_FLAG);
+        assert!(adapted.args[3].ends_with(crate::local_adapter::OMP_FILE));
+
+        let (agent, launch) = local_launch("aider", crate::start_model::ModelSource::Ollama);
+        let adapted = adapt(&agent, &launch).unwrap();
+        assert_eq!(adapted.args[0], "--model-settings-file");
+        assert!(std::fs::read_to_string(&adapted.args[1])
+            .unwrap()
+            .contains("ollama_chat/local:q4:c6"));
+    }
+
+    /// A stored choice of a source the entry no longer offers is an error, also on a restore: the
+    /// session never starts with the program's own model instead.
+    #[test]
+    fn a_stored_choice_that_is_no_longer_offered_starts_nothing() {
+        use crate::start_model::{ModelSource, StartModel};
+        for (id, source) in [
+            ("hermes", ModelSource::Ollama),
+            ("hermes", ModelSource::Openrouter),
+            ("goose", ModelSource::Magnitude),
+        ] {
+            let agent = Agent::from_catalog(
+                crate::agent_catalog::builtin()
+                    .unwrap()
+                    .into_iter()
+                    .find(|entry| entry.id == id)
+                    .unwrap(),
+            );
+            let choice = StartModel {
+                source,
+                id: "a/b".into(),
+                effort: None,
+            };
+            for resume in [false, true] {
+                assert!(
+                    model_for_start(
+                        &agent.profile,
+                        Some(choice.clone()),
+                        resume,
+                        &|_| true,
+                        &Default::default(),
+                    )
+                    .is_err(),
+                    "{id} {source:?} {resume}"
+                );
+            }
+        }
+    }
+
+    /// Every installed program reports this version.
+    struct Reports(&'static str);
+
+    impl VersionSource for Reports {
+        fn versions(&self, installed: &[(Agent, PathBuf)]) -> HashMap<String, Option<String>> {
+            installed
+                .iter()
+                .map(|(agent, _)| (agent.id().to_owned(), Some(self.0.to_owned())))
+                .collect()
+        }
+    }
+
+    /// A settings file that would take the session elsewhere stops the start and is named.
+    #[test]
+    fn a_settings_file_with_its_own_provider_stops_the_start() {
+        let dir = crate::test_support::TempDir::new("guard-spawn");
+        let program = dir
+            .path()
+            .join(if cfg!(windows) { "qwen.cmd" } else { "qwen" });
+        std::fs::write(
+            &program,
+            if cfg!(windows) {
+                "@echo off\r\n"
+            } else {
+                "#!/bin/sh\n"
+            },
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let project = dir.path().join("project");
+        let settings = project.join(".qwen").join("settings.json");
+        std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        std::fs::write(&settings, "{\"modelProviders\": {\"openai\": [{}]}}").unwrap();
+        let mut catalog = crate::agent_catalog::parse(
+            "[[agent]]\nid = 'qwen'\nname = 'Qwen Code'\ncommands = ['qwen']\n\
+             local = { ollama = { adapter = 'qwen', env = { M = '{model}' } } }\n",
+        )
+        .unwrap();
+        catalog[0].commands = vec![program.to_string_lossy().into_owned()];
+        let manager = SessionManager::new(Vec::new(), catalog, dir.path().to_owned());
+        manager.set_version_source(Arc::new(Reports("0.31.0")));
+        let started = manager.create_requested(
+            "qwen",
+            Some(project),
+            TermSize { cols: 80, rows: 24 },
+            false,
+            None,
+            SessionMode::Private,
+            StartRequest {
+                model: Some(crate::start_model::StartModel {
+                    source: crate::start_model::ModelSource::Ollama,
+                    id: "m".into(),
+                    effort: None,
+                }),
+                ..StartRequest::default()
+            },
+            |_| {},
+        );
+        match started {
+            Err(ManagerError::Model(ModelError::SettingsRedirect { file, .. })) => {
+                assert_eq!(file, settings.display().to_string());
+            }
+            other => panic!("{:?}", other.err()),
+        }
+    }
+
+    /// Kimi's resumed conversation would keep its own model, so a chosen one starts fresh.
+    #[test]
+    fn a_kimi_session_with_a_chosen_model_never_resumes() {
+        let dir = crate::test_support::TempDir::new("kimi-resume");
+        let program = dir
+            .path()
+            .join(if cfg!(windows) { "kimi.cmd" } else { "kimi" });
+        std::fs::write(
+            &program,
+            if cfg!(windows) {
+                "@echo off\r\n"
+            } else {
+                "#!/bin/sh\n"
+            },
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let mut catalog = crate::agent_catalog::parse(
+            "[[agent]]\nid = 'kimi'\nname = 'Kimi'\ncommands = ['kimi']\n\
+             resume_args = ['--continue']\n\
+             local = { ollama = { adapter = 'kimi', env = { M = '{model}' } } }\n",
+        )
+        .unwrap();
+        catalog[0].commands = vec![program.to_string_lossy().into_owned()];
+        let manager = SessionManager::new(Vec::new(), catalog, dir.path().to_owned());
+        manager.set_version_source(Arc::new(Reports("2.10.2")));
+        let chosen = crate::start_model::StartModel {
+            source: crate::start_model::ModelSource::Ollama,
+            id: "m".into(),
+            effort: None,
+        };
+        for (model, resumed) in [(Some(chosen), false), (None, true)] {
+            let info = manager
+                .create_requested(
+                    "kimi",
+                    Some(dir.path().to_owned()),
+                    TermSize { cols: 80, rows: 24 },
+                    true,
+                    None,
+                    SessionMode::Private,
+                    StartRequest {
+                        model,
+                        ..StartRequest::default()
+                    },
+                    |_| {},
+                )
+                .unwrap();
+            assert_eq!(info.resumed, resumed);
+        }
+    }
+
+    /// An Oh My Pi whose version is unknown or older than the measured one starts no local model.
+    #[test]
+    fn an_unmeasured_oh_my_pi_starts_no_local_model() {
+        let dir = crate::test_support::TempDir::new("omp-spawn");
+        let program = dir
+            .path()
+            .join(if cfg!(windows) { "omp.cmd" } else { "omp" });
+        std::fs::write(
+            &program,
+            if cfg!(windows) {
+                "@echo off\r\n"
+            } else {
+                "#!/bin/sh\n"
+            },
+        )
+        .unwrap();
+        let mut catalog = crate::agent_catalog::parse(
+            "[[agent]]\nid = 'omp'\nname = 'Oh My Pi'\ncommands = ['omp']\n\
+             local = { ollama = { adapter = 'omp', env = { \
+             HANGAR_LOCAL_BASE = '{base}/v1', HANGAR_LOCAL_MODEL = '{model}', \
+             HANGAR_LOCAL_KEY = '{key:ollama}' } } }\n",
+        )
+        .unwrap();
+        catalog[0].commands = vec![program.to_string_lossy().into_owned()];
+        let manager = SessionManager::new(Vec::new(), catalog, dir.path().to_owned());
+        manager.set_local_plugin_dir(dir.path().to_owned());
+        let started = manager.create_requested(
+            "omp",
+            Some(dir.path().to_owned()),
+            TermSize { cols: 80, rows: 24 },
+            false,
+            None,
+            SessionMode::Private,
+            StartRequest {
+                model: Some(crate::start_model::StartModel {
+                    source: crate::start_model::ModelSource::Ollama,
+                    id: "m".into(),
+                    effort: None,
+                }),
+                ..StartRequest::default()
+            },
+            |_| {},
+        );
+        assert!(matches!(
+            started,
+            Err(ManagerError::Model(ModelError::NeedsVersion { .. }))
+        ));
+        // The menu offers none either, and the table in Settings says why.
+        let view = manager
+            .profiles()
+            .into_iter()
+            .find(|view| view.id == "omp")
+            .unwrap();
+        assert!(view.local_sources.is_empty());
+        assert_eq!(
+            view.model_support.unwrap().ollama,
+            crate::model_sources::SourceSupport::No {
+                reason: crate::model_sources::NoReason::NeedsNewerVersion
+            }
+        );
+        manager.shutdown();
+    }
+
+    #[test]
+    fn an_opencode_configuration_from_the_keychain_is_kept() {
+        let manager = adapter_manager();
+        let (agent, launch) = local_launch("opencode", crate::start_model::ModelSource::Ollama);
+        let variable = crate::hook_recipes::OPENCODE_CONFIG_CONTENT_ENV;
+        let mut env = CommandBuilder::new("opencode");
+        env.env_clear();
+        env.env(variable, r#"{"theme":"inherited"}"#);
+        let secrets = vec![(
+            variable.to_owned(),
+            Zeroizing::new(r#"{"theme":"secret","policies":[{"action":"provider.use","resource":"*","effect":"allow"}]}"#.to_owned()),
+        )];
+        let adapted = adapt_local_model(
+            &manager.shared,
+            &agent,
+            Some(&launch),
+            &env,
+            &secrets,
+            None,
+            &[],
+        )
+        .unwrap();
+        let config: serde_json::Value = serde_json::from_str(&adapted.env[0].1).unwrap();
+        assert_eq!(config["theme"], "secret");
+        // Hangar's policies come last, so they decide over the value's own.
+        assert_eq!(config["policies"][1]["effect"], "deny");
+        assert_eq!(config["policies"][2]["resource"], "hangar-local");
+    }
+
+    /// A stand-in for OpenCode in `dir`: `models` prints `models.txt` and ends with `code`,
+    /// `debug config` prints `config.json`, after `wait` seconds.
+    fn fake_opencode(dir: &Path, code: u8, wait: u8) -> PathBuf {
+        if cfg!(windows) {
+            let path = dir.join("opencode.cmd");
+            let text = format!(
+                "@echo off\r\nif {wait} GTR 0 ping -n {} 127.0.0.1 >nul\r\n\
+                 if \"%1\"==\"models\" (type models.txt & exit /b {code})\r\n\
+                 type config.json\r\n",
+                wait + 1
+            );
+            std::fs::write(&path, text).unwrap();
+            path
+        } else {
+            let path = dir.join("opencode.sh");
+            let text = format!(
+                "#!/bin/sh\nsleep {wait}\n\
+                 if [ \"$1\" = models ]; then cat models.txt; exit {code}; fi\ncat config.json\n"
+            );
+            std::fs::write(&path, text).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            path
+        }
+    }
+
+    #[test]
+    fn opencode_starts_only_when_it_answers_that_the_session_stays_local() {
+        let dir = crate::test_support::TempDir::new("opencode-local");
+        let ours = r#"{"type":"document","info":{"providers":{"hangar-local":{}}}}"#;
+        let check = |models: &str, config: &str, code: u8, wait: u8, limit: u64| {
+            std::fs::write(dir.path().join("models.txt"), models).unwrap();
+            std::fs::write(dir.path().join("config.json"), config).unwrap();
+            let program = fake_opencode(dir.path(), code, wait);
+            let command = CommandBuilder::new(&program);
+            opencode_stays_local(
+                &program,
+                &command,
+                dir.path(),
+                "m",
+                Duration::from_secs(limit),
+            )
+        };
+        let listed = "hangar-local/m\n";
+        let once = format!("[{ours}]");
+        assert!(check(listed, &once, 0, 0, 20));
+        assert!(!check("cloud/x\n", &once, 0, 0, 20), "model missing");
+        assert!(
+            !check("hangar-local/m\ncloud/x\n", &once, 0, 0, 20),
+            "another provider"
+        );
+        assert!(!check(listed, &once, 1, 0, 20), "error code");
+        assert!(
+            !check(listed, &format!("[{ours},{ours}]"), 0, 0, 20),
+            "redefined"
+        );
+        assert!(!check(listed, &once, 0, 5, 1), "time limit");
+    }
+
+    #[test]
+    fn a_session_opencode_could_leave_does_not_start() {
+        let dir = crate::test_support::TempDir::new("opencode-spawn");
+        let program = fake_opencode(dir.path(), 0, 0);
+        let mut catalog = crate::agent_catalog::parse(
+            "[[agent]]\nid = 'opencode'\nname = 'OpenCode'\ncommands = ['opencode']\n\
+             local = { ollama = { adapter = 'opencode', env = { \
+             HANGAR_LOCAL_BASE = '{base}/v1', HANGAR_LOCAL_MODEL = '{model}', \
+             HANGAR_LOCAL_KEY = '{key:ollama}' } } }\n",
+        )
+        .unwrap();
+        // The catalog file takes bare names only; the stand-in is named by its path.
+        catalog[0].commands = vec![program.to_string_lossy().into_owned()];
+        let manager = SessionManager::new(Vec::new(), catalog, dir.path().to_owned());
+        std::fs::write(
+            dir.path().join("config.json"),
+            r#"[{"info":{"providers":{"hangar-local":{}}}}]"#,
+        )
+        .unwrap();
+        let start = |models: &str| {
+            std::fs::write(dir.path().join("models.txt"), models).unwrap();
+            manager.create_requested(
+                "opencode",
+                Some(dir.path().to_owned()),
+                TermSize { cols: 80, rows: 24 },
+                false,
+                None,
+                SessionMode::Private,
+                StartRequest {
+                    model: Some(crate::start_model::StartModel {
+                        source: crate::start_model::ModelSource::Ollama,
+                        id: "m".into(),
+                        effort: None,
+                    }),
+                    ..StartRequest::default()
+                },
+                |_| {},
+            )
+        };
+        assert!(matches!(
+            start("hangar-local/m\ncloud/x\n"),
+            Err(ManagerError::Model(ModelError::ProviderExcluded(_)))
+        ));
+        assert!(start("hangar-local/m\n").is_ok());
+        manager.shutdown();
     }
 }

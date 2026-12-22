@@ -1697,6 +1697,12 @@ export const tr: Dictionary = {
     "[{program} {server} sunucusuna anahtar iletemiyor, {server} ise yalnızca anahtarla yanıt veriyor. Başka bir program başlat ya da sunucuda anahtarı kapat.]",
   "terminal.localDefaultOnly":
     "[{program}, {server} sunucusuna yalnızca varsayılan adresinden ulaşır. Ayarlar'da Sağlayıcılar altında adresi sıfırla, ardından oturumu yeniden başlat.]",
+  "terminal.localNotHeld":
+    "[{program} seçilen modelle sınırlandırılamadı, bu yüzden hiçbir şey başlatılmadı. {program} programını güncelle, ayarlarından kendi sağlayıcılarını kaldır veya model seçmeden başlat.]",
+  "terminal.modelSettings":
+    "[{file} kendi modellerini veya sağlayıcılarını belirtiyor ya da okunamıyor. {program} seçilen modelden ayrılabilir, bu yüzden hiçbir şey başlatılmadı. Kaydı kaldır veya model seçmeden başlat.]",
+  "terminal.modelNeedsVersion":
+    "[{program} seçilen modele ancak {version} sürümünden itibaren uyar. {program} uygulamasını güncelle veya model seçmeden başlat.]",
   "terminal.localGone":
     "[{program} artık {server} kullanamıyor. Bu oturumu kapat ve {program} programını başka bir modelle yeniden başlat.]",
   "terminal.localModelGone":
@@ -1729,6 +1735,10 @@ export const tr: Dictionary = {
   "providers.reason.key_as_argument_only": "Anahtar diğer programlara görünür olurdu",
   "providers.reason.other_protocol": "Farklı arayüz",
   "providers.reason.writes_user_settings": "Varsayılan seçimini ezerdi",
+  "providers.reason.resume_keeps_model": "Sürdürme önceki modeli korur",
+  "providers.reason.keeps_first_settings": "Arka plan hizmeti ilk ayarlarını korur",
+  "providers.reason.sub_agents_switch_model": "Alt ajanlar modeli değiştirebilir",
+  "providers.reason.needs_newer_version": "Daha yeni bir sürüm gerekiyor",
   "model.searchCloud": "Model ara…",
   "model.searchCloudHint": "{provider} modellerinin tümünde ara",
   "model.top": "İlk {count}",

@@ -8,6 +8,7 @@ import {
   numberedTitle,
   runningUpdateId,
   sessionsReducer,
+  startedFresh,
   type SessionsState,
 } from "./sessions";
 
@@ -566,5 +567,23 @@ describe("pinned sessions (ADR 0042)", () => {
       pinned: true,
     });
     expect(ids(state)).toEqual([2, 1]);
+  });
+});
+
+describe("startedFresh", () => {
+  const model = { source: "ollama", id: "m" } as const;
+  const resumes = { resumeArgs: ["--continue"] };
+
+  it("tells of a program that did not resume because of its chosen model", () => {
+    expect(startedFresh({ resumed: false }, model, resumes)).toBe(true);
+    expect(startedFresh({}, model, resumes)).toBe(true);
+  });
+
+  it("is quiet when it resumed, has no chosen model or cannot resume at all", () => {
+    expect(startedFresh({ resumed: true }, model, resumes)).toBe(false);
+    expect(startedFresh({ resumed: false }, null, resumes)).toBe(false);
+    expect(startedFresh({ resumed: false }, model, { resumeArgs: null })).toBe(false);
+    expect(startedFresh({ resumed: false }, model, { resumeArgs: [] })).toBe(false);
+    expect(startedFresh({ resumed: false }, model, undefined)).toBe(false);
   });
 });

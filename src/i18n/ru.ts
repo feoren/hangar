@@ -1704,6 +1704,12 @@ export const ru: Dictionary = {
     "[{program} не может передать ключ в {server}, а {server} отвечает только с ключом. Запусти другую программу или отключи ключ на сервере.]",
   "terminal.localDefaultOnly":
     "[{program} подключается к {server} только по адресу по умолчанию. Сбрось адрес в настройках, в разделе «Провайдеры», и перезапусти сессию.]",
+  "terminal.localNotHeld":
+    "[Не удалось ограничить {program} выбранной моделью, поэтому ничего не запущено. Обнови {program}, убери свои провайдеры из его настроек или запусти без выбранной модели.]",
+  "terminal.modelSettings":
+    "[В {file} заданы свои модели или провайдеры, или файл не читается. {program} мог бы уйти с выбранной модели, поэтому ничего не запущено. Удали эту запись или запусти без выбранной модели.]",
+  "terminal.modelNeedsVersion":
+    "[{program} соблюдает выбранную модель только с версии {version}. Обнови {program} или запусти без выбранной модели.]",
   "terminal.localGone":
     "[{program} больше не может использовать {server}. Закрой этот сеанс и запусти {program} заново с другой моделью.]",
   "terminal.localModelGone":
@@ -1737,6 +1743,10 @@ export const ru: Dictionary = {
   "providers.reason.key_as_argument_only": "Ключ был бы виден другим программам",
   "providers.reason.other_protocol": "Другой интерфейс",
   "providers.reason.writes_user_settings": "Перезаписало бы его выбор по умолчанию",
+  "providers.reason.resume_keeps_model": "Возобновление сохраняет прежнюю модель",
+  "providers.reason.keeps_first_settings": "Фоновая служба сохраняет первые настройки",
+  "providers.reason.sub_agents_switch_model": "Субагенты могут сменить модель",
+  "providers.reason.needs_newer_version": "Нужна более новая версия",
   "model.searchCloud": "Найти модель…",
   "model.searchCloudHint": "Искать среди всех моделей {provider}",
   "model.top": "Топ {count}",
