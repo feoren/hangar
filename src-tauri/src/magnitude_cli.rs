@@ -11,7 +11,7 @@
 //! `Added`) whose file lies in Magnitude's store. `models rm` on any other model (found in the
 //! folder of another app) would merely hide it, so Hangar never asks for that.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -23,7 +23,7 @@ use serde_json::Value;
 
 use crate::hf_hub::{self, HfPage, HfRepo, HfVariant, HfVariants, HubError};
 use crate::lock;
-use crate::model_fit::{Fit, FitLevel, Hardware};
+use crate::model_fit::{bytes_of, Fit, FitLevel, Hardware, Memory, Split};
 use crate::model_install::{classify_error, Step};
 use crate::start_model::{display_label, hidden, valid_id};
 
@@ -50,6 +50,20 @@ const SEARCH_LIMIT: Duration = Duration::from_secs(180);
 const SHOW_LIMIT: Duration = Duration::from_secs(180);
 const PULL_LIMIT: Duration = Duration::from_secs(600);
 const LIST_LIMIT: Duration = Duration::from_secs(30);
+/// Limit of the list for the probe ([`Placements`]), which runs in the background. The tool
+/// answers in about half a second.
+const PLACED_LIMIT: Duration = Duration::from_secs(5);
+/// How long that list counts as fresh, and how long to wait after a failed run: every run is a
+/// process, and the probe comes every few seconds.
+const PLACED_TTL: Duration = Duration::from_secs(25);
+const PLACED_RETRY: Duration = Duration::from_secs(120);
+/// How long the last good list still says what is loaded. In regular use it is replaced after at
+/// most 35 s (the probe's 30 s on battery and [`PLACED_LIMIT`]), so an older one means that a run
+/// failed or was missed. Models are loaded and unloaded at any time, so it must not last longer.
+const LOADED_FOR: Duration = Duration::from_secs(60);
+/// How long it still gives size and expected split. They depend on the file and the computer and
+/// hardly change; this covers several failed runs ([`PLACED_RETRY`]).
+const PLACED_FOR: Duration = Duration::from_secs(600);
 const CHANGE_LIMIT: Duration = Duration::from_secs(120);
 
 /// One run of the tool. A seam: tests answer with measured output.
@@ -391,27 +405,88 @@ impl Inspected {
     }
 }
 
+/// Where a model Magnitude has assessed will lie, and whether a graphics card of its own is
+/// involved. `placement` counts the weights only, each one once; `memory` counts what the load
+/// reserves (weights, context, buffers), but of a streamed model only the least it holds in
+/// memory. So the parts are put together (wiki page `local-model-fit`):
+///
+/// - the card holds what is reserved there, which covers its weights, context and buffers;
+/// - RAM holds the weights placed there and the context and buffers the card does not hold;
+/// - the disk holds the experts and table rows neither has room for.
+///
+/// The tool's document names no memory domain, only the system's share of the total. A share that
+/// is the whole total means one memory for all: shared memory, or no card.
+fn split_of(assessment: &Value, unified: bool) -> Option<(Split, bool)> {
+    let number = |object: &str, key: &str| bytes_of(assessment.get(object)?.get(key)?);
+    let part = |key: &str| {
+        let breakdown = assessment.get("memory")?.get("breakdown")?;
+        bytes_of(breakdown.get(key)?)
+    };
+    let total = number("memory", "totalRequiredBytes")?;
+    let system = number("memory", "requiredSystemMemoryBytes")?;
+    let beside = part("contextBytes")?.checked_add(part("overheadBytes")?)?;
+    let device = number("placement", "deviceBytes")?;
+    let host = number("placement", "hostBytes")?;
+    let disk =
+        number("placement", "diskBytes")?.checked_add(number("placement", "lookupDiskBytes")?)?;
+    let card = total.checked_sub(system)?;
+    if card == 0 {
+        let held = device.checked_add(host)?.checked_add(beside)?.max(total);
+        let split = Split {
+            vram: 0,
+            ram: held,
+            disk,
+        };
+        return Some((if unified { split.unified() } else { split }, false));
+    }
+    let beside_the_card = beside.saturating_sub(card.saturating_sub(device));
+    let split = Split {
+        vram: card.max(device),
+        ram: host.checked_add(beside_the_card)?.max(system),
+        disk,
+    };
+    Some((if unified { split.unified() } else { split }, true))
+}
+
 /// Magnitude's verdict in Hangar's light: in the graphics memory green, streamed from slower
-/// memory yellow. Without known hardware there are no numbers, so no light either.
+/// memory yellow, as is a model that runs without a graphics card, and one that fits nowhere red.
+/// Without known hardware there are no numbers, so no light either.
 fn fit_of(assessment: &Value, hardware: Option<Hardware>) -> Fit {
+    if tag(assessment) == Some("DoesNotFit") {
+        return hardware.map_or_else(Fit::default, |hardware| Fit {
+            level: FitLevel::Red,
+            need: assessment.get("totalRequiredBytes").and_then(bytes_of),
+            vram: Some(hardware.vram),
+            ram: Some(hardware.ram),
+            unified: hardware.unified,
+            split: None,
+        });
+    }
     let level = match assessment.get("residency").and_then(tag) {
         Some("Resident") => FitLevel::Green,
         Some("Streamed") => FitLevel::Yellow,
         _ => return Fit::default(),
     };
-    let need = assessment
+    let required = assessment
         .get("memory")
         .and_then(|memory| memory.get("totalRequiredBytes"))
-        .and_then(Value::as_u64);
-    match (need, hardware) {
-        (Some(need), Some(hardware)) => Fit {
-            level,
-            need: Some(need),
-            vram: Some(hardware.vram),
-            ram: Some(hardware.ram),
-            unified: hardware.unified,
-        },
-        _ => Fit::default(),
+        .and_then(bytes_of);
+    let (Some(required), Some(hardware)) = (required, hardware) else {
+        return Fit::default();
+    };
+    let placed = split_of(assessment, hardware.unified)
+        .and_then(|(split, card)| Some((split, split.total()?, card)));
+    let (split, need, on_card) = match placed {
+        Some((split, need, card)) => (Some(split), need, card || hardware.unified),
+        None => (None, required, true),
+    };
+    Fit {
+        level: if on_card { level } else { FitLevel::Yellow },
+        need: Some(need),
+        vram: Some(hardware.vram),
+        ram: Some(hardware.ram),
+        unified: hardware.unified,
+        split,
     }
 }
 
@@ -438,10 +513,7 @@ pub fn parse_show(
         else {
             continue;
         };
-        let size = version
-            .get("downloadBytes")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
+        let size = version.get("downloadBytes").and_then(bytes_of).unwrap_or(0);
         let from_here =
             split_id(id).is_some_and(|(owner, name, _)| format!("{owner}/{name}") == repo);
         if !supported
@@ -579,6 +651,224 @@ pub fn parse_listed(body: &[u8], id: &str) -> Result<Option<Listed>, HubError> {
             .unwrap_or_default(),
         added_commit,
     }))
+}
+
+/// What Magnitude says about one of its models beyond its HTTP list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    pub size: Option<u64>,
+    pub loaded: bool,
+    pub fit: Fit,
+    /// Only of a loaded model, from its running engine.
+    pub memory: Option<Memory>,
+}
+
+/// What a loaded model holds (`residencyState.allocation`): the bytes its engine has allocated
+/// per memory domain, and the experts it reads from the file. The document drops the names of the
+/// domains but keeps the engine's order: the card first, then the system's memory; one domain is
+/// the memory CPU and GPU share, or a run without a card. A model spread over several cards has
+/// another order, so nothing is said about it.
+fn memory_of(residency: &Value, unified: bool) -> Option<Memory> {
+    let listed = |key: &str| {
+        residency
+            .get(key)
+            .is_some_and(|value| value.as_array().is_none_or(|entries| entries.len() > 1))
+    };
+    if listed("devices") || residency.get("mesh").is_some() {
+        return None;
+    }
+    let allocation = residency.get("allocation")?;
+    let held = |domain: &Value| {
+        [
+            "modelBytes",
+            "contextBytes",
+            "computeBytes",
+            "auxiliaryBytes",
+        ]
+        .iter()
+        .try_fold(0u64, |sum, key| {
+            sum.checked_add(bytes_of(domain.get(*key)?)?)
+        })
+    };
+    let (vram, ram) = match allocation.get("memoryDomains")?.as_array()?.as_slice() {
+        [card, system] => (held(card)?, held(system)?),
+        [only] => (0, held(only)?),
+        _ => return None,
+    };
+    let disk = match allocation.get("streaming") {
+        Some(streaming) => bytes_of(streaming.get("diskBytes")?)?,
+        None => 0,
+    };
+    let split = Split { vram, ram, disk };
+    split.total()?;
+    Some(Memory {
+        split: if unified { split.unified() } else { split },
+        context: allocation.get("contextWindowTokens").and_then(bytes_of),
+    })
+}
+
+/// The models `ids` of `models list --json`, by id.
+pub fn parse_placed(
+    body: &[u8],
+    ids: &HashSet<String>,
+    hardware: Option<Hardware>,
+) -> Result<HashMap<String, Placed>, HubError> {
+    let value = document(body)?;
+    let models = value
+        .get("models")
+        .and_then(Value::as_array)
+        .ok_or(HubError::BadAnswer)?;
+    let unified = hardware.is_some_and(|hardware| hardware.unified);
+    Ok(models
+        .iter()
+        .filter_map(|model| {
+            let id = model.get("modelId")?.as_str()?;
+            if !ids.contains(id) {
+                return None;
+            }
+            let fit = model
+                .get("servingState")
+                .and_then(|state| state.get("assessment"))
+                .map(|assessment| fit_of(assessment, hardware))
+                .unwrap_or_default();
+            let ready = model
+                .get("acquisitionState")
+                .and_then(|state| state.get("residencyState"))
+                .filter(|residency| tag(residency) == Some("Ready"));
+            let placed = Placed {
+                size: model
+                    .get("storageBytes")
+                    .and_then(bytes_of)
+                    .filter(|size| *size > 0),
+                loaded: ready.is_some(),
+                fit,
+                memory: ready.and_then(|residency| memory_of(residency, unified)),
+            };
+            Some((id.to_owned(), placed))
+        })
+        .collect())
+}
+
+/// `models list --json` for the probe, which must not wait for a process: [`Self::get`] gives the
+/// last answer at once and starts a run in the background when it is due, never two at a time. A
+/// new answer is announced by [`Self::take_news`].
+#[derive(Default)]
+pub struct Placements {
+    shared: Arc<Shared>,
+}
+
+#[derive(Default)]
+struct Shared {
+    /// Held only to read or store, never during a run.
+    held: Mutex<Held>,
+    news: AtomicBool,
+}
+
+#[derive(Default)]
+struct Held {
+    running: bool,
+    /// The last run: when it ended, for which models, whether it failed.
+    last: Option<(Instant, HashSet<String>, bool)>,
+    /// The last good answer and when it came.
+    good: Option<(Instant, HashMap<String, Placed>)>,
+}
+
+impl Held {
+    /// Asked again after [`PLACED_TTL`] or at once when the service lists other models; after a
+    /// failure not before [`PLACED_RETRY`], whatever it lists.
+    fn due(&self, ids: &HashSet<String>, now: Instant) -> bool {
+        !self.running
+            && self.last.as_ref().is_none_or(|(at, asked, failed)| {
+                let age = now.saturating_duration_since(*at);
+                if *failed {
+                    age >= PLACED_RETRY
+                } else {
+                    age >= PLACED_TTL || asked != ids
+                }
+            })
+    }
+
+    /// What the last good answer still says at `now`.
+    fn answer(&self, now: Instant) -> HashMap<String, Placed> {
+        let Some((at, models)) = &self.good else {
+            return HashMap::new();
+        };
+        let age = now.saturating_duration_since(*at);
+        if age >= PLACED_FOR {
+            return HashMap::new();
+        }
+        let mut models = models.clone();
+        if age >= LOADED_FOR {
+            for model in models.values_mut() {
+                model.loaded = false;
+                model.memory = None;
+            }
+        }
+        models
+    }
+}
+
+/// Marks a run; dropping it, also after a panic or when the thread did not start, allows the next.
+struct Run(Arc<Shared>);
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        lock(&self.0.held).running = false;
+    }
+}
+
+impl Run {
+    fn finish(&self, ids: HashSet<String>, models: Option<HashMap<String, Placed>>) {
+        let now = Instant::now();
+        let mut held = lock(&self.0.held);
+        held.last = Some((now, ids, models.is_none()));
+        if let Some(models) = models {
+            // Only what the window does not show yet is worth another probe.
+            let changed = held.answer(now) != models;
+            held.good = Some((now, models));
+            if changed {
+                self.0.news.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+impl Placements {
+    /// The last known answer, empty before the first one and once it is too old: the list then
+    /// says as little as Magnitude's HTTP list alone. Never waits for the tool.
+    pub fn get(
+        &self,
+        cli: Arc<dyn Cli>,
+        ids: HashSet<String>,
+        hardware: Option<Hardware>,
+    ) -> HashMap<String, Placed> {
+        let now = Instant::now();
+        let (answer, due) = {
+            let mut held = lock(&self.shared.held);
+            let due = held.due(&ids, now);
+            held.running |= due;
+            (held.answer(now), due)
+        };
+        if due {
+            let run = Run(Arc::clone(&self.shared));
+            // A thread that cannot be started drops `run`: the next probe tries again.
+            let _ = std::thread::Builder::new()
+                .name("magnitude-list".into())
+                .spawn(move || {
+                    let models = cli
+                        .run(&["models", "list", "--json"], PLACED_LIMIT)
+                        .and_then(|body| parse_placed(&body, &ids, hardware))
+                        .ok();
+                    run.finish(ids, models);
+                });
+        }
+        answer
+    }
+
+    /// Whether a run brought something new since the last call.
+    pub fn take_news(&self) -> bool {
+        self.shared.news.swap(false, Ordering::Relaxed)
+    }
 }
 
 fn failure_of(listed: &Listed) -> HubError {

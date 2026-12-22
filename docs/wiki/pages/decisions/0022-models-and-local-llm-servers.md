@@ -4,7 +4,7 @@ type: decision
 status: accepted
 superseded_by:
 tags: [agents, catalog, models, ollama, lm-studio, local-llm, sidebar, top-bar, settings]
-sources: ["[[claude-address-measurement]]"]
+sources: ["[[claude-address-measurement]]", "[[memory-split-measurement]]"]
 created: 2026-11-27
 updated: 2026-12-22
 ---
@@ -741,3 +741,23 @@ Evidence: [[local-leak-measurement]], [[local-guard-measurement]]; the table of 
   `delegate` wins over `GOOSE_SUBAGENT_PROVIDER` and reaches a provider of the user's own. Not
   blocked, since such agent files are common and name no provider themselves. Claude Code and
   Codex CLI: see "the start decides the address" above.
+
+## Amendment 2026-12-22: where a local model lies
+
+Each local model says how it is spread over VRAM, RAM and disk. Rules and formulas:
+[[local-model-fit]]; evidence: [[memory-split-measurement]].
+
+- **Expected and reported stay apart:** `Fit.split` is an expectation for this computer,
+  `LocalModel.memory` only what the server reports about a loaded model. No server, no figure: the
+  field is absent rather than estimated.
+- **Only where it describes the program:** VRAM first, then RAM for Ollama, LM Studio, Llama and
+  Unsloth. Not for Strata, which may read experts from the file, not for a model that is too big and
+  not for a server on another computer.
+- **Magnitude's own placement** is used instead of an estimate, with its context and buffers added.
+  `need` is now the sum of the three parts, so a streamed model shows what all of it takes.
+- **Magnitude through its tool:** its HTTP interface has neither size nor loaded state, so the probe
+  also uses `models list --json`, run in the background at most every 25 s; the other servers never
+  wait for it. Rejected: the internal `/rpc` (versioned, not
+  documented), and asking at every probe (a process every 10 s).
+- **The table of agents is a test:** `every_agent_offers_the_local_servers_of_the_table` in
+  `src-tauri/src/agent_catalog.rs` fails when a program or server is added without a decision.

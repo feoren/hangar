@@ -1,10 +1,10 @@
 ---
 title: Traffic light for local models (does it run on this PC)
 type: synthesis
-tags: [models, local-llm, ollama, lm-studio, llama-app, strata, gpu, vram, hardware]
-sources: ["[[0022-models-and-local-llm-servers]]", "[[gpu-readings]]"]
+tags: [models, local-llm, ollama, lm-studio, llama-app, strata, unsloth, magnitude, gpu, vram, hardware]
+sources: ["[[0022-models-and-local-llm-servers]]", "[[gpu-readings]]", "[[memory-split-measurement]]"]
 created: 2026-12-07
-updated: 2026-12-08
+updated: 2026-12-22
 ---
 
 # Traffic light for local models
@@ -55,6 +55,71 @@ cards (a hybrid laptop) the one with the largest dedicated memory counts. Withou
 found, VRAM is 0 (the model can only be yellow or red, and the tooltip says "no dedicated graphics
 card found").
 
+## Where a model lies: expected and reported
+
+Two different facts, never mixed (evidence: [[memory-split-measurement]]):
+
+- `Fit.split` (`vram`, `ram`, `disk` in bytes) is what is **expected** on this computer. The parts
+  add up to `need`. Absent for red and grey, and for a server on another computer, whose memory
+  Hangar does not know.
+- `LocalModel.memory` (the same three and `context` in tokens) is what the server **reports** about a
+  loaded model. Absent when it reports no complete split; never filled from an estimate.
+
+| Server | Expected | Reported when loaded | Basis |
+| --- | --- | --- | --- |
+| Ollama | VRAM first, rest RAM | `/api/ps`: `size_vram`, the rest of `size` is RAM, `context_length` | measured, 0.40.25 |
+| LM Studio | VRAM first, rest RAM | nothing: the instance's `config` has no placement | documentation |
+| Llama (llama.app) | VRAM first, rest RAM | `memory.effective.devices` of the router, only with `--models-memory-margin` | llama.cpp's documentation [UNVERIFIED against llama.app] |
+| Unsloth | none in practice: its list has no size | nothing: only the GPU's part of the active model is known | source |
+| Strata | none: experts may be read from the file | nothing: `/metrics` has no bytes per place | source |
+| Magnitude | its own placement, disk included | allocation per memory domain | expected: recorded output of 0.3.48; reported: source [UNVERIFIED on a loaded model] |
+
+**VRAM first** is what these programs do on their own: llama.cpp's `--fit` puts on the devices what
+fits and leaves the rest in host memory, Ollama and Unsloth run llama.cpp, LM Studio "will
+automatically determine optimal GPU usage" (how exactly is not documented). The estimate takes the
+card's total memory, so other programs and llama.cpp's margin of 1 GiB make the real share on the
+card smaller. A long context makes the real need larger: 0.5 GB of file took 5.4 GB in Ollama at
+40960 tokens, the estimate says 1.6 GB.
+
+**Shared memory** (Apple Silicon): everything held in memory is `vram`, `ram` is 0, for expected and
+reported figures alike [UNVERIFIED on a Mac].
+
+### Magnitude's figures
+
+`placement` counts weights only, each once. `memory` counts weights, context and buffers, but of a
+streamed model only the least it holds in RAM. `split_of` in `src-tauri/src/magnitude_cli.rs` joins
+them:
+
+- card = `totalRequiredBytes` - `requiredSystemMemoryBytes`: all that is reserved there;
+- context and buffers beside the card = `contextBytes` + `overheadBytes` - (card - `deviceBytes`);
+- `vram` = card, at least `deviceBytes`;
+- `ram` = `hostBytes` + context and buffers beside the card, at least `requiredSystemMemoryBytes`;
+- `disk` = `diskBytes` + `lookupDiskBytes` (rows of tables RAM has no room for);
+- `need` = the three together. For a model all on the card that is Magnitude's own total (to the
+  difference between stored and loaded weights); for a streamed one it is larger, since the total
+  leaves out the experts held in RAM beyond the least and those on the disk.
+
+`coldExperts.cacheBytes` is not added: it is a cache of weights `placement` has counted. When the
+system's share is the whole total there is one memory: shared memory, or no graphics card. Without a
+card the light is yellow, as for the other servers. Without a placement the split is absent.
+
+For a loaded model the tool prints the memory domains without their names. The engine lists the
+card first and the system second; one domain is shared memory or a run without a card. A model spread
+over several cards is left out, since the order says nothing there. Table rows left on the disk are
+not part of the allocation, so `disk` counts the experts only.
+
+A model that Magnitude says does not fit (`DoesNotFit`) is red without a split; one it does not judge
+is grey. The general estimate is never used for Magnitude.
+
+The tool is a process of about half a second, so the probe never waits for it: it takes the last
+answer and starts a run in the background, one at a time, when that answer is 25 s old or the service
+lists other models. A run has 5 s; after a failure the next one waits 120 s. An answer that differs
+makes Hangar probe again within half a second. Until the first one the models have no size and a grey
+light. In regular use "loaded" is at most about 35 s old. After failed runs the last good answer
+stays: what is loaded for 60 s, since models come and go at any time; size and split for 10 minutes,
+since they depend on the file and the computer. The tool runs only while Magnitude answers at its
+default address and is installed.
+
 ## Where the numbers come from
 
 | Server | Size | Shape for the cache |
@@ -63,8 +128,16 @@ card found").
 | LM Studio | `size_bytes` per entry of `GET /api/v1/models` (REST docs, https://lmstudio.ai/docs/developer/rest/list, read 2026-12-07; also `architecture`, `quantization`, `params_string`, `max_context_length`) | no layer or head counts in the list |
 | Llama (llama.app) | `meta.size` of the OpenAI list entry when present [UNVERIFIED against llama.app; llama.cpp's server writes it] | none |
 | Strata | `meta.size` as above [UNVERIFIED against Strata] | none |
+| Unsloth | none in its list | none |
+| Magnitude | `storageBytes` per entry of `models list --json` | not needed: Magnitude assesses each model itself |
 
-A size of 0, a negative, fractional or non-numeric value counts as no size. The light stays grey.
+A size of 0, a negative, fractional or non-numeric value counts as no size, as does one above
+2^53 - 1, which the window cannot hold exactly; the same limit holds for reported memory. The light
+stays grey.
+
+Ollama's cloud models (`remote_host` or `remote_model` in `/api/tags`) run on another computer and
+name only the size of their small local entry. They stay in the list without size, light, split or
+reported memory [UNVERIFIED on a signed-in Ollama].
 
 ## Reading the hardware
 
@@ -92,4 +165,5 @@ read as equal.
 - A per-model `/api/show` for Ollama would give layers and heads for an exact cache; it costs a
   request per model.
 - The context length the user really starts with (Ollama's `num_ctx`, LM Studio's loaded
-  `context_length`) is not read; a loaded model could show its real figure.
+  `context_length`) does not enter the estimate. A loaded model shows its real figure where the
+  server reports it (see above).

@@ -2825,3 +2825,7 @@ Pages changed: [[local-leak-measurement]], [[local-adapter-measurement]], [[0022
 ## [2026-12-22] ingest | Checks before the start bring Goose and Qwen Code back
 Goose and Qwen Code are offered again, Kimi Code now with all six servers; a settings file that would move the session stops the start, Kimi never resumes a chosen model, Aider is pinned without a model entry.
 Pages changed: [[local-guard-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[cloud-models-per-agent]], index.
+
+## [2026-12-22] ingest | Where a local model lies: VRAM, RAM, disk
+Measured Ollama's `/api/ps` with a model on the card, shared and in RAM; read what the other five servers report. Each model now carries an expected split and, when loaded and reported, the real one; Magnitude's comes from its command line tool.
+Pages changed: [[memory-split-measurement]], [[local-model-fit]], [[0022-models-and-local-llm-servers]], [[model-install]], index.

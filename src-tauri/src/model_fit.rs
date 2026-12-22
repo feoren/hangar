@@ -15,6 +15,12 @@
 //!   plus RAM (layers spill to the CPU and it runs far slower), else red.
 //! - Shared memory (Apple Silicon): the GPU may use only a share of the one memory, so there is
 //!   no yellow: green or red.
+//!
+//! With the light goes the expected [`Split`]: where the need would lie. The estimate fills the
+//! video memory first and puts the rest into RAM, which is what llama.cpp's servers do on their
+//! own; a server that places a model otherwise gets no estimated split
+//! ([`crate::local_llm::rate_models`]). What a server reports about a loaded model is a
+//! [`Memory`], never an estimate.
 
 use serde::Serialize;
 
@@ -57,6 +63,56 @@ pub enum FitLevel {
     Unknown,
 }
 
+/// The largest whole number the window reads exactly (2^53 - 1). A server or tool that names more
+/// bytes is wrong: such a figure counts as none.
+pub const MAX_BYTES: u64 = (1 << 53) - 1;
+
+/// A number of bytes another program reports: whole, not negative, at most [`MAX_BYTES`].
+pub fn bytes_of(value: &serde_json::Value) -> Option<u64> {
+    value.as_u64().filter(|bytes| *bytes <= MAX_BYTES)
+}
+
+/// Where the bytes of a model lie: they add up to what it needs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Split {
+    /// Video memory; with shared memory everything held in memory.
+    pub vram: u64,
+    pub ram: u64,
+    /// Read from the model file while it runs.
+    pub disk: u64,
+}
+
+impl Split {
+    /// All parts together; `None` when they pass [`MAX_BYTES`].
+    pub fn total(self) -> Option<u64> {
+        self.vram
+            .checked_add(self.ram)?
+            .checked_add(self.disk)
+            .filter(|total| *total <= MAX_BYTES)
+    }
+
+    /// The same bytes on a machine with one shared memory, which has no RAM of its own.
+    pub fn unified(self) -> Self {
+        Self {
+            vram: self.vram.saturating_add(self.ram),
+            ram: 0,
+            disk: self.disk,
+        }
+    }
+}
+
+/// Where a loaded model lies, as its server reports it. Never filled from an estimate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Memory {
+    #[serde(flatten)]
+    pub split: Split,
+    /// The context length it was loaded with, in tokens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<u64>,
+}
+
 /// The light and the numbers behind it, as the window shows them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +128,23 @@ pub struct Fit {
     /// Shared memory: `vram` is the GPU's share, there is no yellow.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unified: bool,
+    /// Where [`Self::need`] is expected to lie; absent when nothing honest can be said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub split: Option<Split>,
+}
+
+/// Fills the video memory first; the rest goes to RAM. Nothing for a model that does not fit.
+fn vram_first(level: FitLevel, need: u64, vram: u64) -> Option<Split> {
+    let vram = match level {
+        FitLevel::Green => need,
+        FitLevel::Yellow => vram,
+        FitLevel::Red | FitLevel::Unknown => return None,
+    };
+    Some(Split {
+        vram,
+        ram: need.checked_sub(vram)?,
+        disk: 0,
+    })
 }
 
 /// The light for a model of `size` bytes on `hardware`; unknown when either is missing or the
@@ -94,6 +167,7 @@ pub fn assess(hardware: Option<Hardware>, size: Option<u64>) -> Fit {
         vram: Some(hardware.vram),
         ram: Some(hardware.ram),
         unified: hardware.unified,
+        split: vram_first(level, need, hardware.vram),
     }
 }
 
@@ -216,7 +290,81 @@ mod tests {
                 "need": 10_350_000_000u64,
                 "vram": 12 * GIB,
                 "ram": 32 * GIB,
+                "split": { "vram": 10_350_000_000u64, "ram": 0, "disk": 0 },
             })
+        );
+    }
+
+    #[test]
+    fn the_split_fills_the_video_memory_first_and_adds_up() {
+        let fit = assess(pc(12, 32), Some(20_000_000_000));
+        let split = fit.split.unwrap();
+        assert_eq!(split.vram, 12 * GIB);
+        assert_eq!(split.ram, 23_000_000_000 - 12 * GIB);
+        for size in [1, GIB, 9_000_000_000, 11 * GIB, 20_000_000_000, 38 * GIB] {
+            for hardware in [pc(12, 32), pc(0, 64), pc(24, 24)] {
+                let fit = assess(hardware, Some(size));
+                assert_eq!(
+                    fit.split.and_then(Split::total),
+                    fit.split.and(fit.need),
+                    "{size}"
+                );
+                assert_eq!(
+                    fit.split.is_some(),
+                    matches!(fit.level, FitLevel::Green | FitLevel::Yellow)
+                );
+            }
+        }
+        // Without a graphics card everything lies in RAM.
+        let split = assess(pc(0, 16), Some(4_000_000_000)).split.unwrap();
+        assert_eq!((split.vram, split.ram), (0, 4_000_000_000 + GIB));
+    }
+
+    #[test]
+    fn a_model_that_does_not_fit_has_no_split() {
+        assert_eq!(assess(pc(12, 32), Some(60_000_000_000)).split, None);
+        assert_eq!(assess(pc(12, 32), None).split, None);
+    }
+
+    #[test]
+    fn shared_memory_is_all_video_memory() {
+        let mac = Some(Hardware {
+            ram: 64 * GIB,
+            vram: 48 * GIB,
+            unified: true,
+        });
+        let fit = assess(mac, Some(20_000_000_000));
+        assert_eq!(
+            fit.split,
+            Some(Split {
+                vram: fit.need.unwrap(),
+                ram: 0,
+                disk: 0
+            })
+        );
+        assert_eq!(assess(mac, Some(55 * GIB)).split, None);
+        let folded = Split {
+            vram: 1,
+            ram: 2,
+            disk: 3,
+        }
+        .unified();
+        assert_eq!((folded.vram, folded.ram, folded.disk), (3, 0, 3));
+    }
+
+    #[test]
+    fn a_reported_memory_serializes_flat() {
+        let memory = Memory {
+            split: Split {
+                vram: 1,
+                ram: 2,
+                disk: 3,
+            },
+            context: None,
+        };
+        assert_eq!(
+            serde_json::to_value(memory).unwrap(),
+            serde_json::json!({ "vram": 1, "ram": 2, "disk": 3 })
         );
     }
 }

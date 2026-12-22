@@ -176,7 +176,7 @@ server runs on this computer and the tool lies in one of Magnitude's install pla
 | Step | Command | What Hangar makes of it |
 | --- | --- | --- |
 | Search | `models search` | 10 repositories a page; gated, unsupported and too big ones are left out; an empty field asks for `gguf` |
-| Variants | `models show` | only versions that fit: resident is green, streamed yellow; cached 5 minutes |
+| Variants | `models show` | only versions that fit: resident is green, streamed or without a graphics card yellow, each with where it will lie ([[local-model-fit]]); cached 5 minutes |
 | Download | `models pull`, then `models list` every second | progress, then "finishing" while Magnitude tunes the model; stalled after 10 minutes without a byte, 30 minutes of tuning |
 | Cancel | `models cancel`, then `models list` | discards the partial download; offered while downloading only; a download that had ended counts as installed, a refused cancel frees the button |
 | Remove | `models rm` | only Magnitude's own downloads, after a confirmation |

@@ -3009,6 +3009,79 @@ commands=['x']
         }
     }
 
+    /// Every program of the catalog with the local servers it offers, as the table in
+    /// docs/wiki/pages/syntheses/local-models-per-agent.md. A program or a server that is added
+    /// fails here until its row is decided; a program that leaves a server out must give the
+    /// reason in `model_sources_not`.
+    #[test]
+    fn every_agent_offers_the_local_servers_of_the_table() {
+        const ALL: [bool; 6] = [true; 6];
+        const NONE: [bool; 6] = [false; 6];
+        // Ollama, LM Studio, Llama, Strata, Unsloth, Magnitude: the order of LocalServer::ALL.
+        let table: [(&str, [bool; LocalServer::ALL.len()]); 23] = [
+            ("claude", ALL),
+            ("codex", ALL),
+            ("gemini", NONE),
+            ("antigravity", NONE),
+            ("copilot", ALL),
+            ("cursor", NONE),
+            ("kimi", ALL),
+            ("qwen", ALL),
+            ("kiro", NONE),
+            ("opencode", ALL),
+            ("aider", ALL),
+            ("goose", [true, true, true, true, true, false]),
+            ("crush", NONE),
+            ("pi", ALL),
+            ("omp", ALL),
+            ("forge", NONE),
+            ("kode", NONE),
+            ("cline", NONE),
+            ("vibe", NONE),
+            ("droid", NONE),
+            ("amp", NONE),
+            ("hermes", NONE),
+            ("openclaw", NONE),
+        ];
+        assert_eq!(
+            LocalServer::ALL,
+            [
+                LocalServer::Ollama,
+                LocalServer::Lmstudio,
+                LocalServer::Llamaapp,
+                LocalServer::Strata,
+                LocalServer::Unsloth,
+                LocalServer::Magnitude,
+            ]
+        );
+        let agents = builtin().unwrap();
+        let known: Vec<&str> = agents.iter().map(|agent| agent.id.as_str()).collect();
+        let listed: Vec<&str> = table.iter().map(|(id, _)| *id).collect();
+        assert_eq!(known, listed);
+        for (agent, (id, expected)) in agents.iter().zip(table) {
+            let offered = agent
+                .local
+                .as_ref()
+                .map(LocalSpecs::servers)
+                .unwrap_or_default();
+            let nots = &agent.model_sources_not;
+            let reasons = [
+                nots.ollama,
+                nots.lmstudio,
+                nots.llamaapp,
+                nots.strata,
+                nots.unsloth,
+                nots.magnitude,
+            ];
+            for ((server, wanted), reason) in
+                LocalServer::ALL.into_iter().zip(expected).zip(reasons)
+            {
+                assert_eq!(offered.contains(&server), wanted, "{id} with {server:?}");
+                assert_eq!(reason.is_none(), wanted, "{id}: the reason for {server:?}");
+            }
+        }
+    }
+
     #[test]
     fn models_and_local_servers_in_builtin_catalog() {
         let agents = builtin().unwrap();

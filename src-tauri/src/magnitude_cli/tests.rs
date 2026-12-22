@@ -417,6 +417,327 @@ fn only_variants_magnitude_can_run_are_offered() {
     assert_eq!(found.variants.license.as_deref(), Some("other"));
 }
 
+const GIB: u64 = 1 << 30;
+
+const CARD: Hardware = Hardware {
+    ram: 64 * GIB,
+    vram: 12 * GIB,
+    unified: false,
+};
+
+/// An assessment as `--json` prints it: (total, system's share), (weights, context, overhead),
+/// (device, host, disk, lookup).
+fn assessment(
+    residency: &str,
+    (total, system): (u64, u64),
+    (weights, context, overhead): (u64, u64, u64),
+    (device, host, disk, lookup): (u64, u64, u64, u64),
+) -> Value {
+    json!({ "_tag": "Fits", "residency": { "_tag": residency },
+        "memory": { "totalRequiredBytes": total, "requiredSystemMemoryBytes": system,
+            "breakdown": { "weightsBytes": weights, "contextBytes": context,
+                           "overheadBytes": overhead } },
+        "placement": { "deviceBytes": device, "hostBytes": host, "diskBytes": disk,
+                       "lookupDiskBytes": lookup } })
+}
+
+fn split(vram: u64, ram: u64, disk: u64) -> Option<Split> {
+    Some(Split { vram, ram, disk })
+}
+
+/// LFM2.5-350M on an RTX 4070 with 12 GB: all on the card, buffers in both memories.
+fn resident() -> Value {
+    assessment(
+        "Resident",
+        (1_813_867_455, 332_931_339),
+        (376_764_736, 730_396_960, 706_705_759),
+        (376_830_976, 0, 0, 0),
+    )
+}
+
+#[test]
+fn magnitudes_own_figures_become_the_split() {
+    let fit = fit_of(&resident(), Some(CARD));
+    assert_eq!(fit.level, FitLevel::Green);
+    // Magnitude's own total is 1_813_867_455: the placement counts the stored weights, which are
+    // 66_240 bytes more than the loaded ones here.
+    assert_eq!(fit.split, split(1_480_936_116, 332_997_579, 0));
+    assert_eq!(fit.need, Some(1_813_867_455 + 66_240));
+
+    // Streamed, the cold experts in RAM (measured): Magnitude's total counts only the least it
+    // holds, the split all of the model.
+    let warm = fit_of(
+        &assessment(
+            "Streamed",
+            (13_373_951_985, 2_059_391_621),
+            (10_910_125_184, 1_238_238_560, 1_225_588_241),
+            (9_728_137_728, 16_003_104_768, 0, 0),
+        ),
+        Some(CARD),
+    );
+    assert_eq!(warm.level, FitLevel::Yellow);
+    assert_eq!(warm.split, split(11_314_560_364, 16_880_508_933, 0));
+    assert_eq!(warm.need, Some(28_195_069_297));
+
+    // Streamed from the disk as well; table rows on the disk count to it.
+    let cold = fit_of(
+        &assessment("Streamed", (50, 20), (20, 15, 15), (10, 40, 300, 7)),
+        Some(CARD),
+    );
+    // 30 on the card: 10 of weights and 20 of the 30 beside them; the other 10 go to RAM.
+    assert_eq!(cold.split, split(30, 50, 307));
+    assert_eq!(cold.need, Some(387));
+}
+
+#[test]
+fn one_memory_for_all_is_the_cards_on_a_mac_and_ram_elsewhere() {
+    let one = assessment("Resident", (100, 100), (60, 30, 10), (60, 0, 5, 0));
+    let mac = Hardware {
+        unified: true,
+        ..CARD
+    };
+    let fit = fit_of(&one, Some(mac));
+    assert_eq!((fit.level, fit.split), (FitLevel::Green, split(100, 0, 5)));
+    let fit = fit_of(&one, Some(CARD));
+    assert_eq!((fit.level, fit.split), (FitLevel::Yellow, split(0, 100, 5)));
+}
+
+#[test]
+fn an_assessment_without_a_placement_keeps_its_light_but_names_no_split() {
+    let mut bare = resident();
+    bare.as_object_mut().unwrap().remove("placement");
+    let fit = fit_of(&bare, Some(CARD));
+    assert_eq!(
+        (fit.level, fit.need),
+        (FitLevel::Green, Some(1_813_867_455))
+    );
+    assert_eq!(fit.split, None);
+    assert_eq!(fit_of(&resident(), None), Fit::default());
+}
+
+/// `models list --json` with the model in `residency`.
+fn list_with(residency: Value) -> Value {
+    json!({ "models": [
+        { "modelId": ID, "storageBytes": 379_217_632u64,
+          "servingState": { "_tag": "Assessed", "assessment": resident() },
+          "acquisitionState": { "_tag": "Installed", "residencyState": residency } },
+        { "modelId": "hf:other/model/a.gguf", "storageBytes": 1 },
+    ], "hidden": [] })
+}
+
+fn placed(residency: Value, hardware: Hardware) -> Placed {
+    let ids = HashSet::from([ID.to_owned()]);
+    let body = list_with(residency).to_string();
+    let mut found = parse_placed(body.as_bytes(), &ids, Some(hardware)).unwrap();
+    assert_eq!(found.len(), 1);
+    found.remove(ID).unwrap()
+}
+
+/// The shape of `ModelInstanceAllocation` as the tool prints it, without domain ids.
+fn ready(domains: &[u64], streamed: Option<u64>) -> Value {
+    let domains: Vec<Value> = domains
+        .iter()
+        .map(|bytes| {
+            json!({ "modelBytes": bytes, "contextBytes": 10, "computeBytes": 5,
+                    "auxiliaryBytes": 1 })
+        })
+        .collect();
+    let mut allocation = json!({ "contextWindowTokens": 131_072, "memoryDomains": domains });
+    if let Some(disk) = streamed {
+        allocation["streaming"] = json!({ "diskBytes": disk });
+    }
+    json!({ "_tag": "Ready", "allocation": allocation, "device": { "backend": "cuda" } })
+}
+
+#[test]
+fn a_loaded_model_says_where_it_lies() {
+    let found = placed(ready(&[1000, 2000], Some(300)), CARD);
+    assert!(found.loaded);
+    assert_eq!(found.size, Some(379_217_632));
+    assert_eq!(found.fit.level, FitLevel::Green);
+    let memory = found.memory.unwrap();
+    assert_eq!(Some(memory.split), split(1016, 2016, 300));
+    assert_eq!(memory.context, Some(131_072));
+    // One domain: RAM without a card, shared memory on a Mac.
+    let memory = placed(ready(&[1000], None), CARD).memory.unwrap();
+    assert_eq!(Some(memory.split), split(0, 1016, 0));
+    let mac = Hardware {
+        unified: true,
+        ..CARD
+    };
+    let memory = placed(ready(&[1000], None), mac).memory.unwrap();
+    assert_eq!(Some(memory.split), split(1016, 0, 0));
+}
+
+#[test]
+fn nothing_is_claimed_about_a_model_that_rests_or_spans_cards() {
+    for tag in ["Unloaded", "Stopped", "Loading", "Stopping"] {
+        let found = placed(json!({ "_tag": tag }), CARD);
+        assert!(!found.loaded && found.memory.is_none(), "{tag}");
+        assert!(found.fit.split.is_some());
+    }
+    let mut spread = ready(&[1000, 1000], None);
+    spread["devices"] = json!([{ "backend": "cuda" }, { "backend": "cuda" }]);
+    let found = placed(spread, CARD);
+    assert!(found.loaded && found.memory.is_none());
+    assert_eq!(placed(ready(&[1, 1, 1], None), CARD).memory, None);
+}
+
+fn id_set(ids: &[&str]) -> HashSet<String> {
+    ids.iter().map(|id| (*id).to_owned()).collect()
+}
+
+/// Waits for the run in the background to end.
+fn settle(placements: &Placements) {
+    let until = Instant::now() + Duration::from_secs(10);
+    while lock(&placements.shared.held).running {
+        assert!(Instant::now() < until, "the run never ended");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn the_probe_never_waits_for_the_tool() {
+    /// Answers only once it is let go.
+    struct Blocking(Mutex<mpsc::Receiver<()>>, Mutex<usize>);
+    impl Cli for Blocking {
+        fn run(&self, _args: &[&str], _limit: Duration) -> Result<Vec<u8>, HubError> {
+            *lock(&self.1) += 1;
+            let _ = lock(&self.0).recv_timeout(Duration::from_secs(10));
+            Ok(list_with(ready(&[1000, 2000], None))
+                .to_string()
+                .into_bytes())
+        }
+    }
+    let (go, wait) = mpsc::channel();
+    let cli = Arc::new(Blocking(Mutex::new(wait), Mutex::default()));
+    let placements = Placements::default();
+    let get = |ids: &[&str]| placements.get(cli.clone(), id_set(ids), Some(CARD));
+    let started = Instant::now();
+    assert!(get(&[ID]).is_empty());
+    // Also with other models in the list: never a second run beside the first.
+    assert!(get(&[ID]).is_empty());
+    assert!(get(&[ID, "hf:other/model/a.gguf"]).is_empty());
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(lock(&placements.shared.held).running);
+    assert!(!placements.take_news());
+    go.send(()).unwrap();
+    settle(&placements);
+    assert_eq!(*lock(&cli.1), 1);
+    assert!(placements.take_news());
+    assert!(!placements.take_news());
+    assert!(get(&[ID])[ID].loaded);
+    assert_eq!(*lock(&cli.1), 1);
+}
+
+#[test]
+fn a_run_that_panics_does_not_block_the_next() {
+    struct Panicking;
+    impl Cli for Panicking {
+        fn run(&self, _args: &[&str], _limit: Duration) -> Result<Vec<u8>, HubError> {
+            panic!("a run that ends badly");
+        }
+    }
+    let placements = Placements::default();
+    placements.get(Arc::new(Panicking), id_set(&[ID]), Some(CARD));
+    settle(&placements);
+    assert!(lock(&placements.shared.held).due(&id_set(&[ID]), Instant::now()));
+}
+
+#[test]
+fn the_list_is_asked_again_when_it_is_old_or_the_models_change() {
+    let list = || Ok(list_with(ready(&[1000, 2000], None)));
+    let fake = Fake::new(vec![list(), list(), Err(HubError::ServerGone)]);
+    let placements = Placements::default();
+    let get = |ids: &[&str]| {
+        let found = placements.get(fake.clone(), id_set(ids), Some(CARD));
+        settle(&placements);
+        found.len()
+    };
+    let both = [ID, "hf:other/model/a.gguf"];
+    assert_eq!((get(&[ID]), get(&[ID])), (0, 1));
+    assert_eq!(fake.asked(), ["models list --json"]);
+    assert!(placements.take_news());
+    // Another model in the service's list: asked at once, the known one stays meanwhile.
+    assert_eq!((get(&both), get(&both)), (1, 2));
+    assert!(placements.take_news());
+    // A failed run keeps the last answer, announces nothing and is not repeated at every probe.
+    assert_eq!(
+        (get(&[ID]), get(&[ID]), get(&["hf:new/model/a.gguf"])),
+        (2, 2, 2)
+    );
+    assert_eq!(fake.asked().len(), 3);
+    assert!(!placements.take_news());
+
+    let held = lock(&placements.shared.held);
+    let failed = held.last.as_ref().unwrap().0;
+    assert!(!held.due(&id_set(&[ID]), failed + PLACED_TTL));
+    assert!(held.due(&id_set(&[ID]), failed + PLACED_RETRY));
+    drop(held);
+    let at = Instant::now();
+    let fresh = Held {
+        last: Some((at, id_set(&[ID]), false)),
+        ..Held::default()
+    };
+    assert!(!fresh.due(&id_set(&[ID]), at));
+    assert!(fresh.due(&id_set(&both), at));
+    assert!(fresh.due(&id_set(&[ID]), at + PLACED_TTL));
+}
+
+#[test]
+fn an_old_answer_keeps_size_and_split_longer_than_what_is_loaded() {
+    let at = Instant::now();
+    let model = placed(ready(&[1000, 2000], None), CARD);
+    let held = Held {
+        good: Some((at, HashMap::from([(ID.to_owned(), model.clone())]))),
+        ..Held::default()
+    };
+    let second = Duration::from_secs(1);
+    assert_eq!(held.answer(at + LOADED_FOR - second)[ID], model);
+    let later = &held.answer(at + LOADED_FOR)[ID];
+    assert!(!later.loaded && later.memory.is_none());
+    assert_eq!((later.size, later.fit), (model.size, model.fit));
+    assert!(held.answer(at + PLACED_FOR).is_empty());
+}
+
+#[test]
+fn a_model_magnitude_does_not_fit_is_red_and_an_unjudged_one_grey() {
+    let light = |assessment: Value| {
+        let body = json!({ "models": [{ "modelId": ID, "storageBytes": 1000,
+            "servingState": { "_tag": "Assessed", "assessment": assessment } }] });
+        parse_placed(body.to_string().as_bytes(), &id_set(&[ID]), Some(CARD)).unwrap()[ID].fit
+    };
+    let red = light(
+        json!({ "_tag": "DoesNotFit", "totalRequiredBytes": 90 * GIB,
+                            "deficitBytes": GIB }),
+    );
+    assert_eq!((red.level, red.need), (FitLevel::Red, Some(90 * GIB)));
+    assert_eq!((red.vram, red.split), (Some(CARD.vram), None));
+    assert_eq!(light(json!({ "_tag": "Unsupported" })), Fit::default());
+    assert_eq!(light(json!({ "_tag": "Later" })), Fit::default());
+}
+
+#[test]
+fn figures_no_computer_has_are_dropped() {
+    let huge = crate::model_fit::MAX_BYTES + 1;
+    let memory = |domains: &[u64], disk| placed(ready(domains, disk), CARD).memory;
+    assert_eq!(memory(&[huge, 1], None), None);
+    assert_eq!(memory(&[1, 1], Some(huge)), None);
+    assert_eq!(memory(&[huge / 2, huge / 2], None), None);
+    let split = |placement| {
+        fit_of(
+            &assessment("Resident", (9, 3), (3, 3, 3), placement),
+            Some(CARD),
+        )
+        .split
+    };
+    assert!(split((3, 0, 0, 0)).is_some());
+    assert_eq!(split((3, 0, huge, 0)), None);
+    let body = json!({ "models": [{ "modelId": ID, "storageBytes": huge }] }).to_string();
+    let found = parse_placed(body.as_bytes(), &id_set(&[ID]), Some(CARD)).unwrap();
+    assert_eq!(found[ID].size, None);
+}
+
 #[test]
 fn an_unsupported_architecture_offers_nothing() {
     let body = json!({ "inspection": { "unsupportedArchitecture": [{ "_tag": "X" }],

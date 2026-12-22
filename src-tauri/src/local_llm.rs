@@ -14,6 +14,11 @@
 //! Strata's key): a request goes out without it first, and only an answer of 401 or 403 repeats
 //! it with the stored key ([`HttpFetch`]); a refusal that stays is the same three hints.
 //!
+//! Where a loaded model lies comes only from what its server reports ([`LocalModel::memory`]):
+//! Ollama's `/api/ps`, llama.cpp's router with its memory limit on, and Magnitude's command line
+//! tool, whose HTTP list says nothing about it ([`Fetch::placements`]). LM Studio, Strata and
+//! Unsloth report no complete split (wiki page `local-model-fit`).
+//!
 //! One thread probes the servers every [`POLL_INTERVAL`] ([`SAVING_INTERVAL`] while the machine
 //! runs on battery) and emits [`EVENT`] only when the state changed; `local_llm_status` returns
 //! the last state, `local_llm_refresh` probes at once (the window calls it when it gains focus,
@@ -26,7 +31,7 @@
 //! that fail [`crate::start_model::valid_id`] dropped. The frontend never talks to the servers
 //! itself; the CSP stays as it is.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -40,7 +45,8 @@ use crate::local_address::LocalAddressBook;
 use crate::local_keys::{send_keyed, Keyed, LocalKeys};
 use crate::local_start::Installed;
 use crate::lock;
-use crate::model_fit::{self, Fit, Hardware};
+use crate::magnitude_cli::Placed;
+use crate::model_fit::{self, Fit, FitLevel, Hardware, Memory, Split};
 use crate::start_model::{valid_id, LocalServer, ModelError, MustList};
 
 /// Event with the new [`LocalLlmState`], sent only on a change.
@@ -76,6 +82,10 @@ pub struct LocalModel {
     pub size: Option<u64>,
     /// Whether it runs on this computer; unknown without a size or without known hardware.
     pub fit: Fit,
+    /// Where the loaded model lies, as the server reports it; `None` when it does not. Never an
+    /// estimate: that is [`Fit::split`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<Memory>,
     /// Magnitude's own download (its file is in Magnitude's store): the menu offers to remove
     /// it. The removal asks Magnitude again ([`crate::magnitude_cli::remove`]).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -90,6 +100,7 @@ impl LocalModel {
             loaded,
             size,
             fit: Fit::default(),
+            memory: None,
             removable: false,
         }
     }
@@ -259,6 +270,18 @@ pub trait Fetch: Send + Sync {
         false
     }
 
+    /// What Magnitude's tool says about the models `ids`: size, whether it is loaded, and where it
+    /// lies. Empty when unknown.
+    fn placements(&self, _ids: HashSet<String>) -> HashMap<String, Placed> {
+        HashMap::new()
+    }
+
+    /// Whether [`Self::placements`] has something new since the last call: the thread then probes
+    /// at once instead of at its next round.
+    fn take_news(&self) -> bool {
+        false
+    }
+
     /// What Hangar can start and open here ([`crate::local_start`]); asked once per probe.
     fn installed(&self) -> Installed {
         Installed::default()
@@ -288,9 +311,10 @@ fn array<'a>(body: &'a [u8], key: &str, keep: &'a mut Option<Value>) -> Option<&
     keep.as_ref()?.get(key)?.as_array()
 }
 
-/// A size in bytes from a JSON number; 0, negative and fractional values are no size.
+/// A size in bytes from a JSON number; 0, negative, fractional and impossibly large values are no
+/// size.
 fn size_of(value: Option<&Value>) -> Option<u64> {
-    value?.as_u64().filter(|size| *size > 0)
+    model_fit::bytes_of(value?).filter(|size| *size > 0)
 }
 
 /// Models from entries in order: valid ids only, each once, at most [`MAX_MODELS`].
@@ -313,26 +337,53 @@ pub fn parse_ollama_tags(body: &[u8]) -> Option<Vec<LocalModel>> {
             name,
             clean_label(name),
             false,
-            size_of(entry.get("size")),
+            size_of(entry.get("size")).filter(|_| !runs_elsewhere(entry)),
         ))
     })))
 }
 
-/// Ollama `GET /api/ps`: the names of the models in memory.
-pub fn parse_ollama_ps(body: &[u8]) -> HashSet<String> {
+/// A cloud model of Ollama (`remote_model`, `remote_host`): it runs on another computer, and its
+/// `size` is only that of the small entry pointing there.
+fn runs_elsewhere(entry: &Value) -> bool {
+    ["remote_host", "remote_model"].iter().any(|key| {
+        entry
+            .get(key)
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    })
+}
+
+/// What an entry of `/api/ps` says about its memory: `size` is all of it, `size_vram` the part on
+/// the graphics card, the rest is RAM (measured, wiki page `memory-split-measurement`). Ollama
+/// never reads from the disk while it runs a model.
+fn ollama_memory(entry: &Value) -> Option<Memory> {
+    if runs_elsewhere(entry) {
+        return None;
+    }
+    let size = size_of(entry.get("size"))?;
+    let vram = model_fit::bytes_of(entry.get("size_vram")?)?;
+    Some(Memory {
+        split: Split {
+            vram,
+            ram: size.checked_sub(vram)?,
+            disk: 0,
+        },
+        context: size_of(entry.get("context_length")),
+    })
+}
+
+/// Ollama `GET /api/ps`: the models in memory by name, each with where it lies.
+pub fn parse_ollama_ps(body: &[u8]) -> HashMap<String, Option<Memory>> {
     let mut keep = None;
     let Some(models) = array(body, "models", &mut keep) else {
-        return HashSet::new();
+        return HashMap::new();
     };
     models
         .iter()
         .take(MAX_MODELS)
         .filter_map(|entry| {
-            entry
-                .get("name")
-                .or_else(|| entry.get("model"))?
-                .as_str()
-                .map(str::to_owned)
+            let name = entry.get("name").or_else(|| entry.get("model"))?.as_str()?;
+            Some((name.to_owned(), ollama_memory(entry)))
         })
         .collect()
 }
@@ -388,6 +439,30 @@ pub fn parse_openai_models(body: &[u8]) -> Option<Vec<LocalModel>> {
     })))
 }
 
+/// The memory a loaded model of llama.cpp's router has allocated: `"memory": { "effective": {
+/// "n_ctx": ..., "devices": [{ "kind": "device" | "host", "model", "context", "compute" }] } }`.
+/// The router reports it only when it runs with `--models-memory-margin`
+/// (`tools/server/README.md`, read 2026-12-22) [UNVERIFIED against llama.app].
+fn llamaapp_memory(entry: &Value) -> Option<Memory> {
+    let effective = entry.get("memory")?.get("effective")?;
+    let mut split = Split::default();
+    let devices = effective.get("devices")?.as_array()?;
+    for device in devices {
+        let place = match device.get("kind")?.as_str()? {
+            "device" => &mut split.vram,
+            "host" => &mut split.ram,
+            _ => return None,
+        };
+        for part in ["model", "context", "compute"] {
+            *place = place.checked_add(model_fit::bytes_of(device.get(part)?)?)?;
+        }
+    }
+    (split.total()? > 0).then_some(Memory {
+        split,
+        context: size_of(entry.get("context_length")).or_else(|| size_of(effective.get("n_ctx"))),
+    })
+}
+
 /// Llama (llama.app) `GET /v1/models` (OpenAI-compatible, served by its llama.cpp server): `{
 /// "data": [{ "id": ... }] }`. A server in router mode adds `"status": { "value": "loaded" }` per
 /// model [UNVERIFIED against llama.app]; without it, whether a model is loaded is unknown.
@@ -401,12 +476,10 @@ pub fn parse_llamaapp_models(body: &[u8]) -> Option<Vec<LocalModel>> {
             .and_then(|status| status.get("value"))
             .and_then(Value::as_str)
             == Some("loaded");
-        Some(LocalModel::new(
-            id,
-            clean_label(id),
-            loaded,
-            meta_size(entry),
-        ))
+        Some(LocalModel {
+            memory: loaded.then(|| llamaapp_memory(entry)).flatten(),
+            ..LocalModel::new(id, clean_label(id), loaded, meta_size(entry))
+        })
     })))
 }
 
@@ -456,7 +529,10 @@ pub fn probe_ollama(fetch: &dyn Fetch) -> ServerState {
             .map(parse_ollama_ps)
             .unwrap_or_default();
         for model in &mut models {
-            model.loaded = loaded.contains(&model.id);
+            let found = loaded.get(&model.id);
+            model.loaded = found.is_some();
+            // A cloud model, known by its missing size, lies nowhere here, whatever `/api/ps` says.
+            model.memory = found.copied().flatten().filter(|_| model.size.is_some());
         }
     }
     ServerState {
@@ -804,7 +880,9 @@ pub fn probe(fetch: &dyn Fetch) -> LocalLlmState {
     mark_apps(&mut state, fetch);
     mark_magnitude(&mut state.magnitude, fetch);
     mark_offers(&mut state, fetch);
-    rate_models(&mut state, fetch.hardware());
+    rate_models(&mut state, fetch.hardware(), |server| {
+        fetch.is_local(server)
+    });
     state
 }
 
@@ -830,15 +908,27 @@ fn mark_apps(state: &mut LocalLlmState, fetch: &dyn Fetch) {
     }
 }
 
-/// What Hangar can do with a running Magnitude on this computer: download, when its tool is
-/// installed, and remove the models that lie in its own store.
+/// What Hangar can do with a running Magnitude on this computer when its tool is installed:
+/// download, remove the models that lie in its own store, and tell how large each model is,
+/// whether it is loaded and where it lies.
 fn mark_magnitude(state: &mut ServerState, fetch: &dyn Fetch) {
     if !state.running || state.custom || !fetch.has_tool(LocalServer::Magnitude) {
         return;
     }
     state.installs = true;
+    if state.models.is_empty() {
+        return;
+    }
+    let ids = state.models.iter().map(|model| model.id.clone()).collect();
+    let mut placed = fetch.placements(ids);
     for model in &mut state.models {
         model.removable = fetch.downloaded(&model.id);
+        if let Some(found) = placed.remove(&model.id) {
+            model.size = found.size;
+            model.loaded = found.loaded;
+            model.fit = found.fit;
+            model.memory = found.memory;
+        }
     }
 }
 
@@ -867,11 +957,43 @@ fn mark_offers(state: &mut LocalLlmState, fetch: &dyn Fetch) {
     }
 }
 
-/// Sets every model's traffic light for `hardware` ([`crate::model_fit::assess`]).
-pub fn rate_models(state: &mut LocalLlmState, hardware: Option<Hardware>) {
+/// Whether the server fills the graphics card first and puts the rest of a model into RAM, so that
+/// the estimate of [`crate::model_fit::assess`] describes it. Strata keeps a cache of the experts
+/// used most on the card, the others in RAM or, where that is short, in the model file; Magnitude
+/// streams as well and gives its own figures. Sources: wiki page `local-model-fit`.
+fn fills_vram_first(server: LocalServer) -> bool {
+    match server {
+        LocalServer::Ollama
+        | LocalServer::Lmstudio
+        | LocalServer::Llamaapp
+        | LocalServer::Unsloth => true,
+        LocalServer::Strata | LocalServer::Magnitude => false,
+    }
+}
+
+/// Sets every model's traffic light for `hardware` ([`crate::model_fit::assess`]); a light the
+/// server gave itself stays, and Magnitude's models have only that. The expected split is about
+/// this computer, so it is left out for a server on another one (`local`) and for one that places
+/// a model otherwise.
+pub fn rate_models(
+    state: &mut LocalLlmState,
+    hardware: Option<Hardware>,
+    local: impl Fn(LocalServer) -> bool,
+) {
+    let unified = hardware.is_some_and(|hardware| hardware.unified);
     for server in LocalServer::ALL {
+        let here = local(server);
         for model in &mut state.server_mut(server).models {
-            model.fit = model_fit::assess(hardware, model.size);
+            // Magnitude's own verdict or none: it streams, so the estimate would be wrong.
+            if server != LocalServer::Magnitude && model.fit.level == FitLevel::Unknown {
+                model.fit = model_fit::assess(hardware, model.size);
+                if !here || !fills_vram_first(server) {
+                    model.fit.split = None;
+                }
+            }
+            if let Some(memory) = model.memory.as_mut().filter(|_| here && unified) {
+                memory.split = memory.split.unified();
+            }
         }
     }
 }
@@ -885,6 +1007,7 @@ pub struct HttpFetch {
     client: Option<reqwest::Client>,
     addresses: Arc<LocalAddressBook>,
     keys: Option<Arc<LocalKeys>>,
+    placements: crate::magnitude_cli::Placements,
 }
 
 impl Default for HttpFetch {
@@ -909,6 +1032,7 @@ impl HttpFetch {
             client,
             addresses,
             keys,
+            placements: crate::magnitude_cli::Placements::default(),
         }
     }
 }
@@ -1027,6 +1151,16 @@ impl Fetch for HttpFetch {
         crate::magnitude_cli::in_store(&crate::magnitude_cli::stores(), model, None)
     }
 
+    fn placements(&self, ids: HashSet<String>) -> HashMap<String, Placed> {
+        crate::magnitude_cli::Tool::installed()
+            .map(|tool| self.placements.get(Arc::new(tool), ids, self.hardware()))
+            .unwrap_or_default()
+    }
+
+    fn take_news(&self) -> bool {
+        self.placements.take_news()
+    }
+
     fn custom(&self, server: LocalServer) -> bool {
         self.addresses.current().is_custom(server)
     }
@@ -1116,6 +1250,9 @@ impl LocalLlmMonitor {
                     if stop.load(Ordering::Relaxed) {
                         return;
                     }
+                    if fetch.take_news() {
+                        break;
+                    }
                     thread::sleep(STOP_CHECK.min(until.saturating_duration_since(Instant::now())));
                 }
                 if stop.load(Ordering::Relaxed) {
@@ -1183,7 +1320,6 @@ pub fn interval_for(power: crate::power::PowerState) -> Duration {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
     use std::sync::mpsc;
 
     use super::*;
@@ -1616,6 +1752,181 @@ mod tests {
         assert_eq!(sizes, [Some(4_400_000_000), None, None]);
     }
 
+    /// `/api/ps` of Ollama 0.40.25 with a model on the card, one shared with RAM (`num_gpu` 10)
+    /// and one in RAM only (measured 2026-12-22, wiki page `memory-split-measurement`), then
+    /// entries that give no split.
+    const PS_SPLIT: &str = r#"{"models":[
+        {"name":"gpu","size":5395269550,"size_vram":5395269550,"context_length":40960},
+        {"name":"both","size":5878872799,"size_vram":2189888060,"context_length":40960},
+        {"name":"cpu","size":5500211034,"size_vram":0,"context_length":40960},
+        {"name":"old","size_vram":1},
+        {"name":"odd","size":5,"size_vram":6}]}"#;
+
+    #[test]
+    fn ollama_says_where_a_loaded_model_lies() {
+        let tags = r#"{"models":[{"name":"gpu","size":1},{"name":"both","size":1},
+            {"name":"cpu","size":1},{"name":"old","size":1},{"name":"odd","size":1},
+            {"name":"resting","size":1}]}"#;
+        let state = probe_ollama(
+            &Fixtures::default()
+                .json(LocalServer::Ollama, "/api/tags", tags)
+                .json(LocalServer::Ollama, "/api/ps", PS_SPLIT),
+        );
+        let memory = |vram, ram| {
+            Some(Memory {
+                split: Split { vram, ram, disk: 0 },
+                context: Some(40960),
+            })
+        };
+        let found: Vec<_> = state.models.iter().map(|m| (m.loaded, m.memory)).collect();
+        assert_eq!(
+            found,
+            [
+                (true, memory(5_395_269_550, 0)),
+                (true, memory(2_189_888_060, 3_688_984_739)),
+                (true, memory(0, 5_500_211_034)),
+                (true, None),
+                (true, None),
+                (false, None),
+            ]
+        );
+        assert_eq!(
+            serde_json::to_value(&state.models[1]).unwrap()["memory"],
+            serde_json::json!({ "vram": 2_189_888_060u64, "ram": 3_688_984_739u64, "disk": 0,
+                                "context": 40960 })
+        );
+    }
+
+    #[test]
+    fn a_cloud_model_of_ollama_has_no_size_light_or_place() {
+        // The size of a cloud entry is that of its few bytes on this computer.
+        let tags = r#"{"models":[
+            {"name":"a:cloud","size":384,"remote_model":"a","remote_host":"https://ollama.com:443"},
+            {"name":"b:cloud","size":384,"remote_model":"b"},
+            {"name":"here","size":5000000000,"remote_model":"","remote_host":""}]}"#;
+        let ps = r#"{"models":[{"name":"a:cloud","size":384,"size_vram":384},
+            {"name":"b:cloud","size":384,"size_vram":384,"remote_host":"https://ollama.com:443"},
+            {"name":"here","size":6000000000,"size_vram":6000000000}]}"#;
+        let mut machine = Machine::new(
+            Fixtures::default()
+                .json(LocalServer::Ollama, "/api/tags", tags)
+                .json(LocalServer::Ollama, "/api/ps", ps),
+        );
+        machine.hardware = Some(PC);
+        let state = probe(&machine).ollama;
+        assert_eq!(ids(&state), ["a:cloud", "b:cloud", "here"]);
+        for model in &state.models[..2] {
+            assert_eq!((model.size, model.memory), (None, None), "{}", model.id);
+            assert_eq!(model.fit, Fit::default(), "{}", model.id);
+        }
+        let here = &state.models[2];
+        assert_eq!(here.fit.level, FitLevel::Green);
+        assert!(here.fit.split.is_some() && here.memory.is_some());
+        assert_eq!(
+            parse_ollama_ps(ps.as_bytes()).get("b:cloud"),
+            Some(&None::<Memory>)
+        );
+    }
+
+    #[test]
+    fn a_figure_the_window_cannot_hold_exactly_is_none() {
+        let most = model_fit::MAX_BYTES;
+        for (figure, known) in [(most, true), (most + 1, false), (u64::MAX, false)] {
+            let entry = serde_json::json!({ "size": figure, "size_vram": 1 });
+            assert_eq!(size_of(entry.get("size")).is_some(), known, "{figure}");
+            assert_eq!(ollama_memory(&entry).is_some(), known, "{figure}");
+        }
+        let device = |kind: &str, model: u64| serde_json::json!({ "kind": kind, "model": model, "context": 0, "compute": 0 });
+        let entry = |devices: Vec<Value>| {
+            llamaapp_memory(
+                &serde_json::json!({ "memory": { "effective": { "devices": devices } } }),
+            )
+        };
+        assert!(entry(vec![device("device", most)]).is_some());
+        assert_eq!(entry(vec![device("device", most + 1)]), None);
+        // Each part is possible, all together are not.
+        assert_eq!(entry(vec![device("device", most), device("host", 1)]), None);
+    }
+
+    #[test]
+    fn the_llama_router_says_where_a_loaded_model_lies() {
+        // The devices of the example in llama.cpp's tools/server/README.md.
+        let devices = r#"[{"kind":"device","name":"CUDA0","total":25757220864,"free":24387584000,
+            "model":4986635264,"context":536870912,"compute":301989888},
+            {"kind":"host","name":"Host","model":263454720,"context":0,"compute":16793600}]"#;
+        let body = format!(
+            r#"{{"data":[
+            {{"id":"loaded","status":{{"value":"loaded"}},
+              "memory":{{"status":"measured","effective":{{"n_ctx":4096,"devices":{devices}}}}}}},
+            {{"id":"plain","status":{{"value":"loaded"}}}},
+            {{"id":"odd","status":{{"value":"loaded"}},"memory":{{"effective":{{"devices":
+              [{{"kind":"other","model":1,"context":1,"compute":1}}]}}}}}},
+            {{"id":"resting","status":{{"value":"unloaded"}},"memory":{{"effective":null}}}}]}}"#
+        );
+        let models = parse_llamaapp_models(body.as_bytes()).unwrap();
+        assert_eq!(
+            models[0].memory,
+            Some(Memory {
+                split: Split {
+                    vram: 5_825_496_064,
+                    ram: 280_248_320,
+                    disk: 0
+                },
+                context: Some(4096),
+            })
+        );
+        assert!(models[1..].iter().all(|model| model.memory.is_none()));
+    }
+
+    #[test]
+    fn a_split_is_expected_only_where_the_estimate_describes_the_server() {
+        let list = r#"{"data":[{"id":"gguf","meta":{"size":20000000000}}]}"#;
+        let mut machine = Machine::new(
+            Fixtures::default()
+                .json(LocalServer::Llamaapp, "/v1/models", list)
+                .json(
+                    LocalServer::Strata,
+                    "/metrics?format=prometheus",
+                    "strata:live_tok_s 1\n",
+                )
+                .json(LocalServer::Strata, "/v1/models", list),
+        );
+        machine.hardware = Some(PC);
+        let state = probe(&machine);
+        let split = state.llamaapp.models[0].fit.split.unwrap();
+        assert_eq!((split.vram, split.disk), (PC.vram, 0));
+        assert_eq!(split.total(), state.llamaapp.models[0].fit.need);
+        // Strata may read experts from the file: the light stays, no split is claimed.
+        let strata = state.strata.models[0].fit;
+        assert_eq!((strata.level, strata.split), (FitLevel::Yellow, None));
+        // On another computer this one's memory says nothing about where the model lies.
+        machine.local = false;
+        let fit = probe(&machine).llamaapp.models[0].fit;
+        assert_eq!((fit.level, fit.split), (FitLevel::Yellow, None));
+    }
+
+    #[test]
+    fn shared_memory_folds_what_a_local_server_reports() {
+        let mut machine = Machine::new(
+            Fixtures::default()
+                .json(
+                    LocalServer::Ollama,
+                    "/api/tags",
+                    r#"{"models":[{"name":"both","size":1}]}"#,
+                )
+                .json(LocalServer::Ollama, "/api/ps", PS_SPLIT),
+        );
+        machine.hardware = Some(Hardware {
+            unified: true,
+            ..PC
+        });
+        let split = |machine: &Machine| probe(machine).ollama.models[0].memory.unwrap().split;
+        let folded = split(&machine);
+        assert_eq!((folded.vram, folded.ram), (5_878_872_799, 0));
+        machine.local = false;
+        assert_eq!(split(&machine).vram, 2_189_888_060);
+    }
+
     /// 12 GiB of video memory, 32 GiB of RAM.
     const PC: Hardware = Hardware {
         ram: 32 << 30,
@@ -1791,6 +2102,45 @@ mod tests {
     }
 
     #[test]
+    fn news_from_the_background_is_probed_at_once() {
+        #[derive(Default)]
+        struct News(AtomicBool, AtomicBool);
+        impl Fetch for News {
+            fn get(&self, server: LocalServer, _: &str) -> Fetched {
+                if server == LocalServer::Ollama && self.1.load(Ordering::Relaxed) {
+                    Fetched::Answer {
+                        status: 200,
+                        body: br#"{"models":[]}"#.to_vec(),
+                    }
+                } else {
+                    Fetched::Unreachable
+                }
+            }
+            fn take_news(&self) -> bool {
+                self.0.swap(false, Ordering::Relaxed)
+            }
+        }
+        let fetch = Arc::new(News::default());
+        let monitor = LocalLlmMonitor::default();
+        let (tx, rx) = mpsc::channel();
+        monitor
+            .start(
+                Arc::clone(&fetch) as Arc<dyn Fetch>,
+                || Duration::from_secs(3600),
+                move |state| {
+                    let _ = tx.send(state.ollama.running);
+                },
+            )
+            .unwrap();
+        // The first round sees nothing; without news the next one would come in an hour.
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+        fetch.1.store(true, Ordering::Relaxed);
+        fetch.0.store(true, Ordering::Relaxed);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)), Ok(true));
+        monitor.stop();
+    }
+
+    #[test]
     fn battery_slows_the_probe_down() {
         use crate::power::PowerState;
         assert_eq!(interval_for(PowerState::Ac), POLL_INTERVAL);
@@ -1821,6 +2171,7 @@ mod tests {
         start: bool,
         custom: Vec<LocalServer>,
         asked: Calls,
+        hardware: Option<Hardware>,
     }
 
     /// A counter the probe's threads may share.
@@ -1847,6 +2198,7 @@ mod tests {
                 start: false,
                 custom: Vec::new(),
                 asked: Calls::default(),
+                hardware: None,
             }
         }
     }
@@ -1879,6 +2231,9 @@ mod tests {
         }
         fn custom(&self, server: LocalServer) -> bool {
             self.custom.contains(&server)
+        }
+        fn hardware(&self) -> Option<Hardware> {
+            self.hardware
         }
     }
 
@@ -1958,6 +2313,70 @@ mod tests {
             assert_eq!(magnitude.installs, tool);
             let removable: Vec<bool> = magnitude.models.iter().map(|m| m.removable).collect();
             assert_eq!(removable, [tool, false]);
+        }
+    }
+
+    #[test]
+    fn magnitudes_tool_adds_size_place_and_whether_it_is_loaded() {
+        struct WithList(Fixtures, bool, Mutex<Vec<HashSet<String>>>);
+        impl Fetch for WithList {
+            fn get(&self, server: LocalServer, path: &str) -> Fetched {
+                self.0.get(server, path)
+            }
+            fn has_tool(&self, _server: LocalServer) -> bool {
+                true
+            }
+            fn custom(&self, _server: LocalServer) -> bool {
+                self.1
+            }
+            fn hardware(&self) -> Option<Hardware> {
+                Some(PC)
+            }
+            fn placements(&self, ids: HashSet<String>) -> HashMap<String, Placed> {
+                lock(&self.2).push(ids);
+                let split = Split {
+                    vram: 1,
+                    ram: 2,
+                    disk: 3,
+                };
+                let placed = Placed {
+                    size: Some(20_000_000_000),
+                    loaded: true,
+                    fit: Fit {
+                        level: FitLevel::Yellow,
+                        need: Some(6),
+                        split: Some(split),
+                        ..Fit::default()
+                    },
+                    memory: Some(Memory {
+                        split,
+                        context: None,
+                    }),
+                };
+                HashMap::from([("hf:a/b/unknown.gguf".to_owned(), placed)])
+            }
+        }
+        for custom in [false, true] {
+            let fetch = WithList(
+                Fixtures::default()
+                    .json(LocalServer::Magnitude, "/health", MAGNITUDE_HEALTH)
+                    .json(
+                        LocalServer::Magnitude,
+                        "/inference/v1/models",
+                        MAGNITUDE_MODELS,
+                    ),
+                custom,
+                Mutex::default(),
+            );
+            let models = probe(&fetch).magnitude.models;
+            // Another computer's service is not asked through this computer's tool.
+            assert_eq!(lock(&fetch.2).len(), usize::from(!custom));
+            assert_eq!(models[0].fit, Fit::default());
+            assert!(!models[0].loaded);
+            assert_eq!(models[1].loaded, !custom);
+            assert_eq!(models[1].memory.is_some(), !custom);
+            // Its own verdict stays, the estimate does not replace it.
+            assert_eq!(models[1].fit.need, (!custom).then_some(6));
         }
     }
 
