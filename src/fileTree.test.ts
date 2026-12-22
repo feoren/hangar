@@ -811,7 +811,9 @@ describe("tree filter", () => {
     // bound is the sort itself and the ceiling only catches a gross regression.
     expect(filtering).toBeLessThan(sortingAll);
     expect(filtering).toBeLessThan(500);
-  });
+    // Eight measured runs alone can pass the default 5 s on that runner; the bounds above judge
+    // the speed, not the test's own time limit.
+  }, 30_000);
 
   it("searches what the tree has read until the index is in", () => {
     const state = run([
