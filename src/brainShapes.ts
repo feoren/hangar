@@ -4,26 +4,18 @@
 // shape. The brain keeps its own layout (brainLayout.ts); the galaxy, tree, sphere, helix and
 // nebula live in brainForms.ts, the city, crystal and atom in brainFormsBuilt.ts, the coral reef,
 // mycelium and swarm in brainFormsLiving.ts, the solar system and the constellations in
-// brainFormsSky.ts. Pure, tested in brainShapes.test.ts.
+// brainFormsSky.ts. The drawing without bodies has its own (brainPointsShapes.ts). Pure, tested in
+// brainShapes.test.ts.
 
 import type { Neuron, Synapse } from "./brain";
-import { BRAIN_SHAPES, DEFAULT_SHAPE, parseBrainShape, type BrainShape } from "./brainShape";
 import { brainBody } from "./brainBodyBrain";
 import { galaxyBody, nebulaBody } from "./brainBodyGas";
 import { globeBody, helixBody } from "./brainBodyGlobe";
 import { treeBody } from "./brainBodyTree";
 import { bodyReach, scaleBody } from "./brainMesh";
-import { scaleMotion } from "./brainOrbits";
+import { corePositions, dustPoints, layoutBrain, type BrainLayout, type Vec3 } from "./brainLayout";
+import { arcOf, dustOf, keepInside } from "./brainFormParts";
 import {
-  bendOf,
-  corePositions,
-  dustPoints,
-  layoutBrain,
-  type BrainLayout,
-  type Vec3,
-} from "./brainLayout";
-import {
-  DUST_COUNT,
   galaxyCores,
   galaxyDust,
   helixCores,
@@ -35,7 +27,6 @@ import {
   layoutTree,
   nebulaCores,
   nebulaDust,
-  SPHERE_RADIUS,
   sphereCores,
   sphereDust,
   treeCores,
@@ -73,54 +64,8 @@ import {
   solarCores,
   solarDust,
 } from "./brainFormsSky";
-
-export { BRAIN_SHAPES, DEFAULT_SHAPE, DUST_COUNT, parseBrainShape, type BrainShape };
-
-/**
- * The frame every shape stays inside, so the camera's distance (fitDistance) and the minimap need
- * no knowledge of the shape: neurons within this radius of the vertical axis and this far up or
- * down. The brain itself is a little shorter than this in both directions.
- */
-export const SHAPE_RADIUS = 0.95;
-export const SHAPE_HEIGHT = 0.75;
-
-/** How long the neurons glide from one shape into the next. */
-export const MORPH_SECONDS = 0.9;
-
-/**
- * Brings every position (and the layout's own dust and body) back into the frame, scaled about the
- * middle by one factor so they stay with its neurons; never enlarges.
- */
-function keepInside(layout: BrainLayout): void {
-  let wide = 0;
-  let tall = 0;
-  const measure = (values: Float32Array, stride: number) => {
-    for (let index = 0; index + 2 < values.length; index += stride) {
-      wide = Math.max(wide, Math.hypot(values[index] ?? 0, values[index + 2] ?? 0));
-      tall = Math.max(tall, Math.abs(values[index + 1] ?? 0));
-    }
-  };
-  measure(layout.positions, 3);
-  if (layout.dust !== undefined) measure(layout.dust, 4);
-  if (layout.body !== undefined) {
-    for (const [values, stride] of bodyReach(layout.body)) measure(values, stride);
-  }
-  const scale = Math.min(1, wide > 0 ? SHAPE_RADIUS / wide : 1, tall > 0 ? SHAPE_HEIGHT / tall : 1);
-  if (scale >= 1) return;
-  for (let index = 0; index < layout.positions.length; index += 1) {
-    layout.positions[index] = (layout.positions[index] ?? 0) * scale;
-  }
-  // A turning disc's core is a distance: it shrinks with the layout, so the dust keeps turning with
-  // its neurons. Moons circle their planet by index, so they need nothing.
-  if (layout.motion !== undefined) scaleMotion(layout.motion, scale);
-  if (layout.body !== undefined) scaleBody(layout.body, scale);
-  const dust = layout.dust;
-  if (dust === undefined) return;
-  for (let index = 0; index < dust.length; index += 1) {
-    // Every fourth value is a speck's size, not a place.
-    if (index % 4 !== 3) dust[index] = (dust[index] ?? 0) * scale;
-  }
-}
+import type { BendRule } from "./brainGlide";
+import type { BrainShape } from "./brainShape";
 
 type Layouter = (
   neurons: readonly Neuron[],
@@ -171,7 +116,9 @@ export function layoutShape(
 ): BrainLayout {
   if (shape === "brain") return { ...layoutBrain(neurons, synapses, seed), body: brainBody() };
   const layout = LAYOUTS[shape](neurons, synapses, seed);
-  keepInside(layout);
+  const { body } = layout;
+  const scale = keepInside(layout, body === undefined ? [] : bodyReach(body));
+  if (body !== undefined && scale < 1) scaleBody(body, scale);
   return layout;
 }
 
@@ -213,160 +160,19 @@ const DUSTS: Record<Exclude<BrainShape, "brain">, Dust> = {
   swarm: swarmDust,
 };
 
-const dustCache = new Map<string, Float32Array>();
-
-/**
- * The dust of `shape`: x, y, z and the size factor of `count` specks, the same for every project
- * (so even a small one reads as its shape). Cached; do not change the result. Shapes that draw
- * their dust from the project (`BrainLayout.dust`) do not use this one.
- */
-export function shapeDust(shape: BrainShape, count: number = DUST_COUNT): Float32Array {
-  const key = `${shape}:${String(count)}`;
-  const known = dustCache.get(key);
-  if (known !== undefined) return known;
-  const specks = shape === "brain" ? dustPoints(count) : DUSTS[shape](count);
-  const cloud = new Float32Array(count * 4);
-  for (let index = 0; index < count; index += 1) {
-    // A sampler that came up short is topped up by repeating its first specks.
-    const speck = specks[index] ?? specks[index % Math.max(1, specks.length)];
-    if (speck === undefined) continue;
-    cloud.set([speck.point[0], speck.point[1], speck.point[2], speck.scale], index * 4);
-  }
-  dustCache.set(key, cloud);
-  return cloud;
-}
-
-/** How strongly a synapse bends toward the middle (negative: away from it). */
-export type BendRule = (kind: Synapse["kind"] | "thought", length: number) => number;
-
-/**
- * The arc of a synapse for `shape`: through the brain like fibres, along the arms and through the
- * bulge of a galaxy, straight along the branches of a tree, over the surface of a sphere, across
- * the axis like the rungs of a helix, loosely in a nebula, over the roofs of a city, straight in a
- * sky of constellations.
- */
-export function bendFor(shape: BrainShape): BendRule {
-  switch (shape) {
-    case "brain":
-      return bendOf;
-    case "galaxy":
-      return (kind, length) =>
-        kind === "tree" ? 0.03 : kind === "thought" ? -0.1 : Math.min(0.6, 0.22 + length * 0.35);
-    case "tree":
-      return (kind, length) =>
-        kind === "tree"
-          ? 0
-          : kind === "thought"
-            ? -0.08
-            : // From a root into the crown: through the trunk, like the sap, not in front of it.
-              length > TRUNK_LINK
-              ? 1.6
-              : Math.min(0.45, 0.12 + length * 0.25);
-    case "sphere":
-      return (kind, length) => {
-        if (kind === "tree") return 0;
-        if (kind === "thought") return -0.05;
-        // Both ends lie on the shell: the arc runs just above it instead of cutting through.
-        const half = Math.min(0.97, length / (2 * SPHERE_RADIUS));
-        const cosine = Math.sqrt(1 - half * half);
-        return Math.max(-2.4, 2 * (1 - 1.05 / cosine));
-      };
-    case "helix":
-      return (kind, length) =>
-        kind === "tree" ? 0.02 : kind === "thought" ? -0.08 : Math.min(0.5, 0.15 + length * 0.3);
-    case "nebula":
-      return (kind, length) =>
-        kind === "tree"
-          ? 0.04
-          : kind === "thought"
-            ? -0.1
-            : kind === "together"
-              ? 0.08 + length * 0.2
-              : 0.14 + length * 0.2;
-    case "city":
-      // Links bow over the roofs like bridges; a quarter's lines run straight to its buildings.
-      return (kind, length) =>
-        kind === "tree" ? 0 : kind === "thought" ? -0.06 : Math.min(0.5, 0.22 + length * 0.3);
-    case "solar":
-    case "atom":
-      return (kind, length) =>
-        kind === "tree" ? 0 : kind === "thought" ? -0.06 : Math.min(0.45, 0.15 + length * 0.25);
-    case "coral":
-    case "mycelium":
-      return (kind, length) =>
-        kind === "tree" ? 0.02 : kind === "thought" ? -0.08 : Math.min(0.4, 0.12 + length * 0.22);
-    case "crystal":
-      return (kind, length) =>
-        kind === "tree" ? 0 : kind === "thought" ? -0.05 : Math.min(0.5, 0.2 + length * 0.3);
-    case "constellations":
-      // Flat in the sky: straight lines, as a star chart draws them.
-      return (kind, length) =>
-        kind === "thought" ? -0.04 : kind === "tree" ? 0 : Math.min(0.2, 0.05 + length * 0.1);
-    case "swarm":
-      return (kind, length) =>
-        kind === "tree" ? 0.03 : kind === "thought" ? -0.1 : Math.min(0.45, 0.12 + length * 0.25);
-  }
-}
+/** The dust of `shape`; shapes with a body or a dust of their own do not draw it. */
+export const shapeDust = dustOf((shape, count) =>
+  shape === "brain" ? dustPoints(count) : DUSTS[shape](count),
+);
 
 /** A link in the tree longer than this joins a root and the crown. */
 const TRUNK_LINK = 0.8;
 
-/** The arcs of two rules mixed, `t` from 0 (the first) to 1 (the second), on the glide's curve. */
-export function blendBend(from: BendRule, to: BendRule, t: number): BendRule {
-  const own = ease(t);
-  return (kind, length) => from(kind, length) * (1 - own) + to(kind, length) * own;
-}
-
-/** A glide's progress after `seconds` more, from 0 to 1 and never beyond. */
-export function advanceMorph(t: number, seconds: number): number {
-  return Math.min(1, Math.max(0, t) + Math.max(0, seconds) / MORPH_SECONDS);
-}
-
-function ease(t: number): number {
-  const clamped = Math.min(1, Math.max(0, t));
-  return clamped < 0.5 ? 4 * clamped ** 3 : 1 - (-2 * clamped + 2) ** 3 / 2;
-}
-
-/** Share of the glide by which the neurons start apart, so the cloud flows and does not slide. */
-const STAGGER = 0.35;
-
-/**
- * `out` = the positions `from` and `to` mixed at `t` (0..1), each neuron on its own slight delay
- * so the swarm flows into the new shape. `t` 0 is `from`, 1 is `to` exactly.
- */
-export function blendPositions(
-  from: Float32Array,
-  to: Float32Array,
-  t: number,
-  out: Float32Array,
-): void {
-  const items = Math.floor(Math.min(from.length, to.length, out.length) / 3);
-  for (let index = 0; index < items; index += 1) {
-    const delay = ((index * 0.6180339887) % 1) * STAGGER;
-    const own = ease((t - delay) / (1 - STAGGER));
-    for (let axis = 0; axis < 3; axis += 1) {
-      const a = from[index * 3 + axis] ?? 0;
-      const b = to[index * 3 + axis] ?? 0;
-      out[index * 3 + axis] = a + (b - a) * own;
-    }
-  }
-}
-
-/** The same for dust clouds (x, y, z, size per speck). */
-export function blendDust(
-  from: Float32Array,
-  to: Float32Array,
-  t: number,
-  out: Float32Array,
-): void {
-  const items = Math.floor(Math.min(from.length, to.length, out.length) / 4);
-  for (let index = 0; index < items; index += 1) {
-    const delay = ((index * 0.7548776662) % 1) * STAGGER;
-    const own = ease((t - delay) / (1 - STAGGER));
-    for (let axis = 0; axis < 4; axis += 1) {
-      const a = from[index * 4 + axis] ?? 0;
-      const b = to[index * 4 + axis] ?? 0;
-      out[index * 4 + axis] = a + (b - a) * own;
-    }
-  }
+/** The arc of a synapse for `shape` (brainFormParts.ts `arcOf`), round the tree's own trunk. */
+export function bendFor(shape: BrainShape): BendRule {
+  const arc = arcOf(shape);
+  if (shape !== "tree") return arc;
+  return (kind, length) =>
+    // From a root into the crown: through the trunk, like the sap, not in front of it.
+    kind !== "tree" && kind !== "thought" && length > TRUNK_LINK ? 1.6 : arc(kind, length);
 }

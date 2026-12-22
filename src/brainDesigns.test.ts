@@ -17,7 +17,7 @@ import {
   standardSurface,
 } from "./brainDesigns";
 import { MATERIALS } from "./brainMesh";
-import type { BrainPalette, Rgb } from "./brainRender";
+import type { BrainPalette, Rgb } from "./brainStage";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const COLORS = [
@@ -259,12 +259,12 @@ describe("the body's surface", () => {
   it("is complete and in hex colors in every design, each with a character of its own", () => {
     const seen = new Set<string>();
     for (const [, look] of looks) {
-      const { materials, rim, seam, rimStrength, seamStrength, gloss } = look.surface;
+      const { materials, rim, seam, rimStrength, seamStrength, fill, edge } = look.surface;
       expect(Object.keys(materials).sort()).toEqual([...MATERIALS].sort());
       for (const color of [...Object.values(materials), rim, seam]) {
         expect(color).toMatch(/^#[0-9a-f]{6}$/);
       }
-      for (const share of [rimStrength, seamStrength, gloss]) {
+      for (const share of [rimStrength, seamStrength, fill, edge]) {
         expect(share).toBeGreaterThanOrEqual(0);
         expect(share).toBeLessThanOrEqual(1);
       }
@@ -272,6 +272,33 @@ describe("the body's surface", () => {
     }
     // The dark ones keep one look in both themes.
     expect(seen.size).toBe(new Set(looks.map(([, look]) => look)).size);
+  });
+
+  it("is glass: it carries its color thinly, so the neurons stay the strongest", () => {
+    for (const [name, look] of looks) {
+      const { surface } = designPalette(TOKENS, look, null);
+      expect(surface.fill, name).toBeLessThanOrEqual(0.6);
+      expect(surface.edge, name).toBeGreaterThanOrEqual(surface.fill);
+      for (const [material, color] of Object.entries(surface.materials)) {
+        const part = (at: 0 | 1 | 2) =>
+          surface.base[at] * (1 - surface.fill) + color[at] * surface.fill;
+        const face: Rgb = [part(0), part(1), part(2)];
+        expect(contrastOf(hexRgb(look.file), surface.base), `${name}: ${material}`).toBeGreaterThan(
+          contrastOf(face, surface.base),
+        );
+      }
+    }
+  });
+
+  it("has only the app's cool tones in the standard design, nothing like flesh or wood", () => {
+    for (const dark of [true, false]) {
+      const { materials } = standardSurface(dark, [0, 0, 0]);
+      for (const [material, [r, g, b]] of Object.entries(materials)) {
+        // Blue leads, or blue and green together (the one teal).
+        expect(b, material).toBeGreaterThan(r);
+        expect(b, material).toBeGreaterThanOrEqual(g * 0.9);
+      }
+    }
   });
 
   it("fades into the design's own ground", () => {

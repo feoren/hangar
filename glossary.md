@@ -261,7 +261,10 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Impuls                                          | impulse                           | light that runs along a synapse when a neuron fires (`brainPulse.ts`)                                 |
 | Kern (einer Session)                            | core                              | a session's glowing point in the second brain's middle                                                |
 | Form (Second Brain)                             | shape                             | `brainShape.ts`, ADR 0040; one of fourteen layouts (brain to swarm): where the neurons sit            |
-| Körper (einer Form)                             | body                              | `brainMesh.ts`, ADR 0040; the lit mesh or soft gas that makes a shape of the brain recognizable       |
+| Körper (einer Form)                             | body                              | `brainMesh.ts`, ADR 0040; the mesh or soft gas that makes a shape of the brain recognizable           |
+| Darstellung (Second Brain)                      | drawing                           | `brainDrawing.ts`, ADR 0040; how every shape is drawn: Hologram or Points of light                    |
+| Hologramm (Darstellung)                         | hologram                          | the default drawing: a digital model of glass with traced edges (`brainBodies.ts`, value `bodies`)    |
+| Lichtpunkte (Darstellung)                       | points of light                   | the drawing of glowing points and fine lines only (`brainPoints.ts`, value `points`)                  |
 | Ordnername (Second Brain)                       | folder name                       | `brainLabels.ts`; the quiet name of a top level folder at its place in the big view                   |
 | Doppelhelix (Form)                              | double helix                      | the shape that orders files by their last change, old below, new above                                |
 | Karte (am Neuron)                               | card                              | `BrainNeuronCard.tsx`, ADR 0040; opens at a clicked neuron or core, with what to do with it           |

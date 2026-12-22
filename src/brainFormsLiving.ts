@@ -356,46 +356,6 @@ export function layoutSwarm(
   return layout;
 }
 
-/** How far the swarm keeps away from an agent at work. */
-export const SWARM_CLEARING = 0.2;
-
-/**
- * The swarm making room: every point closer than `radius` to one of `avoid` moves out along the
- * line from it, the nearest the most, so a clearing opens round each working agent. A new array;
- * the same input always gives the same result.
- */
-export function dodgeSwarm(
-  positions: Float32Array,
-  avoid: readonly Vec3[],
-  radius: number = SWARM_CLEARING,
-): Float32Array {
-  const out = Float32Array.from(positions);
-  if (avoid.length === 0) return out;
-  for (let index = 0; index < out.length; index += 3) {
-    let x = out[index] ?? 0;
-    let y = out[index + 1] ?? 0;
-    let z = out[index + 2] ?? 0;
-    for (const [ax, ay, az] of avoid) {
-      const dx = x - ax;
-      const dy = y - ay;
-      const dz = z - az;
-      const distance = Math.hypot(dx, dy, dz);
-      if (distance >= radius) continue;
-      // Straight up when a point sits exactly on the agent: any fixed way out will do.
-      const [ux, uy, uz] =
-        distance < 1e-6 ? [0, 1, 0] : [dx / distance, dy / distance, dz / distance];
-      const moved = distance + (radius - distance) * 0.8;
-      x = ax + ux * moved;
-      y = ay + uy * moved;
-      z = az + uz * moved;
-    }
-    out[index] = x;
-    out[index + 1] = y;
-    out[index + 2] = z;
-  }
-  return out;
-}
-
 export const swarmDust: Dust = (count) =>
   flockSpecks(layoutSwarm(sampleNeurons(), [], "hangar-swarm-dust"), count, "hangar-swarm-dust");
 

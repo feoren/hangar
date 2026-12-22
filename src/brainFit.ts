@@ -3,10 +3,11 @@
 // from which it fills the stage from every side without leaving it. Pure, tested in
 // brainFit.test.ts and, for every shape, in brainShapes.test.ts.
 
+import type { Framing } from "./brainKit";
 import type { BrainLayout, Vec3 } from "./brainLayout";
 import { bodyReach, FLOCK_FLOATS } from "./brainMesh";
 import { moveInto } from "./brainOrbits";
-import { FOV } from "./brainRender";
+import { FOV } from "./brainStage";
 import type { BrainShape } from "./brainShape";
 
 /** A ring round the vertical axis: while the shape turns, its points sweep such rings. */
@@ -143,12 +144,6 @@ function flockReach(positions: Float32Array, flock: Float32Array): Float32Array 
     edges.push(x * out, y + 0.3 * size, z * out, x * out, y - 0.3 * size, z * out);
   }
   return Float32Array.from(edges);
-}
-
-/** Where the camera looks (a height on the vertical axis) and from how far. */
-export interface Framing {
-  middle: number;
-  distance: number;
 }
 
 /**

@@ -37,6 +37,7 @@ export const SYNCED_KEYS = [
   "secondBrain",
   "brainShape",
   "brainDesign",
+  "brainDrawing",
   "sessionCostLimit",
   "showAllSettings",
   "showIcons",

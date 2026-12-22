@@ -273,11 +273,11 @@ have three grades (up to 45, up to 180, beyond), mushrooms and their threads too
 the tree's branches lose faces beyond 200 folders. Figures of the sky push apart only where they
 touch.
 
-**Drawing** (`src/brainRender.ts`, GLSL in `src/brainShaders.ts`). Five programs: the body (light
-from above and a weaker one from behind, shine, light at the rim, dark creases, fog into the
-ground), the gas, neurons, ribbons and dust. Neurons are shaded per pixel: files balls, notes diamonds,
-folders rings, cores balls with a ring. Nothing adds up to white any more: the neurons are opaque
-and only halos of active ones glow. Synapses and thoughts are ribbons of a real width in pixels.
+**Drawing** (`src/brainRender.ts`, GLSL in `src/brainShaders.ts`). Programs for the body and its
+edges (see "A digital model"), the gas, neurons, ribbons and dust. Neurons are flat signs, brightest
+in the middle: files dots, notes diamonds, folders rings, cores dots with a ring. Nothing adds up to
+white any more: the neurons are opaque and only halos of active ones glow. Synapses and
+thoughts are ribbons of a real width in pixels.
 Behind a see-through body a neuron shows faintly; behind a solid one it is hidden unless it is
 searched, active or chosen. The depth blur is gone, the fog does its work.
 
@@ -292,6 +292,57 @@ shape turns the camera by the difference, so a flat shape never appears edge on.
 **Names.** Up to eight top level folders, the biggest first, have their quiet name at their place
 (`src/brainLabels.ts`), as HTML over the canvas, `aria-hidden`, without pointer events. A name that
 would cover an earlier one, lies behind or outside hides; the minimap and a glide show none.
+
+## A digital model
+The owner found the lit bodies "too real" (2026-12-22): a pink brain, a brown trunk and brick roofs
+looked like toys, not like a tool for developers. The bodies and their meshes stay, only what they
+are made of changed, so each shape is recognized as before:
+
+- **Glass instead of matter.** A face carries only part of its material's color over the ground
+  (`fill`, at most 0.6); the light shapes it a little, there is no highlight. The rim glows.
+- **Traced edges.** Before a body is drawn, its normals and depth go into a picture of canvas size
+  (`Outline` in `src/brainRender.ts`, `SHAPE_FS`). The body's shader finds steps in depth and bends
+  of the surface in it and draws them as lines (`edge`). No mesh carries a line, so the limits of
+  triangles and parts are untouched; the cost is one more pass over the body and nine reads per
+  pixel. A see-through part gets its own picture, so what lies behind never leaves its edges on it.
+- **Lines on the surface.** Height lines, a grid or dots stick to the body, not to the screen. They
+  are smoothed by the pixel's size and fade out where they would lie too close. A fold is outlined
+  like a coast on a map instead of being shaded.
+- **Gas is a raster** of small lights, like a picture on a display, and dimmer than before. On a
+  dark stage a puff covers all it lights, so many over each other approach their own dimmed color
+  instead of white; before, the middle of the nebula outshone the neurons in it.
+- **The neurons are the brightest**; windows, lamps and the sun stay below them.
+
+The tiles paint the same glass and edges (`Canvas.trace` in `src/brainPreview.ts`) without the
+surface lines, which would be finer than their pixels.
+
+## Two drawings
+The owner asked to keep the look from before the bodies as a choice (2026-12-22). `brainDrawing`
+in the settings is `bodies` (the default, "Hologram") or `points` ("Points of light"); a missing or
+unknown value is `bodies`. The choice stands above the shapes in Settings > Appearance, the tiles
+follow it, and it travels with the settings sync. The big view's head offers only shape and design:
+a drawing is chosen once, not per project or mood. The backend stores settings as they are and
+needs no change.
+
+What differs lies behind one small interface, `DrawingKit` in `src/brainKit.ts`: the layouts, the
+scene, how the camera frames a shape, and the sizes. `loadDrawing` is the only place that turns the
+setting into code; each kit is a chunk of its own, loaded when first needed. Everything else exists
+once: graph, designs, controller, picking, search, card, minimap, rest and context loss.
+
+| | Hologram (`brainBodies.ts`) | Points of light (`brainPoints.ts`) |
+| --- | --- | --- |
+| Layouts | `brainShapes.ts`, `brainForms*.ts` with a body | `brainPointsShapes.ts` and its forms, as they were before the bodies, with dust |
+| Scene | `brainRender.ts` | `brainPointsRender.ts`: soft points and lines, additive on dark, depth blur |
+| First view | fitted to the measured extent | one fixed angle, `fitDistance`, `MINI_SCALE` |
+| Folder names | yes | no |
+| Tiles | painted bodies | specks as SVG |
+
+A switch disposes the old scene (buffers, textures, programs), keeps the canvas and its context,
+and hands turn, tilt, zoom and the chosen neuron to the new one. The second set of layouts is kept
+on purpose: the bodies moved many neurons (onto roofs, polyps, caps), and with the new places the
+old drawing would not have been the old one. Compared as still pictures of the same project with
+the state before the bodies, brain, galaxy, city, tree and coral reef are identical pixel for
+pixel in both themes.
 
 ## Designs
 A design is the look, free to combine with any shape: background, the colors of files, notes,
@@ -314,10 +365,12 @@ the big view's head beside the shape. The table is data (`DESIGN_LOOKS` in
 | Kintsugi | gold seams on black lacquer | gold and slate ink on white porcelain, drawn without additive glow |
 
 Since 2026-12-20 each look also says how a body looks (`surface`: a color per material, rim, seam,
-shine and a pattern), which gives each design a character of its own: Blueprint draws contour
-lines, ink hatches the shade with a pen (on dark paper the light with chalk), Terminal scans, Thermal runs from cold hollows to hot ridges,
-Kintsugi lays gold into the furrows of black lacquer or white porcelain, Bioluminescence and Neon
-light the edges, Aurora shines mint at the rim with violet folds. Standard uses natural colors.
+fill, edge and a pattern), which gives each design a character of its own: Blueprint draws contour
+lines, ink hatches the shade with a pen (on dark paper the light with chalk), Terminal scans,
+Thermal runs from cold hollows to hot ridges, Kintsugi draws gold round the furrows of black lacquer
+or white porcelain, Neon lays a grid over everything, Bioluminescence a raster of dots, Aurora
+shines mint at the rim with violet folds. Standard has the app's cool blues, violets and one teal
+with contour lines; until 2026-12-22 it had natural colors.
 
 Dark designs keep their dark stage in the light theme on purpose: their colors only work as light
 on dark, and the stage is a framed picture inside the light page. The agents' state colors

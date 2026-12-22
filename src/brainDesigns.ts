@@ -9,17 +9,18 @@
 import type { Neuron } from "./brain";
 import type { BrainDesign } from "./brainDesign";
 import type { Material } from "./brainMesh";
-import type { BrainPalette, BrainSurface, Rgb } from "./brainRender";
+import type { BrainPalette, BrainSurface, Rgb } from "./brainStage";
 import { changedToday } from "./brainToday";
 
-/** `BrainSurface` (brainRender.ts) in hex colors; its `base` is the look's. */
+/** `BrainSurface` (brainStage.ts) in hex colors; its `base` is the look's. */
 export interface DesignSurface {
   materials: Record<Material, string>;
   rim: string;
   rimStrength: number;
   seam: string;
   seamStrength: number;
-  gloss: number;
+  fill: number;
+  edge: number;
   pattern: BrainSurface["pattern"];
 }
 
@@ -100,7 +101,8 @@ const BLUEPRINT_DARK: DesignLook = {
     rimStrength: 0.8,
     seam: "#8fc4f7",
     seamStrength: 0.7,
-    gloss: 0,
+    fill: 0.4,
+    edge: 0.85,
     pattern: "contour",
   },
 };
@@ -142,7 +144,8 @@ const BLUEPRINT_LIGHT: DesignLook = {
     rimStrength: 0.75,
     seam: "#3a6db4",
     seamStrength: 0.7,
-    gloss: 0,
+    fill: 0.55,
+    edge: 0.8,
     pattern: "contour",
   },
 };
@@ -185,8 +188,9 @@ const NEON: DesignLook = {
     rimStrength: 0.95,
     seam: "#2ee6ff",
     seamStrength: 0.55,
-    gloss: 0.5,
-    pattern: "plain",
+    fill: 0.4,
+    edge: 1,
+    pattern: "grid",
   },
 };
 
@@ -228,7 +232,8 @@ const INK_LIGHT: DesignLook = {
     rimStrength: 0.85,
     seam: "#3a3127",
     seamStrength: 0.9,
-    gloss: 0,
+    fill: 0.55,
+    edge: 0.9,
     pattern: "hatch",
   },
 };
@@ -271,7 +276,8 @@ const INK_DARK: DesignLook = {
     rimStrength: 0.6,
     seam: "#d9ccb1",
     seamStrength: 0.5,
-    gloss: 0,
+    fill: 0.38,
+    edge: 0.75,
     pattern: "hatch",
   },
 };
@@ -313,8 +319,9 @@ const BIOLUME: DesignLook = {
     rimStrength: 0.85,
     seam: "#2fe8d0",
     seamStrength: 0.75,
-    gloss: 0.35,
-    pattern: "plain",
+    fill: 0.42,
+    edge: 0.8,
+    pattern: "dots",
   },
 };
 
@@ -356,7 +363,8 @@ const TERMINAL: DesignLook = {
     rimStrength: 0.7,
     seam: "#021204",
     seamStrength: 0.55,
-    gloss: 0,
+    fill: 0.42,
+    edge: 0.85,
     pattern: "scan",
   },
 };
@@ -379,17 +387,17 @@ const THERMAL: DesignLook = {
   heat: ["#4a5ef0", "#7b34d6", "#c42f8f", "#f2512b", "#ffa51f", "#fff2a6"],
   surface: {
     materials: {
-      cortex: "#d8362f",
+      cortex: "#c2307a",
       stone: "#b02a6e",
       wood: "#c93a3c",
       leaf: "#e0622a",
       soil: "#6a2aa0",
-      ground: "#2a1a78",
+      ground: "#2f1f8c",
       path: "#4a2290",
       light: "#ffe27a",
       gem: "#9a2fc0",
       warm: "#f2512b",
-      pale: "#ffb64a",
+      pale: "#d96a3a",
       scale: "#d8407a",
       sea: "#4a35c8",
       bloom: "#c42f8f",
@@ -399,7 +407,8 @@ const THERMAL: DesignLook = {
     rimStrength: 0.5,
     seam: "#1a0f52",
     seamStrength: 0.35,
-    gloss: 0,
+    fill: 0.36,
+    edge: 0.95,
     pattern: "thermal",
   },
 };
@@ -443,7 +452,8 @@ const AURORA: DesignLook = {
     rimStrength: 0.75,
     seam: "#9a7bff",
     seamStrength: 0.55,
-    gloss: 0.6,
+    fill: 0.36,
+    edge: 0.85,
     pattern: "plain",
   },
 };
@@ -486,7 +496,8 @@ const KINTSUGI_DARK: DesignLook = {
     rimStrength: 0.45,
     seam: "#f0bf55",
     seamStrength: 1,
-    gloss: 1,
+    fill: 0.5,
+    edge: 0.65,
     pattern: "plain",
   },
 };
@@ -529,7 +540,8 @@ const KINTSUGI_LIGHT: DesignLook = {
     rimStrength: 0.45,
     seam: "#c08f25",
     seamStrength: 1,
-    gloss: 0.8,
+    fill: 0.6,
+    edge: 0.6,
     pattern: "plain",
   },
 };
@@ -554,66 +566,72 @@ export const DESIGN_LOOKS: Record<
   kintsugi: { dark: KINTSUGI_DARK, light: KINTSUGI_LIGHT },
 };
 
-/** The standard design's body: natural materials, so each shape looks like what it is. */
-const NATURAL: Record<"dark" | "light", DesignSurface> = {
+/**
+ * The standard design's body: a model made of light in the app's own cool tones. Few hues, blue to
+ * violet with one teal, near enough to belong together and far enough apart to tell folders by.
+ */
+const MODEL: Record<"dark" | "light", DesignSurface> = {
   dark: {
     materials: {
-      cortex: "#c98f98",
-      stone: "#66758d",
-      wood: "#7d5c44",
-      leaf: "#5aa866",
-      soil: "#4b3a2d",
-      ground: "#2b323c",
-      path: "#3a4451",
-      light: "#ffd58a",
-      gem: "#8f9df0",
-      warm: "#d8604c",
-      pale: "#cdbfa6",
-      scale: "#7fa9c4",
-      sea: "#3f7fd0",
-      bloom: "#c06ad0",
-      sun: "#ffc65c",
+      cortex: "#4a8fe0",
+      stone: "#5b86c8",
+      wood: "#6f7fd8",
+      leaf: "#3fb8b0",
+      soil: "#3f5a94",
+      ground: "#35507e",
+      path: "#466596",
+      light: "#a9d4ff",
+      gem: "#8b7cf0",
+      warm: "#a77be8",
+      pale: "#7f9fd0",
+      scale: "#4fb0dc",
+      sea: "#3f7fe0",
+      bloom: "#b985ee",
+      sun: "#b9dcff",
     },
-    rim: "#9ec4ff",
-    rimStrength: 0.35,
-    seam: "#3d1f33",
-    seamStrength: 0.3,
-    gloss: 0.16,
-    pattern: "plain",
+    rim: "#8cc4ff",
+    rimStrength: 0.6,
+    seam: "#5fa8f5",
+    seamStrength: 0.7,
+    fill: 0.34,
+    edge: 0.85,
+    pattern: "contour",
   },
   light: {
     materials: {
-      cortex: "#e3b1b4",
-      stone: "#d3dbe6",
-      wood: "#94704f",
-      leaf: "#7cc074",
-      soil: "#b39b80",
-      ground: "#d5dbe3",
-      path: "#e9edf2",
-      light: "#6f9cc9",
-      gem: "#a9b4f2",
-      warm: "#e0705c",
-      pale: "#efe4cf",
-      scale: "#8fb4cc",
-      sea: "#5a9fe0",
-      bloom: "#cf86da",
-      sun: "#f5b13d",
+      cortex: "#3f7cc8",
+      stone: "#5b7fb4",
+      wood: "#5f6cc4",
+      leaf: "#1f8f8c",
+      soil: "#6f86ac",
+      ground: "#8ba0c0",
+      path: "#9db0cc",
+      light: "#3f86d8",
+      gem: "#6f60d4",
+      warm: "#8a5ccb",
+      pale: "#6f8fc0",
+      scale: "#2f8fbc",
+      sea: "#2f6fd0",
+      bloom: "#9c62d0",
+      sun: "#3d84dc",
     },
-    rim: "#5d6b80",
-    rimStrength: 0.4,
-    seam: "#93596a",
-    seamStrength: 0.3,
-    gloss: 0.12,
-    pattern: "plain",
+    rim: "#3c5f94",
+    rimStrength: 0.6,
+    seam: "#2f5a96",
+    seamStrength: 0.7,
+    fill: 0.36,
+    edge: 0.8,
+    pattern: "contour",
   },
 };
 
 /** The standard design's surface on `base`, the theme's own ground. */
 export function standardSurface(dark: boolean, base: Rgb): BrainSurface {
-  return surfaceOf(dark ? NATURAL.dark : NATURAL.light, base);
+  return surfaceOf(dark ? MODEL.dark : MODEL.light, base);
 }
 
-function surfaceOf(surface: DesignSurface, base: Rgb): BrainSurface {
+/** A table's surface in 0..1 RGB, on the ground `base`. */
+export function surfaceOf(surface: DesignSurface, base: Rgb): BrainSurface {
   const { materials } = surface;
   return {
     ...surface,

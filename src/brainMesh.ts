@@ -1,5 +1,5 @@
 // The body of a shape of the second brain (ADR 0040, "Bodies"): an optional mesh of triangles that
-// a shape hands out with its layout (`BrainLayout.body`) and that brainRender.ts draws lit, with
+// a shape hands out with its layout (`BrainLayout.body`) and that brainRender.ts draws, with
 // depth, a rim of light and fog. A body is data only, so each shape builds its own in a pure
 // function in its own file (brainBodyBrain.ts, brainBodyCity.ts, brainBodyTree.ts) and needs to
 // know nothing of WebGL. `MeshBuilder` holds the few pieces bodies are made of: boxes, tubes,

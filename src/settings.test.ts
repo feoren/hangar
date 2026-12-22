@@ -101,6 +101,7 @@ describe("parseSettings", () => {
       secondBrain: false,
       brainShape: "nebula",
       brainDesign: "thermal",
+      brainDrawing: "points",
       sessionCostLimit: 12.5,
       powerSaving: false,
       keepInTray: true,
@@ -525,6 +526,15 @@ describe("parseSettings", () => {
     for (const value of ["cube", "", 4, null, ["galaxy"]]) {
       expect(parseSettings(JSON.stringify({ brainShape: value }), "de").brainShape).toBe("brain");
     }
+  });
+
+  it("draws the second brain with bodies unless the points of light were chosen", () => {
+    const drawn = (stored: object) => parseSettings(JSON.stringify(stored), "de").brainDrawing;
+    expect(defaultSettings("de").brainDrawing).toBe("bodies");
+    expect(drawn({ brainShape: "tree" })).toBe("bodies");
+    expect(drawn({ brainDrawing: "points" })).toBe("points");
+    for (const value of ["real", "", 2, null])
+      expect(drawn({ brainDrawing: value })).toBe("bodies");
   });
 
   it("keeps the standard design for older settings and a known design once picked", () => {

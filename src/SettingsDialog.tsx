@@ -12,6 +12,7 @@ import { AccountSettings } from "./AccountSettings";
 import type { Appearance } from "./appearance";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { BrainDesignPicker } from "./BrainDesignPicker";
+import { BRAIN_DRAWINGS, DRAWING_NAMES } from "./brainDrawing";
 import { BrainShapePicker } from "./BrainShapePicker";
 import { ProviderSettings } from "./ProviderSettings";
 import type { Profile } from "./api";
@@ -689,9 +690,20 @@ function AppearanceSection(props: Props) {
         />
         {settings.secondBrain && (
           <>
+            <SegmentedField
+              setting="brainDrawing"
+              label={t("settings.brainDrawing")}
+              help={t("settings.brainDrawingHelp")}
+              value={settings.brainDrawing}
+              options={BRAIN_DRAWINGS.map((value) => ({ value, label: t(DRAWING_NAMES[value]) }))}
+              onChange={(brainDrawing) => {
+                onChange({ brainDrawing });
+              }}
+            />
             <BrainShapePicker
               value={settings.brainShape}
               design={settings.brainDesign}
+              drawing={settings.brainDrawing}
               dark={props.theme === "dark"}
               onChange={(brainShape) => {
                 onChange({ brainShape });

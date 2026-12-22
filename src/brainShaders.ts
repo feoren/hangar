@@ -1,7 +1,8 @@
-// The second brain's shaders (ADR 0040, "Drawing"): the lit body, the neurons as shaded solids on
-// point sprites, the synapses as ribbons with a real width, the soft halos and the dust. Colors go
-// out with premultiplied alpha; what glows covers a little less than it shines, so light adds up
-// gently and never burns out to white. brainRender.ts compiles them and feeds their uniforms.
+// The second brain's shaders (ADR 0040, "A digital model"): the body as dark or pale glass with
+// traced edges, the neurons as flat lights on point sprites, the synapses as ribbons with a real
+// width, the soft halos and the dust. Colors go out with premultiplied alpha; what glows covers a
+// little less than it shines, so light adds up gently, and gas covers all of it, so it never burns
+// out to white. brainRender.ts compiles them and feeds their uniforms.
 
 import { MATERIALS } from "./brainMesh";
 
@@ -11,8 +12,16 @@ export const MAX_AVOID = 8;
 export const CURVE_SEGMENTS = 14;
 /** Kinds of nodes, by `aKind`: what each neuron and sprite looks like. */
 export const NODE = { file: 0, note: 1, dir: 2, root: 3, core: 4, spark: 5 } as const;
-/** How the body's surface is drawn, by `uPattern` (brainRender.ts `BrainSurface`). */
-export const PATTERNS = { plain: 0, hatch: 1, scan: 2, contour: 3, thermal: 4 } as const;
+/** How the body's surface is drawn, by `uPattern` (brainStage.ts `BrainSurface`). */
+export const PATTERNS = {
+  plain: 0,
+  hatch: 1,
+  scan: 2,
+  contour: 3,
+  thermal: 4,
+  grid: 5,
+  dots: 6,
+} as const;
 
 /** Depth to fog: 0 in front, 1 at the far end of the shape. */
 const FOG = `
@@ -66,13 +75,18 @@ invariant gl_Position;
 out vec3 vNormal;
 out vec3 vEye;
 out vec3 vColor;
-out float vUp;
-out float vHeight;
+out vec3 vPlace;
+out vec3 vOwn;
 out float vCrease;
 out float vAlpha;
 out float vFog;
 flat out float vShines;
+flat out float vTrace;
+flat out float vSeam;
 void main() {
+  // The pattern sticks to the surface, so it lies on the body's own places, not on the world's.
+  vPlace = aPos * (uFlock > 0.5 ? aPose.z : 1.0);
+  vOwn = aNormal;
   vec3 world;
   vec3 normal;
   if (uFlock > 0.5) {
@@ -98,13 +112,33 @@ void main() {
   vColor = uMaterials[material];
   vShines = material == ${String(MATERIALS.indexOf("light"))}
     || material == ${String(MATERIALS.indexOf("sun"))} ? 1.0 : 0.0;
+  // Leaves lie so close that every edge of theirs would be a tangle.
+  vTrace = material == ${String(MATERIALS.indexOf("leaf"))} ? 0.55 : 1.0;
+  // A rock is dented all over; outlined, its dents would read as holes.
+  vSeam = material == ${String(MATERIALS.indexOf("stone"))} ? 0.25 : 1.0;
   vNormal = mat3(uView) * normal;
   vEye = -(uView * vec4(world, 1.0)).xyz;
-  vUp = normal.y;
-  vHeight = world.y;
   vCrease = aCrease;
   vAlpha = aAlpha;
   vFog = fogAt(clip.w);
+}`;
+
+/**
+ * The body's shape without its colors, drawn into a picture of its own before the body: where each
+ * pixel's surface looks (red, green) and how far away it is (blue, alpha). `BODY_FS` finds the
+ * edges in it, so every body is traced without a single line in its mesh.
+ */
+export const SHAPE_FS = `#version 300 es
+precision highp float;
+in vec3 vNormal;
+in vec3 vEye;
+in float vFog;
+out vec4 outShape;
+void main() {
+  vec3 n = normalize(vNormal);
+  if (dot(n, vEye) < 0.0) n = -n;
+  float far = min(vFog, 0.9999) * 255.0;
+  outShape = vec4(n.xy * 0.5 + 0.5, floor(far) / 255.0, fract(far));
 }`;
 
 export const BODY_FS = `#version 300 es
@@ -112,17 +146,23 @@ precision highp float;
 in vec3 vNormal;
 in vec3 vEye;
 in vec3 vColor;
-in float vUp;
-in float vHeight;
+in vec3 vPlace;
+in vec3 vOwn;
 in float vCrease;
 in float vAlpha;
 in float vFog;
 flat in float vShines;
+flat in float vTrace;
+flat in float vSeam;
+uniform highp sampler2D uShape;
+uniform float uNear;
+uniform float uFar;
 uniform float uInk;
 uniform vec3 uBase;
 uniform vec4 uRim;
 uniform vec4 uSeam;
-uniform float uGloss;
+uniform float uFill;
+uniform float uEdge;
 uniform float uOpacity;
 uniform float uSolid;
 uniform float uPixel;
@@ -130,60 +170,113 @@ uniform int uPattern;
 uniform vec3 uCold;
 uniform vec3 uHot;
 out vec4 outColor;
+
+vec4 shapeAt(vec2 off) {
+  ivec2 at = clamp(ivec2(gl_FragCoord.xy + off), ivec2(0), textureSize(uShape, 0) - 1);
+  return texelFetch(uShape, at, 0);
+}
+float depthOf(vec4 shape) {
+  return (shape.b + shape.a / 255.0) * (uFar - uNear);
+}
+vec3 lookOf(vec4 shape) {
+  vec2 n = shape.rg * 2.0 - 1.0;
+  return vec3(n, sqrt(max(0.0, 1.0 - dot(n, n))));
+}
+/**
+ * How much of an edge runs through this pixel: a step in depth, seen from its near side only so
+ * the line stays thin, or a bend of the surface. Four pairs of neighbors together make it smooth.
+ */
+float traced() {
+  vec4 here = shapeAt(vec2(0.0));
+  float depth = depthOf(here);
+  vec3 look = lookOf(here);
+  float step = 0.0;
+  float bend = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 off = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(0.0, 1.0)
+      : i == 2 ? vec2(0.71, 0.71) : vec2(0.71, -0.71);
+    vec4 a = shapeAt(off * uPixel);
+    vec4 b = shapeAt(-off * uPixel);
+    step += smoothstep(0.012, 0.04, depthOf(a) + depthOf(b) - 2.0 * depth);
+    bend += smoothstep(0.1, 0.55, max(1.0 - dot(look, lookOf(a)), 1.0 - dot(look, lookOf(b))));
+  }
+  return clamp(max(step, bend) * 0.4, 0.0, 1.0);
+}
+/** A thin line at every whole number of \`level\`; where they would lie too close, none at all. */
+float lineAt(float level) {
+  float width = max(fwidth(level), 0.0001);
+  float line = 1.0 - smoothstep(0.35, 1.25, abs(fract(level - 0.5) - 0.5) / width);
+  return line * (1.0 - smoothstep(0.12, 0.3, width));
+}
 void main() {
   vec3 n = normalize(vNormal);
   vec3 eye = normalize(vEye);
   float facing = abs(dot(n, eye));
-  vec3 key = normalize(vec3(-0.45, 0.8, 0.6));
-  vec3 fill = normalize(vec3(0.8, 0.1, 0.35));
-  float lit = max(0.0, (dot(n, key) + 0.3) / 1.3);
-  float soft = max(0.0, dot(n, fill));
-  float light = mix(0.2 + 0.9 * lit + 0.16 * soft + 0.08 * vUp,
-                    0.52 + 0.5 * lit + 0.1 * soft + 0.06 * vUp, uInk);
-  float shade = 1.0 - vCrease * mix(0.62, 0.42, uInk);
+  float lit = max(0.0, (dot(n, normalize(vec3(-0.45, 0.8, 0.6))) + 0.3) / 1.3);
   float edge = pow(1.0 - facing, 2.6);
-  vec3 color = vColor * light * shade;
+  float shade = 1.0 - vCrease * 0.5;
+  // Glass over the ground: a little of the material's color, by the light only as far as the form
+  // needs it. On paper the shaded side is the one that carries the color.
+  float tint = mix((0.4 + 0.75 * lit) * shade, 0.5 + 0.7 * (1.0 - lit) + 0.35 * vCrease, uInk);
+  vec3 color = mix(uBase, vColor, clamp(uFill * tint, 0.0, 1.0));
+  vec3 lineColor = mix(vColor, mix(uRim.rgb, uSeam.rgb, uInk), 0.4);
+  vec3 own = normalize(vOwn);
+  float drawn = 0.0;
   if (uPattern == ${String(PATTERNS.hatch)}) {
     // Pen strokes: one set of lines in the half shade, a second across it in the deep shade. On
     // dark paper it is chalk: the strokes lie where the light falls, and the shade stays dark.
     float chalk = 1.0 - step(0.35, dot(uBase, vec3(0.3333)));
-    float bright = light * shade;
-    float tone = mix(bright * mix(0.95, 0.85, uInk), 1.42 - bright, chalk);
+    float bright = (0.45 + 0.6 * lit) * shade;
+    float tone = mix(bright, 1.42 - bright, chalk);
     vec2 at = gl_FragCoord.xy / uPixel;
     float one = abs(fract((at.x + at.y) / 5.0) - 0.5) * 2.0;
     float two = abs(fract((at.x - at.y) / 5.0) - 0.5) * 2.0;
-    float ink = smoothstep(0.0, 0.35, (0.86 - tone) * 1.5 - one * 0.85)
-              + smoothstep(0.0, 0.35, (0.6 - tone) * 1.7 - two * 0.85);
-    vec3 ground = vColor * mix(1.0, 0.2 + 0.85 * bright * bright, chalk);
-    color = mix(ground, uSeam.rgb, clamp(ink, 0.0, 1.0) * uSeam.a);
+    float ink = smoothstep(0.0, 0.5, (0.86 - tone) * 1.5 - one * 0.85)
+              + smoothstep(0.0, 0.5, (0.6 - tone) * 1.7 - two * 0.85);
+    color = mix(color, lineColor, clamp(ink, 0.0, 1.0) * uSeam.a * 0.7);
   } else if (uPattern == ${String(PATTERNS.scan)}) {
-    float line = 0.5 + 0.5 * sin(gl_FragCoord.y / uPixel * 2.0944);
-    color *= 0.72 + 0.5 * line;
+    float row = 0.5 + 0.5 * sin(gl_FragCoord.y / uPixel * 2.0944);
+    color = mix(uBase, color, 0.45 + 0.75 * row);
   } else if (uPattern == ${String(PATTERNS.contour)}) {
-    // Lines of equal height, as on a map, over a barely tinted form.
-    float level = vHeight * 34.0;
-    float width = max(fwidth(level), 0.0001);
-    float line = 1.0 - smoothstep(0.6, 1.5, abs(fract(level - 0.5) - 0.5) / width);
-    float flatness = smoothstep(0.35, 0.9, abs(vUp));
-    color = mix(color, uSeam.rgb, line * (1.0 - flatness) * uSeam.a);
+    // Lines of equal height, as on a map; a level face would be one big line, so it gets a grid.
+    float level = smoothstep(0.5, 0.93, abs(own.y));
+    drawn = max(lineAt(vPlace.y * 30.0) * (1.0 - level),
+                max(lineAt(vPlace.x * 15.0), lineAt(vPlace.z * 15.0)) * level * 0.7);
+  } else if (uPattern == ${String(PATTERNS.grid)}) {
+    vec3 across = 1.0 - smoothstep(vec3(0.5), vec3(0.9), abs(own));
+    drawn = max(lineAt(vPlace.x * 18.0) * across.x,
+                max(lineAt(vPlace.y * 18.0) * across.y, lineAt(vPlace.z * 18.0) * across.z));
+  } else if (uPattern == ${String(PATTERNS.dots)}) {
+    vec3 at = vPlace * 34.0;
+    vec3 wide = fwidth(at);
+    vec3 axis = abs(own);
+    vec2 cell = axis.y > max(axis.x, axis.z) ? at.xz : axis.x > axis.z ? at.zy : at.xy;
+    float width = max(wide.x, max(wide.y, wide.z));
+    float away = length(fract(cell) - 0.5);
+    drawn = (1.0 - smoothstep(0.2 - width, 0.2 + width, away))
+      * (1.0 - smoothstep(0.2, 0.45, width)) * 1.6;
   } else if (uPattern == ${String(PATTERNS.thermal)}) {
     // A thermal camera: warm where the surface faces the eye, cold along the edge and in folds.
     float warmth = clamp(facing * 0.75 + lit * 0.35 - vCrease * 0.45, 0.0, 1.0);
     vec3 heat = mix(uCold, vColor, smoothstep(0.0, 0.55, warmth));
-    color = mix(heat, uHot, smoothstep(0.55, 1.05, warmth) * 0.55);
+    heat = mix(heat, uHot, smoothstep(0.6, 1.1, warmth) * 0.4);
+    color = mix(uBase, heat, uFill);
   }
-  if (uPattern != ${String(PATTERNS.hatch)} && uPattern != ${String(PATTERNS.contour)}) {
-    color = mix(color, uSeam.rgb, smoothstep(0.35, 1.0, vCrease) * uSeam.a);
-  }
-  vec3 halfway = normalize(key + eye);
-  color += uGloss * pow(max(dot(n, halfway), 0.0), 36.0) * mix(uRim.rgb, vec3(1.0), 0.5);
+  // A fold is outlined like a coast on a map, with a breath of the seam's color inside, not
+  // shaded softly: that is what made it look like flesh.
+  float coast = abs(vCrease - 0.62) / max(fwidth(vCrease), 0.0001);
+  float seam = max(1.0 - smoothstep(0.5, 1.5, coast), smoothstep(0.56, 0.68, vCrease) * 0.28);
+  color = mix(color, uSeam.rgb, seam * uSeam.a * vSeam);
+  // Windows, lamps and the sun shine by themselves, yet stay below the neurons.
+  color = mix(color, mix(uBase, vColor, 0.62), vShines);
+  float line = max(traced() * uEdge * vTrace, clamp(drawn, 0.0, 1.0) * uEdge * 0.45);
   // The rim: light round a dark body, a drawn outline round one on paper.
-  color = mix(color + uRim.rgb * edge * uRim.a, mix(color, uRim.rgb, edge * uRim.a), uInk);
-  color = mix(color, vColor * (1.0 + 0.15 * (1.0 - uInk) - 0.35 * vCrease), vShines);
+  color = mix(color + uRim.rgb * edge * uRim.a * 0.6, mix(color, uRim.rgb, edge * uRim.a), uInk);
+  color = mix(color, lineColor, line);
   float far = vFog * vFog;
-  color = mix(color, uBase, far * mix(0.55, 0.45, uInk));
-  float alpha = mix(mix(vAlpha, 1.0, edge), 1.0, uSolid) * uOpacity;
-  outColor = vec4(color * alpha, alpha);
+  color = mix(color, uBase, far * mix(0.6, 0.5, uInk));
+  float alpha = mix(mix(vAlpha * 0.85, 1.0, max(edge, line * 0.7)), 1.0, uSolid) * uOpacity;
+  outColor = vec4(min(color, vec3(1.0)) * alpha, alpha);
 }`;
 
 /**
@@ -244,6 +337,7 @@ uniform sampler2D uNoise;
 uniform vec3 uBase;
 uniform float uInk;
 uniform float uStrength;
+uniform float uPixel;
 out vec4 outColor;
 void main() {
   float r2 = dot(vAt, vAt);
@@ -255,13 +349,19 @@ void main() {
   float a = fall * smoothstep(0.26, 0.74, cloud + fall * 0.22);
   // On paper the puffs lie over each other like washes, so each stays thin.
   a = min(1.0, a * abs(vDensity) * mix(1.0, 0.85, uInk)) * uStrength * (1.0 - vFog * 0.35);
+  // Shown on a raster of small lights, the same for every puff, so the cloud reads as a picture
+  // on a display and leaves the brightest places to the neurons.
+  float cell = length(fract(gl_FragCoord.xy / (uPixel * 4.0)) - 0.5);
+  a *= mix(0.3, 0.8, 1.0 - smoothstep(0.24, 0.5, cell));
   if (vDensity < 0.0) {
     vec3 shade = mix(uBase * 0.45, mix(uBase, vColor, 0.4), uInk);
     outColor = vec4(shade * a, a);
     return;
   }
   vec3 color = vColor * mix(0.7 + 0.75 * cloud, 1.12 - 0.3 * cloud, uInk);
-  outColor = vec4(min(color, vec3(1.0)) * a, a * mix(0.62, 1.0, uInk));
+  // On a dark stage a puff covers all it lights: many over each other approach their own dimmed
+  // color instead of white, which would outshine the neurons in the middle of the cloud.
+  outColor = vec4(min(color, vec3(1.0)) * a * mix(0.8, 1.0, uInk), a);
 }`;
 
 /** Neurons and sprites; `uHalo` above 0 draws their halos instead, wider and soft. */
@@ -334,45 +434,35 @@ void main() {
   }
   p /= vRadius;
   float r = length(p);
-  vec3 n;
-  // The distance to the solid's edge (inside below 0), and its normal there.
+  // The distance to the sign's edge (inside below 0), and how near its middle: a light has no
+  // shaded side, it is only brightest in the middle.
   float edge;
+  float heart = 1.0 - r;
   if (vKind == ${String(NODE.note)}) {
-    // A note: a cut gem, four faces that catch the light differently.
+    // A note: a diamond.
     edge = (abs(p.x) + abs(p.y)) * 0.86 - 0.98;
-    n = normalize(vec3(sign(p.x) * 0.55, sign(p.y) * 0.65, 0.62));
+    heart = -edge;
   } else if (vKind == ${String(NODE.dir)} || vKind == ${String(NODE.root)}) {
-    // A folder: a ring, open in the middle; the project itself holds a ball.
-    float tube = (r - 0.72) / 0.27;
-    edge = (abs(tube) - 1.0) * 0.27;
-    float bulge = sqrt(max(0.0, 1.0 - tube * tube));
-    n = normalize(vec3(p / max(r, 0.001) * tube, bulge + 0.05));
+    // A folder: a ring, open in the middle; the project itself holds a dot.
+    edge = abs(r - 0.74) - 0.21;
+    heart = 0.35;
     if (vKind == ${String(NODE.root)} && r < 0.43) {
-      edge = r - 0.36;
-      n = vec3(p / 0.36, sqrt(max(0.0, 1.0 - r * r / 0.13)));
+      edge = r - 0.34;
+      heart = 1.0;
     }
   } else if (vKind == ${String(NODE.core)}) {
-    // A session: a ball inside a fine orbit.
-    if (r > 0.74) {
-      edge = abs(r - 0.9) - 0.07;
-      n = vec3(0.0, 0.0, 1.0);
-    } else {
-      edge = r - 0.62;
-      n = vec3(p / 0.62, sqrt(max(0.0, 1.0 - r * r / 0.3844)));
-    }
+    // A session: a dot inside a fine orbit.
+    edge = r > 0.74 ? abs(r - 0.9) - 0.07 : r - 0.6;
+    heart = r > 0.74 ? 0.35 : 1.0 - r / 0.6;
   } else {
     edge = r - 1.0;
-    n = vec3(p, sqrt(max(0.0, 1.0 - r * r)));
   }
   float soft = max(fwidth(edge), 0.0001);
   float cover = 1.0 - smoothstep(-soft, soft * 0.25, edge);
   if (cover < 0.02) discard;
-  vec3 key = normalize(vec3(-0.45, 0.8, 0.6));
-  float lit = max(0.0, (dot(n, key) + 0.35) / 1.35);
-  float shine = pow(max(dot(n, normalize(key + vec3(0.0, 0.0, 1.0))), 0.0), 28.0);
-  vec3 color = vColor * mix(0.42 + 0.72 * lit, 0.6 + 0.48 * lit, uInk);
-  color += shine * mix(0.45, 0.35, uInk);
-  color = mix(color, vColor * 1.08, vGlow * 0.6);
+  heart = smoothstep(0.1, 0.85, heart);
+  vec3 color = mix(mix(vColor, vec3(1.0), heart * 0.55), vColor * (1.0 - 0.25 * heart), uInk);
+  color = mix(color, vColor * 1.08, vGlow * 0.4);
   color = mix(color, uBase, vFog * vFog * 0.45);
   float a = cover * vAlpha * uStrength;
   outColor = vec4(min(color, vec3(1.0)) * a, a);

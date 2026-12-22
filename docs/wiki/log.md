@@ -2773,3 +2773,7 @@ Pages changed: [[0040-second-brain]].
 ## [2026-12-22] update | The app menu in six groups
 The menu behind the three-line button gained "Session" (what acts on the active session) and "Tools" (quick access, sending to several, quick note, arena, gallery, costs, daily review, worktree cleanup); snap layouts and text size became submenus of View. The arrangement is data in `src/appMenuGroups.ts`, and submenus stay inside the window. Places named in the pages follow it.
 Pages changed: [[0011-work-log-and-daily-review]], [[0044-pane-content]], [[0049-community-gallery]], [[agent-arena]], [[agent-workflow-features]], [[costs-and-handover]].
+
+## [2026-12-22] decision | Two drawings of the second brain, the bodies as a digital model
+The look from before the bodies is back as a choice in the settings (Points of light), pixel for pixel, behind one interface with the new one (Hologram). The bodies lost their natural colors, highlights and soft shading: glass in the design's colors, edges traced from a picture of normals and depth, height lines, a grid or dots on the surface, gas as a raster of lights.
+Pages changed: [[0040-second-brain]].

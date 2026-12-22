@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { extentOf, FIT_MAX, frameExtent, homePitch, homeYaw, lowestPitch } from "./brainFit";
 import type { Vec3 } from "./brainLayout";
-import { viewMatrix } from "./brainRender";
+import { viewMatrix } from "./brainStage";
 
 const layout = (points: readonly Vec3[]) => ({
   positions: Float32Array.from(points.flat()),

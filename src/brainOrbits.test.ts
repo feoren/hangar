@@ -17,14 +17,9 @@ import {
 } from "./brainOrbits";
 import { BODY_FLOATS, partsOf } from "./brainMesh";
 import { partMatrix } from "./brainRender";
-import {
-  BRAIN_SHAPES,
-  layoutShape,
-  SHAPE_HEIGHT,
-  SHAPE_RADIUS,
-  shapeDust,
-  type BrainShape,
-} from "./brainShapes";
+import { layoutShape, shapeDust } from "./brainShapes";
+import { BRAIN_SHAPES, type BrainShape } from "./brainShape";
+import { SHAPE_HEIGHT, SHAPE_RADIUS } from "./brainFormParts";
 
 const FOLDERS = ["src", "docs", "tests", "tools", "src/ui", "src/ui/forms", "scripts", "notes"];
 

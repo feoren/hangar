@@ -28,9 +28,6 @@ const HEMI_R: Vec3 = [0.42, 0.52, 0.86];
 const MEDIAL = 0.62;
 /** The base is flatter than the top. */
 const BASE = 0.74;
-/** The cerebellum's center and radii. */
-const CEREBELLUM_C: Vec3 = [0, -0.31, -0.53];
-const CEREBELLUM_R: Vec3 = [0.43, 0.19, 0.27];
 /** The project's root: the middle, a little back. */
 export const CORE: Vec3 = [0, 0, -0.06];
 
@@ -39,6 +36,26 @@ export const CORTEX_INNER = 1;
 export const CORTEX_OUTER = 1.05;
 /** Folders stay inside this share. */
 const FOLDER_OUTER = 0.86;
+
+/** What sets the brain of one drawing (brainDrawing.ts) apart from the other's. */
+export interface Anatomy {
+  cerebellum: { center: Vec3; radii: Vec3 };
+  /** How much fuller than an ellipsoid the cerebellum is along the unit direction `d`. */
+  fullness: (d: Vec3) => number;
+  /** Files lie between these shares of the surface distance: the cortex. */
+  cortex: { inner: number; outer: number };
+}
+
+/**
+ * The brain with a body: files sit on its folds. The cerebellum is a little fuller at the sides:
+ * two halves. Its fine leaves are the body's (brainBodyBrain.ts); they are too shallow to place
+ * neurons by.
+ */
+const BODY_BRAIN: Anatomy = {
+  cerebellum: { center: [0, -0.31, -0.53], radii: [0.43, 0.19, 0.27] },
+  fullness: (d) => 1 + 0.05 * Math.abs(d[0]),
+  cortex: { inner: CORTEX_INNER, outer: CORTEX_OUTER },
+};
 
 const RELAX_ROUNDS = 28;
 /** A cap for a neuron whose folder has none (never expected; keeps the layout total). */
@@ -83,21 +100,19 @@ function folds(d: Vec3): number {
 }
 
 /** The center of a region's shape. */
-export function regionCenter(region: Region): Vec3 {
-  if (region === 0) return CEREBELLUM_C;
+export function regionCenter(region: Region, anatomy: Anatomy = BODY_BRAIN): Vec3 {
+  if (region === 0) return anatomy.cerebellum.center;
   if (region === 2) return CORE;
   return [HEMI_X * region, HEMI_Y, 0];
 }
 
 /** Distance from the region's center to its surface along the unit direction `d`. */
-export function surfaceDistance(region: Region, d: Vec3): number {
+export function surfaceDistance(region: Region, d: Vec3, anatomy: Anatomy = BODY_BRAIN): number {
   if (region === 2) return 0.2;
   if (region === 0) {
-    const [rx, ry, rz] = CEREBELLUM_R;
-    // An ellipsoid, a little fuller at the sides: two halves. Its fine leaves are the body's
-    // (brainBodyBrain.ts); they are too shallow to place neurons by.
+    const [rx, ry, rz] = anatomy.cerebellum.radii;
     const base = 1 / Math.hypot(d[0] / rx, d[1] / ry, d[2] / rz);
-    return base * (1 + 0.05 * Math.abs(d[0]));
+    return base * anatomy.fullness(d);
   }
   const inner = d[0] * region < 0;
   const rx = HEMI_R[0] * (inner ? MEDIAL : 1) * (1 - 0.1 * Math.max(0, d[2]));
@@ -133,7 +148,10 @@ export function gyri(d: Vec3): number {
 }
 
 /** Dust points that give the brain its shape: on the ridges of the cortex and the cerebellum. */
-export function dustPoints(count: number): { point: Vec3; scale: number }[] {
+export function dustPoints(
+  count: number,
+  anatomy: Anatomy = BODY_BRAIN,
+): { point: Vec3; scale: number }[] {
   const random = seededRandom(hashText("hangar-brain-dust"));
   const points: { point: Vec3; scale: number }[] = [];
   for (let attempt = 0; attempt < count * 30 && points.length < count; attempt += 1) {
@@ -147,27 +165,35 @@ export function dustPoints(count: number): { point: Vec3; scale: number }[] {
     if (fissureDistance(region, d) < 0.045) continue;
     const ridge = region === 0 ? Math.sin(38 * d[1]) : gyri(d);
     if (random() > (ridge > 0.3 ? 0.9 : 0.12)) continue;
-    points.push({ point: pointIn(region, d, 0.93 + random() * 0.08), scale: 0.6 + random() * 0.8 });
+    points.push({
+      point: pointIn(region, d, 0.93 + random() * 0.08, anatomy),
+      scale: 0.6 + random() * 0.8,
+    });
   }
   return points;
 }
 
 /** A point in `region` along the direction `d` at `share` of the surface distance. */
-export function pointIn(region: Region, d: Vec3, share: number): Vec3 {
-  const center = regionCenter(region);
-  const distance = surfaceDistance(region, d) * share;
+export function pointIn(
+  region: Region,
+  d: Vec3,
+  share: number,
+  anatomy: Anatomy = BODY_BRAIN,
+): Vec3 {
+  const center = regionCenter(region, anatomy);
+  const distance = surfaceDistance(region, d, anatomy) * share;
   return [center[0] + d[0] * distance, center[1] + d[1] * distance, center[2] + d[2] * distance];
 }
 
 /** How far `point` lies from its region's center, as a share of the surface distance. */
-export function shareOf(region: Region, point: Vec3): number {
-  const center = regionCenter(region);
+export function shareOf(region: Region, point: Vec3, anatomy: Anatomy = BODY_BRAIN): number {
+  const center = regionCenter(region, anatomy);
   const dx = point[0] - center[0];
   const dy = point[1] - center[1];
   const dz = point[2] - center[2];
   const length = Math.hypot(dx, dy, dz);
   if (length === 0) return 0;
-  return length / surfaceDistance(region, [dx / length, dy / length, dz / length]);
+  return length / surfaceDistance(region, [dx / length, dy / length, dz / length], anatomy);
 }
 
 /** A direction inside the cap of angle `angle` around `center`, spread by `u` (0..1) and `turn`. */
@@ -235,7 +261,7 @@ export interface BrainLayout {
    */
   dust?: Float32Array;
   /**
-   * The shape's body (brainMesh.ts): a mesh drawn lit behind and around the neurons. A shape with
+   * The shape's body (brainMesh.ts): a mesh drawn behind and around the neurons. A shape with
    * a body draws no dust; without one the dust alone gives the shape its outline.
    */
   body?: BrainBody;
@@ -265,8 +291,10 @@ export function layoutBrain(
   neurons: readonly Neuron[],
   synapses: readonly Synapse[],
   seed: string,
+  anatomy: Anatomy = BODY_BRAIN,
 ): BrainLayout {
   const count = neurons.length;
+  const { inner, outer } = anatomy.cortex;
   const positions = new Float32Array(count * 3);
   const regions: Region[] = new Array<Region>(count).fill(2);
   if (count === 0) return { positions, regions };
@@ -318,7 +346,7 @@ export function layoutBrain(
     if (neuron.parent === 0 && neuron.kind !== "dir") {
       regions[index] = 0;
       const d = normalize(rand() * 2 - 1, rand() * 1.6 - 0.8, rand() * 2 - 1);
-      set(index, pointIn(0, d, 0.72 + rand() * 0.3));
+      set(index, pointIn(0, d, 0.72 + rand() * 0.3, anatomy));
       continue;
     }
     const parentCap = caps[neuron.parent];
@@ -338,18 +366,15 @@ export function layoutBrain(
       }
       const cap = caps[index] ?? FALLBACK_CAP;
       const depthShare = Math.min(FOLDER_OUTER - 0.06, 0.34 + 0.11 * neuron.depth);
-      set(index, pointIn(regions[index] ?? 1, cap.dir, depthShare + rand() * 0.06));
+      set(index, pointIn(regions[index] ?? 1, cap.dir, depthShare + rand() * 0.06, anatomy));
       continue;
     }
     const cap = parentCap ?? FALLBACK_CAP;
     const d = inCap(cap.dir, cap.angle, Math.sqrt(rand()), rand() * Math.PI * 2);
-    set(
-      index,
-      pointIn(regions[index] ?? 1, d, CORTEX_INNER + rand() * (CORTEX_OUTER - CORTEX_INNER)),
-    );
+    set(index, pointIn(regions[index] ?? 1, d, inner + rand() * (outer - inner), anatomy));
   }
 
-  relax(neurons, synapses, positions, regions);
+  relax(neurons, synapses, positions, regions, undefined, anatomy);
   return { positions, regions };
 }
 
@@ -359,6 +384,7 @@ function constrain(
   region: Region,
   positions: Float32Array,
   index: number,
+  anatomy: Anatomy,
 ): void {
   if (region === 2) return;
   const point: Vec3 = [
@@ -366,16 +392,16 @@ function constrain(
     positions[index * 3 + 1] ?? 0,
     positions[index * 3 + 2] ?? 0,
   ];
-  const center = regionCenter(region);
+  const center = regionCenter(region, anatomy);
   const dx = point[0] - center[0];
   const dy = point[1] - center[1];
   const dz = point[2] - center[2];
   const length = Math.hypot(dx, dy, dz) || 1e-6;
   const d: Vec3 = [dx / length, dy / length, dz / length];
-  const surface = surfaceDistance(region, d);
+  const surface = surfaceDistance(region, d, anatomy);
   const share = length / surface;
-  const low = kind === "dir" ? 0.2 : region === 0 ? 0.6 : CORTEX_INNER;
-  const high = kind === "dir" ? FOLDER_OUTER : CORTEX_OUTER;
+  const low = kind === "dir" ? 0.2 : region === 0 ? 0.6 : anatomy.cortex.inner;
+  const high = kind === "dir" ? FOLDER_OUTER : anatomy.cortex.outer;
   const clamped = Math.min(high, Math.max(low, share));
   if (clamped !== share) {
     positions[index * 3] = center[0] + d[0] * surface * clamped;
@@ -401,6 +427,7 @@ export function relax(
   regions: readonly Region[],
   /** The widest spacing the neurons are pushed to; the other shapes keep it small. */
   limit = 0.09,
+  anatomy: Anatomy = BODY_BRAIN,
 ): void {
   const count = neurons.length;
   if (count < 3) return;
@@ -476,7 +503,7 @@ export function relax(
       positions[b * 3 + 2] = (positions[b * 3 + 2] ?? 0) - dz * move;
     }
     for (let index = 1; index < count; index += 1) {
-      constrain(neurons[index]?.kind ?? "file", regions[index] ?? 1, positions, index);
+      constrain(neurons[index]?.kind ?? "file", regions[index] ?? 1, positions, index, anatomy);
     }
   }
 }

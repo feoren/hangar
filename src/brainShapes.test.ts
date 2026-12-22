@@ -13,31 +13,17 @@ import {
   type BrainBody,
 } from "./brainMesh";
 import { DOME } from "./brainBodySky";
-import { moveInto } from "./brainOrbits";
-import { TREE_FOOT, TREE_FORK } from "./brainForms";
+import { dodgeSwarm, moveInto, SWARM_CLEARING } from "./brainOrbits";
+import { DUST_COUNT, TREE_FOOT, TREE_FORK } from "./brainForms";
 import { cutLots } from "./brainFormsBuilt";
 import { figureOf } from "./brainFormsSky";
 import { FLOOR_RADIUS, floorAt } from "./brainBodyMycelium";
 import { turnFish } from "./brainBodySwarm";
-import { dodgeSwarm, SWARM_CLEARING } from "./brainFormsLiving";
-import { viewMatrix, type Camera } from "./brainRender";
-import {
-  advanceMorph,
-  blendBend,
-  blendDust,
-  blendPositions,
-  BRAIN_SHAPES,
-  bendFor,
-  DUST_COUNT,
-  layoutShape,
-  MORPH_SECONDS,
-  parseBrainShape,
-  SHAPE_HEIGHT,
-  SHAPE_RADIUS,
-  shapeCores,
-  shapeDust,
-  type BrainShape,
-} from "./brainShapes";
+import { viewMatrix, type Camera } from "./brainStage";
+import { bendFor, layoutShape, shapeCores, shapeDust } from "./brainShapes";
+import { SHAPE_HEIGHT, SHAPE_RADIUS } from "./brainFormParts";
+import { BRAIN_SHAPES, parseBrainShape, type BrainShape } from "./brainShape";
+import { advanceMorph, blendBend, blendDust, blendPositions, MORPH_SECONDS } from "./brainGlide";
 
 const FOLDERS = ["src", "docs", "tests", "tools", "src/ui", "src/ui/forms", "scripts", "notes"];
 

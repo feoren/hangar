@@ -157,6 +157,13 @@ const CATALOG = {
     label: "settings.secondBrain",
     help: "settings.secondBrainHelp",
   },
+  brainDrawing: {
+    section: "appearance",
+    label: "settings.brainDrawing",
+    help: "settings.brainDrawingHelp",
+    keywords: ["brain.drawing.bodies", "brain.drawing.points"],
+    parent: "secondBrain",
+  },
   brainShape: {
     section: "appearance",
     label: "settings.brainShape",

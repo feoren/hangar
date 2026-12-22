@@ -702,6 +702,8 @@ const de = {
   "brain.shows.atom": "Projektdateien im Kern, alles andere auf Schalen nach Ordnertiefe.",
   "brain.shows.swarm": "Dateien fliegen als Schwarm und weichen aus, wo ein Agent arbeitet.",
   "brain.design": "Design",
+  "brain.drawing.bodies": "Hologramm",
+  "brain.drawing.points": "Lichtpunkte",
   "brain.design.standard": "Standard",
   "brain.design.blueprint": "Blaupause",
   "brain.design.neon": "Neon",
@@ -720,6 +722,9 @@ const de = {
   "brain.designShows.aurora": "Grüne und violette Schleier am Nachthimmel.",
   "brain.designShows.kintsugi": "Goldene Adern auf schwarzem Lack, in Hell auf weißem Porzellan.",
   "brain.designShows.thermal": "Färbt nach Alter: kalt heißt alt, heiß heißt heute geändert.",
+  "settings.brainDrawing": "Darstellung des Second Brain",
+  "settings.brainDrawingHelp":
+    "Hologramm zeigt jede Form als digitales Modell. Lichtpunkte zeichnet nur leuchtende Punkte und feine Linien.",
   "settings.brainShape": "Form des Second Brain",
   "settings.brainShapeHelp":
     "Wie dein Projekt im Second Brain angeordnet wird. Neuronen, Synapsen und Impulse bleiben gleich.",
@@ -4447,6 +4452,8 @@ const en: Record<MessageKey, string> = {
   "brain.shows.atom": "Project files in the nucleus, the rest on shells by folder depth.",
   "brain.shows.swarm": "Files fly as a swarm and make room where an agent works.",
   "brain.design": "Design",
+  "brain.drawing.bodies": "Hologram",
+  "brain.drawing.points": "Points of light",
   "brain.design.standard": "Standard",
   "brain.design.blueprint": "Blueprint",
   "brain.design.neon": "Neon",
@@ -4466,6 +4473,9 @@ const en: Record<MessageKey, string> = {
   "brain.designShows.kintsugi":
     "Gold seams on black lacquer, on white porcelain in the light theme.",
   "brain.designShows.thermal": "Colors by age: cold is old, hot is changed today.",
+  "settings.brainDrawing": "Drawing of the Second Brain",
+  "settings.brainDrawingHelp":
+    "Hologram shows every shape as a digital model. Points of light draws only glowing points and fine lines.",
   "settings.brainShape": "Shape of the Second Brain",
   "settings.brainShapeHelp":
     "How your project is arranged in the Second Brain. Neurons, synapses and impulses stay the same.",
@@ -8136,6 +8146,8 @@ const el: Record<MessageKey, string> = {
     "Τα αρχεία του έργου στον πυρήνα, τα υπόλοιπα σε στιβάδες κατά βάθος φακέλου.",
   "brain.shows.swarm": "Τα αρχεία πετούν σαν σμήνος και κάνουν χώρο όπου δουλεύει ένας agent.",
   "brain.design": "Εμφάνιση",
+  "brain.drawing.bodies": "Ολόγραμμα",
+  "brain.drawing.points": "Σημεία φωτός",
   "brain.design.standard": "Τυπική",
   "brain.design.blueprint": "Κυανοτυπία",
   "brain.design.neon": "Νέον",
@@ -8155,6 +8167,9 @@ const el: Record<MessageKey, string> = {
   "brain.designShows.kintsugi": "Χρυσές ραφές σε μαύρη λάκα, σε λευκή πορσελάνη στο φωτεινό θέμα.",
   "brain.designShows.thermal":
     "Χρώμα κατά ηλικία: κρύο σημαίνει παλιό, ζεστό σημαίνει αλλαγμένο σήμερα.",
+  "settings.brainDrawing": "Απεικόνιση του δεύτερου εγκεφάλου",
+  "settings.brainDrawingHelp":
+    "Το «Ολόγραμμα» δείχνει κάθε σχήμα ως ψηφιακό μοντέλο. Τα «Σημεία φωτός» σχεδιάζουν μόνο φωτεινά σημεία και λεπτές γραμμές.",
   "settings.brainShape": "Σχήμα του δεύτερου εγκεφάλου",
   "settings.brainShapeHelp":
     "Πώς τακτοποιείται το έργο σου στον δεύτερο εγκέφαλο. Νευρώνες, συνάψεις και παλμοί μένουν ίδια.",
@@ -11932,6 +11947,8 @@ const es: Record<MessageKey, string> = {
   "brain.shows.swarm":
     "Los archivos vuelan como un enjambre y dejan sitio donde trabaja un agente.",
   "brain.design": "Diseño",
+  "brain.drawing.bodies": "Holograma",
+  "brain.drawing.points": "Puntos de luz",
   "brain.design.standard": "Estándar",
   "brain.design.blueprint": "Plano",
   "brain.design.neon": "Neón",
@@ -11951,6 +11968,9 @@ const es: Record<MessageKey, string> = {
   "brain.designShows.kintsugi":
     "Vetas de oro sobre laca negra, sobre porcelana blanca en el tema claro.",
   "brain.designShows.thermal": "Colorea por antigüedad: frío es viejo, caliente es cambiado hoy.",
+  "settings.brainDrawing": "Representación del segundo cerebro",
+  "settings.brainDrawingHelp":
+    "Holograma muestra cada forma como un modelo digital. Puntos de luz dibuja solo puntos luminosos y líneas finas.",
   "settings.brainShape": "Forma del segundo cerebro",
   "settings.brainShapeHelp":
     "Cómo se organiza tu proyecto en el segundo cerebro. Las neuronas, sinapsis e impulsos siguen igual.",
@@ -15689,6 +15709,8 @@ const fr: Record<MessageKey, string> = {
     "Les fichiers du projet dans le noyau, le reste sur des couches selon la profondeur.",
   "brain.shows.swarm": "Les fichiers volent en essaim et s'écartent là où un agent travaille.",
   "brain.design": "Design",
+  "brain.drawing.bodies": "Hologramme",
+  "brain.drawing.points": "Points de lumière",
   "brain.design.standard": "Standard",
   "brain.design.blueprint": "Plan",
   "brain.design.neon": "Néon",
@@ -15709,6 +15731,9 @@ const fr: Record<MessageKey, string> = {
     "Des veines d'or sur laque noire, sur porcelaine blanche en thème clair.",
   "brain.designShows.thermal":
     "Colore selon l'âge : froid veut dire ancien, chaud veut dire modifié aujourd'hui.",
+  "settings.brainDrawing": "Rendu du second cerveau",
+  "settings.brainDrawingHelp":
+    "Hologramme montre chaque forme comme un modèle numérique. Points de lumière ne dessine que des points lumineux et des lignes fines.",
   "settings.brainShape": "Forme du second cerveau",
   "settings.brainShapeHelp":
     "Comment ton projet est disposé dans le second cerveau. Neurones, synapses et impulsions restent les mêmes.",
@@ -19470,6 +19495,8 @@ const it: Record<MessageKey, string> = {
   "brain.shows.atom": "I file del progetto nel nucleo, il resto su gusci per profondità.",
   "brain.shows.swarm": "I file volano in sciame e si scostano dove lavora un agente.",
   "brain.design": "Design",
+  "brain.drawing.bodies": "Ologramma",
+  "brain.drawing.points": "Punti di luce",
   "brain.design.standard": "Standard",
   "brain.design.blueprint": "Cianografia",
   "brain.design.neon": "Neon",
@@ -19489,6 +19516,9 @@ const it: Record<MessageKey, string> = {
   "brain.designShows.kintsugi":
     "Venature d'oro su lacca nera, su porcellana bianca nel tema chiaro.",
   "brain.designShows.thermal": "Colora per età: freddo è vecchio, caldo è modificato oggi.",
+  "settings.brainDrawing": "Resa del secondo cervello",
+  "settings.brainDrawingHelp":
+    "Ologramma mostra ogni forma come un modello digitale. Punti di luce disegna solo punti luminosi e linee sottili.",
   "settings.brainShape": "Forma del secondo cervello",
   "settings.brainShapeHelp":
     "Come il tuo progetto è disposto nel secondo cervello. Neuroni, sinapsi e impulsi restano uguali.",
@@ -23225,6 +23255,8 @@ const ja: Record<MessageKey, string> = {
   "brain.shows.atom": "直下のファイルを原子核に、残りをフォルダーの深さごとの殻に置きます。",
   "brain.shows.swarm": "ファイルが群れで飛び、エージェントが作業している所を避けます。",
   "brain.design": "デザイン",
+  "brain.drawing.bodies": "ホログラム",
+  "brain.drawing.points": "光の点",
   "brain.design.standard": "標準",
   "brain.design.blueprint": "設計図",
   "brain.design.neon": "ネオン",
@@ -23243,6 +23275,9 @@ const ja: Record<MessageKey, string> = {
   "brain.designShows.aurora": "夜空に揺れる緑と紫の光のカーテン。",
   "brain.designShows.kintsugi": "黒漆に走る金の継ぎ目。ライトテーマでは白磁に。",
   "brain.designShows.thermal": "古さで色分けします。冷たい色は古いもの、熱い色は今日の変更です。",
+  "settings.brainDrawing": "セカンドブレインの描き方",
+  "settings.brainDrawingHelp":
+    "「ホログラム」はどの形もデジタルモデルとして表示します。「光の点」は光る点と細い線だけで描きます。",
   "settings.brainShape": "セカンドブレインの形",
   "settings.brainShapeHelp":
     "プロジェクトをセカンドブレインの中でどう配置するかを選びます。ニューロン、シナプス、インパルスは変わりません。",
@@ -26956,6 +26991,8 @@ const pl: Record<MessageKey, string> = {
   "brain.shows.atom": "Pliki projektu w jądrze, reszta na powłokach według głębokości folderu.",
   "brain.shows.swarm": "Pliki lecą jak rój i ustępują miejsca tam, gdzie pracuje agent.",
   "brain.design": "Wygląd",
+  "brain.drawing.bodies": "Hologram",
+  "brain.drawing.points": "Punkty światła",
   "brain.design.standard": "Standardowy",
   "brain.design.blueprint": "Plan techniczny",
   "brain.design.neon": "Neon",
@@ -26976,6 +27013,9 @@ const pl: Record<MessageKey, string> = {
   "brain.designShows.kintsugi":
     "Złote żyłki na czarnej lace, w jasnym motywie na białej porcelanie.",
   "brain.designShows.thermal": "Koloruje według wieku: zimne jest stare, gorące zmienione dziś.",
+  "settings.brainDrawing": "Sposób rysowania drugiego mózgu",
+  "settings.brainDrawingHelp":
+    "Hologram pokazuje każdy kształt jako cyfrowy model. Punkty światła to tylko świecące punkty i cienkie linie.",
   "settings.brainShape": "Kształt drugiego mózgu",
   "settings.brainShapeHelp":
     "Jak twój projekt jest ułożony w drugim mózgu. Neurony, synapsy i impulsy pozostają takie same.",
@@ -30668,6 +30708,8 @@ const pt: Record<MessageKey, string> = {
   "brain.shows.atom": "Arquivos do projeto no núcleo, o resto em camadas pela profundidade.",
   "brain.shows.swarm": "Os arquivos voam como um enxame e abrem espaço onde um agente trabalha.",
   "brain.design": "Design",
+  "brain.drawing.bodies": "Holograma",
+  "brain.drawing.points": "Pontos de luz",
   "brain.design.standard": "Padrão",
   "brain.design.blueprint": "Planta",
   "brain.design.neon": "Neon",
@@ -30686,6 +30728,9 @@ const pt: Record<MessageKey, string> = {
   "brain.designShows.aurora": "Véus verdes e violetas no céu noturno.",
   "brain.designShows.kintsugi": "Veios de ouro em laca preta, em porcelana branca no tema claro.",
   "brain.designShows.thermal": "Colore pela idade: frio é antigo, quente é alterado hoje.",
+  "settings.brainDrawing": "Representação do segundo cérebro",
+  "settings.brainDrawingHelp":
+    "Holograma mostra cada forma como um modelo digital. Pontos de luz desenha apenas pontos luminosos e linhas finas.",
   "settings.brainShape": "Forma do segundo cérebro",
   "settings.brainShapeHelp":
     "Como seu projeto é organizado no segundo cérebro. Neurônios, sinapses e impulsos continuam iguais.",
@@ -34391,6 +34436,8 @@ const ru: Record<MessageKey, string> = {
   "brain.shows.atom": "Файлы проекта в ядре, остальное на оболочках по глубине папки.",
   "brain.shows.swarm": "Файлы летят стаей и расступаются там, где работает агент.",
   "brain.design": "Оформление",
+  "brain.drawing.bodies": "Голограмма",
+  "brain.drawing.points": "Точки света",
   "brain.design.standard": "Стандарт",
   "brain.design.blueprint": "Чертёж",
   "brain.design.neon": "Неон",
@@ -34410,6 +34457,9 @@ const ru: Record<MessageKey, string> = {
   "brain.designShows.kintsugi": "Золотые прожилки на чёрном лаке, в светлой теме на белом фарфоре.",
   "brain.designShows.thermal":
     "Цвет по возрасту: холодный значит старый, горячий значит изменён сегодня.",
+  "settings.brainDrawing": "Отображение второго мозга",
+  "settings.brainDrawingHelp":
+    "«Голограмма» показывает каждую форму как цифровую модель. «Точки света» рисуют только светящиеся точки и тонкие линии.",
   "settings.brainShape": "Форма второго мозга",
   "settings.brainShapeHelp":
     "Как твой проект расположен во втором мозге. Нейроны, синапсы и импульсы остаются прежними.",
@@ -38091,6 +38141,8 @@ const tr: Record<MessageKey, string> = {
   "brain.shows.atom": "Proje dosyaları çekirdekte, gerisi klasör derinliğine göre kabuklarda.",
   "brain.shows.swarm": "Dosyalar sürü hâlinde uçar ve bir agent'ın çalıştığı yerde yol açar.",
   "brain.design": "Tasarım",
+  "brain.drawing.bodies": "Hologram",
+  "brain.drawing.points": "Işık noktaları",
   "brain.design.standard": "Standart",
   "brain.design.blueprint": "Teknik çizim",
   "brain.design.neon": "Neon",
@@ -38109,6 +38161,9 @@ const tr: Record<MessageKey, string> = {
   "brain.designShows.aurora": "Gece göğünde yeşil ve mor perdeler.",
   "brain.designShows.kintsugi": "Siyah lake üzerinde altın damarlar, açık temada beyaz porselende.",
   "brain.designShows.thermal": "Yaşa göre renklendirir: soğuk eski, sıcak bugün değişmiş demek.",
+  "settings.brainDrawing": "İkinci beynin çizimi",
+  "settings.brainDrawingHelp":
+    "Hologram her şekli dijital bir model olarak gösterir. Işık noktaları yalnızca parlayan noktalar ve ince çizgiler çizer.",
   "settings.brainShape": "İkinci beynin biçimi",
   "settings.brainShapeHelp":
     "Projenin ikinci beyinde nasıl düzenleneceği. Nöronlar, sinapslar ve darbeler aynı kalır.",
@@ -41745,6 +41800,8 @@ const zh: Record<MessageKey, string> = {
   "brain.shows.atom": "项目根目录的文件在原子核中，其余按文件夹深度分布在各层。",
   "brain.shows.swarm": "文件像鸟群一样飞行，并在代理工作的地方让开。",
   "brain.design": "设计",
+  "brain.drawing.bodies": "全息",
+  "brain.drawing.points": "光点",
   "brain.design.standard": "标准",
   "brain.design.blueprint": "蓝图",
   "brain.design.neon": "霓虹",
@@ -41763,6 +41820,8 @@ const zh: Record<MessageKey, string> = {
   "brain.designShows.aurora": "夜空中绿色与紫色的光幕。",
   "brain.designShows.kintsugi": "黑漆上的金色纹路，浅色主题下为白瓷。",
   "brain.designShows.thermal": "按时间着色：冷色表示旧，热色表示今天修改过。",
+  "settings.brainDrawing": "第二大脑的呈现方式",
+  "settings.brainDrawingHelp": "“全息”把每种形状显示为数字模型。“光点”只绘制发光的点和细线。",
   "settings.brainShape": "第二大脑的形状",
   "settings.brainShapeHelp": "选择项目在第二大脑中的排布方式。神经元、突触和脉冲保持不变。",
   "settings.brainDesign": "第二大脑的设计",

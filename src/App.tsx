@@ -9104,6 +9104,7 @@ export function App() {
         onDesign={(brainDesign) => {
           updateSettings({ brainDesign });
         }}
+        drawing={settings.brainDrawing}
         docked={layout.brain.docked}
         onDock={() => {
           setLayout((current) => ({
@@ -9267,6 +9268,7 @@ export function App() {
                     theme={theme}
                     shape={settings.brainShape}
                     design={settings.brainDesign}
+                    drawing={settings.brainDrawing}
                   />
                 )
               : null

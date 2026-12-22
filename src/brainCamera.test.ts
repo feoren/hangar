@@ -12,7 +12,7 @@ import {
   wheelIntent,
 } from "./brainCamera";
 import type { Vec3 } from "./brainLayout";
-import { project, viewMatrix, type Camera } from "./brainRender";
+import { project, viewMatrix, type Camera } from "./brainStage";
 
 const LIMITS = { pitch: 1.15, min: 1.5 };
 const START: Camera = { yaw: 1.2, pitch: 0.16, distance: 2.45 };

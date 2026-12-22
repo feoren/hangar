@@ -22,8 +22,21 @@ import {
   type Speck,
   type TreeOrder,
 } from "./brainForms";
-import { fromCloud } from "./brainFormsBuilt";
-import { dustArray, lineSpecks, newestBelow, packBall, shareOut } from "./brainFormParts";
+import {
+  byActivity,
+  dustArray,
+  fromCloud,
+  lineSpecks,
+  MOON_SPIN,
+  onOrbit,
+  orbitAxis,
+  packBall,
+  planetRate,
+  shareOut,
+  SOLAR_TILT,
+  SUN_SPIN,
+  type Orbit,
+} from "./brainFormParts";
 import { onDome, skyBody, skyward } from "./brainBodySky";
 import { solarBody, type PlanetPlan } from "./brainBodySolar";
 import { hashText, seededRandom, type BrainLayout, type Vec3 } from "./brainLayout";
@@ -38,8 +51,6 @@ import {
 // ---------------------------------------------------------------------------------------------
 // Solar system: the project is the sun, its top level folders planets, their content moons
 
-/** The plane of the orbits leans toward the camera, so the default view looks onto it. */
-const SOLAR_TILT = 0.55;
 const ORBIT_INNER = 0.23;
 const ORBIT_OUTER = 0.88;
 /** Orbits at most; more folders share them, so each planet keeps its size. */
@@ -50,28 +61,6 @@ const PLANET_ROOM = 0.15;
 const MOON_SCALE = 0.62;
 const SUN = 0.1;
 const SUN_DUST = 380;
-/**
- * A planet's turn in radians per second at `PLANET_AT` from the sun; others go by Kepler's third
- * law (rate by the orbit's radius to the power -1.5), so the innermost takes about a minute and a
- * quarter per orbit and the outermost about seven: alive, never hectic.
- */
-const PLANET_RATE = 0.06;
-const PLANET_AT = 0.3;
-/** Moons turn round their planet as one slow disc: a full turn in about 50 seconds. */
-const MOON_SPIN = 0.125;
-/** The sun turns about itself, its files and its glow alike: a full turn in about two minutes. */
-const SUN_SPIN = 0.05;
-
-/** The axis an orbit turns about: the normal of its plane, tilted as `onOrbit` tilts the plane. */
-function orbitAxis(orbit: Orbit): Vec3 {
-  return turnZ([0, Math.cos(orbit.incline), Math.sin(orbit.incline)], SOLAR_TILT);
-}
-
-/** How fast a planet on an orbit of `radius` circles the sun. */
-export function planetRate(radius: number): number {
-  return PLANET_RATE * (PLANET_AT / Math.max(0.05, radius)) ** 1.5;
-}
-
 /** The sun's turn, shared by its files and its glow; the orbits' dotted rings stay where they are. */
 const SUN_DISC: DiscSpin = {
   axis: turnZ([0, 1, 0], SOLAR_TILT),
@@ -84,28 +73,6 @@ const SUN_DISC: DiscSpin = {
   swayRate: 0,
   reach: 1,
 };
-
-interface Orbit {
-  radius: number;
-  /** A slight tilt of the orbit against the others, about the x axis. */
-  incline: number;
-}
-
-function onOrbit(orbit: Orbit, angle: number, up = 0): Vec3 {
-  const c = Math.cos(orbit.incline);
-  const s = Math.sin(orbit.incline);
-  const x = Math.cos(angle) * orbit.radius;
-  const z = Math.sin(angle) * orbit.radius;
-  return turnZ([x, up * c - z * s, up * s + z * c], SOLAR_TILT);
-}
-
-/** The top level folders from the most active (the newest change below it) to the least. */
-function byActivity(neurons: readonly Neuron[], tops: readonly number[], sizes: readonly number[]) {
-  const newest = newestBelow(neurons);
-  return [...tops].sort(
-    (a, b) => (newest[b] ?? -1) - (newest[a] ?? -1) || (sizes[b] ?? 0) - (sizes[a] ?? 0) || a - b,
-  );
-}
 
 export function layoutSolar(
   neurons: readonly Neuron[],

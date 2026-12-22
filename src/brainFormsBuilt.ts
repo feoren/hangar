@@ -21,7 +21,14 @@ import {
   type Speck,
   type TreeOrder,
 } from "./brainForms";
-import { activity, circlePoint, dustArray, lineSpecks, shareOut } from "./brainFormParts";
+import {
+  activity,
+  circlePoint,
+  dustArray,
+  fromCloud,
+  lineSpecks,
+  shareOut,
+} from "./brainFormParts";
 import { hashText, seededRandom, type BrainLayout, type Vec3 } from "./brainLayout";
 import { atomBody, type Ring } from "./brainBodyAtom";
 import { cityBody, type Building, type Plot } from "./brainBodyCity";
@@ -611,20 +618,4 @@ export function atomCores(count: number): Vec3[] {
     const turn = 2.2 + index * GOLDEN;
     return [Math.cos(turn) * 0.32, 0.1 * Math.sin(index * 2.3 + 0.4), Math.sin(turn) * 0.32];
   });
-}
-
-// ---------------------------------------------------------------------------------------------
-
-/** A dust cloud as specks again, `count` of them, repeating the cloud if it is shorter. */
-export function fromCloud(cloud: Float32Array, count: number): Speck[] {
-  const total = Math.max(1, Math.floor(cloud.length / 4));
-  const specks: Speck[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const at = (index % total) * 4;
-    specks.push({
-      point: [cloud[at] ?? 0, cloud[at + 1] ?? 0, cloud[at + 2] ?? 0],
-      scale: cloud[at + 3] ?? 1,
-    });
-  }
-  return specks;
 }

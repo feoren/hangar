@@ -8,7 +8,7 @@
 // brainCamera.test.ts.
 
 import type { Vec3 } from "./brainLayout";
-import { FOV, type Camera } from "./brainRender";
+import { FOV, type Camera } from "./brainStage";
 
 /** Seconds a flight takes: long enough to follow, short enough not to wait for. */
 export const FLY_SECONDS = 0.8;

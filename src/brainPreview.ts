@@ -5,7 +5,7 @@
 import { sampleNeurons } from "./brainBodyParts";
 import { turnFish } from "./brainBodySwarm";
 import type { BrainDesign } from "./brainDesign";
-import { designLook, hexRgb, standardSurface } from "./brainDesigns";
+import { designLook, hexRgb, standardSurface, surfaceOf } from "./brainDesigns";
 import { homePitch, homeYaw } from "./brainFit";
 import type { BrainLayout, Vec3 } from "./brainLayout";
 import {
@@ -16,8 +16,10 @@ import {
   PUFF_REACH,
   type BrainBody,
 } from "./brainMesh";
-import { cloudNoise, type Rgb } from "./brainRender";
-import { layoutShape, type BrainShape } from "./brainShapes";
+import { cloudNoise } from "./brainRender";
+import type { BrainSurface, Rgb } from "./brainStage";
+import { layoutShape } from "./brainShapes";
+import type { BrainShape } from "./brainShape";
 
 /** Each pixel is the mean of this many by this many painted ones: smooth edges. */
 const FINE = 2;
@@ -28,6 +30,15 @@ const THIN = 0.5;
 const NOISE = 128;
 /** Corners painted in one step: a few milliseconds. */
 const STEP = 12_000;
+/** The edges are drawn on the fine picture, two pixels to one: a little lighter than in the view. */
+const TILE_LINE = 0.85;
+/** The gas leaves the brightest places to the neurons; its raster is too fine for a tile. */
+const THIN_GAS = 0.6;
+const [LAMP, SUN, LEAF] = [
+  MATERIALS.indexOf("light"),
+  MATERIALS.indexOf("sun"),
+  MATERIALS.indexOf("leaf"),
+];
 /** Where the light comes from, seen by the eye: from above on the left. */
 const LIGHT: Vec3 = [-0.4, 0.68, 0.61];
 
@@ -35,29 +46,61 @@ export interface PreviewColors {
   dark: boolean;
   /** One color per material, in the order of `MATERIALS`. */
   materials: readonly Rgb[];
-  base: Rgb;
+  surface: BrainSurface;
   file: Rgb;
 }
 
 /** The colors of a design; the standard one has the theme's, close enough for a small picture. */
 export function previewColors(design: BrainDesign, dark: boolean): PreviewColors {
   const look = designLook(design, dark);
-  if (look !== null) {
-    return {
-      dark: look.glow,
-      materials: MATERIALS.map((material) => hexRgb(look.surface.materials[material])),
-      base: hexRgb(look.base),
-      file: hexRgb(look.file),
-    };
-  }
-  const base = hexRgb(dark ? "#0f1115" : "#f4f6f9");
-  const { materials } = standardSurface(dark, base);
+  const surface =
+    look === null
+      ? standardSurface(dark, hexRgb(dark ? "#0f1115" : "#f4f6f9"))
+      : surfaceOf(look.surface, hexRgb(look.base));
   return {
-    dark,
-    materials: MATERIALS.map((material) => materials[material]),
-    base,
-    file: hexRgb(dark ? "#4f9cf0" : "#1767c2"),
+    dark: look?.glow ?? dark,
+    materials: MATERIALS.map((material) => surface.materials[material]),
+    surface,
+    file: hexRgb(look?.file ?? (dark ? "#4f9cf0" : "#1767c2")),
   };
+}
+
+/** `a` toward `b` by `share`. */
+function mix(a: Rgb, b: Rgb, share: number): Rgb {
+  return [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * share];
+}
+
+function smooth(from: number, to: number, value: number): number {
+  const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The body's glass where it faces the eye by `facing` and lies in a fold by `crease`: the shader's
+ * (brainShaders.ts BODY_FS) without its patterns, which a tile is too small for.
+ */
+function glass(
+  { dark, surface }: PreviewColors,
+  own: Rgb,
+  facing: number,
+  lit: number,
+  crease: number,
+): Rgb {
+  const tint = dark
+    ? (0.4 + 0.75 * lit) * (1 - crease * 0.5)
+    : 0.5 + 0.7 * (1 - lit) + 0.35 * crease;
+  const edge = Math.max(0, 1 - facing) ** 2.6 * surface.rimStrength;
+  const color = mix(
+    mix(surface.base, own, Math.min(1, surface.fill * tint)),
+    surface.seam,
+    smooth(0.56, 0.68, crease) * 0.4 * surface.seamStrength,
+  );
+  if (!dark) return mix(color, surface.rim, edge);
+  return [
+    Math.min(1, color[0] + surface.rim[0] * edge * 0.6),
+    Math.min(1, color[1] + surface.rim[1] * edge * 0.6),
+    Math.min(1, color[2] + surface.rim[2] * edge * 0.6),
+  ];
 }
 
 const layouts = new Map<BrainShape, BrainLayout>();
@@ -131,6 +174,8 @@ let clouds: Uint8Array | null = null;
 class Canvas {
   private readonly color: Float32Array;
   private readonly depth: Float32Array;
+  /** Where the surface looks (across, up) and its material, or -1 for no body, per pixel. */
+  private readonly looks: Float32Array;
 
   constructor(
     readonly width: number,
@@ -138,6 +183,7 @@ class Canvas {
   ) {
     this.color = new Float32Array(width * height * 4);
     this.depth = new Float32Array(width * height).fill(-Infinity);
+    this.looks = new Float32Array(width * height * 3).fill(-1);
   }
 
   private over(pixel: number, [r, g, b]: Rgb, a: number): void {
@@ -149,11 +195,19 @@ class Canvas {
     this.color[at + 3] = (this.color[at + 3] ?? 0) * keep + a;
   }
 
-  /** Three corners of x, y (down), near and brightness, in one color. */
-  triangle(a: readonly number[], b: readonly number[], c: readonly number[], color: Rgb): void {
-    const [ax = 0, ay = 0, an = 0, al = 0] = a;
-    const [bx = 0, by = 0, bn = 0, bl = 0] = b;
-    const [cx = 0, cy = 0, cn = 0, cl = 0] = c;
+  /** Three corners of x, y (down), near, normal (across, up, near) and crease. */
+  triangle(
+    a: readonly number[],
+    b: readonly number[],
+    c: readonly number[],
+    material: number,
+    colors: PreviewColors,
+  ): void {
+    const [ax = 0, ay = 0, an = 0] = a;
+    const [bx = 0, by = 0, bn = 0] = b;
+    const [cx = 0, cy = 0, cn = 0] = c;
+    const own = colors.materials[material] ?? colors.file;
+    const shines = material === LAMP || material === SUN;
     const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     if (Math.abs(area) < 1e-9) return;
     const left = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5));
@@ -172,14 +226,62 @@ class Canvas {
         const pixel = row * this.width + column;
         if (near <= (this.depth[pixel] ?? 0)) continue;
         this.depth[pixel] = near;
-        const light = u * al + v * bl + w * cl;
-        this.over(pixel, [color[0] * light, color[1] * light, color[2] * light], 1);
+        const at = (corner: number) =>
+          u * (a[corner] ?? 0) + v * (b[corner] ?? 0) + w * (c[corner] ?? 0);
+        const [nx, ny, nz] = [at(3), at(4), at(5)];
+        const size = Math.hypot(nx, ny, nz) || 1;
+        this.looks.set([nx / size, ny / size, material], pixel * 3);
+        const lit = (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / size;
+        const color = shines
+          ? mix(colors.surface.base, own, 0.62)
+          : glass(colors, own, nz / size, Math.max(0, (lit + 0.3) / 1.3), at(6));
+        this.over(pixel, color, 1);
       }
     }
   }
 
-  /** A ball of `radius` pixels, lit like the body. */
-  ball(x: number, y: number, near: number, radius: number, color: Rgb): void {
+  /**
+   * Draws the edges of the body painted so far, as the shader finds them (`traced`): where it
+   * steps back or bends. `scale` is the pixels per brain unit.
+   */
+  trace(scale: number, colors: PreviewColors): void {
+    const { surface, dark } = colors;
+    const { width } = this;
+    // Every edge is read before the first is drawn; nothing of the depth changes meanwhile.
+    for (let pixel = width; pixel < width * (this.height - 1); pixel += 1) {
+      const material = this.looks[pixel * 3 + 2] ?? -1;
+      if (material < 0) continue;
+      let [step, bend] = [0, 0];
+      for (const off of [1, width]) {
+        const gone = (at: number) =>
+          Math.min(0.2, (this.depth[pixel] ?? 0) - (this.depth[at] ?? 0));
+        // A slope steps back on one side as far as it comes forward on the other.
+        const back = Math.max(0, gone(pixel - off) + gone(pixel + off));
+        step = Math.max(step, smooth(2.5, 7, back * scale));
+        bend = Math.max(bend, this.bent(pixel, pixel - off), this.bent(pixel, pixel + off));
+      }
+      const line = Math.max(step, smooth(0.15, 0.6, bend)) * surface.edge * TILE_LINE;
+      if (line <= 0.02) continue;
+      const own = colors.materials[material] ?? colors.file;
+      const color = mix(own, dark ? surface.rim : surface.seam, 0.4);
+      this.over(pixel, color, material === LEAF ? line * 0.55 : line);
+    }
+  }
+
+  /** How far the surface turns from one pixel to the next: 0 not at all, 1 by a right angle. */
+  private bent(from: number, to: number): number {
+    const normal = (pixel: number): Vec3 => {
+      const x = this.looks[pixel * 3] ?? 0;
+      const y = this.looks[pixel * 3 + 1] ?? 0;
+      return [x, y, Math.sqrt(Math.max(0, 1 - x * x - y * y))];
+    };
+    if ((this.looks[to * 3 + 2] ?? -1) < 0) return 0;
+    const [a, b] = [normal(from), normal(to)];
+    return 1 - (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+  }
+
+  /** A neuron of `radius` pixels: a flat light, brightest in its middle (a dark dot on paper). */
+  ball(x: number, y: number, near: number, radius: number, colors: PreviewColors): void {
     for (let row = Math.floor(y - radius); row <= y + radius; row += 1) {
       for (let column = Math.floor(x - radius); column <= x + radius; column += 1) {
         if (row < 0 || column < 0 || row >= this.height || column >= this.width) continue;
@@ -189,9 +291,8 @@ class Canvas {
         const pixel = row * this.width + column;
         if (rest < 0 || near <= (this.depth[pixel] ?? 0)) continue;
         this.depth[pixel] = near;
-        const lit = u * LIGHT[0] + v * LIGHT[1] + Math.sqrt(rest) * LIGHT[2];
-        const light = 0.6 + 0.55 * Math.max(0, lit);
-        this.over(pixel, [color[0] * light, color[1] * light, color[2] * light], 1);
+        const { dark, file } = colors;
+        this.over(pixel, mix(file, dark ? [1, 1, 1] : [0, 0, 0], rest * (dark ? 0.5 : 0.2)), 1);
       }
     }
   }
@@ -235,9 +336,9 @@ class Canvas {
         };
         const cloud = piece(1) * 0.62 + piece(2.7) * 0.38;
         const step = Math.min(1, Math.max(0, (cloud + fall * 0.22 - 0.26) / 0.48));
-        const a = Math.min(1, fall * step * step * (3 - 2 * step) * Math.abs(density));
+        const a = Math.min(1, fall * step * step * (3 - 2 * step) * Math.abs(density)) * THIN_GAS;
         if (density < 0) {
-          const { base } = colors;
+          const { base } = colors.surface;
           const shade = (axis: 0 | 1 | 2) =>
             ink ? base[axis] * 0.25 + color[axis] * 0.75 : base[axis] * 0.45;
           this.over(pixel, [shade(0), shade(1), shade(2)], a);
@@ -344,13 +445,15 @@ export function* previewSteps(
   if (mesh !== null) {
     yield;
     yield* paintBody(canvas, mesh, px, py, colors);
+    yield;
+    canvas.trace(scale, colors);
   }
   const places = neurons.entries();
   for (const [index, [x, y, near]] of places) {
     // The animals of a flock are the neurons.
     if (body?.flock !== undefined) break;
     const size = (scales?.[index + 1] ?? 1) * 0.017 * scale;
-    canvas.ball(px(x), py(y), near + 0.02, Math.max(1.2, size), colors.file);
+    canvas.ball(px(x), py(y), near + 0.02, Math.max(1.2, size), colors);
   }
   yield* paintGas(canvas, gas, turn, scale, px, py, colors);
   return canvas.shrink();
@@ -364,31 +467,33 @@ function* paintBody(
   colors: PreviewColors,
 ): Generator<undefined, void, undefined> {
   const count = vertices.length / BODY_FLOATS;
-  const [light, sun] = [MATERIALS.indexOf("light"), MATERIALS.indexOf("sun")];
   for (let copy = 0; copy < copies; copy += 1) {
-    const corner = (index: number, shines: boolean): number[] => {
+    const corner = (index: number): number[] => {
       const at = (copy * count + index) * 6;
       const normal = [seen[at + 3] ?? 0, seen[at + 4] ?? 0, seen[at + 5] ?? 0] as const;
       // Both sides are drawn: a face turned away is lit from its other side.
       const side = normal[2] < 0 ? -1 : 1;
-      const lit = side * (normal[0] * LIGHT[0] + normal[1] * LIGHT[1] + normal[2] * LIGHT[2]);
       const crease = vertices[index * BODY_FLOATS + 6] ?? 0;
-      const bright = shines
-        ? 1 - 0.35 * crease
-        : (0.5 + 0.6 * Math.max(0, lit)) * (1 - 0.55 * crease);
-      return [px(seen[at] ?? 0), py(seen[at + 1] ?? 0), seen[at + 2] ?? 0, bright];
+      return [
+        px(seen[at] ?? 0),
+        py(seen[at + 1] ?? 0),
+        seen[at + 2] ?? 0,
+        side * normal[0],
+        side * normal[1],
+        side * normal[2],
+        crease,
+      ];
     };
     for (let at = 0; at + 2 < indices.length; at += 3) {
       if (at % STEP === 0) yield;
       const first = indices[at] ?? 0;
       if ((vertices[first * BODY_FLOATS + 8] ?? 1) < THIN) continue;
-      const material = vertices[first * BODY_FLOATS + 7] ?? 0;
-      const shines = material === light || material === sun;
       canvas.triangle(
-        corner(first, shines),
-        corner(indices[at + 1] ?? 0, shines),
-        corner(indices[at + 2] ?? 0, shines),
-        colors.materials[material] ?? colors.file,
+        corner(first),
+        corner(indices[at + 1] ?? 0),
+        corner(indices[at + 2] ?? 0),
+        vertices[first * BODY_FLOATS + 7] ?? 0,
+        colors,
       );
     }
   }

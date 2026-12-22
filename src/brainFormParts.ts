@@ -4,8 +4,11 @@
 // tested through brainShapes.test.ts and brainFormParts.test.ts.
 
 import type { Neuron, Synapse } from "./brain";
-import { DUST_COUNT, GOLDEN, type Speck } from "./brainForms";
-import type { Vec3 } from "./brainLayout";
+import { DUST_COUNT, GOLDEN, SPHERE_RADIUS, turnZ, type Speck } from "./brainForms";
+import type { BendRule } from "./brainGlide";
+import { bendOf, type BrainLayout, type Vec3 } from "./brainLayout";
+import { scaleMotion } from "./brainOrbits";
+import type { BrainShape } from "./brainShape";
 
 /**
  * The newest time below each neuron: a file's own `time`, a folder's newest among all files below
@@ -149,4 +152,206 @@ export function circlePoint(center: Vec3, a: Vec3, b: Vec3, radius: number, angl
     center[1] + a[1] * c + b[1] * s,
     center[2] + a[2] * c + b[2] * s,
   ];
+}
+
+/** A dust cloud as specks again, `count` of them, repeating the cloud if it is shorter. */
+export function fromCloud(cloud: Float32Array, count: number): Speck[] {
+  const total = Math.max(1, Math.floor(cloud.length / 4));
+  const specks: Speck[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const at = (index % total) * 4;
+    specks.push({
+      point: [cloud[at] ?? 0, cloud[at + 1] ?? 0, cloud[at + 2] ?? 0],
+      scale: cloud[at + 3] ?? 1,
+    });
+  }
+  return specks;
+}
+
+/**
+ * A drawing's dust per shape: x, y, z and the size factor of `count` specks, the same for every
+ * project (so even a small one reads as its shape). Cached; do not change the result.
+ */
+export function dustOf(
+  specksFor: (shape: BrainShape, count: number) => readonly Speck[],
+): (shape: BrainShape, count?: number) => Float32Array {
+  const known = new Map<string, Float32Array>();
+  return (shape, count = DUST_COUNT) => {
+    const key = `${shape}:${String(count)}`;
+    const cached = known.get(key);
+    if (cached !== undefined) return cached;
+    const specks = specksFor(shape, count);
+    const cloud = new Float32Array(count * 4);
+    for (let index = 0; index < count; index += 1) {
+      // A sampler that came up short is topped up by repeating its first specks.
+      const speck = specks[index] ?? specks[index % Math.max(1, specks.length)];
+      if (speck === undefined) continue;
+      cloud.set([speck.point[0], speck.point[1], speck.point[2], speck.scale], index * 4);
+    }
+    known.set(key, cloud);
+    return cloud;
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The frame and the arcs every shape has, in both drawings
+
+/**
+ * The frame every shape stays inside, so the camera's distance (fitDistance) and the minimap need
+ * no knowledge of the shape: neurons within this radius of the vertical axis and this far up or
+ * down. The brain itself is a little shorter than this in both directions.
+ */
+export const SHAPE_RADIUS = 0.95;
+export const SHAPE_HEIGHT = 0.75;
+
+/**
+ * Brings every position (and the layout's own dust) back into the frame, scaled about the middle by
+ * one factor so they stay with its neurons; never enlarges. `more` is what else has to fit in (a
+ * body's points as values and their stride). Returns the factor.
+ */
+export function keepInside(
+  layout: BrainLayout,
+  more: readonly (readonly [Float32Array, number])[] = [],
+): number {
+  let wide = 0;
+  let tall = 0;
+  const measure = (values: Float32Array, stride: number) => {
+    for (let index = 0; index + 2 < values.length; index += stride) {
+      wide = Math.max(wide, Math.hypot(values[index] ?? 0, values[index + 2] ?? 0));
+      tall = Math.max(tall, Math.abs(values[index + 1] ?? 0));
+    }
+  };
+  measure(layout.positions, 3);
+  if (layout.dust !== undefined) measure(layout.dust, 4);
+  for (const [values, stride] of more) measure(values, stride);
+  const scale = Math.min(1, wide > 0 ? SHAPE_RADIUS / wide : 1, tall > 0 ? SHAPE_HEIGHT / tall : 1);
+  if (scale >= 1) return 1;
+  for (let index = 0; index < layout.positions.length; index += 1) {
+    layout.positions[index] = (layout.positions[index] ?? 0) * scale;
+  }
+  // A turning disc's core is a distance: it shrinks with the layout, so the dust keeps turning with
+  // its neurons. Moons circle their planet by index, so they need nothing.
+  if (layout.motion !== undefined) scaleMotion(layout.motion, scale);
+  const dust = layout.dust;
+  if (dust === undefined) return scale;
+  for (let index = 0; index < dust.length; index += 1) {
+    // Every fourth value is a speck's size, not a place.
+    if (index % 4 !== 3) dust[index] = (dust[index] ?? 0) * scale;
+  }
+  return scale;
+}
+
+/**
+ * The arc of a synapse for `shape`: through the brain like fibres, along the arms and through the
+ * bulge of a galaxy, straight along the branches of a tree, over the surface of a sphere, across
+ * the axis like the rungs of a helix, loosely in a nebula, over the roofs of a city, straight in a
+ * sky of constellations.
+ */
+export function arcOf(shape: BrainShape): BendRule {
+  switch (shape) {
+    case "brain":
+      return bendOf;
+    case "galaxy":
+      return (kind, length) =>
+        kind === "tree" ? 0.03 : kind === "thought" ? -0.1 : Math.min(0.6, 0.22 + length * 0.35);
+    case "tree":
+      return (kind, length) =>
+        kind === "tree" ? 0 : kind === "thought" ? -0.08 : Math.min(0.45, 0.12 + length * 0.25);
+    case "sphere":
+      return (kind, length) => {
+        if (kind === "tree") return 0;
+        if (kind === "thought") return -0.05;
+        // Both ends lie on the shell: the arc runs just above it instead of cutting through.
+        const half = Math.min(0.97, length / (2 * SPHERE_RADIUS));
+        const cosine = Math.sqrt(1 - half * half);
+        return Math.max(-2.4, 2 * (1 - 1.05 / cosine));
+      };
+    case "helix":
+      return (kind, length) =>
+        kind === "tree" ? 0.02 : kind === "thought" ? -0.08 : Math.min(0.5, 0.15 + length * 0.3);
+    case "nebula":
+      return (kind, length) =>
+        kind === "tree"
+          ? 0.04
+          : kind === "thought"
+            ? -0.1
+            : kind === "together"
+              ? 0.08 + length * 0.2
+              : 0.14 + length * 0.2;
+    case "city":
+      // Links bow over the roofs like bridges; a quarter's lines run straight to its buildings.
+      return (kind, length) =>
+        kind === "tree" ? 0 : kind === "thought" ? -0.06 : Math.min(0.5, 0.22 + length * 0.3);
+    case "solar":
+    case "atom":
+      return (kind, length) =>
+        kind === "tree" ? 0 : kind === "thought" ? -0.06 : Math.min(0.45, 0.15 + length * 0.25);
+    case "coral":
+    case "mycelium":
+      return (kind, length) =>
+        kind === "tree" ? 0.02 : kind === "thought" ? -0.08 : Math.min(0.4, 0.12 + length * 0.22);
+    case "crystal":
+      return (kind, length) =>
+        kind === "tree" ? 0 : kind === "thought" ? -0.05 : Math.min(0.5, 0.2 + length * 0.3);
+    case "constellations":
+      // Flat in the sky: straight lines, as a star chart draws them.
+      return (kind, length) =>
+        kind === "thought" ? -0.04 : kind === "tree" ? 0 : Math.min(0.2, 0.05 + length * 0.1);
+    case "swarm":
+      return (kind, length) =>
+        kind === "tree" ? 0.03 : kind === "thought" ? -0.1 : Math.min(0.45, 0.12 + length * 0.25);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The solar system's orbits
+
+/** The plane of the orbits leans toward the camera, so the default view looks onto it. */
+export const SOLAR_TILT = 0.55;
+/**
+ * A planet's turn in radians per second at `PLANET_AT` from the sun; others go by Kepler's third
+ * law (rate by the orbit's radius to the power -1.5), so the innermost takes about a minute and a
+ * quarter per orbit and the outermost about seven: alive, never hectic.
+ */
+const PLANET_RATE = 0.06;
+const PLANET_AT = 0.3;
+/** Moons turn round their planet as one slow disc: a full turn in about 50 seconds. */
+export const MOON_SPIN = 0.125;
+/** The sun turns about itself, its files and its glow alike: a full turn in about two minutes. */
+export const SUN_SPIN = 0.05;
+
+/** The axis an orbit turns about: the normal of its plane, tilted as `onOrbit` tilts the plane. */
+export function orbitAxis(orbit: Orbit): Vec3 {
+  return turnZ([0, Math.cos(orbit.incline), Math.sin(orbit.incline)], SOLAR_TILT);
+}
+
+/** How fast a planet on an orbit of `radius` circles the sun. */
+export function planetRate(radius: number): number {
+  return PLANET_RATE * (PLANET_AT / Math.max(0.05, radius)) ** 1.5;
+}
+
+export interface Orbit {
+  radius: number;
+  /** A slight tilt of the orbit against the others, about the x axis. */
+  incline: number;
+}
+
+export function onOrbit(orbit: Orbit, angle: number, up = 0): Vec3 {
+  const c = Math.cos(orbit.incline);
+  const s = Math.sin(orbit.incline);
+  const x = Math.cos(angle) * orbit.radius;
+  const z = Math.sin(angle) * orbit.radius;
+  return turnZ([x, up * c - z * s, up * s + z * c], SOLAR_TILT);
+}
+
+/** The top level folders from the most active (the newest change below it) to the least. */
+export function byActivity(
+  neurons: readonly Neuron[],
+  tops: readonly number[],
+  sizes: readonly number[],
+) {
+  const newest = newestBelow(neurons);
+  return [...tops].sort(
+    (a, b) => (newest[b] ?? -1) - (newest[a] ?? -1) || (sizes[b] ?? 0) - (sizes[a] ?? 0) || a - b,
+  );
 }

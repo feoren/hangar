@@ -48,11 +48,14 @@ import {
   MAX_CORES,
   readPalette,
   type Hit,
+  type KeptView,
   type LabelPoint,
 } from "./brainController";
 import { BRAIN_DESIGNS, DESIGN_NAMES, type BrainDesign } from "./brainDesign";
 import { designLook, designPalette, heatLevels, type DesignLook } from "./brainDesigns";
+import type { BrainDrawing } from "./brainDrawing";
 import { focusQuery, type BrainFocus, type BrainPlace } from "./brainDock";
+import { loadDrawing, type DrawingKit } from "./brainKit";
 import { labelFolders, placeLabels } from "./brainLabels";
 import type { BrainLayout } from "./brainLayout";
 import {
@@ -67,7 +70,6 @@ import {
 } from "./brainLoad";
 import { brainMayMove, brainStillReason, MINI_FRAME_MS, type BrainMotion } from "./brainPulse";
 import { BRAIN_SHAPES, SHAPE_NAMES, type BrainShape } from "./brainShape";
-import { layoutShape } from "./brainShapes";
 import { msUntilNextDay, todayNeurons } from "./brainToday";
 import { BrainNeuronCard } from "./BrainNeuronCard";
 import { useCalm } from "./calm";
@@ -107,6 +109,8 @@ interface Shared {
   shape: BrainShape;
   /** How the brain looks (brainDesign.ts), free to combine with any shape. */
   design: BrainDesign;
+  /** How the shapes are drawn (brainDrawing.ts); only this one's code is loaded. */
+  drawing: BrainDrawing;
 }
 
 type Loaded =
@@ -120,20 +124,21 @@ type Loaded =
 
 type Ready = { graph: BrainGraph };
 
-/** Layouts per graph and shape: a shape is laid out once, however often the person switches. */
-const layouts = new WeakMap<BrainGraph, Map<BrainShape, BrainLayout>>();
+/** Layouts per graph, drawing and shape: each is laid out once, however often the person switches. */
+const layouts = new WeakMap<BrainGraph, Map<string, BrainLayout>>();
 
-function layoutFor(graph: BrainGraph, shape: BrainShape): BrainLayout {
+function layoutFor(graph: BrainGraph, kit: DrawingKit, shape: BrainShape): BrainLayout {
+  const key = `${kit.name} ${shape}`;
   let own = layouts.get(graph);
   if (own === undefined) {
     own = new Map();
     layouts.set(graph, own);
   }
-  let layout = own.get(shape);
+  let layout = own.get(key);
   if (layout === undefined) {
     // The same project always gets the same shape: the layout is seeded by its folder.
-    layout = layoutShape(shape, graph.neurons, graph.synapses, graph.root);
-    own.set(shape, layout);
+    layout = kit.layoutShape(shape, graph.neurons, graph.synapses, graph.root);
+    own.set(key, layout);
   }
   return layout;
 }
@@ -199,6 +204,27 @@ function useBrainGraph(folder: string, token: number): Loaded {
   // A read under way keeps the last graph of this folder; another folder starts empty.
   const view = loadView(state.read === read ? state.load : startRead(state.load, key));
   return view.kind === "ready" ? { kind: "ready", ...view.value } : view;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The drawing's code, loaded once and then at hand
+
+const kits = new Map<BrainDrawing, DrawingKit>();
+
+/** The kit of a drawing; while another one loads, the last one stays (`null` before the first). */
+function useDrawing(name: BrainDrawing): DrawingKit | null {
+  const [kit, setKit] = useState<DrawingKit | null>(() => kits.get(name) ?? null);
+  useEffect(() => {
+    let alive = true;
+    void loadDrawing(name).then((loaded) => {
+      kits.set(name, loaded);
+      if (alive) setKit(loaded);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [name]);
+  return kit;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -270,8 +296,10 @@ interface Scene {
   /** Neurons whose file changed today. */
   today: number;
   controller: RefObject<BrainController | null>;
-  /** Grows when the GPU gave a lost context back and the scene was built anew. */
-  restored: number;
+  /** The drawing shown; `null` until its code has loaded. */
+  kit: DrawingKit | null;
+  /** Changes when the scene was built anew: another drawing, or the GPU gave a lost context back. */
+  built: string;
   /** The design's look in this theme; `null` for the standard one. */
   look: DesignLook | null;
 }
@@ -289,7 +317,8 @@ function useBrainScene(
   refs: { host: RefObject<HTMLElement | null>; canvas: RefObject<HTMLCanvasElement | null> },
   options: { mini: boolean; events: SceneEvents },
 ): Scene {
-  const { place, sessions, claims, finished, theme, shape, design } = shared;
+  const { place, sessions, claims, finished, theme, shape, design, drawing } = shared;
+  const kit = useDrawing(drawing);
   const controllerRef = useRef<BrainController | null>(null);
   const eventsRef = useRef(options.events);
   const [unavailable, setUnavailable] = useState(false);
@@ -316,12 +345,15 @@ function useBrainScene(
   const loaded = useBrainGraph(place.cwd, token);
   const ready = loaded.kind === "ready" ? loaded : null;
 
-  // The scene: once per canvas (again after the GPU restored a lost context).
+  // The scene: once per canvas and drawing (again after the GPU restored a lost context). The next
+  // one takes up the view of the one before, on the same canvas and context.
   const mini = options.mini;
+  const built = `${kit?.name ?? ""} ${String(restored)}`;
+  const viewRef = useRef<KeptView | null>(null);
   useEffect(() => {
     const canvas = refs.canvas.current;
     const host = refs.host.current;
-    if (canvas === null || host === null) return;
+    if (canvas === null || host === null || kit === null) return;
     const controller = BrainController.create(
       canvas,
       {
@@ -344,7 +376,8 @@ function useBrainScene(
           setUnavailable(true);
         },
       },
-      { mini },
+      kit,
+      { mini, view: viewRef.current },
     );
     if (controller === null) {
       setUnavailable(true);
@@ -381,10 +414,11 @@ function useBrainScene(
       stopRatio();
       paced?.cancel();
       seen.disconnect();
+      viewRef.current = controller.view();
       controller.dispose();
       controllerRef.current = null;
     };
-  }, [refs.canvas, refs.host, mini, restored]);
+  }, [refs.canvas, refs.host, mini, kit, restored]);
 
   // The graph and its colors: the theme's, or the design's over them; they are read again when
   // the theme or the design switches. A new graph, theme or design takes the shape at once; only a
@@ -405,8 +439,9 @@ function useBrainScene(
   const [colors, setColors] = useState(0);
   useEffect(() => {
     const host = refs.host.current;
-    if (host === null) return;
-    const current = () => JSON.stringify(readPalette(host, theme === "dark", parseCssColor));
+    if (host === null || kit === null) return;
+    const current = () =>
+      JSON.stringify(readPalette(host, theme === "dark", kit.halo, parseCssColor));
     let known = current();
     const observer = new MutationObserver(() => {
       const next = current();
@@ -418,7 +453,7 @@ function useBrainScene(
     return () => {
       observer.disconnect();
     };
-  }, [refs.host, theme]);
+  }, [refs.host, theme, kit]);
   const shapeRef = useRef(shape);
   useEffect(() => {
     shapeRef.current = shape;
@@ -426,20 +461,21 @@ function useBrainScene(
   useEffect(() => {
     const controller = controllerRef.current;
     const host = refs.host.current;
-    if (controller === null || host === null || readyGraph === null) return;
+    if (controller === null || host === null || kit === null || readyGraph === null) return;
     // A design draws on its own ground: light on a dark one, ink on a light one.
-    const tokens = readPalette(host, look === null ? theme === "dark" : look.glow, parseCssColor);
+    const dark = look === null ? theme === "dark" : look.glow;
+    const tokens = readPalette(host, dark, kit.halo, parseCssColor);
     controller.setGraph(
       readyGraph,
-      layoutFor(readyGraph, shapeRef.current),
+      layoutFor(readyGraph, kit, shapeRef.current),
       look === null ? tokens : designPalette(tokens, look, levels),
       shapeRef.current,
     );
-  }, [refs.host, readyGraph, theme, colors, look, levels, restored]);
+  }, [refs.host, readyGraph, theme, colors, look, levels, kit, built]);
   useEffect(() => {
-    if (readyGraph === null) return;
-    controllerRef.current?.setShape(shape, layoutFor(readyGraph, shape));
-  }, [readyGraph, shape, restored]);
+    if (readyGraph === null || kit === null) return;
+    controllerRef.current?.setShape(shape, layoutFor(readyGraph, kit, shape));
+  }, [readyGraph, shape, kit, built]);
 
   // The neurons whose file changed today glow softly after; the day turns at local midnight.
   const recent = useMemo(
@@ -448,7 +484,7 @@ function useBrainScene(
   );
   useEffect(() => {
     if (readyGraph !== null) controllerRef.current?.setRecent(recent);
-  }, [readyGraph, recent, restored]);
+  }, [readyGraph, recent, built]);
 
   // The sessions as cores, with the files their agents changed; a new change fires its neuron.
   const keys = useMemo(() => (readyGraph === null ? null : neuronKeys(readyGraph)), [readyGraph]);
@@ -477,13 +513,13 @@ function useBrainScene(
       controller.touch(freshTouches(before.stamps, stamps));
     }
     stampsRef.current = { graph: readyGraph, stamps };
-  }, [readyGraph, keys, working, cores, claims, restored]);
+  }, [readyGraph, keys, working, cores, claims, built]);
 
   const motion: BrainMotion = { reducedMotion, powerSaving, calm, windowVisible, onScreen };
   const moving = brainMayMove(motion);
   useEffect(() => {
     controllerRef.current?.setMoving(moving);
-  }, [moving, readyGraph, restored]);
+  }, [moving, readyGraph, built]);
 
   return {
     loaded,
@@ -494,7 +530,8 @@ function useBrainScene(
     working,
     today: recent.length,
     controller: controllerRef,
-    restored,
+    kit,
+    built,
     look,
   };
 }
@@ -686,11 +723,11 @@ export function BrainPage(props: BrainPageProps) {
   const controller = scene.controller;
   useEffect(() => {
     controller.current?.setMatches(matches);
-  }, [controller, matches, graph, scene.restored]);
+  }, [controller, matches, graph, scene.built]);
   // The camera flies to the match shown (or jumps while the brain stands still).
   useEffect(() => {
     controller.current?.focusMatch(current);
-  }, [controller, current, graph, scene.restored]);
+  }, [controller, current, graph, scene.built]);
   const stepSearch = (step: 1 | -1) => {
     if (matches === null || matches.length === 0) return;
     setAt(stepMatch(matches.length, shown, step) ?? 0);
@@ -715,7 +752,7 @@ export function BrainPage(props: BrainPageProps) {
         : `neuron:${String(cardHit.index)}`;
   useEffect(() => {
     controller.current?.select(cardHit);
-  }, [controller, cardHit, scene.restored]);
+  }, [controller, cardHit, scene.built]);
   // Once the card sits at its neuron, its first action takes the focus.
   useEffect(() => {
     if (cardKey !== null) firstActionRef.current?.focus({ preventScroll: true });
@@ -917,7 +954,9 @@ export function BrainPage(props: BrainPageProps) {
           }
           hidden={scene.unavailable}
         />
-        {graph !== null && !scene.unavailable && <FolderNames namesRef={namesRef} graph={graph} />}
+        {graph !== null && !scene.unavailable && scene.kit?.names === true && (
+          <FolderNames namesRef={namesRef} graph={graph} />
+        )}
         <HoverCard
           cardRef={cardRef}
           hit={sameHit(hovered, cardHit) ? null : hovered}

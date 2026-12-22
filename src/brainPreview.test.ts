@@ -53,6 +53,13 @@ describe("the still pictures of the settings", () => {
     }
   });
 
+  it("trace the body's edges in the color of the design", () => {
+    const plain = { ...colors, surface: { ...colors.surface, edge: 0 } };
+    const light = (own: typeof colors) =>
+      previewPicture("city", WIDTH, HEIGHT, own).reduce((sum, value) => sum + value, 0);
+    expect(light(colors)).toBeGreaterThan(light(plain) * 1.02);
+  });
+
   it("take every design's colors in both themes", () => {
     for (const dark of [true, false]) {
       const files = BRAIN_DESIGNS.map((design) => {

@@ -1,5 +1,5 @@
-// Draws the second brain with WebGL2, without a 3D library (ADR 0040, "Drawing"): the shape's lit
-// body, the neurons as shaded solids, the synapses as ribbons, soft halos round what is active and,
+// Draws the second brain with WebGL2, without a 3D library (ADR 0040, "Drawing"): the shape's
+// body, the neurons as lights, the synapses as ribbons, soft halos round what is active and,
 // for shapes without a body, a faint dust. Everything lies in one depth, so near things cover far
 // ones; far ones fade into the ground. Everything that decides what to draw lives in the pure
 // modules (brain.ts, brainLayout.ts, brainMesh.ts, brainPulse.ts); the shaders are in
@@ -7,7 +7,7 @@
 
 import type { BrainGraph } from "./brain";
 import { rampColor } from "./brainDesigns";
-import { bendOf, curvePoint, hashText, positionOf, seededRandom, type Vec3 } from "./brainLayout";
+import { bendOf, hashText, positionOf, seededRandom, type Vec3 } from "./brainLayout";
 import {
   BODY_FLOATS,
   FLOCK_FLOATS,
@@ -15,11 +15,9 @@ import {
   partsOf,
   PUFF_FLOATS,
   type BrainBody,
-  type Material,
   type PartTurn,
 } from "./brainMesh";
-import type { DiscSpin } from "./brainOrbits";
-import type { PulseState, Wiring } from "./brainPulse";
+import type { PulseState } from "./brainPulse";
 import {
   BODY_FS,
   BODY_VS,
@@ -35,98 +33,23 @@ import {
   PATTERNS,
   RIBBON_FS,
   RIBBON_VS,
+  SHAPE_FS,
 } from "./brainShaders";
-import type { BendRule } from "./brainShapes";
+import {
+  FOV,
+  multiply,
+  perspective,
+  viewMatrix,
+  type BrainPalette,
+  type BrainStage,
+  type Camera,
+  type DustMotion,
+  type Rgb,
+  type ShapeLook,
+  type Sprite,
+} from "./brainStage";
+import type { BendRule } from "./brainGlide";
 
-/** Colors as 0..1 RGB. */
-export type Rgb = readonly [number, number, number];
-
-/** How the body, and the ground behind it, look. */
-export interface BrainSurface {
-  /** The plain color of the stage; what lies far away fades into it. */
-  base: Rgb;
-  /** The color of each material a body is made of (brainMesh.ts). */
-  materials: Record<Material, Rgb>;
-  /** The light round the body's edge, or its outline on paper, and how strong it is (0 to 1). */
-  rim: Rgb;
-  rimStrength: number;
-  /** The color that gathers in folds and lines, and how strong it is (0 to 1). */
-  seam: Rgb;
-  seamStrength: number;
-  /** How much the surface shines (0 matt, 1 lacquer). */
-  gloss: number;
-  /** Plain shading, pen strokes, a screen's lines, lines of equal height or a thermal camera. */
-  pattern: keyof typeof PATTERNS;
-}
-
-export interface BrainPalette {
-  /**
-   * The brain is light on a dark ground; otherwise it is laid down like ink on a light one. The
-   * theme decides for the standard design, the design itself for the others.
-   */
-  dark: boolean;
-  file: Rgb;
-  note: Rgb;
-  dir: Rgb;
-  root: Rgb;
-  dust: Rgb;
-  tree: Rgb;
-  link: Rgb;
-  together: Rgb;
-  /** By tint index (brainPulse.ts TINTS): ambient, working, done, asks, idle, failed. */
-  tints: readonly Rgb[];
-  /** How strongly the soft halo round each active point shows; above 0.5 every point has a little. */
-  halo: number;
-  /**
-   * Colors the neurons by age instead of kind (the thermal design): the ramp from cold to hot and
-   * each neuron's level from 0 to 1 (brainDesigns.ts `heatLevels`); `null` for kind colors.
-   */
-  heat: { ramp: readonly Rgb[]; levels: Float32Array } | null;
-  surface: BrainSurface;
-}
-
-/**
- * The dust's own movement: the swarm's slow drift and the places it keeps away from, or the turn
- * of a disc (a galaxy, the sun) at the shape's motion time (`setSpinTime`).
- */
-export interface DustMotion {
-  /** How far a speck drifts, in brain units; 0 holds it still. */
-  drift: number;
-  /** Up to `MAX_AVOID` places the dust makes room round, within `radius`. */
-  avoid: readonly Vec3[];
-  radius: number;
-  /** The disc the dust turns with (brainOrbits.ts `discAngle`), or `null`. */
-  spin: DiscSpin | null;
-}
-
-/** One sprite drawn per frame beside the neurons: a core, a sub-agent or an impulse. */
-export interface Sprite {
-  position: Vec3;
-  /** Its diameter in brain units, without its halo. */
-  size: number;
-  color: Rgb;
-  glow: number;
-  kind: "core" | "satellite" | "spark";
-}
-
-/** What a shape adds to the picture: its dust (x, y, z, size per speck) and how synapses arc. */
-export interface ShapeLook {
-  dust: Float32Array;
-  bend: BendRule;
-  /** How much bigger or smaller than usual each neuron is drawn (stars of their own brightness). */
-  scales?: Float32Array | undefined;
-}
-
-export interface Camera {
-  yaw: number;
-  pitch: number;
-  distance: number;
-  /** Where the camera's middle is shifted to (brainCamera.ts `panCamera`); the brain's middle when left out. */
-  pan?: Vec3;
-}
-
-/** Vertical field of view. */
-export const FOV = (38 * Math.PI) / 180;
 /** How deep a shape lies before and behind the point the camera looks at, for the fog. */
 const DEPTH_REACH = 1;
 /** Floats per node that stay: position 3, size 1, color 3, kind 1; and that change: glow, dim, tint 3. */
@@ -150,89 +73,6 @@ const WIDTHS = {
 /** How much smaller the nodes (and thinner the ribbons) of a big project are: room for all. */
 export function crowdScale(count: number): number {
   return Math.min(1.15, Math.max(0.5, Math.sqrt(260 / Math.max(1, count))));
-}
-
-/** Column-major 4x4 matrices, just the two the camera needs. */
-function perspective(fov: number, aspect: number, near: number, far: number): Float32Array {
-  const f = 1 / Math.tan(fov / 2);
-  const range = 1 / (near - far);
-  return new Float32Array([
-    f / aspect,
-    0,
-    0,
-    0,
-    0,
-    f,
-    0,
-    0,
-    0,
-    0,
-    (far + near) * range,
-    -1,
-    0,
-    0,
-    2 * far * near * range,
-    0,
-  ]);
-}
-
-function multiply(a: Float32Array, b: Float32Array): Float32Array {
-  const out = new Float32Array(16);
-  for (let col = 0; col < 4; col += 1) {
-    for (let row = 0; row < 4; row += 1) {
-      let sum = 0;
-      for (let k = 0; k < 4; k += 1) sum += (a[k * 4 + row] ?? 0) * (b[col * 4 + k] ?? 0);
-      out[col * 4 + row] = sum;
-    }
-  }
-  return out;
-}
-
-/** The camera orbits the brain's middle: yaw turns around the vertical, pitch tilts. */
-export function viewMatrix(camera: Camera): Float32Array {
-  const cy = Math.cos(camera.yaw);
-  const sy = Math.sin(camera.yaw);
-  const cp = Math.cos(camera.pitch);
-  const sp = Math.sin(camera.pitch);
-  // The shifted middle moves to the origin first; its place in the view is the rotation of it.
-  const [px, py, pz] = camera.pan ?? [0, 0, 0];
-  const tx = -(cy * px + sy * pz);
-  const ty = -(sp * sy * px + cp * py - sp * cy * pz);
-  const tz = -(-cp * sy * px + sp * py + cp * cy * pz) - camera.distance;
-  // Shift, rotation about y (yaw), then about x (pitch), then back by the distance.
-  return new Float32Array([
-    cy,
-    sp * sy,
-    -cp * sy,
-    0,
-    0,
-    cp,
-    sp,
-    0,
-    sy,
-    -sp * cy,
-    cp * cy,
-    0,
-    tx,
-    ty,
-    tz,
-    1,
-  ]);
-}
-
-/** Where a point lands on the canvas (CSS pixels) and how far it is; `null` behind the eye. */
-export function project(
-  mvp: Float32Array,
-  point: Vec3,
-  width: number,
-  height: number,
-): { x: number; y: number; w: number } | null {
-  const [x, y, z] = point;
-  const cx = (mvp[0] ?? 0) * x + (mvp[4] ?? 0) * y + (mvp[8] ?? 0) * z + (mvp[12] ?? 0);
-  const cy = (mvp[1] ?? 0) * x + (mvp[5] ?? 0) * y + (mvp[9] ?? 0) * z + (mvp[13] ?? 0);
-  const cw = (mvp[3] ?? 0) * x + (mvp[7] ?? 0) * y + (mvp[11] ?? 0) * z + (mvp[15] ?? 0);
-  if (cw <= 0.01) return null;
-  return { x: ((cx / cw + 1) / 2) * width, y: ((1 - cy / cw) / 2) * height, w: cw };
 }
 
 /** How a part of a body stands at time `t` of the shape's motion (brainMesh.ts `PartTurn`). */
@@ -494,7 +334,71 @@ class Ribbons {
   }
 }
 
+/** The picture the body's edges are found in (brainShaders.ts SHAPE_FS), as big as the canvas. */
+class Outline {
+  private readonly frame: WebGLFramebuffer;
+  private readonly picture: WebGLTexture;
+  private readonly depth: WebGLRenderbuffer;
+  private width = 0;
+  private height = 0;
+
+  constructor(private readonly gl: WebGL2RenderingContext) {
+    this.frame = gl.createFramebuffer();
+    this.picture = gl.createTexture();
+    this.depth = gl.createRenderbuffer();
+  }
+
+  /** Whatever `draw` draws goes into the picture instead of onto the canvas. */
+  take(draw: () => void): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
+    this.fit(gl.canvas.width, gl.canvas.height);
+    gl.disable(gl.BLEND);
+    // Nothing there: as far away as can be.
+    gl.clearColor(0.5, 0.5, 1, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    draw();
+    gl.enable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** Hands the picture to a program's sampler `name`. */
+  show(program: Program, name: string): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.picture);
+    gl.uniform1i(program.at(name), 0);
+  }
+
+  private fit(width: number, height: number): void {
+    if (width === this.width && height === this.height) return;
+    const gl = this.gl;
+    this.width = width;
+    this.height = height;
+    gl.bindTexture(gl.TEXTURE_2D, this.picture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) {
+      gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
+    }
+    for (const way of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) {
+      gl.texParameteri(gl.TEXTURE_2D, way, gl.CLAMP_TO_EDGE);
+    }
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+    const at = gl.COLOR_ATTACHMENT0;
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, this.picture, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
+  }
+
+  dispose(): void {
+    this.gl.deleteFramebuffer(this.frame);
+    this.gl.deleteTexture(this.picture);
+    this.gl.deleteRenderbuffer(this.depth);
+  }
+}
+
 interface Programs {
+  shape: Program;
   body: Program;
   gas: Program;
   nodes: Program;
@@ -515,7 +419,7 @@ interface Frame {
 }
 
 /** The scene on one canvas. `null` from `create` when WebGL2 is not there. */
-export class BrainScene {
+export class BrainScene implements BrainStage {
   private readonly gl: WebGL2RenderingContext;
   private readonly programs: Programs;
   private readonly bodyVertices: WebGLBuffer;
@@ -527,6 +431,7 @@ export class BrainScene {
   private readonly gasBuffer: WebGLBuffer;
   private readonly gasVao: WebGLVertexArrayObject;
   private readonly noise: WebGLTexture;
+  private readonly outline: Outline;
   private gasCount = 0;
   /** The puffs that face the eye, in the order they are drawn in this frame. */
   private gasSorted: Float32Array | null = null;
@@ -572,13 +477,14 @@ export class BrainScene {
     });
     if (gl === null) return null;
     const body = Program.create(gl, BODY_VS, BODY_FS);
+    const shape = Program.create(gl, BODY_VS, SHAPE_FS);
     const gas = Program.create(gl, GAS_VS, GAS_FS);
     const nodes = Program.create(gl, NODE_VS, NODE_FS);
     const ribbons = Program.create(gl, RIBBON_VS, RIBBON_FS);
     const dust = Program.create(gl, DUST_VS, DUST_FS);
-    if (body === null || gas === null) return null;
+    if (shape === null || body === null || gas === null) return null;
     if (nodes === null || ribbons === null || dust === null) return null;
-    return new BrainScene(gl, { body, gas, nodes, ribbons, dust });
+    return new BrainScene(gl, { shape, body, gas, nodes, ribbons, dust });
   }
 
   private constructor(gl: WebGL2RenderingContext, programs: Programs) {
@@ -656,14 +562,10 @@ export class BrainScene {
     ]);
     this.dustBuffer = gl.createBuffer();
     this.dustVao = vertexArray(gl, [{ buffer: this.dustBuffer, stride: 4, parts: [[0, 4, 0]] }]);
+    this.outline = new Outline(gl);
     this.synapses = new Ribbons(gl);
     this.focus = new Ribbons(gl);
     this.thoughts = new Ribbons(gl);
-  }
-
-  /** Whether the context was lost (the GPU reset); the view then shows its quiet hint. */
-  lost(): boolean {
-    return this.gl.isContextLost();
   }
 
   resize(width: number, height: number, pixelRatio: number): void {
@@ -1110,28 +1012,10 @@ export class BrainScene {
     frame: Frame,
   ): void {
     const gl = this.gl;
-    const program = this.programs.body;
     const { surface } = palette;
-    this.begin(program, frame);
-    gl.uniformMatrix4fv(program.at("uView"), false, frame.view);
-    this.useMaterials(program, palette);
-    program.float("uInk", palette.dark ? 0 : 1);
-    program.color("uBase", surface.base);
-    program.colorAnd("uRim", surface.rim, surface.rimStrength);
-    program.colorAnd("uSeam", surface.seam, surface.seamStrength);
-    program.float("uGloss", surface.gloss);
-    program.float("uOpacity", opacity);
-    program.float("uSolid", solid ? 1 : 0);
-    program.float("uTime", frame.time);
     const copies = body.flock === undefined ? 0 : this.neuronCount;
-    program.float("uFlock", copies > 0 ? 1 : 0);
-    gl.uniform1i(program.at("uPattern"), PATTERNS[surface.pattern]);
-    program.color("uCold", surface.materials.ground);
-    program.color("uHot", surface.materials.light);
-    gl.bindVertexArray(copies > 0 ? this.flockVao : this.bodyVao);
-    gl.depthMask(true);
     const parts = partsOf(body).filter((part) => part.solid === solid);
-    const draw = () => {
+    const draw = (program: Program) => {
       for (const part of parts) {
         gl.uniformMatrix4fv(program.at("uModel"), false, partMatrix(part.turn, this.spinTime));
         // The index buffer holds 4 bytes per index.
@@ -1143,14 +1027,41 @@ export class BrainScene {
         }
       }
     };
+    const stand = (program: Program) => {
+      this.begin(program, frame);
+      gl.uniformMatrix4fv(program.at("uView"), false, frame.view);
+      program.float("uTime", frame.time);
+      program.float("uFlock", copies > 0 ? 1 : 0);
+    };
+    gl.bindVertexArray(copies > 0 ? this.flockVao : this.bodyVao);
+    gl.depthMask(true);
+    const { shape, body: program } = this.programs;
+    stand(shape);
+    this.outline.take(() => {
+      draw(shape);
+    });
+    stand(program);
+    this.outline.show(program, "uShape");
+    this.useMaterials(program, palette);
+    program.float("uInk", palette.dark ? 0 : 1);
+    program.color("uBase", surface.base);
+    program.colorAnd("uRim", surface.rim, surface.rimStrength);
+    program.colorAnd("uSeam", surface.seam, surface.seamStrength);
+    program.float("uFill", surface.fill);
+    program.float("uEdge", surface.edge);
+    program.float("uOpacity", opacity);
+    program.float("uSolid", solid ? 1 : 0);
+    gl.uniform1i(program.at("uPattern"), PATTERNS[surface.pattern]);
+    program.color("uCold", surface.materials.ground);
+    program.color("uHot", surface.materials.light);
     if (!solid || opacity < 0.99) {
       // See-through: first only the depth, then the nearest surface once, so no far fold shows
       // through a near one and the opacity is the same everywhere.
       gl.colorMask(false, false, false, false);
-      draw();
+      draw(program);
       gl.colorMask(true, true, true, true);
     }
-    draw();
+    draw(program);
   }
 
   private useNodes(palette: BrainPalette, frame: Frame, halo: number, strength: number): void {
@@ -1227,27 +1138,8 @@ export class BrainScene {
       gl.deleteVertexArray(vao);
     }
     for (const ribbons of [this.synapses, this.focus, this.thoughts]) ribbons.dispose();
-    const { body, gas, nodes, ribbons, dust } = this.programs;
-    for (const program of [body, gas, nodes, ribbons, dust]) program.dispose();
+    this.outline.dispose();
+    const { shape, body, gas, nodes, ribbons, dust } = this.programs;
+    for (const program of [shape, body, gas, nodes, ribbons, dust]) program.dispose();
   }
-}
-
-/** Where an impulse is now: along its synapse's arc. */
-export function pulsePoint(
-  positions: Float32Array,
-  wiring: Wiring,
-  bends: Float32Array,
-  synapse: number,
-  forward: boolean,
-  t: number,
-  extra: readonly Vec3[],
-  firstExtra: number,
-): Vec3 {
-  const end = (neuron: number): Vec3 =>
-    neuron >= firstExtra
-      ? (extra[neuron - firstExtra] ?? [0, 0, 0])
-      : positionOf(positions, neuron);
-  const a = end(wiring.from[synapse] ?? 0);
-  const b = end(wiring.to[synapse] ?? 0);
-  return curvePoint(a, b, bends[synapse] ?? 0, forward ? t : 1 - t);
 }
