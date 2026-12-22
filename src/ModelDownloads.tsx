@@ -1,13 +1,15 @@
-// The installations of the model search, gathered above the list: those that run, in whichever
-// program, with their progress and a way to cancel, and what came of those that ended while the
-// dialog is open. They stay in sight however far the list is scrolled.
+// The installations of the model search, gathered at the foot of the dialog: those that run, in
+// whichever program, with their progress and a way to cancel, and what came of those that ended
+// while the dialog is open. They stand in the list's columns: the model, its progress, the button.
+// The first takes a place that is kept free anyway, more of them take theirs from the list's
+// lower end: no row of the list moves when one comes or goes.
 
 import { useState } from "react";
 
 import { useT, type Translate } from "./i18n";
 import { CheckIcon, CloseIcon } from "./icons";
 import { ServerMark } from "./LocalLlmBadges";
-import { SERVER_NAMES } from "./localLlm";
+import { SERVER_NAMES, type InstallServer } from "./localLlm";
 import {
   hubErrorText,
   isActive,
@@ -17,10 +19,13 @@ import {
   type InstallView,
 } from "./modelHub";
 import { installKey } from "./ModelCard";
+import { ColumnWidths } from "./ModelColumns";
 import { modelTitle } from "./modelSearchList";
 import { repoParts } from "./modelVariants";
 
 interface Props {
+  /** The server the list stands for: it decides the widths of the columns. */
+  server: InstallServer;
   views: readonly InstallView[];
   /** Starts under way and refused ones, by [`installKey`]: a retry from here may be refused. */
   starting: ReadonlySet<string>;
@@ -49,22 +54,26 @@ export function ModelDownloads(props: Props) {
   };
 
   return (
-    <section className="hf-downloads" aria-label={t("hf.downloadsLabel")}>
+    <section className="hf-downloads hf-table" aria-label={t("hf.downloadsLabel")}>
+      <ColumnWidths server={props.server} language={language} />
       <ul>
         {views.map((view) => (
           <li key={view.job} className="hf-download">
-            <div className="hf-download-head">
-              <ServerMark id={view.server} size={13} />
+            <span className="hf-download-what">
+              <ServerMark id={view.server} size={16} />
               <strong className="hf-download-name" title={`${view.repo} ${view.quant}`}>
                 {modelTitle(repoParts(view.repo).name)}
               </strong>
               <span className="hf-download-where">{SERVER_NAMES[view.server]}</span>
-              {isActive(view) ? (
-                (view.server === "ollama" ||
+            </span>
+            {isActive(view) ? (
+              <>
+                <Progress view={view} request={asked.get(view.job)} t={t} language={language} />
+                {(view.server === "ollama" ||
                   (view.server === "magnitude" && view.phase !== "finishing")) && (
                   <button
                     type="button"
-                    className="link-button"
+                    className="secondary-button hf-cancel"
                     // Not `disabled`, here and below: a disabled button would drop the focus.
                     aria-disabled={asked.get(view.job) === (view.cancelRefused ?? 0)}
                     onClick={() => {
@@ -73,8 +82,19 @@ export function ModelDownloads(props: Props) {
                   >
                     {t("hf.cancel")}
                   </button>
-                )
-              ) : (
+                )}
+              </>
+            ) : (
+              <>
+                <Outcome
+                  view={view}
+                  refusal={props.startErrors[installKey(view.server, view.repo, view.quant)]}
+                  starting={props.starting.has(installKey(view.server, view.repo, view.quant))}
+                  t={t}
+                  onRetry={() => {
+                    onRetry(view);
+                  }}
+                />
                 <button
                   type="button"
                   className="icon-button hf-dismiss"
@@ -86,25 +106,11 @@ export function ModelDownloads(props: Props) {
                 >
                   <CloseIcon size={12} />
                 </button>
-              )}
-            </div>
-            {isActive(view) ? (
-              <Progress view={view} request={asked.get(view.job)} t={t} language={language} />
-            ) : (
-              <Outcome
-                view={view}
-                refusal={props.startErrors[installKey(view.server, view.repo, view.quant)]}
-                starting={props.starting.has(installKey(view.server, view.repo, view.quant))}
-                t={t}
-                onRetry={() => {
-                  onRetry(view);
-                }}
-              />
+              </>
             )}
           </li>
         ))}
       </ul>
-      {views.some(isActive) && <p className="hf-note">{t("hf.continuesAll")}</p>}
     </section>
   );
 }
@@ -120,7 +126,7 @@ function Progress(props: {
   const refused =
     request === "failed" || (typeof request === "number" && (view.cancelRefused ?? 0) > request);
   return (
-    <>
+    <div className="hf-progress">
       <div
         className={percent === null ? "hf-bar indeterminate" : "hf-bar"}
         role="progressbar"
@@ -138,7 +144,7 @@ function Progress(props: {
           {t("hf.cancelFailed", { server: SERVER_NAMES[view.server] })}
         </p>
       )}
-    </>
+    </div>
   );
 }
 

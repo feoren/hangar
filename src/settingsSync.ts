@@ -45,6 +45,7 @@ export const SYNCED_KEYS = [
   "crewSize",
   "crewSide",
   "crewCalm",
+  "modelGroups",
   "calmMode",
   "figureMotion",
   "hangarBar",

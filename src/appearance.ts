@@ -317,6 +317,14 @@ const DEFINITIONS: Record<Appearance, AppearanceDefinition> = {
       "--link-3": "#6b2c00",
       "--link-4": "#2f4d06",
       "--link-5": "#064557",
+      "--group-own": "#6b2c00",
+      "--group-openrouter": "#4f2a99",
+      "--group-ollama": "#064557",
+      "--group-lmstudio": "#7a1e57",
+      "--group-llamaapp": "#4a3600",
+      "--group-strata": "#26328a",
+      "--group-unsloth": "#2f4d06",
+      "--group-magnitude": "#064f49",
       "--shadow": "rgb(17 20 24 / 26%)",
       "--overlay": "rgb(17 20 24 / 55%)",
       "--scrim": "rgb(17 20 24 / 24%)",
@@ -389,6 +397,14 @@ const DEFINITIONS: Record<Appearance, AppearanceDefinition> = {
       "--link-3": "#ee9a5a",
       "--link-4": "#a2d059",
       "--link-5": "#6ec4ec",
+      "--group-own": "#ee9a5a",
+      "--group-openrouter": "#c09cf5",
+      "--group-ollama": "#6ec4ec",
+      "--group-lmstudio": "#ef8ac6",
+      "--group-llamaapp": "#e0c050",
+      "--group-strata": "#9dacff",
+      "--group-unsloth": "#a2d059",
+      "--group-magnitude": "#45cbbf",
       "--shadow": "rgb(5 8 12 / 40%)",
       "--overlay": "rgb(10 14 20 / 58%)",
       "--scrim": "rgb(10 14 20 / 34%)",
@@ -629,6 +645,14 @@ const DEFINITIONS: Record<Appearance, AppearanceDefinition> = {
       "--link-3": "#ffb36b",
       "--link-4": "#b8ec6a",
       "--link-5": "#7fd8ff",
+      "--group-own": "#ffb36b",
+      "--group-openrouter": "#cdb6ff",
+      "--group-ollama": "#7fd8ff",
+      "--group-lmstudio": "#ff9ed6",
+      "--group-llamaapp": "#ffd95a",
+      "--group-strata": "#b3beff",
+      "--group-unsloth": "#b8ec6a",
+      "--group-magnitude": "#5fe6d8",
       "--shadow": "rgb(255 255 255 / 0%)",
       "--overlay": "rgb(0 0 0 / 80%)",
       "--scrim": "rgb(0 0 0 / 55%)",
@@ -784,6 +808,18 @@ export interface ContrastProblem extends ContrastPair {
   ratio: number;
 }
 
+/** One color per source in the model menu (modelGroups.ts). */
+export const MODEL_GROUP_TOKENS = [
+  "--group-own",
+  "--group-openrouter",
+  "--group-ollama",
+  "--group-lmstudio",
+  "--group-llamaapp",
+  "--group-strata",
+  "--group-unsloth",
+  "--group-magnitude",
+] as const;
+
 const TEXT_SURFACES = ["--bg", "--panel", "--panel-raised"] as const;
 const ALL_SURFACES = [...TEXT_SURFACES, "--hover"] as const;
 
@@ -824,6 +860,8 @@ export function contrastPairs(
   for (const link of ["--link-0", "--link-1", "--link-2", "--link-3", "--link-4", "--link-5"]) {
     pairs.push(pair(link, "--panel", control));
   }
+  // The group names of the model menu, on the menu.
+  for (const group of MODEL_GROUP_TOKENS) pairs.push(pair(group, "--panel-raised", text));
   for (const diff of ["--diff-add-fg", "--diff-del-fg"]) pairs.push(pair(diff, "--bg", text));
   pairs.push(pair("--error-fg", "--error-bg", text));
   // Inline code in Markdown, and the text of a danger button.

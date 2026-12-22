@@ -180,12 +180,14 @@ function memoryLines(
 export function modelTooltip(
   model: PlacedModel,
   server: LocalServerId,
+  id: string,
   t: Translate,
   language: string,
 ): string {
   const fit = model.fit ?? { level: "unknown" };
   const view = memoryView(model);
   const name = SERVER_NAMES[server];
+  if (view === null && fit.level === "unknown" && runsInCloud(server, id)) return t("split.cloud");
   // Magnitude keeps reserves of its own: too big there may still be less than both memories.
   const light =
     server === "magnitude" && fit.level === "red"
@@ -203,4 +205,37 @@ export function modelTooltip(
     : light;
   const lines = memoryLines(view, model.loaded === true, name, t, language);
   return fit.level === "unknown" ? lines : `${head}\n${lines}`;
+}
+
+/** Ollama's models that run on its own servers end in "cloud" ("gpt-oss:120b-cloud"). */
+const OLLAMA_CLOUD = /[:-]cloud$/i;
+
+export function runsInCloud(server: LocalServerId, id: string): boolean {
+  return server === "ollama" && OLLAMA_CLOUD.test(id);
+}
+
+/**
+ * Whether to say that a model is too big for this computer: the light judges this one, so a model
+ * that is loaded, or whose server has an address of its own, proves nothing of the kind.
+ */
+export function tooBigHere(model: PlacedModel, custom: boolean): boolean {
+  return model.fit?.level === "red" && model.loaded !== true && !custom;
+}
+
+/**
+ * What stands in the bar's place when there is nothing to draw: a short reason, never a guess.
+ * `custom`: Settings name another address for the server ([`LocalServer.custom`]).
+ */
+export function memoryNote(
+  model: PlacedModel,
+  server: LocalServerId,
+  id: string,
+  custom: boolean,
+  t: Translate,
+): string {
+  if (tooBigHere(model, custom)) return t("hf.tooBigForPc");
+  if (runsInCloud(server, id)) return t("split.cloud");
+  return SILENT.includes(server)
+    ? t("split.silent", { server: SERVER_NAMES[server] })
+    : t("split.unknown");
 }

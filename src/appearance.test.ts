@@ -19,6 +19,7 @@ import {
   contrastPairs,
   contrastProblems,
   minimumContrast,
+  MODEL_GROUP_TOKENS,
   parseAccent,
   parseAppearanceSetting,
   parsePairAppearance,
@@ -167,6 +168,17 @@ describe("contrast of every appearance with every accent", () => {
   }
 });
 
+describe("the colors of the model groups", () => {
+  it("differ from each other in every appearance", () => {
+    for (const appearance of APPEARANCES) {
+      const tokens = tokensOnScreen(appearance, "blue");
+      const colors = MODEL_GROUP_TOKENS.map((name) => tokens[name]);
+      expect(colors).not.toContain(undefined);
+      expect(new Set([...colors, tokens["--muted"]]).size, appearance).toBe(colors.length + 1);
+    }
+  });
+});
+
 describe("contrast rules", () => {
   const tokens = tokensOnScreen("dark", "blue");
 
@@ -180,6 +192,7 @@ describe("contrast rules", () => {
       "--error on --panel-raised",
       "--on-primary on --primary-hover",
       "--link-3 on --panel",
+      "--group-ollama on --panel-raised",
     ]) {
       expect(names).toContain(name);
     }

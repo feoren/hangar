@@ -564,6 +564,15 @@ export function FilesIcon(props: IconProps) {
   );
 }
 
+/** A bolt: the quick picks at the top of the model menu. */
+export function BoltIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M9.2 1.8L3.4 9.2h4L6.6 14.2l6-7.6H8.4z" fill="currentColor" strokeWidth={1} />
+    </Svg>
+  );
+}
+
 /** The Files tab's activity map: three bars of growing strength, as a heat scale. */
 export function HeatIcon(props: IconProps) {
   return (

@@ -340,6 +340,20 @@
         "zh": "本地模型旁的条形图显示 VRAM、RAM 和 SSD 各占多少：已加载时由服务器报告，否则为估算。"
       },
       {
+        "de": "Modellauswahl der Agenten: Die Anbieter sind klar getrennt, als Leiste, Kästen oder Farben. Du wählst es unter Einstellungen > Darstellung.",
+        "en": "Model menu of the agents: providers are clearly set apart, as a bar, boxes or colors. You choose under Settings > Appearance.",
+        "el": "Μενού μοντέλων των agents: οι πάροχοι ξεχωρίζουν καθαρά, με λωρίδα, πλαίσια ή χρώματα. Το επιλέγεις στις Ρυθμίσεις > Εμφάνιση.",
+        "es": "Menú de modelos de los agentes: los proveedores se distinguen bien, con barra, recuadros o colores. Lo eliges en Ajustes > Apariencia.",
+        "fr": "Menu des modèles des agents : les fournisseurs sont bien séparés, par bandeau, cadres ou couleurs. Tu choisis dans Paramètres > Apparence.",
+        "it": "Menu dei modelli degli agenti: i fornitori sono ben separati, con barra, riquadri o colori. Lo scegli in Impostazioni > Aspetto.",
+        "ja": "エージェントのモデルメニューで、プロバイダーの区切りが見やすくなりました。バー、枠、色から「設定 > 外観」で選べます。",
+        "pl": "Menu modeli agentów: dostawcy są wyraźnie oddzieleni paskiem, ramkami lub kolorami. Wybierasz w Ustawienia > Wygląd.",
+        "pt": "Menu de modelos dos agentes: os provedores ficam bem separados, com barra, quadros ou cores. Você escolhe em Configurações > Aparência.",
+        "ru": "Меню моделей агентов: провайдеры чётко разделены полосой, рамками или цветами. Выбор в разделе Настройки > Оформление.",
+        "tr": "Ajanların model menüsü: sağlayıcılar şerit, kutu ya da renkle açıkça ayrılır. Ayarlar > Görünüm altında seçersin.",
+        "zh": "智能体的模型菜单：提供方现在清楚分开，可选横条、方框或颜色，在“设置 > 外观”中选择。"
+      },
+      {
         "de": "Lokale Modelle jetzt auch mit OpenCode und Pi. Oh My Pi, Aider, Qwen Code und Kimi nutzen alle sechs Server, Goose fünf, auch Unsloth.",
         "en": "Local models now also in OpenCode and Pi. Oh My Pi, Aider, Qwen Code and Kimi use all six servers, Goose five, Unsloth included.",
         "el": "Τοπικά μοντέλα και σε OpenCode και Pi. Oh My Pi, Aider, Qwen Code και Kimi χρησιμοποιούν και τους έξι διακομιστές, το Goose πέντε.",

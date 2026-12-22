@@ -57,6 +57,9 @@ const QUALITY_KEYS: Readonly<Record<QuantQuality, MessageKey>> = {
   small: "hf.quality.small",
 };
 
+/** Every quality word, to give their column its width. */
+export const QUALITY_LABELS: readonly MessageKey[] = Object.values(QUALITY_KEYS);
+
 /** The quality word for a quantization ("good"), or "" when its name states no bits. */
 export function qualityLabel(quant: string, t: Translate): string {
   const quality = quantQuality(quant);

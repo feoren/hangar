@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator, I18nContext } from "./i18n";
 import { modelSections, type LocalLlmState } from "./localLlm";
+import { MODEL_GROUPS, type ModelGroups } from "./modelGroups";
 import { ModelFlyout } from "./ModelMenu";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -49,16 +50,20 @@ afterEach(() => {
   host.remove();
 });
 
-function open(count: number) {
+function open(count: number, groups: ModelGroups = "colors") {
   const onBack = vi.fn();
   const onClose = vi.fn();
-  const sections = modelSections({ name: "Aider", localSources: ["ollama"] }, state(count));
+  const sections = modelSections(
+    { name: "Aider", models: [{ id: "opus", label: "Opus" }], localSources: ["ollama"] },
+    state(count - 1),
+  );
   act(() => {
     root.render(
       <I18nContext.Provider value={t}>
         <ModelFlyout
           program="Aider"
           sections={sections}
+          groups={groups}
           place={{ x: 0, y: 0, flipAbove: 0 }}
           autoFocus
           anchor={createRef()}
@@ -133,5 +138,40 @@ describe("the model filter", () => {
     expect(onBack).not.toHaveBeenCalled();
     key(field(), "Escape");
     expect(onBack).toHaveBeenCalled();
+  });
+});
+
+describe("the groups", () => {
+  const groups = () =>
+    Array.from(document.querySelectorAll('[role="menu"] [role="group"]'), (group) => {
+      const name = document.getElementById(group.getAttribute("aria-labelledby") ?? "");
+      return name?.textContent;
+    });
+
+  for (const look of MODEL_GROUPS) {
+    it(`have a name each and are one list for the keyboard with "${look}"`, () => {
+      open(12, look);
+      expect(document.querySelector(".model-menu")?.classList.contains(`groups-${look}`)).toBe(
+        true,
+      );
+      expect(groups()).toEqual(["Aider Cloud", "Ollama Local · 11 models"]);
+      // From the last row of a group to the first one of the next, and back.
+      const first = document.activeElement;
+      expect(first?.textContent).toContain("Opus");
+      key(first, "ArrowDown");
+      const next = document.activeElement;
+      expect(next?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("ollama");
+      key(next, "ArrowUp");
+      expect(document.activeElement).toBe(first);
+      key(first, "End");
+      expect(document.activeElement?.closest("[data-tone]")).toBe(next?.closest("[data-tone]"));
+    });
+  }
+
+  it("keep saying how many models a server holds while the filter narrows them", () => {
+    open(12);
+    type("qwen");
+    expect(rows()).toHaveLength(2);
+    expect(groups()).toEqual(["Ollama Local · 11 models"]);
   });
 });

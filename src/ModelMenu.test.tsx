@@ -3,6 +3,8 @@
 // The model flyout of a program row (ADR 0022): its rows and where it goes. Opening it on hover
 // and with the keyboard is tested with the row (ProgramRow.test.tsx).
 
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -11,13 +13,18 @@ import { createTranslator, getCurrentLanguage, setCurrentLanguage } from "./i18n
 import { modelSections, parseLocalLlmState, type LocalLlmState } from "./localLlm";
 import { flyoutPlace, modelMenuItems } from "./ModelMenu";
 import { openedLights } from "./modelMenuRows";
-import type { PopupItem } from "./PopupMenu";
+import { PopupMenu, type PopupItem } from "./PopupMenu";
 
-/** The text a row's end shows: tags, size and the light's word (the dots are hidden from it). */
+/** What a row says beside its name: the tag, size, light and memory (the dots are hidden). */
 function metaText(item: PopupItem | undefined): string {
   if (item?.type !== "action" || item.meta === undefined) return "";
   const host = document.createElement("div");
-  host.innerHTML = renderToStaticMarkup(<>{item.meta}</>);
+  host.innerHTML = renderToStaticMarkup(
+    <>
+      {item.tag}
+      {item.meta}
+    </>,
+  );
   return Array.from(host.querySelectorAll("span:not([aria-hidden])"))
     .filter((span) => span.children.length === 0)
     .map((span) => span.textContent)
@@ -91,9 +98,9 @@ describe("modelMenuItems", () => {
       "Opus 5.5",
       "# Ollama",
       // "loaded" is a tag of its own, then the size, then the light's word.
-      "qwen3:8b / loaded | 4.9 GB | Smooth",
+      "qwen3:8b / loaded | 4.9 GB | Smooth | Split unknown",
       "# LM Studio",
-      "Qwen3 8B / Size unknown",
+      "Qwen3 8B / Size unknown | Split unknown",
     ]);
     // Every source has its mark beside its name.
     const marks = items.flatMap((item) => (item.type === "heading" ? [item.icon] : []));
@@ -142,7 +149,7 @@ describe("modelMenuItems", () => {
     expect(labels).toEqual(["c:8b", "a:8b", "b:8b", "zz:70b"]);
   });
 
-  it("cuts a long name in its middle and keeps it whole for screen readers and the tooltip", () => {
+  it("cuts a long name in its middle and keeps it whole for screen readers and the tooltip", async () => {
     const long = "hf.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M";
     const sections = modelSections(
       { name: "Aider", localSources: ["ollama"] },
@@ -160,8 +167,27 @@ describe("modelMenuItems", () => {
     );
     if (row?.type !== "action") throw new Error("no row");
     expect(row.label).toBe(long);
-    expect(row.shortLabel).toMatch(/^hf\.co\/unsloth\/.*….*GGUF:Q4_K_M$/);
     expect(row.title).toContain(long);
+    // Drawn, the start shrinks and the end stays: together they are the whole name.
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(
+        <PopupMenu items={[row]} label="Models" position={{ x: 0, y: 0 }} onClose={vi.fn()} />,
+      );
+      await Promise.resolve();
+    });
+    const label = host.querySelector(".menu-item.halves .menu-label");
+    const start = label?.querySelector(".cut-start");
+    const end = label?.querySelector(".cut-end");
+    expect(end?.textContent).toBe("ct-GGUF:Q4_K_M");
+    expect(`${start?.textContent ?? ""}${end?.textContent ?? ""}`).toBe(long);
+    expect([start, end].every((part) => part?.getAttribute("aria-hidden") === "true")).toBe(true);
+    expect(label?.querySelector(".sr-only")?.textContent).toBe(long);
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
   });
 
   it("starts with the picked model", () => {
@@ -172,6 +198,54 @@ describe("modelMenuItems", () => {
     expect(onPick).toHaveBeenCalledWith({ source: "lmstudio", id: "qwen/qwen3-8b" });
     const opus = items.find((item) => item.type === "action" && item.label === "Opus 5.5");
     expect(opus?.type === "action" ? opus.title : null).toBe("Start Claude Code with Opus 5.5");
+  });
+});
+
+describe("what a group's heading says on the right", () => {
+  const model = (id: string) => ({ id, label: id, loaded: false });
+  const heads = (ollama: LocalLlmState["ollama"]) =>
+    modelMenuItems(
+      "Aider",
+      modelSections(
+        { name: "Aider", models: [{ id: "opus", label: "Opus" }], localSources: ["ollama"] },
+        { ...LOCAL, ollama },
+      ),
+      vi.fn(),
+      t,
+    ).flatMap((item) => (item.type === "heading" ? [[item.label, item.detail, item.tone]] : []));
+
+  it("tells the cloud from this computer, with the number of models", () => {
+    expect(heads({ running: true, models: [model("a")] })).toEqual([
+      ["Aider", "Cloud", "provider"],
+      ["Ollama", "Local · 1 model", "ollama"],
+    ]);
+    expect(heads({ running: true, models: [model("a"), model("b")] })[1]?.[1]).toBe(
+      "Local · 2 models",
+    );
+  });
+
+  it("does not claim that a server with an address of its own is on this computer", () => {
+    expect(heads({ running: true, custom: true, models: [model("a")] })[1]?.[1]).toBe(
+      "Own address · 1 model",
+    );
+  });
+
+  it("counts nothing for a server that does not run", () => {
+    expect(heads({ running: false, hint: "keyMissing", models: [] })[1]?.[1]).toBe("Local");
+  });
+
+  it("says neither for the quick picks", () => {
+    const [head] = modelMenuItems("Aider", [], vi.fn(), t, undefined, [
+      {
+        id: "fast",
+        nameKey: "preset.fast",
+        model: { source: "provider", id: "haiku" },
+        modelLabel: "Haiku",
+      },
+    ]);
+    expect(head).toMatchObject({ type: "heading", label: "Quick picks", tone: "presets" });
+    expect(head).not.toHaveProperty("detail");
+    expect(head?.type === "heading" && head.icon).toBeTruthy();
   });
 });
 
@@ -319,11 +393,12 @@ describe("the traffic light", () => {
       (item) => item.type === "action" && item.label === "glm-5:cloud",
     );
     const markup = metaMarkup(cloud);
-    expect(markup).toContain("fit-unknown");
-    expect(markup).not.toMatch(/fit-(green|yellow|red)/);
+    // Neither "size unknown" nor a light: where it runs is all there is to say.
+    expect(metaText(cloud)).toBe("Runs in the cloud");
+    expect(markup).not.toContain("model-fit-dots");
     expect(markup).not.toContain("mem-split");
     expect(markup).not.toContain("GB");
-    expect(cloud?.type === "action" ? cloud.title : "").toContain(t("fit.tipUnknown"));
+    expect(cloud?.type === "action" ? cloud.title : "").toContain("Runs in the cloud");
   });
 
   it("keeps a row's place and height when Magnitude's figures come later", () => {
@@ -361,9 +436,12 @@ describe("the traffic light", () => {
     expect(labels(after)).toEqual(["a", "b"]);
     // Opened anew, what runs well comes first.
     expect(labels(modelMenuItems("Aider", sections(true), vi.fn(), t))).toEqual(["b", "a"]);
+    // Two lines in both cases: the bar takes the place of the words that stood there.
     for (const item of [...before, ...after]) {
-      if (item.type === "action") expect(metaMarkup(item)).toContain("mem-split");
+      if (item.type === "action") expect(item.halves).toBe(true);
     }
+    expect(metaMarkup(before[2])).toContain("model-memory-note");
+    expect(metaMarkup(after[2])).toContain("mem-split");
   });
 
   it("shows where a model lies: reported while it is loaded, else the estimate", () => {

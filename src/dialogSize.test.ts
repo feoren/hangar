@@ -195,6 +195,10 @@ describe("dialogSizeKey", () => {
     );
   });
 
+  it("no longer takes the size chosen for the model search before it became a table", () => {
+    expect(dialogSizeKey("hf-dialog", "x")).toBe("hangar.dialogSize.hf-dialog@2");
+  });
+
   it("falls back to a fixed title id, never to one React made up", () => {
     expect(dialogSizeKey(undefined, "close-title")).toBe("hangar.dialogSize.close-title");
     expect(dialogSizeKey("", "«r3»-title")).toBe("hangar.dialogSize.dialog");

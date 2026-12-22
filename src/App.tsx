@@ -9509,6 +9509,7 @@ export function App() {
           waitThresholdMs={waitThresholdMs(settings.waitMinutes)}
           peekRequest={peekRequest}
           rowLayout={activeRowLayout(settings)}
+          modelGroups={settings.modelGroups}
           rowLines={settings.rowLines}
           onRowLines={showRowLines}
           peekLines={(id) => {

@@ -62,6 +62,14 @@ export type PopupItem =
       detail?: string;
       /** Cells at the row's end, before the hint: a model's size and traffic light. */
       meta?: React.ReactNode;
+      /**
+       * Two lines in two equal halves, for rows people compare: the name and `tag` top left; `meta`
+       * brings the cells below it and on the right (styles: `.menu-item.halves`). A long name gives
+       * way in its middle, as far as its half is too narrow for it.
+       */
+      halves?: boolean;
+      /** A short mark right after the name, never cut: "loaded". Only with `halves`. */
+      tag?: React.ReactNode;
       /** A row that adds something ("Add model …"): it stands out from the choices around it. */
       accent?: boolean;
       shortcut?: string;
@@ -105,7 +113,16 @@ export type PopupItem =
     }
   | { type: "separator"; key: string }
   /** Small caption above a group of entries, with an optional mark; not focusable. */
-  | { type: "heading"; key: string; label: string; icon?: React.ReactNode }
+  | {
+      type: "heading";
+      key: string;
+      label: string;
+      icon?: React.ReactNode;
+      /** A few quiet words at the end of the line. Only with `grouped`. */
+      detail?: string;
+      /** Names the group's color for the styles (`data-tone`). Only with `grouped`. */
+      tone?: string;
+    }
   /**
    * A short sentence in the menu, e.g. why an option is missing; not focusable. `describes`
    * names the key of the entry it explains: screen readers read it along with that entry.
@@ -115,6 +132,9 @@ export type PopupItem =
       key: string;
       label: string;
       describes?: string;
+      /** The label is a model's name: one line, cut in its middle when long, `tag` beside it. */
+      named?: boolean;
+      tag?: React.ReactNode;
       meta?: React.ReactNode;
       title?: string;
     };
@@ -141,6 +161,11 @@ interface SubmenuAnchor {
 
 interface Props {
   items: readonly PopupItem[];
+  /**
+   * Each heading and the rows up to the next one form a group, for screen readers and for the
+   * styles (`.menu-group`). Focus and keys stay those of one list.
+   */
+  grouped?: boolean;
   filter?: PopupFilter | undefined;
   /** Name of the menu for screen readers. */
   label: string;
@@ -183,6 +208,25 @@ function secondariesOf(item: PopupItem | undefined): readonly PopupSecondary[] {
   return "run" in secondary ? [secondary] : secondary;
 }
 
+type PopupHeading = Extract<PopupItem, { type: "heading" }>;
+
+/** The rows under each heading, with their place in the whole list; `null`: before the first. */
+function groupItems(items: readonly PopupItem[]) {
+  const groups: {
+    heading: PopupHeading | null;
+    rows: { item: PopupItem; index: number }[];
+  }[] = [];
+  items.forEach((item, index) => {
+    if (item.type === "heading") groups.push({ heading: item, rows: [] });
+    else {
+      const last = groups[groups.length - 1];
+      if (last === undefined) groups.push({ heading: null, rows: [{ item, index }] });
+      else last.rows.push({ item, index });
+    }
+  });
+  return groups;
+}
+
 /** A drag of a reorderable row, from pointer down to release. */
 interface RowDrag {
   key: string;
@@ -202,6 +246,7 @@ interface RowDrag {
  */
 export function PopupMenu({
   items,
+  grouped = false,
   filter,
   label,
   position,
@@ -627,6 +672,203 @@ export function PopupMenu({
     return "";
   };
 
+  const renderItem = (item: PopupItem, index: number) => {
+    if (item.type === "separator") {
+      return <li key={item.key} role="separator" className="menu-separator" />;
+    }
+    if (item.type === "heading") {
+      return (
+        <li key={item.key} role="presentation" className="menu-heading">
+          {item.icon}
+          {item.label}
+        </li>
+      );
+    }
+    if (item.type === "note") {
+      return (
+        <li
+          key={item.key}
+          id={`${noteId}-${String(index)}`}
+          role="presentation"
+          className="menu-note"
+          title={item.title}
+        >
+          {item.named === true ? (
+            <span className="menu-note-name">
+              <CutName name={item.label} />
+              {item.tag}
+            </span>
+          ) : (
+            item.label
+          )}
+          {item.meta}
+        </li>
+      );
+    }
+    const buttonsAtEnd = secondariesOf(item);
+    const remove = item.remove;
+    const sub = item.submenu;
+    const subOpen = sub !== undefined && submenu?.key === item.key ? submenu : null;
+    return (
+      <li
+        key={item.key}
+        className={
+          (buttonsAtEnd.length > 0 || remove
+            ? `menu-entry with-secondary${remove ? " removable" : ""}`
+            : "menu-entry") +
+          (item.reorder ? " reorderable" : "") +
+          dragClass(item.key)
+        }
+        role="none"
+        onPointerMove={
+          subOpen === null
+            ? undefined
+            : () => {
+                // Back on the row or inside its submenu: it stays.
+                cancelSubmenuTimer();
+              }
+        }
+      >
+        <button
+          type="button"
+          role={
+            item.current === undefined
+              ? "menuitem"
+              : item.toggle === true
+                ? "menuitemcheckbox"
+                : "menuitemradio"
+          }
+          aria-checked={item.current}
+          aria-describedby={notesFor.get(item.key)?.join(" ")}
+          ref={(element) => {
+            if (element) buttons.current.set(index, element);
+            else buttons.current.delete(index);
+          }}
+          tabIndex={index === current && secondaryAt < 0 ? 0 : -1}
+          className={
+            (item.current === true ? "menu-item current" : "menu-item") +
+            (item.quiet === true ? " quiet" : "") +
+            (item.accent === true ? " accent" : "") +
+            (item.halves === true ? " halves" : "") +
+            (subOpen === null ? "" : " open")
+          }
+          title={item.title}
+          disabled={item.disabled}
+          aria-haspopup={sub === undefined ? undefined : "menu"}
+          aria-expanded={sub === undefined ? undefined : subOpen !== null}
+          onPointerEnter={() => {
+            if (item.disabled === true || rowDrag.current?.started === true) return;
+            focusAt(index, -1);
+            hoverSubmenu(index);
+          }}
+          onPointerDown={
+            item.reorder === undefined
+              ? undefined
+              : (event) => {
+                  beginDrag(item.key, event);
+                }
+          }
+          onClick={(event) => {
+            if (swallowClick.current) {
+              swallowClick.current = false;
+              return;
+            }
+            if (event.shiftKey && buttonsAtEnd.length > 0) runSecondary(index, 0);
+            else activate(index);
+          }}
+        >
+          {item.icon}
+          <span className="menu-label">
+            {item.halves === true ? (
+              <CutName name={item.label} />
+            ) : item.shortLabel === undefined ? (
+              item.label
+            ) : (
+              <>
+                <span aria-hidden="true">{item.shortLabel}</span>
+                <span className="sr-only">{item.label}</span>
+              </>
+            )}
+            {item.detail && (
+              <span className="menu-detail">
+                <span aria-hidden="true"> · </span>
+                {item.detail}
+              </span>
+            )}
+            {item.tag}
+          </span>
+          {item.meta}
+          <span className="menu-hint" aria-hidden={sub === undefined ? undefined : true}>
+            {sub === undefined ? (item.shortcut ?? "") : "›"}
+          </span>
+        </button>
+        {subOpen !== null && sub !== undefined && (
+          <PopupMenu
+            // A submenu the pointer opened turns into one with focus on Right arrow.
+            key={subOpen.focus ? "focus" : "hover"}
+            items={sub.items}
+            label={sub.label}
+            position={{ x: subOpen.place.right, y: subOpen.place.top }}
+            beside={subOpen.place}
+            className="popup-submenu"
+            anchor={panel}
+            autoFocus={subOpen.focus}
+            onBack={() => {
+              showSubmenu(null, false);
+              focusAt(index, -1);
+            }}
+            onClose={onClose}
+          />
+        )}
+        {buttonsAtEnd.map((button, at) => (
+          <button
+            key={button.label}
+            type="button"
+            role={button.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            aria-checked={button.checked}
+            aria-label={button.label}
+            title={button.label}
+            ref={(element) => {
+              const id = `${String(index)}:${String(at)}`;
+              if (element) secondaries.current.set(id, element);
+              else secondaries.current.delete(id);
+            }}
+            tabIndex={index === current && secondaryAt === at ? 0 : -1}
+            className={
+              button.checked === true
+                ? "menu-secondary icon-button on"
+                : "menu-secondary icon-button"
+            }
+            disabled={item.disabled}
+            onPointerEnter={() => {
+              if (item.disabled === true) return;
+              focusAt(index, at);
+            }}
+            onClick={() => {
+              runSecondary(index, at);
+            }}
+          >
+            {button.icon}
+          </button>
+        ))}
+        {remove && (
+          <button
+            type="button"
+            className="menu-remove icon-button"
+            aria-label={remove.label}
+            title={remove.label}
+            tabIndex={-1}
+            onClick={() => {
+              runRemove(index);
+            }}
+          >
+            <CloseIcon size={12} />
+          </button>
+        )}
+      </li>
+    );
+  };
+
   return (
     <ul
       ref={panel}
@@ -657,191 +899,54 @@ export function PopupMenu({
           />
         </li>
       )}
-      {items.map((item, index) => {
-        if (item.type === "separator") {
-          return <li key={item.key} role="separator" className="menu-separator" />;
-        }
-        if (item.type === "heading") {
-          return (
-            <li key={item.key} role="presentation" className="menu-heading">
-              {item.icon}
-              {item.label}
-            </li>
-          );
-        }
-        if (item.type === "note") {
-          return (
-            <li
-              key={item.key}
-              id={`${noteId}-${String(index)}`}
-              role="presentation"
-              className="menu-note"
-              title={item.title}
-            >
-              {item.label}
-              {item.meta}
-            </li>
-          );
-        }
-        const buttonsAtEnd = secondariesOf(item);
-        const remove = item.remove;
-        const sub = item.submenu;
-        const subOpen = sub !== undefined && submenu?.key === item.key ? submenu : null;
-        return (
-          <li
-            key={item.key}
-            className={
-              (buttonsAtEnd.length > 0 || remove
-                ? `menu-entry with-secondary${remove ? " removable" : ""}`
-                : "menu-entry") +
-              (item.reorder ? " reorderable" : "") +
-              dragClass(item.key)
-            }
-            role="none"
-            onPointerMove={
-              subOpen === null
-                ? undefined
-                : () => {
-                    // Back on the row or inside its submenu: it stays.
-                    cancelSubmenuTimer();
-                  }
-            }
-          >
-            <button
-              type="button"
-              role={
-                item.current === undefined
-                  ? "menuitem"
-                  : item.toggle === true
-                    ? "menuitemcheckbox"
-                    : "menuitemradio"
-              }
-              aria-checked={item.current}
-              aria-describedby={notesFor.get(item.key)?.join(" ")}
-              ref={(element) => {
-                if (element) buttons.current.set(index, element);
-                else buttons.current.delete(index);
-              }}
-              tabIndex={index === current && secondaryAt < 0 ? 0 : -1}
-              className={
-                (item.current === true ? "menu-item current" : "menu-item") +
-                (item.quiet === true ? " quiet" : "") +
-                (item.accent === true ? " accent" : "") +
-                (subOpen === null ? "" : " open")
-              }
-              title={item.title}
-              disabled={item.disabled}
-              aria-haspopup={sub === undefined ? undefined : "menu"}
-              aria-expanded={sub === undefined ? undefined : subOpen !== null}
-              onPointerEnter={() => {
-                if (item.disabled === true || rowDrag.current?.started === true) return;
-                focusAt(index, -1);
-                hoverSubmenu(index);
-              }}
-              onPointerDown={
-                item.reorder === undefined
-                  ? undefined
-                  : (event) => {
-                      beginDrag(item.key, event);
-                    }
-              }
-              onClick={(event) => {
-                if (swallowClick.current) {
-                  swallowClick.current = false;
-                  return;
-                }
-                if (event.shiftKey && buttonsAtEnd.length > 0) runSecondary(index, 0);
-                else activate(index);
-              }}
-            >
-              {item.icon}
-              <span className="menu-label">
-                {item.shortLabel === undefined ? (
-                  item.label
-                ) : (
-                  <>
-                    <span aria-hidden="true">{item.shortLabel}</span>
-                    <span className="sr-only">{item.label}</span>
-                  </>
-                )}
-                {item.detail && (
-                  <span className="menu-detail">
-                    <span aria-hidden="true"> · </span>
-                    {item.detail}
-                  </span>
-                )}
-              </span>
-              {item.meta}
-              <span className="menu-hint" aria-hidden={sub === undefined ? undefined : true}>
-                {sub === undefined ? (item.shortcut ?? "") : "›"}
-              </span>
-            </button>
-            {subOpen !== null && sub !== undefined && (
-              <PopupMenu
-                // A submenu the pointer opened turns into one with focus on Right arrow.
-                key={subOpen.focus ? "focus" : "hover"}
-                items={sub.items}
-                label={sub.label}
-                position={{ x: subOpen.place.right, y: subOpen.place.top }}
-                beside={subOpen.place}
-                className="popup-submenu"
-                anchor={panel}
-                autoFocus={subOpen.focus}
-                onBack={() => {
-                  showSubmenu(null, false);
-                  focusAt(index, -1);
-                }}
-                onClose={onClose}
-              />
-            )}
-            {buttonsAtEnd.map((button, at) => (
-              <button
-                key={button.label}
-                type="button"
-                role={button.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                aria-checked={button.checked}
-                aria-label={button.label}
-                title={button.label}
-                ref={(element) => {
-                  const id = `${String(index)}:${String(at)}`;
-                  if (element) secondaries.current.set(id, element);
-                  else secondaries.current.delete(id);
-                }}
-                tabIndex={index === current && secondaryAt === at ? 0 : -1}
-                className={
-                  button.checked === true
-                    ? "menu-secondary icon-button on"
-                    : "menu-secondary icon-button"
-                }
-                disabled={item.disabled}
-                onPointerEnter={() => {
-                  if (item.disabled === true) return;
-                  focusAt(index, at);
-                }}
-                onClick={() => {
-                  runSecondary(index, at);
-                }}
-              >
-                {button.icon}
-              </button>
-            ))}
-            {remove && (
-              <button
-                type="button"
-                className="menu-remove icon-button"
-                aria-label={remove.label}
-                title={remove.label}
-                tabIndex={-1}
-                onClick={() => {
-                  runRemove(index);
-                }}
-              >
-                <CloseIcon size={12} />
-              </button>
-            )}
-          </li>
-        );
-      })}
+      {grouped
+        ? groupItems(items).map((group) => {
+            const { heading } = group;
+            if (heading === null)
+              return group.rows.map(({ item, index }) => renderItem(item, index));
+            const headingId = `${noteId}-group-${heading.key}`;
+            return (
+              <li key={heading.key} role="none" className="menu-group" data-tone={heading.tone}>
+                <ul role="group" aria-labelledby={headingId}>
+                  <li id={headingId} role="presentation" className="menu-heading">
+                    {heading.icon}
+                    <span className="menu-heading-name">{heading.label}</span>
+                    {heading.detail !== undefined && (
+                      <>
+                        {" "}
+                        <span className="menu-heading-detail">{heading.detail}</span>
+                      </>
+                    )}
+                  </li>
+                  {group.rows.map(({ item, index }) => renderItem(item, index))}
+                </ul>
+              </li>
+            );
+          })
+        : items.map(renderItem)}
     </ul>
+  );
+}
+
+/** How much of a long name's end always stays: size and quantization ("GGUF:Q4_K_M"). */
+const NAME_END = 14;
+
+/**
+ * A name that gives way in its middle, exactly as far as its column asks: the start shrinks with
+ * an ellipsis, the end stays. Screen readers get it whole.
+ */
+function CutName({ name }: { name: string }) {
+  const chars = Array.from(name);
+  if (chars.length <= NAME_END * 1.5) return <span className="cut-start">{name}</span>;
+  return (
+    <>
+      <span className="cut-start" aria-hidden="true">
+        {chars.slice(0, -NAME_END).join("")}
+      </span>
+      <span className="cut-end" aria-hidden="true">
+        {chars.slice(-NAME_END).join("")}
+      </span>
+      <span className="sr-only">{name}</span>
+    </>
   );
 }

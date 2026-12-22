@@ -27,22 +27,30 @@ order of the sizes).
 ## The dialog (since 2026-12-22)
 
 From the top: which server (a switch when more than one running server takes models), the search
-field, quick ways in, the installations, the list, and a legend of the memory bar's colors.
+field, quick ways in, the list, a legend of the memory bar's colors, and the installations.
 
 - **Quick ways in** are plain search words (`coder`, `4B`, `thinking`, empty for the most
   downloaded), because the search knows only names. A card's tags come from the name as well.
 - **Only what runs well** is on at first and counts what it holds back. A model runs well when a
   size fits the graphics card, or main memory on a computer without one; a model nothing is known
   about is not held back.
-- **A card** has the name in plain words (the full id in the tooltip), the maker, the light, the
-  memory bar, the download size with a quality word, and one strong install button for the
-  recommended size. "Other sizes" opens the rest with a quiet button each, then the technical
-  name, downloads and license. A gated repo says why it has no button.
+- **The list is a table** with fixed columns: model (name in plain words, the full id in the
+  tooltip, maker, tags), speed (the light), memory (the bar over its figures), download (size and
+  a quality word) and the action, one strong install button for the recommended size. "Other
+  sizes" opens the rest in the same columns with a quiet button each, then the technical name,
+  downloads and license. A gated repo says why it has no button. Below 760 px of list width a row
+  has two lines with fixed places again.
+- **Column widths** do not depend on what is loaded: every row is a CSS `subgrid` of the table, and
+  the heading row carries, unseen, the longest text each column can get in the language (`ColumnHead` in
+  `ModelColumns.tsx`). A cell that spans columns asks for no width of its own (`width: 0;
+  min-width: 100%`), otherwise a long sentence would widen them.
 - **The memory bar** shows VRAM, RAM and SSD: solid when the server reports it for a loaded model,
   hatched with "about" when it is the estimate of [[local-model-fit]]. The tooltip rounds the same
   way, so one figure never reads as two.
-- **Installations** of every server stand above the list with progress, remaining time and
-  "Cancel" where it works. Whether a model is installed is what Ollama's and Magnitude's own list
+- **Installations** of every server stand at the foot of the dialog, where room for one is always
+  kept (more take theirs from the list's lower end, so no row moves), with progress, remaining time and
+  "Cancel" where it works. They use the list's columns (`ColumnWidths` in `ModelColumns.tsx`), as
+  does the last line with the note and "Close". Whether a model is installed is what Ollama's and Magnitude's own list
   says, so a removed one can be installed again; right after a download the installation counts
   until the list has named the model once. LM Studio's list does not tell the variant, so there
   only the installation is known.
@@ -205,6 +213,25 @@ The list asks as for the others; Magnitude's first check of a repository can tak
 list says so. Too big may come without a need; the light then stays red without a figure. Versions carry Magnitude's own names
 (`Q4_0 · QAD`). Failures midway, a stalled download and macOS or Linux are [UNVERIFIED]: covered
 by tests with a stand-in only.
+
+## Groups in the model menu of the agents
+
+Each provider is a group (`role="group"`, named by its heading) with a mark, its name and, at the
+right, "Cloud" or "Local · N models"; the count stays whole while the filter narrows the rows.
+
+- **Three looks**, chosen under Settings > Appearance (`modelGroups`: `bar`, `boxes`, `colors`):
+  a bar that stays on top while scrolling, a box per group, or a colored edge and name. An unknown
+  or missing value means `colors`. The setting lives in the frontend settings and syncs with them.
+- **Colors** are the `--group-*` tokens; a test holds each at 4.5:1 or more in every appearance.
+  The name always stands beside the color.
+- **A server with an address of its own** says "Own address", not "Local": the address may be
+  another computer or this one with another port, and the menu does not guess which.
+- **"Too big for your PC"** appears only for a model that is not loaded, on a server without an own
+  address. Otherwise the row says that it runs in the cloud or that the split is not known.
+- The field and the bar are sticky; `scroll-padding-top` keeps a focused row clear of them.
+
+**Low windows:** up to 640 px of height the add dialog gives up the room kept for downloads; the
+downloads scroll within themselves and the list keeps at least 60 px, so "Close" stays inside.
 
 ## The installation as a state
 

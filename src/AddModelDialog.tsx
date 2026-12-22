@@ -4,8 +4,9 @@
 // the model itself; Hangar only asks and shows how far it is. Every request goes through the
 // backend, which alone talks to Hugging Face.
 //
-// This is the frame: which server, the search field with its quick ways in, and the downloads of
-// every server (ModelDownloads.tsx). ModelResults.tsx lists what a search finds.
+// This is the frame: which server, the search field with its quick ways in, and at the bottom the
+// downloads of every server (ModelDownloads.tsx), in a place kept free for them. ModelResults.tsx
+// lists what a search finds.
 
 import { useEffect, useId, useState } from "react";
 
@@ -15,6 +16,7 @@ import { getCurrentLanguage, useT } from "./i18n";
 import { ServerMark } from "./LocalLlmBadges";
 import { installTarget, LOCAL_SERVERS, SERVER_NAMES, type InstallServer } from "./localLlm";
 import { installKey } from "./ModelCard";
+import { ColumnWidths } from "./ModelColumns";
 import { ModelDownloads } from "./ModelDownloads";
 import {
   installFor,
@@ -64,7 +66,7 @@ export function AddModelDialog(props: {
   const [onlyGood, setOnlyGood] = useState(true);
   const [startErrors, setStartErrors] = useState<Record<string, HubError>>({});
   const [starting, setStarting] = useState<ReadonlySet<string>>(new Set());
-  // The installations to show above the list: every one seen running or started here. One that
+  // The installations to show below the list: every one seen running or started here. One that
   // ended earlier is history.
   const [followed, setFollowed] = useState<ReadonlySet<number>>(new Set());
   const [dismissed, setDismissed] = useState<ReadonlySet<number>>(new Set());
@@ -153,8 +155,8 @@ export function AddModelDialog(props: {
       // A new try takes the place of the one that failed.
       installFor(installs, view.server, view.repo, view.quant) === view,
   );
-  // A refused new try is said once: in the row above the list that offers it, else on the card.
-  const toldAbove = new Set(
+  // A refused new try is said once: in the download row that offers it, else on the card.
+  const toldThere = new Set(
     downloads
       .filter((view) => view.phase === "failed")
       .map((view) => installKey(view.server, view.repo, view.quant)),
@@ -220,17 +222,6 @@ export function AddModelDialog(props: {
           </button>
         ))}
       </div>
-      <ModelDownloads
-        views={downloads}
-        starting={starting}
-        startErrors={startErrors}
-        language={language}
-        onCancel={(job) => hub.cancel(job)}
-        onRetry={(view) => {
-          install(view.server, view.repo, view.quant);
-        }}
-        onDismiss={dismiss}
-      />
       <ModelResults
         // Another server or search is another list: nothing of the old one may slip in.
         key={`${target}\n${applied}`}
@@ -244,16 +235,41 @@ export function AddModelDialog(props: {
         settled={settled}
         starting={starting}
         startErrors={Object.fromEntries(
-          Object.entries(startErrors).filter(([key]) => !toldAbove.has(key)),
+          Object.entries(startErrors).filter(([key]) => !toldThere.has(key)),
         )}
         onInstall={install}
         language={language}
       />
+      <div className="hf-activity">
+        <div className="hf-activity-room">
+          {downloads.length > 0 && (
+            <ModelDownloads
+              server={target}
+              views={downloads}
+              starting={starting}
+              startErrors={startErrors}
+              language={language}
+              onCancel={(job) => hub.cancel(job)}
+              onRetry={(view) => {
+                install(view.server, view.repo, view.quant);
+              }}
+              onDismiss={dismiss}
+            />
+          )}
+        </div>
+      </div>
       <div className="hf-footer">
-        <p className="hf-footer-hint">{t("hf.footer", { server })}</p>
-        <button type="button" className="secondary-button" onClick={props.onClose}>
-          {t("common.close")}
-        </button>
+        <div className="hf-table">
+          <ColumnWidths server={target} language={language} />
+          <div className="hf-foot">
+            <p className="hf-footer-hint">
+              {downloads.some(isActive) ? t("hf.continuesAll") : t("hf.footer", { server })}
+            </p>
+            <button type="button" className="secondary-button hf-close" onClick={props.onClose}>
+              {t("common.close")}
+            </button>
+          </div>
+        </div>
       </div>
     </Dialog>
   );

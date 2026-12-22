@@ -167,12 +167,32 @@ describe("the menu of a server's pill", () => {
     open("ollama");
     expect(rows()).toEqual(["Find and install models", "Settings"]);
     expect(menu()?.textContent).toContain("Ollama is running · 7 models");
-    expect(menu()?.textContent).toContain("m1 · loaded");
+    const names = Array.from(menu()?.querySelectorAll(".menu-note-name") ?? []);
+    expect(names.map((name) => name.textContent)).toEqual(["m1loaded", "m2", "m3", "m4", "m5"]);
+    expect(names[0]?.querySelector(".model-loaded")?.textContent).toBe("loaded");
     expect(menu()?.textContent).toContain("and 2 more");
     expect(menu()?.textContent).not.toContain("m6");
     await choose("Find and install models");
     expect(onAddModel).toHaveBeenCalledWith("ollama");
     expect(menu()).toBeNull();
+  });
+
+  it("calls a model too big only where it was judged for this computer and is not loaded", () => {
+    const red = (id: string) => ({ ...model(id), fit: { level: "red" as const } });
+    const shown = (ollama: LocalLlmState["ollama"]) => {
+      act(() => {
+        root.render(
+          <I18nContext.Provider value={t}>
+            <LocalLlmBadges state={{ ...MENU_STATE, ollama }} onSettings={onSettings} />
+          </I18nContext.Provider>,
+        );
+      });
+      return menu()?.textContent.match(/Too big for your PC/g)?.length ?? 0;
+    };
+    open("ollama");
+    // "m1" is loaded, "m2" is not.
+    expect(shown({ running: true, models: [red("m1"), red("m2")] })).toBe(1);
+    expect(shown({ running: true, custom: true, models: [red("m1"), red("m2")] })).toBe(0);
   });
 
   it("shows where a loaded model lies", () => {

@@ -73,7 +73,7 @@ describe("the filter", () => {
 
   it("keeps only sections with a match, without their own rows", () => {
     expect(filterSections(sections, "qwen")).toEqual([
-      { source: "ollama", heading: "Ollama", entries: [entry("qwen3:8b", "green")] },
+      { source: "ollama", heading: "Ollama", entries: [entry("qwen3:8b", "green")], total: 2 },
     ]);
     expect(filterSections(sections, "  ")).toEqual(sections);
     expect(filterSections(sections, "gemma")).toEqual([]);

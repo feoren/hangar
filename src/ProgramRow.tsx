@@ -27,6 +27,7 @@ import { headingFor, type PointerPoint } from "./menuNav";
 import { rowMoveStep } from "./shortcuts";
 import { flyoutPlace, ModelFlyout, type CloudActions, type FlyoutPlace } from "./ModelMenu";
 import type { BadgeLook } from "./programPrefs";
+import { DEFAULT_MODEL_GROUPS, type ModelGroups } from "./modelGroups";
 import type { ModelPreset } from "./modelPresets";
 
 /** How long the pointer rests on a row before its flyout opens: passing over it does nothing. */
@@ -378,6 +379,8 @@ export function ProgramRow(props: {
   updateAvailable: boolean;
   /** Empty: the program offers no model choice and the row opens no flyout. */
   models: readonly ModelSection[];
+  /** How the flyout sets its groups apart (a setting). */
+  groups?: ModelGroups;
   /** The cloud rows of the flyout: the search and the way to Settings (ADR 0038). */
   cloud?: CloudActions;
   /** The start presets at the top of the flyout. */
@@ -496,6 +499,7 @@ export function ProgramRow(props: {
           key={open.focus ? "focus" : "hover"}
           program={props.name}
           sections={props.models}
+          groups={props.groups ?? DEFAULT_MODEL_GROUPS}
           place={open.place}
           autoFocus={open.focus}
           anchor={row}
