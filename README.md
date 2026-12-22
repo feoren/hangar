@@ -49,8 +49,8 @@ your own accounts, on your own machine. The desktop app is open source under the
 
 ### Sessions and agents
 
-- **Every agent in one window.** Claude Code, Codex CLI, Gemini CLI, Aider and 20 more command-line
-  tools are detected automatically and start with one click, each with its own icon in one
+- **Every agent in one window.** Claude Code, Codex CLI, Gemini CLI, Aider and many more command-line
+  tools (23 agents in all) are detected automatically and start with one click, each with its own icon in one
   consistent style. PowerShell, Command Prompt, WSL and any other command work the same way.
 - **Recently opened.** The sidebar keeps the sessions you started last, with program, folder, title
   and when you used them, in a group of its own above New session. One click starts one again in
@@ -287,8 +287,9 @@ your own accounts, on your own machine. The desktop app is open source under the
 
 - **Private or team sessions.** A private session runs right in your folder. A team session gets its
   own Git worktree, is visible to your team, and Hangar's agent gate asks before the agent edits a
-  file another session is working on. Claude Code, Codex CLI, OpenCode, Pi, GitHub Copilot CLI,
-  Cursor CLI and OpenCode 2 can run as team sessions, and Kimi Code once you switch on its entry
+  file another session is working on. Claude Code, Codex CLI, OpenCode 1 and 2, Pi, GitHub Copilot CLI,
+  Cursor CLI, Gemini CLI, Qwen Code, Droid, Mistral Vibe, Crush, Oh My Pi, Kode CLI, Goose, OpenClaw
+  and Cline CLI can run as team sessions, and Kimi Code once you switch on its entry
   under _Settings > Security_ (Hangar then keeps one marked hook in your Kimi configuration). Team
   sessions are part of the Team plan.
 - **Remembered answers.** Tell the gate "always" or "never" for a file or folder of a project, and it
