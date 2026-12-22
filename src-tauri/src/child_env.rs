@@ -173,8 +173,9 @@ pub type Fix = (String, Option<String>);
 /// - the runtime's own variables ([`APPIMAGE_RUNTIME`]) go;
 /// - in every other variable whose value names the mount point, the `:`-separated entries inside
 ///   it go; a variable with nothing left goes;
-/// - `GDK_BACKEND=x11` and an empty `GTK_THEME` go: the hook sets both unconditionally, so inside
-///   the image they never are the user's own.
+/// - `GDK_BACKEND=x11` and `GTK_THEME` go: the hook overwrites them (`GTK_THEME` was empty in its
+///   older version, `Adwaita:light` or `Adwaita:dark` since), so inside the image they never are
+///   the user's own.
 ///
 /// Nothing changes unless both `APPIMAGE` and an absolute `APPDIR` other than `/` are set and
 /// Hangar's own executable `exe` lies inside `APPDIR`: only then did this image set them. An
@@ -210,7 +211,7 @@ pub fn appimage_fixes<'a>(
     for (name, value) in &inherited {
         if APPIMAGE_RUNTIME.contains(name)
             || (*name == "GDK_BACKEND" && *value == "x11")
-            || (*name == "GTK_THEME" && value.is_empty())
+            || *name == "GTK_THEME"
         {
             fixes.push(((*name).to_owned(), None));
         } else if value.contains(appdir) {
@@ -757,7 +758,7 @@ mod tests {
         ("ARGV0", "./Hangar.AppImage"),
         ("OWD", "/home/x"),
         ("GDK_BACKEND", "x11"),
-        ("GTK_THEME", ""),
+        ("GTK_THEME", "Adwaita:light"),
         (
             "GDK_PIXBUF_MODULE_FILE",
             "/tmp/.mount_HangarAb12/usr/lib/gdk-pixbuf-2.0/loaders.cache",
