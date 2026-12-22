@@ -431,7 +431,7 @@ Team features need the Team plan; the free plan is for one person. See
 ## The Hangar family
 
 Hangar is at the center, alongside apps for notes, files and backups and a server of your own for
-teams. Hangar, Hangar Note, Hangar Drive and Hangar Backup are open source (MIT), hangar-server is
+teams. Hangar, Hangar Note, Hangar Drive and Hangar Backup are open source (MIT), Hangar Server is
 source-available (Elastic License 2.0). Hangar Backup is at an early stage and has no release yet;
 the others are in beta.
 
@@ -441,7 +441,7 @@ the others are in beta.
 | **[Hangar Note](https://github.com/feoren/hangar-note)**     | Your Hangar notes in an app of their own and as sticky notes on the desktop, with encrypted project notes for you alone or your whole team.                                                                                                                                                                                                                      | Windows 10 and 11                              |
 | **[Hangar Drive](https://github.com/feoren/hangar-drive)**   | Keeps your folders the same on all your computers, end-to-end encrypted, through a server you run yourself, which also keeps every version as a backup.                                                                                                                                                                                                          | Windows 10 and 11                              |
 | **[Hangar Backup](https://github.com/feoren/hangar-backup)** | Backups of Windows, Linux and macOS computers to your own server in Docker. Full, incremental and differential backups with AES-encrypted storage and deduplication, restore of whole folders or single files from the web interface. A small agent on each computer is added in one step from the browser, keeps its own schedule and resumes interrupted runs. | Windows, Linux, macOS (agent), Docker (server) |
-| **[hangar-server](https://github.com/feoren/hangar-server)** | Your team's own server, end-to-end encrypted and installed with one command. Free for one person, teams need a license.                                                                                                                                                                                                                                          | Linux (Docker or native), x86_64 and ARM64     |
+| **[Hangar Server](https://github.com/feoren/hangar-server)** | Your team's own server, end-to-end encrypted and installed with one command. Free for one person, teams need a license.                                                                                                                                                                                                                                          | Linux (Docker or native), x86_64 and ARM64     |
 
 ## Getting started
 
@@ -494,7 +494,7 @@ Teams that already exist keep their members. See
   compares a safety number and confirms it.
 - **You choose what is shared.** Sharing is switched on per project and per folder, and Hangar works
   fully without an account.
-- **Your own server.** Run the source-available [hangar-server](https://github.com/feoren/hangar-server)
+- **Your own server.** Run the source-available [Hangar Server](https://github.com/feoren/hangar-server)
   yourself and enter its address in _Settings > Account_; _Test connection_ checks it step by step.
   Without a license it serves one person; teams on your own server need a license from the
   [pricing](https://hangar.feoren.com/pricing) page.
@@ -538,7 +538,7 @@ exactly as it does in any other terminal.
 **What does it cost?**
 The desktop app is free and open source under the MIT license, and so is everything you do alone.
 The free plan is for one person, for private use. Teams need the Team plan, and a self-hosted
-hangar-server needs a license for teams. Prices are on the
+Hangar Server needs a license for teams. Prices are on the
 [pricing page](https://hangar.feoren.com/pricing).
 
 **Why does Windows show a SmartScreen warning when I install?**
