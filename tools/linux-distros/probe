@@ -1,0 +1,21 @@
+#!/bin/bash
+# The program of the test session. It is no shell by name, so Hangar gives it what an agent gets:
+# hangar-send on PATH and a token for it. It waits for a typed line (input reaches the session),
+# reports into probe.txt and ends, which makes Hangar send a notification.
+: >/shared/probe.ready
+echo "probe ready"
+read -r line
+{
+  echo "typed=$line"
+  echo "size=$(stty size 2>/dev/null)"
+  echo "term=$TERM"
+  echo "send=$(command -v hangar-send)"
+  hangar-send --members >/dev/null 2>&1
+  echo "send_exit=$?"
+  # The value is this test's own marker, never a real secret.
+  echo "secret=${HANGAR_PROBE_SECRET:-none}"
+  echo "leaked=$(env | grep -E '^(APPDIR|APPIMAGE|ARGV0|OWD|GTK_PATH|GIO_MODULE_DIR|GDK_PIXBUF_MODULE_FILE)=|\.mount_' | cut -d= -f1 | tr '\n' ',')"
+} >"/shared/probe.txt.part"
+mv "/shared/probe.txt.part" "/shared/probe.txt"
+echo "probe done"
+sleep "${PROBE_LINGER:-4}"

@@ -1,0 +1,9 @@
+# The desktop the tested containers draw on: an X server, a window manager, a session bus and the
+# three desktop services Hangar talks to. It runs in a container of its own, so the distribution
+# under test holds Hangar, what its package pulled in, and nothing else.
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update -qq \
+  && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+    xvfb x11-utils xterm openbox xdotool wmctrl imagemagick dbus gnome-keyring libsecret-tools \
+    python3-dbus python3-gi \
+  && rm -rf /var/lib/apt/lists/*

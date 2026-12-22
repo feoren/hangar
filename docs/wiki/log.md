@@ -2853,3 +2853,7 @@ Pages changed: [[linux-packages-measurement]], [[linux-bundling-reading]], [[001
 UTF-8 locale for sessions, no update from a read-only or translocated app, a CI start test with a
 real session, keychain and updater tests, notarization of the .dmg. Nothing run on a Mac yet.
 Pages changed: [[macos-signing-reading]], [[0017-macos-release]], [[release-rollout]], index.
+
+## [2026-12-22] ingest | Hangar on Linux distributions
+The 0.23.0 bundles installed and driven in containers of sixteen distributions and on desktops in virtual machines, with the update dialog. Two flaws found and fixed: the notification without an icon, the window that grew at every start on GNOME with Wayland.
+Pages changed: [[linux-distributions-measurement]], [[linux-distributions]], [[freedesktop-notifications]], [[0007-detachable-side-panel]], [[0013-linux-release]], index.

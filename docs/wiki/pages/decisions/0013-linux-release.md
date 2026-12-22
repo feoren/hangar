@@ -89,6 +89,11 @@ the AppIndicator extension) lost the window on close, so `src-tauri/src/tray.rs`
 on Wayland only); and endless
 animations cost several cores where everything is drawn in software (open).
 
+**More distributions** (2026-12-22, [[linux-distributions-measurement]]): the bundles were
+installed and driven in containers of sixteen distributions, and in Fedora 45 (GNOME), Linux
+Mint 22.3 (Cinnamon) and Arch (Plasma) as virtual machines. Which system takes which format is in
+[[linux-distributions]].
+
 **Launcher count** (`src-tauri/src/launcher_badge.rs`, command `set_launcher_count`): Hangar
 emits `com.canonical.Unity.LauncherEntry` `Update` with `application://<desktop id>` and the
 properties `count` (int64) and `count-visible` (false for 0) on the session bus through zbus
@@ -203,6 +208,7 @@ script could already start programs through the terminal sessions, so nothing ne
 ## Evidence
 - `raw/2026-11-18-linux-appimage-wsl-run.md`: first CI build (glibc 2.34, .deb Depends, `hangar-send` in both bundles) and a first run of the AppImage in WSLg.
 - `raw/2026-12-13-linux-desktop-vm-run.md`: GNOME and KDE on Wayland and X11 in a virtual machine.
+- [[linux-distributions-measurement]]: sixteen distributions in containers, three more desktops.
 - [[linux-bundling-reading]]: updater format, platform key, glibc advice, target filter, GTK hook.
 - [[tauri-updater-and-nsis]]: signing is mandatory; release.py signs after the build.
 - `tauri-plugin-updater` 2.14.1 `src/updater.rs` (`get_urls`, `install_appimage`, `install_deb`)

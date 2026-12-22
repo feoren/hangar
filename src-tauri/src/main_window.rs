@@ -354,11 +354,24 @@ fn screens<R: Runtime>(window: &WebviewWindow<R>) -> Vec<Screen> {
         .collect()
 }
 
+/// The size `set_size` takes. On Wayland `inner_size` of tao 0.37 includes the title bar and the
+/// shadow GTK draws, so storing it let the window grow at every restart; the webview fills
+/// exactly the content.
+#[cfg(target_os = "linux")]
+fn content_size<R: Runtime>(window: &WebviewWindow<R>) -> Option<PhysicalSize<u32>> {
+    AsRef::<tauri::Webview<R>>::as_ref(window).size().ok()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn content_size<R: Runtime>(window: &WebviewWindow<R>) -> Option<PhysicalSize<u32>> {
+    window.inner_size().ok()
+}
+
 /// `last` gives the place where the window cannot tell its own (Wayland), so the size still
 /// counts.
 fn sample<R: Runtime>(window: &WebviewWindow<R>, last: Option<Bounds>) -> Option<Sample> {
     let scale = window.scale_factor().ok()?.max(0.1);
-    let size = window.inner_size().ok()?;
+    let size = content_size(window)?;
     let (x, y) = match window.outer_position() {
         Ok(position) => (f64::from(position.x) / scale, f64::from(position.y) / scale),
         Err(_) => last.map_or((0.0, 0.0), |b| (b.x, b.y)),

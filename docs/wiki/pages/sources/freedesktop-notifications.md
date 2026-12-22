@@ -7,7 +7,7 @@ raw: raw/2026-11-18-freedesktop-notifications-measurement.md, raw/2026-12-04-zbu
 url: https://specifications.freedesktop.org/notification/latest/
 retrieved: 2026-11-18
 created: 2026-11-18
-updated: 2026-12-04
+updated: 2026-12-22
 ---
 
 # Linux desktop notifications over D-Bus
@@ -79,6 +79,12 @@ the `Bus` trait in `src-tauri/src/notify/freedesktop.rs` and is unit tested on e
   call waits at most 1 s (`method_timeout`); measured in WSL with no server, the bus answered
   `ServiceUnknown` after 32 ms.
 
+- `app_icon` is the `file://` URI of the icon the bundle carries next to the program
+  (`icon_uri`), empty in a development build. Until 2026-12-22 it was always empty: Cinnamon 6
+  (Linux Mint 22.3) then shows a light bulb and Plasma 6.8 no icon. An icon name works only where
+  the icon is installed; for an AppImage it gives a broken picture, the URI of its mount the logo
+  (tried by hand under both, [[linux-distributions-measurement]]).
+
 ## Open questions
 > [!question] Unverified
 > Which common servers report the `default` action (GNOME Shell, KDE Plasma, dunst, mako,
@@ -87,10 +93,6 @@ the `Bus` trait in `src-tauri/src/notify/freedesktop.rs` and is unit tested on e
 > [!question] Unverified
 > Whether a click raises the window on Wayland: compositors usually refuse focus without an
 > activation token, so the window may only be marked as wanting attention.
-
-> [!question] Unverified
-> No icon is passed (`app_icon` empty); whether servers pick the icon from the .deb or AppImage
-> desktop entry without the `desktop-entry` hint.
 
 ## Used in
 - [[0013-linux-release]], [[agent-workflow-features]].

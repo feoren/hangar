@@ -7,6 +7,7 @@
 //! freedesktop counterpart of the toast tag on Windows.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use super::{clean_text, NotifyError};
@@ -86,6 +87,19 @@ pub fn request(replaces_id: u32, title: &str, body: &str, capabilities: Capabili
             Vec::new()
         },
     }
+}
+
+/// The app icon the package or the AppImage carries next to the program `exe`
+/// (`<prefix>/bin/hangar`), as the `file://` URI the specification takes; empty without one, as in
+/// a development build. An icon name would not do: a desktop does not know the icons of an
+/// AppImage, and without any icon Cinnamon shows a light bulb.
+pub fn icon_uri(exe: &Path) -> String {
+    exe.parent()
+        .and_then(Path::parent)
+        .map(|prefix| prefix.join("share/icons/hicolor/128x128/apps/hangar.png"))
+        .filter(|icon| icon.is_file())
+        .and_then(|icon| url::Url::from_file_path(icon).ok())
+        .map_or_else(String::new, String::from)
 }
 
 /// The notification service on the session bus.
@@ -310,6 +324,24 @@ mod tests {
         assert!(request(0, "t", "b", Capabilities::default())
             .actions
             .is_empty());
+    }
+
+    #[test]
+    fn the_icon_comes_from_the_prefix_of_the_program() {
+        let temp = crate::test_support::TempDir::new("notify-icon");
+        let dir = temp.path().join("with space");
+        let exe = dir.join("bin/hangar");
+        assert_eq!(icon_uri(&exe), "", "no icon, no broken path");
+        let icons = dir.join("share/icons/hicolor/128x128/apps");
+        std::fs::create_dir_all(&icons).unwrap();
+        std::fs::write(icons.join("hangar.png"), b"icon").unwrap();
+        let uri = icon_uri(&exe);
+        assert!(uri.starts_with("file:///"), "{uri}");
+        assert!(
+            uri.ends_with("/with%20space/share/icons/hicolor/128x128/apps/hangar.png"),
+            "{uri}"
+        );
+        assert_eq!(icon_uri(Path::new("hangar")), "");
     }
 
     #[derive(Default)]

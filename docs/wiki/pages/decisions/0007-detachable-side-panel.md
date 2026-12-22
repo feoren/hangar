@@ -4,9 +4,9 @@ type: decision
 status: accepted
 superseded_by:
 tags: [ui, windows, tauri, capabilities, notes, changes, files]
-sources: []
+sources: ["[[linux-distributions-measurement]]"]
 created: 2026-11-12
-updated: 2026-11-19
+updated: 2026-12-22
 ---
 
 # ADR 0007: Detachable side panel
@@ -125,6 +125,9 @@ plugin, for the same reasons as above:
   monitor's scale factor, position first. Maximizing a hidden window only sets tao's flag, so
   showing it opens it maximized without first drawing it at its normal size (tao 0.37 source,
   `WindowFlags::apply_diff`).
+- **Size on Linux.** Measured at the webview, not at the window: tao's `inner_size` on Wayland
+  includes the title bar and shadow GTK draws, so on GNOME the window grew at every start until
+  0.23.0 ([[linux-distributions-measurement]]).
 - **Tests.** Parsing, validation, the reading rules and the plan are unit tests in
   `main_window.rs`; a test keeps its sizes equal to the config and checks `"visible": false`.
 
