@@ -5907,6 +5907,24 @@ body.resizing-horizontal * {
   overflow: auto;
 }
 
+/* Lists with a cap of their own: in a chosen size they take the room the dialog has, so a larger
+   dialog shows more of them and no empty space. "What did the agent see?" keeps its search in
+   view above the list, the gallery scrolls as a whole. */
+.overlay > .dialog-frame.sized > .seen-dialog {
+  display: flex;
+  flex-direction: column;
+}
+
+.overlay > .dialog-frame.sized .seen-body {
+  flex: 1 1 0;
+  min-height: 120px;
+  max-height: none;
+}
+
+.overlay > .dialog-frame.sized .gallery-body {
+  max-height: none;
+}
+
 .dialog.resizable {
   position: relative;
 }
