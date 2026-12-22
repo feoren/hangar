@@ -1,97 +1,45 @@
-// Three living shapes of the second brain (ADR 0040, "Shapes"): a coral reef whose folders grow
-// as branching colonies from the sea floor, a mycelium whose folders spread as a flat network of
-// threads, and a swarm whose files fly together and part where an agent works. Pure and
-// deterministic (seeded by the paths); tested in brainShapes.test.ts.
+// Three living shapes of the second brain (ADR 0040, "Shapes"): a coral reef whose folders are
+// corals on one rock, a mycelium whose folders are mushrooms joined by a web below the floor, and a
+// swarm whose files are the fish of one school that parts where an agent works. Pure and
+// deterministic (seeded by the paths); tested in brainShapes.test.ts. Their bodies are built in
+// brainBodyCoral.ts, brainBodyMycelium.ts and brainBodySwarm.ts.
 
 import type { Neuron, Synapse } from "./brain";
+import { coralOf, reefBody, reefGround, REEF_RADIUS, SEABED, type Colony } from "./brainBodyCoral";
 import {
-  bell,
-  DUST_COUNT,
+  capSpot,
+  floorAt,
+  FLOOR_RADIUS,
+  myceliumBody,
+  WEB,
+  type Joint,
+  type Mushroom,
+} from "./brainBodyMycelium";
+import { bodySpecks, sampleNeurons } from "./brainBodyParts";
+import { fishBody, flockSpecks } from "./brainBodySwarm";
+import {
   emptyLayout,
-  frameOf,
+  fileCounts,
   GOLDEN,
   pointAt,
   randomOf,
   setPoint,
-  specksOf,
   TAU,
   treeOrder,
-  turnZ,
-  unit,
   type Dust,
-  type Speck,
+  type TreeOrder,
 } from "./brainForms";
-import { fromCloud } from "./brainFormsBuilt";
-import { dustArray, shareOut, siblingSlots } from "./brainFormParts";
-import { hashText, relax, seededRandom, type BrainLayout, type Vec3 } from "./brainLayout";
-
-/** A bent piece of a branch or a thread: from `from` to `to`, bowing through `bow`. */
-interface Strand {
-  from: Vec3;
-  to: Vec3;
-  bow: Vec3;
-  width: number;
-}
-
-function strandAt(strand: Strand, t: number): Vec3 {
-  const u = 1 - t;
-  return [
-    u * u * strand.from[0] + 2 * u * t * strand.bow[0] + t * t * strand.to[0],
-    u * u * strand.from[1] + 2 * u * t * strand.bow[1] + t * t * strand.to[1],
-    u * u * strand.from[2] + 2 * u * t * strand.bow[2] + t * t * strand.to[2],
-  ];
-}
-
-function strandLength(strand: Strand): number {
-  const [a, b] = [strand.from, strand.to];
-  return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-}
-
-/** Dust along strands, `budget` specks shared by length times width, each a little off its line. */
-function strandSpecks(strands: readonly Strand[], budget: number, random: () => number): Speck[] {
-  const counts = shareOut(
-    strands.map((strand) => strandLength(strand) * (0.4 + strand.width * 30)),
-    budget,
-  );
-  const specks: Speck[] = [];
-  for (const [index, strand] of strands.entries()) {
-    const n = counts[index] ?? 0;
-    for (let k = 0; k < n; k += 1) {
-      const point = strandAt(strand, (k + random()) / Math.max(1, n));
-      const d = unit(bell(random), bell(random), bell(random));
-      const off = strand.width * Math.sqrt(random());
-      specks.push({
-        point: [point[0] + d[0] * off, point[1] + d[1] * off, point[2] + d[2] * off],
-        scale: 0.45 + random() * 0.45,
-      });
-    }
-  }
-  return specks;
-}
+import { growingFolders, ownFiles } from "./brainFormsBuilt";
+import type { BrainLayout, Vec3 } from "./brainLayout";
+import { FLOCK_FLOATS } from "./brainMesh";
+import { stillMotion } from "./brainOrbits";
 
 // ---------------------------------------------------------------------------------------------
-// Coral reef: every top level folder is a colony on the sea floor, its subfolders branch upward
-
-export const SEABED = -0.46;
-const REEF_RADIUS = 0.8;
-const REEF_TOP = 0.46;
-const SEABED_DUST = 620;
-
-/** A direction turned away from `direction` by `angle`, at `turn` around it, pulled up a little. */
-function branchOff(direction: Vec3, angle: number, turn: number, lift: number): Vec3 {
-  const [a, b] = frameOf(direction);
-  const spread = Math.sin(angle);
-  const keep = Math.cos(angle);
-  return unit(
-    direction[0] * keep + (a[0] * Math.cos(turn) + b[0] * Math.sin(turn)) * spread,
-    direction[1] * keep + (a[1] * Math.cos(turn) + b[1] * Math.sin(turn)) * spread + lift,
-    direction[2] * keep + (a[2] * Math.cos(turn) + b[2] * Math.sin(turn)) * spread,
-  );
-}
+// Coral reef: every folder with files is a coral on one rock, its files are the coral's polyps
 
 export function layoutCoral(
   neurons: readonly Neuron[],
-  synapses: readonly Synapse[],
+  _synapses: readonly Synapse[],
   seed: string,
 ): BrainLayout {
   const count = neurons.length;
@@ -99,223 +47,100 @@ export function layoutCoral(
   if (count === 0) return layout;
   const order = treeOrder(neurons);
   const { positions } = layout;
-  const sizes = neurons.map((neuron, index) =>
-    neuron.kind === "dir" ? (order.last[index] ?? 0) - (order.first[index] ?? 0) : 1,
-  );
-  const dirs: Vec3[] = new Array<Vec3>(count).fill([0, 1, 0]);
-  const strands: Strand[] = [];
-  setPoint(positions, 0, [0, SEABED, 0]);
-  const tops = (order.children[0] ?? [])
-    .filter((index) => neurons[index]?.kind === "dir")
-    .sort((a, b) => (sizes[b] ?? 0) - (sizes[a] ?? 0) || a - b);
-  // The colonies stand on the floor in a sunflower, the biggest in the middle.
-  for (const [rank, folder] of tops.entries()) {
+  // The biggest coral on top of the rock, the others round it in a sunflower.
+  const { growing, own } = standing(neurons, order);
+  const most = Math.max(1, growing[0]?.files.length ?? 1);
+  const room = Math.min(0.5, Math.max(0.1, 1.3 / Math.sqrt(Math.max(1, growing.length))));
+  const colonies: Colony[] = [];
+  for (const [rank, { folder, files }] of growing.entries()) {
     const rand = randomOf(seed, neurons, folder);
-    const radius = 0.58 * Math.sqrt((rank + 0.5) / Math.max(1, tops.length));
-    const turn = rank * GOLDEN + rand() * 0.3;
-    const foot: Vec3 = [Math.cos(turn) * radius, SEABED, Math.sin(turn) * radius];
-    const direction = unit(Math.cos(turn) * 0.25 + bell(rand) * 0.1, 1, Math.sin(turn) * 0.25);
-    const length = 0.12 + 0.1 * Math.sqrt((sizes[folder] ?? 1) / Math.max(1, sizes[0] ?? 1));
-    const at: Vec3 = [
-      foot[0] + direction[0] * length,
-      foot[1] + direction[1] * length,
-      foot[2] + direction[2] * length,
-    ];
-    setPoint(positions, folder, at);
-    dirs[folder] = direction;
-    strands.push({
-      from: foot,
-      to: at,
-      bow: mid(foot, at, [bell(rand) * 0.02, 0, 0]),
-      width: 0.03,
+    const out = growing.length === 1 ? 0 : Math.sqrt((rank + 0.3) / growing.length);
+    const turn = rank * GOLDEN + 3.1 + rand() * 0.3;
+    const radius = REEF_RADIUS * 0.74 * out;
+    const share = Math.sqrt(files.length / most);
+    const { kind, material } = coralOf(rank);
+    colonies.push({
+      kind,
+      material,
+      x: Math.cos(turn) * radius,
+      z: Math.sin(turn) * radius,
+      size: room * (0.66 + 0.34 * share) * (1.04 - 0.2 * out),
+      files: files.length,
     });
   }
-  // Subfolders branch off their parent and curl upward, thinner and shorter with each level.
-  const dirSlots = siblingSlots(neurons, order, (kind) => kind === "dir");
-  for (let index = 1; index < count; index += 1) {
-    const neuron = neurons[index];
-    if (neuron?.kind !== "dir" || neuron.parent <= 0) continue;
-    const slot = dirSlots.slot[index] ?? 0;
-    const rand = randomOf(seed, neurons, index);
-    const parentDir = dirs[neuron.parent] ?? [0, 1, 0];
-    const direction = branchOff(parentDir, 0.45 + 0.4 * rand(), slot * GOLDEN + rand(), 0.35);
-    const length = Math.max(0.05, 0.16 * 0.8 ** (neuron.depth - 1)) * (0.8 + 0.4 * rand());
-    const from = pointAt(positions, neuron.parent);
-    const to: Vec3 = [
-      from[0] + direction[0] * length,
-      from[1] + direction[1] * length,
-      from[2] + direction[2] * length,
-    ];
-    setPoint(positions, index, to);
-    dirs[index] = direction;
-    const sway = bell(rand) * 0.03;
-    strands.push({
-      from,
-      to,
-      bow: mid(from, to, [sway, 0.01, -sway]),
-      width: Math.max(0.008, 0.026 * 0.75 ** (neuron.depth - 1)),
-    });
-  }
-  // Files are polyps round the tip of their branch; the project's own files lie on the floor.
-  const fileSlots = siblingSlots(neurons, order, (kind) => kind !== "dir");
-  for (let index = 1; index < count; index += 1) {
-    const neuron = neurons[index];
-    if (neuron === undefined || neuron.kind === "dir") continue;
-    const slot = fileSlots.slot[index] ?? 0;
-    const n = Math.max(1, fileSlots.size[neuron.parent] ?? 0);
-    const rand = randomOf(seed, neurons, index);
-    if (neuron.parent === 0) {
-      const radius = 0.62 + 0.14 * ((slot * 0.618) % 1);
-      const turn = slot * GOLDEN * 3 + rand() * 0.2;
-      setPoint(positions, index, [
-        Math.cos(turn) * radius,
-        SEABED + 0.015,
-        Math.sin(turn) * radius,
-      ]);
-      continue;
+  const { body, perches } = reefBody(colonies, seed);
+  layout.body = body;
+  for (const [rank, { files }] of growing.entries()) {
+    for (const [slot, file] of files.entries()) {
+      setPoint(positions, file, perches[rank]?.[slot] ?? [0, SEABED, 0]);
     }
-    const facing = dirs[neuron.parent] ?? [0, 1, 0];
-    const [a, b] = frameOf(facing);
-    const head = Math.min(0.16, 0.03 + 0.016 * Math.sqrt(n));
-    const r = head * Math.sqrt((slot + 0.5) / n);
-    const angle = slot * GOLDEN + rand() * 0.3;
-    const forward = 0.03 + (r * r) / Math.max(0.03, head);
-    const base = pointAt(positions, neuron.parent);
-    setPoint(positions, index, [
-      base[0] + facing[0] * forward + (a[0] * Math.cos(angle) + b[0] * Math.sin(angle)) * r,
-      base[1] + facing[1] * forward + (a[1] * Math.cos(angle) + b[1] * Math.sin(angle)) * r,
-      base[2] + facing[2] * forward + (a[2] * Math.cos(angle) + b[2] * Math.sin(angle)) * r,
-    ]);
   }
-  relax(neurons, synapses, positions, layout.regions, 0.025);
-  const scale = fitReef(positions, count);
-  for (const strand of strands) {
-    strand.from = reefScaled(strand.from, scale);
-    strand.to = reefScaled(strand.to, scale);
-    strand.bow = reefScaled(strand.bow, scale);
+  const grounded = (index: number, x: number, z: number, lift: number) => {
+    setPoint(positions, index, [x, Math.max(SEABED, reefGround(x, z)) + lift, z]);
+  };
+  // A folder lies at the foot of its coral, on the outer side; one without files on the sand.
+  const stands = new Map(growing.map(({ folder }, rank) => [folder, colonies[rank]]));
+  for (let index = 1; index < count; index += 1) {
+    if (neurons[index]?.kind !== "dir") continue;
+    const colony = stands.get(index);
+    const rand = randomOf(seed, neurons, index);
+    const turn = colony === undefined ? rand() * TAU : Math.atan2(colony.z, colony.x);
+    const radius =
+      colony === undefined
+        ? REEF_RADIUS * 0.86
+        : Math.min(REEF_RADIUS * 0.9, Math.hypot(colony.x, colony.z) + colony.size * 0.4);
+    grounded(index, Math.cos(turn) * radius, Math.sin(turn) * radius, 0.022);
   }
-  layout.dust = coralDustOf(strands, seed);
+  // The project's own files lie on the sand round the rock like shells, the project in front.
+  for (const [slot, file] of own.entries()) {
+    const turn = 2.2 + ((slot + 1) / (own.length + 1)) * (TAU - 0.5);
+    const radius = REEF_RADIUS * (0.84 + 0.07 * ((slot * 0.618) % 1));
+    grounded(file, Math.cos(turn) * radius, Math.sin(turn) * radius, 0.018);
+  }
+  grounded(0, -0.69, 0.27, 0.034);
   return layout;
 }
 
-function mid(a: Vec3, b: Vec3, off: Vec3): Vec3 {
-  return [(a[0] + b[0]) / 2 + off[0], (a[1] + b[1]) / 2 + off[1], (a[2] + b[2]) / 2 + off[2]];
+/** A folder and the files it holds directly. */
+interface Holding {
+  folder: number;
+  files: number[];
 }
 
-function reefScaled(point: Vec3, scale: number): Vec3 {
-  return [point[0] * scale, SEABED + (point[1] - SEABED) * scale, point[2] * scale];
+/**
+ * What grows: every folder with files of its own, the fullest first, and the project's own files
+ * apart. A project without folders grows as one, with all its files on it.
+ */
+function standing(
+  neurons: readonly Neuron[],
+  order: TreeOrder,
+): { growing: Holding[]; own: number[] } {
+  const growing = growingFolders(neurons, order)
+    .filter((folder) => folder !== 0)
+    .map((folder) => ({ folder, files: ownFiles(neurons, order, folder) }))
+    .sort((a, b) => b.files.length - a.files.length || a.folder - b.folder);
+  const own = ownFiles(neurons, order, 0);
+  if (growing.length > 0 || own.length === 0) return { growing, own };
+  return { growing: [{ folder: 0, files: own }], own: [] };
 }
 
-/** Scales the reef about the middle of its floor so it fills, but never leaves, its room. */
-function fitReef(positions: Float32Array, count: number): number {
-  let wide = 0;
-  let tall = 0;
-  for (let index = 0; index < count; index += 1) {
-    const point = pointAt(positions, index);
-    wide = Math.max(wide, Math.hypot(point[0], point[2]));
-    tall = Math.max(tall, point[1] - SEABED);
-  }
-  const scale = Math.min(
-    1.6,
-    wide > 1e-6 ? REEF_RADIUS / wide : 1.6,
-    tall > 1e-6 ? (REEF_TOP - SEABED) / tall : 1.6,
-  );
-  for (let index = 0; index < count; index += 1) {
-    const point = pointAt(positions, index);
-    setPoint(positions, index, [
-      point[0] * scale,
-      Math.max(SEABED, SEABED + (point[1] - SEABED) * scale),
-      point[2] * scale,
-    ]);
-  }
-  return scale;
-}
+export const coralDust: Dust = (count) =>
+  bodySpecks(layoutCoral(sampleNeurons(), [], "hangar-coral-dust"), count, "hangar-coral-dust");
 
-/** The sand of the floor, thin toward its edge, and the branches as thick strands. */
-function coralDustOf(strands: readonly Strand[], seed: string): Float32Array {
-  const random = seededRandom(hashText(`${seed}\ncoral`));
-  const specks: Speck[] = [];
-  for (let index = 0; index < SEABED_DUST; index += 1) {
-    const radius = REEF_RADIUS * Math.sqrt(random()) * 1.02;
-    const turn = random() * TAU;
-    specks.push({
-      point: [
-        Math.cos(turn) * radius,
-        SEABED - 0.01 + bell(random) * 0.008,
-        Math.sin(turn) * radius,
-      ],
-      scale: 0.4 + random() * 0.5,
-    });
-  }
-  specks.push(...strandSpecks(strands, DUST_COUNT - specks.length, random));
-  return dustArray(specks);
-}
-
-/** The reef's own dust for the still picture: six colonies of a fixed reef. */
-export const coralDust: Dust = (count) => {
-  const random = seededRandom(hashText("hangar-coral-dust"));
-  const strands: Strand[] = [];
-  const grow = (from: Vec3, direction: Vec3, length: number, depth: number, width: number) => {
-    const to: Vec3 = [
-      from[0] + direction[0] * length,
-      from[1] + direction[1] * length,
-      from[2] + direction[2] * length,
-    ];
-    strands.push({ from, to, bow: mid(from, to, [bell(random) * 0.02, 0, 0]), width });
-    if (depth >= 3) return;
-    for (let fork = 0; fork < 2 + (random() < 0.4 ? 1 : 0); fork += 1) {
-      grow(
-        to,
-        branchOff(direction, 0.5 + random() * 0.35, fork * 2.4 + random(), 0.35),
-        length * 0.78,
-        depth + 1,
-        width * 0.7,
-      );
-    }
-  };
-  for (let colony = 0; colony < 6; colony += 1) {
-    const radius = 0.55 * Math.sqrt((colony + 0.5) / 6);
-    const turn = colony * GOLDEN;
-    grow(
-      [Math.cos(turn) * radius, SEABED, Math.sin(turn) * radius],
-      unit(Math.cos(turn) * 0.25, 1, Math.sin(turn) * 0.25),
-      0.2,
-      0,
-      0.03,
-    );
-  }
-  return fromCloud(coralDustOf(strands, "hangar-coral-dust"), count);
-};
-
-/** Where the cores float: like fish above the middle of the reef. */
+/** Where the cores float: like divers round the reef, above the corals at its edge. */
 export function coralCores(count: number): Vec3[] {
-  const cores: Vec3[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const turn = index * GOLDEN;
-    const radius = count === 1 ? 0 : 0.12;
-    cores.push([
-      Math.cos(turn) * radius,
-      0.36 + 0.03 * Math.sin(index * 2.1),
-      Math.sin(turn) * radius,
-    ]);
-  }
-  return cores;
+  return Array.from({ length: count }, (_, index): Vec3 => {
+    const turn = 2.5 + index * GOLDEN;
+    return [Math.cos(turn) * 0.58, 0.2 + 0.05 * Math.sin(index * 2.1), Math.sin(turn) * 0.58];
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
-// Mycelium: a flat network; every folder takes a slice of the circle as large as its files
+// Mycelium: every folder with files is a mushroom, its files sit on the cap; the folders
+// themselves are the knots of the web below the floor, joined as the folder tree joins them
 
-const MYCEL_RADIUS = 0.84;
-/** The network leans toward the camera, so the default view looks onto it, not along it. */
-const MYCEL_TILT = 0.6;
-/** The network is a shallow bowl, a little higher at its rim. */
-const MYCEL_BOWL = 0.1;
-const HAIR_DUST = 700;
-
-function bowl(x: number, z: number, lift: number): Vec3 {
-  const r = Math.hypot(x, z) / MYCEL_RADIUS;
-  return turnZ([x, -0.06 + MYCEL_BOWL * r * r + lift, z], MYCEL_TILT);
-}
+/** Cap colors in turn: fly agarics among brown ones. */
+const CAPS = ["warm", "wood", "warm", "cortex"] as const;
 
 export function layoutMycelium(
   neurons: readonly Neuron[],
@@ -327,132 +152,124 @@ export function layoutMycelium(
   if (count === 0) return layout;
   const order = treeOrder(neurons);
   const { positions } = layout;
-  const deepest = Math.max(1, ...neurons.map((neuron) => neuron.depth));
-  const radiusOf = (depth: number) => MYCEL_RADIUS * (depth / deepest) ** 0.8;
-  const weight = (index: number): number =>
-    neurons[index]?.kind === "dir"
-      ? Math.max(1, (order.last[index] ?? 0) - (order.first[index] ?? 0))
-      : 1;
-  /** x and z before the bowl and the tilt, kept for the threads. */
-  const flat: [number, number][] = new Array<[number, number]>(count).fill([0, 0]);
-  const strands: Strand[] = [];
-  // Each folder hands the slice of the circle it got on to what it holds, by weight: its files
-  // in the middle of the slice, its subfolders around them.
-  const spread = (folder: number, from: number, to: number) => {
-    const below = order.children[folder] ?? [];
-    const files = below.filter((child) => neurons[child]?.kind !== "dir");
-    const folders = below.filter((child) => neurons[child]?.kind === "dir");
-    const half = Math.ceil(folders.length / 2);
-    const items = [...folders.slice(0, half), ...files, ...folders.slice(half)];
-    const total = items.reduce((sum, item) => sum + weight(item), 0);
-    let at = from;
-    for (const item of items) {
-      const share = ((to - from) * weight(item)) / Math.max(1, total);
-      const neuron = neurons[item];
-      if (neuron === undefined) continue;
-      const rand = randomOf(seed, neurons, item);
-      // A thread wanders: its angle drifts a little with its length.
-      const angle = at + share / 2 + bell(rand) * Math.min(0.12, share * 0.3);
-      const radius = radiusOf(neuron.depth) * (neuron.kind === "dir" ? 1 : 0.94 + rand() * 0.12);
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
-      flat[item] = [x, z];
-      setPoint(positions, item, bowl(x, z, bell(rand) * 0.012));
-      if (neuron.kind === "dir") {
-        const [px, pz] = flat[folder] ?? [0, 0];
-        const sway = bell(rand) * 0.05;
-        strands.push({
-          from: bowl(px, pz, 0),
-          to: bowl(x, z, 0),
-          bow: bowl((px + x) / 2 - (z - pz) * sway, (pz + z) / 2 + (x - px) * sway, 0),
-          width: Math.max(0.004, 0.014 * 0.75 ** (neuron.depth - 1)),
-        });
-        spread(item, at, at + share);
-      }
-      at += share;
+  const { growing, own } = standing(neurons, order);
+  const most = Math.max(1, growing[0]?.files.length ?? 1);
+  const room = Math.min(0.27, Math.max(0.036, 0.6 / Math.sqrt(Math.max(1, growing.length))));
+  const mushrooms: Mushroom[] = [];
+  const knots = new Map<number, Vec3>([[0, WEB]]);
+  for (const [rank, { folder, files }] of growing.entries()) {
+    const rand = randomOf(seed, neurons, folder);
+    const out = growing.length === 1 ? 0 : Math.sqrt((rank + 0.3) / growing.length);
+    const turn = rank * GOLDEN + 2.2 + rand() * 0.25;
+    const radius = FLOOR_RADIUS * 0.74 * out;
+    const share = Math.sqrt(files.length / most);
+    const cap = room * (0.6 + 0.4 * share) * (1.05 - 0.2 * out);
+    const x = Math.cos(turn) * radius;
+    const z = Math.sin(turn) * radius;
+    const foot: Vec3 = [x, floorAt(x, z), z];
+    // The middle ones stand tallest, so the caps rise like a roof and hide each other little.
+    const tall = cap * (1.15 + rand() * 0.5) + 0.34 * (1 - out) * (0.5 + 0.5 * share) + 0.03;
+    const knot: Vec3 = [x * 1.02, -0.36 - 0.1 * rand() - 0.05 * (1 - out), z * 1.02];
+    mushrooms.push({
+      foot,
+      head: [x + Math.cos(turn) * tall * 0.12, foot[1] + tall, z + Math.sin(turn) * tall * 0.12],
+      cap,
+      dome: rank % 3 === 2 ? 0.95 + rand() * 0.2 : 0.6 + rand() * 0.16,
+      material: CAPS[rank % CAPS.length] ?? "warm",
+      knot,
+    });
+    if (folder !== 0) knots.set(folder, knot);
+  }
+  // A folder that holds only folders is a knot between them, a little deeper.
+  for (let index = count - 1; index > 0; index -= 1) {
+    if (neurons[index]?.kind !== "dir" || knots.has(index)) continue;
+    const below = (order.children[index] ?? []).flatMap((child) => {
+      const knot = knots.get(child);
+      return knot === undefined ? [] : [knot];
+    });
+    const rand = randomOf(seed, neurons, index);
+    const turn = rand() * TAU;
+    const sum = below.reduce<Vec3>((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], [0, 0, 0]);
+    const many = Math.max(1, below.length);
+    knots.set(
+      index,
+      below.length === 0
+        ? [Math.cos(turn) * 0.45, -0.4 - 0.08 * rand(), Math.sin(turn) * 0.45]
+        : [(sum[0] / many) * 0.8, Math.max(-0.6, sum[1] / many - 0.05), (sum[2] / many) * 0.8],
+    );
+  }
+  const sizes = fileCounts(neurons, order);
+  const joints: Joint[] = [];
+  for (const [index, knot] of knots) {
+    setPoint(positions, index, knot);
+    if (index === 0) continue;
+    const share = Math.sqrt((sizes[index] ?? 0) / Math.max(1, sizes[0] ?? 1));
+    joints.push({
+      from: knot,
+      to: knots.get(neurons[index]?.parent ?? 0) ?? WEB,
+      wide: 0.0075 + 0.009 * share,
+    });
+  }
+  for (const [rank, { files }] of growing.entries()) {
+    const mushroom = mushrooms[rank];
+    if (mushroom === undefined) continue;
+    for (const [slot, file] of files.entries()) {
+      setPoint(positions, file, capSpot(mushroom, slot, files.length));
     }
-  };
-  const turn = seededRandom(hashText(seed))() * TAU;
-  spread(0, turn, turn + TAU);
-  setPoint(positions, 0, bowl(0, 0, 0));
-  layout.dust = myceliumDustOf(strands, positions, order.files, seed);
+  }
+  // The project's own files are the young ends of the web.
+  const ends = own.map((_, slot): Vec3 => {
+    const turn = slot * GOLDEN + 0.9;
+    const far = 0.2 + 0.3 * Math.sqrt((slot + 0.5) / own.length);
+    return [Math.cos(turn) * far, -0.6 - 0.05 * ((slot * 0.754) % 1), Math.sin(turn) * far];
+  });
+  for (const [slot, file] of own.entries()) setPoint(positions, file, ends[slot] ?? WEB);
+  layout.body = myceliumBody(mushrooms, joints, ends.slice(0, 60), seed);
   return layout;
 }
 
-/** The threads between the folders, and fine hairs round the files. */
-function myceliumDustOf(
-  strands: readonly Strand[],
-  positions: Float32Array,
-  files: readonly number[],
-  seed: string,
-): Float32Array {
-  const random = seededRandom(hashText(`${seed}\nmycelium`));
-  const specks: Speck[] = [];
-  const hairs = Math.min(HAIR_DUST, files.length * 6);
-  for (let index = 0; index < hairs; index += 1) {
-    const file = files[index % Math.max(1, files.length)];
-    if (file === undefined) break;
-    const point = pointAt(positions, file);
-    const d = unit(bell(random), bell(random) * 0.3, bell(random));
-    const reach = 0.01 + random() * 0.035;
-    specks.push({
-      point: [point[0] + d[0] * reach, point[1] + d[1] * reach, point[2] + d[2] * reach],
-      scale: 0.35 + random() * 0.3,
-    });
-  }
-  specks.push(...strandSpecks(strands, DUST_COUNT - specks.length, random));
-  return dustArray(specks);
-}
+export const myceliumDust: Dust = (count) =>
+  bodySpecks(
+    layoutMycelium(sampleNeurons(), [], "hangar-mycelium-dust"),
+    count,
+    "hangar-mycelium-dust",
+  );
 
-/** The mycelium's own dust for the still picture: a fixed network spreading from the middle. */
-export const myceliumDust: Dust = (count) => {
-  const random = seededRandom(hashText("hangar-mycelium-dust"));
-  const strands: Strand[] = [];
-  const grow = (x: number, z: number, angle: number, length: number, depth: number) => {
-    const nx = x + Math.cos(angle) * length;
-    const nz = z + Math.sin(angle) * length;
-    const sway = bell(random) * 0.1;
-    strands.push({
-      from: bowl(x, z, 0),
-      to: bowl(nx, nz, 0),
-      bow: bowl((x + nx) / 2 - (nz - z) * sway, (z + nz) / 2 + (nx - x) * sway, 0),
-      width: 0.012 * 0.75 ** depth,
-    });
-    if (depth >= 3 || Math.hypot(nx, nz) > MYCEL_RADIUS * 0.85) return;
-    for (const side of [-1, 1]) {
-      grow(nx, nz, angle + side * (0.3 + random() * 0.35), length * 0.85, depth + 1);
-    }
-  };
-  for (let thread = 0; thread < 7; thread += 1) {
-    grow(0, 0, (thread / 7) * TAU + random() * 0.3, 0.2, 0);
-  }
-  const positions = new Float32Array(0);
-  return fromCloud(myceliumDustOf(strands, positions, [], "hangar-mycelium-dust"), count);
-};
-
-/** Where the cores float: a small ring in the middle of the network, just above it. */
+/** Where the cores float: like fireflies round the mushrooms, above the floor. */
 export function myceliumCores(count: number): Vec3[] {
-  const cores: Vec3[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const turn = index * GOLDEN;
-    const radius = count === 1 ? 0 : 0.09;
-    cores.push(bowl(Math.cos(turn) * radius, Math.sin(turn) * radius, 0.06));
-  }
-  return cores;
+  return Array.from({ length: count }, (_, index): Vec3 => {
+    const turn = 2.45 + index * GOLDEN;
+    return [Math.cos(turn) * 0.66, 0.02 + 0.06 * Math.sin(index * 2.1), Math.sin(turn) * 0.66];
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
-// Swarm: the files fly as one flock along a figure eight; where an agent works, it makes room
+// Swarm: every file is a fish of one school that swims one way; where an agent works, it parts
 
-/** A point on the flock's path, `s` from 0 to 1 once round. */
-function flightPath(s: number): Vec3 {
-  const turn = s * TAU;
-  return [0.6 * Math.sin(turn), 0.14 * Math.sin(2 * turn + 0.6), 0.32 * Math.sin(2 * turn)];
+/** Half the school's length, height and depth. */
+const SCHOOL: Vec3 = [0.8, 0.62, 0.42];
+/** A fish's length in a school of one fish per unit of room, and at most. */
+const FISH_ROOM = 0.74;
+const FISH_LONG = 0.27;
+/** The way the school swims: to the right, seen from the first view's side. */
+const COURSE = -1.2;
+/** How far the currents carry a fish off its place and back. */
+const SCHOOL_DRIFT = 0.016;
+
+/** A place in the school (x along its course) turned into the world. */
+function onCourse(x: number, y: number, z: number): Vec3 {
+  const [c, s] = [Math.cos(COURSE), Math.sin(COURSE)];
+  return [x * c + z * s, y, -x * s + z * c];
 }
 
-/** How thick the flock is at `s`: it bunches and thins like a murmuration. */
-function flockWidth(s: number): number {
-  return 0.05 + 0.04 * (0.5 + 0.5 * Math.sin(s * TAU * 3 + 0.8));
+/** The school's middle line: a slow curve, so from every side some fish show their flank. */
+function bendAt(x: number): { y: number; z: number; yaw: number; pitch: number } {
+  return {
+    y: 0.07 * Math.sin(x * 2.4),
+    z: 0.13 * Math.sin(x * 2.1 + 0.4),
+    yaw: -Math.atan(0.13 * 2.1 * Math.cos(x * 2.1 + 0.4)),
+    pitch: Math.atan(0.07 * 2.4 * Math.cos(x * 2.4)),
+  };
 }
 
 export function layoutSwarm(
@@ -465,20 +282,53 @@ export function layoutSwarm(
   if (count === 0) return layout;
   const order = treeOrder(neurons);
   const { positions } = layout;
-  // Each file takes its place on the path in the walk's order, so a folder's files fly together.
-  const total = Math.max(1, order.files.length);
+  const total = order.files.length;
+  const flock = new Float32Array(count * FLOCK_FLOATS);
+  // Even places in a drop, blunt in front and thin at the end: slices of equal room along its
+  // length, and in each evenly up and down as well as in depth, so few fish hide others from the
+  // side. In the walk's order, so a folder's files swim together.
+  const long = Math.min(FISH_LONG, FISH_ROOM / Math.cbrt(Math.max(1, total)));
+  const fill = Math.min(1, 0.45 + 0.07 * Math.sqrt(total));
+  const widths = Array.from({ length: 101 }, (_, step) => {
+    const t = step / 100;
+    return Math.sqrt(Math.max(0, Math.sin(Math.PI * t ** 0.72))) * (1 - 0.25 * t) + 0.02;
+  });
+  const sums: number[] = [];
+  widths.reduce((sum, width) => {
+    sums.push(sum + width * width);
+    return sum + width * width;
+  }, 0);
+  const all = sums[sums.length - 1] ?? 1;
+  let step = 0;
   for (const [rank, file] of order.files.entries()) {
     const rand = randomOf(seed, neurons, file);
-    const s = (rank + 0.5) / total;
-    const center = flightPath(s);
-    const width = flockWidth(s);
-    setPoint(positions, file, [
-      center[0] + bell(rand) * width * 1.4,
-      center[1] + bell(rand) * width,
-      center[2] + bell(rand) * width * 1.4,
-    ]);
+    const wanted = ((rank + 0.5) / total) * all;
+    while (step < 100 && (sums[step] ?? all) < wanted) step += 1;
+    const width = widths[step] ?? 0;
+    const x = SCHOOL[0] * fill * (1 - (2 * step) / 100) + (rand() - 0.5) * long * 0.5;
+    const high = 1.9 * ((rank * 0.6180339887 + 0.31) % 1) - 0.95;
+    const deep = (2 * ((rank * 0.7548776662) % 1) - 1) * Math.sqrt(1 - high * high);
+    const line = bendAt(x);
+    setPoint(
+      positions,
+      file,
+      onCourse(
+        x,
+        line.y + high * width * fill * SCHOOL[1],
+        line.z + deep * width * fill * SCHOOL[2],
+      ),
+    );
+    flock.set(
+      [
+        COURSE + line.yaw + (rand() - 0.5) * 0.22,
+        line.pitch + (rand() - 0.5) * 0.12,
+        long * (0.84 + rand() * 0.32),
+        rand() * TAU,
+      ],
+      file * FLOCK_FLOATS,
+    );
   }
-  // A folder flies in the middle of its files; one without files with its parent.
+  // A folder swims in the middle of its files; one without files with its parent.
   for (let index = 1; index < count; index += 1) {
     if (neurons[index]?.kind !== "dir") continue;
     const from = order.first[index] ?? 0;
@@ -487,10 +337,22 @@ export function layoutSwarm(
       setPoint(positions, index, pointAt(positions, neurons[index]?.parent ?? 0));
       continue;
     }
-    const s = ((from + to) / 2 + 0.5) / total;
-    setPoint(positions, index, flightPath(s));
+    const sum: [number, number, number] = [0, 0, 0];
+    for (const file of order.files.slice(from, to)) {
+      const at = pointAt(positions, file);
+      sum[0] += at[0];
+      sum[1] += at[1];
+      sum[2] += at[2];
+    }
+    setPoint(positions, index, [sum[0] / (to - from), sum[1] / (to - from), sum[2] / (to - from)]);
   }
   setPoint(positions, 0, [0, 0, 0]);
+  // The fish are what counts: a file rides on its back, smaller than elsewhere.
+  layout.scales = new Float32Array(count).fill(0.75);
+  const motion = stillMotion(count);
+  motion.drift = SCHOOL_DRIFT;
+  layout.motion = motion;
+  layout.body = { ...fishBody(total), flock };
   return layout;
 }
 
@@ -535,31 +397,13 @@ export function dodgeSwarm(
 }
 
 export const swarmDust: Dust = (count) =>
-  specksOf(
-    count,
-    (random) => {
-      const s = random();
-      const center = flightPath(s);
-      const width = flockWidth(s) * 1.3;
-      return {
-        point: [
-          center[0] + bell(random) * width * 1.4,
-          center[1] + bell(random) * width,
-          center[2] + bell(random) * width * 1.4,
-        ],
-        scale: 0.4 + random() * 0.5,
-      };
-    },
-    "hangar-swarm-dust",
-  );
+  flockSpecks(layoutSwarm(sampleNeurons(), [], "hangar-swarm-dust"), count, "hangar-swarm-dust");
 
-/** Where the cores float: inside the flock, apart along its path, so it parts round them. */
+/** Where the cores float: inside the school, apart along it, so it parts round them. */
 export function swarmCores(count: number): Vec3[] {
-  const cores: Vec3[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const s = (0.15 + index * 0.6180339887) % 1;
-    const point = flightPath(s);
-    cores.push([point[0], point[1] + 0.03, point[2]]);
-  }
-  return cores;
+  return Array.from({ length: count }, (_, index): Vec3 => {
+    const x = SCHOOL[0] * (0.5 - ((index * 0.6180339887) % 1) * 1.05);
+    const line = bendAt(x);
+    return onCourse(x, line.y + 0.03, line.z);
+  });
 }

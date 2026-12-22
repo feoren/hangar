@@ -12,27 +12,31 @@ import { otherEnd, synapsesByNeuron, type BrainGraph, type Synapse } from "./bra
 import { MAX_HELD, type Core } from "./brainActivity";
 import {
   aimAt,
+  ease,
   FLY_SECONDS,
   flyCamera,
-  HOME_PITCH,
-  HOME_YAW,
   homeCamera,
   panCamera,
   wheelDistance,
   wheelIntent,
   type WheelIntent,
 } from "./brainCamera";
+import { standardSurface } from "./brainDesigns";
 import { dodgeSwarm, SWARM_CLEARING } from "./brainFormsLiving";
-import { moveInto, spinDust, type DiscSpin } from "./brainOrbits";
 import {
-  FIT_MAX,
-  fitDistance,
-  hashText,
-  positionOf,
-  seededRandom,
-  type BrainLayout,
-  type Vec3,
-} from "./brainLayout";
+  extentOf,
+  FILL,
+  frameExtent,
+  homePitch,
+  homeYaw,
+  lowestPitch,
+  type Extent,
+  type Framing,
+} from "./brainFit";
+import { labelAnchor, labelFolders, type FolderLabel } from "./brainLabels";
+import { moveInto, spinDust, type DiscSpin } from "./brainOrbits";
+import { hashText, positionOf, seededRandom, type BrainLayout, type Vec3 } from "./brainLayout";
+import type { BrainBody } from "./brainMesh";
 import {
   coast,
   createPulseState,
@@ -51,10 +55,10 @@ import {
   BrainScene,
   project,
   pulsePoint,
-  viewMatrix,
   type BrainPalette,
   type Camera,
   type Rgb,
+  type ShapeLook,
   type Sprite,
 } from "./brainRender";
 import {
@@ -64,7 +68,7 @@ import {
   blendDust,
   blendPositions,
   DEFAULT_SHAPE,
-  MINI_SCALE,
+  MORPH_SECONDS,
   shapeCores,
   shapeDust,
   type BendRule,
@@ -78,14 +82,23 @@ import type { LookState } from "./stateLook";
 export const MAX_CORES = 8;
 /** Sub-agents drawn around one core at most. */
 const MAX_SATELLITES = 8;
+/** How far from their core they circle, in brain units. */
+const SATELLITE_ORBIT = 0.072;
 /** Seconds between two thoughts of a working agent toward one of its files. */
 const THOUGHT_SECONDS = 1.1;
 /** How far the pointer may move between press and release and still count as a click. */
 const CLICK_SLOP = 5;
-const ZOOM = { min: 1.5, max: 4.6, start: 2.45 } as const;
+const ZOOM = { min: 1.2, max: 4.6, start: 2.45 } as const;
 const PITCH_LIMIT = 1.15;
-/** The minimap looks a little closer: the brain fills its small frame. */
-const MINI_DISTANCE = 1.95;
+/** The minimap looks a little closer: the shape fills its small frame. */
+const MINI_FILL = 1;
+/** When the old body has faded out of a glide, and when the new one starts to fade in. */
+const BODY_OUT = 0.4;
+const BODY_IN = 0.55;
+/** How far behind the shape's middle a folder's name still shows, in brain units. */
+const LABEL_BEHIND = 0.12;
+/** Flat shapes seen from above: what lies behind their middle is not hidden either. */
+const OPEN: ReadonlySet<BrainShape> = new Set(["city", "galaxy", "solar"]);
 /** How much more a pinch's wheel step counts than a mouse wheel's. */
 const PINCH_GAIN = 4;
 /** How far the swarm's dust drifts while the brain breathes, in brain units. */
@@ -100,6 +113,13 @@ const MOTION_EASE = 4;
 export type Hit =
   { kind: "neuron"; index: number } | { kind: "core"; sessionId: number; index: number };
 
+/** Where a name belongs on the canvas, in CSS pixels; `front`: not behind the shape. */
+export interface LabelPoint {
+  x: number;
+  y: number;
+  front: boolean;
+}
+
 export interface ControllerEvents {
   /** The pointer came over a neuron or core, or left it (`null`); `x`, `y` in CSS pixels. */
   onHover: (hit: Hit | null) => void;
@@ -109,6 +129,11 @@ export interface ControllerEvents {
   onClick: (hit: Hit | null) => void;
   /** Where the neuron or core of the open card is drawn now, each frame; `null` when hidden. */
   onSelectedMove: (point: { x: number; y: number } | null) => void;
+  /**
+   * Where the names of the top folders belong now, each frame (brainLabels.ts, in the order of
+   * `labelFolders`); empty while the neurons glide. The minimap has none.
+   */
+  onLabels: (points: readonly LabelPoint[]) => void;
   /** The GPU dropped the context; the view shows its hint. */
   onLost: () => void;
 }
@@ -154,6 +179,8 @@ export class BrainController {
     fromDust: Float32Array;
     fromCores: readonly Vec3[];
     fromBend: BendRule;
+    fromBody: BrainBody | null;
+    fromScales: Float32Array | undefined;
   } | null = null;
   private bendRule: BendRule = bendFor(DEFAULT_SHAPE);
   /** What the agents' thoughts connect, kept for when the cores move. */
@@ -165,17 +192,28 @@ export class BrainController {
   private pulses: PulseState;
   private readonly random = seededRandom(hashText(String(Date.now())));
   /** From the side and a little above, the view that reads as a brain at once. */
-  private camera: Camera = { yaw: HOME_YAW, pitch: HOME_PITCH, distance: ZOOM.start };
+  private camera: Camera = {
+    yaw: homeYaw(DEFAULT_SHAPE),
+    pitch: homePitch(DEFAULT_SHAPE),
+    distance: ZOOM.start,
+  };
   /** The last wheel event's intent, so one touchpad gesture keeps shifting or zooming. */
   private lastWheel: { intent: WheelIntent; at: number } | null = null;
   private spin = IDLE_SPIN;
   /** The person zoomed: a resize keeps their distance. */
   private zoomed = false;
+  /** The person shifted the brain: a resize keeps the shift, going back to the first view ends it. */
+  private shifted = false;
   /**
-   * The distance that fits the whole shape into the view as it is now. Zooming out may go this
-   * far even past `ZOOM.max`, so the first wheel step in a narrow pane never jumps closer.
+   * Where the camera looks and the distance that fits the whole shape into the view as it is now.
+   * Zooming out may go this far even past `ZOOM.max`, so the first wheel step in a narrow pane
+   * never jumps closer.
    */
-  private fitted: number = ZOOM.start;
+  private framing: Framing = { middle: 0, distance: ZOOM.start };
+  /** What the shape reaches, for the fit; measured when its layout comes in. */
+  private extent: Extent | null = null;
+  /** The top folders whose names show. */
+  private folders: FolderLabel[] = [];
   private moving = false;
   private frame = 0;
   /** A wait before the next frame while the brain only breathes (no frame callback meanwhile). */
@@ -194,8 +232,6 @@ export class BrainController {
   private selected: Hit | null = null;
   /** The camera on its way to a match. */
   private flight: { from: Camera; to: Camera; t: number } | null = null;
-  /** The depth that stays sharp, eased toward the match or the card's neuron; 0 until drawn. */
-  private focusDepth = 0;
   /** Neurons whose file changed today: they glow softly after (brainToday.ts). */
   private recent: readonly number[] = [];
   /** Glows under the impulses, per neuron, with their tints; rebuilt each frame (`baseGlow`). */
@@ -238,7 +274,6 @@ export class BrainController {
     this.events = events;
     this.mini = mini;
     this.pulses = createPulseState(0, this.random);
-    if (mini) this.camera = { ...this.camera, distance: MINI_DISTANCE };
     // Not in HTMLElementEventMap: attached by name.
     const lost = (event: Event) => {
       event.preventDefault();
@@ -314,15 +349,65 @@ export class BrainController {
   /** The camera's distance for a view of this size and the shape: it keeps the whole shape in. */
   private refit(width: number, height: number): void {
     if (height <= 0) return;
-    const base = this.mini ? MINI_DISTANCE * MINI_SCALE[this.shape] : ZOOM.start;
-    // Its own limit, not the zoom's: a narrow pane steps back as far as the shape needs.
-    this.fitted = fitDistance(base, width / height, FIT_MAX);
-    if (!this.zoomed) this.camera = { ...this.camera, distance: this.fitted };
+    if (this.extent === null) return;
+    const pitch = homePitch(this.shape);
+    this.framing = frameExtent(this.extent, width / height, pitch, this.mini ? MINI_FILL : FILL);
+    if (this.zoomed) return;
+    const { distance, middle } = this.framing;
+    // A view the person shifted keeps its shift.
+    const pan = { pan: [0, middle, 0] as const };
+    if (this.flight !== null) {
+      this.flight.to = { ...this.flight.to, distance, ...(this.shifted ? {} : pan) };
+    } else {
+      this.camera = { ...this.camera, distance, ...(this.shifted ? {} : pan) };
+    }
+  }
+
+  /** Measures the target and fits it; then the first view of the shape. */
+  private measure(): Camera {
+    const { width, height } = this.scene.size();
+    if (this.target !== null) {
+      const dust = this.target.body === undefined ? this.targetDust() : null;
+      this.extent = extentOf(this.target, this.coresOf(MAX_CORES), dust);
+    }
+    this.refit(width, height);
+    return this.home();
+  }
+
+  private home(): Camera {
+    return homeCamera(this.camera, {
+      yaw: homeYaw(this.shape),
+      ...this.framing,
+      pitch: homePitch(this.shape),
+    });
   }
 
   /** What the scene draws besides the neurons: the shape's dust and the arcs of its synapses. */
-  private look(dust?: Float32Array, bend?: BendRule): { dust: Float32Array; bend: BendRule } {
-    return { dust: dust ?? this.targetDust(), bend: bend ?? bendFor(this.shape) };
+  private look(dust?: Float32Array, bend?: BendRule): ShapeLook {
+    return {
+      dust: dust ?? this.targetDust(),
+      bend: bend ?? bendFor(this.shape),
+      scales: this.currentScales(),
+    };
+  }
+
+  /** How big the neurons are drawn now, mid glide between the two shapes' own sizes. */
+  private currentScales(): Float32Array | undefined {
+    const morph = this.morph;
+    const own = this.target?.scales;
+    const count = this.graph?.neurons.length ?? 0;
+    if (morph === null || (own === undefined && morph.fromScales === undefined)) return own;
+    const t = Math.min(1, Math.max(0, morph.t));
+    return Float32Array.from({ length: count }, (_, index) => {
+      const before = morph.fromScales?.[index] ?? 1;
+      return before + ((own?.[index] ?? 1) - before) * t;
+    });
+  }
+
+  /** The target's places for `count` cores; a low city brings them down with its roofs. */
+  private coresOf(count: number): Vec3[] {
+    const drop = this.target?.coreDrop ?? 0;
+    return shapeCores(this.shape, count).map(([x, y, z]): Vec3 => [x, y - drop, z]);
   }
 
   /** The dust of the shape the neurons have or glide into: the project's own where it has one. */
@@ -394,7 +479,9 @@ export class BrainController {
     shape: BrainShape = DEFAULT_SHAPE,
   ): void {
     const same = this.graph === graph;
+    const fresh = this.graph === null || this.shape !== shape;
     this.graph = graph;
+    if (!same && !this.mini) this.folders = labelFolders(graph.neurons);
     this.shape = shape;
     this.given = layout;
     const drawn = this.shaped(layout, shape);
@@ -405,8 +492,9 @@ export class BrainController {
     this.moveDust();
     this.bendRule = bendFor(shape);
     this.palette = palette;
-    const { width, height } = this.scene.size();
-    this.refit(width, height);
+    const home = this.measure();
+    if (fresh && !this.zoomed) this.camera = home;
+    this.scene.setBody(drawn.body ?? null, 1);
     this.scene.setGraph(graph, this.layout.positions, palette, this.look());
     if (!same) {
       this.pulses = createPulseState(graph.neurons.length + MAX_CORES, this.random);
@@ -447,16 +535,26 @@ export class BrainController {
         : this.currentDust();
     const fromCores = this.corePoints.slice();
     const fromBend = this.bendRule;
+    const fromScales = this.currentScales();
     const reshaped = shape !== this.shape;
+    const turn = homeYaw(shape) - homeYaw(this.shape);
+    const fromBody = this.morph === null || this.morph.t > BODY_IN ? this.target?.body : undefined;
     this.shape = shape;
     this.target = layout;
-    this.refit(this.scene.size().width, this.scene.size().height);
-    if (reshaped) this.setHovered(null);
+    const seen = this.camera;
+    const home = this.measure();
+    if (reshaped) {
+      // Measuring fits the camera at once; the flight to that fit starts from what was seen.
+      this.camera = seen;
+      this.setHovered(null);
+      this.reframe(home, turn);
+    }
     if (!this.moving || from.positions.length !== layout.positions.length) {
       this.morph = null;
       this.layout = this.resting(layout);
       this.moveDust();
       this.bendRule = bendFor(shape);
+      this.scene.setBody(layout.body ?? null, 1);
       this.scene.setGraph(graph, this.layout.positions, palette, this.look());
       this.rewire();
       this.requestDraw();
@@ -464,9 +562,49 @@ export class BrainController {
     }
     this.placeGoal();
     this.layout = { positions: new Float32Array(fromPositions), regions: layout.regions };
-    this.morph = { t: 0, from: fromPositions, fromDust, fromCores, fromBend };
+    this.morph = {
+      t: 0,
+      from: fromPositions,
+      fromDust,
+      fromCores,
+      fromBend,
+      fromBody: fromBody ?? null,
+      fromScales,
+    };
     this.moveDust();
     this.requestDraw();
+  }
+
+  /**
+   * The view of another shape: its own first view, unless the person chose theirs. `turn` is how
+   * far its first side lies from the last shape's, so a flat shape never shows up edge on.
+   */
+  private reframe(home: Camera, turn: number): void {
+    const lowest = lowestPitch(this.shape, PITCH_LIMIT);
+    const to = this.zoomed
+      ? { ...this.camera, pitch: Math.max(lowest, this.camera.pitch) }
+      : { ...home, yaw: this.camera.yaw + turn };
+    if (this.moving) {
+      this.flight = { from: { ...this.camera }, to, t: 0 };
+    } else {
+      this.flight = null;
+      this.camera = to;
+    }
+  }
+
+  /** The body during a glide: the old one fades out, then the new one fades in. */
+  private fadeBody(): void {
+    const morph = this.morph;
+    const own = this.target?.body ?? null;
+    if (morph === null || morph.fromBody === own) {
+      this.scene.setBody(own, 1);
+    } else if (morph.t < BODY_OUT) {
+      this.scene.setBody(morph.fromBody, 1 - morph.t / BODY_OUT);
+    } else if (morph.t < BODY_IN) {
+      this.scene.setBody(null, 0);
+    } else {
+      this.scene.setBody(own, (morph.t - BODY_IN) / (1 - BODY_IN));
+    }
   }
 
   /** The dust as drawn now, mid glide. */
@@ -494,10 +632,12 @@ export class BrainController {
       this.layout = this.resting(target);
       this.moveDust();
       this.bendRule = bendFor(this.shape);
+      this.fadeBody();
       this.scene.setGraph(graph, this.layout.positions, palette, this.look());
     } else {
       blendPositions(morph.from, this.goal, morph.t, layout.positions);
       this.bendRule = blendBend(morph.fromBend, bendFor(this.shape), morph.t);
+      this.fadeBody();
       this.scene.setGraph(
         graph,
         layout.positions,
@@ -532,8 +672,9 @@ export class BrainController {
    */
   resetView(): void {
     if (this.mini) return;
-    const to = homeCamera(this.camera, this.fitted);
+    const to = this.home();
     this.zoomed = false;
+    this.shifted = false;
     this.spin = this.moving && !this.steady() ? IDLE_SPIN : 0;
     if (!this.moving) {
       this.flight = null;
@@ -701,6 +842,7 @@ export class BrainController {
     if (positions === undefined || index < 0 || index >= (this.graph?.neurons.length ?? 0)) return;
     const to = aimAt(positionOf(positions, index), this.camera, {
       pitch: PITCH_LIMIT,
+      lowest: lowestPitch(this.shape, PITCH_LIMIT),
       min: ZOOM.min,
     });
     // The person's distance from now on: a resize keeps it.
@@ -730,34 +872,9 @@ export class BrainController {
     return this.selected !== null || this.current !== null;
   }
 
-  /**
-   * How far from the eye the match flown to or the card's neuron lies, so it is drawn sharp; the
-   * brain's middle otherwise, as before.
-   */
-  private focusTarget(): number {
-    const subject = this.current ?? (this.selected?.kind === "neuron" ? this.selected.index : null);
-    const layout = this.layout;
-    if (subject === null || layout === null) return this.camera.distance;
-    const [x, y, z] = positionOf(layout.positions, subject);
-    const view = viewMatrix(this.camera);
-    const depth = -(
-      (view[2] ?? 0) * x +
-      (view[6] ?? 0) * y +
-      (view[10] ?? 0) * z +
-      (view[14] ?? 0)
-    );
-    return Math.max(0.2, depth);
-  }
-
   /** Moves time on; returns whether something moves faster than the idle breath. */
   private advance(dt: number): boolean {
     this.time += dt;
-    const focus = this.focusTarget();
-    this.focusDepth =
-      this.focusDepth === 0
-        ? focus
-        : this.focusDepth + (focus - this.focusDepth) * (1 - Math.exp(-dt * 4));
-    const refocusing = Math.abs(focus - this.focusDepth) > 0.01;
     const flying = this.flight !== null;
     const rest = this.steady() ? 0 : IDLE_SPIN;
     if (this.flight !== null) {
@@ -785,14 +902,7 @@ export class BrainController {
     const alive = step(this.pulses, this.wiring, dt, this.random, () =>
       neurons > 1 ? 1 + Math.floor(this.random() * (neurons - 1)) : null,
     );
-    return (
-      alive ||
-      gliding ||
-      flying ||
-      refocusing ||
-      this.drag !== null ||
-      Math.abs(this.spin - rest) > 0.01
-    );
+    return alive || gliding || flying || this.drag !== null || Math.abs(this.spin - rest) > 0.01;
   }
 
   /**
@@ -877,11 +987,11 @@ export class BrainController {
 
   /** Where the cores float now: in the shape's place for them, or on their way there. */
   private currentCores(): Vec3[] {
-    const cores = shapeCores(this.shape, this.cores.length);
+    const cores = this.coresOf(this.cores.length);
     const morph = this.morph;
     if (morph === null) return cores;
-    const own = Math.min(1, Math.max(0, morph.t));
-    const eased = own * own * (3 - 2 * own);
+    // In step with the camera's flight to the new shape, so they never leave the view on the way.
+    const eased = ease(Math.min(1, (morph.t * MORPH_SECONDS) / FLY_SECONDS));
     return cores.map((core, index): Vec3 => {
       const before = morph.fromCores[index] ?? core;
       return [
@@ -955,20 +1065,21 @@ export class BrainController {
         this.pulses.activation[first + order] ?? 0,
         core.look === null ? 0.2 : 0.4 + 0.2 * pulse,
       );
-      sprites.push({ position: point, size: 0.13, color, glow });
+      sprites.push({ position: point, size: 0.085, color, glow, kind: "core" });
       const satellites = Math.min(MAX_SATELLITES, core.subAgents);
       for (let index = 0; index < satellites; index += 1) {
         const turn = this.time * 0.9 * breath + (index / satellites) * Math.PI * 2 + order;
         const tilt = 0.6 + order * 0.4;
         sprites.push({
           position: [
-            point[0] + Math.cos(turn) * 0.085,
-            point[1] + Math.sin(turn) * 0.085 * Math.sin(tilt),
-            point[2] + Math.sin(turn) * 0.085 * Math.cos(tilt),
+            point[0] + Math.cos(turn) * SATELLITE_ORBIT,
+            point[1] + Math.sin(turn) * SATELLITE_ORBIT * Math.sin(tilt),
+            point[2] + Math.sin(turn) * SATELLITE_ORBIT * Math.cos(tilt),
           ],
-          size: 0.05,
+          size: 0.026,
           color,
           glow: 0.5,
+          kind: "satellite",
         });
       }
     }
@@ -989,9 +1100,10 @@ export class BrainController {
         );
         sprites.push({
           position,
-          size: (0.07 - trail * 0.013) * (0.6 + pulse.strength * 0.5),
+          size: (0.032 - trail * 0.006) * (0.6 + pulse.strength * 0.5),
           color,
           glow: pulse.strength * (1 - trail * 0.24),
+          kind: "spark",
         });
       }
     }
@@ -1033,10 +1145,8 @@ export class BrainController {
         }
       }
     }
-    // Standing still, the sharp depth is where it should be at once.
-    if (breath === 0 || this.focusDepth === 0) this.focusDepth = this.focusTarget();
     this.scene.render(
-      { ...this.camera, focus: this.focusDepth },
+      this.camera,
       this.pulses,
       this.baseGlow(breath),
       this.dim,
@@ -1047,6 +1157,21 @@ export class BrainController {
     );
     if (this.hovered !== null) this.events.onHoverMove(this.hitPoint(this.hovered));
     if (this.selected !== null) this.events.onSelectedMove(this.hitPoint(this.selected));
+    if (!this.mini) this.events.onLabels(this.labelPoints());
+  }
+
+  /** Where the top folders' names belong now; none while the neurons glide. */
+  private labelPoints(): LabelPoint[] {
+    const positions = this.layout?.positions;
+    if (positions === undefined || this.morph !== null) return [];
+    const { width, height } = this.scene.size();
+    return this.folders.map(({ files }) => {
+      const anchor = labelAnchor(this.shape, files, positions);
+      const point = project(this.scene.mvp, anchor, width, height);
+      if (point === null) return { x: 0, y: 0, front: false };
+      const front = OPEN.has(this.shape) || point.w < this.camera.distance + LABEL_BEHIND;
+      return { x: point.x, y: point.y, front };
+    });
   }
 
   private hitPoint(hit: Hit): { x: number; y: number } | null {
@@ -1060,7 +1185,7 @@ export class BrainController {
     return projected === null ? null : { x: projected.x, y: projected.y };
   }
 
-  /** The neuron or core nearest the pointer within reach, the nearer one first on a tie. */
+  /** The neuron or core nearest the pointer within reach, where several lie there the one in front. */
   private pick(x: number, y: number): Hit | null {
     const graph = this.graph;
     const layout = this.layout;
@@ -1070,7 +1195,7 @@ export class BrainController {
       const projected = project(this.scene.mvp, point, width, height);
       if (projected === null) return null;
       const distance = Math.hypot(projected.x - x, projected.y - y);
-      return distance > reach ? null : distance + projected.w * 2;
+      return distance > reach ? null : distance + projected.w * 8;
     };
     let best: Hit | null = null;
     let bestScore = Infinity;
@@ -1166,6 +1291,7 @@ export class BrainController {
         if (drag.mode === "pan") this.panned = true;
       }
       if (drag.mode === "pan") {
+        this.shifted = true;
         this.camera = panCamera(this.camera, dx, dy, this.scene.size().height);
         this.requestDraw();
         return;
@@ -1173,7 +1299,10 @@ export class BrainController {
       this.camera = {
         ...this.camera,
         yaw: this.camera.yaw + turn,
-        pitch: Math.min(PITCH_LIMIT, Math.max(-PITCH_LIMIT, this.camera.pitch + dy * 0.006)),
+        pitch: Math.min(
+          PITCH_LIMIT,
+          Math.max(lowestPitch(this.shape, PITCH_LIMIT), this.camera.pitch + dy * 0.006),
+        ),
       };
       this.requestDraw();
       return;
@@ -1214,6 +1343,7 @@ export class BrainController {
     if (intent === "pan") {
       // Two fingers move the brain with them, as they move a page.
       const before = this.camera.pan ?? [0, 0, 0];
+      this.shifted = true;
       this.camera = panCamera(this.camera, -event.deltaX, -event.deltaY, this.scene.size().height);
       const after = this.camera.pan ?? [0, 0, 0];
       // At the limit the page scrolls on, as it does for the zoom.
@@ -1230,7 +1360,7 @@ export class BrainController {
     const next = wheelDistance(this.camera.distance, deltaY, {
       min: ZOOM.min,
       max: ZOOM.max,
-      fitted: this.fitted,
+      fitted: this.framing.distance,
     });
     // At the limit the page scrolls on, so the brain never traps the wheel.
     if (Math.abs(next - this.camera.distance) < 1e-4) return;
@@ -1300,8 +1430,9 @@ export function readPalette(
       read(`var(--look-idle-${shade}, var(--ok))`, [0.34, 0.67, 0.35]),
       read(`var(--look-failed-${shade}, var(--error))`, [0.96, 0.44, 0.4]),
     ],
-    halo: dark ? 0.55 : 0.14,
+    halo: dark ? 0.5 : 0.16,
     heat: null,
+    surface: standardSurface(dark, read("var(--bg)", dark ? [0.05, 0.07, 0.09] : [1, 1, 1])),
   };
   probe.remove();
   return palette;

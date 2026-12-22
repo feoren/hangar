@@ -1,16 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { parseBrainGraph, type BrainGraph } from "./brain";
-import { DUST_COUNT, treeOrder } from "./brainForms";
-import {
-  activity,
-  dustArray,
-  linkCounts,
-  newestBelow,
-  packBall,
-  shareOut,
-  siblingSlots,
-} from "./brainFormParts";
+import { DUST_COUNT } from "./brainForms";
+import { activity, dustArray, linkCounts, newestBelow, packBall, shareOut } from "./brainFormParts";
 
 function graph(): BrainGraph {
   const value = parseBrainGraph({
@@ -55,23 +47,6 @@ describe("activity", () => {
     for (const value of active) {
       expect(value).toBeGreaterThanOrEqual(0);
       expect(value).toBeLessThanOrEqual(1);
-    }
-  });
-});
-
-describe("siblingSlots", () => {
-  it("numbers each parent's folders or files in tree order, and counts them", () => {
-    const { neurons } = graph();
-    const order = treeOrder(neurons);
-    const folders = siblingSlots(neurons, order, (kind) => kind === "dir");
-    const files = siblingSlots(neurons, order, (kind) => kind !== "dir");
-    expect(folders.size[0]).toBe(2);
-    expect([folders.slot[1], folders.slot[4]].sort()).toEqual([0, 1]);
-    expect(files.size[1]).toBe(2);
-    expect(files.size[4]).toBe(2);
-    for (const parent of [1, 4]) {
-      const mine = (order.children[parent] ?? []).filter((child) => neurons[child]?.kind !== "dir");
-      for (const [place, child] of mine.entries()) expect(files.slot[child]).toBe(place);
     }
   });
 });

@@ -15298,7 +15298,8 @@ body.session-dragging .session-actions {
 .shape-picture {
   width: 100%;
   height: 72px;
-  fill: currentcolor;
+  object-fit: contain;
+  border-radius: 5px;
 }
 
 .shape-name {
@@ -15391,6 +15392,39 @@ body.session-dragging .session-actions {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   border-radius: 8px;
+}
+
+/* The top folders' names, moved by the loop (transform only); under the cards, never in the way. */
+.brain-names {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.brain-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 160px;
+  padding: 0 6px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--brain-text, var(--text));
+  text-overflow: ellipsis;
+
+  /* A quiet ground of the stage's own color: readable before leaves and houses too. */
+  background: color-mix(in srgb, var(--brain-base, var(--bg)) 74%, transparent);
+  border-radius: 5px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+
+.brain-name.shown {
+  opacity: 1;
 }
 
 /* What the pointer rests on: a small card above the neuron, moved by the loop (transform only). */

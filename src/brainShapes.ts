@@ -1,13 +1,18 @@
 // The shapes the second brain can take (ADR 0040, "Shapes"). A shape decides only where the
-// neurons, the cores and the dust sit and how the synapses arc; the synapses themselves, the
-// impulses, the minimap and the live activity are the same in every shape. The brain keeps its
-// own layout (brainLayout.ts); the galaxy, tree, sphere, helix and nebula live in brainForms.ts,
-// the city, crystal and atom in brainFormsBuilt.ts, the coral reef, mycelium and swarm in
-// brainFormsLiving.ts, the solar system and the constellations in brainFormsSky.ts. Pure, tested
-// in brainShapes.test.ts.
+// neurons, the cores and the dust sit, how the synapses arc and which body it has (brainMesh.ts);
+// the synapses themselves, the impulses, the minimap and the live activity are the same in every
+// shape. The brain keeps its own layout (brainLayout.ts); the galaxy, tree, sphere, helix and
+// nebula live in brainForms.ts, the city, crystal and atom in brainFormsBuilt.ts, the coral reef,
+// mycelium and swarm in brainFormsLiving.ts, the solar system and the constellations in
+// brainFormsSky.ts. Pure, tested in brainShapes.test.ts.
 
 import type { Neuron, Synapse } from "./brain";
 import { BRAIN_SHAPES, DEFAULT_SHAPE, parseBrainShape, type BrainShape } from "./brainShape";
+import { brainBody } from "./brainBodyBrain";
+import { galaxyBody, nebulaBody } from "./brainBodyGas";
+import { globeBody, helixBody } from "./brainBodyGlobe";
+import { treeBody } from "./brainBodyTree";
+import { bodyReach, scaleBody } from "./brainMesh";
 import { scaleMotion } from "./brainOrbits";
 import {
   bendOf,
@@ -35,6 +40,7 @@ import {
   sphereDust,
   treeCores,
   treeDust,
+  treeOrder,
   type Dust,
 } from "./brainForms";
 import {
@@ -78,34 +84,12 @@ export { BRAIN_SHAPES, DEFAULT_SHAPE, DUST_COUNT, parseBrainShape, type BrainSha
 export const SHAPE_RADIUS = 0.95;
 export const SHAPE_HEIGHT = 0.75;
 
-/**
- * How much further back the minimap's camera stands for each shape: it looks closer than the big
- * view on purpose so the brain fills its small frame, but a galaxy's wide disc or a sphere would
- * be cut off at the same distance.
- */
-export const MINI_SCALE: Record<BrainShape, number> = {
-  brain: 1,
-  galaxy: 1.2,
-  tree: 1,
-  sphere: 1.2,
-  helix: 1.12,
-  nebula: 1.04,
-  city: 1.1,
-  solar: 1.15,
-  coral: 1.14,
-  mycelium: 1.15,
-  crystal: 1.08,
-  constellations: 1.15,
-  atom: 1.1,
-  swarm: 1.08,
-};
-
 /** How long the neurons glide from one shape into the next. */
 export const MORPH_SECONDS = 0.9;
 
 /**
- * Brings every position (and the layout's own dust) back into the frame, scaled about the middle
- * by one factor so the dust stays with its neurons; never enlarges.
+ * Brings every position (and the layout's own dust and body) back into the frame, scaled about the
+ * middle by one factor so they stay with its neurons; never enlarges.
  */
 function keepInside(layout: BrainLayout): void {
   let wide = 0;
@@ -118,6 +102,9 @@ function keepInside(layout: BrainLayout): void {
   };
   measure(layout.positions, 3);
   if (layout.dust !== undefined) measure(layout.dust, 4);
+  if (layout.body !== undefined) {
+    for (const [values, stride] of bodyReach(layout.body)) measure(values, stride);
+  }
   const scale = Math.min(1, wide > 0 ? SHAPE_RADIUS / wide : 1, tall > 0 ? SHAPE_HEIGHT / tall : 1);
   if (scale >= 1) return;
   for (let index = 0; index < layout.positions.length; index += 1) {
@@ -126,6 +113,7 @@ function keepInside(layout: BrainLayout): void {
   // A turning disc's core is a distance: it shrinks with the layout, so the dust keeps turning with
   // its neurons. Moons circle their planet by index, so they need nothing.
   if (layout.motion !== undefined) scaleMotion(layout.motion, scale);
+  if (layout.body !== undefined) scaleBody(layout.body, scale);
   const dust = layout.dust;
   if (dust === undefined) return;
   for (let index = 0; index < dust.length; index += 1) {
@@ -141,11 +129,26 @@ type Layouter = (
 ) => BrainLayout;
 
 const LAYOUTS: Record<Exclude<BrainShape, "brain">, Layouter> = {
-  galaxy: layoutGalaxy,
-  tree: layoutTree,
-  sphere: (neurons) => layoutSphere(neurons),
-  helix: layoutHelix,
-  nebula: layoutNebula,
+  galaxy: (neurons, synapses, seed) => ({
+    ...layoutGalaxy(neurons, synapses, seed),
+    body: galaxyBody(),
+  }),
+  tree: (neurons, synapses, seed) => {
+    const layout = layoutTree(neurons, synapses, seed);
+    return { ...layout, body: treeBody(neurons, layout.positions, seed) };
+  },
+  sphere: (neurons) => {
+    const layout = layoutSphere(neurons);
+    return { ...layout, body: globeBody(neurons, treeOrder(neurons).files, layout.positions) };
+  },
+  helix: (neurons, synapses, seed) => ({
+    ...layoutHelix(neurons, synapses, seed),
+    body: helixBody(),
+  }),
+  nebula: (neurons, synapses, seed) => {
+    const layout = layoutNebula(neurons, synapses, seed);
+    return { ...layout, body: nebulaBody(neurons, layout.positions, seed) };
+  },
   city: layoutCity,
   solar: layoutSolar,
   coral: layoutCoral,
@@ -166,7 +169,7 @@ export function layoutShape(
   synapses: readonly Synapse[],
   seed: string,
 ): BrainLayout {
-  if (shape === "brain") return layoutBrain(neurons, synapses, seed);
+  if (shape === "brain") return { ...layoutBrain(neurons, synapses, seed), body: brainBody() };
   const layout = LAYOUTS[shape](neurons, synapses, seed);
   keepInside(layout);
   return layout;
@@ -215,7 +218,7 @@ const dustCache = new Map<string, Float32Array>();
 /**
  * The dust of `shape`: x, y, z and the size factor of `count` specks, the same for every project
  * (so even a small one reads as its shape). Cached; do not change the result. Shapes that draw
- * their dust from the project (`BrainLayout.dust`) use this one for the still picture only.
+ * their dust from the project (`BrainLayout.dust`) do not use this one.
  */
 export function shapeDust(shape: BrainShape, count: number = DUST_COUNT): Float32Array {
   const key = `${shape}:${String(count)}`;
@@ -251,7 +254,14 @@ export function bendFor(shape: BrainShape): BendRule {
         kind === "tree" ? 0.03 : kind === "thought" ? -0.1 : Math.min(0.6, 0.22 + length * 0.35);
     case "tree":
       return (kind, length) =>
-        kind === "tree" ? 0 : kind === "thought" ? -0.08 : Math.min(0.45, 0.12 + length * 0.25);
+        kind === "tree"
+          ? 0
+          : kind === "thought"
+            ? -0.08
+            : // From a root into the crown: through the trunk, like the sap, not in front of it.
+              length > TRUNK_LINK
+              ? 1.6
+              : Math.min(0.45, 0.12 + length * 0.25);
     case "sphere":
       return (kind, length) => {
         if (kind === "tree") return 0;
@@ -297,6 +307,9 @@ export function bendFor(shape: BrainShape): BendRule {
         kind === "tree" ? 0.03 : kind === "thought" ? -0.1 : Math.min(0.45, 0.12 + length * 0.25);
   }
 }
+
+/** A link in the tree longer than this joins a root and the crown. */
+const TRUNK_LINK = 0.8;
 
 /** The arcs of two rules mixed, `t` from 0 (the first) to 1 (the second), on the glide's curve. */
 export function blendBend(from: BendRule, to: BendRule, t: number): BendRule {
@@ -356,44 +369,4 @@ export function blendDust(
       out[index * 4 + axis] = a + (b - a) * own;
     }
   }
-}
-
-/** One speck of a shape's still picture: a place in a square from -1 to 1, a size and a depth. */
-export interface PreviewSpeck {
-  x: number;
-  y: number;
-  /** 0.4 to 1.6, relative to the others. */
-  size: number;
-  /** 0 far, 1 near. */
-  depth: number;
-}
-
-/**
- * About `count` specks of the shape's dust seen from the big view's default side, far ones first,
- * for a small still picture in the settings (no second WebGL context). The same turn as the
- * camera's start: yaw 1.2, pitch 0.16.
- */
-export function previewSpecks(shape: BrainShape, count: number = 260): PreviewSpeck[] {
-  const dust = shapeDust(shape);
-  const total = Math.floor(dust.length / 4);
-  const step = Math.max(1, Math.floor(total / count));
-  const yaw = 1.2;
-  const pitch = 0.16;
-  const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
-  const specks: PreviewSpeck[] = [];
-  for (let index = 0; index < total; index += step) {
-    const x = dust[index * 4] ?? 0;
-    const y = dust[index * 4 + 1] ?? 0;
-    const z = dust[index * 4 + 2] ?? 0;
-    const across = cy * x + sy * z;
-    const up = sp * sy * x + cp * y - sp * cy * z;
-    const near = -cp * sy * x + sp * y + cp * cy * z;
-    specks.push({
-      x: across,
-      y: -up,
-      size: 0.4 + 1.2 * Math.min(1, Math.max(0, ((dust[index * 4 + 3] ?? 1) - 0.4) / 1.2)),
-      depth: Math.min(1, Math.max(0, (near + 1) / 2)),
-    });
-  }
-  return specks.sort((a, b) => a.depth - b.depth);
 }

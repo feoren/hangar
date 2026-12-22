@@ -691,6 +691,8 @@ function AppearanceSection(props: Props) {
           <>
             <BrainShapePicker
               value={settings.brainShape}
+              design={settings.brainDesign}
+              dark={props.theme === "dark"}
               onChange={(brainShape) => {
                 onChange({ brainShape });
               }}

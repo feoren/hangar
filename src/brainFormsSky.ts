@@ -1,6 +1,6 @@
 // Two shapes of the sky for the second brain (ADR 0040, "Shapes"): a solar system whose top level
 // folders are planets on orbits round the project, the most active innermost, their files moons,
-// and a flat sky of constellations, one per folder, drawn with lines. Pure and deterministic
+// and the dome of the sky, one constellation per folder, drawn with lines. Pure and deterministic
 // (seeded by the paths); tested in brainShapes.test.ts.
 
 import type { Neuron, Synapse } from "./brain";
@@ -8,6 +8,8 @@ import {
   bell,
   DUST_COUNT,
   emptyLayout,
+  fibonacciSphere,
+  frameOf,
   GOLDEN,
   pointAt,
   randomOf,
@@ -15,11 +17,15 @@ import {
   TAU,
   treeOrder,
   turnZ,
+  unit,
   type Dust,
   type Speck,
+  type TreeOrder,
 } from "./brainForms";
 import { fromCloud } from "./brainFormsBuilt";
 import { dustArray, lineSpecks, newestBelow, packBall, shareOut } from "./brainFormParts";
+import { onDome, skyBody, skyward } from "./brainBodySky";
+import { solarBody, type PlanetPlan } from "./brainBodySolar";
 import { hashText, seededRandom, type BrainLayout, type Vec3 } from "./brainLayout";
 import {
   circleMiddle,
@@ -34,9 +40,15 @@ import {
 
 /** The plane of the orbits leans toward the camera, so the default view looks onto it. */
 const SOLAR_TILT = 0.55;
-const ORBIT_INNER = 0.22;
-const ORBIT_OUTER = 0.8;
-const SUN = 0.08;
+const ORBIT_INNER = 0.23;
+const ORBIT_OUTER = 0.88;
+/** Orbits at most; more folders share them, so each planet keeps its size. */
+const MOST_ORBITS = 5;
+/** What a planet and its moons take up at most, half across. */
+const PLANET_ROOM = 0.15;
+/** Moons are drawn smaller than files elsewhere: the planet is what counts. */
+const MOON_SCALE = 0.62;
+const SUN = 0.1;
 const SUN_DUST = 380;
 /**
  * A planet's turn in radians per second at `PLANET_AT` from the sun; others go by Kepler's third
@@ -108,6 +120,7 @@ export function layoutSolar(
   const motion = stillMotion(count);
   motion.disc = SUN_DISC;
   layout.motion = motion;
+  const scales = new Float32Array(count).fill(1);
   const sizes = neurons.map((neuron, index) =>
     neuron.kind === "dir" ? (order.last[index] ?? 0) - (order.first[index] ?? 0) : 1,
   );
@@ -116,66 +129,105 @@ export function layoutSolar(
     (order.children[0] ?? []).filter((index) => neurons[index]?.kind === "dir"),
     sizes,
   );
+  const largest = Math.max(1, ...tops.map((planet) => sizes[planet] ?? 0));
+  const ringed = tops.reduce(
+    (best, planet) => ((sizes[planet] ?? 0) > (sizes[best] ?? 0) ? planet : best),
+    tops[0] ?? -1,
+  );
+  const moons = moonsOf(neurons, order);
+  // At most MOST_ORBITS lines: with more folders than that several share one, evenly apart, and
+  // the long outer orbits hold more of them than the short inner ones.
+  const rings = Math.max(1, Math.min(MOST_ORBITS, tops.length));
+  const gap = (ORBIT_OUTER - ORBIT_INNER) / rings;
+  const radii = Array.from({ length: rings }, (_, ring) => ORBIT_INNER + gap * (ring + 0.5));
+  const seats = shareOut(radii, tops.length - rings).map((more) => more + 1);
   const orbits: Orbit[] = [];
-  const gap = (ORBIT_OUTER - ORBIT_INNER) / Math.max(1, tops.length);
-  for (const [rank, planet] of tops.entries()) {
-    const rand = randomOf(seed, neurons, planet);
-    const orbit = {
-      radius: ORBIT_INNER + gap * (rank + 0.5),
-      incline: bell(rand) * 0.08,
-    };
+  const planets: PlanetPlan[] = [];
+  let taken = 0;
+  for (const [ring, radius] of radii.entries()) {
+    const own = seededRandom(hashText(`${seed}\norbit ${String(ring)}`));
+    const orbit = { radius, incline: bell(own) * 0.05 };
     orbits.push(orbit);
-    const angle = rank * GOLDEN * 1.7 + rand() * 0.4;
-    const at = onOrbit(orbit, angle);
-    setPoint(positions, planet, at);
     const axis = orbitAxis(orbit);
-    const rate = planetRate(orbit.radius);
-    circleMiddle(motion, planet, axis, rate);
-    // The planet's moons: its subfolders close in, then its files, in a disc round it.
-    const below: number[] = [];
-    for (let index = planet + 1; index < count; index += 1) {
-      if (neurons[index]?.kind === "dir" && isBelow(neurons, index, planet)) below.push(index);
-    }
-    below.push(...order.files.slice(order.first[planet] ?? 0, order.last[planet] ?? 0));
-    const reach = Math.max(0.02, Math.min(gap * 0.45, 0.025 + 0.012 * Math.sqrt(below.length)));
-    for (const [slot, moon] of below.entries()) {
-      const own = randomOf(seed, neurons, moon);
-      const r = reach * Math.sqrt((slot + 0.5) / below.length);
-      const turn = slot * GOLDEN;
-      const local = onOrbit({ radius: r, incline: orbit.incline }, turn, bell(own) * 0.008);
-      setPoint(positions, moon, [at[0] + local[0], at[1] + local[1], at[2] + local[2]]);
-      // A moon travels with its planet and circles it in the plane of the planet's orbit.
-      circleMiddle(motion, moon, axis, rate);
-      circleNeuron(motion, moon, planet, MOON_SPIN);
+    const rate = planetRate(radius);
+    const here = tops.slice(taken, taken + (seats[ring] ?? 0));
+    taken += here.length;
+    for (const [seat, planet] of here.entries()) {
+      // The golden angle from orbit to orbit: the planets stand all round the sun.
+      const angle = 0.9 + ring * GOLDEN + (seat / here.length) * TAU;
+      const at = onOrbit(orbit, angle);
+      setPoint(positions, planet, at);
+      circleMiddle(motion, planet, axis, rate);
+      const apart = here.length > 1 ? radius * Math.sin(Math.PI / here.length) : gap;
+      const room = Math.min(gap * 1.1, apart * 0.9, PLANET_ROOM);
+      const share = Math.sqrt((sizes[planet] ?? 0) / largest);
+      const size = room * (0.34 + 0.24 * share);
+      planets.push({ at, radius: size, axis, rate, ring: planet === ringed });
+      // The planet's moons: its subfolders close in, then its files, in a disc round it.
+      const below = moons.get(planet) ?? [];
+      const near = size * (planet === ringed ? 2.2 : 1.35);
+      const far = Math.max(near * 1.12, room * (0.75 + 0.25 * share));
+      for (const [slot, moon] of below.entries()) {
+        const random = randomOf(seed, neurons, moon);
+        const r = Math.sqrt(near ** 2 + (far ** 2 - near ** 2) * ((slot + 0.5) / below.length));
+        const local = onOrbit(
+          { radius: r, incline: orbit.incline },
+          slot * GOLDEN,
+          bell(random) * 0.006,
+        );
+        setPoint(positions, moon, [at[0] + local[0], at[1] + local[1], at[2] + local[2]]);
+        scales[moon] = MOON_SCALE;
+        // A moon travels with its planet and circles it in the plane of the planet's orbit.
+        circleMiddle(motion, moon, axis, rate);
+        circleNeuron(motion, moon, planet, MOON_SPIN);
+      }
     }
   }
-  // The sun: the project's own folder in the middle, its own files packed round it.
+  // The sun: the project's own folder in the middle, its own files on its glowing skin.
   const own = (order.children[0] ?? []).filter((index) => neurons[index]?.kind !== "dir");
-  const ball = packBall([0, 0, 0], own.length + 1, SUN);
   setPoint(positions, 0, [0, 0, 0]);
-  for (const [rank, file] of own.entries()) {
-    const point = ball[rank + 1] ?? [0, 0, 0];
+  for (const [rank, d] of fibonacciSphere(own.length).entries()) {
+    const file = own[rank] ?? 0;
+    const point: Vec3 = [d[0] * SUN * 1.04, d[1] * SUN * 1.04, d[2] * SUN * 1.04];
     setPoint(positions, file, point);
     turnWithDisc(motion, file, SUN_DISC, point);
   }
+  layout.scales = scales;
+  layout.body = solarBody(
+    { radius: SUN, axis: SUN_DISC.axis, rate: SUN_SPIN },
+    planets,
+    orbits.map((orbit) =>
+      Array.from({ length: 145 }, (_, step) => onOrbit(orbit, (step / 144) * TAU)),
+    ),
+    seed,
+  );
   layout.dust = solarDustOf(orbits, seed);
   return layout;
 }
 
-function isBelow(neurons: readonly Neuron[], index: number, folder: number): boolean {
-  let at = neurons[index]?.parent ?? -1;
-  for (let guard = 0; guard < 64 && at > 0; guard += 1) {
-    if (at === folder) return true;
-    at = neurons[at]?.parent ?? -1;
+/** For every top level folder the folders below it, then the files, in one pass over the project. */
+function moonsOf(neurons: readonly Neuron[], order: TreeOrder): Map<number, number[]> {
+  const moons = new Map<number, number[]>();
+  // Folders come before what they hold, so a folder's planet is known before it is asked for.
+  const planets = new Int32Array(neurons.length);
+  for (const [index, { kind, parent }] of neurons.entries()) {
+    if (index === 0 || kind !== "dir") continue;
+    const planet = parent <= 0 ? index : (planets[parent] ?? index);
+    planets[index] = planet;
+    if (planet === index) moons.set(planet, []);
+    else moons.get(planet)?.push(index);
   }
-  return at === folder;
+  for (const [planet, below] of moons) {
+    below.push(...order.files.slice(order.first[planet] ?? 0, order.last[planet] ?? 0));
+  }
+  return moons;
 }
 
 /** The sun as a dense glow and every planet's orbit as a dotted ring. */
 function solarDustOf(orbits: readonly Orbit[], seed: string): Float32Array {
   const random = seededRandom(hashText(`${seed}\nsolar`));
   const specks: Speck[] = [];
-  for (const point of packBall([0, 0, 0], SUN_DUST, SUN * 1.5)) {
+  for (const point of packBall([0, 0, 0], SUN_DUST, SUN * 1.15)) {
     specks.push({ point, scale: 0.9 + random() * 0.8 });
   }
   const rings: readonly Orbit[] =
@@ -198,7 +250,7 @@ function solarDustOf(orbits: readonly Orbit[], seed: string): Float32Array {
   return dustArray(specks);
 }
 
-/** The solar system's own dust for the still picture: the sun and six orbits. */
+/** The solar system's dust when it is not drawn from a project: the sun and six orbits. */
 export const solarDust: Dust = (count) => {
   const orbits: Orbit[] = Array.from({ length: 6 }, (_, ring) => ({
     radius: ORBIT_INNER + ((ORBIT_OUTER - ORBIT_INNER) * (ring + 0.5)) / 6,
@@ -212,28 +264,75 @@ export function solarCores(count: number): Vec3[] {
   const cores: Vec3[] = [];
   for (let index = 0; index < count; index += 1) {
     const turn = index * GOLDEN;
-    const radius = count === 1 ? 0 : 0.14;
-    cores.push(
-      onOrbit({ radius, incline: 0 }, turn, count === 1 ? 0.13 : 0.03 * Math.sin(index * 1.9)),
-    );
+    const radius = 0.175;
+    cores.push(onOrbit({ radius, incline: 0 }, 0.6 + turn, 0.1 + 0.02 * Math.sin(index * 1.9)));
   }
   return cores;
 }
 
 // ---------------------------------------------------------------------------------------------
-// Constellations: a flat sky, every folder with files one constellation of stars and lines
+// Constellations: the dome of the sky, every folder with files one figure of stars and lines
 
-/** The sky leans toward the camera like the galaxy's disc. */
-const SKY_TILT = 0.62;
-const SKY_RADIUS = 0.84;
-/** The sky is a shallow dome: its middle this much above its rim. */
-const SKY_DOME = 0.1;
+/** How far down from the zenith a figure's middle may stand, as the cosine of that angle. */
+const LOWEST = 0.2;
+/** Stars a figure is drawn with at most; a folder's other files twinkle faintly round it. */
+const FIGURE_STARS = 9;
 /** Dust for the lines of the figures at most; the rest are faint background stars. */
 const LINE_DUST = 1300;
 
-function sky(x: number, z: number, lift = 0): Vec3 {
-  const r = Math.min(1, Math.hypot(x, z) / SKY_RADIUS);
-  return turnZ([x, SKY_DOME * (1 - r * r) - 0.05 + lift, z], SKY_TILT);
+interface Figure {
+  folder: number;
+  stars: number[];
+  at: Vec3;
+  reach: number;
+}
+
+/** Moves the figures apart on the dome until each has its own patch of sky, the big ones first. */
+function spreadFigures(figures: readonly Figure[]): void {
+  const total = figures.reduce((sum, { stars }) => sum + stars.length ** 0.6, 0);
+  for (const [rank, figure] of figures.entries()) {
+    const up = 1 - ((rank + 0.5) / figures.length) * (1 - LOWEST);
+    figure.at = skyward(Math.acos(up), 1.1 + rank * GOLDEN);
+    figure.reach = Math.min(0.5, Math.sqrt((1.15 * figure.stars.length ** 0.6) / total));
+  }
+  // Every pair is asked in every round, so the places lie in one plain array: of hundreds of
+  // folders only the few pairs that touch cost more than a comparison.
+  const places = Float64Array.from(figures.flatMap(({ at }) => at));
+  const keepPlace = (figure: Figure, index: number, at: Vec3) => {
+    figure.at = at;
+    places.set(at, index * 3);
+  };
+  for (let round = 0; round < 40; round += 1) {
+    for (const [index, a] of figures.entries()) {
+      for (let other = index + 1; other < figures.length; other += 1) {
+        const b = figures[other];
+        if (b === undefined) continue;
+        const x = (places[other * 3] ?? 0) - (places[index * 3] ?? 0);
+        const y = (places[other * 3 + 1] ?? 0) - (places[index * 3 + 1] ?? 0);
+        const z = (places[other * 3 + 2] ?? 0) - (places[index * 3 + 2] ?? 0);
+        if (x * x + y * y + z * z >= (a.reach + b.reach) ** 2) continue;
+        const d: Vec3 = [x, y, z];
+        const distance = Math.hypot(...d) || 1e-6;
+        const push = ((a.reach + b.reach - distance) * 0.25) / distance;
+        if (push <= 0) continue;
+        keepPlace(
+          a,
+          index,
+          unit(a.at[0] - d[0] * push, a.at[1] - d[1] * push, a.at[2] - d[2] * push),
+        );
+        keepPlace(
+          b,
+          other,
+          unit(b.at[0] + d[0] * push, b.at[1] + d[1] * push, b.at[2] + d[2] * push),
+        );
+      }
+      // Above the hills, however the others push.
+      const wide = Math.hypot(a.at[0], a.at[2]) || 1e-6;
+      if (a.at[1] >= LOWEST) continue;
+      const keep = Math.sqrt(1 - LOWEST ** 2) / wide;
+      keepPlace(a, index, [a.at[0] * keep, LOWEST, a.at[2] * keep]);
+    }
+  }
 }
 
 export function layoutConstellations(
@@ -246,78 +345,116 @@ export function layoutConstellations(
   if (count === 0) return layout;
   const order = treeOrder(neurons);
   const { positions } = layout;
-  // The figures: every folder with files of its own, the biggest in the middle of the sky.
-  const figures: { folder: number; stars: number[] }[] = [];
+  const scales = new Float32Array(count).fill(1);
+  const figures: Figure[] = [];
   for (let index = 0; index < count; index += 1) {
     if (neurons[index]?.kind !== "dir") continue;
     const stars = (order.children[index] ?? []).filter((child) => neurons[child]?.kind !== "dir");
-    if (stars.length > 0) figures.push({ folder: index, stars });
+    if (stars.length > 0) figures.push({ folder: index, stars, at: [0, 1, 0], reach: 0 });
   }
   figures.sort((a, b) => b.stars.length - a.stars.length || a.folder - b.folder);
-  const flat: [number, number][] = new Array<[number, number]>(count).fill([0, 0]);
+  spreadFigures(figures);
+  const places: Vec3[] = new Array<Vec3>(count).fill([0, 1, 0]);
+  const put = (index: number, d: Vec3, out = 1.008) => {
+    places[index] = d;
+    setPoint(positions, index, onDome(d, out));
+  };
   const lines: [number, number][] = [];
-  const room = (SKY_RADIUS * 0.78) / Math.sqrt(Math.max(1, figures.length));
-  for (const [rank, figure] of figures.entries()) {
-    const random = seededRandom(hashText(`${seed}\n${neurons[figure.folder]?.path ?? ""}`));
-    const r = SKY_RADIUS * 0.74 * Math.sqrt((rank + 0.5) / figures.length);
-    const turn = rank * GOLDEN + random() * 0.2;
-    const cx = Math.cos(turn) * r;
-    const cz = Math.sin(turn) * r;
-    const reach = Math.max(
-      0.03,
-      Math.min(0.22, room * 0.7, 0.04 + 0.022 * Math.sqrt(figure.stars.length)),
-    );
-    // A figure is a walk of stars that turns now and then and stays within its own patch of sky.
-    let x = cx + bell(random) * reach * 0.3;
-    let z = cz + bell(random) * reach * 0.3;
-    let heading = random() * TAU;
-    let previous = -1;
-    for (const star of figure.stars) {
-      if (previous >= 0) {
-        heading += (random() - 0.5) * 2.2;
-        const step = reach * (0.35 + random() * 0.4);
-        let nx = x + Math.cos(heading) * step;
-        let nz = z + Math.sin(heading) * step;
-        if (Math.hypot(nx - cx, nz - cz) > reach) {
-          heading = Math.atan2(cz - z, cx - x) + (random() - 0.5) * 0.9;
-          nx = x + Math.cos(heading) * step;
-          nz = z + Math.sin(heading) * step;
-        }
-        x = nx;
-        z = nz;
-        lines.push([previous, star]);
+  for (const { folder, stars, at, reach } of figures) {
+    const random = seededRandom(hashText(`${seed}\n${neurons[folder]?.path ?? ""}`));
+    const [a, b] = frameOf(at);
+    const beside = (x: number, y: number): Vec3 => {
+      const d = unit(
+        at[0] + a[0] * x + b[0] * y,
+        at[1] + a[1] * x + b[1] * y,
+        at[2] + a[2] * x + b[2] * y,
+      );
+      return d[1] < 0.06 ? unit(d[0], 0.06, d[2]) : d;
+    };
+    const bright = Math.min(stars.length, FIGURE_STARS - Math.floor(random() * 4));
+    const start = random() * TAU;
+    const [cos, sin] = [Math.cos(start) * reach, Math.sin(start) * reach];
+    const figure = figureOf(bright, random);
+    for (const [from, to] of figure.lines) {
+      lines.push([stars[from] ?? folder, stars[to] ?? folder]);
+    }
+    for (const [rank, star] of stars.entries()) {
+      const spot = figure.spots[rank];
+      if (spot !== undefined) {
+        put(star, beside(cos * spot[0] - sin * spot[1], sin * spot[0] + cos * spot[1]));
+        scales[star] = 0.85 + 0.8 * random() ** 2;
+        continue;
       }
-      flat[star] = [x, z];
-      setPoint(positions, star, sky(x, z, bell(random) * 0.01));
-      previous = star;
+      const share = (rank - bright + 0.5) / (stars.length - bright);
+      const turn = rank * GOLDEN + random() * 0.6;
+      const r = reach * 0.95 * Math.sqrt(share);
+      put(star, beside(Math.cos(turn) * r, Math.sin(turn) * r));
+      scales[star] = 0.4 + 0.35 * random();
     }
     // The folder is the figure's faint middle.
-    flat[figure.folder] = [cx, cz];
-    setPoint(positions, figure.folder, sky(cx, cz, -0.012));
+    put(folder, at, 1);
+    scales[folder] = 0.75;
   }
-  // A folder without files of its own sits between the figures below it, or beside its parent.
+  const drawn = new Set(figures.map(({ folder }) => folder));
+  // A folder without files of its own stands between the figures below it, or with its parent.
   for (let index = count - 1; index > 0; index -= 1) {
-    if (neurons[index]?.kind !== "dir" || figures.some((figure) => figure.folder === index))
-      continue;
+    if (neurons[index]?.kind !== "dir" || drawn.has(index)) continue;
     const below = (order.children[index] ?? []).filter((child) => neurons[child]?.kind === "dir");
-    if (below.length === 0) {
-      const parent = flat[neurons[index]?.parent ?? 0] ?? [0, 0];
-      flat[index] = parent;
-      setPoint(positions, index, sky(parent[0], parent[1], -0.012));
-      continue;
-    }
-    let x = 0;
-    let z = 0;
+    let [x, y, z] = [0, 0.001, 0];
     for (const child of below) {
-      x += flat[child]?.[0] ?? 0;
-      z += flat[child]?.[1] ?? 0;
+      const place = places[child] ?? [0, 0, 0];
+      x += place[0];
+      y += place[1];
+      z += place[2];
     }
-    flat[index] = [x / below.length, z / below.length];
-    setPoint(positions, index, sky(x / below.length, z / below.length, -0.012));
+    put(
+      index,
+      below.length > 0 ? unit(x, y, z) : (places[neurons[index]?.parent ?? 0] ?? [0, 1, 0]),
+      1,
+    );
+    scales[index] = 0.75;
   }
-  if (!figures.some((figure) => figure.folder === 0)) setPoint(positions, 0, sky(0, 0, -0.012));
+  // The project is the pole star, at the top of the dome.
+  put(0, [0, 1, 0]);
+  layout.scales = scales;
   layout.dust = skyDustOf(positions, lines, seed);
+  layout.body = skyBody(positions, lines, seed);
   return layout;
+}
+
+/** The corners of a figure's box, from the one its tail hangs on. */
+const BOX = [
+  [0.2, -0.3],
+  [0.75, -0.36],
+  [0.82, 0.28],
+  [0.26, 0.34],
+] as const;
+
+/**
+ * The stars of a figure, about -1 to 1 wide, and the lines between them. Either a chain or, like
+ * a dipper, a box with a tail; both run along one way, so no line crosses another.
+ */
+export function figureOf(
+  count: number,
+  random: () => number,
+): { spots: [number, number][]; lines: [number, number][] } {
+  if (count === 1) return { spots: [[0, 0]], lines: [] };
+  const box = count > 5 && random() < 0.45 ? BOX : [];
+  const spots = box.map(([x, y]): [number, number] => [
+    x + 0.16 * (random() - 0.5),
+    y + 0.16 * (random() - 0.5),
+  ]);
+  const lines = spots.map((_, index): [number, number] => [index, (index + 1) % spots.length]);
+  const [from, to] = spots.length > 0 ? [-0.05, -0.88] : [0.85, -0.85];
+  const rest = count - spots.length;
+  const side = random() < 0.5 ? -1 : 1;
+  for (let index = 0; index < rest; index += 1) {
+    const share = (index + 0.3 * (random() - 0.5)) / Math.max(1, rest - 1);
+    const sway = side * (index % 3 === 1 ? 0.15 + 0.4 * random() : -0.4 * random());
+    const star = spots.push([from + (to - from) * share, sway]) - 1;
+    if (star > 0) lines.push([index === 0 ? 0 : star - 1, star]);
+  }
+  return { spots, lines };
 }
 
 /** The lines of every figure as fine dots, and faint stars over the rest of the sky. */
@@ -341,35 +478,31 @@ function skyDustOf(
     specks.push(...lineSpecks(a, b, counts[index] ?? 0, 0.38, random, 0.002));
   }
   while (specks.length < DUST_COUNT) {
-    const r = SKY_RADIUS * Math.sqrt(random()) * 0.98;
-    const turn = random() * TAU;
-    specks.push({
-      point: sky(Math.cos(turn) * r, Math.sin(turn) * r, bell(random) * 0.02),
-      scale: 0.3 + random() ** 3 * 1.2,
-    });
+    const d = skyward(Math.acos(0.04 + 0.96 * random()), random() * TAU);
+    specks.push({ point: onDome(d), scale: 0.3 + random() ** 3 * 1.2 });
   }
   return dustArray(specks);
 }
 
-/** The sky's own dust for the still picture: a few fixed figures among faint stars. */
+/** The sky's own dust for a glide: a few fixed figures among faint stars. */
 export const constellationsDust: Dust = (count) => {
   const random = seededRandom(hashText("hangar-constellations-dust"));
   const points: number[] = [];
   const lines: [number, number][] = [];
-  for (let figure = 0; figure < 7; figure += 1) {
-    const r = SKY_RADIUS * 0.7 * Math.sqrt((figure + 0.5) / 7);
-    const turn = figure * GOLDEN;
-    let x = Math.cos(turn) * r;
-    let z = Math.sin(turn) * r;
-    let heading = random() * TAU;
+  for (let figure = 0; figure < 9; figure += 1) {
+    const at = skyward(Math.acos(1 - ((figure + 0.5) / 9) * (1 - LOWEST)), figure * GOLDEN);
+    const [a, b] = frameOf(at);
     for (let star = 0; star < 6; star += 1) {
-      if (star > 0) {
-        heading += (random() - 0.5) * 2;
-        x += Math.cos(heading) * 0.08;
-        z += Math.sin(heading) * 0.08;
-        lines.push([points.length / 3 - 1, points.length / 3]);
-      }
-      points.push(...sky(x, z));
+      const turn = (star / 6) * 5 + random() * 0.4;
+      const r = 0.1 + 0.14 * (star % 2);
+      const [x, y] = [Math.cos(turn) * r, Math.sin(turn) * r];
+      if (star > 0) lines.push([points.length / 3 - 1, points.length / 3]);
+      const d = unit(
+        at[0] + a[0] * x + b[0] * y,
+        Math.max(0.05, at[1] + a[1] * x + b[1] * y),
+        at[2] + a[2] * x + b[2] * y,
+      );
+      points.push(...onDome(d));
     }
   }
   return fromCloud(
@@ -378,13 +511,11 @@ export const constellationsDust: Dust = (count) => {
   );
 };
 
-/** Where the cores float: a small ring just above the middle of the sky. */
+/** Where the cores float: under the dome, in the middle, where somebody stands and looks up. */
 export function constellationsCores(count: number): Vec3[] {
-  const cores: Vec3[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const turn = index * GOLDEN;
-    const radius = count === 1 ? 0 : 0.07;
-    cores.push(sky(Math.cos(turn) * radius, Math.sin(turn) * radius, 0.06));
-  }
-  return cores;
+  return Array.from({ length: count }, (_, index): Vec3 => {
+    const turn = (index / Math.max(1, count)) * TAU;
+    const radius = count === 1 ? 0 : 0.08 + 0.016 * count;
+    return [Math.cos(turn) * radius, -0.24, Math.sin(turn) * radius];
+  });
 }

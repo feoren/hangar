@@ -24,11 +24,16 @@ const TURN = Math.PI * 2;
 
 /**
  * The camera that looks at `point` head on: yaw and pitch such that the neuron lies between the
- * middle and the eye (`viewMatrix` maps it onto the view's axis), the pitch within `limits.pitch`,
+ * middle and the eye (`viewMatrix` maps it onto the view's axis), the pitch within `limits.pitch`
+ * (and not below `limits.lowest`),
  * the yaw the nearest turn to the current one (no lap around the brain), and the distance closer
  * (never farther than now, never nearer than `limits.min`).
  */
-export function aimAt(point: Vec3, from: Camera, limits: { pitch: number; min: number }): Camera {
+export function aimAt(
+  point: Vec3,
+  from: Camera,
+  limits: { pitch: number; lowest?: number; min: number },
+): Camera {
   const [x, y, z] = point;
   const reach = Math.hypot(x, y, z);
   const distance = Math.max(limits.min, Math.min(from.distance, APPROACH));
@@ -37,26 +42,34 @@ export function aimAt(point: Vec3, from: Camera, limits: { pitch: number; min: n
   if (reach < NEAR_MIDDLE) return { ...from, distance, ...centered };
   const flat = Math.hypot(x, z);
   const yaw = atan2Near(-x, z, from.yaw);
-  const pitch = Math.max(-limits.pitch, Math.min(limits.pitch, Math.atan2(y, flat)));
+  const pitch = Math.max(
+    limits.lowest ?? -limits.pitch,
+    Math.min(limits.pitch, Math.atan2(y, flat)),
+  );
   return { yaw, pitch, distance, ...centered };
 }
 
 const ORIGIN: Vec3 = [0, 0, 0];
 
-/** The first view: from the side and a little above, the view that reads as a brain at once. */
-export const HOME_YAW = 1.2;
-export const HOME_PITCH = 0.16;
-
 /**
- * The way back to the first view at `distance` (the one that fits the shape): the same side, the
- * nearest turn to the current yaw (no lap round the brain), the middle unshifted.
+ * The way back to the first view of a shape (brainFit.ts): its own side, the nearest turn to the
+ * current yaw (no lap round the brain), the distance that fits the shape, its own pitch, and the
+ * height of its middle in the middle of the view.
  */
-export function homeCamera(from: Camera, distance: number): Camera {
-  return {
-    yaw: HOME_YAW + TURN * Math.round((from.yaw - HOME_YAW) / TURN),
-    pitch: HOME_PITCH,
+export function homeCamera(
+  from: Camera,
+  {
+    yaw,
     distance,
-    pan: ORIGIN,
+    pitch,
+    middle,
+  }: { yaw: number; distance: number; pitch: number; middle: number },
+): Camera {
+  return {
+    yaw: yaw + TURN * Math.round((from.yaw - yaw) / TURN),
+    pitch,
+    distance,
+    pan: [0, middle, 0],
   };
 }
 

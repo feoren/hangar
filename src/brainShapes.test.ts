@@ -1,10 +1,26 @@
 import { describe, expect, it } from "vitest";
 
 import { parseBrainGraph, type BrainGraph } from "./brain";
-import { FIT_MAX, fitDistance, positionOf, type Vec3 } from "./brainLayout";
+import { extentOf, frameExtent, homePitch } from "./brainFit";
+import { hashText, positionOf, seededRandom, type Vec3 } from "./brainLayout";
+import {
+  BODY_FLOATS,
+  bodyReach,
+  FLOCK_FLOATS,
+  MATERIALS,
+  partsOf,
+  PUFF_FLOATS,
+  type BrainBody,
+} from "./brainMesh";
+import { DOME } from "./brainBodySky";
+import { moveInto } from "./brainOrbits";
+import { TREE_FOOT, TREE_FORK } from "./brainForms";
 import { cutLots } from "./brainFormsBuilt";
+import { figureOf } from "./brainFormsSky";
+import { FLOOR_RADIUS, floorAt } from "./brainBodyMycelium";
+import { turnFish } from "./brainBodySwarm";
 import { dodgeSwarm, SWARM_CLEARING } from "./brainFormsLiving";
-import { viewMatrix } from "./brainRender";
+import { viewMatrix, type Camera } from "./brainRender";
 import {
   advanceMorph,
   blendBend,
@@ -14,10 +30,8 @@ import {
   bendFor,
   DUST_COUNT,
   layoutShape,
-  MINI_SCALE,
   MORPH_SECONDS,
   parseBrainShape,
-  previewSpecks,
   SHAPE_HEIGHT,
   SHAPE_RADIUS,
   shapeCores,
@@ -63,6 +77,39 @@ function project(files: number, options: { times?: boolean; flat?: boolean } = {
   return graph;
 }
 
+/** A project of 1490 neurons whose `folders` all lie at the top, its files spread over them. */
+function manyFolders(folders: number): BrainGraph {
+  const nodes: { path: string; kind: string; time?: number }[] = [{ path: "", kind: "dir" }];
+  for (let folder = 0; folder < folders; folder += 1) {
+    nodes.push({ path: `d${String(folder)}`, kind: "dir" });
+  }
+  for (let file = 0; nodes.length < 1490; file += 1) {
+    const path = `d${String(file % folders)}/f${String(file)}.ts`;
+    nodes.push({ path, kind: "file", time: 1_700_000_000 + ((file * 7919) % 10_000) * 60 });
+  }
+  const graph = parseBrainGraph({
+    root: "C:\\p",
+    repoRoot: null,
+    nodes,
+    synapses: [],
+    truncated: false,
+  });
+  if (graph === null) throw new Error("no graph");
+  return graph;
+}
+
+/** What the graphics card draws for a body: a flock's animal counts once per neuron it carries. */
+function bodyCost(body: BrainBody | undefined): { triangles: number; parts: number } {
+  if (body === undefined) return { triangles: 0, parts: 0 };
+  const { flock } = body;
+  // The third value of a pose is the animal's size; 0 for a neuron without one.
+  const animals =
+    flock === undefined
+      ? 1
+      : flock.filter((size, at) => at % FLOCK_FLOATS === 2 && size > 0).length;
+  return { triangles: (body.indices.length / 3) * animals, parts: partsOf(body).length };
+}
+
 const layout = (shape: BrainShape, graph: BrainGraph, seed = "C:\\p") =>
   layoutShape(shape, graph.neurons, graph.synapses, seed);
 
@@ -70,8 +117,8 @@ const layout = (shape: BrainShape, graph: BrainGraph, seed = "C:\\p") =>
  * How far from the middle of a screen of `aspect` a point lands, 1 being the edge (the field of
  * view is brainRender.ts's 38 degrees).
  */
-function reach(point: Vec3, yaw: number, distance: number, aspect: number): number {
-  const view = viewMatrix({ yaw, pitch: 0.16, distance });
+function reach(point: Vec3, camera: Camera, aspect: number): number {
+  const view = viewMatrix(camera);
   const at = (index: number) => view[index] ?? 0;
   const x = at(0) * point[0] + at(4) * point[1] + at(8) * point[2] + at(12);
   const y = at(1) * point[0] + at(5) * point[1] + at(9) * point[2] + at(13);
@@ -133,35 +180,102 @@ describe.each(BRAIN_SHAPES)("the %s shape", (shape) => {
     }
   });
 
-  it("fits the view at the camera's distance, from every side", () => {
-    const graph = project(400);
-    const { positions } = layout(shape, graph);
-    const things: Vec3[] = [...shapeCores(shape, 3)];
-    for (let index = 0; index < graph.neurons.length; index += 1) {
-      things.push(positionOf(positions, index));
-    }
-    const dust = shapeDust(shape);
-    const haze: Vec3[] = [];
-    for (let index = 0; index < DUST_COUNT; index += 3) {
-      haze.push([dust[index * 4] ?? 0, dust[index * 4 + 1] ?? 0, dust[index * 4 + 2] ?? 0]);
-    }
-    // The big view shows everything whole; the minimap looks a little closer on purpose (the
-    // brain itself reaches 1.04 there), so only the neurons are held to a loose limit.
-    const worst = (points: Vec3[], base: number) => {
-      let most = 0;
-      // 0.35 and 0.5: narrow panes of the split view, such as one of three columns (ADR 0044).
-      for (const aspect of [0.35, 0.5, 0.7, 1, 1.45, 2]) {
-        const distance = fitDistance(base, aspect, FIT_MAX);
-        for (let step = 0; step < 24; step += 1) {
-          const yaw = (step / 24) * Math.PI * 2;
-          for (const point of points) most = Math.max(most, reach(point, yaw, distance, aspect));
+  it("fills the view without leaving it, from every side and while it moves", () => {
+    for (const graph of [project(30), project(400)]) {
+      const laid = layout(shape, graph);
+      const things: Vec3[] = [...shapeCores(shape, 8)];
+      const add = (values: Float32Array, stride: number, every: number) => {
+        for (let at = 0; at + 2 < values.length; at += stride * every) {
+          things.push([values[at] ?? 0, values[at + 1] ?? 0, values[at + 2] ?? 0]);
+        }
+      };
+      add(laid.positions, 3, 1);
+      const dust = laid.body === undefined ? (laid.dust ?? shapeDust(shape)) : null;
+      if (dust !== null) add(dust, 4, 3);
+      const flock = laid.body?.flock;
+      if (flock !== undefined) {
+        // The body is one animal: its nose, tail and lowest fin where each of the flock swims.
+        for (let index = 0; index < graph.neurons.length; index += 1) {
+          const of = (value: number) => flock[index * FLOCK_FLOATS + value] ?? 0;
+          const at = positionOf(laid.positions, index);
+          const ends: Vec3[] = [
+            [0.5, -0.23, 0],
+            [-0.56, -0.23, 0],
+            [-0.15, -0.44, 0],
+          ];
+          for (const end of ends) {
+            const point = turnFish(end, [of(0), of(1), of(2)]);
+            things.push([at[0] + point[0], at[1] + point[1], at[2] + point[2]]);
+          }
+        }
+      } else if (laid.body !== undefined) {
+        for (const [values, stride] of bodyReach(laid.body)) {
+          add(values, stride, stride === BODY_FLOATS ? 37 : 1);
         }
       }
-      return most;
-    };
-    expect(worst(things, 2.45)).toBeLessThanOrEqual(0.97);
-    expect(worst(haze, 2.45)).toBeLessThanOrEqual(1);
-    expect(worst(things, 1.95 * MINI_SCALE[shape])).toBeLessThanOrEqual(1.08);
+      if (laid.motion !== undefined) {
+        const moved = new Float32Array(laid.positions.length);
+        for (const time of [11, 97, 333]) {
+          moveInto(laid.motion, laid.positions, time, moved);
+          add(moved, 3, 1);
+        }
+      }
+      const extent = extentOf(laid, shapeCores(shape, 8), dust);
+      const pitch = homePitch(shape);
+      const worst = (aspect: number, fill?: number) => {
+        const { middle, distance } = frameExtent(extent, aspect, pitch, fill);
+        let most = 0;
+        for (let step = 0; step < 12; step += 1) {
+          const camera = { yaw: (step / 12) * Math.PI * 2, pitch, distance };
+          for (const point of things) {
+            most = Math.max(most, reach(point, { ...camera, pan: [0, middle, 0] }, aspect));
+          }
+        }
+        return most;
+      };
+      // 0.35 and 0.5: narrow panes of the split view, such as one of three columns (ADR 0044).
+      for (const aspect of [0.35, 0.5, 0.7, 1, 1.45, 2]) {
+        expect(worst(aspect)).toBeLessThanOrEqual(0.98);
+        expect(worst(aspect)).toBeGreaterThan(0.8);
+      }
+      // The minimap, filled to its edge.
+      expect(worst(1.4, 1)).toBeLessThanOrEqual(1.04);
+    }
+  });
+
+  it("has a sound body, if any, inside the frame", () => {
+    for (const graph of [project(1), project(60), project(300, { flat: true }), project(900)]) {
+      const { body } = layout(shape, graph);
+      if (body === undefined) continue;
+      const count = body.vertices.length / BODY_FLOATS;
+      expect(body.indices.length % 3).toBe(0);
+      // Triangles, or gas alone.
+      expect(body.indices.length + (body.gas?.length ?? 0)).toBeGreaterThan(0);
+      expect((body.gas?.length ?? 0) % PUFF_FLOATS).toBe(0);
+      expect(body.gas?.every((value) => Number.isFinite(value)) ?? true).toBe(true);
+      for (const part of body.parts ?? []) {
+        expect(part.count).toBeGreaterThan(0);
+        expect(part.first + part.count).toBeLessThanOrEqual(body.indices.length);
+      }
+      expect(body.ties).toBeGreaterThanOrEqual(0);
+      expect(body.ties).toBeLessThanOrEqual(1);
+      // Counted instead of one `expect` per vertex, which would take minutes.
+      let bad = body.indices.reduce((sum, index) => sum + (index < count ? 0 : 1), 0);
+      for (let index = 0; index < count; index += 1) {
+        const at = (offset: number) => body.vertices[index * BODY_FLOATS + offset] ?? NaN;
+        const sound =
+          Math.hypot(at(0), at(2)) <= SHAPE_RADIUS + 1e-3 &&
+          Math.abs(at(1)) <= SHAPE_HEIGHT + 1e-3 &&
+          Math.abs(Math.hypot(at(3), at(4), at(5)) - 1) < 1e-3 &&
+          at(6) >= 0 &&
+          at(6) <= 1 &&
+          MATERIALS[at(7)] !== undefined &&
+          at(8) > 0 &&
+          at(8) <= 1;
+        if (!sound) bad += 1;
+      }
+      expect(bad).toBe(0);
+    }
   });
 
   it("handles a project of one neuron and an empty list", () => {
@@ -224,12 +338,11 @@ describe.each(BRAIN_SHAPES)("the %s shape", (shape) => {
     }
   });
 
-  it("draws its own dust from the project, if any, inside the frame and the view", () => {
+  it("draws its own dust from the project, if any, inside the frame", () => {
     for (const graph of [project(1), project(60), project(900)]) {
       const { dust } = layout(shape, graph);
       if (dust === undefined) continue;
       expect(dust).toHaveLength(DUST_COUNT * 4);
-      const haze: Vec3[] = [];
       for (let index = 0; index < DUST_COUNT; index += 1) {
         const point: Vec3 = [
           dust[index * 4] ?? NaN,
@@ -242,17 +355,7 @@ describe.each(BRAIN_SHAPES)("the %s shape", (shape) => {
         expect(dust[index * 4 + 3] ?? 0).toBeGreaterThan(0);
         expect(Math.hypot(point[0], point[2])).toBeLessThanOrEqual(SHAPE_RADIUS + 1e-3);
         expect(Math.abs(point[1])).toBeLessThanOrEqual(SHAPE_HEIGHT + 1e-3);
-        if (index % 3 === 0) haze.push(point);
       }
-      let most = 0;
-      for (const aspect of [0.5, 1, 1.45, 2]) {
-        const distance = fitDistance(2.45, aspect, FIT_MAX);
-        for (let step = 0; step < 12; step += 1) {
-          const yaw = (step / 12) * Math.PI * 2;
-          for (const point of haze) most = Math.max(most, reach(point, yaw, distance, aspect));
-        }
-      }
-      expect(most).toBeLessThanOrEqual(1);
     }
   });
 
@@ -262,7 +365,9 @@ describe.each(BRAIN_SHAPES)("the %s shape", (shape) => {
       for (const length of [0, 0.1, 0.5, 1, 1.6]) {
         const bend = rule(kind, length);
         expect(Number.isFinite(bend)).toBe(true);
-        expect(bend).toBeLessThanOrEqual(0.6);
+        // Up to 2 an arc's middle only comes nearer to the frame's middle: a tree's long links
+        // run through the trunk.
+        expect(bend).toBeLessThanOrEqual(shape === "tree" ? 2 : 0.6);
         expect(bend).toBeGreaterThanOrEqual(-2.4);
       }
     }
@@ -280,17 +385,61 @@ describe("what each shape shows", () => {
     }
   });
 
-  it("keeps every file of a sphere on one shell and its folders inside", () => {
+  it("keeps every file of a sphere on one shell, its folders just above and its back hidden", () => {
     const graph = project(300);
-    const { positions } = layout("sphere", graph);
+    const { positions, body } = layout("sphere", graph);
+    expect(body?.solid).toBe(true);
     const radii = graph.neurons.map((_, index) => Math.hypot(...positionOf(positions, index)));
     for (const [index, neuron] of graph.neurons.entries()) {
-      if (neuron.kind === "dir") expect(radii[index]).toBeLessThan(0.72);
-      else expect(radii[index]).toBeCloseTo(0.72, 3);
+      if (neuron.kind === "dir") {
+        expect(radii[index]).toBeGreaterThan(0.72);
+        expect(radii[index]).toBeLessThan(0.75);
+      } else expect(radii[index]).toBeCloseTo(0.72, 3);
     }
-    expect(radii[0]).toBe(0);
-    // Cores lie inside the shell.
-    for (const core of shapeCores("sphere", 4)) expect(Math.hypot(...core)).toBeLessThan(0.3);
+    // The globe hides its inside: the sessions float round it.
+    for (const core of shapeCores("sphere", 8)) expect(Math.hypot(...core)).toBeGreaterThan(0.8);
+  });
+
+  it("gives every folder of a sphere a field of its own color next to its files", () => {
+    const graph = project(60);
+    const { positions, body } = layout("sphere", graph);
+    if (body === undefined) throw new Error("no body");
+    const materials = new Set<number>();
+    for (const [index, neuron] of graph.neurons.entries()) {
+      if (neuron.kind === "dir") continue;
+      const [x, y, z] = positionOf(positions, index);
+      let least = Infinity;
+      let material = -1;
+      for (let at = 0; at < body.vertices.length; at += BODY_FLOATS) {
+        const away = Math.hypot(
+          (body.vertices[at] ?? 0) - x,
+          (body.vertices[at + 1] ?? 0) - y,
+          (body.vertices[at + 2] ?? 0) - z,
+        );
+        if (away >= least) continue;
+        least = away;
+        material = body.vertices[at + 7] ?? -1;
+      }
+      expect(least).toBeLessThan(0.04);
+      materials.add(material);
+    }
+    expect(materials.size).toBeGreaterThanOrEqual(FOLDERS.length - 1);
+  });
+
+  it("floats the cores of a city close above its roofs, however high they are", () => {
+    for (const laid of [layout("city", project(30)), layout("city", project(1480))]) {
+      const roofs = Math.max(
+        ...Array.from({ length: laid.positions.length / 3 }, (_, index) => {
+          const [x, y, z] = positionOf(laid.positions, index);
+          return Math.hypot(x, z) < 0.3 ? y : -1;
+        }),
+      );
+      for (const core of shapeCores("city", 5)) {
+        const above = core[1] - (laid.coreDrop ?? 0) - roofs;
+        expect(above).toBeGreaterThan(0.03);
+        expect(above).toBeLessThan(0.2);
+      }
+    }
   });
 
   it("orders a helix by time, the oldest below, files without a time at the very bottom", () => {
@@ -459,6 +608,46 @@ describe("what the later shapes show", () => {
     expect(newest).toBeGreaterThan(oldest);
   });
 
+  it("builds towers, not needles, in a big city", () => {
+    const top = (graph: BrainGraph) => {
+      const { positions } = layout("city", graph);
+      const ground = positionOf(positions, find(graph, "src"))[1];
+      const heights = graph.neurons.map((_, index) => positionOf(positions, index)[1] - ground);
+      return Math.max(...heights);
+    };
+    expect(top(project(60))).toBeGreaterThan(0.5);
+    expect(top(project(1400))).toBeLessThan(0.4);
+  });
+
+  it("builds the same body every time, and one brain for every project", () => {
+    for (const shape of [
+      "city",
+      "tree",
+      "crystal",
+      "coral",
+      "mycelium",
+      "atom",
+      "swarm",
+    ] as const) {
+      const [a, b] = [layout(shape, project(80)), layout(shape, project(80))];
+      expect(a.body).toBeDefined();
+      expect(a.body?.vertices).toEqual(b.body?.vertices);
+    }
+    expect(layout("brain", project(80)).body).toBe(layout("brain", project(20)).body);
+  });
+
+  it.each([8, 45, 60, 100, 180, 400, 700, 1300])(
+    "keeps every body light in a project of %i folders",
+    (folders) => {
+      const graph = manyFolders(folders);
+      for (const shape of BRAIN_SHAPES) {
+        const { triangles, parts } = bodyCost(layout(shape, graph).body);
+        expect.soft(triangles, `${shape}: triangles`).toBeLessThanOrEqual(200_000);
+        expect.soft(parts, `${shape}: parts`).toBeLessThanOrEqual(64);
+      }
+    },
+  );
+
   it("cuts the city's ground into lots as large as their share, without overlaps", () => {
     const rect = { x: -1, z: -1, w: 2, d: 2 };
     const weights = [9, 5, 3, 3, 1, 1];
@@ -498,48 +687,158 @@ describe("what the later shapes show", () => {
     expect(radius("mid")).toBeLessThan(radius("old"));
   });
 
-  it("grows coral up from the floor, deeper folders higher", () => {
+  it("grows a coral per folder on the reef, its files above the folder at its foot", () => {
     const graph = project(300);
     const { positions } = layout("coral", graph);
-    const floor = positionOf(positions, 0)[1];
-    for (let index = 1; index < graph.neurons.length; index += 1) {
-      expect(positionOf(positions, index)[1]).toBeGreaterThanOrEqual(floor - 1e-6);
+    const sand = Math.min(...graph.neurons.map((_, index) => positionOf(positions, index)[1]));
+    const colony = (folder: string) => {
+      const parent = find(graph, folder);
+      const foot = positionOf(positions, parent);
+      const files = graph.neurons.flatMap((neuron, index) =>
+        neuron.parent === parent && neuron.kind !== "dir" ? [positionOf(positions, index)] : [],
+      );
+      const high = files.reduce((sum, file) => sum + file[1], 0) / files.length;
+      const far = Math.max(
+        ...files.map((file) => Math.hypot(file[0] - foot[0], file[2] - foot[2])),
+      );
+      return { foot, high, far };
+    };
+    for (const folder of FOLDERS) {
+      const { foot, high, far } = colony(folder);
+      expect(foot[1]).toBeGreaterThanOrEqual(sand - 1e-6);
+      expect(high).toBeGreaterThan(foot[1] + 0.05);
+      // A colony, not files strewn over the reef.
+      expect(far).toBeLessThan(0.6);
     }
-    expect(positionOf(positions, find(graph, "src/ui/forms"))[1]).toBeGreaterThan(
-      positionOf(positions, find(graph, "src"))[1],
-    );
   });
 
-  it.each(["mycelium", "constellations"] as const)("keeps the %s flat", (shape) => {
+  it("sets a mycelium's files on caps above the floor and its folders in the web below", () => {
     const graph = project(400);
-    const { positions } = layout(shape, graph);
-    // The plane leans about the z axis: measure the spread along its normal.
-    let low = Infinity;
-    let high = -Infinity;
-    for (const tilt of [0.6, 0.62]) {
-      const normal: Vec3 = [-Math.sin(tilt), Math.cos(tilt), 0];
-      low = Infinity;
-      high = -Infinity;
-      for (let index = 0; index < graph.neurons.length; index += 1) {
-        const [x, y, z] = positionOf(positions, index);
-        const along = x * normal[0] + y * normal[1] + z * normal[2];
-        low = Math.min(low, along);
-        high = Math.max(high, along);
-      }
-      if (high - low < 0.25) break;
+    const { positions } = layout("mycelium", graph);
+    for (const [index, neuron] of graph.neurons.entries()) {
+      const [x, y, z] = positionOf(positions, index);
+      expect(Math.hypot(x, z)).toBeLessThan(FLOOR_RADIUS * 1.2);
+      if (neuron.kind === "dir" || neuron.parent === 0) expect(y).toBeLessThan(floorAt(0, 0) - 0.1);
+      else expect(y).toBeGreaterThan(floorAt(0, 0));
     }
-    expect(high - low).toBeLessThan(0.25);
   });
 
-  it("puts a crystal's files further out than their folder, at its column's tip", () => {
+  it("sets the constellations' stars on the dome of the sky, above the hills", () => {
+    const graph = project(400);
+    const { positions, scales } = layout("constellations", graph);
+    expect(scales).toHaveLength(graph.neurons.length);
+    for (let index = 0; index < graph.neurons.length; index += 1) {
+      const [x, y, z] = positionOf(positions, index);
+      const up = (y - DOME.foot) / DOME.height;
+      // The frame may have brought the whole sky in a little.
+      expect(Math.hypot(x / DOME.radius, up, z / DOME.radius)).toBeGreaterThan(0.95);
+      expect(Math.hypot(x / DOME.radius, up, z / DOME.radius)).toBeLessThan(1.03);
+      expect(up).toBeGreaterThan(0.04);
+    }
+    // Bright stars and faint ones.
+    expect(Math.max(...(scales ?? []))).toBeGreaterThan(1.5);
+    expect(Math.min(...(scales ?? []))).toBeLessThan(0.6);
+  });
+
+  it("draws a constellation as one figure whose lines never cross", () => {
+    const random = seededRandom(hashText("figures"));
+    const side = (a: readonly number[], b: readonly number[], c: readonly number[]) =>
+      ((b[0] ?? 0) - (a[0] ?? 0)) * ((c[1] ?? 0) - (a[1] ?? 0)) -
+      ((b[1] ?? 0) - (a[1] ?? 0)) * ((c[0] ?? 0) - (a[0] ?? 0));
+    let boxes = 0;
+    for (let round = 0; round < 400; round += 1) {
+      const count = 1 + (round % 9);
+      const { spots, lines } = figureOf(count, random);
+      expect(spots).toHaveLength(count);
+      for (const [x, y] of spots)
+        expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThanOrEqual(1.2);
+      // Every star hangs on the first one, over the lines.
+      const joined = new Set([0]);
+      for (let pass = 0; pass < count; pass += 1) {
+        for (const [a, b] of lines) if (joined.has(a) || joined.has(b)) joined.add(a).add(b);
+      }
+      expect(joined.size).toBe(count);
+      if (lines.length === count && count > 1) boxes += 1;
+      for (const [index, [a, b]] of lines.entries()) {
+        for (const [c, d] of lines.slice(index + 1)) {
+          if (a === c || a === d || b === c || b === d) continue;
+          const [p, q, r, s] = [spots[a], spots[b], spots[c], spots[d]];
+          if (!p || !q || !r || !s) throw new Error("a line without its star");
+          const cross = side(p, q, r) * side(p, q, s) < 0 && side(r, s, p) * side(r, s, q) < 0;
+          expect(cross, `figure of ${String(count)}`).toBe(false);
+        }
+      }
+    }
+    // Chains and dippers both turn up.
+    expect(boxes).toBeGreaterThan(20);
+    expect(boxes).toBeLessThan(200);
+  });
+
+  it("spreads the school so that, from the side, few fish hide others", () => {
+    const { body, positions } = layout("swarm", project(70));
+    const flock = body?.flock;
+    if (flock === undefined) throw new Error("no flock");
+    const fish = Array.from({ length: flock.length / FLOCK_FLOATS }, (_, index) => index).filter(
+      (index) => (flock[index * FLOCK_FLOATS + 2] ?? 0) > 0,
+    );
+    // Along the school's course and up: how it is first seen.
+    const seen = fish.map((index) => {
+      const [x, y, z] = positionOf(positions, index);
+      const yaw = -1.2;
+      return {
+        x: x * Math.cos(yaw) - z * Math.sin(yaw),
+        y,
+        long: flock[index * FLOCK_FLOATS + 2] ?? 0,
+      };
+    });
+    const covered = seen.filter((a, index) =>
+      seen.some(
+        (b, other) =>
+          other !== index &&
+          Math.abs(a.x - b.x) < a.long * 0.4 &&
+          Math.abs(a.y - b.y) < a.long * 0.14,
+      ),
+    );
+    expect(covered.length / seen.length).toBeLessThan(0.35);
+  });
+
+  it("keeps the tree's cores beside the trunk, near the crown their thoughts go to", () => {
+    for (const [x, y, z] of shapeCores("tree", 5)) {
+      expect(Math.hypot(x, z)).toBeGreaterThan(0.2);
+      expect(y).toBeGreaterThan((TREE_FOOT[1] + TREE_FORK[1]) / 2);
+      expect(y).toBeLessThan(TREE_FORK[1]);
+    }
+  });
+
+  it("puts a crystal's files on its edges and tip, above the folder at its foot", () => {
     const graph = project(200);
     const { positions } = layout("crystal", graph);
     for (const [index, neuron] of graph.neurons.entries()) {
       if (neuron.kind === "dir" || neuron.parent === 0) continue;
-      const file = Math.hypot(...positionOf(positions, index));
-      const folder = Math.hypot(...positionOf(positions, neuron.parent));
-      expect(file).toBeGreaterThan(folder);
+      expect(positionOf(positions, index)[1]).toBeGreaterThan(
+        positionOf(positions, neuron.parent)[1],
+      );
     }
+  });
+
+  it("gives every file of the swarm a fish that swims the school's way, and folders none", () => {
+    const graph = project(300);
+    const { body, positions } = layout("swarm", graph);
+    const flock = body?.flock;
+    if (flock === undefined) throw new Error("no flock");
+    expect(flock).toHaveLength(graph.neurons.length * FLOCK_FLOATS);
+    expect(positions).toHaveLength(graph.neurons.length * 3);
+    const yaws: number[] = [];
+    for (const [index, neuron] of graph.neurons.entries()) {
+      const size = flock[index * FLOCK_FLOATS + 2] ?? NaN;
+      if (neuron.kind === "dir") expect(size).toBe(0);
+      else {
+        expect(size).toBeGreaterThan(0.02);
+        yaws.push(flock[index * FLOCK_FLOATS] ?? NaN);
+      }
+    }
+    // One direction: no fish looks more than a quarter turn away from another.
+    expect(Math.max(...yaws) - Math.min(...yaws)).toBeLessThan(Math.PI / 2);
   });
 
   it("keeps a constellation's stars closer together than to other figures", () => {
@@ -571,10 +870,22 @@ describe("what the later shapes show", () => {
   it("puts an atom's own files in the nucleus and deeper neurons on outer shells", () => {
     const graph = project(200);
     const { positions } = layout("atom", graph);
-    expect(Math.hypot(...positionOf(positions, find(graph, "package.json")))).toBeLessThan(0.12);
+    expect(Math.hypot(...positionOf(positions, find(graph, "package.json")))).toBeLessThan(0.3);
     const shell = (path: string) => Math.hypot(...positionOf(positions, find(graph, path)));
     expect(shell("src")).toBeLessThan(shell("src/ui"));
     expect(shell("src/ui")).toBeLessThan(shell("src/ui/forms"));
+  });
+
+  it("leans the orbits of an atom's folder apart, so edge on they are no thick rod", () => {
+    const graph = project(200);
+    const { motion } = layout("atom", graph);
+    if (motion === undefined) throw new Error("no motion");
+    const axis = (path: string) => positionOf(motion.axis, find(graph, path));
+    const [a, b] = [axis("src"), axis("src/ui")];
+    const lean = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    expect(lean).toBeLessThan(0.995);
+    // Still one bundle of a folder's own.
+    expect(lean).toBeGreaterThan(0.9);
   });
 });
 
@@ -669,33 +980,5 @@ describe("gliding from one shape into the next", () => {
     expect(advanceMorph(0, MORPH_SECONDS / 2)).toBeCloseTo(0.5);
     expect(advanceMorph(0.9, 5)).toBe(1);
     expect(advanceMorph(0.3, -1)).toBeCloseTo(0.3);
-  });
-});
-
-describe("the still pictures of the settings", () => {
-  it.each(BRAIN_SHAPES)("show the %s as specks inside the square, far ones first", (shape) => {
-    const specks = previewSpecks(shape);
-    expect(specks.length).toBeGreaterThan(150);
-    expect(specks.length).toBeLessThan(400);
-    for (const speck of specks) {
-      expect([speck.x, speck.y, speck.size, speck.depth].every((v) => Number.isFinite(v))).toBe(
-        true,
-      );
-      expect(Math.abs(speck.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(speck.y)).toBeLessThanOrEqual(1);
-      expect(speck.size).toBeGreaterThanOrEqual(0.4);
-      expect(speck.size).toBeLessThanOrEqual(1.6);
-    }
-    const depths = specks.map((speck) => speck.depth);
-    expect(depths).toEqual([...depths].sort((a, b) => a - b));
-  });
-
-  it("differ from shape to shape", () => {
-    const sums = BRAIN_SHAPES.map((shape) =>
-      previewSpecks(shape)
-        .slice(0, 40)
-        .reduce((sum, speck) => sum + speck.x * 3 + speck.y, 0),
-    );
-    expect(new Set(sums.map((sum) => sum.toFixed(4))).size).toBe(BRAIN_SHAPES.length);
   });
 });

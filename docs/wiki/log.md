@@ -2757,3 +2757,15 @@ Pages changed: [[0048-settings-sync]].
 ## [2026-12-18] ingest | Restart after a declined resume
 Claude Code asks before it resumes a conversation of another account and its preselected answer exits with code 1; Restart now resumes that conversation again instead of starting an empty one. A restart that keeps the conversation id also keeps the sub-agent watch running.
 Pages changed: [[resume]], [[agent-workflow-features]].
+
+## [2026-12-20] decision | Bodies for the second brain
+The shapes get lit bodies as triangle meshes (brain, city and tree first), shaded neurons, ribbons of a real width, folder names and a measured first view; each design gained a surface of its own. Eleven shapes still wait for their bodies.
+Pages changed: [[0040-second-brain]].
+
+## [2026-12-22] decision | Every shape of the second brain has its body
+The eleven remaining shapes got their bodies (gas for galaxy and nebula, meshes for the rest). The city has houses, round towers and gardens, the school is spread, the sky has stars and figures without crossing lines, ink is brighter on dark paper, gas is thinner on light. Times, triangles and the lost context were checked again.
+Pages changed: [[0040-second-brain]].
+
+## [2026-12-22] decision | What a body of the second brain may cost
+A body has at most 200,000 triangles and 64 parts however many folders the project has, and layout with body aims at 60 ms. Planets, corals, mushrooms and branches get coarser as folders multiply; small planets of an orbit share a part. Before and after measured at up to 700 folders.
+Pages changed: [[0040-second-brain]].

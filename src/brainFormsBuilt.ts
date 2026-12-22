@@ -1,14 +1,11 @@
 // Three built shapes of the second brain (ADR 0040, "Shapes"): a city whose folders are quarters
-// and whose files are buildings, a crystal whose folders are columns out of one core with the
-// files at their tips, and an atom whose folders and files circle on shells by their depth. Pure
-// and deterministic (seeded by the paths); tested in brainShapes.test.ts. Each also draws its dust
-// from the project itself (`BrainLayout.dust`): the buildings, the columns, the orbits.
+// and whose files are buildings, a crystal whose folders are the crystals of one group with the
+// files on their edges, and an atom whose folders are orbits and whose files circle on them. Pure
+// and deterministic (seeded by the paths); tested in brainShapes.test.ts. Their bodies are built
+// in brainBodyCity.ts, brainBodyCrystal.ts and brainBodyAtom.ts.
 
 import type { Neuron, Synapse } from "./brain";
 import {
-  ancestorBelowRoot,
-  assignPatches,
-  bell,
   DUST_COUNT,
   emptyLayout,
   fibonacciSphere,
@@ -22,43 +19,50 @@ import {
   unit,
   type Dust,
   type Speck,
+  type TreeOrder,
 } from "./brainForms";
-import { activity, circlePoint, dustArray, lineSpecks, packBall, shareOut } from "./brainFormParts";
+import { activity, circlePoint, dustArray, lineSpecks, shareOut } from "./brainFormParts";
 import { hashText, seededRandom, type BrainLayout, type Vec3 } from "./brainLayout";
+import { atomBody, type Ring } from "./brainBodyAtom";
+import { cityBody, type Building, type Plot } from "./brainBodyCity";
+import {
+  apexOf,
+  crystalBody,
+  cutEdges,
+  edgePoint,
+  ROCK,
+  rockTop,
+  type Crystal,
+} from "./brainBodyCrystal";
+import { bodySpecks, sampleNeurons } from "./brainBodyParts";
 import { circleMiddle, stillMotion } from "./brainOrbits";
 
 // ---------------------------------------------------------------------------------------------
 // City: the folders are quarters on a grid, the files buildings as tall as they are active
 
 /** The ground the city stands on, and the half side of its square. */
-export const CITY_GROUND = -0.3;
+const CITY_GROUND = -0.3;
 const CITY_HALF = 0.6;
 /** The tallest building above the ground, and the lowest. */
 const CITY_TOWER = 0.62;
-const CITY_LOW = 0.05;
+const CITY_LOW = 0.06;
+/** How slender the tallest building is at most: in a big project a tower, not a needle. */
+const CITY_SLENDER = 10;
 /** The street between two quarters. */
-const STREET = 0.04;
+const STREET = 0.055;
 /** Dust for the streets; the rest makes the buildings. */
 const STREET_DUST = 520;
 /** Specks one building takes at most, so a small project's towers stay light. */
 const BUILDING_DUST = 48;
-
-/** An axis aligned piece of the ground: its corner, its width along x and its depth along z. */
-export interface Lot {
-  x: number;
-  z: number;
-  w: number;
-  d: number;
-}
 
 /**
  * Cuts `rect` into one piece per weight, each as large as its share: the weights are halved by
  * their sum and the piece along its longer side, again and again. The order of the weights is
  * kept, so the same project always gets the same plan.
  */
-export function cutLots(weights: readonly number[], rect: Lot): Lot[] {
-  const lots = new Array<Lot>(weights.length);
-  const cut = (lo: number, hi: number, piece: Lot) => {
+export function cutLots(weights: readonly number[], rect: Plot): Plot[] {
+  const lots = new Array<Plot>(weights.length);
+  const cut = (lo: number, hi: number, piece: Plot) => {
     if (hi <= lo) return;
     if (hi - lo === 1) {
       lots[lo] = piece;
@@ -92,13 +96,15 @@ export function cutLots(weights: readonly number[], rect: Lot): Lot[] {
   return lots;
 }
 
-/** A building: where it stands, how wide and how tall. */
-interface Building {
-  x: number;
-  z: number;
-  half: number;
-  height: number;
-}
+/** Half a building's width at most, and the share of its place it takes: the rest is its yard. */
+const HOUSE = 0.062;
+const HOUSE_SHARE = 0.37;
+/** How high a file floats above its roof, like a beacon, and how small it is there. */
+const BEACON = 0.014;
+const BEACON_SCALE = 0.62;
+
+/** Gardens at most, on the places a quarter's buildings leave free. */
+const GARDENS = 40;
 
 export function layoutCity(
   neurons: readonly Neuron[],
@@ -128,8 +134,14 @@ export function layoutCity(
     { x: -CITY_HALF, z: -CITY_HALF, w: CITY_HALF * 2, d: CITY_HALF * 2 },
   );
 
+  // Many files stand on small places, so their buildings are lower as well as narrower.
+  const place = (CITY_HALF * 2) / Math.sqrt(Math.max(1, order.files.length));
+  const tower = Math.min(CITY_TOWER, place * HOUSE_SHARE * 2 * CITY_SLENDER);
+  const grain = tower / CITY_TOWER;
+  const low = CITY_LOW * Math.sqrt(grain);
   const buildings: Building[] = [];
-  const builtAt: number[] = new Array<number>(count).fill(-1);
+  const gardens: Plot[] = [];
+  const scales = new Float32Array(count).fill(1);
   for (const [rank, quarter] of quarters.entries()) {
     const lot = lots[rank];
     if (lot === undefined) continue;
@@ -152,18 +164,32 @@ export function layoutCity(
     const rows = Math.ceil(n / columns);
     const cellW = inner.w / columns;
     const cellD = inner.d / rows;
+    for (let slot = n; slot < columns * rows && gardens.length < GARDENS; slot += 1) {
+      gardens.push({
+        x: inner.x + ((slot % columns) + 0.5) * cellW,
+        z: inner.z + (rows - 0.5) * cellD,
+        w: cellW,
+        d: cellD,
+      });
+    }
     for (const [slot, file] of quarter.files.entries()) {
       const rand = randomOf(seed, neurons, file);
       const column = slot % columns;
       const row = Math.floor(slot / columns);
-      const x = inner.x + (column + 0.5 + (rand() - 0.5) * 0.3) * cellW;
-      const z = inner.z + (row + 0.5 + (rand() - 0.5) * 0.3) * cellD;
+      const x = inner.x + (column + 0.5 + (rand() - 0.5) * 0.14) * cellW;
+      const z = inner.z + (row + 0.5 + (rand() - 0.5) * 0.14) * cellD;
       // Most buildings stay low, the most active stand out as towers.
-      const height =
-        (CITY_LOW + (CITY_TOWER - CITY_LOW) * (active[file] ?? 0) ** 1.4) * (0.94 + rand() * 0.12);
-      setPoint(positions, file, [x, CITY_GROUND + height, z]);
-      builtAt[file] = buildings.length;
-      buildings.push({ x, z, half: Math.min(0.022, Math.min(cellW, cellD) * 0.3), height });
+      const height = (low + (tower - low) * (active[file] ?? 0) ** 2) * (0.94 + rand() * 0.12);
+      scales[file] = BEACON_SCALE;
+      setPoint(positions, file, [x, CITY_GROUND + height + BEACON * Math.sqrt(grain), z]);
+      buildings.push({
+        x,
+        z,
+        w: Math.min(HOUSE, cellW * HOUSE_SHARE) * (0.72 + rand() * 0.38),
+        d: Math.min(HOUSE, cellD * HOUSE_SHARE) * (0.72 + rand() * 0.38),
+        height,
+        active: active[file] ?? 0,
+      });
     }
   }
   // Deeper folders stand in the middle of their files, at the foot of the buildings.
@@ -199,12 +225,31 @@ export function layoutCity(
     ]);
   }
   setPoint(positions, 0, [0, CITY_GROUND, 0]);
-  layout.dust = cityDustOf(lots, buildings, seed);
+  // The airships float close above the highest roof near the middle, where they circle.
+  const roof = buildings.reduce(
+    (top, { x, z, height }) =>
+      Math.hypot(x, z) < CORE_AIR ? Math.max(top, CITY_GROUND + height) : top,
+    CITY_GROUND,
+  );
+  layout.coreDrop = Math.max(0, CORE_HEIGHT - (roof + CORE_ABOVE));
+  layout.scales = scales;
+  layout.body = cityBody(
+    {
+      ground: CITY_GROUND,
+      half: CITY_HALF,
+      street: STREET,
+      quarters: lots,
+      buildings,
+      gardens,
+      grain,
+    },
+    seed,
+  );
   return layout;
 }
 
 /** The streets around each quarter and a column of light under every building's roof. */
-function cityDustOf(lots: readonly Lot[], buildings: readonly Building[], seed: string) {
+function cityDustOf(lots: readonly Plot[], buildings: readonly Building[], seed: string) {
   const random = seededRandom(hashText(`${seed}\ncity`));
   const specks: Speck[] = [];
   // The streets: the outline of every quarter, spaced by its length.
@@ -256,9 +301,9 @@ function cityDustOf(lots: readonly Lot[], buildings: readonly Building[], seed: 
       const sz = corner < 2 ? -1 : 1;
       specks.push({
         point: [
-          building.x + sx * building.half,
+          building.x + sx * building.w,
           CITY_GROUND + building.height * ((k + 0.5) / m),
-          building.z + sz * building.half,
+          building.z + sz * building.d,
         ],
         scale: 0.5 + random() * 0.25,
       });
@@ -267,7 +312,7 @@ function cityDustOf(lots: readonly Lot[], buildings: readonly Building[], seed: 
   return dustArray(specks);
 }
 
-/** The city's own dust for the still picture: a skyline on a grid of eight by eight lots. */
+/** The city's dust when it is not drawn from a project: a skyline on a grid of eight by eight lots. */
 export const cityDust: Dust = (count) => {
   const random = seededRandom(hashText("hangar-city-dust"));
   const lots = cutLots(
@@ -281,23 +326,31 @@ export const cityDust: Dust = (count) => {
       buildings.push({
         x: lot.x + STREET + random() * Math.max(0.01, lot.w - 2 * STREET),
         z: lot.z + STREET + random() * Math.max(0.01, lot.d - 2 * STREET),
-        half: 0.018,
+        w: 0.018,
+        d: 0.018,
         height,
+        active: 0,
       });
     }
   }
   return fromCloud(cityDustOf(lots, buildings, "hangar-city-dust"), count);
 };
 
+/** How high the cores float over a city of few, high towers, and how close above the roofs. */
+const CORE_HEIGHT = 0.42;
+const CORE_ABOVE = 0.12;
+/** The roofs this near the middle count for that. */
+const CORE_AIR = 0.3;
+
 /** Where the cores float: a small ring of airships above the middle of the city. */
 export function cityCores(count: number): Vec3[] {
   const cores: Vec3[] = [];
   for (let index = 0; index < count; index += 1) {
     const turn = index * GOLDEN;
-    const radius = count === 1 ? 0 : 0.1 + 0.025 * (index % 2);
+    const radius = count === 1 ? 0 : 0.17 + 0.025 * (index % 2);
     cores.push([
       Math.cos(turn) * radius,
-      0.42 + 0.03 * Math.sin(index * 1.7),
+      CORE_HEIGHT + 0.03 * Math.sin(index * 1.7),
       Math.sin(turn) * radius,
     ]);
   }
@@ -305,37 +358,35 @@ export function cityCores(count: number): Vec3[] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Crystal: every folder with files is a column out of the core, its files the column's tip
+// Crystal: every folder with files is a crystal on one rock, its files sit on the edges and the tip
 
-/** The column's longest reach from the core, and how much flatter the cluster is than wide. */
-const CRYSTAL_REACH = 0.74;
-const CRYSTAL_FLAT = 0.82;
-/** Where a column leaves the core. */
-const CRYSTAL_BASE = 0.1;
-const CORE_DUST = 320;
+/** How far from the middle of the rock the outermost crystal stands. */
+const DRUSE = 0.33;
+/** The longest crystal, and how many times as long as wide one is at most. */
+const CRYSTAL_LONG = 1.0;
+const CRYSTAL_SLENDER = 13;
+/** From this many crystals on, the middle ones tower fully over the many small ones round them. */
+const CRYSTAL_CROWD = 60;
+/** How far off its edge a file sits, so it stays in front of the crystal. */
+const CRYSTAL_OFF = 0.006;
 
-interface Column {
-  direction: Vec3;
-  length: number;
-  width: number;
+/** Folders that hold files directly, the project's own first, then in the walk's order. */
+export function growingFolders(neurons: readonly Neuron[], order: TreeOrder): number[] {
+  const growing: number[] = [];
+  const stack = [0];
+  while (stack.length > 0) {
+    const folder = stack.pop() ?? 0;
+    const below = order.children[folder] ?? [];
+    if (below.some((child) => neurons[child]?.kind !== "dir")) growing.push(folder);
+    const folders = below.filter((child) => neurons[child]?.kind === "dir");
+    for (const child of folders.reverse()) stack.push(child);
+  }
+  return growing;
 }
 
-function squash(point: Vec3): Vec3 {
-  return [point[0], point[1] * CRYSTAL_FLAT, point[2]];
-}
-
-/** The place `along` the column's axis and `radial` off it, at `angle` around it. */
-function columnPoint(column: Column, along: number, radial: number, angle: number): Vec3 {
-  const [a, b] = frameOf(column.direction);
-  return squash(
-    circlePoint(
-      [column.direction[0] * along, column.direction[1] * along, column.direction[2] * along],
-      a,
-      b,
-      radial,
-      angle,
-    ),
-  );
+/** The files and notes a folder holds directly. */
+export function ownFiles(neurons: readonly Neuron[], order: TreeOrder, folder: number): number[] {
+  return (order.children[folder] ?? []).filter((child) => neurons[child]?.kind !== "dir");
 }
 
 export function layoutCrystal(
@@ -348,161 +399,106 @@ export function layoutCrystal(
   if (count === 0) return layout;
   const order = treeOrder(neurons);
   const { positions } = layout;
-  // Folders that hold files directly grow a column, in the walk's order so neighbors in the
-  // tree point in neighboring directions (the same halving as the sphere's patches).
-  const growing: number[] = [];
-  const direct: number[] = new Array<number>(count).fill(0);
-  for (let index = 1; index < count; index += 1) {
-    const neuron = neurons[index];
-    if (neuron !== undefined && neuron.kind !== "dir") {
-      direct[neuron.parent] = (direct[neuron.parent] ?? 0) + 1;
-    }
-  }
-  const walk: number[] = [];
-  const visit = (folder: number) => {
-    walk.push(folder);
-    for (const child of order.children[folder] ?? []) {
-      if (neurons[child]?.kind === "dir") visit(child);
-    }
-  };
-  for (const child of order.children[0] ?? []) if (neurons[child]?.kind === "dir") visit(child);
-  if ((direct[0] ?? 0) > 0) walk.unshift(0);
-  for (const folder of walk) if ((direct[folder] ?? 0) > 0) growing.push(folder);
-  // Directions from a spiral that leans upward, so the cluster stands on its core like a druse.
-  const spread = fibonacciSphere(Math.max(1, growing.length)).map((d) =>
-    unit(d[0], d[1] * 0.7 + 0.28, d[2]),
-  );
-  const patches = assignPatches(spread);
-  const most = Math.max(1, ...growing.map((folder) => direct[folder] ?? 0));
-  const columns = new Map<number, Column>();
-  for (const [rank, folder] of growing.entries()) {
+  // The biggest folder in the middle, the others round it, shorter and leaning further out.
+  const growing = growingFolders(neurons, order)
+    .map((folder) => ({ folder, files: ownFiles(neurons, order, folder) }))
+    .sort((a, b) => b.files.length - a.files.length || a.folder - b.folder);
+  const most = Math.max(1, growing[0]?.files.length ?? 1);
+  const full = Math.min(0.105, Math.max(0.026, 0.27 / Math.sqrt(Math.max(1, growing.length))));
+  const crowd = Math.min(1, growing.length / CRYSTAL_CROWD);
+  const crystals = new Map<number, Crystal>();
+  for (const [rank, { folder, files }] of growing.entries()) {
     const rand = randomOf(seed, neurons, folder);
-    const base = spread[patches[rank] ?? 0] ?? [0, 1, 0];
-    const direction = unit(
-      base[0] + bell(rand) * 0.08,
-      base[1] + bell(rand) * 0.08,
-      base[2] + bell(rand) * 0.08,
-    );
-    const share = Math.sqrt((direct[folder] ?? 0) / most);
-    columns.set(folder, {
-      direction,
-      length: 0.32 + (CRYSTAL_REACH - 0.32) * share,
-      width: 0.018 + 0.026 * share,
+    const out = rank === 0 ? 0 : Math.sqrt((rank + 0.35) / growing.length);
+    const turn = rank * GOLDEN + 0.8 + rand() * 0.3;
+    const share = Math.sqrt(files.length / most);
+    const lean = out * 0.82 + (rand() - 0.5) * 0.16 + (rank === 0 ? 0.08 : 0);
+    const width = full * (0.72 + 0.28 * share) * (1 - 0.18 * out) * (1 + crowd * (1 - 1.15 * out));
+    const radius = DRUSE * out;
+    crystals.set(folder, {
+      foot: [Math.cos(turn) * radius, rockTop(radius) - 0.07, Math.sin(turn) * radius],
+      direction: unit(
+        Math.cos(turn) * Math.sin(lean),
+        Math.cos(lean),
+        Math.sin(turn) * Math.sin(lean),
+      ),
+      length: Math.min(
+        width * CRYSTAL_SLENDER * (1 + 0.35 * crowd),
+        CRYSTAL_LONG * (1 - 0.42 * out) * (0.62 + 0.38 * share) * (0.88 + rand() * 0.2),
+      ),
+      width,
+      edges: cutEdges(rand),
     });
   }
-  // A folder sits where its column leaves the core; one without a column beside its parent's.
+  // A folder lies on the rock at the foot of its crystal, on the outer side; one without a crystal
+  // further out, where nothing else stands.
   for (let index = 1; index < count; index += 1) {
-    const neuron = neurons[index];
-    if (neuron?.kind !== "dir") continue;
-    const column = columns.get(index);
-    if (column !== undefined) {
-      setPoint(positions, index, columnPoint(column, CRYSTAL_BASE + 0.05, 0, 0));
-      continue;
-    }
+    if (neurons[index]?.kind !== "dir") continue;
+    const crystal = crystals.get(index);
     const rand = randomOf(seed, neurons, index);
-    const d = unit(bell(rand), bell(rand) + 0.3, bell(rand));
-    setPoint(positions, index, squash([d[0] * 0.07, d[1] * 0.07, d[2] * 0.07]));
+    const turn =
+      crystal === undefined ? rand() * TAU : Math.atan2(crystal.foot[2], crystal.foot[0]);
+    const radius =
+      crystal === undefined
+        ? ROCK.radii[0] * 0.9
+        : Math.hypot(crystal.foot[0], crystal.foot[2]) + crystal.width * 1.25 + 0.015;
+    setPoint(positions, index, [
+      Math.cos(turn) * radius,
+      rockTop(radius) + 0.02,
+      Math.sin(turn) * radius,
+    ]);
   }
-  // The files of a column make its pointed tip: the first at the apex, then rings of six that
-  // widen toward the column's body.
-  for (const [folder, column] of columns) {
-    const files = (order.children[folder] ?? []).filter((child) => neurons[child]?.kind !== "dir");
-    let ring = 0;
-    let inRing = 0;
-    let ringSize = 1;
-    const step = Math.min(
-      0.03,
-      (column.length - CRYSTAL_BASE - 0.08) / Math.max(1, Math.sqrt(files.length) * 1.4),
-    );
-    for (const file of files) {
-      const radial = ring === 0 ? 0 : Math.min(column.width, (ring * column.width) / 3);
-      const angle = (inRing / ringSize) * TAU + ring * 0.5;
-      setPoint(positions, file, columnPoint(column, column.length - ring * step, radial, angle));
-      inRing += 1;
-      if (inRing >= ringSize) {
-        ring += 1;
-        inRing = 0;
-        ringSize = 6 * ring;
+  for (const { folder, files } of growing) {
+    const crystal = crystals.get(folder);
+    if (crystal === undefined) continue;
+    const perEdge = Math.ceil(Math.max(1, files.length - 1) / 6);
+    for (const [slot, file] of files.entries()) {
+      if (slot === 0) {
+        setPoint(positions, file, apexOf(crystal, CRYSTAL_OFF));
+        continue;
       }
+      // Round the shoulder first, then down the edges; every second edge half a step lower.
+      const edge = ((slot - 1) * 5) % 6;
+      const down = (Math.floor((slot - 1) / 6) + (edge % 2) * 0.5) / Math.max(1.6, perEdge);
+      setPoint(positions, file, edgePoint(crystal, edge, 1 - 0.68 * down, CRYSTAL_OFF));
     }
   }
-  setPoint(positions, 0, [0, 0, 0]);
-  layout.dust = crystalDustOf([...columns.values()], seed);
+  // The project itself lies at the front of the rock, toward the first view.
+  setPoint(positions, 0, [-0.5, ROCK.middle[1] + 0.07, 0.19]);
+  layout.body = crystalBody([...crystals.values()], seed);
   return layout;
 }
 
-/** The core's rock and the six edges of every column, its point included. */
-function crystalDustOf(columns: readonly Column[], seed: string): Float32Array {
-  const random = seededRandom(hashText(`${seed}\ncrystal`));
-  const specks: Speck[] = [];
-  for (let index = 0; index < CORE_DUST; index += 1) {
-    const d = unit(bell(random), bell(random) * 0.8, bell(random));
-    const r = CRYSTAL_BASE * (0.75 + random() * 0.45);
-    specks.push({
-      point: squash([d[0] * r, d[1] * r - 0.02, d[2] * r]),
-      scale: 0.7 + random() * 0.6,
-    });
-  }
-  const edges: [Vec3, Vec3][] = [];
-  for (const column of columns) {
-    const shoulder = column.length - Math.max(0.05, column.width * 2.4);
-    const apex = columnPoint(column, column.length + 0.02, 0, 0);
-    for (let side = 0; side < 6; side += 1) {
-      const angle = (side / 6) * TAU;
-      const foot = columnPoint(column, CRYSTAL_BASE * 0.8, column.width, angle);
-      const top = columnPoint(column, shoulder, column.width, angle);
-      edges.push([foot, top], [top, apex]);
-    }
-  }
-  const counts = shareOut(
-    edges.map(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])),
-    DUST_COUNT - specks.length,
+export const crystalDust: Dust = (count) =>
+  bodySpecks(
+    layoutCrystal(sampleNeurons(), [], "hangar-crystal-dust"),
+    count,
+    "hangar-crystal-dust",
   );
-  for (const [index, [a, b]] of edges.entries()) {
-    specks.push(...lineSpecks(a, b, counts[index] ?? 0, 0.55, random, 0.004));
-  }
-  return dustArray(specks);
-}
 
-/** The crystal's own dust for the still picture: eleven columns of a fixed cluster. */
-export const crystalDust: Dust = (count) => {
-  const random = seededRandom(hashText("hangar-crystal-dust"));
-  const columns: Column[] = fibonacciSphere(11).map((d, index) => ({
-    direction: unit(d[0], d[1] * 0.7 + 0.28, d[2]),
-    length: 0.36 + 0.36 * ((index * 0.618) % 1),
-    width: 0.02 + 0.02 * random(),
-  }));
-  return fromCloud(crystalDustOf(columns, "hangar-crystal-dust"), count);
-};
-
-/** Where the cores float: a small ring round the core, just outside its rock. */
+/** Where the cores float: a wide ring round the crystals, above the rock. */
 export function crystalCores(count: number): Vec3[] {
-  const cores: Vec3[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const turn = index * GOLDEN;
-    const radius = count === 1 ? 0 : 0.17;
-    cores.push(
-      squash([
-        Math.cos(turn) * radius,
-        count === 1 ? 0.16 : -0.02 + 0.03 * (index % 2),
-        Math.sin(turn) * radius,
-      ]),
-    );
-  }
-  return cores;
+  return Array.from({ length: count }, (_, index): Vec3 => {
+    const turn = 2.35 + index * GOLDEN;
+    return [Math.cos(turn) * 0.56, 0.02 + 0.12 * Math.sin(index * 1.9), Math.sin(turn) * 0.56];
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
-// Atom: the project's own files are the nucleus, the rest circle on shells by their depth
+// Atom: the project's own files sit on the nucleus, every folder has an orbit for what it holds
 
-/** The innermost and the outermost shell. */
-const SHELL_INNER = 0.24;
-const SHELL_OUTER = 0.7;
-/** Shells counted at most; deeper neurons share the outermost. */
-const SHELLS = 5;
-const NUCLEUS = 0.09;
-const ATOM_FLAT = 0.92;
-const NUCLEUS_DUST = 260;
+/** The outermost orbit, and the innermost of a folder with folders below it. */
+const ORBIT_OUTER = 0.8;
+const ORBIT_INNER = 0.48;
+/** Orbits of one folder counted at most; deeper neurons share its outermost. */
+const SHELLS = 4;
+/** Planes at most, so each orbit stays a clear line; more folders share them. */
+const PLANES = 7;
+/** Electrons on one tube at most; a fuller orbit runs on two tubes side by side. */
+const ELECTRONS = 130;
+const TUBE_APART = 0.024;
+const NUCLEUS = 0.19;
+const ATOM_FLAT = 0.9;
 /**
  * An electron's turn in radians per second on the innermost shell (a full orbit in about 45
  * seconds); outer shells turn slower by their radius. Each orbit plane has its own pace and every
@@ -511,30 +507,28 @@ const NUCLEUS_DUST = 260;
  */
 const ELECTRON_RATE = 0.14;
 
-/** How fast the neurons of `orbit` (its rank) on a shell of `radius` circle the nucleus. */
+/** How fast the neurons of the plane `orbit` at `radius` circle the nucleus. */
 export function electronRate(orbit: number, radius: number, seed: string): number {
   const pace = 0.8 + 0.4 * seededRandom(hashText(`${seed}\norbit ${String(orbit)}`))();
   const sense = orbit % 2 === 0 ? 1 : -1;
-  return sense * pace * ELECTRON_RATE * (SHELL_INNER / Math.max(SHELL_INNER, radius));
+  return sense * pace * ELECTRON_RATE * (ORBIT_INNER / Math.max(ORBIT_INNER, radius));
 }
 
-function shellRadius(depth: number, deepest: number): number {
-  if (deepest <= 1) return (SHELL_INNER + SHELL_OUTER) / 2;
-  const level = Math.min(depth, deepest) - 1;
-  return SHELL_INNER + ((SHELL_OUTER - SHELL_INNER) * level) / (deepest - 1);
+/**
+ * The plane of each orbit: steep, turned evenly round the vertical, as an atom is drawn. A folder's
+ * `level`s each lean a little further, so seen edge on they never pile up into one thick rod.
+ */
+function orbitNormal(orbit: number, orbits: number, level: number): Vec3 {
+  const turn = (orbit / Math.max(3, orbits)) * TAU + 0.35 + 0.16 * level;
+  const tilt = (orbit % 2 === 0 ? 1.08 : 0.82) - 0.16 * level;
+  return unit(Math.cos(turn) * Math.sin(tilt), Math.cos(tilt), Math.sin(turn) * Math.sin(tilt));
 }
 
-/** The plane of each orbit: tilted apart, none edge on to the default view. */
-function orbitNormal(orbit: number, orbits: number): Vec3 {
-  const spread = fibonacciSphere(Math.max(2, orbits * 2));
-  const d = spread[orbit] ?? [0, 1, 0];
-  // The upper half only (a plane and its flip are the same orbit), leaning toward the camera.
-  return unit(d[0] + 0.25, Math.abs(d[1]) + 0.35, d[2]);
-}
-
-interface Orbit {
-  normal: Vec3;
-  radius: number;
+/** The radius of a plane's orbit `level` (from 0) of `levels`. */
+function orbitRadius(plane: number, level: number, levels: number): number {
+  const outer = ORBIT_OUTER - 0.035 * (plane % 3);
+  if (levels <= 1) return outer;
+  return ORBIT_INNER + ((outer - ORBIT_INNER) * level) / (levels - 1);
 }
 
 export function layoutAtom(
@@ -552,103 +546,71 @@ export function layoutAtom(
   motion.flat = ATOM_FLAT;
   layout.motion = motion;
   const tops = (order.children[0] ?? []).filter((index) => neurons[index]?.kind === "dir");
-  const orbitOf = new Map<number, number>(tops.map((folder, rank) => [folder, rank]));
-  const deepest = Math.min(
-    SHELLS,
-    Math.max(1, ...neurons.map((neuron, index) => (index === 0 ? 0 : neuron.depth))),
-  );
-  // Neurons of one orbit and shell, in the walk's order: folders first, then files. A top level
-  // folder takes the first shell of its own orbit.
-  const groups = new Map<string, number[]>(
-    tops.map((folder, rank) => [`${String(rank)}:1`, [folder]]),
-  );
-  const add = (index: number) => {
-    const neuron = neurons[index];
-    if (neuron === undefined || neuron.parent === 0) return;
-    const orbit = orbitOf.get(ancestorBelowRoot(neurons, index)) ?? 0;
-    const key = `${String(orbit)}:${String(Math.min(neuron.depth, deepest))}`;
-    const list = groups.get(key);
-    if (list === undefined) groups.set(key, [index]);
-    else list.push(index);
-  };
-  for (let index = 1; index < count; index += 1) if (neurons[index]?.kind === "dir") add(index);
-  for (const file of order.files) add(file);
-  const orbits: Orbit[] = [];
-  for (const [key, members] of groups) {
-    const [orbitText, depthText] = key.split(":");
-    const orbit = Number(orbitText);
-    const depth = Number(depthText);
-    const normal = orbitNormal(orbit, tops.length);
-    const [a, b] = frameOf(normal);
-    const radius = shellRadius(depth, deepest);
-    orbits.push({ normal, radius });
-    const phase = seededRandom(hashText(`${seed}\n${key}`))() * TAU;
-    const rate = electronRate(orbit, radius, seed);
-    for (const [slot, index] of members.entries()) {
-      circleMiddle(motion, index, normal, rate);
-      const rand = randomOf(seed, neurons, index);
-      const angle = phase + ((slot + 0.5) / members.length) * TAU;
-      const point = circlePoint([0, 0, 0], a, b, radius + bell(rand) * 0.02, angle);
-      setPoint(positions, index, [point[0], point[1] * ATOM_FLAT, point[2]]);
+  const planes = Math.max(3, Math.min(PLANES, tops.length));
+  // Per plane and level its neurons in the walk's order: a folder and the files it holds share one
+  // orbit, the folders below it take the next one out.
+  const members: number[][][] = Array.from({ length: planes }, () => [[]]);
+  for (const [rank, top] of tops.entries()) {
+    const levels = members[rank % planes];
+    if (levels === undefined) continue;
+    const stack = [{ folder: top, level: 0 }];
+    while (stack.length > 0) {
+      const next = stack.pop();
+      if (next === undefined) break;
+      const list = (levels[next.level] ??= []);
+      list.push(next.folder, ...ownFiles(neurons, order, next.folder));
+      for (const child of [...(order.children[next.folder] ?? [])].reverse()) {
+        if (neurons[child]?.kind !== "dir") continue;
+        stack.push({ folder: child, level: Math.min(SHELLS - 1, next.level + 1) });
+      }
     }
   }
-  // The nucleus: the root in the middle and the project's own files packed round it.
-  const own = (order.children[0] ?? []).filter((index) => neurons[index]?.kind !== "dir");
-  const ball = packBall([0, 0, 0], own.length + 1, NUCLEUS);
-  setPoint(positions, 0, [0, 0, 0]);
-  for (const [rank, file] of own.entries()) setPoint(positions, file, ball[rank + 1] ?? [0, 0, 0]);
-  layout.dust = atomDustOf(orbits, seed);
+  const rings: Ring[] = [];
+  for (const [plane, levels] of members.entries()) {
+    for (const [level, list] of levels.entries()) {
+      const normal = orbitNormal(plane, planes, level);
+      const [a, b] = frameOf(normal);
+      const wide = orbitRadius(plane, level, levels.length);
+      const tubes = Math.max(1, Math.ceil(list.length / ELECTRONS));
+      const phase = seededRandom(hashText(`${seed}\n${String(plane)}:${String(level)}`))() * TAU;
+      for (let tube = 0; tube < tubes; tube += 1) {
+        const radius = wide - tube * TUBE_APART;
+        rings.push({ normal, radius });
+        // One rate for all tubes of an orbit, so a folder's electrons stay together.
+        const rate = electronRate(plane, wide, seed);
+        const own = list.filter((_, slot) => slot % tubes === tube);
+        for (const [slot, index] of own.entries()) {
+          circleMiddle(motion, index, normal, rate);
+          const angle = phase + ((slot + tube / tubes) / own.length) * TAU;
+          const point = circlePoint([0, 0, 0], a, b, radius, angle);
+          setPoint(positions, index, [point[0], point[1] * ATOM_FLAT, point[2]]);
+        }
+      }
+    }
+  }
+  // The nucleus: the project's own files on its nucleons, the project itself on top.
+  const own = ownFiles(neurons, order, 0);
+  const nucleus = NUCLEUS + Math.min(0.2, 0.006 * Math.sqrt(own.length));
+  setPoint(positions, 0, [0, nucleus * 1.2, 0]);
+  const spots = fibonacciSphere(own.length + 2);
+  for (const [rank, file] of own.entries()) {
+    const d = spots[rank + 1] ?? [0, -1, 0];
+    const far = nucleus * 1.06;
+    setPoint(positions, file, [d[0] * far, d[1] * far, d[2] * far]);
+  }
+  layout.body = atomBody(nucleus, rings, ATOM_FLAT, seed);
   return layout;
 }
 
-/** The nucleus as a dense glow and every orbit as a dotted ring. */
-function atomDustOf(orbits: readonly Orbit[], seed: string): Float32Array {
-  const random = seededRandom(hashText(`${seed}\natom`));
-  const specks: Speck[] = [];
-  for (const point of packBall([0, 0, 0], NUCLEUS_DUST, NUCLEUS * 1.25)) {
-    specks.push({ point, scale: 0.8 + random() * 0.7 });
-  }
-  const rings = orbits.length > 0 ? orbits : [{ normal: unit(0.3, 1, 0.2), radius: 0.5 }];
-  const counts = shareOut(
-    rings.map((orbit) => orbit.radius),
-    DUST_COUNT - specks.length,
-  );
-  for (const [index, orbit] of rings.entries()) {
-    const [a, b] = frameOf(orbit.normal);
-    const n = counts[index] ?? 0;
-    for (let k = 0; k < n; k += 1) {
-      const point = circlePoint([0, 0, 0], a, b, orbit.radius, (k / Math.max(1, n)) * TAU);
-      specks.push({
-        point: [point[0], point[1] * ATOM_FLAT, point[2]],
-        scale: 0.45 + random() * 0.3,
-      });
-    }
-  }
-  return dustArray(specks);
-}
+export const atomDust: Dust = (count) =>
+  bodySpecks(layoutAtom(sampleNeurons(), [], "hangar-atom-dust"), count, "hangar-atom-dust");
 
-/** The atom's own dust for the still picture: three orbits round a nucleus, as it is drawn. */
-export const atomDust: Dust = (count) => {
-  const orbits: Orbit[] = [0, 1, 2].map((orbit) => ({
-    normal: orbitNormal(orbit, 3),
-    radius: 0.62,
-  }));
-  return fromCloud(atomDustOf(orbits, "hangar-atom-dust"), count);
-};
-
-/** Where the cores float: close round the nucleus. */
+/** Where the cores float: a ring close round the nucleus, inside the orbits. */
 export function atomCores(count: number): Vec3[] {
-  const cores: Vec3[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const turn = index * GOLDEN;
-    const radius = count === 1 ? 0 : 0.14;
-    cores.push([
-      Math.cos(turn) * radius,
-      count === 1 ? 0.14 : 0.03 * Math.sin(index * 2.3),
-      Math.sin(turn) * radius,
-    ]);
-  }
-  return cores;
+  return Array.from({ length: count }, (_, index): Vec3 => {
+    const turn = 2.2 + index * GOLDEN;
+    return [Math.cos(turn) * 0.32, 0.1 * Math.sin(index * 2.3 + 0.4), Math.sin(turn) * 0.32];
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

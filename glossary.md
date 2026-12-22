@@ -258,6 +258,8 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Impuls                                          | impulse                           | light that runs along a synapse when a neuron fires (`brainPulse.ts`)                                 |
 | Kern (einer Session)                            | core                              | a session's glowing point in the second brain's middle                                                |
 | Form (Second Brain)                             | shape                             | `brainShape.ts`, ADR 0040; one of fourteen layouts (brain to swarm): where the neurons sit            |
+| Körper (einer Form)                             | body                              | `brainMesh.ts`, ADR 0040; the lit mesh or soft gas that makes a shape of the brain recognizable       |
+| Ordnername (Second Brain)                       | folder name                       | `brainLabels.ts`; the quiet name of a top level folder at its place in the big view                   |
 | Doppelhelix (Form)                              | double helix                      | the shape that orders files by their last change, old below, new above                                |
 | Karte (am Neuron)                               | card                              | `BrainNeuronCard.tsx`, ADR 0040; opens at a clicked neuron or core, with what to do with it           |
 | als Kontext weitergeben                         | pass on as context                | type a file's path into a running agent session (`@path`), without Enter                              |

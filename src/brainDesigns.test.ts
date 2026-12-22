@@ -14,7 +14,9 @@ import {
   readableOn,
   STATE_CONTRAST,
   type DesignLook,
+  standardSurface,
 } from "./brainDesigns";
+import { MATERIALS } from "./brainMesh";
 import type { BrainPalette, Rgb } from "./brainRender";
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -57,6 +59,7 @@ const TOKENS: BrainPalette = {
   ],
   halo: 0.55,
   heat: null,
+  surface: standardSurface(true, [0, 0, 0]),
 };
 
 describe("design names", () => {
@@ -249,5 +252,33 @@ describe("heat by age", () => {
     expect(of("src")).toBe(1);
     expect(of("old")).toBe(of("old/month.md"));
     expect(of("")).toBe(1);
+  });
+});
+
+describe("the body's surface", () => {
+  it("is complete and in hex colors in every design, each with a character of its own", () => {
+    const seen = new Set<string>();
+    for (const [, look] of looks) {
+      const { materials, rim, seam, rimStrength, seamStrength, gloss } = look.surface;
+      expect(Object.keys(materials).sort()).toEqual([...MATERIALS].sort());
+      for (const color of [...Object.values(materials), rim, seam]) {
+        expect(color).toMatch(/^#[0-9a-f]{6}$/);
+      }
+      for (const share of [rimStrength, seamStrength, gloss]) {
+        expect(share).toBeGreaterThanOrEqual(0);
+        expect(share).toBeLessThanOrEqual(1);
+      }
+      seen.add(JSON.stringify(look.surface));
+    }
+    // The dark ones keep one look in both themes.
+    expect(seen.size).toBe(new Set(looks.map(([, look]) => look)).size);
+  });
+
+  it("fades into the design's own ground", () => {
+    for (const [, look] of looks) {
+      expect(designPalette(TOKENS, look, null).surface.base).toEqual(hexRgb(look.base));
+    }
+    expect(standardSurface(false, [1, 1, 1]).base).toEqual([1, 1, 1]);
+    expect(standardSurface(false, [1, 1, 1])).not.toEqual(standardSurface(true, [1, 1, 1]));
   });
 });

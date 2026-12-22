@@ -1,14 +1,27 @@
 // The looks of the second brain (ADR 0040, "Designs"): one table that sets, per design and for the
 // dark and the light theme, the stage's background, the colors of neurons, synapses, impulses and
-// dust, and how strongly everything glows. The standard design keeps the theme's own tokens
+// dust, the body's materials (its character: lines, hatching, gold seams), and how strongly
+// everything glows. The standard design keeps the theme's own tokens
 // (brainController.ts `readPalette`); every other design replaces them from this table, and only
 // the agents' state colors stay the theme's, since they carry meaning. Pure, tested in
 // brainDesigns.test.ts.
 
 import type { Neuron } from "./brain";
 import type { BrainDesign } from "./brainDesign";
-import type { BrainPalette, Rgb } from "./brainRender";
+import type { Material } from "./brainMesh";
+import type { BrainPalette, BrainSurface, Rgb } from "./brainRender";
 import { changedToday } from "./brainToday";
+
+/** `BrainSurface` (brainRender.ts) in hex colors; its `base` is the look's. */
+export interface DesignSurface {
+  materials: Record<Material, string>;
+  rim: string;
+  rimStrength: number;
+  seam: string;
+  seamStrength: number;
+  gloss: number;
+  pattern: BrainSurface["pattern"];
+}
 
 /** One design in one theme. Colors are CSS hex colors; `background` is any CSS background. */
 export interface DesignLook {
@@ -32,6 +45,8 @@ export interface DesignLook {
   impulse: string;
   /** How strongly the soft halo round each point shows. */
   halo: number;
+  /** The body behind the neurons: what it is made of and how it is drawn. */
+  surface: DesignSurface;
   /** Colors neurons by age instead of kind, from cold (old) to hot (today). */
   heat?: readonly string[];
 }
@@ -63,6 +78,31 @@ const BLUEPRINT_DARK: DesignLook = {
   together: "#7fd4ff",
   impulse: "#ffffff",
   halo: 0.3,
+  surface: {
+    materials: {
+      cortex: "#1d4d84",
+      stone: "#1f5188",
+      wood: "#1d4d84",
+      leaf: "#265f9a",
+      soil: "#153f70",
+      ground: "#123763",
+      path: "#184374",
+      light: "#d8eeff",
+      gem: "#5b94d0",
+      warm: "#3a78b8",
+      pale: "#a9cbee",
+      scale: "#7cb0e2",
+      sea: "#2f6aa8",
+      bloom: "#6f8fe0",
+      sun: "#e4f3ff",
+    },
+    rim: "#a9d6ff",
+    rimStrength: 0.8,
+    seam: "#8fc4f7",
+    seamStrength: 0.7,
+    gloss: 0,
+    pattern: "contour",
+  },
 };
 
 const BLUEPRINT_LIGHT: DesignLook = {
@@ -80,6 +120,31 @@ const BLUEPRINT_LIGHT: DesignLook = {
   together: "#2b86ad",
   impulse: "#0b3f8a",
   halo: 0.12,
+  surface: {
+    materials: {
+      cortex: "#d3e2f3",
+      stone: "#dae7f5",
+      wood: "#c9dcf0",
+      leaf: "#cfe0f2",
+      soil: "#c6d8ec",
+      ground: "#e3edf8",
+      path: "#d7e4f3",
+      light: "#5b8fd0",
+      gem: "#b9cdee",
+      warm: "#8db0dc",
+      pale: "#f1f6fc",
+      scale: "#a6c6e6",
+      sea: "#7fa9da",
+      bloom: "#a3a9e4",
+      sun: "#2f6fc4",
+    },
+    rim: "#1d4e9c",
+    rimStrength: 0.75,
+    seam: "#3a6db4",
+    seamStrength: 0.7,
+    gloss: 0,
+    pattern: "contour",
+  },
 };
 
 const NEON: DesignLook = {
@@ -98,6 +163,31 @@ const NEON: DesignLook = {
   together: "#ffb347",
   impulse: "#c9fbff",
   halo: 0.8,
+  surface: {
+    materials: {
+      cortex: "#3a1466",
+      stone: "#2b1157",
+      wood: "#4a1570",
+      leaf: "#0e5f7c",
+      soil: "#241046",
+      ground: "#1b0738",
+      path: "#2c0f54",
+      light: "#ffd24a",
+      gem: "#7a3cff",
+      warm: "#ff3d8b",
+      pale: "#c9a2ff",
+      scale: "#2ec4ff",
+      sea: "#1f6dff",
+      bloom: "#d934e8",
+      sun: "#ffd24a",
+    },
+    rim: "#ff4fd8",
+    rimStrength: 0.95,
+    seam: "#2ee6ff",
+    seamStrength: 0.55,
+    gloss: 0.5,
+    pattern: "plain",
+  },
 };
 
 const INK_LIGHT: DesignLook = {
@@ -116,6 +206,31 @@ const INK_LIGHT: DesignLook = {
   together: "#2c4d6a",
   impulse: "#b3311b",
   halo: 0.08,
+  surface: {
+    materials: {
+      cortex: "#f4ecdc",
+      stone: "#f6f0e2",
+      wood: "#eee4d0",
+      leaf: "#f2ebd9",
+      soil: "#e8ddc6",
+      ground: "#ece2cd",
+      path: "#f3ecdc",
+      light: "#b3543c",
+      gem: "#cfc4ae",
+      warm: "#d8a892",
+      pale: "#fffaf0",
+      scale: "#ddd3bf",
+      sea: "#a9b6be",
+      bloom: "#c2a7a0",
+      sun: "#c2603f",
+    },
+    rim: "#241f18",
+    rimStrength: 0.85,
+    seam: "#3a3127",
+    seamStrength: 0.9,
+    gloss: 0,
+    pattern: "hatch",
+  },
 };
 
 const INK_DARK: DesignLook = {
@@ -134,6 +249,31 @@ const INK_DARK: DesignLook = {
   together: "#a5c6de",
   impulse: "#ffab7a",
   halo: 0.1,
+  surface: {
+    materials: {
+      cortex: "#625847",
+      stone: "#5a5242",
+      wood: "#5e4a39",
+      leaf: "#6c6a4c",
+      soil: "#3d352b",
+      ground: "#2a261f",
+      path: "#332e26",
+      light: "#e9a982",
+      gem: "#8d8470",
+      warm: "#b0664d",
+      pale: "#b5a98e",
+      scale: "#8c8470",
+      sea: "#64839a",
+      bloom: "#a06a76",
+      sun: "#e9a982",
+    },
+    rim: "#f3e9d5",
+    rimStrength: 0.6,
+    seam: "#d9ccb1",
+    seamStrength: 0.5,
+    gloss: 0,
+    pattern: "hatch",
+  },
 };
 
 const BIOLUME: DesignLook = {
@@ -151,6 +291,31 @@ const BIOLUME: DesignLook = {
   together: "#3fe8a2",
   impulse: "#c4fff2",
   halo: 0.9,
+  surface: {
+    materials: {
+      cortex: "#0c4a58",
+      stone: "#0b3f50",
+      wood: "#0f4a52",
+      leaf: "#0c6a64",
+      soil: "#083340",
+      ground: "#062833",
+      path: "#0a3644",
+      light: "#7dffe4",
+      gem: "#2f7fd6",
+      warm: "#1fae9a",
+      pale: "#8fe6d6",
+      scale: "#1f8fb0",
+      sea: "#0f6fa8",
+      bloom: "#6a5cf0",
+      sun: "#b8fff0",
+    },
+    rim: "#4dffe0",
+    rimStrength: 0.85,
+    seam: "#2fe8d0",
+    seamStrength: 0.75,
+    gloss: 0.35,
+    pattern: "plain",
+  },
 };
 
 const TERMINAL: DesignLook = {
@@ -169,6 +334,31 @@ const TERMINAL: DesignLook = {
   together: "#5cffbb",
   impulse: "#eaffee",
   halo: 0.45,
+  surface: {
+    materials: {
+      cortex: "#10702f",
+      stone: "#0f6a2c",
+      wood: "#0d5c27",
+      leaf: "#16913f",
+      soil: "#0a441d",
+      ground: "#06290f",
+      path: "#0a3c18",
+      light: "#c8ffb0",
+      gem: "#1fb44f",
+      warm: "#2f8f2a",
+      pale: "#8fe0a0",
+      scale: "#3fcf74",
+      sea: "#0f7a52",
+      bloom: "#6fae2a",
+      sun: "#d8ffb8",
+    },
+    rim: "#5cff8f",
+    rimStrength: 0.7,
+    seam: "#021204",
+    seamStrength: 0.55,
+    gloss: 0,
+    pattern: "scan",
+  },
 };
 
 const THERMAL: DesignLook = {
@@ -187,6 +377,31 @@ const THERMAL: DesignLook = {
   impulse: "#ffffff",
   halo: 0.7,
   heat: ["#4a5ef0", "#7b34d6", "#c42f8f", "#f2512b", "#ffa51f", "#fff2a6"],
+  surface: {
+    materials: {
+      cortex: "#d8362f",
+      stone: "#b02a6e",
+      wood: "#c93a3c",
+      leaf: "#e0622a",
+      soil: "#6a2aa0",
+      ground: "#2a1a78",
+      path: "#4a2290",
+      light: "#ffe27a",
+      gem: "#9a2fc0",
+      warm: "#f2512b",
+      pale: "#ffb64a",
+      scale: "#d8407a",
+      sea: "#4a35c8",
+      bloom: "#c42f8f",
+      sun: "#fff2a6",
+    },
+    rim: "#5b3bd8",
+    rimStrength: 0.5,
+    seam: "#1a0f52",
+    seamStrength: 0.35,
+    gloss: 0,
+    pattern: "thermal",
+  },
 };
 
 // Northern lights over a night sky: green and violet curtains, cool white stars.
@@ -206,6 +421,31 @@ const AURORA: DesignLook = {
   together: "#6fd3ff",
   impulse: "#e8fff6",
   halo: 0.7,
+  surface: {
+    materials: {
+      cortex: "#4f6fa8",
+      stone: "#39548c",
+      wood: "#4a5f8e",
+      leaf: "#2f8f86",
+      soil: "#2b3a66",
+      ground: "#14203f",
+      path: "#1f3058",
+      light: "#d9fff0",
+      gem: "#8f86f0",
+      warm: "#c86fb8",
+      pale: "#b8d8e0",
+      scale: "#5fb8c8",
+      sea: "#3f74d8",
+      bloom: "#a066f0",
+      sun: "#f0fff0",
+    },
+    rim: "#7dffcf",
+    rimStrength: 0.75,
+    seam: "#9a7bff",
+    seamStrength: 0.55,
+    gloss: 0.6,
+    pattern: "plain",
+  },
 };
 
 // Kintsugi, the Japanese art of mending with gold: gold seams on black lacquer or white porcelain.
@@ -224,6 +464,31 @@ const KINTSUGI_DARK: DesignLook = {
   together: "#e08a5a",
   impulse: "#fff6da",
   halo: 0.4,
+  surface: {
+    materials: {
+      cortex: "#2c2220",
+      stone: "#2a2322",
+      wood: "#30241e",
+      leaf: "#3a2c1c",
+      soil: "#231a16",
+      ground: "#1b1513",
+      path: "#241c19",
+      light: "#ffd67a",
+      gem: "#3d3a44",
+      warm: "#5a2a20",
+      pale: "#8a7a60",
+      scale: "#4c4a48",
+      sea: "#3c5566",
+      bloom: "#6a3c4c",
+      sun: "#ffd67a",
+    },
+    rim: "#d8a657",
+    rimStrength: 0.45,
+    seam: "#f0bf55",
+    seamStrength: 1,
+    gloss: 1,
+    pattern: "plain",
+  },
 };
 
 const KINTSUGI_LIGHT: DesignLook = {
@@ -242,6 +507,31 @@ const KINTSUGI_LIGHT: DesignLook = {
   together: "#5a7f94",
   impulse: "#8f6200",
   halo: 0.1,
+  surface: {
+    materials: {
+      cortex: "#fbfbf8",
+      stone: "#f8f8f5",
+      wood: "#f0ece2",
+      leaf: "#e9efe6",
+      soil: "#e9e4d8",
+      ground: "#e3e5e1",
+      path: "#f2f3f0",
+      light: "#c9962c",
+      gem: "#d3dce4",
+      warm: "#d9b0a0",
+      pale: "#fffdf6",
+      scale: "#c9d0d0",
+      sea: "#a9bfca",
+      bloom: "#d0b4bc",
+      sun: "#d9a53a",
+    },
+    rim: "#8d8674",
+    rimStrength: 0.45,
+    seam: "#c08f25",
+    seamStrength: 1,
+    gloss: 0.8,
+    pattern: "plain",
+  },
 };
 
 /**
@@ -263,6 +553,92 @@ export const DESIGN_LOOKS: Record<
   aurora: { dark: AURORA, light: AURORA },
   kintsugi: { dark: KINTSUGI_DARK, light: KINTSUGI_LIGHT },
 };
+
+/** The standard design's body: natural materials, so each shape looks like what it is. */
+const NATURAL: Record<"dark" | "light", DesignSurface> = {
+  dark: {
+    materials: {
+      cortex: "#c98f98",
+      stone: "#66758d",
+      wood: "#7d5c44",
+      leaf: "#5aa866",
+      soil: "#4b3a2d",
+      ground: "#2b323c",
+      path: "#3a4451",
+      light: "#ffd58a",
+      gem: "#8f9df0",
+      warm: "#d8604c",
+      pale: "#cdbfa6",
+      scale: "#7fa9c4",
+      sea: "#3f7fd0",
+      bloom: "#c06ad0",
+      sun: "#ffc65c",
+    },
+    rim: "#9ec4ff",
+    rimStrength: 0.35,
+    seam: "#3d1f33",
+    seamStrength: 0.3,
+    gloss: 0.16,
+    pattern: "plain",
+  },
+  light: {
+    materials: {
+      cortex: "#e3b1b4",
+      stone: "#d3dbe6",
+      wood: "#94704f",
+      leaf: "#7cc074",
+      soil: "#b39b80",
+      ground: "#d5dbe3",
+      path: "#e9edf2",
+      light: "#6f9cc9",
+      gem: "#a9b4f2",
+      warm: "#e0705c",
+      pale: "#efe4cf",
+      scale: "#8fb4cc",
+      sea: "#5a9fe0",
+      bloom: "#cf86da",
+      sun: "#f5b13d",
+    },
+    rim: "#5d6b80",
+    rimStrength: 0.4,
+    seam: "#93596a",
+    seamStrength: 0.3,
+    gloss: 0.12,
+    pattern: "plain",
+  },
+};
+
+/** The standard design's surface on `base`, the theme's own ground. */
+export function standardSurface(dark: boolean, base: Rgb): BrainSurface {
+  return surfaceOf(dark ? NATURAL.dark : NATURAL.light, base);
+}
+
+function surfaceOf(surface: DesignSurface, base: Rgb): BrainSurface {
+  const { materials } = surface;
+  return {
+    ...surface,
+    base,
+    rim: hexRgb(surface.rim),
+    seam: hexRgb(surface.seam),
+    materials: {
+      cortex: hexRgb(materials.cortex),
+      stone: hexRgb(materials.stone),
+      wood: hexRgb(materials.wood),
+      leaf: hexRgb(materials.leaf),
+      soil: hexRgb(materials.soil),
+      ground: hexRgb(materials.ground),
+      path: hexRgb(materials.path),
+      light: hexRgb(materials.light),
+      gem: hexRgb(materials.gem),
+      warm: hexRgb(materials.warm),
+      pale: hexRgb(materials.pale),
+      scale: hexRgb(materials.scale),
+      sea: hexRgb(materials.sea),
+      bloom: hexRgb(materials.bloom),
+      sun: hexRgb(materials.sun),
+    },
+  };
+}
 
 /** The look of `design` in the dark or the light theme; `null` for the standard design. */
 export function designLook(design: BrainDesign, dark: boolean): DesignLook | null {
@@ -354,6 +730,7 @@ export function designPalette(
     ],
     halo: look.halo,
     heat,
+    surface: surfaceOf(look.surface, hexRgb(look.base)),
   };
 }
 

@@ -4,41 +4,8 @@
 // tested through brainShapes.test.ts and brainFormParts.test.ts.
 
 import type { Neuron, Synapse } from "./brain";
-import { DUST_COUNT, GOLDEN, type Speck, type TreeOrder } from "./brainForms";
+import { DUST_COUNT, GOLDEN, type Speck } from "./brainForms";
 import type { Vec3 } from "./brainLayout";
-
-/** Where each neuron stands among the siblings it is counted with, and how many each parent has. */
-export interface SiblingSlots {
-  /** Place among the counted children of its parent, by neuron; 0 for neurons not counted. */
-  slot: Int32Array;
-  /** Number of counted children, by parent neuron. */
-  size: Int32Array;
-}
-
-/**
- * Each neuron's place among its parent's children that `counts` (folders, or files and notes), in
- * the tree order, for all parents in one pass: linear, where a filter and an index search per
- * neuron would be quadratic in a folder of many files.
- */
-export function siblingSlots(
-  neurons: readonly Neuron[],
-  order: TreeOrder,
-  counts: (kind: Neuron["kind"]) => boolean,
-): SiblingSlots {
-  const slot = new Int32Array(neurons.length);
-  const size = new Int32Array(neurons.length);
-  for (const [parent, children] of order.children.entries()) {
-    let next = 0;
-    for (const child of children) {
-      const neuron = neurons[child];
-      if (neuron === undefined || !counts(neuron.kind)) continue;
-      slot[child] = next;
-      next += 1;
-    }
-    size[parent] = next;
-  }
-  return { slot, size };
-}
 
 /**
  * The newest time below each neuron: a file's own `time`, a folder's newest among all files below

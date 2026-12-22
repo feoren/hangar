@@ -43,7 +43,8 @@ export function bell(random: () => number): number {
 }
 
 export function unit(x: number, y: number, z: number): Vec3 {
-  const length = Math.hypot(x, y, z) || 1;
+  // Asked tens of thousands of times per body, and several times as fast as Math.hypot.
+  const length = Math.sqrt(x * x + y * y + z * z) || 1;
   return [x / length, y / length, z / length];
 }
 
@@ -171,7 +172,7 @@ export function specksOf(
 // ---------------------------------------------------------------------------------------------
 // Galaxy: the top level folders are spiral arms, the sessions sit in the bright core
 
-const ARMS = 4;
+export const ARMS = 4;
 /** How far the arms turn from the core to their tips. */
 const SWEEP = 4.6;
 const CORE_RADIUS = 0.12;
@@ -195,7 +196,8 @@ export const GALAXY_DISC: DiscSpin = {
   reach: GALAXY_RADIUS,
 };
 
-function armPoint(arm: number, t: number, lateral: number, lift: number): Vec3 {
+/** A point of arm `arm` at `t` (0 at the core, 1 at the tip) in the flat disc. */
+export function armPoint(arm: number, t: number, lateral: number, lift: number): Vec3 {
   const turn = (arm * TAU) / ARMS + SWEEP * t;
   const radius = CORE_RADIUS + (GALAXY_RADIUS - CORE_RADIUS) * t ** 0.85 + lateral;
   return [Math.cos(turn) * radius, lift, Math.sin(turn) * radius];
@@ -391,7 +393,11 @@ export function galaxyCores(count: number): Vec3[] {
 // Sphere: every file on one shell, folders just inside below their files, sessions at the center
 
 export const SPHERE_RADIUS = 0.72;
-const RING_TILT = 0.4;
+/** The orbit the sessions float along round the globe, and how it leans. */
+export const SPHERE_ORBIT = 0.88;
+export const RING_TILT = 0.4;
+/** The folders' rings stand just off the ground, in the middle of their field. */
+const FOLDER_RISE = 1.03;
 
 /**
  * Hands the shell's points to the files in their depth first order by halving both: the files by
@@ -442,15 +448,18 @@ export function layoutSphere(neurons: readonly Neuron[]): BrainLayout {
       spot[2] * SPHERE_RADIUS,
     ]);
   }
-  // A folder lies below the middle of its files: the average of points on a shell is already
-  // inside it, the more so the wider the folder spreads; a small one is pulled in a little more.
+  // The project stands at the north pole, where its fields meet.
+  setPoint(positions, 0, [0, SPHERE_RADIUS * 1.01, 0]);
+  layout.scales = new Float32Array(count).fill(1);
+  layout.scales[0] = 0.6;
+  // A folder stands in the middle of its field, just above its files.
   for (let index = 1; index < count; index += 1) {
     if (neurons[index]?.kind !== "dir") continue;
     const from = order.first[index] ?? 0;
     const to = order.last[index] ?? 0;
     if (to <= from) {
       const parent = pointAt(positions, neurons[index]?.parent ?? 0);
-      setPoint(positions, index, [parent[0] * 0.9, parent[1] * 0.9, parent[2] * 0.9]);
+      setPoint(positions, index, parent);
       continue;
     }
     let x = 0;
@@ -462,8 +471,9 @@ export function layoutSphere(neurons: readonly Neuron[]): BrainLayout {
       y += point[1];
       z += point[2];
     }
-    const n = to - from;
-    setPoint(positions, index, [(x / n) * 0.82, (y / n) * 0.82, (z / n) * 0.82]);
+    const d = unit(x, y, z);
+    const stand = SPHERE_RADIUS * FOLDER_RISE;
+    setPoint(positions, index, [d[0] * stand, d[1] * stand, d[2] * stand]);
   }
   return layout;
 }
@@ -497,29 +507,60 @@ export const sphereDust: Dust = (count) =>
     "hangar-sphere-dust",
   );
 
-/** Where the cores float: a small cluster in the middle of the sphere. */
+/** Where the cores float: like moons along the globe's orbit, the first ones on the near side. */
 export function sphereCores(count: number): Vec3[] {
-  if (count <= 1) return count === 1 ? [[0, 0.13, 0]] : [];
-  return fibonacciSphere(count).map((d): Vec3 => [d[0] * 0.17, d[1] * 0.17, d[2] * 0.17]);
+  return Array.from({ length: count }, (_, index): Vec3 => {
+    const turn = 2.0 + index * 0.42 * (index % 2 === 0 ? 1 : -1);
+    return turnZ([Math.cos(turn) * SPHERE_ORBIT, 0, Math.sin(turn) * SPHERE_ORBIT], RING_TILT);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
 // Double helix: the time line, files by their last change, the oldest below, the newest above
 
 /** The strands turn this often from bottom to top, however many files there are. */
-const HELIX_TURNS = 3.2;
-export const HELIX_RADIUS = 0.4;
-const HELIX_HEIGHT = 0.6;
+export const HELIX_TURNS = 2.2;
+export const HELIX_RADIUS = 0.36;
+export const HELIX_HEIGHT = 0.62;
+/** How thick a strand is, half its width. */
+export const HELIX_TUBE = 0.052;
+/** The strands face each other a little to one side: a wide and a narrow groove, as DNA has. */
+const HELIX_GROOVE = 0.8 * Math.PI;
 
-function strandPoint(strand: number, u: number, radial: number, turn: number): Vec3 {
-  const angle = HELIX_TURNS * TAU * u + strand * Math.PI + turn;
+/** A point of strand 0 or 1 at `u`, 0 (the oldest, below) to 1 (the newest, above). */
+export function strandPoint(strand: number, u: number, radial = 0, turn = 0): Vec3 {
+  const angle = HELIX_TURNS * TAU * u + strand * HELIX_GROOVE + turn;
   const radius = HELIX_RADIUS + radial;
   return [Math.cos(angle) * radius, -HELIX_HEIGHT + 2 * HELIX_HEIGHT * u, Math.sin(angle) * radius];
 }
 
+/** Rungs per turn, as in the real molecule. */
+export const HELIX_RUNGS = 10;
+
+/** A place on the skin of a strand at `u`, `side` radians round it; 0 faces outward. */
+function onStrand(strand: number, u: number, side: number): Vec3 {
+  const at = strandPoint(strand, u);
+  const out = unit(at[0], 0, at[2]);
+  const pace = HELIX_TURNS * TAU * HELIX_RADIUS;
+  const along = unit(-out[2] * pace, 2 * HELIX_HEIGHT, out[0] * pace);
+  const across: Vec3 = [
+    along[1] * out[2] - along[2] * out[1],
+    along[2] * out[0] - along[0] * out[2],
+    along[0] * out[1] - along[1] * out[0],
+  ];
+  const skin = HELIX_TUBE * 1.12;
+  const c = Math.cos(side) * skin;
+  const s = Math.sin(side) * skin;
+  return [
+    at[0] + out[0] * c + across[0] * s,
+    at[1] + out[1] * c + across[1] * s,
+    at[2] + out[2] * c + across[2] * s,
+  ];
+}
+
 export function layoutHelix(
   neurons: readonly Neuron[],
-  synapses: readonly Synapse[],
+  _synapses: readonly Synapse[],
   seed: string,
 ): BrainLayout {
   const count = neurons.length;
@@ -536,16 +577,13 @@ export function layoutHelix(
   const rankOf: number[] = new Array<number>(count).fill(0);
   for (const [rank, entry] of ranked.entries()) {
     rankOf[entry.index] = rank;
-    const rand = randomOf(seed, neurons, entry.index);
-    const u = (rank + 0.5) / total;
-    setPoint(
-      positions,
-      entry.index,
-      strandPoint(rank % 2, u, bell(rand) * 0.035, bell(rand) * 0.12),
-    );
+    const u = 0.012 + (0.976 * (rank + 0.5)) / total;
+    // Mostly on the outer side, where they are seen.
+    const side = (((rank >> 1) * 0.6180339887) % 1) * 3.8 - 1.9;
+    setPoint(positions, entry.index, onStrand(rank % 2, u, side));
   }
-  // The time line starts at the root, below the oldest file; a folder lies on the axis at the
-  // median of its files' times, so its synapses run like the rungs of a ladder.
+  // The time line starts at the root, below the oldest file; a folder sits on the
+  // rung at the median of its files' times.
   setPoint(positions, 0, [0, -HELIX_HEIGHT - 0.04, 0]);
   for (let index = 1; index < count; index += 1) {
     if (neurons[index]?.kind !== "dir") continue;
@@ -560,15 +598,17 @@ export function layoutHelix(
         .sort((a, b) => a - b);
       u = ((ranks[Math.floor(ranks.length / 2)] ?? 0) + 0.5) / total;
     }
-    const turn = index * GOLDEN;
-    const radius = 0.03 + 0.05 * rand();
+    const rungs = Math.round(HELIX_TURNS * HELIX_RUNGS);
+    const level = (Math.min(rungs - 1, Math.floor(u * rungs)) + 0.5) / rungs;
+    const a = strandPoint(0, level);
+    const b = strandPoint(1, level);
+    const t = 0.25 + 0.5 * rand();
     setPoint(positions, index, [
-      Math.cos(turn) * radius,
-      -HELIX_HEIGHT + 2 * HELIX_HEIGHT * u,
-      Math.sin(turn) * radius,
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + HELIX_TUBE * 0.5,
+      a[2] + (b[2] - a[2]) * t,
     ]);
   }
-  relax(neurons, synapses, positions, layout.regions, 0.02);
   return layout;
 }
 
@@ -596,31 +636,29 @@ export const helixDust: Dust = (count) =>
     "hangar-helix-dust",
   );
 
-/** Where the cores float: at the top of the axis, the present. */
+/** Where the cores float: in a ring above the strands' upper end, the present. */
 export function helixCores(count: number): Vec3[] {
-  const cores: Vec3[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const turn = index * GOLDEN;
-    const radius = count === 1 ? 0 : 0.05;
-    cores.push([
-      Math.cos(turn) * radius,
-      HELIX_HEIGHT - 0.03 - index * 0.055,
-      Math.sin(turn) * radius,
-    ]);
-  }
-  return cores;
+  return Array.from({ length: count }, (_, index): Vec3 => {
+    const turn = (index / count) * TAU;
+    const radius = count === 1 ? 0 : 0.06 + 0.014 * count;
+    return [Math.cos(turn) * radius, HELIX_HEIGHT + 0.08, Math.sin(turn) * radius];
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
 // Tree: folders are branches, files leaves; the project's own files are the roots
 
 /** The root of the project: the foot of the trunk. */
-export const TREE_FOOT: Vec3 = [0, -0.2, 0];
-/** What the crown may reach above the foot, sideways, and the roots below it. */
-const CROWN_UP = 0.78;
-const CROWN_SIDE = 0.9;
-const ROOT_DOWN = 0.4;
-const ROOT_SIDE = 0.78;
+export const TREE_FOOT: Vec3 = [0, -0.38, 0];
+/** Where the trunk ends and the top folders' branches leave it. */
+export const TREE_FORK: Vec3 = [0, -0.02, 0];
+/** What the crown may reach above the fork and sideways, and the roots below the foot. */
+const CROWN_UP = 0.72;
+const CROWN_SIDE = 0.72;
+const ROOT_DOWN = 0.3;
+const ROOT_SIDE = 0.42;
+/** How much more the crown may be stretched one way than the other to fill its room. */
+const CROWN_STRETCH = 1.5;
 
 export function layoutTree(
   neurons: readonly Neuron[],
@@ -642,7 +680,8 @@ export function layoutTree(
   const top = (order.children[0] ?? []).filter((index) => neurons[index]?.kind === "dir");
   top.sort((a, b) => (sizes[b] ?? 0) - (sizes[a] ?? 0) || a - b);
   const place = (index: number, parent: number, direction: Vec3, length: number) => {
-    const from = pointAt(positions, parent);
+    // The top folders' branches leave the trunk at the fork, not at its foot.
+    const from = parent === 0 ? TREE_FORK : pointAt(positions, parent);
     dirs[index] = direction;
     setPoint(positions, index, [
       from[0] + direction[0] * length,
@@ -719,14 +758,20 @@ export function layoutTree(
     (parent === 0 ? roots : crown).push(index);
   }
   relax(neurons, synapses, positions, layout.regions, 0.03);
-  growInto(positions, crown, TREE_FOOT, CROWN_SIDE, CROWN_UP, 1);
+  // A linked file pulls its partner: a root must not climb into the crown for it.
+  for (const root of roots) {
+    const [x, y, z] = pointAt(positions, root);
+    setPoint(positions, root, [x, Math.min(y, TREE_FOOT[1] - 0.05), z]);
+  }
+  growInto(positions, crown, TREE_FORK, CROWN_SIDE, CROWN_UP, 1);
   growInto(positions, roots, TREE_FOOT, ROOT_SIDE, ROOT_DOWN, -1);
   return layout;
 }
 
 /**
  * Scales the neurons `members` about `origin` until they just reach `side` sideways and `height`
- * up (`way` 1) or down (`way` -1): a small project fills its tree, a big one is brought in.
+ * up (`way` 1) or down (`way` -1): a small project fills its tree, a big one is brought in. Both
+ * ways may differ by `CROWN_STRETCH`, so a lopsided project still grows a full crown.
  */
 function growInto(
   positions: Float32Array,
@@ -743,17 +788,18 @@ function growInto(
     wide = Math.max(wide, Math.hypot(point[0] - origin[0], point[2] - origin[2]));
     tall = Math.max(tall, (point[1] - origin[1]) * way);
   }
-  const scale = Math.min(
-    wide > 1e-6 ? side / wide : Infinity,
-    tall > 1e-6 ? height / tall : Infinity,
-  );
-  if (!Number.isFinite(scale)) return;
+  const across = wide > 1e-6 ? side / wide : Infinity;
+  const along = tall > 1e-6 ? height / tall : Infinity;
+  const least = Math.min(across, along);
+  if (!Number.isFinite(least)) return;
+  const scaleSide = Math.min(across, least * CROWN_STRETCH);
+  const scaleUp = Math.min(along, least * CROWN_STRETCH);
   for (const index of members) {
     const point = pointAt(positions, index);
     setPoint(positions, index, [
-      origin[0] + (point[0] - origin[0]) * scale,
-      origin[1] + (point[1] - origin[1]) * scale,
-      origin[2] + (point[2] - origin[2]) * scale,
+      origin[0] + (point[0] - origin[0]) * scaleSide,
+      origin[1] + (point[1] - origin[1]) * scaleUp,
+      origin[2] + (point[2] - origin[2]) * scaleSide,
     ]);
   }
 }
@@ -832,11 +878,11 @@ const skeleton = (): Skeleton => {
       grow(list, to, next, length * 0.74, depth + 1, last, width * 0.62, pull);
     }
   };
-  const top: Vec3 = [0, TREE_FOOT[1] + 0.26, 0];
+  const top = TREE_FORK;
   const trunk: Limb = {
     from: TREE_FOOT,
     to: top,
-    bow: [0.015, TREE_FOOT[1] + 0.13, 0],
+    bow: [0.015, (TREE_FOOT[1] + top[1]) / 2, 0],
     width: 0.04,
     tip: false,
   };
@@ -914,16 +960,25 @@ function keepTreeDust(point: Vec3): Vec3 {
   const dy = point[1] - TREE_FOOT[1];
   const dz = point[2] - TREE_FOOT[2];
   const wide = Math.hypot(dx, dz);
-  const up = dy > 0 ? dy / CROWN_UP : -dy / ROOT_DOWN;
+  const up = dy > 0 ? dy / (TREE_FORK[1] - TREE_FOOT[1] + CROWN_UP) : -dy / ROOT_DOWN;
   const scale = Math.min(1, wide > 0 ? CROWN_SIDE / wide : 1, up > 0 ? 1 / up : 1);
   return [TREE_FOOT[0] + dx * scale, TREE_FOOT[1] + dy * scale, TREE_FOOT[2] + dz * scale];
 }
 
-/** Where the cores float: up the trunk, the life of the tree. */
+/**
+ * Where the cores float: round the trunk just below the crown, like lanterns, so their thoughts
+ * reach the files without hanging down along the trunk.
+ */
 export function treeCores(count: number): Vec3[] {
   const cores: Vec3[] = [];
   for (let index = 0; index < count; index += 1) {
-    cores.push([0, TREE_FOOT[1] + 0.07 + index * 0.06, 0]);
+    const turn = 0.6 + index * 3.6;
+    const radius = 0.3 + 0.03 * (index % 2);
+    cores.push([
+      Math.cos(turn) * radius,
+      TREE_FORK[1] - 0.07 - 0.03 * (index % 3),
+      Math.sin(turn) * radius,
+    ]);
   }
   return cores;
 }
@@ -1039,7 +1094,7 @@ export function layoutNebula(
       const dx = (positions[to * 3] ?? 0) - (positions[from * 3] ?? 0);
       const dy = (positions[to * 3 + 1] ?? 0) - (positions[from * 3 + 1] ?? 0);
       const dz = (positions[to * 3 + 2] ?? 0) - (positions[from * 3 + 2] ?? 0);
-      const distance = Math.hypot(dx, dy, dz) || 1e-6;
+      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
       const together = synapse.kind === "together";
       const rest = together ? 0.05 : synapse.kind === "link" ? 0.12 : 0.06;
       const strength = together
@@ -1064,7 +1119,7 @@ export function layoutNebula(
       let sx = (force[index * 3] ?? 0) * 0.8 * cooling;
       let sy = (force[index * 3 + 1] ?? 0) * 0.8 * cooling;
       let sz = (force[index * 3 + 2] ?? 0) * 0.8 * cooling;
-      const step = Math.hypot(sx, sy, sz);
+      const step = Math.sqrt(sx * sx + sy * sy + sz * sz);
       if (!Number.isFinite(step)) {
         sx = 0;
         sy = 0;

@@ -1,10 +1,11 @@
 // The motion inside a shape of the second brain (ADR 0040, "Shapes"): planets that circle the sun,
 // moons that circle their planet, electrons on their orbits, a galaxy that turns faster in its
-// core. A shape describes its motion as data beside its layout (`BrainLayout.motion`); this module
-// turns that description and a time into positions. Pure and deterministic: the same layout and
-// time always give the same places, and time 0 is the layout as it was laid out. The controller
-// owns the time (it stands still with the brain); the dust's share of the motion (`DiscSpin`) runs
-// in the vertex shader with the same formula as `discAngle`.
+// core, a school of fish that the current carries a little. A shape describes its motion as data
+// beside its layout (`BrainLayout.motion`); this module turns that description and a time into
+// positions. Pure and deterministic: the same layout and time always give the same places, and
+// time 0 is the layout as it was laid out. The controller owns the time (it stands still with the
+// brain); the dust's share of the motion (`DiscSpin`) runs in the vertex shader with the same
+// formula as `discAngle`.
 
 import type { Vec3 } from "./brainLayout";
 
@@ -46,6 +47,11 @@ export interface ShapeMotion {
   spin: Float32Array;
   flat: number;
   disc: DiscSpin | null;
+  /**
+   * How far slow waves carry every neuron off its place and back; none when left out. Neighbors
+   * ride the same wave, so a school flows and does not jitter.
+   */
+  drift?: number;
 }
 
 /** A motion for `count` neurons in which nothing moves yet. */
@@ -136,6 +142,7 @@ export function turnWithDisc(
 
 /** The layout was scaled about the middle by `scale`: the disc's distances scale with it. */
 export function scaleMotion(motion: ShapeMotion, scale: number): void {
+  if (motion.drift !== undefined) motion.drift *= scale;
   const disc = motion.disc;
   if (disc === null) return;
   motion.disc = {
@@ -168,6 +175,11 @@ function rotateInto(
   out[at + 2] = z * c + (ax * y - ay * x) * s + az * dot;
 }
 
+/** A wave through the school at `place` and time `t`; 0 at time 0, so the layout stays the start. */
+function wave(rate: number, place: number, t: number): number {
+  return Math.sin(rate * t + place) - Math.sin(place);
+}
+
 /**
  * `out` = the positions `rest` (as laid out) moved by `motion` to time `t` in seconds. Neurons that
  * do not move are copied. `out` must not be `rest`; nothing is allocated, so it runs every frame.
@@ -185,6 +197,7 @@ export function moveInto(
   );
   const flat = motion.flat > 0 ? motion.flat : 1;
   const sway = Math.sin(motion.swayRate * t);
+  const drift = t === 0 ? 0 : (motion.drift ?? 0);
   for (let index = 0; index < count; index += 1) {
     const at = index * 3;
     const rate = motion.rate[index] ?? 0;
@@ -201,6 +214,12 @@ export function moveInto(
       out[at] = x;
       out[at + 1] = y;
       out[at + 2] = z;
+      if (drift > 0) {
+        const phase = index * 2.4;
+        out[at] = x + drift * wave(0.5, z * 5 + phase, t);
+        out[at + 1] = y + drift * 0.7 * wave(0.41, x * 4 + z * 3 + phase * 0.3, t);
+        out[at + 2] = z + drift * wave(0.36, x * 5 + phase * 0.5, t);
+      }
       continue;
     }
     const ax = motion.axis[at] ?? 0;

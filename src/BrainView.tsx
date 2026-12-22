@@ -43,10 +43,17 @@ import {
   type Core,
 } from "./brainActivity";
 import { contextTargets, placeCard } from "./brainCard";
-import { BrainController, MAX_CORES, readPalette, type Hit } from "./brainController";
+import {
+  BrainController,
+  MAX_CORES,
+  readPalette,
+  type Hit,
+  type LabelPoint,
+} from "./brainController";
 import { BRAIN_DESIGNS, DESIGN_NAMES, type BrainDesign } from "./brainDesign";
 import { designLook, designPalette, heatLevels, type DesignLook } from "./brainDesigns";
 import { focusQuery, type BrainFocus, type BrainPlace } from "./brainDock";
+import { labelFolders, placeLabels } from "./brainLabels";
 import type { BrainLayout } from "./brainLayout";
 import {
   endRead,
@@ -198,10 +205,16 @@ function useBrainGraph(folder: string, token: number): Loaded {
 // The scene on a canvas, for either view
 
 /** The stage's style for a design: its background and the color of text on it. */
-type StageStyle = CSSProperties & { "--brain-bg"?: string; "--brain-text"?: string };
+type StageStyle = CSSProperties & {
+  "--brain-bg"?: string;
+  "--brain-text"?: string;
+  "--brain-base"?: string;
+};
 
 function stageStyle(look: DesignLook | null): StageStyle | undefined {
-  return look === null ? undefined : { "--brain-bg": look.background, "--brain-text": look.text };
+  return look === null
+    ? undefined
+    : { "--brain-bg": look.background, "--brain-text": look.text, "--brain-base": look.base };
 }
 
 const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
@@ -243,6 +256,7 @@ interface SceneEvents {
   onHoverMove: (point: { x: number; y: number } | null) => void;
   onClick: (hit: Hit | null) => void;
   onSelectedMove: (point: { x: number; y: number } | null) => void;
+  onLabels: (points: readonly LabelPoint[]) => void;
 }
 
 interface Scene {
@@ -267,6 +281,7 @@ const NO_EVENTS: SceneEvents = {
   onHoverMove: () => undefined,
   onClick: () => undefined,
   onSelectedMove: () => undefined,
+  onLabels: () => undefined,
 };
 
 function useBrainScene(
@@ -321,6 +336,9 @@ function useBrainScene(
         },
         onSelectedMove: (point) => {
           eventsRef.current.onSelectedMove(point);
+        },
+        onLabels: (points) => {
+          eventsRef.current.onLabels(points);
         },
         onLost: () => {
           setUnavailable(true);
@@ -570,6 +588,8 @@ export function BrainPage(props: BrainPageProps) {
     if (place.sessionId !== null) props.onOpenFile(place.sessionId, path);
   };
 
+  const namesRef = useRef<HTMLDivElement>(null);
+
   /** Places the card at its neuron, inside the stage, its arrow on the neuron. */
   const placeNeuronCard = useCallback(() => {
     const card = neuronCardRef.current;
@@ -642,6 +662,11 @@ export function BrainPage(props: BrainPageProps) {
     onSelectedMove: (point) => {
       anchorRef.current = point;
       placeNeuronCard();
+    },
+    onLabels: (points) => {
+      const names = namesRef.current;
+      const host = hostRef.current;
+      if (names !== null && host !== null) moveNames(names, points, host);
     },
   };
 
@@ -892,6 +917,7 @@ export function BrainPage(props: BrainPageProps) {
           }
           hidden={scene.unavailable}
         />
+        {graph !== null && !scene.unavailable && <FolderNames namesRef={namesRef} graph={graph} />}
         <HoverCard
           cardRef={cardRef}
           hit={sameHit(hovered, cardHit) ? null : hovered}
@@ -1035,6 +1061,45 @@ export function BrainMinimap(props: BrainMinimapProps) {
 }
 
 // ---------------------------------------------------------------------------------------------
+
+/** The names of the top folders, at their place in the shape; the canvas's label tells the rest. */
+function FolderNames({
+  namesRef,
+  graph,
+}: {
+  namesRef: RefObject<HTMLDivElement | null>;
+  graph: BrainGraph;
+}): ReactNode {
+  const folders = useMemo(() => labelFolders(graph.neurons), [graph]);
+  return (
+    <div ref={namesRef} className="brain-names" aria-hidden="true">
+      {folders.map((folder) => (
+        <span key={folder.index} className="brain-name">
+          {folder.name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Moves the names to their points, the biggest folder first; one without room fades out. */
+function moveNames(names: HTMLElement, points: readonly LabelPoint[], host: HTMLElement): void {
+  const items = [...names.children].filter((child) => child instanceof HTMLElement);
+  // Every size is read before anything is written, so the browser lays out once.
+  const boxes = items.map((item, index) => ({
+    ...(points[index] ?? { x: 0, y: 0, front: false }),
+    width: item.offsetWidth,
+    height: item.offsetHeight,
+  }));
+  const placed = placeLabels(boxes, { width: host.clientWidth, height: host.clientHeight });
+  for (const [index, item] of items.entries()) {
+    const at = placed[index] ?? null;
+    item.classList.toggle("shown", at !== null);
+    if (at !== null) {
+      item.style.transform = `translate(${at.left.toFixed(1)}px, ${at.top.toFixed(1)}px)`;
+    }
+  }
+}
 
 function HoverCard({
   cardRef,

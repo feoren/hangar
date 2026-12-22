@@ -11,6 +11,7 @@
 // apart and pulls linked files a little together, always back into the shape.
 
 import type { Neuron, Synapse } from "./brain";
+import type { BrainBody } from "./brainMesh";
 import type { ShapeMotion } from "./brainOrbits";
 
 /** x: left to right, y: down to up, z: back to front; the brain spans about -1 to 1. */
@@ -28,14 +29,14 @@ const MEDIAL = 0.62;
 /** The base is flatter than the top. */
 const BASE = 0.74;
 /** The cerebellum's center and radii. */
-const CEREBELLUM_C: Vec3 = [0, -0.34, -0.56];
-const CEREBELLUM_R: Vec3 = [0.4, 0.17, 0.25];
+const CEREBELLUM_C: Vec3 = [0, -0.31, -0.53];
+const CEREBELLUM_R: Vec3 = [0.43, 0.19, 0.27];
 /** The project's root: the middle, a little back. */
 export const CORE: Vec3 = [0, 0, -0.06];
 
 /** Files lie between these shares of the surface distance: the cortex. */
-export const CORTEX_INNER = 0.8;
-export const CORTEX_OUTER = 1.02;
+export const CORTEX_INNER = 1;
+export const CORTEX_OUTER = 1.05;
 /** Folders stay inside this share. */
 const FOLDER_OUTER = 0.86;
 
@@ -93,9 +94,10 @@ export function surfaceDistance(region: Region, d: Vec3): number {
   if (region === 2) return 0.2;
   if (region === 0) {
     const [rx, ry, rz] = CEREBELLUM_R;
-    // Ellipsoid distance along d, with fine horizontal folds (folia).
+    // An ellipsoid, a little fuller at the sides: two halves. Its fine leaves are the body's
+    // (brainBodyBrain.ts); they are too shallow to place neurons by.
     const base = 1 / Math.hypot(d[0] / rx, d[1] / ry, d[2] / rz);
-    return base * (1 + 0.05 * Math.sin(38 * d[1]));
+    return base * (1 + 0.05 * Math.abs(d[0]));
   }
   const inner = d[0] * region < 0;
   const rx = HEMI_R[0] * (inner ? MEDIAL : 1) * (1 - 0.1 * Math.max(0, d[2]));
@@ -219,6 +221,10 @@ export function lobeDirections(count: number, side: -1 | 1): Vec3[] {
 }
 
 export interface BrainLayout {
+  /** How much bigger or smaller than usual each neuron is drawn; left out, all alike. */
+  scales?: Float32Array;
+  /** How much lower than the shape's usual place the sessions' cores float. */
+  coreDrop?: number;
   /** x, y, z per neuron. */
   positions: Float32Array;
   regions: Region[];
@@ -228,6 +234,11 @@ export interface BrainLayout {
    * shape's own dust (brainShapes.ts `shapeDust`) is drawn.
    */
   dust?: Float32Array;
+  /**
+   * The shape's body (brainMesh.ts): a mesh drawn lit behind and around the neurons. A shape with
+   * a body draws no dust; without one the dust alone gives the shape its outline.
+   */
+  body?: BrainBody;
   /**
    * How the neurons (and the dust) move inside the shape while the brain moves, such as planets
    * on their orbits (brainOrbits.ts); without it the shape holds still apart from the camera.
@@ -470,18 +481,17 @@ export function relax(
   }
 }
 
-/** Where the cores of `count` sessions float: along the middle between the hemispheres. */
+/** Where the cores of `count` sessions float: above the cleft between the hemispheres. */
 export function corePositions(count: number): Vec3[] {
   const cores: Vec3[] = [];
   for (let index = 0; index < count; index += 1) {
     const t = count === 1 ? 0.5 : index / (count - 1);
-    cores.push([0, 0.2 + 0.05 * Math.sin(index * 1.7), 0.34 - 0.62 * t]);
+    const z = 0.42 - 0.74 * t;
+    // Along the curve of the crown, a little above it.
+    cores.push([0, HEMI_Y + HEMI_R[1] * Math.sqrt(1 - (z / HEMI_R[2]) ** 2) + 0.06, z]);
   }
   return cores;
 }
-
-/** Segments of one drawn synapse; enough for a smooth arc at the brain's size. */
-export const CURVE_SEGMENTS = 6;
 
 /**
  * The arc of a synapse from `a` to `b`: a quadratic curve whose middle bends toward the brain's
@@ -513,23 +523,4 @@ export function bendOf(kind: Synapse["kind"] | "thought", length: number): numbe
 /** A neuron's position as a vector. */
 export function positionOf(positions: Float32Array, index: number): Vec3 {
   return [positions[index * 3] ?? 0, positions[index * 3 + 1] ?? 0, positions[index * 3 + 2] ?? 0];
-}
-
-/** The view's width to height from which the brain fits from front to back at its distance. */
-export const FIT_ASPECT = 1.45;
-
-/**
- * How far the camera may stand back to fit the whole brain, apart from how far the person may zoom
- * out: a narrow pane of the split view (ADR 0044, about 0.42 wide to high in three columns) needs
- * about 8.5, and down to the narrowest aspect `fitDistance` counts with (0.3) at most 11.9.
- */
-export const FIT_MAX = 12;
-
-/**
- * How far the camera stands so the whole brain fits a view of `aspect`: `base` for a wide view,
- * further back for a narrow one (the brain is longer than high), never beyond `max`.
- */
-export function fitDistance(base: number, aspect: number, max: number): number {
-  if (aspect >= FIT_ASPECT) return base;
-  return Math.min(max, (base * FIT_ASPECT) / Math.max(0.3, aspect));
 }

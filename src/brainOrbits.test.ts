@@ -15,6 +15,8 @@ import {
   stillMotion,
   type DiscSpin,
 } from "./brainOrbits";
+import { BODY_FLOATS, partsOf } from "./brainMesh";
+import { partMatrix } from "./brainRender";
 import {
   BRAIN_SHAPES,
   layoutShape,
@@ -69,10 +71,10 @@ function at(shape: BrainShape, t: number): Float32Array {
 
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const TIMES = [0, 0.5, 7, 33, 120, 600, 3600, 86_400];
-const MOVING: readonly BrainShape[] = ["galaxy", "solar", "atom"];
+const MOVING: readonly BrainShape[] = ["galaxy", "solar", "atom", "swarm"];
 
 describe("the motion inside a shape", () => {
-  it("moves only the galaxy, the solar system and the atom; every other shape holds still", () => {
+  it("moves only the galaxy, the solar system, the atom and the swarm; every other shape holds still", () => {
     for (const shape of BRAIN_SHAPES) {
       expect(layout(shape).motion !== undefined, shape).toBe(MOVING.includes(shape));
     }
@@ -166,8 +168,12 @@ describe("the solar system", () => {
         Math.hypot(...positionOf(laid.positions, a)) - Math.hypot(...positionOf(laid.positions, b)),
     );
     const rates = byRadius.map((planet) => Math.abs(motion.rate[planet] ?? 0));
+    const radiusOf = (planet = 0) => Math.hypot(...positionOf(laid.positions, planet));
     for (let rank = 1; rank < rates.length; rank += 1) {
-      expect(rates[rank]).toBeLessThan(rates[rank - 1] ?? 0);
+      // Planets that share an orbit keep their distance from each other: one speed for all.
+      const shared = Math.abs(radiusOf(byRadius[rank]) - radiusOf(byRadius[rank - 1])) < 1e-6;
+      if (shared) expect(rates[rank]).toBe(rates[rank - 1]);
+      else expect(rates[rank]).toBeLessThan(rates[rank - 1] ?? 0);
     }
     const inner = byRadius[0] ?? 0;
     const outer = byRadius[byRadius.length - 1] ?? 0;
@@ -178,6 +184,79 @@ describe("the solar system", () => {
     expect(ratio).toBeCloseTo(radii ** 1.5, 3);
     // Calm: the innermost planet takes at least a minute per orbit.
     expect((2 * Math.PI) / (rates[0] ?? 1)).toBeGreaterThan(60);
+  });
+
+  it("moves each planet's ball exactly with its neuron", () => {
+    const turns = (laid.body?.parts ?? []).flatMap((part) => (part.turn === null ? [] : part.turn));
+    // The sun is the first of them.
+    expect(turns).toHaveLength(planets.length + 1);
+    for (const t of TIMES) {
+      const positions = at("solar", t);
+      const places = turns.slice(1).map((turn): Vec3 => {
+        const matrix = partMatrix(turn, t);
+        const [x, y, z] = turn.pivot;
+        const row = (axis: number) =>
+          (matrix[axis] ?? 0) * x +
+          (matrix[4 + axis] ?? 0) * y +
+          (matrix[8 + axis] ?? 0) * z +
+          (matrix[12 + axis] ?? 0);
+        return [row(0), row(1), row(2)];
+      });
+      for (const planet of planets) {
+        const own = positionOf(positions, planet);
+        expect(Math.min(...places.map((place) => distance(place, own)))).toBeLessThan(1e-4);
+      }
+    }
+  });
+
+  it("moves the planets of a crowded system with their neurons too, most of them in few parts", () => {
+    const nodes = [{ path: "", kind: "dir" }];
+    for (let folder = 0; folder < 300; folder += 1) {
+      nodes.push({ path: `d${String(folder)}`, kind: "dir" });
+    }
+    for (let file = 0; file < 900; file += 1) {
+      nodes.push({ path: `d${String((file * file) % 300)}/f${String(file)}.ts`, kind: "file" });
+    }
+    const crowd = parseBrainGraph({
+      root: "/c",
+      repoRoot: null,
+      nodes,
+      synapses: [],
+      truncated: false,
+    });
+    if (crowd === null) throw new Error("no graph");
+    const full = layoutShape("solar", crowd.neurons, [], "/c");
+    const { body, motion: turning } = full;
+    if (body === undefined || turning === undefined) throw new Error("no body");
+    // Without the orbits' lines and the sun.
+    const parts = partsOf(body).slice(2);
+    expect(parts.length).toBeLessThan(60);
+    for (const t of [0, 33, 3600]) {
+      const positions = new Float32Array(full.positions.length);
+      moveInto(turning, full.positions, t, positions);
+      const middles = Array.from({ length: 300 }, (_, planet) => positionOf(positions, planet + 1));
+      const reached = new Set<number>();
+      for (const { first, count, turn } of parts) {
+        if (turn === null) throw new Error("a planet that stands still");
+        const matrix = partMatrix(turn, t);
+        for (let index = first; index < first + count; index += 9) {
+          const from = (body.indices[index] ?? 0) * BODY_FLOATS;
+          const [x = 0, y = 0, z = 0] = body.vertices.subarray(from, from + 3);
+          const row = (axis: number) =>
+            (matrix[axis] ?? 0) * x +
+            (matrix[4 + axis] ?? 0) * y +
+            (matrix[8 + axis] ?? 0) * z +
+            (matrix[12 + axis] ?? 0);
+          const point: Vec3 = [row(0), row(1), row(2)];
+          const apart = middles.map((middle) => distance(middle, point));
+          const near = Math.min(...apart);
+          // On the skin (or the ring) of one planet, never between two.
+          expect(near).toBeLessThan(0.08);
+          reached.add(apart.indexOf(near));
+        }
+      }
+      expect(reached.size).toBe(300);
+    }
   });
 
   it("turns the sun about itself and leaves the dotted orbits where they are", () => {
@@ -243,6 +322,39 @@ describe("the atom", () => {
 
   it("does not turn the orbits' dust", () => {
     expect(motion.disc).toBeNull();
+  });
+});
+
+describe("the swarm", () => {
+  const laid = layout("swarm");
+  const drift = laid.motion?.drift ?? 0;
+
+  it("carries every fish a little, never far from its place", () => {
+    expect(drift).toBeGreaterThan(0);
+    for (const t of TIMES.slice(1)) {
+      const positions = at("swarm", t);
+      let moved = 0;
+      for (let index = 0; index < graph.neurons.length; index += 1) {
+        const far = distance(positionOf(positions, index), positionOf(laid.positions, index));
+        expect(far).toBeLessThan(drift * 3.5);
+        if (far > 1e-5) moved += 1;
+      }
+      expect(moved).toBeGreaterThan(graph.neurons.length * 0.9);
+    }
+  });
+
+  it("flows calmly: no fish crosses more than a sliver of the stage in a second", () => {
+    const [a, b] = [at("swarm", 40), at("swarm", 41)];
+    for (let index = 0; index < graph.neurons.length; index += 1) {
+      expect(distance(positionOf(a, index), positionOf(b, index))).toBeLessThan(0.02);
+    }
+  });
+
+  it("shrinks its drift with the layout", () => {
+    const motion = stillMotion(1);
+    motion.drift = 0.4;
+    scaleMotion(motion, 0.5);
+    expect(motion.drift).toBeCloseTo(0.2, 9);
   });
 });
 

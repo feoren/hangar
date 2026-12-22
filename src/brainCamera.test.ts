@@ -5,8 +5,6 @@ import {
   clampPan,
   ease,
   flyCamera,
-  HOME_PITCH,
-  HOME_YAW,
   homeCamera,
   PAN_LIMIT,
   panCamera,
@@ -157,19 +155,26 @@ describe("shifting the brain", () => {
     expect(PAN_LIMIT).toBeLessThan(0.95);
   });
 
-  it("goes home the short way round, unshifted, at the distance that fits", () => {
+  it("never flies below the lowest pitch a shape allows", () => {
+    const low: Vec3 = [0.5, -0.4, 0.2];
+    expect(aimAt(low, START, LIMITS).pitch).toBeLessThan(0);
+    expect(aimAt(low, START, { ...LIMITS, lowest: 0.06 }).pitch).toBe(0.06);
+  });
+
+  it("goes home the short way round, to the shape's own framing", () => {
     const far: Camera = {
-      yaw: HOME_YAW + 4 * Math.PI + 0.4,
+      yaw: 1.2 + 4 * Math.PI + 0.4,
       pitch: -0.9,
       distance: 1.6,
       pan: [0.3, 0, 0],
     };
-    const home = homeCamera(far, 2.45);
-    expect(home.pitch).toBe(HOME_PITCH);
+    const home = homeCamera(far, { yaw: 1.2, distance: 2.45, pitch: 0.2, middle: -0.1 });
+    expect(home.pitch).toBe(0.2);
     expect(home.distance).toBe(2.45);
-    expect(home.pan).toEqual([0, 0, 0]);
-    expect(home.yaw).toBeCloseTo(HOME_YAW + 4 * Math.PI, 9);
-    expect(homeCamera(START, 2.45).yaw).toBe(HOME_YAW);
+    // The middle of the shape, not the shift, is in the middle of the view.
+    expect(home.pan).toEqual([0, -0.1, 0]);
+    expect(home.yaw).toBeCloseTo(1.2 + 4 * Math.PI, 9);
+    expect(homeCamera(START, { yaw: 2.2, distance: 2.45, pitch: 0.2, middle: 0 }).yaw).toBe(2.2);
   });
 
   it("flies to a match from a shifted view and lands it in the middle", () => {

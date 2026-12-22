@@ -6,7 +6,7 @@ superseded_by:
 tags: [second-brain, webgl, notes, git, claims, sidebar, minimap, performance, power-saving, search, context, shapes, designs]
 sources: []
 created: 2026-12-05
-updated: 2026-12-10
+updated: 2026-12-22
 ---
 
 # ADR 0040: The second brain
@@ -119,7 +119,7 @@ pulls linked files together. The layout is seeded by the folder, so a project al
 same. A fixed dust of 2200 points on the ridges of the gyri gives even a small project the form of
 a brain.
 
-**Look.** Dark: additive blending, the brain glows. Light: premultiplied alpha, the brain is drawn
+**Look (until 2026-12-20, replaced by "Bodies" below).** Dark: additive blending, the brain glows. Light: premultiplied alpha, the brain is drawn
 like ink, a glow deepens a color. Colors only from the theme's tokens (accent for files, `--link-0`
 for notes and their links, `--link-1` for files changed together, the state looks for agents).
 Depth fades and blurs a little away from the brain's middle; in ink far less (a third of the
@@ -153,7 +153,7 @@ The owner asked for more forms than the brain. A shape decides only where the ne
 and the dust sit and how synapses arc; synapses, impulses, the minimap and the live activity are
 the same in every shape. The brain stays the default; the choice is `brainShape` in the settings
 (unknown values fall back to the brain), picked in Settings > Second Brain with a still picture
-per shape (SVG drawn from the shape's own dust, so no second WebGL context) and switched quickly
+per shape (painted in software, see "Bodies", so no second WebGL context) and switched quickly
 in the big view's head beside the project chooser. A change glides: every neuron, the dust, the
 cores and the arcs blend over 0.9 s, each neuron on its own slight delay; with reduced motion,
 power saving, a hidden window or an off screen canvas it jumps (`setShape` in
@@ -164,23 +164,22 @@ power saving, a hidden window or an off screen canvas it jumps (`setShape` in
 | --- | --- | --- | --- |
 | Brain | as above | the middle between the hemispheres | toward the middle |
 | Galaxy | top level folders are four spiral arms, balanced by file count, a folder's files along its stretch of the arm; the project's own files in the bulge; the disc leans toward the camera | a small ring in the bright core | through the bulge, like lanes |
-| Tree | folders are branches that fork from their parent, files a sunflower head at the branch end, the project's own files a dish of roots below the foot | up the trunk | straight along branches, moderate for links |
-| Sphere | every file on one shell (a kd-halving of a golden spiral hands compact patches to depth first runs of files), a folder inside, below the mean of its files; a ring of dust | a cluster in the middle | over the surface, computed from the chord length |
+| Tree | folders are branches that fork from their parent, files a sunflower head at the branch end, the project's own files a dish of roots below the foot | beside the trunk, just below the crown | straight along branches, moderate for links |
+| Sphere | every file on one shell (a kd-halving of a golden spiral hands compact patches to depth first runs of files), a folder inside, below the mean of its files | on an orbit round the ball | over the surface, computed from the chord length |
 | Double helix | time line: files by last change, strands alternate, folders on the axis at the median of their files' times, the root at the bottom | the top of the axis, the present | across the axis, like rungs |
 | Nebula | force layout: files changed together pull hardest, links less, the folder tree a little, grid repulsion, then twisted and leaning | a loose ring in the densest part | gentle |
-| City | folders are quarters: a weight-split treemap of the ground (`cutLots`), files buildings on a grid in their lot, the height from activity (recency rank and link count, the data has no file size); the dust draws streets and building edges | above the skyline | low, like cables |
+| City | folders are quarters: a weight-split treemap of the ground (`cutLots`), files buildings on a grid in their lot, the height from activity (recency rank and link count, the data has no file size) | above the skyline | low, like cables |
 | Solar system | top folders are planets on orbits, the one with the newest file innermost, files moons in a disc round their planet; the project's own files the sun | round the sun | across the orbits |
-| Coral reef | folders branch up from a sea floor as colonies in a sunflower, files polyps along the branches, relaxed apart | above the reef | moderate |
-| Mycelium | a flat, slightly bowled network: folders on radial sectors, files at the tips of the hyphae; the disc leans | a ring round the middle | flat |
-| Crystal | a column per folder with files, out of one core in an upward biased golden spiral, files a hexagonal tip | in the core | short |
-| Constellations | a flat, tilted sky; each folder with files one figure of random-walk stars joined by its folder synapses, faint background stars as dust | between the figures | flat |
+| Coral reef | one coral per folder on a rock, four kinds in turn, the files its polyps at tips, rim, folds or tubes | above the reef | moderate |
+| Mycelium | one mushroom per folder with files, the files on its cap; the folders in the web of threads below the floor | round the mushrooms, above the floor | flat |
+| Crystal | one crystal per folder with files, grown out of a boulder, the files on its edges and tip | round the group | short |
+| Constellations | the dome of the sky; each folder with files one figure of 6 to 9 bright stars, its other files faint stars round it | under the dome, in the middle | flat |
 | Atom | the project's own files a packed nucleus, every top folder an orbit, deeper folders on outer shells (up to five) | in the nucleus | across the shells |
-| Swarm | files a flock along a figure-eight path; neurons near a working core glide out of a clearing (`dodgeSwarm`), the dust drifts and parts in the vertex shader | on the path, inside the flock | gentle |
+| Swarm | files are the fish of one school that swims one way, spread evenly up and down so few hide others; neurons near a working core glide out of a clearing (`dodgeSwarm`) | along the school's middle, inside it | gentle |
 
-Every shape stays in one frame (radius 0.95 around the vertical axis, height 0.75), so the camera
-distance (`fitDistance`) and the picking need no shape knowledge; a test projects neurons, cores
-and dust from 24 sides at several aspect ratios and holds them in the view. The minimap looks a
-little closer than the big view on purpose; wide shapes stand back by `MINI_SCALE`.
+Every shape stays in one frame (radius 0.95 around the vertical axis, height 0.75), so the picking
+needs no shape knowledge; a test projects neurons, cores and body or dust from 12 sides at several
+aspect ratios, also while they move, and holds them in the view.
 
 The eight shapes from the city on (2026-12-08) bring their own dust from the project
 (`BrainLayout.dust`: streets, orbits, columns, figure lines), so the haze shows the structure;
@@ -218,6 +217,82 @@ turned and hands the turn back to the shader at its end. Each frame of motion re
 neurons' and arcs' buffers in place and stays at the breath's 30 frames (10 in the minimap, which
 runs its own time). Tests: `src/brainOrbits.test.ts`.
 
+## Bodies
+On 2026-12-20 the owner found none of the fourteen shapes and none of the designs pleasing: every
+shape was a cloud of soft points, told apart by its name rather than by its look, and several cores
+burned the middle to white. The drawing was rebuilt; layouts, live activity, rest rules and frame
+rates stay.
+
+**A body per shape.** A layout may carry a `body` (`BrainBody` in `src/brainMesh.ts`): a triangle
+mesh with position, normal, crease (0 to 1, how deep in a furrow or a corner), material and
+opacity per vertex. `MeshBuilder` builds it from faces, boxes, tubes and closed surfaces. The
+material names a role (cortex, stone, wood, leaf, soil, ground, path, light), the design gives the
+role its color, so a body never names a color. `solid` says whether it hides what lies behind it,
+`ties` how much of the folder synapses still shows (a branch or a street already says it). A body
+is made in a file of its own, `src/brainBody<Shape>.ts`, as a pure function seeded by the folder,
+and goes into the layout's `body`. A shape without a body keeps its dust; with one, the dust shows
+only while the neurons glide.
+
+| Body | What it is | Follows |
+| --- | --- | --- |
+| Brain (`brainBodyBrain.ts`) | two folded, half see-through halves with a cleft and the fissure above the temporal lobe, a cerebellum with level leaves, the stem; the folds are the zero lines of a sum of waves of one length | the surface the neurons are laid out on; the same for every project, built once |
+| Galaxy (`brainBodyGas.ts`) | soft gas instead of a mesh: a bright bulge, spiral arms with knots of new stars and dark lanes along their inner edges, turning as one disc | the arms the neurons lie on; the same for every project |
+| Tree (`brainBodyTree.ts`) | one trunk, branches as thick as the files they carry, leaves behind the files, a clod of earth with grass, bare roots | the neurons: every branch leads to its folder |
+| Sphere (`brainBodyGlobe.ts`) | a globe whose surface falls into one raised, colored field per folder, parted by grooves that wander like coasts, and the sessions' orbit round it | the files: each place belongs to the folder of its nearest file |
+| Double helix (`brainBodyGlobe.ts`) | two thick strands with round ends, joined by rungs of paired bases | the strands the files sit on; the same for every project |
+| Nebula (`brainBodyGas.ts`) | layered clouds, hot at the heart and cool at the edge, with dark clouds before the light | the project's neurons, over three arms every nebula has |
+| City (`brainBodyCity.ts`) | ground, streets with lamps and a paved plot per quarter; low files are gabled houses and blocks, active ones stepped or round towers, some with a mast; trees on free places; the busier the file, the more windows are lit | the layout's plan; a tower is at most 10 times as tall as wide, so a big project is a lower city, not a field of needles |
+| Solar system (`brainBodySolar.ts`) | a sun with a corona, planets with faces of their own that turn about themselves, the biggest with a ring, a fine line per orbit | the orbits of the layout |
+| Coral reef (`brainBodyCoral.ts`) | a rock in the sand with branch, fan, brain and tube corals, sea grass and stones | the layout asks the mesh for the perches where the files sit |
+| Mycelium (`brainBodyMycelium.ts`) | mushrooms on a piece of forest floor and the web of threads below it | the layout's plan |
+| Crystal (`brainBodyCrystal.ts`) | a boulder with a group of six sided crystals, small ones round their feet | the layout's plan |
+| Constellations (`brainBodySky.ts`) | the dome of a planetarium on a ring of hills: a fine grid, the Milky Way, 420 faint stars and the bright lines of the figures | the figures: `figureOf` draws a chain or, like a dipper, a box with a tail; no line crosses another |
+| Atom (`brainBodyAtom.ts`) | a packed nucleus of protons and neutrons, a thin tube per orbit; the orbits of one folder lean a little apart, or edge on they looked like a rod through the nucleus | the circles the neurons turn on |
+| Swarm (`brainBodySwarm.ts`) | one fish, drawn once per file (`BrainBody.flock`), its tail beating | the neurons, each on the back of its fish |
+
+Gas (`BrainBody.gas`) is a list of puffs, squares with a piece of drawn noise. On paper they lie
+over each other like washes, so they are thinner there than on a dark ground; a full layer burned
+the middle of the galaxy and the nebula to one flat blot. The settings' tiles show the same
+bodies: `src/brainPreview.ts` paints each once in software, for a made up project, in steps of a
+few milliseconds (`src/brainPictures.ts`), so the settings answer meanwhile; the pictures of two
+looks are kept, and a painter that does not load leaves the tile with its name.
+
+**What a body may cost.** A project is read again after every stretch of work and laid out anew
+each time, so a body has to stay cheap however the project is cut, also with hundreds of folders:
+
+- at most 200,000 triangles (a flock's animal counted once per neuron) and at most 64 parts, since
+  each part is a draw call; both held by a test for all fourteen shapes with 8 to 1300 folders;
+- layout and body together aim at 60 ms on the development machine. The one time cost of what is
+  built once and shared (the brain's folded surface, code running for the first time) does not
+  count. This is a goal to measure against, not a test: a tight limit fails under load.
+
+Whatever is built per folder therefore gets coarser as folders multiply, and up to about 40 of
+them nothing changes. Planets share 150,000 triangles by their size; the 40 biggest turn about
+themselves, the others of an orbit are one part that circles the sun with their neurons. Corals
+have three grades (up to 45, up to 180, beyond), mushrooms and their threads too (24, 180), and
+the tree's branches lose faces beyond 200 folders. Figures of the sky push apart only where they
+touch.
+
+**Drawing** (`src/brainRender.ts`, GLSL in `src/brainShaders.ts`). Five programs: the body (light
+from above and a weaker one from behind, shine, light at the rim, dark creases, fog into the
+ground), the gas, neurons, ribbons and dust. Neurons are shaded per pixel: files balls, notes diamonds,
+folders rings, cores balls with a ring. Nothing adds up to white any more: the neurons are opaque
+and only halos of active ones glow. Synapses and thoughts are ribbons of a real width in pixels.
+Behind a see-through body a neuron shows faintly; behind a solid one it is hidden unless it is
+searched, active or chosen. The depth blur is gone, the fog does its work.
+
+**The first view** (`src/brainFit.ts`). The extent of neurons, cores, body (or dust) and of a
+shape's own motion over time is measured in rings round the vertical axis; the camera then stands
+where those rings fill 94 % of the stage (the minimap all of it) with as much room above as below.
+Each shape has its own pitch and side: the city from higher up and never from below its ground, the
+brain from behind at an angle, where both halves, the cleft and the cerebellum show. Switching the
+shape turns the camera by the difference, so a flat shape never appears edge on. This replaces
+`fitDistance` and `MINI_SCALE`.
+
+**Names.** Up to eight top level folders, the biggest first, have their quiet name at their place
+(`src/brainLabels.ts`), as HTML over the canvas, `aria-hidden`, without pointer events. A name that
+would cover an earlier one, lies behind or outside hides; the minimap and a glide show none.
+
 ## Designs
 A design is the look, free to combine with any shape: background, the colors of files, notes,
 folders, the root, dust, tree synapses, links, shared commits and impulses, and the glow. The
@@ -237,6 +312,12 @@ the big view's head beside the shape. The table is data (`DESIGN_LOOKS` in
 | Thermal | colors by age: a ramp from cold blue (a year or older, or no time) to white hot (today), on a log scale of days; a folder takes its warmest file | the same dark stage |
 | Aurora | green and violet northern lights on a night sky | the same dark stage |
 | Kintsugi | gold seams on black lacquer | gold and slate ink on white porcelain, drawn without additive glow |
+
+Since 2026-12-20 each look also says how a body looks (`surface`: a color per material, rim, seam,
+shine and a pattern), which gives each design a character of its own: Blueprint draws contour
+lines, ink hatches the shade with a pen (on dark paper the light with chalk), Terminal scans, Thermal runs from cold hollows to hot ridges,
+Kintsugi lays gold into the furrows of black lacquer or white porcelain, Bioluminescence and Neon
+light the edges, Aurora shines mint at the rim with violet folds. Standard uses natural colors.
 
 Dark designs keep their dark stage in the light theme on purpose: their colors only work as light
 on dark, and the stage is a framed picture inside the light page. The agents' state colors
@@ -285,8 +366,7 @@ before its files (before, files always came first, and a folder could even fall 
 200-match cap). Typing shows the best match: the camera turns toward it and comes a little closer
 (`aimAt` in `src/brainCamera.ts`: yaw and pitch that put the neuron between the brain's middle and
 the eye, the shorter way round, distance 2.1 or nearer if the person zoomed in), 0.8 s eased, and
-the neuron fires once. The depth that stays sharp follows the match (`focus` on the camera), so
-it is not blurred as a near point. Enter or the down arrow go to the next match, Shift+Enter or
+the neuron fires once. Enter or the down arrow go to the next match, Shift+Enter or
 the up arrow back, round the list (`stepMatch`); the head names the match shown (a button that
 opens its card) and "2 of 12", read out as "name, match 2 of 12". The caption says which keys
 step while there are several matches. While a match is shown or a card is open the idle turn
@@ -396,3 +476,36 @@ No new backend command: the paste path, the session start and the viewer all exi
   the same graph lays out finite in about 0.2 s (`src/brainShapes.test.ts`). A design lifts a
   state color that would fade into its ground to 3 : 1 (`readableOn`); the theme's colors stay
   wherever they already show.
+- Bodies (2026-12-22), measured in Node (vitest) while other builds ran, layout with its body,
+  1500 neurons, best of six runs (first run): brain 43 ms (149, its mesh is built once), galaxy 38
+  (45), tree 59 (79), sphere 54 (73), nebula 60 (95), city 17 (26), solar system 11, coral reef 15,
+  mycelium 13, constellations 8, the others below 5. Triangles: brain 195,912, tree 118,310, swarm
+  107,084 (76 per fish), city 105,168, the others below 90,000 (with few folders). `Math.hypot` had doubled the
+  sphere's time. In headless Edge with a GeForce RTX 4070 and 1500 neurons, two agents working:
+  37 to 48 frames per second over 2.5 s in the big view of every shape (60 while an impulse runs,
+  30 while it breathes, as the rest rules say), no frame over 42 ms. Not measured on an
+  integrated graphics chip. Looked at there: every shape in Standard, dark and light, and in one
+  more design, all nine designs, a glide from the brain to the city with the cores in view, the
+  minimap, 1500 neurons in every shape, and a lost context: the quiet line, then the same picture
+  after its return. Tests: `src/brainMesh.test.ts`, `src/brainFit.test.ts`,
+  `src/brainLabels.test.ts`, `src/brainPreview.test.ts`, `src/brainBodyParts.test.ts`,
+  `src/brainBodyCity.test.ts`, and in `src/brainShapes.test.ts` sound bodies inside the frame, the
+  filled view, triangles, figures without crossing lines and the spread of the school.
+- Many folders (2026-12-22, found in review): with 1490 neurons and every folder at the top, the
+  solar system had 1,961,000 triangles in 702 parts at 700 folders, coral reef and mycelium
+  579,000 and 602,000, and the constellations spread their figures in 226 ms. After the limits
+  above, in Node (vitest) with other builds running, best of four runs, at 100, 400 and 700
+  folders:
+
+  | Shape | Before, 700 folders | 100 | 400 | 700 | Triangles at 700 |
+  | --- | --- | --- | --- | --- | --- |
+  | Solar system | 498 ms | 35 ms | 31 ms | 32 ms | 130,000 in 47 parts |
+  | Coral reef | 79 ms | 15 ms | 14 ms | 20 ms | 126,000 |
+  | Mycelium | 81 ms | 12 ms | 14 ms | 23 ms | 158,000 |
+  | Constellations | 226 ms | 4 ms | 15 ms | 34 ms | 11,000 |
+  | Tree | 73 ms | 46 ms | 59 ms | 58 ms | 123,000 |
+
+  Under the other builds the same run varied: the tree took 46 to 77 ms and the nebula 52 to 77 ms
+  at any number of folders, so these two sit at the goal's edge and miss it on a busy machine; the
+  sphere took 36 to 58 ms, all others stayed below 50 ms. Looked at with few and with 400 folders, dark and light: solar system,
+  coral reef, mycelium, constellations; and the city of 1429 files.
