@@ -117,6 +117,8 @@ export interface Profile {
    * them out while that server answers only with its key (`keyNeeded`). Missing: none.
    */
   localKeyless?: LocalServerId[];
+  /** Rust `LocalNote`: a limit of the program's local starts the start menu states. */
+  localNote?: "isolated_start" | null;
   /**
    * The cloud providers the program can run against (ADR 0038); missing: none. Read them with
    * `profileRemoteSources` (cloudModels.ts). The menu offers one only while its key is stored.

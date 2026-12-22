@@ -761,3 +761,32 @@ Each local model says how it is spread over VRAM, RAM and disk. Rules and formul
   documented), and asking at every probe (a process every 10 s).
 - **The table of agents is a test:** `every_agent_offers_the_local_servers_of_the_table` in
   `src-tauri/src/agent_catalog.rs` fails when a program or server is added without a decision.
+
+## Amendment 2026-12-22: Hermes Agent by its arguments
+
+Hermes does run with local models: the removal above was too broad, one start form holds the address.
+Evidence: [[hermes-session-route-measurement]].
+
+- **Context.** One background gateway keeps the environment of its first start, so no variable
+  reaches a session, and the classic REPL drops `--base-url`.
+- **Options.** (1) `--ignore-user-config` with `--base-url`: per session, no file written; the
+  user's settings and MCP servers do not apply, the client is plainer, a key only as an argument.
+  (2) A profile of Hangar's own: a folder in the user's Hermes home, parked by an already running
+  gateway on first use, none of the user's settings either. (3) A `providers:` entry in the user's
+  config: keeps everything, but writes the user's file and lets the user's fallback providers answer.
+- **Decision.** (1), for Ollama, LM Studio, Llama, Strata and Magnitude (`hermes` in
+  `agent_catalog.toml`, adapter `hermes`: from 0.22.2, nothing handed over, never resumed), with a
+  fixed `--toolsets` list: web, terminal, file, code_execution, skills, todo, memory,
+  session_search, clarify. Left out are the tools that can hand content to another model or start
+  work elsewhere (vision, browser, computer use, delegation, cron, connections, image and video
+  generation, speech): the worker keeps the gateway's cloud keys, and image analysis was measured
+  to fall back to OpenRouter.
+  OpenRouter, Unsloth and a server that answers only with its key stay out: the key would be visible
+  in every process list ([[0038-cloud-model-providers]]).
+- **Consequences.** A local Hermes session runs with Hermes' default settings and without image and
+  browser tools; the start menu says so (`note = "isolated_start"` of a local entry). A typed
+  `/model <name>` is the user's own switch and can lead to the provider configured in Hermes. A new
+  Hermes toolset is not offered until it was checked and added to the list.
+- **Open.** (3) behind a switch like Kimi's entry ([[0050-kimi-gate-entry]]) would give the full
+  program; it needs a check that refuses the start while `fallback_providers` or a delegation or
+  auxiliary provider is configured. Keys for OpenRouter and Unsloth need the owner's decision.

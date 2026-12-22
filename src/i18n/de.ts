@@ -1522,6 +1522,8 @@ export const de = {
   "model.filterLabel": "Modelle filtern",
   "model.filterPlaceholder": "Modell filtern …",
   "model.filterNone": "Kein Modell passt zu „{query}“.",
+  "model.isolatedStart":
+    "{program} startet hier ohne deine eigenen Einstellungen und ohne Bild- und Browser-Werkzeuge. /model kann zu deinem Cloud-Anbieter wechseln.",
   "hf.addModel": "Modell hinzufügen …",
   "hf.addModelHint": "Sucht GGUF-Modelle auf Hugging Face und installiert sie in {server}",
   "hf.title": "Modell zu {server} hinzufügen",

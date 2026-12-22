@@ -2833,3 +2833,12 @@ Pages changed: [[memory-split-measurement]], [[local-model-fit]], [[0022-models-
 ## [2026-12-22] update | The new model search
 The dialog that finds and installs models was redesigned: what runs well first, one button per card, a memory bar, all downloads above the list. Documented how the list grows, where the focus goes and what decides that a model is installed.
 Pages changed: [[model-install]].
+
+## [2026-12-22] ingest | Hermes Agent holds a local model by its arguments
+Three start forms measured. `--ignore-user-config` with `--base-url` is offered for the five servers without a required key; OpenRouter and Unsloth stay out. The earlier "not possible" held only for variables and the classic REPL.
+Pages changed: [[hermes-session-route-measurement]], [[local-adapter-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[cloud-models-per-agent]], index.
+
+## [2026-12-22] ingest | Hermes Agent: tools with a model of their own
+With the default tools, image analysis on a server without `vision` went to OpenRouter. The offered
+start now passes a fixed `--toolsets` list; measured with vision, compression and typed commands.
+Pages changed: [[hermes-session-route-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[overview]].

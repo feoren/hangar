@@ -1531,6 +1531,8 @@ export const it: Dictionary = {
   "model.filterLabel": "Filtra modelli",
   "model.filterPlaceholder": "Filtra modelli …",
   "model.filterNone": "Nessun modello corrisponde a «{query}».",
+  "model.isolatedStart":
+    "Qui {program} si avvia senza le tue impostazioni e senza strumenti per immagini e browser. /model può passare al tuo provider cloud.",
   "hf.addModel": "Aggiungi modello …",
   "hf.addModelHint": "Cerca modelli GGUF su Hugging Face e li installa in {server}",
   "hf.title": "Aggiungi un modello a {server}",

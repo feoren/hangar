@@ -436,6 +436,10 @@ export function modelMenuItems(
   presets: readonly ModelPreset[] = [],
   opened?: ReadonlyMap<string, FitLevel>,
 ): PopupItem[] {
+  // Once, above the first models it is about.
+  const noted = sections.find(
+    (section) => section.note !== undefined && section.entries.length > 0,
+  );
   const rows = sections.flatMap((section): PopupItem[] => {
     const extra = [
       ...(cloud === undefined ? [] : cloudItems(program, section, onPick, cloud, t)),
@@ -450,6 +454,15 @@ export function modelMenuItems(
         label: section.heading,
         icon: sourceMark(section.source),
       },
+      ...(section === noted
+        ? [
+            {
+              type: "note",
+              key: "local:note",
+              label: t("model.isolatedStart", { program }),
+            } satisfies PopupItem,
+          ]
+        : []),
       ...sortModelEntries(section.entries, getCurrentLanguage(), opened).map((entry): PopupItem =>
         modelItem(program, entryKey(entry), entry, onPick, t, undefined, cloud?.onRemoveModel),
       ),

@@ -633,6 +633,8 @@ export interface ModelSection {
    * missing): the section holds no models, only the hint in the menu.
    */
   hint?: { server: LocalServerId; state: LocalServer };
+  /** A limit of the program's starts with this section's models; the menu says it once. */
+  note?: "isolated_start";
   /** A cloud provider with a key: "Search model …" follows the models picked last. */
   search?: boolean;
   /**
@@ -690,6 +692,7 @@ export function modelSections(
     | "localSources"
     | "localDefaultOnly"
     | "localKeyless"
+    | "localNote"
     | "remoteSources"
     | "remoteEfforts"
   >,
@@ -745,6 +748,7 @@ export function modelSections(
         defaultEffort: null,
       })),
       ...(add === undefined ? {} : { add }),
+      ...(profile.localNote === "isolated_start" ? { note: profile.localNote } : {}),
     });
   }
   // Unknown keys (no answer yet): nothing, rather than a guess.

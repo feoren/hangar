@@ -1549,6 +1549,8 @@ export const el: Dictionary = {
   "model.filterLabel": "Φιλτράρισμα μοντέλων",
   "model.filterPlaceholder": "Φίλτρο μοντέλων …",
   "model.filterNone": "Κανένα μοντέλο δεν ταιριάζει με «{query}».",
+  "model.isolatedStart":
+    "Εδώ το {program} ξεκινά χωρίς τις δικές σου ρυθμίσεις και χωρίς εργαλεία εικόνας και περιήγησης. Το /model μπορεί να αλλάξει στον πάροχο cloud σου.",
   "hf.addModel": "Προσθήκη μοντέλου …",
   "hf.addModelHint": "Αναζήτηση μοντέλων GGUF στο Hugging Face και εγκατάστασή τους στο {server}",
   "hf.title": "Προσθήκη μοντέλου στο {server}",

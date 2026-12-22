@@ -2654,6 +2654,7 @@ fn model_profile() -> Profile {
             ]
             .into(),
             adapter: None,
+            note: None,
         }),
         lmstudio: None,
         llamaapp: None,

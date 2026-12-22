@@ -1504,6 +1504,8 @@ export const tr: Dictionary = {
   "model.filterLabel": "Modelleri filtrele",
   "model.filterPlaceholder": "Modelleri filtrele …",
   "model.filterNone": "“{query}” ile eşleşen model yok.",
+  "model.isolatedStart":
+    "Burada {program}, kendi ayarların ve görsel ile tarayıcı araçları olmadan başlar. /model, bulut sağlayıcına geçiş yapabilir.",
   "hf.addModel": "Model ekle …",
   "hf.addModelHint": "Hugging Face'te GGUF modellerini arar ve {server} içine kurar",
   "hf.title": "{server} için model ekle",

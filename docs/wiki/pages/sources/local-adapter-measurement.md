@@ -32,6 +32,7 @@ Twelve agent programs on Windows 11 against a local probe server
 > counts. Decided on 2026-12-22: Hermes is no longer offered.
 
 Later measurement of side models, sub-agents and project files: [[local-leak-measurement]].
+Hermes again, with a start form that holds the address: [[hermes-session-route-measurement]].
 
 ## Significance for Hangar
 [[0022-models-and-local-llm-servers]] (amendment "adapters"), [[local-models-per-agent]].

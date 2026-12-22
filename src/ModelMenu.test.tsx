@@ -175,6 +175,38 @@ describe("modelMenuItems", () => {
   });
 });
 
+describe("a program whose local starts have a limit", () => {
+  const plain = { name: "Claude Code", localSources: ["ollama" as const] };
+  const limited = { ...plain, name: "Hermes Agent", localNote: "isolated_start" as const };
+  const off = { running: false, models: [] };
+  const running: LocalLlmState = {
+    ollama: { running: true, models: [{ id: "m", label: "m", loaded: false }] },
+    lmstudio: off,
+    llamaapp: off,
+    strata: off,
+    unsloth: off,
+    magnitude: off,
+  };
+  const notes = (profile: typeof plain & { localNote?: "isolated_start" }) =>
+    modelMenuItems(profile.name, modelSections(profile, running), vi.fn(), t).filter(
+      (item) => item.type === "note",
+    );
+
+  it("says it once, above the local models", () => {
+    expect(notes(limited)).toEqual([
+      {
+        type: "note",
+        key: "local:note",
+        label: t("model.isolatedStart", { program: "Hermes Agent" }),
+      },
+    ]);
+  });
+
+  it("says nothing for any other program", () => {
+    expect(notes(plain)).toEqual([]);
+  });
+});
+
 describe("a server that does not run but has a hint", () => {
   const off = { running: false, models: [] };
   const state = (lmstudio: object): LocalLlmState => ({

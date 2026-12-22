@@ -849,7 +849,9 @@ fn adapt_local_model(
     };
     match adapter {
         // Checked right before the process starts, with the session's own variables.
-        LocalAdapter::Qwen | LocalAdapter::Goose | LocalAdapter::Kimi => Ok(Adapted::default()),
+        LocalAdapter::Qwen | LocalAdapter::Goose | LocalAdapter::Kimi | LocalAdapter::Hermes => {
+            Ok(Adapted::default())
+        }
         LocalAdapter::Pi => Ok(files(extension(false)?.into())),
         LocalAdapter::Omp => {
             let overlay = written(crate::local_adapter::omp_overlay_file(
@@ -5428,7 +5430,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
     fn a_stored_choice_that_is_no_longer_offered_starts_nothing() {
         use crate::start_model::{ModelSource, StartModel};
         for (id, source) in [
-            ("hermes", ModelSource::Ollama),
+            ("hermes", ModelSource::Unsloth),
             ("hermes", ModelSource::Openrouter),
             ("goose", ModelSource::Magnitude),
         ] {
@@ -5532,56 +5534,60 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
 
     /// Kimi's resumed conversation would keep its own model, so a chosen one starts fresh.
     #[test]
-    fn a_kimi_session_with_a_chosen_model_never_resumes() {
-        let dir = crate::test_support::TempDir::new("kimi-resume");
-        let program = dir
-            .path()
-            .join(if cfg!(windows) { "kimi.cmd" } else { "kimi" });
-        std::fs::write(
-            &program,
-            if cfg!(windows) {
-                "@echo off\r\n"
+    fn a_kimi_or_hermes_session_with_a_chosen_model_never_resumes() {
+        for (id, version) in [("kimi", "2.10.2"), ("hermes", "0.22.2")] {
+            let dir = crate::test_support::TempDir::new(&format!("{id}-resume"));
+            let program = dir.path().join(if cfg!(windows) {
+                format!("{id}.cmd")
             } else {
-                "#!/bin/sh\n"
-            },
-        )
-        .unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let mut catalog = crate::agent_catalog::parse(
-            "[[agent]]\nid = 'kimi'\nname = 'Kimi'\ncommands = ['kimi']\n\
-             resume_args = ['--continue']\n\
-             local = { ollama = { adapter = 'kimi', env = { M = '{model}' } } }\n",
-        )
-        .unwrap();
-        catalog[0].commands = vec![program.to_string_lossy().into_owned()];
-        let manager = SessionManager::new(Vec::new(), catalog, dir.path().to_owned());
-        manager.set_version_source(Arc::new(Reports("2.10.2")));
-        let chosen = crate::start_model::StartModel {
-            source: crate::start_model::ModelSource::Ollama,
-            id: "m".into(),
-            effort: None,
-        };
-        for (model, resumed) in [(Some(chosen), false), (None, true)] {
-            let info = manager
-                .create_requested(
-                    "kimi",
-                    Some(dir.path().to_owned()),
-                    TermSize { cols: 80, rows: 24 },
-                    true,
-                    None,
-                    SessionMode::Private,
-                    StartRequest {
-                        model,
-                        ..StartRequest::default()
-                    },
-                    |_| {},
-                )
-                .unwrap();
-            assert_eq!(info.resumed, resumed);
+                id.to_owned()
+            });
+            std::fs::write(
+                &program,
+                if cfg!(windows) {
+                    "@echo off\r\n"
+                } else {
+                    "#!/bin/sh\n"
+                },
+            )
+            .unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            let mut catalog = crate::agent_catalog::parse(&format!(
+                "[[agent]]\nid = '{id}'\nname = '{id}'\ncommands = ['{id}']\n\
+                     resume_args = ['--continue']\n\
+                     local = {{ ollama = {{ adapter = '{id}', env = {{ M = '{{model}}' }} }} }}\n"
+            ))
+            .unwrap();
+            catalog[0].commands = vec![program.to_string_lossy().into_owned()];
+            let manager = SessionManager::new(Vec::new(), catalog, dir.path().to_owned());
+            manager.set_version_source(Arc::new(Reports(version)));
+            let chosen = crate::start_model::StartModel {
+                source: crate::start_model::ModelSource::Ollama,
+                id: "m".into(),
+                effort: None,
+            };
+            for (model, resumed) in [(Some(chosen), false), (None, true)] {
+                let info = manager
+                    .create_requested(
+                        id,
+                        Some(dir.path().to_owned()),
+                        TermSize { cols: 80, rows: 24 },
+                        true,
+                        None,
+                        SessionMode::Private,
+                        StartRequest {
+                            model,
+                            ..StartRequest::default()
+                        },
+                        |_| {},
+                    )
+                    .unwrap();
+                assert_eq!(info.resumed, resumed);
+            }
         }
     }
 

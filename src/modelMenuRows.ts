@@ -66,7 +66,8 @@ export function filterSections(sections: readonly ModelSection[], query: string)
   return sections.flatMap((section) => {
     const entries = section.entries.filter((entry) => matchesModel(entry, query));
     if (entries.length === 0) return [];
-    return [{ source: section.source, heading: section.heading, entries }];
+    const { source, heading, note } = section;
+    return [{ source, heading, entries, ...(note === undefined ? {} : { note }) }];
   });
 }
 
