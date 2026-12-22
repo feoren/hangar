@@ -10,7 +10,7 @@ use zbus::message::Type;
 use zbus::zvariant::Value;
 use zbus::{MatchRule, Message};
 
-use super::freedesktop::{Bus, Event, EventHandler, Request, APP_NAME};
+use super::freedesktop::{icon_uri, Bus, Event, EventHandler, Request, APP_NAME};
 use super::NotifyError;
 
 const DESTINATION: &str = "org.freedesktop.Notifications";
@@ -32,6 +32,8 @@ impl From<zbus::Error> for NotifyError {
 
 struct DbusBus {
     connection: Connection,
+    /// The app icon as a `file://` URI, empty when there is none (`icon_uri`).
+    icon: String,
 }
 
 impl Bus for DbusBus {
@@ -52,7 +54,7 @@ impl Bus for DbusBus {
         let body = (
             APP_NAME,
             request.replaces_id,
-            "",
+            self.icon.as_str(),
             request.summary.as_str(),
             request.body.as_str(),
             &request.actions,
@@ -193,5 +195,6 @@ pub fn connect(on_event: EventHandler) -> Result<Arc<dyn Bus>, NotifyError> {
         .and_then(|reply| reply.body().deserialize::<String>().ok());
     // The dispatch thread is alive (it holds the receiver), so this cannot fail.
     let _ = events.send(Event::OwnerChanged(owner));
-    Ok(Arc::new(DbusBus { connection }))
+    let icon = std::env::current_exe().map_or_else(|_| String::new(), |exe| icon_uri(&exe));
+    Ok(Arc::new(DbusBus { connection, icon }))
 }
