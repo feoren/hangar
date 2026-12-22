@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { Profile, SessionInfo } from "./api";
-import { createTranslator } from "./i18n";
+import { createTranslator, LANGUAGES } from "./i18n";
 import {
   effortLabel,
   LOCAL_SERVERS,
@@ -23,6 +23,7 @@ import {
   validModelId,
   withModel,
   type LocalLlmState,
+  startFailedText,
 } from "./localLlm";
 
 const en = createTranslator("en");
@@ -367,7 +368,7 @@ describe("hints for a server that is not running", () => {
       parseLocalLlmState({ unsloth: { running: false, models: [], hint: "keyAddress" } })?.unsloth
         .hint,
     ).toBe("keyAddress");
-    // A running server has no hint; a start belongs to "appOnly" alone; junk is dropped.
+    // A running server has no hint and no start, one that wants a key none either; junk is dropped.
     expect(state?.ollama).toEqual({ running: true, models: [] });
     expect(state?.lmstudio).toEqual({
       running: false,
@@ -375,8 +376,8 @@ describe("hints for a server that is not running", () => {
       hint: "appOnly",
       startable: true,
     });
-    expect(state?.llamaapp).toEqual({ running: false, models: [] });
-    expect(state?.strata).toEqual({ running: false, models: [] });
+    expect(state?.llamaapp).toEqual({ running: false, models: [], startable: true });
+    expect(state?.strata).toEqual({ running: false, models: [], startable: true });
     expect(state?.unsloth).toEqual({
       running: false,
       models: [],
@@ -773,5 +774,18 @@ describe("shownModel", () => {
     });
     expect(shownModel(undefined, undefined, CLAUDE, en)).toBeNull();
     expect(shownModel(null, "bad model", CLAUDE, en)).toBeNull();
+  });
+});
+
+describe("startFailedText", () => {
+  it("names the switch in the app for LM Studio alone, in every language", () => {
+    for (const language of LANGUAGES) {
+      const t = createTranslator(language);
+      const general = startFailedText("ollama", t);
+      const lmstudio = startFailedText("lmstudio", t);
+      expect(general).toContain("Ollama");
+      expect(lmstudio.startsWith(general.replace("Ollama", "LM Studio")), language).toBe(true);
+      expect(lmstudio.length).toBeGreaterThan(general.replace("Ollama", "LM Studio").length);
+    }
   });
 });

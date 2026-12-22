@@ -9,18 +9,9 @@
 //! wiki ("Unverified"). Whether a name matches ([`is_running`]) is pure and tested with fixtures;
 //! only [`running_names`] touches the system.
 //!
-//! The one thing Hangar may start for a server is LM Studio's own command line tool: `lms server
-//! start` ([`start_lmstudio_server`]), an argv without a shell, only where `lms` sits in its
-//! documented place (`~/.lmstudio/bin`).
-
-use std::io;
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
+//! Starting a server is `local_start.rs`.
 
 use crate::start_model::LocalServer;
-
-/// How long `lms server start` gets before it is ended.
-pub const START_LIMIT: Duration = Duration::from_secs(20);
 
 /// The process names of a server's program, lower case, without `.exe`. A name read from a
 /// program's own download is marked with `+` in the wiki; the others follow the vendor's naming.
@@ -171,131 +162,12 @@ mod platform {
     }
 }
 
-/// Where LM Studio puts its command line tool: `~/.lmstudio/bin/lms` (`lms.exe` on Windows), when
-/// the file is there. Only this place, never a search of `PATH`: the button starts nothing else.
-pub fn lms_path() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "lms.exe" } else { "lms" };
-    let path = dirs::home_dir()?.join(".lmstudio").join("bin").join(name);
-    path.is_file().then_some(path)
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum StartError {
-    #[error("The server cannot be started from here")]
-    Unsupported,
-    #[error("LM Studio's command line tool (lms) was not found")]
-    NoTool,
-    #[error("lms could not be run: {0}")]
-    Spawn(#[source] io::Error),
-    #[error("lms did not finish in time")]
-    Timeout,
-    #[error("lms reported an error")]
-    Failed,
-    #[error("A start is already running")]
-    Busy,
-}
-
-impl serde::Serialize for StartError {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        // A short code for the window (`localLlm.ts`), never a path or the tool's output.
-        serializer.serialize_str(match self {
-            Self::Unsupported => "unsupported",
-            Self::NoTool => "noTool",
-            Self::Spawn(_) | Self::Failed => "failed",
-            Self::Busy => "busy",
-            Self::Timeout => "timeout",
-        })
-    }
-}
-
-/// The command of [`run_server_start`], with the environment a helper gets: without the calling
-/// agent session's markers, the gate's token and an editor's variables ([`crate::child_env::scrub`]),
-/// like every program Hangar starts for itself.
-fn server_start_command(tool: &std::path::Path) -> std::process::Command {
-    let mut command = std::process::Command::new(tool);
-    command
-        .args(["server", "start"])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    crate::child_env::scrub(&mut command);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        // CREATE_NO_WINDOW
-        command.creation_flags(0x0800_0000);
-    }
-    command
-}
-
-/// Runs `tool server start` (argv, no shell, no window, no input, the output dropped) and waits up
-/// to `limit`; a run that does not end in time is killed. The server itself belongs to LM Studio,
-/// so ending the tool does not end it.
-pub fn run_server_start(tool: &std::path::Path, limit: Duration) -> Result<(), StartError> {
-    let mut child = server_start_command(tool)
-        .spawn()
-        .map_err(StartError::Spawn)?;
-    let until = Instant::now() + limit;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) if status.success() => return Ok(()),
-            Ok(Some(_)) | Err(_) => return Err(StartError::Failed),
-            Ok(None) if Instant::now() >= until => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(StartError::Timeout);
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
-        }
-    }
-}
-
-/// Lets one start run at a time: a second call while one runs fails at once instead of waiting
-/// (the tool may take up to [`START_LIMIT`], and a second `lms` would only race the first).
-#[derive(Default)]
-pub struct StartGate(std::sync::Mutex<()>);
-
-impl StartGate {
-    pub fn run<T>(&self, start: impl FnOnce() -> Result<T, StartError>) -> Result<T, StartError> {
-        let _running = match self.0.try_lock() {
-            Ok(guard) => guard,
-            Err(std::sync::TryLockError::WouldBlock) => return Err(StartError::Busy),
-            // The guarded value is `()`: a panic in an earlier start left nothing to repair.
-            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
-        };
-        start()
-    }
-}
-
-/// Starts LM Studio's server with `lms server start`, for the server that has this tool.
-pub fn start_lmstudio_server(server: LocalServer) -> Result<(), StartError> {
-    if server != LocalServer::Lmstudio {
-        return Err(StartError::Unsupported);
-    }
-    let tool = lms_path().ok_or(StartError::NoTool)?;
-    run_server_start(&tool, START_LIMIT)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|name| normalize(name)).collect()
-    }
-
-    #[test]
-    fn the_tool_starts_without_the_gate_token() {
-        let command = server_start_command(std::path::Path::new("lms"));
-        let removed: Vec<_> = command
-            .get_envs()
-            .filter(|(_, value)| value.is_none())
-            .map(|(name, _)| name.to_string_lossy().into_owned())
-            .collect();
-        assert!(
-            removed.contains(&crate::gate::TOKEN_ENV.to_owned()),
-            "{removed:?}"
-        );
     }
 
     #[test]
@@ -356,48 +228,6 @@ mod tests {
                 "{server:?}"
             );
         }
-    }
-
-    #[test]
-    fn only_lm_studio_has_a_start() {
-        for server in [
-            LocalServer::Ollama,
-            LocalServer::Llamaapp,
-            LocalServer::Strata,
-            LocalServer::Unsloth,
-        ] {
-            assert!(matches!(
-                start_lmstudio_server(server),
-                Err(StartError::Unsupported)
-            ));
-        }
-    }
-
-    #[test]
-    fn a_second_start_while_one_runs_fails_at_once() {
-        let gate = StartGate::default();
-        let result = gate.run(|| {
-            // Asked from inside the first: the gate is taken.
-            assert!(matches!(gate.run(|| Ok(())), Err(StartError::Busy)));
-            Ok(7)
-        });
-        assert!(matches!(result, Ok(7)));
-        // Free again afterwards, also after a failed start.
-        assert!(matches!(
-            gate.run(|| Err::<(), _>(StartError::Failed)),
-            Err(StartError::Failed)
-        ));
-        assert!(matches!(gate.run(|| Ok(())), Ok(())));
-        assert_eq!(serde_json::to_value(StartError::Busy).unwrap(), "busy");
-    }
-
-    #[test]
-    fn a_missing_tool_is_an_error() {
-        let missing = std::path::Path::new("tests/.tmp/no-such-lms-tool");
-        assert!(matches!(
-            run_server_start(missing, Duration::from_secs(1)),
-            Err(StartError::Spawn(_))
-        ));
     }
 
     #[test]

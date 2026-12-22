@@ -42,6 +42,20 @@ export function isInstallServer(id: LocalServerId): id is InstallServer {
   return id === "ollama" || id === "lmstudio" || id === "magnitude";
 }
 
+/**
+ * The server when Hangar can download a model into it right now. One on another computer cannot
+ * take a model from here (the traffic light judges this one), and Magnitude also needs its
+ * command line tool.
+ */
+export function installTarget(id: LocalServerId, server: LocalServer): InstallServer | undefined {
+  return isInstallServer(id) &&
+    server.running &&
+    server.custom !== true &&
+    (id !== "magnitude" || server.installs === true)
+    ? id
+    : undefined;
+}
+
 /** The prefix of the models Ollama pulled from Hugging Face: the ones Hangar may remove. */
 export const OLLAMA_HF_PREFIX = "hf.co/";
 
@@ -117,10 +131,12 @@ export interface LocalServer {
   models: LocalModel[];
   /** Only while the server is not running: what to say instead of "off". */
   hint?: ServerHint;
-  /** With `appOnly`: Hangar can start the server itself (LM Studio's `lms server start`). */
+  /** The server does not run and Hangar can start it (local_start.rs). */
   startable?: true;
   /** Magnitude only: Hangar can download models through its command line tool. */
   installs?: true;
+  /** The server's app is installed on this computer and Hangar can open it. */
+  app?: true;
   /** A key is stored for the server (required for Unsloth, optional for the rest), never the key. */
   keyStored?: true;
   /**
@@ -285,10 +301,14 @@ function parseServer(value: unknown): LocalServer | null {
     models,
     ...(field(value, "custom") === true ? { custom: true as const } : {}),
     ...(shownHint === undefined ? {} : { hint: shownHint }),
-    ...(shownHint === "appOnly" && field(value, "startable") === true
+    // A server that only wants its key answers: there is nothing to start.
+    ...(!running &&
+    (shownHint === undefined || shownHint === "appOnly") &&
+    field(value, "startable") === true
       ? { startable: true as const }
       : {}),
     ...(field(value, "installs") === true ? { installs: true as const } : {}),
+    ...(field(value, "app") === true ? { app: true as const } : {}),
     ...(field(value, "keyStored") === true ? { keyStored: true as const } : {}),
     ...(field(value, "keyNeeded") === true ? { keyNeeded: true as const } : {}),
   };
@@ -348,6 +368,7 @@ function sameServer(a: LocalServer, b: LocalServer): boolean {
     a.hint === b.hint &&
     a.startable === b.startable &&
     a.installs === b.installs &&
+    a.app === b.app &&
     a.keyStored === b.keyStored &&
     a.keyNeeded === b.keyNeeded &&
     a.models.length === b.models.length &&
@@ -502,6 +523,21 @@ export function hintText(
   }
 }
 
+/**
+ * Whether the server answers, with its models or with a question for its key (as the backend
+ * judges a start, `answers` in commands.rs).
+ */
+export function serverAnswers(server: LocalServer): boolean {
+  return server.running || (server.hint !== undefined && server.hint !== "appOnly");
+}
+
+/** What to say after a start that did not work; only LM Studio's app has a switch to name. */
+export function startFailedText(id: LocalServerId, t: Translate): string {
+  return t(id === "lmstudio" ? "localLlm.startFailedLmstudio" : "localLlm.startFailed", {
+    name: SERVER_NAMES[id],
+  });
+}
+
 /** "Ollama runs · 4 models" / "Ollama is off": the badge's tooltip and accessible name. */
 export function serverText(id: LocalServerId, server: LocalServer, t: Translate): string {
   const name = SERVER_NAMES[id];
@@ -569,7 +605,7 @@ export interface CloudMenuState {
  * ("hf:org/repo/Qwen3-Q4_K_M.gguf"): there the file name tells them apart. The other servers' own
  * names stay.
  */
-function localModelLabel(
+export function localModelLabel(
   server: LocalServerId,
   model: LocalModel,
   all: readonly LocalModel[],
@@ -637,13 +673,7 @@ export function modelSections(
       }
       continue;
     }
-    // A server on another computer cannot take a model from here (the traffic light judges this
-    // one), so it offers no "Add model".
-    // Magnitude also needs its command line tool to download anything.
-    const add =
-      isInstallServer(id) && server.custom !== true && (id !== "magnitude" || server.installs)
-        ? id
-        : undefined;
+    const add = installTarget(id, server);
     if (server.models.length === 0 && add === undefined) continue;
     sections.push({
       source: id,

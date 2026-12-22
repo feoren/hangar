@@ -37,6 +37,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Lokaler Server (Modelle)                        | local server                      | Ollama, LM Studio, Llama, Strata, Unsloth or Magnitude, here or remote; `local_llm.rs`, ADR 0022      |
 | Llama (llama.app)                               | Llama (llama.app)                 | Llama desktop app of the llama.cpp team, a local server, id `llamaapp`; not a Llama model             |
 | Server-Hinweis                                  | server hint                       | shown for an off server: program runs without it, key missing or refused; `local_apps.rs`             |
+| Server-Menü                                     | server menu                       | menu of a local server's badge in the top bar: start, models, open app, settings; `local_start.rs`    |
 | Schlüssel eines lokalen Servers                 | local server key                  | API key of a local server, in the OS keychain only (`local_<server>`); `local_keys.rs`                |
 | Schlüssel-Rückfall                              | key fallback                      | `{key:fallback}` in a catalog env value: the key, or the dummy without one; `start_model.rs`          |
 | Modell-Ampel                                    | model fit light                   | three dots next to a local model: green fits the VRAM, yellow needs RAM, red is too big               |

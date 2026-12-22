@@ -243,7 +243,7 @@ describe("MainBar local servers", () => {
       "unsloth",
       "magnitude",
     ]);
-    expect(badges()[0]?.getAttribute("role")).toBe("img");
+    expect(badges()[0]?.getAttribute("aria-haspopup")).toBe("menu");
     expect(host.querySelector(".local-llm")?.nextElementSibling).toBe(
       host.querySelector(".main-bar-website"),
     );

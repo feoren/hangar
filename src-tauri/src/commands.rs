@@ -2991,25 +2991,63 @@ pub async fn delete_local_server_key(
     .map_err(|error| SecretError::Task(error.to_string()))?
 }
 
-/// Starts a local server's own server where that is safe and documented: LM Studio's `lms server
-/// start` (local_apps.rs). Main window only. Probes again afterwards and answers the new state.
+/// Whether a server answers, with its models or with a question for its key.
+fn answers(state: &crate::local_llm::ServerState) -> bool {
+    use crate::local_llm::Hint;
+    state.running || !matches!(state.hint, None | Some(Hint::AppOnly))
+}
+
+/// Starts a local server where that is safe and documented (local_start.rs) and waits until it
+/// answers. Which program runs is decided here, never by the window. Main window only. Answers the
+/// new state.
 #[tauri::command]
 pub async fn start_local_server(
     window: tauri::Window,
     app: tauri::AppHandle,
-    gate: State<'_, std::sync::Arc<crate::local_apps::StartGate>>,
+    gate: State<'_, std::sync::Arc<crate::local_start::StartGate>>,
     server: crate::start_model::LocalServer,
-) -> Result<crate::local_llm::LocalLlmState, crate::local_apps::StartError> {
-    main_store::check_main(window.label())
-        .map_err(|_| crate::local_apps::StartError::Unsupported)?;
+) -> Result<crate::local_llm::LocalLlmState, crate::local_start::StartError> {
+    use crate::local_start::{self, StartError};
+    main_store::check_main(window.label()).map_err(|_| StartError::Unsupported)?;
     let gate = std::sync::Arc::clone(&gate);
     tauri::async_runtime::spawn_blocking(move || {
-        // One start at a time: a second one answers `busy` at once.
-        gate.run(|| crate::local_apps::start_lmstudio_server(server))?;
-        Ok::<_, crate::local_apps::StartError>(refreshed(&app))
+        // One start per server at a time: a second one answers `busy` at once.
+        gate.run(server, || {
+            let state = refreshed(&app);
+            if answers(state.server(server)) {
+                return Ok(state);
+            }
+            if !state.server(server).startable {
+                return Err(StartError::Unsupported);
+            }
+            let launch = local_start::start_launch(server, &local_start::Places::current())
+                .ok_or(StartError::NoTool)?;
+            local_start::start(&launch, local_start::LIMITS, || {
+                answers(refreshed(&app).server(server))
+            })?;
+            Ok(refreshed(&app))
+        })
     })
     .await
-    .map_err(|_| crate::local_apps::StartError::Failed)?
+    .map_err(|_| StartError::Failed)?
+}
+
+/// Opens the app of a local server whose models Hangar cannot manage (local_start.rs). Main
+/// window only.
+#[tauri::command]
+pub async fn open_local_app(
+    window: tauri::Window,
+    server: crate::start_model::LocalServer,
+) -> Result<(), crate::local_start::StartError> {
+    use crate::local_start::{self, StartError};
+    main_store::check_main(window.label()).map_err(|_| StartError::Unsupported)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let launch = local_start::app_launch(server, &local_start::Places::current())
+            .ok_or(StartError::NoTool)?;
+        local_start::open(&launch)
+    })
+    .await
+    .map_err(|_| StartError::Failed)?
 }
 
 /// Probes the local servers and sends the new state when it changed.

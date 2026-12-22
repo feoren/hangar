@@ -2801,3 +2801,7 @@ Pages changed: [[magnitude-download-measurement]], [[model-install]], [[0022-mod
 ## [2026-12-22] decision | Kimi Code team sessions through a switched entry
 Measured 2.10.2 on Windows: its `PreToolUse` hook holds edits, but only from the person's own configuration, so Hangar writes its entry there on request. Codebuff left the catalog.
 Pages changed: [[kimi-gate-live-measurement]], [[0050-kimi-gate-entry]], [[agent-gate-adapters]], index.
+
+## [2026-12-22] update | Server menu in the top bar
+Each local server badge opens a menu; Hangar starts five servers from their documented places (not Strata, which serves only with a chosen model), opens the app of those it installs no models for and offers no stop. Measured on Windows: Ollama, LM Studio and Strata.
+Pages changed: [[local-server-start-measurement]], [[0022-models-and-local-llm-servers]], index.

@@ -8368,6 +8368,17 @@ label.setting-line:hover {
   color: var(--text);
 }
 
+/* A pill is a button that opens the server's menu. */
+.local-llm-badge {
+  font: inherit;
+  cursor: pointer;
+}
+
+.local-llm-badge:hover,
+.local-llm-badge[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+
 .local-llm-badge svg,
 .main-bar-website svg {
   flex: none;

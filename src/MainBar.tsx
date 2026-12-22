@@ -2,7 +2,7 @@ import { api } from "./api";
 import { useT } from "./i18n";
 import { BrainIcon, CoffeeIcon, GlobeIcon, SidePanelIcon } from "./icons";
 import { LocalLlmBadges } from "./LocalLlmBadges";
-import type { LocalLlmState } from "./localLlm";
+import type { InstallServer, LocalLlmState } from "./localLlm";
 import { useWebsiteStatus } from "./useWebsiteStatus";
 
 /**
@@ -22,6 +22,9 @@ export function MainBar(props: {
   support?: boolean;
   /** The local servers' state (useLocalLlm.ts); `null` or missing: no badges. */
   localLlm?: LocalLlmState | null;
+  /** The badges' menu: "Find and install models" and "Settings" (LocalLlmBadges.tsx). */
+  onAddModel?: (server: InstallServer) => void;
+  onServerSettings?: () => void;
   /**
    * The second brain of the active session's project (ADR 0040), left of the panel switch;
    * `null` or missing without a session or where it is not offered.
@@ -45,7 +48,11 @@ export function MainBar(props: {
       <span className="main-bar-title" title={props.title ?? undefined}>
         {props.title}
       </span>
-      <LocalLlmBadges state={props.localLlm ?? null} />
+      <LocalLlmBadges
+        state={props.localLlm ?? null}
+        onAddModel={props.onAddModel}
+        onSettings={props.onServerSettings}
+      />
       <button
         type="button"
         className="main-bar-website"

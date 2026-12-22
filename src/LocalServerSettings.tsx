@@ -16,7 +16,13 @@ import { keyProblem } from "./cloudModels";
 import { useT, type MessageKey, type Translate } from "./i18n";
 import { AlertIcon, CheckIcon, DiscardIcon, EyeIcon, EyeOffIcon, TrashIcon } from "./icons";
 import { ServerMark } from "./LocalLlmBadges";
-import { hintText, LOCAL_SERVERS, SERVER_NAMES, type LocalServer } from "./localLlm";
+import {
+  hintText,
+  LOCAL_SERVERS,
+  SERVER_NAMES,
+  type LocalServer,
+  startFailedText,
+} from "./localLlm";
 import {
   addressErrorText,
   addressToSend,
@@ -87,7 +93,14 @@ function cardStatus(
     return {
       tone: "error",
       word: t("localServer.status.startFailed"),
-      detail: t("localLlm.startFailed", { name }),
+      detail: startFailedText(id, t),
+    };
+  }
+  if (start === "slow") {
+    return {
+      tone: "warn",
+      word: t("localServer.status.noAnswer"),
+      detail: t("localLlm.startSlow", { name }),
     };
   }
   switch (server.hint) {

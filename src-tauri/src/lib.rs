@@ -92,6 +92,7 @@ pub mod local_address;
 pub mod local_apps;
 pub mod local_keys;
 pub mod local_llm;
+pub mod local_start;
 pub mod login_path;
 pub mod magnitude_cli;
 pub mod main_store;
@@ -469,7 +470,7 @@ pub fn run() -> tauri::Result<()> {
             }
             app.manage(local_llm);
             app.manage(local_keys);
-            app.manage(std::sync::Arc::new(local_apps::StartGate::default()));
+            app.manage(std::sync::Arc::new(local_start::StartGate::default()));
             app.manage(model_hub_commands::ModelHub::default());
             app.manage(local_addresses);
             // Cloud providers' model lists (ADR 0038): fetched only when the window asks. The top
@@ -1066,6 +1067,7 @@ pub fn run() -> tauri::Result<()> {
             commands::set_local_server_key,
             commands::delete_local_server_key,
             commands::start_local_server,
+            commands::open_local_app,
             commands::local_servers,
             commands::set_local_server_address,
             model_hub_commands::hf_search,

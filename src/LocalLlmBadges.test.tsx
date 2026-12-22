@@ -7,11 +7,17 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ start: vi.fn<(server: string) => Promise<unknown>>() }));
+const calls = vi.hoisted(() => ({
+  start: vi.fn<(server: string) => Promise<unknown>>(),
+  openApp: vi.fn<(server: string) => Promise<null>>(),
+}));
 
 vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
-  return { ...actual, api: { ...actual.api, startLocalServer: calls.start } };
+  return {
+    ...actual,
+    api: { ...actual.api, startLocalServer: calls.start, openLocalApp: calls.openApp },
+  };
 });
 
 import { createTranslator, I18nContext } from "./i18n";
@@ -94,5 +100,150 @@ describe("LocalLlmBadges while a server is started", () => {
       "LM Studio could not be started. Turn the server on in the app.",
     );
     expect(badge()?.classList.contains("starting")).toBe(false);
+  });
+});
+
+describe("the menu of a server's pill", () => {
+  const onAddModel = vi.fn<(server: string) => void>();
+  const onSettings = vi.fn<() => void>();
+  const model = (id: string) => ({ id, label: id, loaded: id === "m1" });
+  const MENU_STATE: LocalLlmState = {
+    ollama: { running: true, models: ["m1", "m2", "m3", "m4", "m5", "m6", "m7"].map(model) },
+    lmstudio: off,
+    llamaapp: { running: false, models: [], startable: true },
+    strata: { running: false, models: [], app: true },
+    unsloth: { running: true, models: [model("m1")], app: true },
+    magnitude: off,
+  };
+
+  beforeEach(() => {
+    onAddModel.mockReset();
+    onSettings.mockReset();
+    calls.openApp.mockReset().mockResolvedValue(null);
+    calls.start.mockReset().mockResolvedValue(MENU_STATE);
+    act(() => {
+      root.render(
+        <I18nContext.Provider value={t}>
+          <LocalLlmBadges state={MENU_STATE} onAddModel={onAddModel} onSettings={onSettings} />
+        </I18nContext.Provider>,
+      );
+    });
+  });
+
+  const pill = (id: string) => {
+    const found = host.querySelector<HTMLButtonElement>(`button[data-server="${id}"]`);
+    if (found === null) throw new Error(`no pill for ${id}`);
+    return found;
+  };
+  const menu = () => host.querySelector('[role="menu"]');
+  const rows = () =>
+    Array.from(host.querySelectorAll('[role="menuitem"]'), (row) => row.textContent);
+  const open = (id: string) => {
+    act(() => {
+      pill(id).click();
+    });
+  };
+  const choose = async (label: string) => {
+    const row = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (item) => item.textContent === label,
+    );
+    await act(async () => {
+      row?.click();
+      await Promise.resolve();
+    });
+  };
+
+  it("is a button that announces its menu", () => {
+    expect(pill("ollama").getAttribute("aria-haspopup")).toBe("menu");
+    expect(pill("ollama").getAttribute("aria-expanded")).toBe("false");
+    open("ollama");
+    expect(pill("ollama").getAttribute("aria-expanded")).toBe("true");
+    expect(menu()?.getAttribute("aria-label")).toBe("Ollama");
+    open("ollama");
+    expect(menu()).toBeNull();
+  });
+
+  it("lists a running server's models and offers to install more", async () => {
+    open("ollama");
+    expect(rows()).toEqual(["Find and install models", "Settings"]);
+    expect(menu()?.textContent).toContain("Ollama is running · 7 models");
+    expect(menu()?.textContent).toContain("m1 · loaded");
+    expect(menu()?.textContent).toContain("and 2 more");
+    expect(menu()?.textContent).not.toContain("m6");
+    await choose("Find and install models");
+    expect(onAddModel).toHaveBeenCalledWith("ollama");
+    expect(menu()).toBeNull();
+  });
+
+  it("starts a server that can be started", async () => {
+    open("llamaapp");
+    expect(rows()).toEqual(["Start server", "Settings"]);
+    await choose("Start server");
+    expect(calls.start).toHaveBeenCalledWith("llamaapp");
+  });
+
+  it("offers only settings for a server that is not installed", async () => {
+    open("magnitude");
+    expect(rows()).toEqual(["Settings"]);
+    await choose("Settings");
+    expect(onSettings).toHaveBeenCalled();
+  });
+
+  it("opens the app of a server Hangar installs no models for, and says when that fails", async () => {
+    open("unsloth");
+    expect(rows()).toEqual(["Open app", "Settings"]);
+    open("strata");
+    calls.openApp.mockRejectedValueOnce("failed");
+    await choose("Open app");
+    expect(calls.openApp).toHaveBeenCalledWith("strata");
+    open("strata");
+    expect(menu()?.textContent).toContain("Strata could not be opened.");
+  });
+
+  it("installs into Magnitude when it can, and opens its app otherwise", () => {
+    const show = (magnitude: LocalLlmState["magnitude"]) => {
+      act(() => {
+        root.render(
+          <I18nContext.Provider value={t}>
+            <LocalLlmBadges
+              state={{ ...MENU_STATE, magnitude }}
+              onAddModel={onAddModel}
+              onSettings={onSettings}
+            />
+          </I18nContext.Provider>,
+        );
+      });
+    };
+    open("magnitude");
+    show({ running: true, models: [], app: true, installs: true });
+    expect(rows()).toEqual(["Find and install models", "Settings"]);
+    show({ running: true, models: [], app: true });
+    expect(rows()).toEqual(["Open app", "Settings"]);
+    show({ running: false, models: [], app: true, hint: "appOnly" });
+    expect(rows()).toEqual(["Open app", "Settings"]);
+  });
+
+  it("says that a started server does not answer yet", async () => {
+    calls.start.mockReset().mockRejectedValue("timeout");
+    open("llamaapp");
+    await choose("Start server");
+    expect(pill("llamaapp").title).toBe("Llama (llama.app) does not answer yet.");
+  });
+
+  it("opens with the arrow key and returns the focus on Escape", () => {
+    act(() => {
+      pill("llamaapp").focus();
+      pill("llamaapp").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      );
+    });
+    expect(document.activeElement?.textContent).toBe("Start server");
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(pill("llamaapp"));
   });
 });

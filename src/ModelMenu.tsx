@@ -31,6 +31,7 @@ import {
   type InstallServer,
   type ModelEntry,
   type ModelSection,
+  startFailedText,
 } from "./localLlm";
 import { fitDots, fitLabel, fitTooltip } from "./modelFit";
 import { formatSize } from "./modelHub";
@@ -43,6 +44,7 @@ import {
 } from "./modelMenuRows";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import type { ModelPreset } from "./modelPresets";
+import type { StartStatus } from "./useLocalLlm";
 
 function isLocalSource(source: ModelSource): source is LocalServerId {
   return LOCAL_SERVERS.some((id) => id === source);
@@ -125,10 +127,10 @@ export interface CloudActions {
   onAddModel?: (server: InstallServer) => void;
   /** "Remove …" of an Ollama or Magnitude download: opens the confirmation. */
   onRemoveModel?: (model: RemovableModel) => void;
-  /** "Start server" under a hint: starts a server whose program runs without it (LM Studio). */
+  /** "Start server" under a hint: starts a server Hangar can start (local_start.rs). */
   onStartServer?: (server: LocalServerId) => void;
   /** Whether a server is being started or its last start failed ([`useStartStatus`]). */
-  startStatus?: (server: LocalServerId) => "starting" | "failed" | undefined;
+  startStatus?: (server: LocalServerId) => StartStatus | undefined;
 }
 
 /**
@@ -339,12 +341,15 @@ function hintItems(
   const starting = status === "starting";
   return [
     { type: "note", key: `${hint.server}:hint`, label: text },
-    ...(status === "failed"
+    ...(status === "failed" || status === "slow"
       ? [
           {
             type: "note",
             key: `${hint.server}:failed`,
-            label: t("localLlm.startFailed", { name: SERVER_NAMES[hint.server] }),
+            label:
+              status === "slow"
+                ? t("localLlm.startSlow", { name: SERVER_NAMES[hint.server] })
+                : startFailedText(hint.server, t),
           } satisfies PopupItem,
         ]
       : []),

@@ -4,6 +4,20 @@
     "date": null,
     "items": [
       {
+        "de": "Die Abzeichen der lokalen Modellserver haben ein Menü: Server starten, Modelle ansehen und installieren, App öffnen. Nur was auf deinem Rechner geht.",
+        "en": "The local model badges open a menu: start the server, see and install models, open its app. It shows only what works on your computer.",
+        "el": "Τα σήματα τοπικών μοντέλων έχουν μενού: εκκίνηση διακομιστή, προβολή και εγκατάσταση μοντέλων, άνοιγμα εφαρμογής. Μόνο ό,τι λειτουργεί στον υπολογιστή σου.",
+        "es": "Las insignias de modelos locales tienen un menú: iniciar el servidor, ver e instalar modelos y abrir su aplicación. Solo lo que funciona en tu equipo.",
+        "fr": "Les badges des modèles locaux ont un menu : démarrer le serveur, voir et installer des modèles, ouvrir son application. Seulement ce qui marche chez toi.",
+        "it": "I badge dei modelli locali hanno un menu: avvia il server, guarda e installa modelli, apri la sua app. Solo ciò che funziona sul tuo computer.",
+        "ja": "ローカルモデルのバッジにメニューが付きました。サーバーの起動、モデルの確認とインストール、アプリの起動ができます。お使いのパソコンで使える項目だけを表示します。",
+        "pl": "Plakietki lokalnych modeli mają menu: uruchom serwer, zobacz i zainstaluj modele, otwórz aplikację. Widać tylko to, co działa na twoim komputerze.",
+        "pt": "Os selos dos modelos locais têm um menu: iniciar o servidor, ver e instalar modelos, abrir o aplicativo. Só o que funciona no seu computador.",
+        "ru": "У значков локальных моделей есть меню: запуск сервера, просмотр и установка моделей, открытие приложения. Только то, что работает на твоём компьютере.",
+        "tr": "Yerel model rozetlerinde menü var: sunucuyu başlat, modelleri gör ve kur, uygulamayı aç. Yalnızca bilgisayarında çalışanlar gösterilir.",
+        "zh": "本地模型徽章现在带有菜单：启动服务器、查看和安装模型、打开应用。只显示在你的电脑上可用的项目。"
+      },
+      {
         "de": "Die Crew ist neu: Jeder Sub-Agent zeigt sein Porträt, das Licht verrät den Zustand, und er sagt in Worten, was er tut; Zahlen stehen im Tooltip.",
         "en": "The crew is new: each sub-agent shows its portrait, its light tells the state, and it says in words what it does; numbers wait in the tooltip.",
         "el": "Νέα ομάδα: κάθε υπο-πράκτορας δείχνει το πορτρέτο του, το φως δείχνει την κατάσταση και λέει με λόγια τι κάνει· οι αριθμοί είναι στη συμβουλή.",

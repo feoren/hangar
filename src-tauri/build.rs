@@ -85,6 +85,7 @@ const COMMANDS: &[&str] = &[
     "set_local_server_key",
     "delete_local_server_key",
     "start_local_server",
+    "open_local_app",
     "hf_search",
     "hf_variants",
     "model_install_jobs",

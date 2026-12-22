@@ -36,7 +36,7 @@ vi.mock("./api", async (importOriginal) => {
 
 import { LOCAL_LLM_CHANGED } from "./api";
 import type { LocalLlmState } from "./localLlm";
-import { startLocalServer, useLocalLlm, useStartStatus } from "./useLocalLlm";
+import { acceptLocalLlm, startLocalServer, useLocalLlm, useStartStatus } from "./useLocalLlm";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -178,5 +178,53 @@ describe("starting a server", () => {
       await Promise.resolve();
     });
     expect(startsSeen.at(-1)).toEqual({ lmstudio: "starting" });
+  });
+});
+
+describe("what a start left to say", () => {
+  const ANSWERS = [
+    { running: true, models: [] },
+    { running: false, models: [], hint: "keyMissing" },
+  ];
+
+  it.each(
+    ["timeout", "failed"].flatMap((code) => ANSWERS.map((answer) => [code, answer] as const)),
+  )("is gone once the server answers (%s, %o)", async (code, answer) => {
+    const seen: { status?: string | undefined } = {};
+    function Probe() {
+      const status = useStartStatus().unsloth;
+      useEffect(() => {
+        seen.status = status;
+      });
+      return null;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() => {
+      acceptLocalLlm(OFF);
+      root.render(<Probe />);
+    });
+    calls.start.mockReset().mockRejectedValue(code);
+    await act(async () => {
+      await startLocalServer("unsloth");
+    });
+    expect(seen.status).toBe(code === "timeout" ? "slow" : "failed");
+    act(() => {
+      // Its program alone is no answer: the message stays.
+      acceptLocalLlm({ ...OFF, unsloth: { running: false, models: [], hint: "appOnly" } });
+    });
+    expect(seen.status).toBe(code === "timeout" ? "slow" : "failed");
+    act(() => {
+      acceptLocalLlm({ ...OFF, unsloth: answer });
+    });
+    expect(seen.status).toBeUndefined();
+    // Off again later: nothing old comes back.
+    act(() => {
+      acceptLocalLlm(OFF);
+    });
+    expect(seen.status).toBeUndefined();
+    act(() => {
+      root.unmount();
+    });
   });
 });

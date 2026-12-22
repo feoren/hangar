@@ -991,10 +991,12 @@ export const api = {
   deleteLocalServerKey: (server: LocalServerId) =>
     invoke<unknown>("delete_local_server_key", { server }),
   /**
-   * Starts a server whose program runs without it, where that is safe (LM Studio's `lms server
-   * start`); answers the new state as `localLlmStatus`. Refused with a short code.
+   * Starts a local server where that is safe (local_start.rs) and waits until it answers; answers
+   * the new state as `localLlmStatus`. Refused with a short code.
    */
   startLocalServer: (server: LocalServerId) => invoke<unknown>("start_local_server", { server }),
+  /** Opens a local server's own app; refused with a short code. */
+  openLocalApp: (server: LocalServerId) => invoke<null>("open_local_app", { server }),
   /** Whether a key is stored per cloud provider, never the key; check with `parseProviderKeys`. */
   providerKeys: () => invoke<unknown>("provider_keys"),
   /** Stores a cloud provider's key in the OS keychain; answers as `providerKeys`. */

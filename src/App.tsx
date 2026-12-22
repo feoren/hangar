@@ -381,6 +381,8 @@ import {
   setPowerSavingEnabled,
   startPowerWatch,
 } from "./usePower";
+import { ModelSearch } from "./ModelSearch";
+import type { InstallServer } from "./localLlm";
 import { useLocalLlm } from "./useLocalLlm";
 import { setFigureMotion } from "./useFigureMotion";
 import { pollInterval } from "./power";
@@ -1080,6 +1082,8 @@ export function App() {
   const [version, setVersion] = useState<string | null>(null);
   const [profilePath, setProfilePath] = useState<string | null>(null);
   const [dialog, setDialog] = useState<OpenDialog>(null);
+  /** "Find and install models" from a server's badge in the top bar. */
+  const [modelSearch, setModelSearch] = useState<InstallServer | null>(null);
   // The community gallery (ADR 0049): offered only with a server that has one.
   const galleryRequest = useGalleryRequest();
   const galleryOffered = useGalleryAvailable();
@@ -2294,7 +2298,8 @@ export function App() {
       templateDialog !== null ||
       snippetDraft !== null ||
       commandAsk !== null ||
-      galleryRequest !== null;
+      galleryRequest !== null ||
+      modelSearch !== null;
   }, [
     dialog,
     closingId,
@@ -2304,6 +2309,7 @@ export function App() {
     snippetDraft,
     commandAsk,
     galleryRequest,
+    modelSearch,
   ]);
 
   useEffect(() => {
@@ -9522,6 +9528,10 @@ export function App() {
         <main className="body">
           <MainBar
             localLlm={localLlm}
+            onAddModel={setModelSearch}
+            onServerSettings={() => {
+              openSetting("localServers");
+            }}
             title={barTitle(homeShown || brainShown ? undefined : activeSession)}
             brain={
               brainOffered && activeSession !== undefined && activeSession.kind !== "update"
@@ -11087,6 +11097,14 @@ export function App() {
           <ShortcutsDialog
             dictationKey={settings.dictationEnabled ? settings.dictation.key : null}
             onClose={closeDialog}
+          />
+        )}
+        {modelSearch !== null && (
+          <ModelSearch
+            server={modelSearch}
+            onClose={() => {
+              setModelSearch(null);
+            }}
           />
         )}
         {dialog === "settings" && (

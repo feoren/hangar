@@ -8,7 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 
 import { api, LOCAL_LLM_CHANGED, type LocalServerId } from "./api";
-import { LocalLlmStore, type LocalLlmState } from "./localLlm";
+import { LOCAL_SERVERS, LocalLlmStore, serverAnswers, type LocalLlmState } from "./localLlm";
 
 const store = new LocalLlmStore();
 let started = false;
@@ -63,8 +63,11 @@ export function acceptLocalLlm(value: unknown): void {
   store.accept(value);
 }
 
-/** Where a start of a server stands: running now, or failed the last time. Absent: nothing to say. */
-export type StartStatus = "starting" | "failed";
+/**
+ * Where a start of a server stands: under way, failed, or done without an answer yet (`slow`);
+ * `openFailed`: its app did not open. Absent: nothing to say.
+ */
+export type StartStatus = "starting" | "failed" | "slow" | "openFailed";
 export type StartStatuses = Readonly<Partial<Record<LocalServerId, StartStatus>>>;
 
 let starts: StartStatuses = {};
@@ -79,10 +82,24 @@ function setStart(server: LocalServerId, status: StartStatus | undefined): void 
   for (const listener of startListeners) listener();
 }
 
+/** Whether the store knows the server answers. */
+function answers(server: LocalServerId): boolean {
+  const state = store.state();
+  return state !== null && serverAnswers(state[server]);
+}
+
+/** A server that answers has nothing left to say about a start that failed or ran long. */
+store.subscribe(() => {
+  for (const [id, status] of Object.entries(starts)) {
+    const server = LOCAL_SERVERS.find((known) => known === id);
+    if (server === undefined || !answers(server)) continue;
+    if (status === "slow" || status === "failed") setStart(server, undefined);
+  }
+});
+
 /**
- * Starts a server whose program runs without it (LM Studio's `lms server start`) and takes the new
- * state. While it runs the server is "starting" (a second call does nothing: the tool would only
- * race itself), and a start that did not work is "failed" until the next try. Never throws.
+ * Starts a server and takes the new state. While it runs the server is "starting" (a second call
+ * does nothing), and a start that did not work is kept until the next try. Never throws.
  */
 export async function startLocalServer(server: LocalServerId): Promise<void> {
   if (starts[server] === "starting") return;
@@ -90,8 +107,22 @@ export async function startLocalServer(server: LocalServerId): Promise<void> {
   try {
     store.accept(await api.startLocalServer(server));
     setStart(server, undefined);
+  } catch (error) {
+    // `busy`: the backend still runs a start this window no longer knows of; its end arrives as
+    // a state change.
+    // It may have come up while the answer was on its way.
+    const over = error === "busy" || answers(server);
+    setStart(server, over ? undefined : error === "timeout" ? "slow" : "failed");
+  }
+}
+
+/** Opens a server's app; a failure is said until the next try. Never throws. */
+export async function openLocalApp(server: LocalServerId): Promise<void> {
+  if (starts[server] === "openFailed") setStart(server, undefined);
+  try {
+    await api.openLocalApp(server);
   } catch {
-    setStart(server, "failed");
+    setStart(server, "openFailed");
   }
 }
 

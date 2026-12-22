@@ -579,3 +579,68 @@ loading stays there. Evidence: [[magnitude-download-measurement]].
 - **Cancelling.** An accepted `cancel` does not prove the download stopped: the list decides. A
   failed or ineffective one is told to the window, which offers it again.
 
+## Amendment 2026-12-22: Server menu (start and open from the top bar)
+
+The owner wanted to start Ollama and the others with a click and to reach their model window. Each
+badge in the top bar is now a button with a menu: the state in a sentence and, only where it works,
+"Start server", the models, "Find and install models" (servers Hangar can install into right now),
+"Open app" (when it cannot, with an app in a known place; so Magnitude while it is off or lacks its
+command line tool) and "Settings".
+
+**What may run** (`src-tauri/src/local_start.rs`). A program from its documented install place, or
+from the `InstallLocation` of its own uninstall entry (Windows), with fixed arguments: no shell, no
+`PATH` search, no path from the window. It gets the environment of `child_env::sibling`, as Hangar
+Note does: on Windows the user's own as `CreateEnvironmentBlock` builds it. On Linux and macOS that
+is a short list of Hangar's variables, too short for a server (`ollama serve` without
+`OLLAMA_MODELS` uses another model folder), so for these starts alone it is extended by proxy and
+certificate variables, the graphics card choice, `HF_HOME`, `HF_HUB_CACHE` and the server's own
+prefix (`OLLAMA_`, `LLAMA_`, `UNSLOTH_`, `MAGNITUDE_`). `UNSLOTH_API_KEY` alone is left out:
+Hangar sets it itself for a Codex CLI session against Unsloth, and a Hangar started from one would
+pass its stored key on; other keys such as `LLAMA_API_KEY` stay, or a protected server would run
+open. Hangar Note and Drive keep the short list.
+No console window, its own process group and no job object, so it keeps running when Hangar ends
+and sees none of Hangar's tokens or session markers.
+
+**Limit: inherited handles (Windows).** Rust's `Command` passes `bInheritHandles = TRUE`, so the
+started program also gets every handle Hangar holds as inheritable at that moment, despite
+`Stdio::null()`; measured in review: a pipe stayed open as long as the child lived. Turning that off
+(`CommandExt::inherit_handles`) is unstable in Rust 1.100 (issue 146407), and an own
+`CreateProcessW` would need its own argument quoting and environment block, which was not taken on
+for this. Revisit once the method is stable.
+
+| Server | Start | Open app | Basis |
+| --- | --- | --- | --- |
+| Ollama | Windows `Programs\Ollama\ollama app.exe hidden`; macOS `open -a Ollama --args hidden`; Linux `ollama serve`, not when a systemd unit exists | no (installs through Hangar) | `hidden` read in `app/cmd/app/app.go`; Windows measured |
+| LM Studio | `~/.lmstudio/bin/lms server start` (starts the app too) | no (installs through Hangar) | measured |
+| Llama (llama.app) | `llama serve --port 9931` from `%LOCALAPPDATA%\Microsoft\WindowsApps` or `~/.local/bin` | no: the Store app has no documented way to be started | paths read in `llama.app/install.ps1` and `install.sh` [UNVERIFIED: not run] |
+| Strata | no: the desktop app serves only after a model is chosen in it | Windows, macOS | Windows measured (log: "no model is loaded yet") |
+| Unsloth | Desktop (`Unsloth\unsloth-studio.exe`, app bundle), else `unsloth studio -p 8888` | Desktop | vendor docs and `studio/src-tauri` [UNVERIFIED: not installed here] |
+| Magnitude | Desktop with `--background`, else `magnitude serve` | Desktop | `desktop/src/main.ts`, `install.ps1`, `install.sh` [UNVERIFIED: not run, it was in use] |
+
+Evidence for the three starts that were not run, which stay [UNVERIFIED]:
+- Llama: `install.ps1` puts `llama.exe` into `%LOCALAPPDATA%\Microsoft\WindowsApps`; `serve`
+  without a model runs a router in the foreground. The port is named because llama.cpp's default is
+  9931 only since 2026-10-09 (before: 8080, Strata's port) and `LLAMA_ARG_PORT` can change it.
+- Unsloth: Studio binds `127.0.0.1:8888` and asks for a password only with an external host or a
+  tunnel.
+- Magnitude: 0.3.49 registers `--background` itself as its autostart.
+
+**When a start is offered** (`ServerState.startable`, decided by the probe): the server does not
+answer, its program is installed, and its address is the default. With another address nothing here
+can make a server listen there; LM Studio is the exception, since `lms` serves where LM Studio is
+set to, as long as that is this computer. While the server's program runs without the server, only
+LM Studio and Llama get a start: a second Ollama or Unsloth tray app only hands over to the first,
+and Magnitude Desktop without its service ignores a second `--background` (`app.asar` 0.3.49: the
+running app acts only on quit, show window and retry), so it keeps "Open app" alone. A server that
+wants a key answers already and gets none.
+
+**Waiting.** `start_local_server` runs one start per server and returns once the server answers
+(a question for its key counts), at most 60 s after the program was started, or after a command
+ended; Ollama answers 500 for some 15 seconds while it loads. `lms server start` itself gets 60 s,
+since it also starts LM Studio when that is closed (8.7 s here with a warm disk cache). A program
+that fails at once is reported as failed; one that is only slow stays running and
+the window says it does not answer yet. The badge follows the state by itself.
+
+**No "Stop".** `lms server stop`, ending `ollama serve` or `magnitude serve` or `strata runtime
+stop` would cut off every session and every other program using that server, and Hangar cannot know
+who that is. Each program's own tray icon or window quits it.

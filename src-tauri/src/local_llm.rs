@@ -38,6 +38,7 @@ use serde_json::Value;
 
 use crate::local_address::LocalAddressBook;
 use crate::local_keys::{send_keyed, Keyed, LocalKeys};
+use crate::local_start::Installed;
 use crate::lock;
 use crate::model_fit::{self, Fit, Hardware};
 use crate::start_model::{valid_id, LocalServer, ModelError, MustList};
@@ -120,12 +121,15 @@ pub struct ServerState {
     /// Set only while the server is not running: what the window says instead of "off".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<Hint>,
-    /// With [`Hint::AppOnly`]: Hangar can start the server safely (LM Studio's `lms`).
+    /// The server does not answer and Hangar can start it safely ([`crate::local_start`]).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub startable: bool,
     /// Magnitude only: its command line tool is installed here, so Hangar can download models.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub installs: bool,
+    /// The server's app is installed here and Hangar can open it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub app: bool,
     /// A key is stored for the server in the keychain. Never the key itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub key_stored: bool,
@@ -255,9 +259,9 @@ pub trait Fetch: Send + Sync {
         false
     }
 
-    /// Whether Hangar can start the server by itself, safely ([`crate::local_apps`]).
-    fn can_start(&self, _server: LocalServer) -> bool {
-        false
+    /// What Hangar can start and open here ([`crate::local_start`]); asked once per probe.
+    fn installed(&self) -> Installed {
+        Installed::default()
     }
 
     /// Changes with every new address; a probe that saw it change is dropped.
@@ -799,6 +803,7 @@ pub fn probe(fetch: &dyn Fetch) -> LocalLlmState {
     }
     mark_apps(&mut state, fetch);
     mark_magnitude(&mut state.magnitude, fetch);
+    mark_offers(&mut state, fetch);
     rate_models(&mut state, fetch.hardware());
     state
 }
@@ -821,7 +826,6 @@ fn mark_apps(state: &mut LocalLlmState, fetch: &dyn Fetch) {
         if crate::local_apps::is_running(server, &names) {
             let found = state.server_mut(server);
             found.hint = Some(Hint::AppOnly);
-            found.startable = fetch.can_start(server);
         }
     }
 }
@@ -835,6 +839,31 @@ fn mark_magnitude(state: &mut ServerState, fetch: &dyn Fetch) {
     state.installs = true;
     for model in &mut state.models {
         model.removable = fetch.downloaded(&model.id);
+    }
+}
+
+/// What the window may offer for each server: to start one that does not answer, to open its
+/// app. A start is offered only for the default address, since nothing here can make a server
+/// listen elsewhere; LM Studio's own command serves wherever LM Studio is set to, on this
+/// computer. A server that answers but wants a key needs no start.
+fn mark_offers(state: &mut LocalLlmState, fetch: &dyn Fetch) {
+    let installed = fetch.installed();
+    for server in LocalServer::ALL {
+        let local = fetch.is_local(server);
+        let custom = fetch.custom(server);
+        let found = state.server_mut(server);
+        found.app = local && installed.app.contains(&server);
+        let beside_app = found.hint == Some(Hint::AppOnly);
+        let answers = found.running || !(found.hint.is_none() || beside_app);
+        let here = if server == LocalServer::Lmstudio {
+            local
+        } else {
+            local && !custom
+        };
+        found.startable = !answers
+            && here
+            && installed.start.contains(&server)
+            && (!beside_app || crate::local_start::starts_beside_its_app(server));
     }
 }
 
@@ -986,8 +1015,8 @@ impl Fetch for HttpFetch {
         crate::local_apps::running_names()
     }
 
-    fn can_start(&self, server: LocalServer) -> bool {
-        server == LocalServer::Lmstudio && crate::local_apps::lms_path().is_some()
+    fn installed(&self) -> Installed {
+        Installed::of(&crate::local_start::Places::current())
     }
 
     fn has_tool(&self, server: LocalServer) -> bool {
@@ -1790,6 +1819,21 @@ mod tests {
         names: Vec<String>,
         local: bool,
         start: bool,
+        custom: Vec<LocalServer>,
+        asked: Calls,
+    }
+
+    /// A counter the probe's threads may share.
+    #[derive(Default)]
+    struct Calls(std::sync::atomic::AtomicU32);
+
+    impl Calls {
+        fn get(&self) -> u32 {
+            self.0.load(std::sync::atomic::Ordering::Relaxed)
+        }
+        fn set(&self, value: u32) {
+            self.0.store(value, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     impl Machine {
@@ -1801,6 +1845,8 @@ mod tests {
                 names: Vec::new(),
                 local: true,
                 start: false,
+                custom: Vec::new(),
+                asked: Calls::default(),
             }
         }
     }
@@ -1821,8 +1867,18 @@ mod tests {
         fn process_names(&self) -> Vec<String> {
             self.names.clone()
         }
-        fn can_start(&self, server: LocalServer) -> bool {
-            self.start && server == LocalServer::Lmstudio
+        fn installed(&self) -> Installed {
+            self.asked.set(self.asked.get() + 1);
+            if !self.start {
+                return Installed::default();
+            }
+            Installed {
+                start: LocalServer::ALL.to_vec(),
+                app: vec![LocalServer::Strata],
+            }
+        }
+        fn custom(&self, server: LocalServer) -> bool {
+            self.custom.contains(&server)
         }
     }
 
@@ -2320,7 +2376,7 @@ mod tests {
             assert!(!state.server(server).running);
             assert_eq!(state.server(server).hint, Some(Hint::AppOnly), "{server:?}");
         }
-        // Only LM Studio has a start, and only when the machine can do it.
+        // A running tray app takes no second start; LM Studio's command does.
         assert!(state.lmstudio.startable);
         assert!(!state.strata.startable && !state.ollama.startable);
         // Programs that do not run get no hint.
@@ -2346,6 +2402,44 @@ mod tests {
         let state = probe(&machine);
         assert_eq!(state.lmstudio.hint, None);
         assert!(!state.lmstudio.startable);
+    }
+
+    #[test]
+    fn a_server_that_is_off_is_offered_a_start_only_where_it_would_be_found() {
+        let mut machine = Machine::new(Fixtures::default().json(
+            LocalServer::Ollama,
+            "/api/tags",
+            r#"{"models":[]}"#,
+        ));
+        machine.start = true;
+        let state = probe(&machine);
+        // Off and not running as a program: a start helps. A server that answers needs none.
+        assert!(state.llamaapp.startable && state.magnitude.startable);
+        // What is installed is looked up once for all servers.
+        assert_eq!(machine.asked.get(), 1);
+        assert!(!state.ollama.startable);
+        assert!(state.strata.app && !state.llamaapp.app);
+        // Another port: only LM Studio's own command knows where to serve.
+        machine.custom = vec![LocalServer::Llamaapp, LocalServer::Lmstudio];
+        let state = probe(&machine);
+        assert!(!state.llamaapp.startable && state.lmstudio.startable);
+        // Another computer: nothing is started or opened here.
+        machine.local = false;
+        let state = probe(&machine);
+        for server in LocalServer::ALL {
+            let found = state.server(server);
+            assert!(!found.startable && !found.app, "{server:?}");
+        }
+    }
+
+    #[test]
+    fn magnitude_running_without_its_service_gets_no_start() {
+        let mut machine = Machine::new(Fixtures::default());
+        machine.names = vec!["magnitude".to_owned()];
+        machine.start = true;
+        let state = probe(&machine);
+        assert_eq!(state.magnitude.hint, Some(Hint::AppOnly));
+        assert!(!state.magnitude.startable);
     }
 
     #[test]

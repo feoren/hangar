@@ -69,7 +69,8 @@ your own accounts, on your own machine. The desktop app is open source under the
   model that reasons, pick the effort too, such as low, medium or high; Codex CLI offers its
   current models straight from its own list. Small pills in the top bar show whether Ollama,
   LM Studio, Llama, Strata, Unsloth and Magnitude run and how many models they hold, and say when a program
-  runs without its server. Drag the programs under New session into the order you like.
+  runs without its server. A click on a pill starts the server, finds and installs models or
+  opens the server's app, wherever that works on your computer. Drag the programs under New session into the order you like.
 - **Local models that fit your PC.** A traffic light beside each local model shows how it runs on
   your computer: ●●● smooth, ●●○ slow, ●○○ too big. "Add model ..." searches GGUF models on Hugging
   Face and installs the one you pick in Ollama or LM Studio. _Settings > Providers_ gives every
