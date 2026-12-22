@@ -214,6 +214,20 @@
         "zh": "团队会话新增十个代理，例如 Gemini, Qwen, Goose, Crush：Hangar 会在修改发生前将其暂停。"
       },
       {
+        "de": "Codebuff wurde eingestellt und ist nicht mehr im Katalog. Eigene Profile dafür bleiben bestehen.",
+        "en": "Codebuff has been discontinued and left the catalog. Your own profiles for it stay.",
+        "el": "Το Codebuff καταργήθηκε και βγήκε από τον κατάλογο. Τα δικά σου προφίλ του παραμένουν.",
+        "es": "Codebuff se ha descontinuado y ya no está en el catálogo. Tus propios perfiles se conservan.",
+        "fr": "Codebuff est abandonné et a quitté le catalogue. Tes propres profils restent.",
+        "it": "Codebuff è stato dismesso ed è uscito dal catalogo. I tuoi profili restano.",
+        "ja": "Codebuff は提供終了のためカタログから削除しました。自分で作ったプロファイルは残ります。",
+        "pl": "Codebuff został wycofany i zniknął z katalogu. Twoje własne profile zostają.",
+        "pt": "O Codebuff foi descontinuado e saiu do catálogo. Os seus perfis são mantidos.",
+        "ru": "Codebuff прекращён и убран из каталога. Твои собственные профили остаются.",
+        "tr": "Codebuff sonlandırıldı ve katalogdan çıkarıldı. Kendi profillerin kalır.",
+        "zh": "Codebuff 已停止运营，已从目录中移除。你自己创建的配置仍会保留。"
+      },
+      {
         "de": "Aufgeräumtes Menü: „Session“ und „Extras“ sind eigene Gruppen, Snap-Layouts und Schriftgröße eigene Untermenüs. Alles bleibt im Schnellzugriff auffindbar.",
         "en": "Tidier menu: Session and Tools are groups of their own, snap layouts and text size are submenus. Quick access still finds everything.",
         "el": "Πιο τακτοποιημένο μενού: νέες ομάδες «Συνεδρία» και «Εργαλεία», υπομενού για διατάξεις και μέγεθος κειμένου. Η γρήγορη πρόσβαση βρίσκει τα πάντα.",

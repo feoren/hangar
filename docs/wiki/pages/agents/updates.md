@@ -35,7 +35,6 @@ plan can run, Hangar shows `install_*` for copying only. Code: `src-tauri/src/in
 | pi | npm `@earendil-works/pi-coding-agent` | npm | `update`, aware |
 | omp | npm `@oh-my-pi/pi-coding-agent` | npm | |
 | kode | npm `@shareai-lab/kode` | npm | |
-| codebuff | npm `codebuff` | npm | |
 | cline | npm `cline` | npm | |
 | vibe | PyPI `mistral-vibe` | PyPI (uv, pipx) | |
 | amp | npm `@sourcegraph/amp`, `compare = "equal"` | npm, winget `Sourcegraph.Amp` | |

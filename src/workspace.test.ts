@@ -605,3 +605,11 @@ describe("marker icon (ADR 0042)", () => {
     expect(parsed?.sessions).toHaveLength(4);
   });
 });
+
+describe("a program that left the catalog", () => {
+  it("keeps its saved session, which the window then reports as unknown", () => {
+    const saved = buildWorkspace([{ ...entry(A, "Codebuff"), profileId: "codebuff" }], A);
+    const loaded = parseWorkspace(JSON.parse(JSON.stringify(saved)));
+    expect(loaded?.sessions.map((session) => session.profileId)).toEqual(["codebuff"]);
+  });
+});

@@ -1242,9 +1242,7 @@ mod tests {
         for (id, args) in expected {
             assert_eq!(resume(id), Some(strings(args)), "{id}");
         }
-        for id in [
-            "qwen", "omp", "forge", "kode", "codebuff", "amp", "crush", "cline",
-        ] {
+        for id in ["qwen", "omp", "forge", "kode", "amp", "crush", "cline"] {
             assert_eq!(resume(id), None, "{id} has no evidence");
         }
         // A subcommand in args must come first again in resume_args, because they replace args.
@@ -1414,7 +1412,6 @@ homepage='https://example.org'
             ("pi", "npm:@earendil-works/pi-coding-agent"),
             ("omp", "npm:@oh-my-pi/pi-coding-agent"),
             ("kode", "npm:@shareai-lab/kode"),
-            ("codebuff", "npm:codebuff"),
             ("cline", "npm:cline"),
             ("vibe", "pypi:mistral-vibe"),
             ("amp", "npm:@sourcegraph/amp"),
@@ -1523,7 +1520,6 @@ homepage='https://example.org'
             ("pi", "@earendil-works/pi-coding-agent"),
             ("omp", "@oh-my-pi/pi-coding-agent"),
             ("kode", "@shareai-lab/kode"),
-            ("codebuff", "codebuff"),
             ("cline", "cline"),
             ("amp", "@sourcegraph/amp"),
         ] {
@@ -2112,6 +2108,18 @@ packages={ winget='x y' }
             (own[0].homepage.as_ref(), own[0].install_hint.as_ref()),
             (None, None)
         );
+    }
+
+    #[test]
+    fn a_profile_of_a_removed_program_stays_the_persons_own() {
+        // Codebuff left the catalog; a profile with its id keeps working as any own profile.
+        let agents = merge(vec![user("codebuff", "codebuff")], builtin().unwrap());
+        let mine: Vec<&Agent> = agents.iter().filter(|a| a.id() == "codebuff").collect();
+        assert_eq!(mine.len(), 1);
+        assert_eq!(mine[0].profile.command, "codebuff");
+        assert!(mine[0].homepage.is_none() && mine[0].install_hint.is_none());
+        assert!(!mine[0].capabilities.gate());
+        assert!(builtin().unwrap().iter().all(|a| a.id != "codebuff"));
     }
 
     #[test]
@@ -3023,7 +3031,6 @@ commands=['x']
             "pi",
             "forge",
             "kode",
-            "codebuff",
             "cline",
             "vibe",
             "droid",

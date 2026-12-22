@@ -89,7 +89,7 @@ Since 0.3.0 Hangar gives every session of an agent that accepts one a conversati
 | droid | droid | `--resume` | [Factory CLI reference](https://docs.factory.com/cli/configuration/cli-reference) |
 | aider | aider | `--restore-chat-history` | local `aider --help` 0.86.2 ([[resume-measurement]]) |
 
-No evidence and therefore no `resume_args`: qwen, omp, forge, kode, codebuff, amp, crush, cline.
+No evidence and therefore no `resume_args`: qwen, omp, forge, kode, amp, crush, cline.
 
 > [!question] Unverified
 > antigravity (`agy --continue`) is backed only by secondary sources. The web evidence for the other agents

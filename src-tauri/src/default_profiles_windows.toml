@@ -35,7 +35,7 @@
 # catalog entry (name, icon, command, arguments) and takes its place in the order of this
 # file; homepage and install command stay from the catalog. Catalog IDs include: claude,
 # codex, gemini, antigravity, copilot, cursor, kimi, qwen, kiro, opencode, aider, goose, crush, pi,
-# omp, forge, kode, codebuff, cline, vibe, droid, amp. Example:
+# omp, forge, kode, cline, vibe, droid, amp. Example:
 #
 #   [[profile]]
 #   id = "claude"

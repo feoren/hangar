@@ -42,7 +42,6 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
 | Aider | no official hook before an edit. Wrapping its internals through `PYTHONPATH` and `sitecustomize` stopped writes in a measurement; it depends on private functions [owner's decision] |
 | Kiro | hooks only through an agent definition that replaces the person's own [owner's decision] |
 | ForgeCode | no hook that can stop an edit |
-| Codebuff | discontinued on 2026-12-01 according to its npm page and README; the successor Freebuff CLI has no hooks in its source |
 | Amp | loads a project plugin, but a real run needs an account; `tool.call` never seen [UNVERIFIED] |
 | Hermes Agent | the agent runs in one gateway process per profile whose environment is frozen: a session's plugin and token would miss or leak into other sessions |
 

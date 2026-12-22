@@ -793,19 +793,6 @@ latest = { npm = "@shareai-lab/kode" }
 packages = { npm = "@shareai-lab/kode" }
 
 [[agent]]
-id = "codebuff"
-name = "Codebuff"
-commands = ["codebuff"]
-# Account required; an own endpoint only through the interactive /byok.
-model_sources_not = { openrouter = "login_required", ollama = "login_required", lmstudio = "login_required", llamaapp = "login_required", strata = "login_required", unsloth = "login_required", magnitude = "login_required" }
-icon = "Cb"
-homepage = "https://codebuff.com"
-install_windows = "npm install -g codebuff"
-install_unix = "npm install -g codebuff"
-latest = { npm = "codebuff" }
-packages = { npm = "codebuff" }
-
-[[agent]]
 id = "cline"
 name = "Cline CLI"
 # A project hook in the session's worktree.

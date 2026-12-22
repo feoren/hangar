@@ -54,7 +54,6 @@ Args are what Hangar appends after the catalog's `args`; env is set for the sess
 | Pi (`pi`) | not offered: Ollama and LM Studio only through `~/.pi/agent/models.json` | not offered: same | 16 |
 | ForgeCode (`forge`) | not offered: a provider needs an entry in its credentials file; env variables are migrated into that file once | not offered: same | 17 |
 | Kode CLI (`kode`) | not offered: models are profiles in `~/.kode.json`; `--model` only reaches print mode | not offered: same | 18 |
-| Codebuff (`codebuff`) | not offered: no model flag, account required, own endpoints only through the interactive `/byok` | not offered: same | 19 |
 | Cline CLI (`cline`) | not offered: `-P ollama -m <model>` works on the default address only (no base flag at the root) and Cline saves provider and model as its new default | not offered: same with `-P lmstudio` | 20 |
 | Mistral Vibe (`vibe`) | not offered: local models need `[[providers]]` and `[[models]]` in `config.toml`; `--model` picks a configured alias | not offered: same | 21 |
 | Droid (`droid`) | not offered: own models only in `customModels` of `~/.factory/settings.json` | not offered: same | 22 |
@@ -152,7 +151,7 @@ speaks the Gemini API. Facts read on 2026-12-07:
 | Kimi Code CLI (`kimi`) | offered: `KIMI_MODEL_*` with type `openai` and `{base}/v1` | docs only |
 | Qwen Code (`qwen`) | offered: `--auth-type openai --model {model}`, `OPENAI_BASE_URL={base}/v1`, a placeholder key, `OPENAI_MODEL={model}` | docs only |
 | Gemini CLI, Antigravity | not offered, `other_protocol` (Gemini API only) | as for LM Studio |
-| Cursor, Kiro, Codebuff | not offered, `login_required` | as for LM Studio |
+| Cursor, Kiro | not offered, `login_required` | as for LM Studio |
 | Pi, Crush, Forge, Kode, Droid, OpenClaw, OpenCode, Vibe | not offered, `config_file_only` (Crush: `config_file_only` too) | as for LM Studio |
 | Cline | not offered, `writes_user_settings` | as for LM Studio |
 | Amp | not offered, `own_models_only` | as for LM Studio |
@@ -296,7 +295,7 @@ neither. The categories ([[0022-models-and-local-llm-servers]], `src-tauri/src/m
 | --- | --- | --- |
 | `own_models_only` | only the vendor's own models | Amp |
 | `config_file_only` | the model can only be set in a configuration | Pi, Crush, Forge, Kode, Droid, OpenClaw, OpenCode, Vibe (local) |
-| `login_required` | sign-in routes requests through the vendor | Cursor, Kiro, Codebuff |
+| `login_required` | sign-in routes requests through the vendor | Cursor, Kiro |
 | `no_model_per_start` | no model choice at the start | Crush (OpenRouter) |
 | `key_as_argument_only` | the key could only go as an argument | Cline (OpenRouter) |
 | `other_protocol` | speaks the Gemini API | Gemini CLI, Antigravity |
@@ -355,9 +354,7 @@ Mistral Vibe with OpenRouter is the one entry that is not checked.
     https://github.com/tailcallhq/forgecode/blob/a22b49288856d5b3f3ca57e8532683d54a662c8c/crates/forge_repo/src/provider/provider_repo.rs
 18. Kode CLI at `2b8a532ce9a7d4ca287306eceed446373fb79002`:
     https://github.com/shareAI-lab/Kode-CLI/blob/2b8a532ce9a7d4ca287306eceed446373fb79002/apps/cli/src/entrypoints/cli/cliParser/rootAction.ts
-19. Codebuff (repository CodebuffAI/freebuff at `d1ffb2e390da0068957f946dad64f3da8c7afd45`):
-    https://github.com/CodebuffAI/freebuff/blob/d1ffb2e390da0068957f946dad64f3da8c7afd45/cli/src/cli-args.ts,
-    https://github.com/CodebuffAI/freebuff/blob/d1ffb2e390da0068957f946dad64f3da8c7afd45/cli/src/commands/byok.ts
+19. Removed with Codebuff, which was discontinued on 2026-12-01.
 20. Cline CLI: https://docs.cline.bot/cli/cli-reference.md; source `apps/cli/src/main.ts` in
     https://github.com/cline/cline at `cbc7d14`
 21. Mistral Vibe: https://docs.mistral.ai/vibe/code/cli/work-with-cli, https://docs.mistral.ai/vibe/code/cli/offline-models

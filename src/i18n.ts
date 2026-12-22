@@ -1516,8 +1516,6 @@ const de = {
     "Coding-Agent von Tailcall für dein Terminal. Quelloffen (Apache-2.0).",
   "agent.kode.description":
     "Coding-Agent von ShareAI Lab für dein Terminal. Quelloffen (Apache-2.0).",
-  "agent.codebuff.description":
-    "Coding-Agent von Freebuff für dein Terminal. Quelloffen (Apache-2.0).",
   "agent.cline.description": "Coding-Agent für dein Terminal. Quelloffen (Apache-2.0).",
   "agent.vibe.description":
     "Coding-Agent von Mistral AI für dein Terminal. Quelloffen (Apache-2.0).",
@@ -5281,8 +5279,6 @@ const en: Record<MessageKey, string> = {
     "Coding agent by Tailcall for your terminal. Open source (Apache-2.0).",
   "agent.kode.description":
     "Coding agent by ShareAI Lab for your terminal. Open source (Apache-2.0).",
-  "agent.codebuff.description":
-    "Coding agent by Freebuff for your terminal. Open source (Apache-2.0).",
   "agent.cline.description": "Coding agent for your terminal. Open source (Apache-2.0).",
   "agent.vibe.description":
     "Coding agent by Mistral AI for your terminal. Open source (Apache-2.0).",
@@ -9041,8 +9037,6 @@ const el: Record<MessageKey, string> = {
     "Πράκτορας προγραμματισμού για το τερματικό σου, από Tailcall. Ανοιχτού κώδικα (Apache-2.0).",
   "agent.kode.description":
     "Πράκτορας προγραμματισμού για το τερματικό σου, από ShareAI Lab. Ανοιχτού κώδικα (Apache-2.0).",
-  "agent.codebuff.description":
-    "Πράκτορας προγραμματισμού για το τερματικό σου, από Freebuff. Ανοιχτού κώδικα (Apache-2.0).",
   "agent.cline.description":
     "Πράκτορας προγραμματισμού για το τερματικό σου. Ανοιχτού κώδικα (Apache-2.0).",
   "agent.vibe.description":
@@ -12859,8 +12853,6 @@ const es: Record<MessageKey, string> = {
     "Agente de programación de Tailcall para tu terminal. Código abierto (Apache-2.0).",
   "agent.kode.description":
     "Agente de programación de ShareAI Lab para tu terminal. Código abierto (Apache-2.0).",
-  "agent.codebuff.description":
-    "Agente de programación de Freebuff para tu terminal. Código abierto (Apache-2.0).",
   "agent.cline.description":
     "Agente de programación para tu terminal. Código abierto (Apache-2.0).",
   "agent.vibe.description":
@@ -16662,8 +16654,6 @@ const fr: Record<MessageKey, string> = {
     "Agent de programmation conçu par Tailcall pour ton terminal. Open source (Apache-2.0).",
   "agent.kode.description":
     "Agent de programmation conçu par ShareAI Lab pour ton terminal. Open source (Apache-2.0).",
-  "agent.codebuff.description":
-    "Agent de programmation conçu par Freebuff pour ton terminal. Open source (Apache-2.0).",
   "agent.cline.description": "Agent de programmation pour ton terminal. Open source (Apache-2.0).",
   "agent.vibe.description":
     "Agent de programmation conçu par Mistral AI pour ton terminal. Open source (Apache-2.0).",
@@ -20472,8 +20462,6 @@ const it: Record<MessageKey, string> = {
     "Agente di programmazione di Tailcall per il tuo terminale. Open source (Apache-2.0).",
   "agent.kode.description":
     "Agente di programmazione di ShareAI Lab per il tuo terminale. Open source (Apache-2.0).",
-  "agent.codebuff.description":
-    "Agente di programmazione di Freebuff per il tuo terminale. Open source (Apache-2.0).",
   "agent.cline.description":
     "Agente di programmazione per il tuo terminale. Open source (Apache-2.0).",
   "agent.vibe.description":
@@ -24260,8 +24248,6 @@ const ja: Record<MessageKey, string> = {
     "Tailcall が開発したターミナル向けコーディングエージェント。オープンソース（Apache-2.0）。",
   "agent.kode.description":
     "ShareAI Lab が開発したターミナル向けコーディングエージェント。オープンソース（Apache-2.0）。",
-  "agent.codebuff.description":
-    "Freebuff が開発したターミナル向けコーディングエージェント。オープンソース（Apache-2.0）。",
   "agent.cline.description":
     "ターミナル向けコーディングエージェント。オープンソース（Apache-2.0）。",
   "agent.vibe.description":
@@ -28027,8 +28013,6 @@ const pl: Record<MessageKey, string> = {
     "Agent programistyczny od Tailcall do twojego terminala. Open source (Apache-2.0).",
   "agent.kode.description":
     "Agent programistyczny od ShareAI Lab do twojego terminala. Open source (Apache-2.0).",
-  "agent.codebuff.description":
-    "Agent programistyczny od Freebuff do twojego terminala. Open source (Apache-2.0).",
   "agent.cline.description":
     "Agent programistyczny do twojego terminala. Open source (Apache-2.0).",
   "agent.vibe.description":
@@ -31776,8 +31760,6 @@ const pt: Record<MessageKey, string> = {
     "Agente de programação criado por Tailcall para o seu terminal. Código aberto (Apache-2.0).",
   "agent.kode.description":
     "Agente de programação criado por ShareAI Lab para o seu terminal. Código aberto (Apache-2.0).",
-  "agent.codebuff.description":
-    "Agente de programação criado por Freebuff para o seu terminal. Código aberto (Apache-2.0).",
   "agent.cline.description":
     "Agente de programação para o seu terminal. Código aberto (Apache-2.0).",
   "agent.vibe.description":
@@ -35531,8 +35513,6 @@ const ru: Record<MessageKey, string> = {
     "Агент программирования от Tailcall для твоего терминала. Открытый код (Apache-2.0).",
   "agent.kode.description":
     "Агент программирования от ShareAI Lab для твоего терминала. Открытый код (Apache-2.0).",
-  "agent.codebuff.description":
-    "Агент программирования от Freebuff для твоего терминала. Открытый код (Apache-2.0).",
   "agent.cline.description":
     "Агент программирования для твоего терминала. Открытый код (Apache-2.0).",
   "agent.vibe.description":
@@ -39260,8 +39240,6 @@ const tr: Record<MessageKey, string> = {
     "Tailcall tarafından geliştirilen, terminalin için kodlama ajanı. Açık kaynak (Apache-2.0).",
   "agent.kode.description":
     "ShareAI Lab tarafından geliştirilen, terminalin için kodlama ajanı. Açık kaynak (Apache-2.0).",
-  "agent.codebuff.description":
-    "Freebuff tarafından geliştirilen, terminalin için kodlama ajanı. Açık kaynak (Apache-2.0).",
   "agent.cline.description": "Terminalin için kodlama ajanı. Açık kaynak (Apache-2.0).",
   "agent.vibe.description":
     "Mistral AI tarafından geliştirilen, terminalin için kodlama ajanı. Açık kaynak (Apache-2.0).",
@@ -42900,7 +42878,6 @@ const zh: Record<MessageKey, string> = {
   "agent.omp.description": "由 Stencil Labs 开发的终端编程智能体。开源（MIT）。",
   "agent.forge.description": "由 Tailcall 开发的终端编程智能体。开源（Apache-2.0）。",
   "agent.kode.description": "由 ShareAI Lab 开发的终端编程智能体。开源（Apache-2.0）。",
-  "agent.codebuff.description": "由 Freebuff 开发的终端编程智能体。开源（Apache-2.0）。",
   "agent.cline.description": "终端编程智能体。开源（Apache-2.0）。",
   "agent.vibe.description": "由 Mistral AI 开发的终端编程智能体。开源（Apache-2.0）。",
   "agent.droid.description": "由 Factory 开发的终端编程智能体。",

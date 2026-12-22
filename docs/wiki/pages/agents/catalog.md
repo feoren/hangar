@@ -111,6 +111,6 @@ requires an icon for every catalog id and allows only small static SVG (no scrip
 entities or links).
 
 > [!question] Unverified
-> For many agents there is no evidence yet that they run natively on Windows (Gemini, ForgeCode, Codebuff, Cline,
+> For many agents there is no evidence yet that they run natively on Windows (Gemini, ForgeCode, Cline,
 > Droid, Amp, OpenCode), nor that they start interactively without arguments (Gemini, Kimi, Qwen, OpenCode,
 > Crush, Kode, Aider). According to its docs, Goose starts with `goose session`.

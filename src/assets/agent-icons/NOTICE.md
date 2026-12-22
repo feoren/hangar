@@ -38,7 +38,6 @@ checks this and that no two icons share their letters.
 | `omp.svg`         | Oh My Pi                     | OP      | Hangar palette (violet)                          |
 | `forge.svg`       | ForgeCode                    | F       | orange, as on forgecode.dev                      |
 | `kode.svg`        | Kode CLI                     | Ko      | Hangar palette (blue)                            |
-| `codebuff.svg`    | Codebuff                     | Cb      | Hangar palette (rose)                            |
 | `cline.svg`       | Cline CLI                    | Cl      | wine red, chosen for Hangar                      |
 | `vibe.svg`        | Mistral Vibe (Mistral AI)    | V       | ochre, chosen for Hangar                         |
 | `droid.svg`       | Droid (Factory)              | D       | orange, as on factory.ai                         |

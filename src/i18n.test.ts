@@ -268,7 +268,6 @@ describe("catalog agent descriptions", () => {
       omp: "MIT",
       forge: "Apache-2.0",
       kode: "Apache-2.0",
-      codebuff: "Apache-2.0",
       cline: "Apache-2.0",
       vibe: "Apache-2.0",
       droid: null,

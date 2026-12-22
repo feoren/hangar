@@ -150,7 +150,6 @@ Hangar offers `low`, `medium` and `high` for an OpenRouter model whose `supporte
 | Kiro CLI (`kiro-cli`) | hosted models only, sign-in required | [[local-models-per-agent]] (source 12 there) |
 | ForgeCode (`forge`) | a provider needs an entry in its credentials file | [[local-models-per-agent]] (source 17 there) |
 | Kode CLI (`kode`) | models are profiles in `~/.kode.json` | [[local-models-per-agent]] (source 18 there) |
-| Codebuff (`codebuff`) | account required, own endpoints only through the interactive `/byok` | [[local-models-per-agent]] (source 19 there) |
 | OpenClaw (`openclaw tui --local`) | no model or provider flag on `openclaw tui` | [[local-models-per-agent]] (source 24 there) |
 
 Mistral Vibe (`vibe`) was not checked for OpenRouter; Settings > Providers shows it as "not checked".
