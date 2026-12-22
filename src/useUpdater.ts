@@ -122,6 +122,11 @@ export function useUpdater(currentVersion: string | null, autoCheck: boolean) {
         setState({ kind: "external", version: update.version, how: "managed" });
         return;
       }
+      // Before the download: it would run to the end and then fail on the file system.
+      if (await api.appUpdateBlocked().catch(() => false)) {
+        setState({ kind: "error", message: t("update.readOnlyApp") });
+        return;
+      }
       await update.download((event) => {
         if (event.event === "Started") {
           total = event.data.contentLength ?? 0;

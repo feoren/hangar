@@ -599,6 +599,8 @@ export const fr: Dictionary = {
     "Installer Hangar {version}. Les sessions actives sont fermées puis restaurées.",
   "update.pillHintEnds": "Installer Hangar {version}. Les sessions actives seront fermées.",
   "update.failed": "Échec de la mise à jour : {error}",
+  "update.readOnlyApp":
+    "Hangar ne peut pas se mettre à jour depuis cet emplacement. Quittez Hangar, déplacez l'application dans le dossier Applications et lancez-la depuis là.",
   "update.inSidebar":
     "Mise à jour {version} disponible. Tu peux l'installer depuis la barre latérale.",
   "update.managed":

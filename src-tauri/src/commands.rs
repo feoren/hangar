@@ -16,6 +16,7 @@ use crate::agent_defs::{self, AgentDef, DefError, Library};
 use crate::agent_figures::{FigureError, FigureInput, FigureStore, FigureView};
 use crate::agent_models::{DefProgram, ModelChoice};
 use crate::agent_provision;
+use crate::app_location;
 use crate::arena::{self, ArenaError};
 use crate::brain::{self, BrainError, BrainGraph};
 use crate::bundled_agents;
@@ -6345,6 +6346,13 @@ pub async fn family_open_page(
 #[tauri::command]
 pub fn third_party_notices() -> &'static str {
     notices::THIRD_PARTY_NOTICES
+}
+
+/// Whether an update cannot replace the app where it lies: a macOS app started from the `.dmg`
+/// or translocated (app_location.rs).
+#[tauri::command]
+pub fn app_update_blocked() -> bool {
+    app_location::update_blocked()
 }
 
 /// The windows with a notes area: the main window and the detached panel.

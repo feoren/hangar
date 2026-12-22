@@ -2848,3 +2848,8 @@ Built .deb and .rpm on Ubuntu 22.04 and ran install and update in Debian, Ubuntu
 openSUSE root file systems; read how the updater plugin installs packages and why Hangar does it
 itself; built `hangar-desktop-bin` on Arch. The polkit dialog on a desktop is still open.
 Pages changed: [[linux-packages-measurement]], [[linux-bundling-reading]], [[0013-linux-release]], [[release-rollout]], index.
+
+## [2026-12-22] ingest | macOS: ready for the first release
+UTF-8 locale for sessions, no update from a read-only or translocated app, a CI start test with a
+real session, keychain and updater tests, notarization of the .dmg. Nothing run on a Mac yet.
+Pages changed: [[macos-signing-reading]], [[0017-macos-release]], [[release-rollout]], index.

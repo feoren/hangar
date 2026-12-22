@@ -12,6 +12,7 @@ pub mod agent_provision;
 pub mod agent_seen;
 pub mod agent_settings;
 pub mod agent_turns;
+pub mod app_location;
 pub mod app_menu;
 pub mod arena;
 pub mod avatar;
@@ -1306,6 +1307,7 @@ pub fn run() -> tauri::Result<()> {
             commands::hangar_drive_open,
             commands::family_open_page,
             commands::third_party_notices,
+            commands::app_update_blocked,
         ])
         .build(tauri::generate_context!())?;
 

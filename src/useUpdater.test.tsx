@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   check: vi.fn<(options?: { target?: string }) => Promise<unknown>>(),
   relaunch: vi.fn(() => Promise.resolve()),
   updateSource: vi.fn<() => Promise<{ channel: string; target: string | null }>>(),
+  blocked: vi.fn<() => Promise<boolean>>(),
   installPackageUpdate:
     vi.fn<(rid: number, onProgress: (percent: number | null) => void) => Promise<string>>(),
 }));
@@ -18,7 +19,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: mocks.check }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: mocks.relaunch }));
 vi.mock("./api", () => ({
-  api: { updateSource: mocks.updateSource, installPackageUpdate: mocks.installPackageUpdate },
+  api: {
+    updateSource: mocks.updateSource,
+    installPackageUpdate: mocks.installPackageUpdate,
+    appUpdateBlocked: mocks.blocked,
+  },
   errorText: (error: unknown) => String(error),
 }));
 vi.mock("./usageStats", () => ({ countFeatureNow: vi.fn(() => Promise.resolve()) }));
@@ -92,6 +97,7 @@ beforeEach(() => {
   mocks.relaunch.mockClear();
   mocks.updateSource.mockReset().mockResolvedValue({ channel: "plugin", target: null });
   mocks.installPackageUpdate.mockReset();
+  mocks.blocked.mockReset().mockResolvedValue(false);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -131,6 +137,20 @@ describe("useUpdater", () => {
       pending.fail(new Error("offline"));
     });
     expect(kind()).toBe("error");
+  });
+
+  it("downloads nothing when the app cannot be replaced where it lies", async () => {
+    const download = vi.fn(() => Promise.resolve());
+    mocks.check.mockResolvedValueOnce({ download });
+    mocks.blocked.mockResolvedValue(true);
+    await run(true);
+    const found = hook().state;
+    if (found.kind !== "available") throw new Error("an update should be on offer");
+    await act(async () => {
+      await hook().install(found.update);
+    });
+    expect(kind()).toBe("error");
+    expect(download).not.toHaveBeenCalled();
   });
 
   it("keeps an install under way when a check fails meanwhile", async () => {

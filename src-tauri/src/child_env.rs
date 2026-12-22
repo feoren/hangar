@@ -274,6 +274,25 @@ pub fn apply(
             Change::Remove(key) => target.remove(key),
         }
     }
+    let own = inherited.iter().map(|(n, v)| (n.as_str(), v.as_str()));
+    let profile = profile_env.iter().map(|(n, v)| (n.as_str(), v.as_str()));
+    if needs_utf8_ctype(cfg!(target_os = "macos"), own.chain(profile)) {
+        target.set("LC_CTYPE", "UTF-8");
+    }
+}
+
+/// A macOS app started from the Dock or Finder has no locale variable at all, so its sessions
+/// would run in the C locale and garble every non-ASCII character (`less`, `git log`, line
+/// editing). Terminal apps set one themselves; `LC_CTYPE=UTF-8` changes the character set only
+/// and exists on macOS only. Any locale the user or the profile has set wins.
+pub fn needs_utf8_ctype<'a>(
+    macos: bool,
+    variables: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> bool {
+    macos
+        && !variables.into_iter().any(|(name, value)| {
+            matches!(name, "LC_ALL" | "LC_CTYPE" | "LANG") && !value.is_empty()
+        })
 }
 
 /// The names a helper program must not inherit: the calling agent session's markers, the gate's
@@ -552,6 +571,16 @@ mod tests {
         assert!(!all
             .iter()
             .any(|c| matches!(c, Change::Set(NO_CWD_IN_EXE_PATH, _))));
+    }
+
+    #[test]
+    fn a_mac_session_without_any_locale_gets_utf8() {
+        assert!(needs_utf8_ctype(true, [("PATH", "/bin")]));
+        assert!(needs_utf8_ctype(true, [("LANG", "")]));
+        for name in ["LANG", "LC_ALL", "LC_CTYPE"] {
+            assert!(!needs_utf8_ctype(true, [(name, "de_DE.UTF-8")]), "{name}");
+        }
+        assert!(!needs_utf8_ctype(false, [("PATH", "/bin")]));
     }
 
     #[test]

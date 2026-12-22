@@ -587,6 +587,8 @@ export const tr: Dictionary = {
     "Hangar {version} sürümünü yükle. Çalışan oturumlar kapanır ve sonra geri yüklenir.",
   "update.pillHintEnds": "Hangar {version} sürümünü yükle. Çalışan oturumlar kapatılacak.",
   "update.failed": "Güncelleme başarısız: {error}",
+  "update.readOnlyApp":
+    "Hangar buradan kendini güncelleyemiyor. Hangar'dan çıkın, uygulamayı Uygulamalar klasörüne taşıyın ve oradan başlatın.",
   "update.inSidebar": "Güncelleme var: {version}. Kenar çubuğundan yükleyebilirsin.",
   "update.managed": "Hangar {version} çıktı. Güncelleme paket yöneticinden gelir.",
   "update.manual": "Hangar {version} çıktı. Yeni paketi indir ve ilk seferki gibi kur.",

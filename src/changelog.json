@@ -74,17 +74,17 @@
         "zh": "Linux：如果桌面不显示通知区域，关闭窗口现在会将其最小化，而不是隐藏到找不回来。"
       },
       {
-        "de": "Linux: Fedora und openSUSE haben ein eigenes Paket (.rpm). Ab dieser Version aktualisierst du das .deb und das .rpm in Hangar, mit dem Administratorpasswort. Ein älteres .deb ersetzt du dafür noch einmal von Hand.",
-        "en": "Linux: Fedora and openSUSE get a package of their own (.rpm). From this version on, you update the .deb and the .rpm inside Hangar, with the administrator password. Replace an older .deb by hand once more to get there.",
-        "el": "Linux: Το Fedora και το openSUSE έχουν δικό τους πακέτο (.rpm). Από αυτή την έκδοση και μετά, το .deb και το .rpm ενημερώνονται μέσα από το Hangar, με τον κωδικό διαχειριστή. Ένα παλιότερο .deb χρειάζεται να το αντικαταστήσεις άλλη μία φορά με το χέρι.",
-        "es": "Linux: Fedora y openSUSE tienen su propio paquete (.rpm). A partir de esta versión, el .deb y el .rpm se actualizan desde Hangar, con la contraseña de administrador. Un .deb anterior tienes que reemplazarlo a mano una última vez.",
-        "fr": "Linux : Fedora et openSUSE ont leur propre paquet (.rpm). À partir de cette version, le .deb et le .rpm se mettent à jour dans Hangar, avec le mot de passe administrateur. Un .deb plus ancien est à remplacer une dernière fois à la main.",
-        "it": "Linux: Fedora e openSUSE hanno un pacchetto tutto loro (.rpm). Da questa versione aggiorni il .deb e il .rpm dentro Hangar, con la password di amministratore. Un .deb più vecchio va sostituito a mano ancora una volta.",
+        "de": "Linux: Fedora und openSUSE haben ein eigenes Paket (.rpm). .deb und .rpm aktualisierst du jetzt in Hangar; ein älteres .deb ersetzt du noch einmal von Hand.",
+        "en": "Linux: Fedora and openSUSE get their own package (.rpm). The .deb and .rpm now update inside Hangar; replace an older .deb by hand one last time.",
+        "el": "Linux: δικό τους πακέτο (.rpm) για Fedora και openSUSE. Τα .deb και .rpm ενημερώνονται μέσα από το Hangar· ένα παλιό .deb το αλλάζεις μία φορά με το χέρι.",
+        "es": "Linux: Fedora y openSUSE tienen su propio paquete (.rpm). El .deb y el .rpm se actualizan en Hangar; un .deb anterior se reemplaza a mano una última vez.",
+        "fr": "Linux : Fedora et openSUSE ont leur paquet (.rpm). Le .deb et le .rpm se mettent à jour dans Hangar ; un ancien .deb se remplace une dernière fois à la main.",
+        "it": "Linux: Fedora e openSUSE hanno il loro pacchetto (.rpm). Il .deb e il .rpm si aggiornano in Hangar; un .deb più vecchio va sostituito a mano un'ultima volta.",
         "ja": "Linux: Fedora と openSUSE 用のパッケージ（.rpm）ができました。このバージョンからは、管理者パスワードを入力して .deb と .rpm を Hangar の中から更新できます。以前の .deb は、もう一度だけ手動で入れ替えてください。",
-        "pl": "Linux: Fedora i openSUSE mają własny pakiet (.rpm). Od tej wersji pakiety .deb i .rpm aktualizujesz w Hangarze, podając hasło administratora. Starszy pakiet .deb trzeba jeszcze raz wymienić ręcznie.",
-        "pt": "Linux: o Fedora e o openSUSE têm um pacote próprio (.rpm). A partir desta versão, você atualiza o .deb e o .rpm dentro do Hangar, com a senha de administrador. Um .deb mais antigo precisa ser substituído à mão mais uma vez.",
-        "ru": "Linux: для Fedora и openSUSE есть свой пакет (.rpm). Начиная с этой версии пакеты .deb и .rpm обновляются прямо в Hangar, с паролем администратора. Более старый .deb нужно ещё раз заменить вручную.",
-        "tr": "Linux: Fedora ve openSUSE'nin artık kendi paketi (.rpm) var. Bu sürümden itibaren .deb ve .rpm paketlerini yönetici parolasıyla Hangar içinden güncelliyorsun. Daha eski bir .deb paketini bir kez daha elle değiştirmen gerekiyor.",
+        "pl": "Linux: Fedora i openSUSE mają własny pakiet (.rpm). Pakiety .deb i .rpm aktualizujesz w Hangarze; starszy .deb trzeba jeszcze raz wymienić ręcznie.",
+        "pt": "Linux: Fedora e openSUSE têm um pacote próprio (.rpm). O .deb e o .rpm são atualizados no Hangar; um .deb antigo precisa ser trocado à mão uma última vez.",
+        "ru": "Linux: для Fedora и openSUSE есть свой пакет (.rpm). Пакеты .deb и .rpm обновляются прямо в Hangar; старый .deb нужно ещё раз заменить вручную.",
+        "tr": "Linux: Fedora ve openSUSE'nin kendi paketi (.rpm) var. .deb ve .rpm artık Hangar içinden güncelleniyor; eski bir .deb'i son kez elle değiştirmen gerekiyor.",
         "zh": "Linux：Fedora 和 openSUSE 有了专用软件包（.rpm）。从这个版本起，输入管理员密码即可在 Hangar 里更新 .deb 和 .rpm。旧版 .deb 还需要再手动更换一次。"
       },
       {

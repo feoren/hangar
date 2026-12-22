@@ -289,7 +289,9 @@ Gatekeeper blocks the first start of a downloaded copy ([[macos-release-reading]
 The download page should say so once macOS ships.
 
 **With an Apple Developer account** (Developer Program membership, a "Developer ID Application"
-certificate) only repository secrets are added, no file changes ([[0017-macos-release]]):
+certificate) only repository secrets are added, no file changes ([[0017-macos-release]]). The job
+then also notarizes and staples the `.dmg` and fails when a ticket or Gatekeeper's consent is
+missing ([[macos-signing-reading]]):
 
 | Secret | Content |
 | --- | --- |

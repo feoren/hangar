@@ -316,6 +316,7 @@ const COMMANDS: &[&str] = &[
     "hangar_drive_open",
     "family_open_page",
     "third_party_notices",
+    "app_update_blocked",
 ];
 
 fn main() {

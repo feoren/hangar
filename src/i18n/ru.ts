@@ -589,6 +589,8 @@ export const ru: Dictionary = {
     "Установить Hangar {version}. Запущенные сеансы закроются и потом восстановятся.",
   "update.pillHintEnds": "Установить Hangar {version}. Запущенные сеансы будут закрыты.",
   "update.failed": "Не удалось обновить: {error}",
+  "update.readOnlyApp":
+    "Отсюда Hangar не может обновиться. Закройте Hangar, переместите приложение в папку «Программы» и запустите его оттуда.",
   "update.inSidebar": "Доступно обновление {version}. Установить его можно на боковой панели.",
   "update.managed": "Вышел Hangar {version}. Обновление придёт через твой менеджер пакетов.",
   "update.manual":
