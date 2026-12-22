@@ -138,22 +138,30 @@ mod tests {
 
     #[test]
     fn what_a_slow_tool_started_is_killed_with_it() {
-        // As npm's shims do: the program that does the work is a child of the one started.
+        // As npm's shims do: the program that does the work is a child of the one started. It
+        // leaves a mark every second for far longer than the limit, so a busy computer that wakes
+        // this thread late still finds it running.
         let dir = crate::test_support::TempDir::new("bounded-tree");
-        let marker = dir.path().join("late.txt");
+        let marks = dir.path().join("marks.txt");
         let mut command;
         if cfg!(windows) {
-            let inner = "@ping -n 3 127.0.0.1 >nul\r\n@echo late>late.txt\r\n";
+            // Named in full: cargo's PATH can pass 8191 characters, and cmd then finds nothing in it.
+            let inner =
+                "@for /L %%i in (1,1,30) do @(echo x>>marks.txt& %SystemRoot%\\System32\\ping.exe -n 2 127.0.0.1 >nul)\r\n";
             std::fs::write(dir.path().join("inner.cmd"), inner).unwrap();
             command = Command::new("cmd");
-            command.args(["/C", "cmd /C inner.cmd"]);
+            command.args(["/C", r"cmd /C .\inner.cmd"]);
         } else {
             command = Command::new("/bin/sh");
-            command.args(["-c", "/bin/sh -c 'sleep 2; echo late > late.txt'; true"]);
+            let inner = "for i in $(seq 30); do echo x >> marks.txt; sleep 1; done";
+            command.args(["-c", &format!("/bin/sh -c '{inner}'; true")]);
         }
         command.current_dir(dir.path());
-        assert_eq!(output_of(command, Duration::from_millis(500)), None);
-        thread::sleep(Duration::from_secs(4));
-        assert!(!marker.exists(), "the child outlived the time limit");
+        assert_eq!(output_of(command, Duration::from_secs(3)), None);
+        let written = || std::fs::metadata(&marks).map_or(0, |file| file.len());
+        let at_the_limit = written();
+        assert_ne!(at_the_limit, 0, "the child never ran");
+        thread::sleep(Duration::from_secs(3));
+        assert_eq!(written(), at_the_limit, "the child outlived the time limit");
     }
 }

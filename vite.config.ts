@@ -42,6 +42,8 @@ export default defineConfig({
   },
   test: {
     setupFiles: ["src/i18n/testSetup.ts"],
+    // The Intel Mac runner of the CI needs several times as long as a desktop computer.
+    testTimeout: 30_000,
     exclude: [...configDefaults.exclude, "**/.claude/**", "output/**", "release/**"],
   },
 });

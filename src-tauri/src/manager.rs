@@ -5688,8 +5688,9 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
     fn fake_opencode(dir: &Path, code: u8, wait: u8) -> PathBuf {
         if cfg!(windows) {
             let path = dir.join("opencode.cmd");
+            // Named in full: cargo's PATH can pass 8191 characters, and cmd then finds nothing in it.
             let text = format!(
-                "@echo off\r\nif {wait} GTR 0 ping -n {} 127.0.0.1 >nul\r\n\
+                "@echo off\r\nif {wait} GTR 0 %SystemRoot%\\System32\\ping.exe -n {} 127.0.0.1 >nul\r\n\
                  if \"%1\"==\"models\" (type models.txt & exit /b {code})\r\n\
                  type config.json\r\n",
                 wait + 1
