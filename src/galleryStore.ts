@@ -1,4 +1,4 @@
-// Opening the gallery from anywhere (the File menu, the Settings pages for programs, sub-agents
+// Opening the gallery from anywhere (the Tools menu, the Settings pages for programs, sub-agents
 // and skills) without passing handlers through the tree: a small store holds what to show, the
 // host in the app window renders it. Also whether the gallery is offered at all, and the signal
 // that an entry was taken, so the lists it ends up in read themselves again.

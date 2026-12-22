@@ -15,7 +15,7 @@ result; "Take over" brings the winner's changes into the project folder as uncom
 
 ## Flow
 
-1. The arena dialog (File menu, quick access through the menu entry, a small button beside the
+1. The arena dialog (Tools menu, quick access through the menu entry, a small button beside the
    project folder card in NEW SESSION) takes the task, 2 to 4 agents (programs that are not a known
    shell, `shellKind`), a project folder inside a git repository (`worktreeChance` of the start
    places) and an optional test command.

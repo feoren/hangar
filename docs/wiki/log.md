@@ -2769,3 +2769,7 @@ Pages changed: [[0040-second-brain]].
 ## [2026-12-22] decision | What a body of the second brain may cost
 A body has at most 200,000 triangles and 64 parts however many folders the project has, and layout with body aims at 60 ms. Planets, corals, mushrooms and branches get coarser as folders multiply; small planets of an orbit share a part. Before and after measured at up to 700 folders.
 Pages changed: [[0040-second-brain]].
+
+## [2026-12-22] update | The app menu in six groups
+The menu behind the three-line button gained "Session" (what acts on the active session) and "Tools" (quick access, sending to several, quick note, arena, gallery, costs, daily review, worktree cleanup); snap layouts and text size became submenus of View. The arrangement is data in `src/appMenuGroups.ts`, and submenus stay inside the window. Places named in the pages follow it.
+Pages changed: [[0011-work-log-and-daily-review]], [[0044-pane-content]], [[0049-community-gallery]], [[agent-arena]], [[agent-workflow-features]], [[costs-and-handover]].

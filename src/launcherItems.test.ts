@@ -218,6 +218,38 @@ describe("quick access beyond sessions", () => {
     expect(fromMenu.every((item) => item.section === "commands")).toBe(true);
   });
 
+  it("finds the entries of submenus and says where a short name belongs", () => {
+    const t = createTranslator("en");
+    const run = vi.fn();
+    const menu: MenuGroup[] = [
+      {
+        label: t("menu.view"),
+        items: [
+          {
+            type: "submenu",
+            label: t("rowLines.label"),
+            items: [{ type: "action", label: t("rowLines.four"), run }],
+          },
+          {
+            type: "submenu",
+            label: t("settings.fontSize"),
+            items: [
+              { type: "action", label: t("menu.fontBigger"), shortcut: "Ctrl+Plus", run },
+              { type: "action", label: t("menu.fontReset"), run },
+            ],
+          },
+        ],
+      },
+    ];
+    const items = buildLauncherItems(context({ menu }));
+    const fromMenu = items.filter((item) => item.key.startsWith("menu:"));
+    expect(fromMenu.map((item) => [item.label, item.detail, item.keywords])).toEqual([
+      ["4 lines", "View › Lines per session", "View › Lines per session"],
+      ["Larger text", "Ctrl+Plus", "View › Text size"],
+      ["Default text size", "View › Text size", "View › Text size"],
+    ]);
+  });
+
   it("lists files, not folders, by name with their folder", () => {
     const open = vi.fn();
     const items = fileItems(

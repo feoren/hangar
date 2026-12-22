@@ -160,6 +160,27 @@ export function fitInViewport(
   };
 }
 
+/** Gap between a menu level and its submenu; the submenu's padding and border above its first row. */
+const SUBMENU_GAP = 2;
+const SUBMENU_INSET = 5;
+
+/**
+ * Where a submenu goes: right of its menu level and level with its row; left of the level when it
+ * does not fit on the right, over the level when neither side has room. Always inside the window.
+ */
+export function submenuPlace(
+  beside: { left: number; right: number; top: number },
+  size: { width: number; height: number },
+  viewport: { width: number; height: number },
+  margin = 8,
+): PointerPoint {
+  const right = beside.right + SUBMENU_GAP;
+  const left = beside.left - SUBMENU_GAP - size.width;
+  const fitsRight = right + size.width + margin <= viewport.width;
+  const x = fitsRight || left < margin ? right : left;
+  return fitInViewport({ x, y: beside.top - SUBMENU_INSET }, size, viewport, margin);
+}
+
 /**
  * What a key does to the buttons at the end of a menu row (a folder's star and color,
  * "+ Worktree"): focus the button at `at` (-1: the row itself) or run it.

@@ -68,7 +68,10 @@ export interface SplitView {
    * layout picker); the other panes keep their sessions where they can.
    */
   place: (id: number, layout: LayoutId, zone: number) => void;
-  /** Double click on a pane header: show only this session (View menu brings the split back). */
+  /**
+   * Double click on a pane header: show only this session (View > Snap layouts brings the split
+   * back).
+   */
   maximize: (id: number) => void;
   /**
    * Shows a remembered arrangement (a work state): this layout with `slots` as its panes (as many

@@ -40,7 +40,8 @@ import {
   type StartPrompt,
   type Worktree,
 } from "./api";
-import type { MenuGroup, MenuItem } from "./AppMenu";
+import type { MenuItem } from "./AppMenu";
+import { appMenuGroups, type AppMenuEntries } from "./appMenuGroups";
 import {
   systemClock,
   type AttentionConfig,
@@ -3209,8 +3210,8 @@ export function App() {
     focusTerminal();
   };
   /**
-   * The View menu's switches for the views in a pane (ADR 0044): only in the split view and only
-   * for a view that can show; switching one on takes the last pane beside the focused one.
+   * The switches of View > Snap layouts for the views in a pane (ADR 0044): only in the split view
+   * and only for a view that can show; switching one on takes the last pane beside the focused one.
    */
   const paneViewMenuItems = (): MenuItem[] => {
     if (splitView.layout === "single" || state.sessions.length === 0) return [];
@@ -7021,485 +7022,447 @@ export function App() {
     setBrainOpen(false);
     focusTerminal();
   };
-  const menu: MenuGroup[] = [
-    {
-      label: t("menu.file"),
+  // What each entry does; where it stands is said in appMenuGroups.ts.
+  const menuEntries: AppMenuEntries = {
+    newSession: {
+      type: "submenu",
+      label: t("menu.newSession"),
+      disabled: startable.length === 0,
+      items: startable.map((profile) => {
+        const version = programs.versions.get(profile.id);
+        const latest = availableVersion(programUpdates.updates, profile.id);
+        const detail =
+          version === undefined ? undefined : latest === null ? version : `${version} → ${latest}`;
+        return {
+          type: "action",
+          label: profile.name,
+          ...(detail === undefined ? {} : { detail }),
+          run: () => {
+            startHere(profile);
+          },
+        };
+      }),
+    },
+    newSessionWith: {
+      type: "action",
+      label: nextProgram
+        ? t("menu.newSessionWith", { name: nextProgram.name })
+        : t("menu.newSession"),
+      shortcut: keys("newSession"),
+      disabled: nextProgram === undefined,
+      run: () => {
+        perform("newSession");
+      },
+    },
+    reopenRecent: {
+      type: "action",
+      label: t("menu.reopenRecent"),
+      shortcut: keys("reopenRecent"),
+      disabled: recentShown.length === 0,
+      run: () => {
+        perform("reopenRecent");
+      },
+    },
+    pickFolder: { type: "action", label: t("menu.pickCwd"), run: () => void pickCwd() },
+    launcher: {
+      type: "action",
+      label: t("menu.launcher"),
+      shortcut: keys("launcher"),
+      run: () => {
+        perform("launcher");
+      },
+    },
+    broadcast: {
+      type: "action",
+      label: t("menu.broadcast"),
+      disabled: broadcastable.length === 0,
+      run: () => {
+        setDialog("broadcast");
+      },
+    },
+    // Hidden, not greyed out, while fewer than two agents are installed.
+    arena: arenaOpenable ? { type: "action", label: t("arena.menu"), run: openArena } : null,
+    // Only while the start folder's repository is on GitHub and gh is signed in.
+    issueSession:
+      openIssueDialog !== null
+        ? { type: "action", label: t("github.issueMenu"), run: openIssueDialog }
+        : null,
+    rememberWork: {
+      type: "action",
+      label: t("workState.save"),
+      disabled: !canRemember,
+      run: rememberNow,
+    },
+    saveTemplate: {
+      type: "action",
+      label: t("templates.save"),
+      disabled: openSaveTemplate === null,
+      run: () => {
+        openSaveTemplate?.();
+      },
+    },
+    // Hidden without git: listing and removing worktrees runs git, so the dialog could only
+    // show a failed list.
+    worktreeCleanup: noGit
+      ? null
+      : {
+          type: "action",
+          label: t("menu.worktreeCleanup"),
+          run: () => {
+            setDialog("worktreeCleanup");
+          },
+        },
+    renameSession: {
+      type: "action",
+      label: t("menu.renameSession"),
+      disabled: noActive,
+      run: () => {
+        if (activeSession) startRename(activeSession.id);
+      },
+    },
+    marker: {
+      type: "action",
+      label: t("menu.marker"),
+      disabled: noActive,
+      run: () => {
+        if (activeSession) setMarkerId(activeSession.id);
+      },
+    },
+    pin: {
+      type: "action",
+      label: activeSession?.pinned === true ? t("session.unpin") : t("session.pin"),
+      disabled: noActive,
+      run: () => {
+        if (activeSession) runSessionAction("pin", activeSession.id);
+      },
+    },
+    restartSession: {
+      type: "action",
+      label: t("menu.restartSession"),
+      disabled: activeSession?.status !== "exited",
+      run: () => {
+        if (activeSession) void restart(activeSession.id);
+      },
+    },
+    exportSession: {
+      type: "submenu",
+      label: t("menu.exportSession"),
+      disabled: noActive,
       items: [
         {
-          type: "submenu",
-          label: t("menu.newSession"),
-          disabled: startable.length === 0,
-          items: startable.map((profile) => {
-            const version = programs.versions.get(profile.id);
-            const latest = availableVersion(programUpdates.updates, profile.id);
-            const detail =
-              version === undefined
-                ? undefined
-                : latest === null
-                  ? version
-                  : `${version} → ${latest}`;
-            return {
-              type: "action",
-              label: profile.name,
-              ...(detail === undefined ? {} : { detail }),
-              run: () => {
-                startHere(profile);
-              },
-            };
-          }),
-        },
-        {
           type: "action",
-          label: nextProgram
-            ? t("menu.newSessionWith", { name: nextProgram.name })
-            : t("menu.newSession"),
-          shortcut: keys("newSession"),
-          disabled: nextProgram === undefined,
+          label: t("menu.exportText"),
           run: () => {
-            perform("newSession");
+            exportSession("text");
           },
         },
         {
           type: "action",
-          label: t("menu.reopenRecent"),
-          shortcut: keys("reopenRecent"),
-          disabled: recentShown.length === 0,
+          label: t("menu.exportHtml"),
           run: () => {
-            perform("reopenRecent");
+            exportSession("html");
           },
         },
-        { type: "action", label: t("menu.pickCwd"), run: () => void pickCwd() },
-        {
-          type: "action",
-          label: t("menu.launcher"),
-          shortcut: keys("launcher"),
-          run: () => {
-            perform("launcher");
-          },
-        },
-        {
-          type: "action",
-          label: t("menu.broadcast"),
-          disabled: broadcastable.length === 0,
-          run: () => {
-            setDialog("broadcast");
-          },
-        },
-        // Hidden, not greyed out, while fewer than two agents are installed.
-        ...(arenaOpenable
-          ? [{ type: "action" as const, label: t("arena.menu"), run: openArena }]
-          : []),
-        // Only while the start folder's repository is on GitHub and gh is signed in.
-        ...(openIssueDialog !== null
-          ? [{ type: "action" as const, label: t("github.issueMenu"), run: openIssueDialog }]
-          : []),
-        {
-          type: "action",
-          label: t("workState.save"),
-          disabled: !canRemember,
-          run: rememberNow,
-        },
-        {
-          type: "action",
-          label: t("templates.save"),
-          disabled: openSaveTemplate === null,
-          run: () => {
-            openSaveTemplate?.();
-          },
-        },
-        // Hidden without git: listing and removing worktrees runs git, so the dialog could only
-        // show a failed list.
-        ...(noGit
-          ? []
-          : [
-              {
-                type: "action" as const,
-                label: t("menu.worktreeCleanup"),
-                run: () => {
-                  setDialog("worktreeCleanup");
-                },
-              },
-            ]),
-        { type: "separator" },
-        {
-          type: "action",
-          label: t("menu.renameSession"),
-          disabled: noActive,
-          run: () => {
-            if (activeSession) startRename(activeSession.id);
-          },
-        },
-        {
-          type: "action",
-          label: t("menu.marker"),
-          disabled: noActive,
-          run: () => {
-            if (activeSession) setMarkerId(activeSession.id);
-          },
-        },
-        {
-          type: "action",
-          label: activeSession?.pinned === true ? t("session.unpin") : t("session.pin"),
-          disabled: noActive,
-          run: () => {
-            if (activeSession) runSessionAction("pin", activeSession.id);
-          },
-        },
-        {
-          type: "action",
-          label: t("menu.restartSession"),
-          disabled: activeSession?.status !== "exited",
-          run: () => {
-            if (activeSession) void restart(activeSession.id);
-          },
-        },
-        {
-          type: "submenu",
-          label: t("menu.exportSession"),
-          disabled: noActive,
-          items: [
-            {
-              type: "action",
-              label: t("menu.exportText"),
-              run: () => {
-                exportSession("text");
-              },
-            },
-            {
-              type: "action",
-              label: t("menu.exportHtml"),
-              run: () => {
-                exportSession("html");
-              },
-            },
-            // Only for programs whose transcript Hangar reads; hidden for all others.
-            ...(activeSession !== undefined && canExportReport(activeSession)
-              ? [
-                  {
-                    type: "action" as const,
-                    label: t("menu.exportReport"),
-                    run: () => {
-                      exportReport(activeSession.id);
-                    },
-                  },
-                ]
-              : []),
-          ],
-        },
-        {
-          type: "action",
-          label: t("menu.killProcess"),
-          disabled: noActive || activeSession.status === "exited",
-          run: () => {
-            if (activeSession) kill(activeSession.id);
-          },
-        },
-        {
-          type: "action",
-          label: t("menu.closeSession"),
-          shortcut: keys("closeSession"),
-          disabled: noActive,
-          run: () => {
-            perform("closeSession");
-          },
-        },
-        { type: "separator" },
-        {
-          type: "action",
-          label: t("menu.settings"),
-          shortcut: keys("openSettings"),
-          run: () => {
-            openSettings();
-          },
-        },
-        ...(galleryOffered
+        // Only for programs whose transcript Hangar reads; hidden for all others.
+        ...(activeSession !== undefined && canExportReport(activeSession)
           ? [
               {
                 type: "action" as const,
-                label: t("menu.gallery"),
+                label: t("menu.exportReport"),
                 run: () => {
-                  openGallery();
+                  exportReport(activeSession.id);
                 },
               },
             ]
           : []),
-        { type: "separator" },
-        { type: "action", label: t("menu.quit"), run: () => void quit() },
       ],
     },
-    {
-      label: t("menu.edit"),
-      items: [
-        {
-          type: "action",
-          label: t("menu.copy"),
-          shortcut: formatShortcut(COPY_KEYS, t),
-          disabled: noActive,
-          run: () => activeTerminal()?.copySelection(),
-        },
-        {
-          type: "action",
-          label: t("menu.paste"),
-          shortcut: formatShortcut(PASTE_KEYS, t),
-          disabled: noActive,
-          run: () => activeTerminal()?.pasteClipboard(),
-        },
-        {
-          type: "action",
-          label: t("menu.selectAll"),
-          disabled: noActive,
-          run: () => activeTerminal()?.selectAll(),
-        },
-        { type: "separator" },
-        {
-          type: "action",
-          label: t("menu.find"),
-          shortcut: keys("find"),
-          disabled: noActive,
-          run: openSearch,
-        },
-        {
-          type: "action",
-          label: t("menu.searchAll"),
-          shortcut: keys("searchAll"),
-          disabled: state.sessions.length === 0,
-          run: openSearchAll,
-        },
-        {
-          type: "action",
-          label: t("menu.clear"),
-          disabled: noActive,
-          run: () => activeTerminal()?.clear(),
-        },
-      ],
+    killProcess: {
+      type: "action",
+      label: t("menu.killProcess"),
+      disabled: noActive || activeSession.status === "exited",
+      run: () => {
+        if (activeSession) kill(activeSession.id);
+      },
     },
-    {
-      label: t("menu.view"),
-      items: [
-        {
-          type: "action",
-          label: layout.collapsed ? t("sidebar.expand") : t("sidebar.collapse"),
-          shortcut: keys("toggleSidebar"),
-          run: toggleSidebar,
-        },
-        {
-          type: "action",
-          label: t("notes.quickNoteMenu"),
-          shortcut: keys("quickNote"),
-          run: quickNote,
-        },
-        {
-          type: "action",
-          label:
-            noteMode.kind === "hidden"
-              ? t("hangarNote.openApp")
-              : notesShown
-                ? t("notes.hide")
-                : t("notes.show"),
-          run: toggleNotes,
-        },
-        {
-          type: "action",
-          label: changesShown ? t("changes.hide") : t("changes.show"),
-          shortcut: keys("toggleChanges"),
-          run: toggleChanges,
-        },
-        {
-          type: "submenu",
-          label: t("settings.theme"),
-          items: appearanceChoices(t, settings.theme, systemAppearance).map((choice): MenuItem => ({
-            type: "action",
-            label: choice.name,
-            checked: choice.current,
-            ...(choice.detail === undefined ? {} : { detail: choice.detail }),
-            run: () => {
-              chooseAppearance(choice.setting);
-            },
-          })),
-        },
-        {
-          type: "action",
-          label: putAside ? t("home.showSessions") : t("home.hideSessions"),
-          disabled: state.sessions.length === 0,
-          shortcut: keys("home"),
-          run: toggleHome,
-        },
-        {
-          type: "action",
-          label: t("projects.menu"),
-          run: showProjects,
-        },
-        // Hidden, not greyed out, where the second brain is off or WebGL2 is missing.
-        ...(brainOffered
-          ? [
-              {
-                type: "action" as const,
-                label: brainShown ? t("brain.close") : t("brain.openView"),
-                run: () => {
-                  if (brainShown) closeBrain();
-                  else openBrain(null);
-                },
-              },
-            ]
-          : []),
-        {
-          type: "submenu",
-          label: t("rowLines.label"),
-          items: ROW_LINE_COUNTS.map((count): MenuItem => ({
-            type: "action",
-            label: t(ROW_LINE_NAMES[count]),
-            checked: settings.rowLines === count,
-            // Marked like the snap layout in use further down the same menu.
-            ...(settings.rowLines === count ? { detail: t("folders.current") } : {}),
-            run: () => {
-              showRowLines(count);
-            },
-          })),
-        },
-        { type: "separator" },
-        ...LAYOUT_IDS.map((id): MenuItem => ({
-          type: "action",
-          label: t(LAYOUT_NAMES[id]),
-          ...(id === layout.snapLayout ? { detail: t("folders.current") } : {}),
-          run: () => {
-            splitView.setSnapLayout(id);
-          },
-        })),
-        {
-          type: "action",
-          label: t("snap.choose"),
-          disabled: openSnapPicker === null,
-          run: () => {
-            openSnapPicker?.();
-          },
-        },
-        ...paneViewMenuItems(),
-        { type: "separator" },
-        {
-          type: "action",
-          label: t("costs.menu"),
-          run: () => {
-            setDialog("costs");
-          },
-        },
-        {
-          type: "action",
-          label: t("menu.overview"),
-          shortcut: keys("overview"),
-          disabled: state.sessions.length === 0,
-          run: () => {
-            perform("overview");
-          },
-        },
-        {
-          type: "action",
-          label: t("review.menu"),
-          run: () => {
-            // The calm card first; its "All details" opens the whole review.
-            setDialog("today");
-          },
-        },
-        {
-          type: "action",
-          label: t("menu.nextSession"),
-          shortcut: keys("nextSession"),
-          disabled: state.sessions.length < 2,
-          run: () => {
-            perform("nextSession");
-          },
-        },
-        {
-          type: "action",
-          label: t("menu.prevSession"),
-          shortcut: keys("prevSession"),
-          disabled: state.sessions.length < 2,
-          run: () => {
-            perform("prevSession");
-          },
-        },
-        {
-          type: "action",
-          label: t("menu.nextWaiting"),
-          shortcut: keys("nextWaiting"),
-          disabled: answerIds.size === 0,
-          run: () => {
-            perform("nextWaiting");
-          },
-        },
-        {
-          type: "action",
-          label: settings.calmMode ? t("menu.calmOff") : t("menu.calmOn"),
-          shortcut: keys("toggleCalm"),
-          run: () => {
-            perform("toggleCalm");
-          },
-        },
-        { type: "separator" },
-        {
-          type: "action",
-          label: t("menu.fontBigger"),
-          shortcut: keys("fontBigger"),
-          disabled: layout.fontSize >= FONT_SIZE.max,
-          run: () => {
-            changeFont(1);
-          },
-        },
-        {
-          type: "action",
-          label: t("menu.fontSmaller"),
-          shortcut: keys("fontSmaller"),
-          disabled: layout.fontSize <= FONT_SIZE.min,
-          run: () => {
-            changeFont(-1);
-          },
-        },
-        {
-          type: "action",
-          label: t("menu.fontReset"),
-          shortcut: keys("fontReset"),
-          run: () => {
-            changeFont(null);
-          },
-        },
-        { type: "separator" },
-        {
-          type: "action",
-          label: t("menu.resetLayout"),
-          run: () => {
-            setLayout(DEFAULT_LAYOUT);
-          },
-        },
-      ],
+    closeSession: {
+      type: "action",
+      label: t("menu.closeSession"),
+      shortcut: keys("closeSession"),
+      disabled: noActive,
+      run: () => {
+        perform("closeSession");
+      },
     },
-    {
-      label: t("menu.help"),
-      items: [
-        {
-          type: "action",
-          label: t("menu.checkUpdates"),
-          disabled: updater.state.kind === "installing" || updater.state.kind === "checking",
-          run: () => void updater.check(true),
-        },
-        { type: "separator" },
-        {
-          type: "action",
-          label: t("shortcuts.menu"),
-          shortcut: formatShortcut(SHORTCUT_HELP, t),
-          run: () => {
-            setDialog("shortcuts");
-          },
-        },
-        { type: "action", label: t("menu.whatsNew"), run: openWhatsNew },
-        {
-          type: "action",
-          label: t("menu.about"),
-          run: () => {
-            setDialog("about");
-          },
-        },
-      ],
+    settings: {
+      type: "action",
+      label: t("menu.settings"),
+      shortcut: keys("openSettings"),
+      run: () => {
+        openSettings();
+      },
     },
-  ];
+    gallery: galleryOffered
+      ? {
+          type: "action",
+          label: t("menu.gallery"),
+          run: () => {
+            openGallery();
+          },
+        }
+      : null,
+    quit: { type: "action", label: t("menu.quit"), run: () => void quit() },
+    copy: {
+      type: "action",
+      label: t("menu.copy"),
+      shortcut: formatShortcut(COPY_KEYS, t),
+      disabled: noActive,
+      run: () => activeTerminal()?.copySelection(),
+    },
+    paste: {
+      type: "action",
+      label: t("menu.paste"),
+      shortcut: formatShortcut(PASTE_KEYS, t),
+      disabled: noActive,
+      run: () => activeTerminal()?.pasteClipboard(),
+    },
+    selectAll: {
+      type: "action",
+      label: t("menu.selectAll"),
+      disabled: noActive,
+      run: () => activeTerminal()?.selectAll(),
+    },
+    find: {
+      type: "action",
+      label: t("menu.find"),
+      shortcut: keys("find"),
+      disabled: noActive,
+      run: openSearch,
+    },
+    searchAll: {
+      type: "action",
+      label: t("menu.searchAll"),
+      shortcut: keys("searchAll"),
+      disabled: state.sessions.length === 0,
+      run: openSearchAll,
+    },
+    clear: {
+      type: "action",
+      label: t("menu.clear"),
+      disabled: noActive,
+      run: () => activeTerminal()?.clear(),
+    },
+    sidebar: {
+      type: "action",
+      label: layout.collapsed ? t("sidebar.expand") : t("sidebar.collapse"),
+      shortcut: keys("toggleSidebar"),
+      run: toggleSidebar,
+    },
+    quickNote: {
+      type: "action",
+      label: t("notes.quickNoteMenu"),
+      shortcut: keys("quickNote"),
+      run: quickNote,
+    },
+    notes: {
+      type: "action",
+      label:
+        noteMode.kind === "hidden"
+          ? t("hangarNote.openApp")
+          : notesShown
+            ? t("notes.hide")
+            : t("notes.show"),
+      run: toggleNotes,
+    },
+    changes: {
+      type: "action",
+      label: changesShown ? t("changes.hide") : t("changes.show"),
+      shortcut: keys("toggleChanges"),
+      run: toggleChanges,
+    },
+    appearance: {
+      type: "submenu",
+      label: t("settings.theme"),
+      items: appearanceChoices(t, settings.theme, systemAppearance).map((choice): MenuItem => ({
+        type: "action",
+        label: choice.name,
+        checked: choice.current,
+        ...(choice.detail === undefined ? {} : { detail: choice.detail }),
+        run: () => {
+          chooseAppearance(choice.setting);
+        },
+      })),
+    },
+    home: {
+      type: "action",
+      label: putAside ? t("home.showSessions") : t("home.hideSessions"),
+      disabled: state.sessions.length === 0,
+      shortcut: keys("home"),
+      run: toggleHome,
+    },
+    projects: {
+      type: "action",
+      label: t("projects.menu"),
+      run: showProjects,
+    },
+    // Hidden, not greyed out, where the second brain is off or WebGL2 is missing.
+    brain: brainOffered
+      ? {
+          type: "action",
+          label: brainShown ? t("brain.close") : t("brain.openView"),
+          run: () => {
+            if (brainShown) closeBrain();
+            else openBrain(null);
+          },
+        }
+      : null,
+    rowLines: {
+      type: "submenu",
+      label: t("rowLines.label"),
+      items: ROW_LINE_COUNTS.map((count): MenuItem => ({
+        type: "action",
+        label: t(ROW_LINE_NAMES[count]),
+        checked: settings.rowLines === count,
+        // Marked like the snap layout in use in the same menu.
+        ...(settings.rowLines === count ? { detail: t("folders.current") } : {}),
+        run: () => {
+          showRowLines(count);
+        },
+      })),
+    },
+    snapLayouts: LAYOUT_IDS.map((id): MenuItem => ({
+      type: "action",
+      label: t(LAYOUT_NAMES[id]),
+      checked: id === layout.snapLayout,
+      ...(id === layout.snapLayout ? { detail: t("folders.current") } : {}),
+      run: () => {
+        splitView.setSnapLayout(id);
+      },
+    })),
+    chooseLayout: {
+      type: "action",
+      label: t("snap.choose"),
+      disabled: openSnapPicker === null,
+      run: () => {
+        openSnapPicker?.();
+      },
+    },
+    paneViews: paneViewMenuItems(),
+    costs: {
+      type: "action",
+      label: t("costs.menu"),
+      run: () => {
+        setDialog("costs");
+      },
+    },
+    overview: {
+      type: "action",
+      label: t("menu.overview"),
+      shortcut: keys("overview"),
+      disabled: state.sessions.length === 0,
+      run: () => {
+        perform("overview");
+      },
+    },
+    review: {
+      type: "action",
+      label: t("review.menu"),
+      run: () => {
+        // The calm card first; its "All details" opens the whole review.
+        setDialog("today");
+      },
+    },
+    nextSession: {
+      type: "action",
+      label: t("menu.nextSession"),
+      shortcut: keys("nextSession"),
+      disabled: state.sessions.length < 2,
+      run: () => {
+        perform("nextSession");
+      },
+    },
+    prevSession: {
+      type: "action",
+      label: t("menu.prevSession"),
+      shortcut: keys("prevSession"),
+      disabled: state.sessions.length < 2,
+      run: () => {
+        perform("prevSession");
+      },
+    },
+    nextWaiting: {
+      type: "action",
+      label: t("menu.nextWaiting"),
+      shortcut: keys("nextWaiting"),
+      disabled: answerIds.size === 0,
+      run: () => {
+        perform("nextWaiting");
+      },
+    },
+    calm: {
+      type: "action",
+      label: settings.calmMode ? t("menu.calmOff") : t("menu.calmOn"),
+      shortcut: keys("toggleCalm"),
+      run: () => {
+        perform("toggleCalm");
+      },
+    },
+    fontBigger: {
+      type: "action",
+      label: t("menu.fontBigger"),
+      shortcut: keys("fontBigger"),
+      disabled: layout.fontSize >= FONT_SIZE.max,
+      run: () => {
+        changeFont(1);
+      },
+    },
+    fontSmaller: {
+      type: "action",
+      label: t("menu.fontSmaller"),
+      shortcut: keys("fontSmaller"),
+      disabled: layout.fontSize <= FONT_SIZE.min,
+      run: () => {
+        changeFont(-1);
+      },
+    },
+    fontReset: {
+      type: "action",
+      label: t("menu.fontReset"),
+      shortcut: keys("fontReset"),
+      run: () => {
+        changeFont(null);
+      },
+    },
+    resetLayout: {
+      type: "action",
+      label: t("menu.resetLayout"),
+      run: () => {
+        setLayout(DEFAULT_LAYOUT);
+      },
+    },
+    checkUpdates: {
+      type: "action",
+      label: t("menu.checkUpdates"),
+      disabled: updater.state.kind === "installing" || updater.state.kind === "checking",
+      run: () => void updater.check(true),
+    },
+    shortcuts: {
+      type: "action",
+      label: t("shortcuts.menu"),
+      shortcut: formatShortcut(SHORTCUT_HELP, t),
+      run: () => {
+        setDialog("shortcuts");
+      },
+    },
+    whatsNew: { type: "action", label: t("menu.whatsNew"), run: openWhatsNew },
+    about: {
+      type: "action",
+      label: t("menu.about"),
+      run: () => {
+        setDialog("about");
+      },
+    },
+  };
 
   const sidebarColumn = layout.collapsed ? SIDEBAR_RAIL_WIDTH : layout.sidebarWidth;
   const workspaceWidth = viewportWidth - sidebarColumn;
@@ -8985,7 +8948,7 @@ export function App() {
       openSettings,
       openSetting,
       appearance: { current: settings.theme, choose: chooseAppearance },
-      menu,
+      menu: appMenuGroups(menuEntries, t),
       skipLabels: [t("menu.launcher")],
     });
 
@@ -9226,7 +9189,7 @@ export function App() {
           collapsed={layout.collapsed}
           width={layout.sidebarWidth}
           groupHeights={groupHeights(layout)}
-          menu={menu}
+          menu={menuEntries}
           update={updater.state}
           attention={attention}
           reasons={reasons}

@@ -1,6 +1,7 @@
 // Lines per session row: the person designs one row layout for each line count (four, three, two
 // and one line, each in the row builder) and picks the count the sidebar shows, in the editor, in
-// the group menu or in the View menu. Switching keeps every layout; only the shown one changes.
+// the group menu or under View > Lines per session. Switching keeps every layout; only the shown
+// one changes.
 // Settings of earlier versions held one layout and, while "One line" was on, the layout from
 // before it: each goes to the count of the lines it uses, so the sidebar looks as it did. Pure.
 

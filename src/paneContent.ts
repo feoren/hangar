@@ -111,9 +111,9 @@ export function viewsOfferedIn(
 }
 
 /**
- * Where a view goes when it is switched on without naming a pane (View menu, quick access): the
- * last pane that is neither the focused one nor another view's, so the active session stays where
- * it is. `null` when there is none.
+ * Where a view goes when it is switched on without naming a pane (View > Snap layouts, quick
+ * access): the last pane that is neither the focused one nor another view's, so the active session
+ * stays where it is. `null` when there is none.
  */
 export function freeZone(views: PaneViews, layout: LayoutId, focus: number): number | null {
   const blocked = blockedZones(views);

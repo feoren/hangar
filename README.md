@@ -132,8 +132,9 @@ your own accounts, on your own machine. The desktop app is open source under the
   a template can link its sessions as soon as they start, and groups come back after a restart once
   you agree. Messages are only sent with Enter when the target agent is idle, never into a question
   or a permission dialog.
-- **One line per session.** From the View menu or a right-click on a group, every session sits on
-  one close line, so fifteen sessions fit at a glance. Turning it off brings back your layout.
+- **One line per session.** From _View > Lines per session_ or a right-click on a group, every
+  session sits on one close line, so fifteen sessions fit at a glance. Turning it off brings back
+  your layout.
 - **Side by side.** Show two, three or four sessions at once, side by side or two stacked, arrange
   them by dragging and resize them by dragging the lines between them. Drag a session to the edge
   of a pane to split it there; Hangar previews the split while you drag.
@@ -190,7 +191,7 @@ your own accounts, on your own machine. The desktop app is open source under the
 - **Your colors for every state.** Working, done, waiting and paused each get their own color, pulse
   strength and pulse duration, previewed live in the settings.
 - **Costs at a glance.** Tokens and estimated costs per session and per day for Claude Code, in the
-  peek, as a "Cost" element in the row, per link group and under _View > Costs_, with an optional
+  peek, as a "Cost" element in the row, per link group and under _Tools > Costs_, with an optional
   daily budget that warns you early (at 80 % unless you choose otherwise) and once when it is reached.
 - **Yesterday at a glance.** On the first start of a day a quiet notice sums up yesterday: projects,
   time and commits, with three lines per project on request.

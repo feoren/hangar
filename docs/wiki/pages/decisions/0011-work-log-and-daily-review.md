@@ -109,7 +109,7 @@ created for the user only (0700 and 0600 on Unix, like the notes; on Windows the
   `reached` of that day.
 
 ## Today card (0.21.0)
-- "Daily review ..." in the View menu opens a calm card first (`TodayCard.tsx`): four numbers for
+- "Daily review ..." in the Tools menu opens a calm card first (`TodayCard.tsx`): four numbers for
   today, sessions, finished turns, changed files and the estimated cost, and a link "All details"
   to the whole review. Sessions, turns and files come from `daily_review`, the cost from today's
   entry of the cost report ([[costs-and-handover]]); nothing new is recorded.

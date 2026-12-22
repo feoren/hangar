@@ -12,6 +12,7 @@ import {
   secondaryCommand,
   stepIndex,
   submenuAfterFocus,
+  submenuPlace,
   typeaheadIndex,
   type NavEntry,
 } from "./menuNav";
@@ -176,6 +177,32 @@ describe("reorderDrop", () => {
     expect(reorderDrop(rows, "d", 200)).toBeNull();
     expect(reorderDrop(rows, "x", 25)).toBeNull();
     expect(reorderDrop([{ key: "a", mid: 10 }], "a", 50)).toBeNull();
+  });
+});
+
+describe("submenuPlace", () => {
+  const viewport = { width: 720, height: 420 };
+  const size = { width: 200, height: 150 };
+
+  it("goes right of the level, its first row level with the entry", () => {
+    expect(submenuPlace({ left: 10, right: 160, top: 100 }, size, viewport)).toEqual({
+      x: 162,
+      y: 95,
+    });
+  });
+
+  it("goes left where the right side has no room", () => {
+    expect(submenuPlace({ left: 400, right: 600, top: 100 }, size, viewport).x).toBe(198);
+  });
+
+  it("lies over the level where neither side has room, still inside the window", () => {
+    expect(submenuPlace({ left: 162, right: 560, top: 100 }, size, viewport).x).toBe(512);
+  });
+
+  it("moves up from the lower edge and never above the upper one", () => {
+    expect(submenuPlace({ left: 10, right: 160, top: 380 }, size, viewport).y).toBe(262);
+    const tall = { width: 200, height: 404 };
+    expect(submenuPlace({ left: 10, right: 160, top: 380 }, tall, viewport).y).toBe(8);
   });
 });
 

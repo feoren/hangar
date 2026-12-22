@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { SUBMENU_GRACE_MS } from "./PopupMenu";
 import { useT } from "./i18n";
 import { MenuIcon } from "./icons";
 import {
   firstIndex,
   INITIAL_SUBMENU,
+  headingFor,
   menuCommand,
   pointerMoved,
   submenuAfterFocus,
+  submenuPlace,
   type NavEntry,
   type PointerPoint,
 } from "./menuNav";
@@ -55,11 +58,13 @@ function navEntries(items: readonly MenuItem[]): NavEntry[] {
 }
 
 /**
- * Menu behind the three-line icon: File, Edit, View, Help with submenus. Operated following
- * the WAI-ARIA menu pattern: on open the first entry has focus (no submenu opens by itself), Up
- * and Down arrows move, Right or Enter opens a submenu, Left closes it, Home and End jump, a
- * first letter jumps to the matching entry, Escape closes one level, Tab the whole menu. With the
- * mouse, a submenu opens on click or once the pointer moves onto its entry.
+ * Menu behind the three-line icon: File, Edit, Session, View, Tools and Help with submenus
+ * (appMenuGroups.ts says what stands where). Operated following the WAI-ARIA menu pattern: on open
+ * the first entry has focus (no submenu opens by itself), Up and Down arrows move, Right or Enter
+ * opens a submenu, Left closes it, Home and End jump, a first letter jumps to the matching entry,
+ * Escape closes one level, Tab the whole menu. With the mouse, a submenu opens on click or once
+ * the pointer moves onto its entry; it stays while the pointer heads for it across other entries.
+ * Submenus nest and always lie inside the window.
  */
 export function AppMenu({ groups, onClose }: Props) {
   const [open, setOpen] = useState(false);
@@ -134,6 +139,29 @@ export function AppMenu({ groups, onClose }: Props) {
   );
 }
 
+/**
+ * Puts a submenu beside its entry and inside the window (menuNav.ts `submenuPlace`). It is fixed,
+ * so a level that scrolls does not cut it off; what it is fixed to need not be the window (an
+ * ancestor with containment), so it is measured from where `0, 0` lands.
+ */
+function placeSubmenu(element: HTMLElement) {
+  const entry = element.parentElement;
+  const parent = entry?.parentElement;
+  if (!entry || !parent) return;
+  element.style.left = "0";
+  element.style.top = "0";
+  const box = element.getBoundingClientRect();
+  const row = entry.getBoundingClientRect();
+  const level = parent.getBoundingClientRect();
+  const place = submenuPlace(
+    { left: level.left, right: level.right, top: row.top },
+    { width: box.width, height: box.height },
+    { width: window.innerWidth, height: window.innerHeight },
+  );
+  element.style.left = `${String(place.x - box.left)}px`;
+  element.style.top = `${String(place.y - box.top)}px`;
+}
+
 function MenuPanel({
   items,
   label,
@@ -158,6 +186,24 @@ function MenuPanel({
   const buttons = useRef(new Map<number, HTMLButtonElement>());
   /** Last pointer position over this level, to tell real movement from a resting pointer. */
   const lastPointer = useRef<PointerPoint | null>(null);
+  const panel = useRef<HTMLUListElement>(null);
+  /** An entry crossed on the way into the open submenu takes over once this runs out. */
+  const crossing = useRef<number | null>(null);
+
+  // Placed before the first paint, so nothing jumps; again when the window or a level scrolls.
+  useLayoutEffect(() => {
+    if (root) return;
+    const update = () => {
+      if (panel.current) placeSubmenu(panel.current);
+    };
+    update();
+    window.addEventListener("resize", update);
+    document.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      document.removeEventListener("scroll", update, true);
+    };
+  }, [root]);
 
   useLayoutEffect(() => {
     if (autoFocus) buttons.current.get(current)?.focus();
@@ -165,7 +211,14 @@ function MenuPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const cancelCrossing = () => {
+    if (crossing.current !== null) window.clearTimeout(crossing.current);
+    crossing.current = null;
+  };
+  useEffect(() => cancelCrossing, []);
+
   const focusAt = (index: number) => {
+    cancelCrossing();
     setCurrent(index);
     buttons.current.get(index)?.focus();
     // Arrows only move; Right arrow or Enter opens a submenu.
@@ -183,22 +236,39 @@ function MenuPanel({
       event.target instanceof Element &&
       event.target.closest(".menu-entry") !== event.currentTarget
     ) {
+      cancelCrossing();
       return;
     }
     const point = { x: event.clientX, y: event.clientY };
-    const moved = pointerMoved(lastPointer.current, point);
+    const from = lastPointer.current;
+    const moved = pointerMoved(from, point);
     lastPointer.current = point;
     const item = items[index];
     if (!moved || item === undefined || item.type === "separator" || item.disabled === true) return;
     const wanted = item.type === "submenu" ? index : null;
+    cancelCrossing();
     if (index === current && openIndex === wanted) return;
-    setCurrent(index);
-    buttons.current.get(index)?.focus();
-    setChildFocus(false);
-    setOpenIndex(wanted);
+    const take = () => {
+      crossing.current = null;
+      setCurrent(index);
+      buttons.current.get(index)?.focus();
+      setChildFocus(false);
+      setOpenIndex(wanted);
+    };
+    const open = panel.current?.querySelector(":scope > .menu-entry > .menu-panel");
+    if (from !== null && open && index !== openIndex) {
+      const box = open.getBoundingClientRect();
+      const x = box.left >= from.x ? box.left : box.right;
+      if (headingFor(from, point, { x, top: box.top, bottom: box.bottom })) {
+        crossing.current = window.setTimeout(take, SUBMENU_GRACE_MS);
+        return;
+      }
+    }
+    take();
   };
 
   const openSubmenu = (index: number, focusChild: boolean) => {
+    cancelCrossing();
     setCurrent(index);
     setChildFocus(focusChild);
     setOpenIndex(index);
@@ -241,6 +311,7 @@ function MenuPanel({
 
   return (
     <ul
+      ref={panel}
       className={root ? "menu-panel menu-root" : "menu-panel"}
       role="menu"
       aria-label={label}
@@ -254,7 +325,7 @@ function MenuPanel({
         const checked = item.type === "action" ? item.checked : undefined;
         return (
           <li
-            key={item.label}
+            key={`${item.type}-${item.label}`}
             className="menu-entry"
             role="none"
             onPointerMove={(event) => {

@@ -92,7 +92,7 @@ updated: 2026-12-08
 - Link groups ([[0014-session-links]]): "Edit group" shows "Group's cost today", the sum of the
   members' shares of today (`groupCost`: `days[today].sessions` by session id, so a conversation
   that began yesterday counts from midnight; partial when one member is or has no price).
-- View menu "Costs …": today per session, the last 7 days as bars, below them the notes: the
+- Tools menu "Costs …": today per session, the last 7 days as bars, below them the notes: the
   OpenRouter price source and day (when used), the programs not counted, the account line
   "OpenRouter, everything spent with your key (all programs): X credits today (UTC day), Y credits
   in total" (only with a stored key and an answer; `provider_usage`, asked on opening and every

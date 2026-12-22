@@ -200,6 +200,20 @@
         "zh": "Claude Code：恢复的会话因错误结束时（例如切换账户后），“重启”会继续同一对话。"
       },
       {
+        "de": "Aufgeräumtes Menü: „Session“ und „Extras“ sind eigene Gruppen, Snap-Layouts und Schriftgröße eigene Untermenüs. Alles bleibt im Schnellzugriff auffindbar.",
+        "en": "Tidier menu: Session and Tools are groups of their own, snap layouts and text size are submenus. Quick access still finds everything.",
+        "el": "Πιο τακτοποιημένο μενού: νέες ομάδες «Συνεδρία» και «Εργαλεία», υπομενού για διατάξεις και μέγεθος κειμένου. Η γρήγορη πρόσβαση βρίσκει τα πάντα.",
+        "es": "Menú más ordenado: «Sesión» y «Herramientas» son grupos propios; diseños de ajuste y tamaño del texto, submenús. El acceso rápido lo encuentra todo.",
+        "fr": "Menu mieux rangé : « Session » et « Outils » ont leur groupe, l'ancrage et la taille du texte un sous-menu. L'accès rapide trouve toujours tout.",
+        "it": "Menu più ordinato: «Sessione» e «Strumenti» sono gruppi propri, layout di ancoraggio e dimensione testo sottomenu. L'accesso rapido trova ancora tutto.",
+        "ja": "メニューを整理：「セッション」と「ツール」を独立したグループに、スナップ レイアウトと文字サイズをサブメニューにしました。クイックアクセスからは今までどおり全項目を探せます。",
+        "pl": "Uporządkowane menu: „Sesja” i „Narzędzia” to osobne grupy, układy przyciągania i rozmiar tekstu to podmenu. Szybki dostęp nadal znajduje wszystko.",
+        "pt": "Menu mais arrumado: «Sessão» e «Ferramentas» são grupos próprios; layouts de ajuste e tamanho do texto, submenus. O acesso rápido encontra tudo.",
+        "ru": "Меню стало проще: «Сеанс» и «Инструменты» теперь отдельные группы, макеты привязки и размер шрифта в подменю. Быстрый доступ находит всё, как и раньше.",
+        "tr": "Daha düzenli menü: “Oturum” ve “Araçlar” ayrı gruplar, ek düzenleri ve metin boyutu alt menü oldu. Hızlı erişim yine her şeyi bulur.",
+        "zh": "菜单更清爽：“会话”和“工具”成为独立分组，贴靠布局和字号移入子菜单。快速访问仍可找到所有功能。"
+      },
+      {
         "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
         "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
         "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",

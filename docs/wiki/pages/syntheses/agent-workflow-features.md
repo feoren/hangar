@@ -242,7 +242,7 @@ access to the git folder, which already allows far more.
   checkout halfway leaves a broken worktree.
 
 ### Worktree cleanup
-Dialog "Clean up worktrees" (File menu, so also in quick access; no shortcut of its own) lists the
+Dialog "Clean up worktrees" (Tools menu, so also in quick access; no shortcut of its own) lists the
 worktrees Hangar created and removes the safe ones. Code: `src-tauri/src/worktree_cleanup.rs`,
 `src/worktreeCleanup.ts`, `src/WorktreeCleanupDialog.tsx`.
 
@@ -383,7 +383,7 @@ leading `_`, at most 100 characters, empty becomes `session`; the extension is a
 `export_report(sessionId, title, suggestedName, utcOffsetMinutes, labels) -> string | null`
 (`src-tauri/src/report/`): the session's conversation as Markdown, read from the agent's own
 transcript, not the terminal. Only for sessions with `subAgents` (Claude Code with a conversation
-id); the context menu entry "Export as report" and the app menu's "Export session > As report"
+id); the context menu entry "Export as report" and the app menu's "Session > Export session > As report"
 (and with it quick access) are hidden for every other program. Codex is left out because its
 rollouts cannot be linked to a session ([[session-report-transcripts]]).
 - Content: title, program, working folder, branch (`gitBranch` of the newest record, else HEAD),
@@ -460,7 +460,7 @@ request). Right click opens the menu. No window capability is needed for hiding;
    the next older match (up, since new output arrives at the bottom), Shift+Enter to the next
    newer one; typing searches from the newest output. Escape closes and returns focus to the
    terminal.
-3. **Split view**: modes single, two side by side, four in a grid (menu View and launcher).
+3. **Split view**: modes single, two side by side, four in a grid (View > Snap layouts and quick access).
    Clicking a session shows it in the focused pane (or focuses it when visible). In split modes
    each pane gets a slim header (badge, title, attention dot); the focused pane has an accent
    edge. Empty slots say how to fill them. Mode persists in the layout.

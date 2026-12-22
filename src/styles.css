@@ -5381,6 +5381,17 @@ body.resizing-horizontal * {
   min-width: 150px;
 }
 
+/* A submenu of the app menu: AppMenu places it inside the window; it scrolls when there is more. */
+.app-menu .menu-entry > .menu-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: hidden auto;
+}
+
 .menu-entry {
   position: relative;
 }

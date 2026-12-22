@@ -203,6 +203,9 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Update-Punkt                                    | update dot                        |                                                                                                       |
 | Trennzeile (Wiederherstellen)                   | divider line                      | marker in restored scrollback                                                                         |
 | Kontextmenü                                     | context menu                      |                                                                                                       |
+| App-Menü                                        | app menu                          | behind the three-line button; its groups and their entries: `appMenuGroups.ts`                        |
+| Session-Menü                                    | session menu                      | right-click on a session; not the group "Session" of the app menu                                     |
+| Extras (App-Menü)                               | Tools menu                        | quick access, send to several, quick note, arena, gallery, costs, review, worktree cleanup            |
 | Programmauswahl                                 | program picker                    |                                                                                                       |
 | Drosselung, gedrosselt                          | throttling, throttled             |                                                                                                       |
 | Platz (gemerkte Position einer Session)         | slot                              |                                                                                                       |

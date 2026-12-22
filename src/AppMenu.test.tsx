@@ -5,7 +5,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppMenu, type MenuGroup } from "./AppMenu";
 import { createTranslator, I18nContext } from "./i18n";
@@ -78,5 +78,85 @@ describe("AppMenu choices", () => {
     expect(button("2 lines")?.getAttribute("aria-checked")).toBe("true");
     expect(button("2 lines")?.classList.contains("current")).toBe(true);
     expect(button("4 lines")?.classList.contains("current")).toBe(false);
+  });
+});
+
+describe("AppMenu nested submenus", () => {
+  const open = (chosen: () => void, closed: () => void) => {
+    const groups: MenuGroup[] = [
+      { label: "File", items: [{ type: "action", label: "Settings", run }] },
+      {
+        label: "View",
+        items: [
+          { type: "action", label: "Notes", run },
+          {
+            type: "submenu",
+            label: "Text size",
+            items: [
+              { type: "action", label: "Larger text", run },
+              { type: "action", label: "Smaller text", run: chosen },
+            ],
+          },
+        ],
+      },
+    ];
+    root = createRoot(host);
+    act(() => {
+      root?.render(
+        <I18nContext.Provider value={createTranslator("en")}>
+          <AppMenu groups={groups} onClose={closed} />
+        </I18nContext.Provider>,
+      );
+    });
+    act(() => {
+      host.querySelector<HTMLButtonElement>(".menu-button")?.click();
+    });
+  };
+  const press = (key: string) => {
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    });
+  };
+  const focused = () => document.activeElement?.querySelector(".menu-label")?.textContent;
+
+  it("reaches the third level with the arrows and goes back one level at a time", () => {
+    const chosen = vi.fn();
+    const closed = vi.fn();
+    open(chosen, closed);
+    press("ArrowDown");
+    press("ArrowRight");
+    press("ArrowDown");
+    expect(focused()).toBe("Text size");
+    press("ArrowRight");
+    expect(focused()).toBe("Larger text");
+    press("ArrowLeft");
+    expect(focused()).toBe("Text size");
+    expect(button("Larger text")).toBeUndefined();
+    press("Enter");
+    press("Escape");
+    expect(focused()).toBe("Text size");
+    press("Escape");
+    expect(focused()).toBe("View");
+    expect(closed).not.toHaveBeenCalled();
+    press("Escape");
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(button("View")).toBeUndefined();
+  });
+
+  it("runs a third level entry and closes the whole menu", () => {
+    const chosen = vi.fn();
+    const closed = vi.fn();
+    open(chosen, closed);
+    press("ArrowDown");
+    press("ArrowRight");
+    press("ArrowDown");
+    press("Enter");
+    press("ArrowDown");
+    press("Enter");
+    expect(chosen).toHaveBeenCalledTimes(1);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(button("View")).toBeUndefined();
   });
 });

@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { AgentCommand, CloudProviderId, Profile, SessionModel } from "./api";
-import { AppMenu, type MenuGroup } from "./AppMenu";
+import { AppMenu } from "./AppMenu";
+import { appMenuGroups, type AppMenuEntries } from "./appMenuGroups";
 import type { AttentionReason, AttentionState } from "./attention";
 import { Badge } from "./Badge";
 import { costLimitNote, costNote } from "./costs";
@@ -260,7 +261,7 @@ interface Props {
   width: number;
   /** The remembered height of each group of the sidebar while it is open (layout.ts). */
   groupHeights: Readonly<Record<SidebarGroup, number>>;
-  menu: MenuGroup[];
+  menu: AppMenuEntries;
   update: UpdateState;
   attention: ReadonlyMap<number, AttentionState>;
   /** Why a waiting session waits; only waiting sessions have an entry. */
@@ -1097,7 +1098,7 @@ export function Sidebar(props: Props) {
         {/* The menu sits in a head as tall as the expanded header, so the line below it and the
             round toggle on it stay at the same height in both states. */}
         <div className="rail-head">
-          <AppMenu groups={props.menu} onClose={props.onMenuClose} />
+          <AppMenu groups={appMenuGroups(props.menu, t)} onClose={props.onMenuClose} />
         </div>
         <div className="sidebar-rule" aria-hidden="true" />
         <div className="rail-top">
@@ -1675,7 +1676,7 @@ export function Sidebar(props: Props) {
   return (
     <aside className="sidebar" ref={root} onScrollCapture={peekState.leave}>
       <div className="sidebar-header">
-        <AppMenu groups={props.menu} onClose={props.onMenuClose} />
+        <AppMenu groups={appMenuGroups(props.menu, t)} onClose={props.onMenuClose} />
         <span className="brand">
           <HangarLogo />
           <span className="brand-name">Hangar</span>

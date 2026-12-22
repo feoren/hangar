@@ -58,7 +58,7 @@ took the whole body ([[0040-second-brain]]).
   pane to the sessions until it can again.
 - Where to choose: a quiet chevron at the end of every split pane's header (session, sub-agents or
   brain pane alike) opens a menu with the sessions and the views; the empty pane offers the views
-  as links; the View menu (and with it quick access) holds "Show sub-agents in a pane", "Show
+  as links; View > Snap layouts (and with it quick access) holds "Show sub-agents in a pane", "Show
   Second Brain in a pane" and their "Take ... out of the pane" for the keyboard, since a terminal
   keeps Tab for itself. A session dropped on a view pane takes it; "Send to several" shows
   sessions only.
@@ -67,7 +67,7 @@ took the whole body ([[0040-second-brain]]).
 - No new dependency. One backend change: `ProfileView` gains the read-only `subAgents` flag
   (`src-tauri/src/agent_catalog.rs`), so the notice comes from the catalog instead of a program
   list in the window; older backends send none and get the softer notice.
-- The sub-agent view (session menu, View menu, quick access) stays as it was; while a pane shows the
+- The sub-agent view (session menu, quick access) stays as it was; while a pane shows the
   sub-agents, its switch takes them out of the pane.
 - Single view: no pane to give away; the views of the split layouts stay stored for the way back.
 

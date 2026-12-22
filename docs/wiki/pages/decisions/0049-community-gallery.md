@@ -108,7 +108,7 @@ Backend: `gallery.rs` (pure: wire types, content checks per kind, review, share 
 `GalleryDialog`, `GalleryMine`, `GalleryShare`, `GalleryHost`, `GalleryLink`, store in
 `galleryStore.ts`. Deviations from the plan above, each with its reason:
 
-- **Where it lives.** File menu "Community gallery" and a quiet link on the Settings pages for
+- **Where it lives.** Tools menu "Community gallery" and a quiet link on the Settings pages for
   programs, sub-agents and skills (opens the list on that kind). Sharing is a view inside the
   gallery ("My entries", then "Share"), not an item in the three large settings lists: one place
   for the whole flow, no change to the existing rows.
