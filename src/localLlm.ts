@@ -83,6 +83,18 @@ export const SERVER_NAMES: Readonly<Record<LocalServerId, string>> = {
 /** The stops of the traffic light next to a local model (model_fit.rs); `unknown`: no statement. */
 export type FitLevel = "green" | "yellow" | "red" | "unknown";
 
+/** Where a model lies, in bytes: video memory, main memory and the drive. Never all zero. */
+export interface MemorySplit {
+  vram: number;
+  ram: number;
+  disk: number;
+}
+
+/** Where a loaded model lies right now, as its server reports it. */
+export interface LoadedMemory extends MemorySplit {
+  context?: number;
+}
+
 /**
  * Whether a local model runs on this computer, as the backend estimated it: what it needs, the
  * video memory (VRAM) and the main memory (RAM) in bytes. Numbers are missing for `unknown`.
@@ -94,6 +106,8 @@ export interface ModelFit {
   ram?: number;
   /** Shared memory (Apple Silicon): `vram` is the GPU's share, there is no yellow. */
   unified?: true;
+  /** Where the model would lie once loaded: an estimate; missing when nothing can be said. */
+  split?: MemorySplit;
 }
 
 export const UNKNOWN_FIT: ModelFit = { level: "unknown" };
@@ -109,6 +123,8 @@ export interface LocalModel {
   size?: number;
   /** Missing: no statement (an older backend, or no size and hardware known). */
   fit?: ModelFit;
+  /** Only while loaded, and only when the server reports it. */
+  memory?: LoadedMemory;
 }
 
 /**
@@ -225,21 +241,44 @@ export function parseFit(value: unknown): ModelFit {
   const need = bytes(field(value, "need"));
   const vram = bytes(field(value, "vram"), true);
   const ram = bytes(field(value, "ram"));
-  if (
-    (level !== "green" && level !== "yellow" && level !== "red") ||
-    need === undefined ||
-    vram === undefined ||
-    ram === undefined
-  ) {
-    return UNKNOWN_FIT;
+  if (level !== "green" && level !== "yellow" && level !== "red") return UNKNOWN_FIT;
+  if (need === undefined || vram === undefined || ram === undefined) {
+    // Too big stays too big: Magnitude may say so without naming the need.
+    return level === "red"
+      ? {
+          level,
+          ...(need === undefined ? {} : { need }),
+          ...(vram === undefined ? {} : { vram }),
+          ...(ram === undefined ? {} : { ram }),
+        }
+      : UNKNOWN_FIT;
   }
+  const split = parseSplit(field(value, "split"));
   return {
     level,
     need,
     vram,
     ram,
     ...(field(value, "unified") === true ? { unified: true as const } : {}),
+    ...(split === undefined ? {} : { split }),
   };
+}
+
+/** A split as the backend sent it; one figure missing or wrong, or nothing at all, is no split. */
+export function parseSplit(value: unknown): MemorySplit | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const vram = bytes(field(value, "vram"), true);
+  const ram = bytes(field(value, "ram"), true);
+  const disk = bytes(field(value, "disk"), true);
+  if (vram === undefined || ram === undefined || disk === undefined) return undefined;
+  return vram + ram + disk > 0 ? { vram, ram, disk } : undefined;
+}
+
+function parseMemory(value: unknown): LoadedMemory | undefined {
+  const split = parseSplit(value);
+  if (split === undefined || typeof value !== "object" || value === null) return split;
+  const context = bytes(field(value, "context"));
+  return context === undefined ? split : { ...split, context };
 }
 
 function field(value: object, name: string): unknown {
@@ -283,14 +322,18 @@ function parseServer(value: unknown): LocalServer | null {
       seen.add(id);
       const fit = parseFit(field(item, "fit"));
       const size = bytes(field(item, "size"));
+      const loaded = field(item, "loaded") === true;
+      // A model that is not loaded lies nowhere, whatever a stale answer says.
+      const memory = loaded ? parseMemory(field(item, "memory")) : undefined;
       models.push({
         id,
         label: labelOf(field(item, "label"), id),
-        loaded: field(item, "loaded") === true,
+        loaded,
         ...(field(item, "removable") === true ? { removable: true as const } : {}),
         ...(size === undefined ? {} : { size }),
         // No stop is the same as none sent: the model then reads as "size unknown".
         ...(fit.level === "unknown" ? {} : { fit }),
+        ...(memory === undefined ? {} : { memory }),
       });
     }
   }
@@ -349,6 +392,12 @@ export function parseLocalLlmState(value: unknown): LocalLlmState | null {
   };
 }
 
+function sameSplit(a: LoadedMemory | undefined, b: LoadedMemory | undefined): boolean {
+  return (
+    a?.vram === b?.vram && a?.ram === b?.ram && a?.disk === b?.disk && a?.context === b?.context
+  );
+}
+
 function sameFit(a: ModelFit | undefined, b: ModelFit | undefined): boolean {
   const left = a ?? UNKNOWN_FIT;
   const right = b ?? UNKNOWN_FIT;
@@ -357,7 +406,8 @@ function sameFit(a: ModelFit | undefined, b: ModelFit | undefined): boolean {
     left.need === right.need &&
     left.vram === right.vram &&
     left.ram === right.ram &&
-    left.unified === right.unified
+    left.unified === right.unified &&
+    sameSplit(left.split, right.split)
   );
 }
 
@@ -381,7 +431,8 @@ function sameServer(a: LocalServer, b: LocalServer): boolean {
         model.loaded === other.loaded &&
         model.removable === other.removable &&
         model.size === other.size &&
-        sameFit(model.fit, other.fit)
+        sameFit(model.fit, other.fit) &&
+        sameSplit(model.memory, other.memory)
       );
     })
   );
@@ -560,6 +611,8 @@ export interface ModelEntry {
   size?: number;
   /** A local model's traffic light; only local models have one. */
   fit?: ModelFit;
+  /** Where a loaded local model lies, when its server reports it. */
+  memory?: LoadedMemory;
   /** A model Hangar can remove again (Ollama from Hugging Face, Magnitude's own download). */
   removable?: true;
   /** The reasoning efforts a start can pick; empty: the model opens no submenu. */
@@ -684,6 +737,7 @@ export function modelSections(
         loaded: model.loaded,
         ...(model.size === undefined ? {} : { size: model.size }),
         fit: model.fit ?? UNKNOWN_FIT,
+        ...(model.memory === undefined ? {} : { memory: model.memory }),
         ...(removableModel(id, model.id) || (id === "magnitude" && model.removable)
           ? { removable: true as const }
           : {}),

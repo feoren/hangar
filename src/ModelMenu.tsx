@@ -28,12 +28,15 @@ import {
   hintText,
   LOCAL_SERVERS,
   SERVER_NAMES,
+  type FitLevel,
   type InstallServer,
   type ModelEntry,
   type ModelSection,
   startFailedText,
 } from "./localLlm";
-import { fitDots, fitLabel, fitTooltip } from "./modelFit";
+import { memoryView, modelTooltip } from "./memorySplit";
+import { MemorySplitBar, MemorySplitRoom } from "./MemorySplitBar";
+import { fitDots, fitLabel } from "./modelFit";
 import { formatSize } from "./modelHub";
 import {
   filterSections,
@@ -41,6 +44,8 @@ import {
   modelCount,
   shortModelName,
   sortModelEntries,
+  entryKey,
+  openedLights,
 } from "./modelMenuRows";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import type { ModelPreset } from "./modelPresets";
@@ -61,12 +66,14 @@ function sourceMark(source: ModelSource): ReactNode {
 
 /**
  * The end of a local model's row: "loaded" as a tag, the size, and the light as dots in its
- * color plus its word, so it never relies on color alone.
+ * color plus its word, so it never relies on color alone. Below it, where that is known, how the
+ * model is split over VRAM, RAM and SSD.
  */
 function localMeta(entry: ModelEntry, t: Translate, language: string): ReactNode {
   const fit = entry.fit;
   if (fit === undefined) return undefined;
-  return (
+  const memory = memoryView(entry);
+  const tags = (
     <span className="model-meta">
       {entry.loaded && <span className="model-loaded">{t("model.loaded")}</span>}
       <span className="model-size">
@@ -78,6 +85,15 @@ function localMeta(entry: ModelEntry, t: Translate, language: string): ReactNode
         </span>
         <span className="model-fit-word">{fitLabel(fit.level, t)}</span>
       </span>
+    </span>
+  );
+  // Magnitude's figures come a moment after its list: their room is there from the start.
+  const later = memory === null && entry.model.source === "magnitude";
+  if (memory === null && !later) return tags;
+  return (
+    <span className="model-meta-lines">
+      {tags}
+      {memory === null ? <MemorySplitRoom /> : <MemorySplitBar view={memory} />}
     </span>
   );
 }
@@ -196,10 +212,10 @@ function modelItem(
     ...(detail === "" ? {} : { detail }),
     ...(meta === undefined ? {} : { meta }),
     title:
-      fit === undefined
+      fit === undefined || !isLocalSource(source)
         ? start
         : `${start}
-${fitTooltip(fit, t, language)}`,
+${modelTooltip(entry, source, t, language)}`,
     ...(efforts.length > 0
       ? { submenu: { label: t("model.effortMenu", { model: entry.label }), items: efforts } }
       : removal.length > 0
@@ -408,7 +424,8 @@ function presetItems(
 /**
  * The menu's rows: the presets first, then a heading per section and its models; loaded local
  * models say so quietly, a cloud model picked lately names the effort it starts with. Without
- * `cloud` a cloud section shows only its models picked last.
+ * `cloud` a cloud section shows only its models picked last. `opened` holds the lights the flyout
+ * opened with ([`openedLights`]), so no row moves while it is open.
  */
 export function modelMenuItems(
   program: string,
@@ -417,6 +434,7 @@ export function modelMenuItems(
   t: Translate,
   cloud?: CloudActions,
   presets: readonly ModelPreset[] = [],
+  opened?: ReadonlyMap<string, FitLevel>,
 ): PopupItem[] {
   const rows = sections.flatMap((section): PopupItem[] => {
     const extra = [
@@ -432,16 +450,8 @@ export function modelMenuItems(
         label: section.heading,
         icon: sourceMark(section.source),
       },
-      ...sortModelEntries(section.entries, getCurrentLanguage()).map((entry): PopupItem =>
-        modelItem(
-          program,
-          `${section.source}:${entry.model.id}`,
-          entry,
-          onPick,
-          t,
-          undefined,
-          cloud?.onRemoveModel,
-        ),
+      ...sortModelEntries(section.entries, getCurrentLanguage(), opened).map((entry): PopupItem =>
+        modelItem(program, entryKey(entry), entry, onPick, t, undefined, cloud?.onRemoveModel),
       ),
       ...extra,
     ];
@@ -487,6 +497,7 @@ export function ModelFlyout(props: {
 }) {
   const t = useT();
   const [query, setQuery] = useState("");
+  const [opened] = useState(() => openedLights(props.sections));
   const onShown = props.cloud?.onShown;
   useEffect(() => {
     onShown?.();
@@ -502,6 +513,7 @@ export function ModelFlyout(props: {
     props.cloud,
     // While filtering only models count; the quick picks come back with an empty field.
     filtering ? [] : props.presets,
+    opened,
   );
   const shownItems: PopupItem[] =
     filtering && items.length === 0

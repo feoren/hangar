@@ -50,7 +50,8 @@ export function formatGigabytes(value: number, round: "up" | "down", language: s
 export function fitTooltip(fit: ModelFit, t: Translate, language: string): string {
   const { level, need, vram, ram } = fit;
   if (level === "unknown" || need === undefined || vram === undefined || ram === undefined) {
-    return t("fit.tipUnknown");
+    // Magnitude may call a model too big without its figures.
+    return level === "red" ? t("hf.tooBigForPc") : t("fit.tipUnknown");
   }
   // A fit rounds both figures the same way, so "12.1 GB of 12 GB" can never appear; a miss
   // rounds the need up and the memory down, so the two never look equal.

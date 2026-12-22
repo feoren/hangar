@@ -298,6 +298,34 @@
         "zh": "Magnitude 成为第六个本地模型服务器：Hangar 会自动找到它，下载和删除模型，并用它们启动 Claude Code、Codex CLI 和 Aider。"
       },
       {
+        "de": "Lokale Modelle suchen und installieren ist neu: Zuerst siehst du, was auf deinem Rechner gut läuft, und ein Klick auf „Installieren“ genügt.",
+        "en": "Finding and installing local models is new: you first see what runs well on your computer, and one click on “Install” is enough.",
+        "el": "Νέα αναζήτηση και εγκατάσταση τοπικών μοντέλων: πρώτα βλέπεις όσα τρέχουν καλά στον υπολογιστή σου, και αρκεί ένα κλικ στην «Εγκατάσταση».",
+        "es": "Buscar e instalar modelos locales es nuevo: primero ves lo que funciona bien en tu ordenador y basta un clic en «Instalar».",
+        "fr": "Recherche et installation des modèles locaux repensées : tu vois d'abord ce qui tourne bien sur ton ordinateur, un clic sur « Installer » suffit.",
+        "it": "Nuova ricerca e installazione dei modelli locali: prima vedi ciò che gira bene sul tuo computer, e basta un clic su «Installa».",
+        "ja": "ローカルモデルの検索とインストールが新しくなりました。まずこのパソコンで快適に動くものが表示され、「インストール」を1回押すだけです。",
+        "pl": "Nowe wyszukiwanie i instalowanie lokalnych modeli: najpierw widzisz to, co działa dobrze na twoim komputerze, a wystarczy jedno kliknięcie.",
+        "pt": "Procurar e instalar modelos locais é novo: você vê primeiro o que roda bem no seu computador, e basta um clique em «Instalar».",
+        "ru": "Поиск и установка локальных моделей обновлены: сначала видно то, что хорошо работает на твоём компьютере, и хватает одного нажатия «Установить».",
+        "tr": "Yerel model arama ve kurma yenilendi: önce bilgisayarında iyi çalışanları görürsün, “Kur” düğmesine bir tık yeter.",
+        "zh": "本地模型的搜索和安装焕然一新：先显示在你电脑上运行良好的模型，点一下“安装”即可。"
+      },
+      {
+        "de": "Ein Balken zeigt bei lokalen Modellen, wie viel in VRAM, RAM und auf der SSD liegt: geladen laut Server, sonst als Schätzung.",
+        "en": "A bar on local models shows how much lies in VRAM, in RAM and on the SSD: reported by the server once loaded, otherwise an estimate.",
+        "el": "Μια μπάρα στα τοπικά μοντέλα δείχνει πόσο βρίσκεται σε VRAM, RAM και SSD: από τον διακομιστή όταν είναι φορτωμένο, αλλιώς εκτίμηση.",
+        "es": "Una barra en los modelos locales muestra cuánto hay en VRAM, RAM y SSD: según el servidor si está cargado, si no, una estimación.",
+        "fr": "Une barre indique pour les modèles locaux la part en VRAM, en RAM et sur le SSD : donnée par le serveur une fois chargé, sinon estimée.",
+        "it": "Una barra sui modelli locali mostra quanto sta in VRAM, RAM e SSD: indicato dal server se caricato, altrimenti una stima.",
+        "ja": "ローカルモデルに、VRAM・RAM・SSD の内訳を示すバーが付きました。読み込み中のモデルはサーバーの報告値、それ以外は目安です。",
+        "pl": "Pasek przy lokalnych modelach pokazuje, ile leży w VRAM, RAM i na SSD: po załadowaniu według serwera, wcześniej jako szacunek.",
+        "pt": "Uma barra nos modelos locais mostra quanto está em VRAM, RAM e SSD: indicado pelo servidor quando carregado, senão uma estimativa.",
+        "ru": "Полоса у локальных моделей показывает, сколько лежит в VRAM, RAM и на SSD: у загруженных по данным сервера, иначе это оценка.",
+        "tr": "Yerel modellerdeki çubuk VRAM, RAM ve SSD payını gösterir: yüklüyken sunucunun bildirdiği değer, yoksa tahmin.",
+        "zh": "本地模型旁的条形图显示 VRAM、RAM 和 SSD 各占多少：已加载时由服务器报告，否则为估算。"
+      },
+      {
         "de": "Lokale Modelle jetzt auch mit OpenCode und Pi. Oh My Pi, Aider, Qwen Code und Kimi nutzen alle sechs Server, Goose fünf, auch Unsloth.",
         "en": "Local models now also in OpenCode and Pi. Oh My Pi, Aider, Qwen Code and Kimi use all six servers, Goose five, Unsloth included.",
         "el": "Τοπικά μοντέλα και σε OpenCode και Pi. Oh My Pi, Aider, Qwen Code και Kimi χρησιμοποιούν και τους έξι διακομιστές, το Goose πέντε.",

@@ -1302,11 +1302,14 @@ const contextUsage = {
 /** The computer's memory, for the traffic light (model_fit.rs): 24 GB on the graphics card. */
 const VRAM = 24 * 1024 ** 3;
 const RAM = 32 * 1024 ** 3;
-/** The light of a model of `size` bytes, as model_fit.rs estimates it. */
+/** The light of a model of `size` bytes and where it would lie, as model_fit.rs estimates it. */
 function fitOf(size: number) {
   const need = size + Math.max(Math.ceil(size * 0.15), 1024 ** 3);
   const level = need <= VRAM ? "green" : need <= VRAM + RAM ? "yellow" : "red";
-  return { level, need, vram: VRAM, ram: RAM };
+  const vram = Math.min(need, VRAM);
+  const fit = { level, need, vram: VRAM, ram: RAM };
+  // One too big for both has no split: it does not load.
+  return level === "red" ? fit : { ...fit, split: { vram, ram: need - vram, disk: 0 } };
 }
 const GB = 1_000_000_000;
 const localModel = (id: string, label: string, size: number, loaded = false) => ({
@@ -1322,7 +1325,9 @@ interface LocalServerState {
   models: (Omit<ReturnType<typeof localModel>, "size" | "fit"> & {
     size?: number;
     fit: { level: string };
+    memory?: { vram: number; ram: number; disk: number };
   })[];
+  installs?: true;
   hint?: string;
   startable?: true;
   keyStored?: true;
@@ -1336,25 +1341,49 @@ const localLlm: Record<
   ollama: {
     running: true,
     models: [
-      named("qwen3-coder:30b", 18.6 * GB, true),
+      {
+        ...named("qwen3-coder:30b", 18.6 * GB, true),
+        memory: { vram: 20.4 * GB, ram: 0, disk: 0 },
+      },
       named("gpt-oss:20b", 13.8 * GB),
       named("devstral:24b", 14.3 * GB),
     ],
   },
   lmstudio: LM_STUDIO_OFF
     ? { running: false, models: [], hint: "appOnly", startable: true }
-    : { running: true, models: [localModel("openai/gpt-oss-120b", "gpt-oss-120b", 63 * GB)] },
+    : {
+        running: true,
+        models: [
+          // LM Studio reports no split, so a loaded model keeps the estimate.
+          localModel("qwen/qwen3-coder-next", "Qwen3 Coder Next", 46.2 * GB, true),
+          localModel("openai/gpt-oss-120b", "gpt-oss-120b", 63 * GB),
+        ],
+      },
   llamaapp: { running: true, models: [named("gemma-4-27b-it", 16.5 * GB)] },
   strata: { running: false, models: [], keyStored: true },
   unsloth: {
     running: true,
-    models: [named("qwen3.6-coder-14b", 9.1 * GB), named("llama-5-8b-instruct", 4.9 * GB)],
+    // It names no sizes.
+    models: ["qwen3.6-coder-14b", "llama-5-8b-instruct"].map((id) => ({
+      id,
+      label: id,
+      loaded: false,
+      fit: { level: "unknown" },
+    })),
     keyStored: true,
   },
-  // It names no sizes.
+  // It alone tells which part of a model stays on the drive.
   magnitude: {
     running: true,
+    installs: true,
     models: [
+      {
+        id: "hf:unsloth/Qwen3-Coder-Next-GGUF/Qwen3-Coder-Next-Q6_K.gguf",
+        label: "Qwen3 Coder Next",
+        loaded: true,
+        fit: { level: "yellow", need: 70 * GB, vram: VRAM, ram: RAM },
+        memory: { vram: 23.6 * GB, ram: 29.1 * GB, disk: 14.2 * GB },
+      },
       {
         id: "hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-Q4_K_M.gguf",
         label: "Qwen3.5 4B",
@@ -1395,47 +1424,77 @@ let localAddresses = {
 };
 
 // "Add model" (hf_hub.rs, model_install.rs): made-up numbers for a search on Hugging Face and the
-// variants of each repo, rated and ordered as `rate` does. One installation is under way.
+// variants of each repo, rated as `rate` does. One installation is under way.
 const hubRepo = (id: string, downloads: number, license: string) => ({
   id,
   downloads,
   gated: false,
   license,
 });
-const hubPage = {
-  items: [
-    hubRepo("unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF", 1_240_000, "apache-2.0"),
-    hubRepo("lmstudio-community/Qwen3-Coder-Next-GGUF", 486_000, "apache-2.0"),
-    hubRepo("Qwen/Qwen3-Coder-8B-Instruct-GGUF", 312_000, "apache-2.0"),
-  ],
-};
+const HUB_REPOS = [
+  hubRepo("unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF", 1_240_000, "apache-2.0"),
+  hubRepo("unsloth/gemma-4-26B-A4B-it-GGUF", 930_000, "gemma"),
+  hubRepo("lmstudio-community/Qwen3-Coder-Next-GGUF", 486_000, "apache-2.0"),
+  hubRepo("Qwen/Qwen3-Coder-8B-Instruct-GGUF", 312_000, "apache-2.0"),
+  hubRepo("unsloth/Qwen3-235B-A22B-Thinking-2507-GGUF", 240_000, "apache-2.0"),
+  hubRepo("LiquidAI/LFM2.5-1.2B-Thinking-GGUF", 198_000, "other"),
+];
 const HUB_SIZES: Record<string, [string, number][]> = {
   "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF": [
-    ["Q5_K_M", 21.7 * GB],
     ["Q4_K_M", 18.6 * GB],
     ["Q3_K_M", 14.7 * GB],
+    ["Q5_K_M", 21.7 * GB],
     ["Q8_0", 32.5 * GB],
-    ["Q6_K", 25.1 * GB],
     ["BF16", 61.1 * GB],
+  ],
+  "unsloth/gemma-4-26B-A4B-it-GGUF": [
+    ["Q5_K_M", 19.1 * GB],
+    ["Q4_K_M", 16.8 * GB],
+    ["Q8_0", 27.6 * GB],
   ],
   "lmstudio-community/Qwen3-Coder-Next-GGUF": [
     ["Q4_K_M", 46.2 * GB],
     ["Q3_K_M", 38.1 * GB],
     ["Q8_0", 84.8 * GB],
-    ["Q6_K", 65.4 * GB],
   ],
   "Qwen/Qwen3-Coder-8B-Instruct-GGUF": [
-    ["Q8_0", 8.7 * GB],
     ["Q6_K", 6.7 * GB],
+    ["Q8_0", 8.7 * GB],
     ["Q4_K_M", 5 * GB],
   ],
+  "unsloth/Qwen3-235B-A22B-Thinking-2507-GGUF": [["Q4_K_M", 142 * GB]],
+  "LiquidAI/LFM2.5-1.2B-Thinking-GGUF": [
+    ["Q6_K", 0.96 * GB],
+    ["Q4_K_M", 0.73 * GB],
+  ],
 };
+/** Finds by name, every word of it; Magnitude leaves out what it cannot run. */
+function hubPage(args: Args) {
+  const words = typeof args.query === "string" ? args.query.toLowerCase().split(/\s+/) : [];
+  return {
+    items: HUB_REPOS.filter(
+      (repo) =>
+        words.every((word) => repo.id.toLowerCase().includes(word)) &&
+        (args.server !== "magnitude" || !repo.id.includes("235B")),
+    ),
+  };
+}
+/** Magnitude streams from the drive what fits neither memory. */
+function magnitudeFit(size: number) {
+  const fit = fitOf(size);
+  const vram = Math.min(fit.need, Math.round(VRAM * 0.92));
+  const ram = Math.min(fit.need - vram, Math.round(RAM * 0.7));
+  return {
+    ...fit,
+    level: fit.level === "green" ? "green" : "yellow",
+    split: { vram, ram, disk: fit.need - vram - ram },
+  };
+}
 function hubVariants(args: Args) {
   const repo = typeof args.repo === "string" ? args.repo : "";
   const sizes = HUB_SIZES[repo] ?? [];
-  // As hf_hub.rs recommends: the largest of the best light with at most six bits.
-  const best = fitOf(sizes[0]?.[1] ?? 0).level;
-  const pick = sizes.find(([quant, size]) => fitOf(size).level === best && quant !== "Q8_0");
+  // Each list starts with the one hf_hub.rs recommends.
+  const pick = sizes.find(([, size]) => fitOf(size).level !== "red");
   return {
     repo,
     gated: false,
@@ -1444,7 +1503,7 @@ function hubVariants(args: Args) {
       quant,
       size,
       files: 1,
-      fit: fitOf(size),
+      fit: args.server === "magnitude" ? magnitudeFit(size) : fitOf(size),
       recommended: quant === pick?.[0],
     })),
     multiFile: 0,
@@ -2259,7 +2318,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   provider_keys: () => ({ openrouter: true }),
   // The addresses of the local servers (local_address.rs): the defaults on this computer.
   local_servers: () => localAddresses,
-  hf_search: () => hubPage,
+  hf_search: hubPage,
   hf_variants: hubVariants,
   model_install_jobs: () => installJobs,
   model_install_start: () => null,

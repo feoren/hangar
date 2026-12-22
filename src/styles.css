@@ -21294,355 +21294,250 @@ button.skills-section-open:hover {
   font-weight: 600;
 }
 
-/* Add model from Hugging Face (AddModelDialog.tsx): search, a one-line legend, then one card per
-   repo. A closed card already says how many variants fit and offers the recommended one; open,
-   it shows a table of every variant. The list takes the room the dialog has, also once resized. */
+/* Where a local model lies (MemorySplitBar.tsx): one narrow bar, its parts in fixed colors, the
+   figures beside it. Solid: loaded, as the server reports it. Hatched: an estimate. The parts are
+   parted by a gap and named in words, so color is never the only sign. */
+.mem-split {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.mem-bar {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  width: 72px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.mem-part {
+  flex: 1 1 0;
+  min-width: 4px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--mem) 0 3px,
+    color-mix(in srgb, var(--mem) 45%, var(--panel)) 3px 5px
+  );
+}
+
+.mem-split.measured .mem-part {
+  background: var(--mem);
+}
+
+.mem-text {
+  min-width: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mem-key {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: var(--mem);
+  border-radius: 2px;
+}
+
+.mem-vram,
+.mem-unified {
+  --mem: var(--link-1);
+}
+
+.mem-ram {
+  --mem: var(--link-3);
+}
+
+.mem-disk {
+  --mem: var(--link-0);
+}
+
+/* Model menu: the tags, below them the bar. */
+.model-meta-lines {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.model-meta-lines .mem-split,
+.menu-note .mem-split {
+  font-size: 11.5px;
+}
+
+.model-meta-lines .mem-text {
+  color: var(--muted);
+}
+
+.model-meta-lines .mem-bar {
+  width: 56px;
+}
+
+/* Narrow: the bar over its words, so three memories still fit in one line. */
+.menu-note .mem-split {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.menu-note .mem-bar {
+  width: auto;
+  height: 6px;
+}
+
+.menu-note .mem-split.mem-room .mem-bar {
+  background: var(--border);
+}
+
+.menu-note .mem-split.mem-room .mem-text {
+  color: var(--muted);
+}
+
+/* Find and install models (AddModelDialog.tsx): the search with its quick ways in, the downloads,
+   then one card per model with a single strong button. The list takes the room the dialog has,
+   also once resized. */
 .dialog.hf-dialog {
   display: flex;
   flex-direction: column;
   width: min(760px, calc(100vw - 32px));
-  height: min(720px, calc(100vh - 32px));
+  height: min(760px, calc(100vh - 32px));
   padding: 16px 18px 14px;
+}
+
+.hf-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
 }
 
 .dialog .hf-title {
   display: flex;
-  flex: none;
   align-items: center;
   gap: var(--space-1);
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 16px;
+}
+
+.hf-head .segmented {
+  flex-wrap: wrap;
+}
+
+.hf-head .segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+}
+
+.hf-head .segment:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .hf-dialog .launcher-input {
   flex: none;
 }
 
-.dialog .hf-legend {
+.hf-chips {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 10px 2px 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--muted);
+  gap: 6px;
+  margin-top: 10px;
 }
 
-.hf-legend-item {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
+.hf-chip {
+  padding: 4px 12px;
+  font-size: 12.5px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
-.hf-legend-item strong {
+.hf-chip:hover {
+  background: var(--hover);
+}
+
+.hf-chip[aria-pressed="true"] {
   font-weight: 600;
-  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--accent);
 }
 
-.launcher-section.hf-heading {
+/* Downloads of every server, above the list and always in sight. */
+.hf-downloads {
   flex: none;
-  padding: 14px 2px 6px;
-}
-
-.hf-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  margin: 0 -6px;
-  padding: 0 6px 4px;
+  max-height: 36%;
+  margin-top: 12px;
+  padding: 10px 12px;
   overflow-y: auto;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-radius: 8px;
 }
 
-.hf-cards {
+.hf-downloads ul {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.hf-card {
-  padding: 12px 14px;
-  background: color-mix(in srgb, var(--hover) 35%, var(--panel-raised));
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.hf-card.open {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-}
-
-.hf-card-head {
+.hf-download-head {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
+  gap: 8px;
+  min-height: 24px;
 }
 
-.hf-card-name {
+.hf-download-name {
   min-width: 0;
-  margin: 0;
   overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.dialog .hf-card-meta {
-  margin: 2px 0 0;
+.hf-download-where {
+  flex: 1 0 auto;
   font-size: 12px;
   color: var(--muted);
 }
 
-.hf-badge {
-  display: inline-flex;
+.hf-dismiss {
+  display: grid;
   flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
-  font-size: 11px;
-  font-weight: 600;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 5px;
 }
 
-.hf-badge.ok {
-  color: var(--ok);
-  border-color: var(--ok);
-}
-
-.hf-badge.warn {
-  color: var(--warn);
-  border-color: var(--warn);
-}
-
-/* The closed card's light bar: one chip per light, tinted in its color, with dots and words. */
-.dialog .hf-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 10px 0 0;
-}
-
-.hf-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 9px;
-  font-size: 12px;
-  line-height: 18px;
-  background: color-mix(in srgb, currentColor 13%, transparent);
-  border-radius: 10px;
-}
-
-.hf-count-text {
+.hf-dismiss:hover {
   color: var(--text);
-  font-weight: 400;
-}
-
-.hf-count-multi {
-  color: var(--muted);
-}
-
-.hf-fit {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.hf-fit-dots {
-  font-size: 10px;
-  letter-spacing: 1px;
-  line-height: 1;
-}
-
-.hf-fit-word {
-  color: var(--text);
-  font-weight: 400;
-}
-
-/* The recommended variant, ready to install without opening the card. */
-.hf-pick {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  margin-top: 10px;
-  padding: 8px 8px 8px 12px;
-  background: color-mix(in srgb, var(--hover) 70%, transparent);
-  border-radius: 6px;
-}
-
-.hf-pick-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-  text-transform: uppercase;
-}
-
-.hf-pick-what {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.hf-pick-detail {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.hf-pick-action {
-  margin-left: auto;
-}
-
-.hf-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  padding: 4px 0;
-  font-size: 12.5px;
-  color: var(--accent);
-}
-
-.hf-toggle:hover {
-  color: var(--text);
-}
-
-.hf-chevron {
-  width: 10px;
-}
-
-.dialog .hf-note {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.dialog .hf-note.ok {
-  color: var(--ok);
-}
-
-.dialog .hf-note.error-text {
-  color: var(--error);
-}
-
-/* The opened card: light, quantization with its quality word, size, action. */
-.hf-variants {
-  margin-top: 6px;
-}
-
-.hf-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.hf-table th {
-  padding: 4px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-  text-align: left;
-  text-transform: uppercase;
-  border-bottom: 1px solid var(--border);
-}
-
-.hf-table td {
-  padding: 6px 8px;
-  vertical-align: middle;
-  border-bottom: 1px solid var(--border);
-}
-
-.hf-table tr:last-child td {
-  border-bottom: 0;
-}
-
-.hf-table th:first-child,
-.hf-table td:first-child {
-  padding-left: 0;
-}
-
-.hf-table th:last-child,
-.hf-table td:last-child {
-  padding-right: 0;
-}
-
-.hf-table .hf-num {
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.hf-quant {
-  font-family: var(--mono);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.hf-quality {
-  margin-left: 8px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.hf-table .hf-badge {
-  margin-left: 8px;
-}
-
-.hf-size {
-  color: var(--muted);
-}
-
-.hf-table .hf-action {
-  width: 1%;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.hf-done {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-weight: 600;
-  color: var(--ok);
-}
-
-/* An installation on its card: open or closed, it stays in sight. */
-.hf-installs {
-  margin-top: 10px;
-}
-
-.hf-install + .hf-install {
-  margin-top: 10px;
-}
-
-.hf-progress-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-  font-size: 12px;
-}
-
-.hf-progress-text {
-  flex: 1;
-  min-width: 0;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  background: var(--hover);
 }
 
 .hf-bar {
   height: 6px;
+  margin: 4px 0;
   overflow: hidden;
-  background: var(--hover);
+  background: var(--border);
   border-radius: 3px;
 }
 
@@ -21668,18 +21563,368 @@ button.skills-section-open:hover {
   }
 }
 
+.dialog .hf-progress-text {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hf-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.hf-outcome .hf-note {
+  flex: 1 1 260px;
+}
+
+.hf-outcome .hf-note svg {
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+
+/* Heading on the left, "Only what runs well" with the count of the rest on the right. */
+.hf-toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 24px;
+  margin: 14px 2px 8px;
+}
+
+.dialog .hf-heading {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hf-filter,
+.hf-filter label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12.5px;
+}
+
+.hf-filter {
+  gap: 4px 14px;
+}
+
+.hf-filter label {
+  cursor: pointer;
+}
+
+.hf-hidden {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hf-list {
+  flex: 1 1 auto;
+  min-height: 120px;
+  margin: 0 -6px;
+  padding: 0 6px 4px;
+  overflow-y: auto;
+}
+
+.hf-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hf-card {
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--hover) 35%, var(--panel-raised));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* The list and a card take the focus of a button that went away. */
+.hf-list:focus-visible,
+.hf-card:focus-visible,
+.hf-variant:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.hf-card.gated .hf-card-name {
+  color: var(--muted);
+}
+
+.hf-card-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hf-card-what {
+  min-width: 0;
+}
+
+.dialog .hf-card-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.dialog .hf-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hf-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.hf-badge.warn {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.hf-install {
+  flex: none;
+  min-width: 92px;
+  min-height: 28px;
+  transition: transform 120ms var(--ease-out);
+}
+
+.hf-install:active {
+  transform: scale(0.97);
+}
+
+.hf-install[aria-disabled="true"],
+.hf-downloads button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.hf-done {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  font-weight: 600;
+  color: var(--ok);
+}
+
+/* Does it run, where does it lie, how big is it: in this order, wrapping where it is narrow. */
+.hf-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  min-width: 0;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.hf-fit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.hf-fit-dots {
+  font-size: 10px;
+  letter-spacing: 1px;
+  line-height: 1;
+}
+
+.hf-fit-word {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.hf-memory {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.hf-size {
+  color: var(--muted);
+}
+
+.hf-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 4px 0;
+  font-size: 12.5px;
+}
+
+.hf-chevron {
+  display: inline-flex;
+  transition: transform 120ms var(--ease-out);
+}
+
+.hf-chevron.open {
+  transform: rotate(90deg);
+}
+
+.dialog .hf-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hf-outcome .hf-note,
+.dialog .hf-download .hf-note {
+  margin: 2px 0 0;
+}
+
+.dialog .hf-note.ok {
+  color: var(--ok);
+}
+
+.dialog .hf-note.error-text {
+  color: var(--error);
+}
+
+.dialog .hf-note.hf-checking {
+  margin: 0 2px 8px;
+}
+
+/* The other sizes: size and quality, whether it runs, a quiet button. */
+.hf-size-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hf-variant {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.hf-variant-size {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.hf-variant .hf-facts {
+  margin-top: 0;
+}
+
+.hf-quality {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hf-quant {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.dialog .hf-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* Placeholders in the size of a card: the list fills without a jump. */
+.hf-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  height: 112px;
+  animation: hf-breathe 1.6s ease-in-out infinite alternate;
+}
+
+.hf-skeleton span {
+  height: 10px;
+  background: var(--border);
+  border-radius: 5px;
+}
+
+.hf-skeleton span:nth-child(1) {
+  width: 44%;
+  height: 14px;
+}
+
+.hf-skeleton span:nth-child(2) {
+  width: 22%;
+}
+
+.hf-skeleton span:nth-child(3) {
+  width: 62%;
+  margin-top: 8px;
+}
+
+@keyframes hf-breathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .hf-bar > span {
+  .hf-bar > span,
+  .hf-chevron,
+  .hf-install {
     transition: none;
+  }
+
+  .hf-install:active {
+    transform: none;
   }
 
   .hf-bar.indeterminate > span {
     width: 100% !important;
     animation: none;
   }
+
+  .hf-skeleton {
+    animation: none;
+  }
 }
 
-/* Loading, empty and failed lists: one calm line in the middle, a button where it helps. */
+/* Empty and failed lists: one calm line in the middle, a button where it helps. */
 .dialog .hf-state {
   display: flex;
   flex-direction: column;
@@ -21692,12 +21937,41 @@ button.skills-section-open:hover {
 }
 
 .dialog .hf-state p {
+  max-width: 460px;
   margin: 0;
 }
 
-.hf-more {
+.dialog .hf-more {
   padding: 12px 8px 4px;
   text-align: center;
+}
+
+.dialog .hf-more p {
+  margin: 8px 0;
+}
+
+/* What the bars' colors mean; its line keeps its place before the first figures arrive. */
+.dialog .hf-legend {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-height: 17px;
+  margin: 10px 2px 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.hf-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hf-legend-item strong {
+  font-weight: 600;
+  color: var(--text);
 }
 
 .hf-footer {
@@ -21715,6 +21989,17 @@ button.skills-section-open:hover {
   margin: 0;
   font-size: 11.5px;
   color: var(--muted);
+}
+
+@media (max-width: 560px) {
+  .hf-variant {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .hf-variant .hf-facts {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }
 
 .dialog.hf-remove {

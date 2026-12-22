@@ -8,8 +8,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { SessionModel } from "./api";
 import { createTranslator, getCurrentLanguage, setCurrentLanguage } from "./i18n";
-import { modelSections, type LocalLlmState } from "./localLlm";
+import { modelSections, parseLocalLlmState, type LocalLlmState } from "./localLlm";
 import { flyoutPlace, modelMenuItems } from "./ModelMenu";
+import { openedLights } from "./modelMenuRows";
 import type { PopupItem } from "./PopupMenu";
 
 /** The text a row's end shows: tags, size and the light's word (the dots are hidden from it). */
@@ -21,7 +22,8 @@ function metaText(item: PopupItem | undefined): string {
     .filter((span) => span.children.length === 0)
     .map((span) => span.textContent)
     .filter((text) => text !== "")
-    .join(" | ");
+    .join(" | ")
+    .replaceAll("\u00a0", " ");
 }
 
 function metaMarkup(item: PopupItem | undefined): string {
@@ -270,6 +272,98 @@ describe("the traffic light", () => {
     expect(qwen.title).toContain("does not know this model's size");
     // Vendor models carry no light.
     expect(row("Opus 5.5").meta).toBeUndefined();
+  });
+
+  it("promises nothing for a cloud model of Ollama: no light, no figures, no bar", () => {
+    const state = parseLocalLlmState({
+      ollama: {
+        running: true,
+        models: [{ id: "glm-5:cloud", label: "glm-5:cloud", loaded: false }],
+      },
+    });
+    if (state === null) throw new Error("no state");
+    const sections = modelSections({ name: "Aider", localSources: ["ollama"] }, state);
+    const cloud = modelMenuItems("Aider", sections, vi.fn(), t).find(
+      (item) => item.type === "action" && item.label === "glm-5:cloud",
+    );
+    const markup = metaMarkup(cloud);
+    expect(markup).toContain("fit-unknown");
+    expect(markup).not.toMatch(/fit-(green|yellow|red)/);
+    expect(markup).not.toContain("mem-split");
+    expect(markup).not.toContain("GB");
+    expect(cloud?.type === "action" ? cloud.title : "").toContain(t("fit.tipUnknown"));
+  });
+
+  it("keeps a row's place and height when Magnitude's figures come later", () => {
+    const sections = (late: boolean) =>
+      modelSections(
+        { name: "Aider", localSources: ["magnitude"] },
+        {
+          ...LOCAL,
+          magnitude: {
+            running: true,
+            models: ["a", "b"].map((id) => ({
+              id,
+              label: id,
+              loaded: false,
+              fit:
+                late && id === "b"
+                  ? {
+                      level: "green",
+                      need: GIB,
+                      vram: 12 * GIB,
+                      ram: 32 * GIB,
+                      split: { vram: GIB, ram: 0, disk: 0 },
+                    }
+                  : { level: "unknown" },
+            })),
+          },
+        },
+      );
+    const opened = openedLights(sections(false));
+    const labels = (items: PopupItem[]) =>
+      items.flatMap((item) => (item.type === "action" ? [item.label] : []));
+    const before = modelMenuItems("Aider", sections(false), vi.fn(), t);
+    const after = modelMenuItems("Aider", sections(true), vi.fn(), t, undefined, [], opened);
+    expect(labels(before)).toEqual(["a", "b"]);
+    expect(labels(after)).toEqual(["a", "b"]);
+    // Opened anew, what runs well comes first.
+    expect(labels(modelMenuItems("Aider", sections(true), vi.fn(), t))).toEqual(["b", "a"]);
+    for (const item of [...before, ...after]) {
+      if (item.type === "action") expect(metaMarkup(item)).toContain("mem-split");
+    }
+  });
+
+  it("shows where a model lies: reported while it is loaded, else the estimate", () => {
+    const fit = {
+      level: "yellow",
+      need: 20 * GIB,
+      vram: 12 * GIB,
+      ram: 32 * GIB,
+      split: { vram: 12 * GIB, ram: 8 * GIB, disk: 0 },
+    } as const;
+    const memory = { vram: 11 * GIB, ram: 8 * GIB, disk: 4 * GIB };
+    const sections = modelSections(
+      { name: "Aider", localSources: ["ollama"] },
+      {
+        ...LOCAL,
+        ollama: {
+          running: true,
+          models: [
+            { id: "cold", label: "cold", loaded: false, fit },
+            { id: "hot", label: "hot", loaded: true, fit, memory },
+          ],
+        },
+      },
+    );
+    const items = modelMenuItems("Aider", sections, vi.fn(), t);
+    const find = (label: string) =>
+      items.find((item) => item.type === "action" && item.label === label);
+    expect(metaText(find("cold"))).toBe("Slow | about 12 GB VRAM · 8 GB RAM");
+    expect(metaText(find("hot"))).toBe("loaded | Slow | 11 GB VRAM · 8 GB RAM · 4 GB SSD");
+    expect(metaMarkup(find("hot"))).toContain("mem-split measured");
+    const hot = find("hot");
+    expect(hot?.type === "action" ? hot.title : "").toContain("reported by Ollama");
   });
 });
 

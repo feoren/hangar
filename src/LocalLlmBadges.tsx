@@ -14,7 +14,7 @@ import ollamaSvg from "./assets/local-llm/ollama.svg?raw";
 import strataSvg from "./assets/local-llm/strata.svg?raw";
 import unslothSvg from "./assets/local-llm/unsloth.svg?raw";
 import type { LocalServerId } from "./api";
-import { useT, type Translate } from "./i18n";
+import { getCurrentLanguage, useT, type Translate } from "./i18n";
 import {
   hintText,
   installTarget,
@@ -27,6 +27,9 @@ import {
   type LocalLlmState,
   type LocalServer,
 } from "./localLlm";
+import { memoryView, modelTooltip } from "./memorySplit";
+import { MemorySplitBar, MemorySplitRoom } from "./MemorySplitBar";
+import { fitLabel } from "./modelFit";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
 import { openLocalApp, startLocalServer, useStartStatus, type StartStatus } from "./useLocalLlm";
 
@@ -109,10 +112,18 @@ export function serverMenuItems(
     rows.push({ type: "heading", key: "models", label: t("localLlm.modelsHeading") });
     for (const model of server.models.slice(0, SHOWN_MODELS)) {
       const label = localModelLabel(id, model, server.models);
+      const memory = memoryView(model);
       rows.push({
         type: "note",
         key: `model:${model.id}`,
         label: model.loaded ? `${label} · ${t("model.loaded")}` : label,
+        title: modelTooltip(model, id, t, getCurrentLanguage()),
+        ...(memory !== null
+          ? { meta: <MemorySplitBar view={memory} /> }
+          : id === "magnitude"
+            ? // Its figures come a moment after its list: their room is there from the start.
+              { meta: <MemorySplitRoom text={fitLabel(model.fit?.level ?? "unknown", t)} /> }
+            : {}),
       });
     }
     const more = server.models.length - SHOWN_MODELS;

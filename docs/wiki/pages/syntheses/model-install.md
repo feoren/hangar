@@ -18,21 +18,37 @@ downloads or writes a model file itself and never touches the program's model fo
 Code: `src-tauri/src/hf_hub.rs` (checks, parsers, variants, client with cache),
 `src-tauri/src/model_install.rs` (parsers of the two programs' answers, the installation state,
 progress bookkeeping, runners), `src-tauri/src/model_hub_commands.rs` (thin commands, main window
-only), `src/modelHub.ts`, `src/useModelInstalls.ts`, `src/AddModelDialog.tsx`,
+only), `src/modelHub.ts`, `src/useModelInstalls.ts`, `src/AddModelDialog.tsx` (the frame),
+`src/ModelResults.tsx` (the list), `src/modelSearchList.ts` (its rules, pure), `src/ModelCard.tsx`,
+`src/ModelDownloads.tsx`, `src/memorySplit.ts` and `src/MemorySplitBar.tsx` (the memory bar),
 `src/RemoveModelDialog.tsx`, rows in `src/ModelMenu.tsx`, `src/modelVariants.ts` (quality words,
-summary, installs per repo).
+order of the sizes).
 
-## The dialog (since 2026-12-08)
+## The dialog (since 2026-12-22)
 
-A one-line legend under the search says what the three lights mean. Each repo is a card: its name
-(the full id in the tooltip), "by <owner>", downloads and license. Closed, a card already shows
-its variants counted per light as tinted chips with dots and words, a chip for variants Ollama
-cannot load ("Cannot load (several files): N", the full sentence as tooltip and for screen
-readers), and the recommended variant with quality word, size, light and the one strong install
-button. A gated repo shows its badge and the reason at once and has no button. Opened, a table
-lists every variant: light (dots and word), quantization with a quality word, size, action; the
-recommended row has the strong button naming the program, the others a quiet "Install" whose
-accessible name names program and variant. Installations show on the card, opened or closed.
+From the top: which server (a switch when more than one running server takes models), the search
+field, quick ways in, the installations, the list, and a legend of the memory bar's colors.
+
+- **Quick ways in** are plain search words (`coder`, `4B`, `thinking`, empty for the most
+  downloaded), because the search knows only names. A card's tags come from the name as well.
+- **Only what runs well** is on at first and counts what it holds back. A model runs well when a
+  size fits the graphics card, or main memory on a computer without one; a model nothing is known
+  about is not held back.
+- **A card** has the name in plain words (the full id in the tooltip), the maker, the light, the
+  memory bar, the download size with a quality word, and one strong install button for the
+  recommended size. "Other sizes" opens the rest with a quiet button each, then the technical
+  name, downloads and license. A gated repo says why it has no button.
+- **The memory bar** shows VRAM, RAM and SSD: solid when the server reports it for a loaded model,
+  hatched with "about" when it is the estimate of [[local-model-fit]]. The tooltip rounds the same
+  way, so one figure never reads as two.
+- **Installations** of every server stand above the list with progress, remaining time and
+  "Cancel" where it works. Whether a model is installed is what Ollama's and Magnitude's own list
+  says, so a removed one can be installed again; right after a download the installation counts
+  until the list has named the model once. LM Studio's list does not tell the variant, so there
+  only the installation is known.
+- **Focus:** a button that goes away while it asks ("Load more", "Show", "Try again") hands the
+  focus to the list or card and from there to the first new entry. A lost focus would leave the
+  dialog deaf to Escape, because `Dialog.tsx` takes it back only when it renders itself.
 
 The quality word comes from the nominal bits in the quantization's name (`quantBits`: the digit
 after `Q`, `IQ`, `TQ`; `F32`, `F16`, `BF16`, `FP8`, `MXFP4`, `NVFP4` by name; `UD-` ignored): 8 and
@@ -40,9 +56,13 @@ more "best quality", 5 to 7 "very good", 4 "good", below 4 "small, weaker". The 
 judgment following the common guidance (Q8 near lossless, Q4_K_M the default), not a measurement
 of a particular model.
 
-A card asks for its variants once it comes into view (`IntersectionObserver`; without one, at
-once), so a page of 20 repos does not cost 40 Hugging Face calls up front; each call is cached
-for 5 minutes by the backend.
+Whether a model runs well is known only from its variants, two Hugging Face calls each. The list
+therefore grows from the top, at most three models asked for at a time: a model appears once it
+and all before it are known, so nothing shown ever moves. It rests after six and goes on by six
+when its end comes into view (`IntersectionObserver`; without one it does not rest) or the focus
+reaches the last card. An outage or the rate limit stops the asking until "Try again", which asks
+only for what was cut off; a card asked again on its own keeps its place whatever comes of it.
+Each call is cached for 5 minutes by the backend.
 
 ## What is offered, and what is not
 
@@ -52,8 +72,8 @@ for 5 minutes by the backend.
 | Llama (llama.app), Strata | nothing | no way to download a model through them |
 | A server set to another address (Settings) | nothing, and the backend refuses with `remote` | the model would land on another computer; the light judges this one |
 | Gated repo (`gated` is not `false`) | listed with a "Gated" badge and a notice, no install | no documented token path for Ollama; the backend checks again before it starts |
-| Variants too big for this PC (red) | hidden behind one line "N larger variants are too big for this PC" and a "Show" link; when all are red, all are listed with a note | a short list that fits first; nothing is taken away from the person |
-| Variant in several files, Ollama | not offered; one line "N variants are made of several files, which Ollama cannot load" (singular and plural) | Ollama's registry refuses sharded tags (see Variants); `hf_variants` and `model_install_start` both leave them out, so the recommendation never lands on one |
+| Variants too big for this PC (red) | held back as a whole model by "Only what runs well" when no size runs well; inside a card behind one line "N more sizes are too big for this PC" and a "Show" link; when all are red, all are listed with a note | a short list that fits first; nothing is taken away from the person |
+| Variant in several files, Ollama | not offered; one line "N sizes are made of several files, which Ollama cannot load" (singular and plural) | Ollama's registry refuses sharded tags (see Variants); `hf_variants` and `model_install_start` both leave them out, so the recommendation never lands on one |
 | Variant in several files, LM Studio | offered | LM Studio lists them |
 | `UD-` variant, LM Studio | sent without the prefix; when the plain name exists too, only the plain one is offered | LM Studio lists Unsloth's variants without `UD-` and answers 404 to the prefixed name; the plain file is the one the plain name stands for for sure |
 | Remove | Ollama only, only names starting with `hf.co/` that Ollama lists, after a confirmation (focus on Cancel) | LM Studio has no documented delete |
@@ -181,8 +201,8 @@ server runs on this computer and the tool lies in one of Magnitude's install pla
 | Cancel | `models cancel`, then `models list` | discards the partial download; offered while downloading only; a download that had ended counts as installed, a refused cancel frees the button |
 | Remove | `models rm` | only Magnitude's own downloads, after a confirmation |
 
-The closed card asks once it is in view, as for the others; Magnitude's first check of a
-repository can take a minute, the card says so. Versions carry Magnitude's own names
+The list asks as for the others; Magnitude's first check of a repository can take a minute, the
+list says so. Too big may come without a need; the light then stays red without a figure. Versions carry Magnitude's own names
 (`Q4_0 · QAD`). Failures midway, a stalled download and macOS or Linux are [UNVERIFIED]: covered
 by tests with a stand-in only.
 
@@ -219,6 +239,6 @@ again whether the repo is open and has that variant. A removal accepts only a na
   own message instead.
 - An error body from a program is read for 30 seconds at most and 16 KiB at most.
 - The names and sizes of the variants Ollama cannot load are not sent by the backend
-  (`hf_variants` counts them in `multiFile` only), so the table cannot list them as rows.
-- The closed card's summary needs one variants call per visible repo; a search endpoint that
-  carries a per-repo summary would make it free.
+  (`hf_variants` counts them in `multiFile` only), so the card cannot list them as rows.
+- What runs well needs one variants call per repo, also for those held back; a search that carries
+  a rating per repo would make it free.

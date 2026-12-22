@@ -2825,3 +2825,7 @@ Pages changed: [[local-leak-measurement]], [[local-adapter-measurement]], [[0022
 ## [2026-12-22] ingest | Checks before the start bring Goose and Qwen Code back
 Goose and Qwen Code are offered again, Kimi Code now with all six servers; a settings file that would move the session stops the start, Kimi never resumes a chosen model, Aider is pinned without a model entry.
 Pages changed: [[local-guard-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[cloud-models-per-agent]], index.
+
+## [2026-12-22] update | The new model search
+The dialog that finds and installs models was redesigned: what runs well first, one button per card, a memory bar, all downloads above the list. Documented how the list grows, where the focus goes and what decides that a model is installed.
+Pages changed: [[model-install]].
