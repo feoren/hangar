@@ -29,6 +29,7 @@ function state(count: number): LocalLlmState {
     llamaapp: { running: false, models: [] },
     strata: { running: false, models: [] },
     unsloth: { running: false, models: [] },
+    magnitude: { running: false, models: [] },
   };
 }
 

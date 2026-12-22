@@ -228,6 +228,20 @@
         "zh": "菜单更清爽：“会话”和“工具”成为独立分组，贴靠布局和字号移入子菜单。快速访问仍可找到所有功能。"
       },
       {
+        "de": "Magnitude ist der sechste lokale Modellserver: Hangar findet ihn von selbst und startet Claude Code, Codex CLI und Aider mit seinen Modellen.",
+        "en": "Magnitude is the sixth local model server: Hangar finds it by itself and starts Claude Code, Codex CLI and Aider with its models.",
+        "el": "Το Magnitude είναι ο έκτος τοπικός διακομιστής μοντέλων: το Hangar τον βρίσκει μόνο του και ξεκινά το Claude Code, το Codex CLI και το Aider με τα μοντέλα του.",
+        "es": "Magnitude es el sexto servidor local de modelos: Hangar lo encuentra solo e inicia Claude Code, Codex CLI y Aider con sus modelos.",
+        "fr": "Magnitude est le sixième serveur de modèles local : Hangar le trouve tout seul et lance Claude Code, Codex CLI et Aider avec ses modèles.",
+        "it": "Magnitude è il sesto server locale di modelli: Hangar lo trova da solo e avvia Claude Code, Codex CLI e Aider con i suoi modelli.",
+        "ja": "Magnitude が 6 つ目のローカルモデルサーバーに加わりました。Hangar が自動で見つけ、そのモデルで Claude Code、Codex CLI、Aider を起動します。",
+        "pl": "Magnitude to szósty lokalny serwer modeli: Hangar sam go znajduje i uruchamia Claude Code, Codex CLI i Aider z jego modelami.",
+        "pt": "O Magnitude é o sexto servidor local de modelos: o Hangar encontra-o sozinho e inicia o Claude Code, o Codex CLI e o Aider com os modelos dele.",
+        "ru": "Magnitude стал шестым локальным сервером моделей: Hangar сам находит его и запускает Claude Code, Codex CLI и Aider с его моделями.",
+        "tr": "Magnitude altıncı yerel model sunucusu: Hangar onu kendisi bulur ve Claude Code, Codex CLI ve Aider'ı onun modelleriyle başlatır.",
+        "zh": "Magnitude 成为第六个本地模型服务器：Hangar 会自动找到它，并用它的模型启动 Claude Code、Codex CLI 和 Aider。"
+      },
+      {
         "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",
         "en": "Small fixes: {{file}} in the detached side panel, snapshots in SHA-256 repositories, focus in dialogs and more.",
         "el": "Μικρές διορθώσεις: {{file}} στο αποσπασμένο πλαϊνό παράθυρο, στιγμιότυπα σε αποθετήρια SHA-256, εστίαση σε διαλόγους κ.ά.",

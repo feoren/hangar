@@ -35,6 +35,14 @@ pub fn app_names(server: LocalServer) -> &'static [&'static str] {
         // The desktop app's binary (its cargo package is `unsloth-studio`) and the `unsloth`
         // command of Studio; Linux cuts a name at 15 characters, both fit.
         LocalServer::Unsloth => &["unsloth-studio", "unsloth"],
+        // The service (desktop app and command line alike) and the desktop app; Linux cuts both
+        // names at 15 characters.
+        LocalServer::Magnitude => &[
+            "magnitude-service",
+            "magnitude-servi",
+            "magnitude",
+            "magnitude-deskt",
+        ],
     }
 }
 

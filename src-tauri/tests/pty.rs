@@ -2658,6 +2658,7 @@ fn model_profile() -> Profile {
         llamaapp: None,
         strata: None,
         unsloth: None,
+        magnitude: None,
     });
     p
 }
@@ -2814,6 +2815,83 @@ fn a_local_model_starts_and_restores_at_the_address_in_settings() {
             output.contains("MODEL=[http://gpu-box.example:11434][local][local]"),
             "{output:?}"
         );
+    }
+}
+
+/// Magnitude answers a model name it does not know with another model. So every process start asks
+/// it first: a new one, a restore and a restart of a session whose model was removed meanwhile.
+#[test]
+fn a_magnitude_model_that_is_gone_starts_nothing() {
+    use std::io::{Read as _, Write as _};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    const ID: &str = "hf:a/b/c.gguf";
+    let listed = Arc::new(AtomicBool::new(true));
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let answers = Arc::clone(&listed);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut buffer = [0u8; 4096];
+            let read = stream.read(&mut buffer).unwrap_or(0);
+            let body = if buffer[..read].starts_with(b"GET /health ") {
+                r#"{"service":"magnitude-acn"}"#.to_owned()
+            } else if answers.load(Ordering::SeqCst) {
+                format!(r#"{{"data":[{{"id":"{ID}"}}]}}"#)
+            } else {
+                r#"{"data":[{"id":"hf:a/b/other.gguf"}]}"#.to_owned()
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let mut modeled = model_profile();
+    let local = modeled.local.as_mut().unwrap();
+    local.magnitude = local.ollama.clone();
+    let book = Arc::new(hangar_lib::local_address::LocalAddressBook::default());
+    book.set(hangar_lib::start_model::LocalServer::Magnitude, Some(&base))
+        .unwrap();
+    let manager =
+        SessionManager::new(vec![modeled], Vec::new(), common::home()).with_local_addresses(book);
+    let request = || StartRequest {
+        model: Some(StartModel {
+            source: ModelSource::Magnitude,
+            id: ID.into(),
+            effort: None,
+        }),
+        ..StartRequest::default()
+    };
+    let (info, rx) = start_requested(&manager, "modeled", false, request());
+    let (output, _) = collect_until_exit(&manager, info.id, &rx);
+    assert!(output.contains(&format!("ollama_chat/{ID}")), "{output:?}");
+    wait_for_status(&manager, info.id, Status::Exited);
+
+    listed.store(false, Ordering::SeqCst);
+    let gone = |error: Option<ManagerError>| {
+        assert!(matches!(
+            error,
+            Some(ManagerError::Model(
+                hangar_lib::start_model::ModelError::NotListed { .. }
+            ))
+        ));
+    };
+    gone(manager.restart(info.id, SIZE, |_| {}).err());
+    for resume in [false, true] {
+        let refused = manager.create_requested(
+            "modeled",
+            None,
+            SIZE,
+            resume,
+            None,
+            SessionMode::Private,
+            request(),
+            |_| {},
+        );
+        gone(refused.err());
     }
 }
 

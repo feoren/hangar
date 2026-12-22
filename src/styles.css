@@ -7987,13 +7987,25 @@ label.setting-line:hover {
 /* Fixed columns, so the table of installed programs and the one behind the disclosure line up. */
 .source-table {
   width: 100%;
+  /* Below this the names of the sources would run into each other: the table scrolls instead. */
+  min-width: 780px;
   table-layout: fixed;
-  border-collapse: collapse;
+  /* Separate, so the lines belong to the cells and stay on the sticky one. */
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 13px;
 }
 
 .source-table thead th:first-child {
-  width: 28%;
+  width: 18%;
+}
+
+/* The agent's name stays in view while a narrow panel scrolls the table. */
+.source-table th:first-child {
+  position: sticky;
+  /* Up to the edge, over the padding of the wrap. */
+  left: calc(-1 * var(--space-2));
+  background: var(--panel-raised);
 }
 
 .source-table th,
@@ -8237,6 +8249,7 @@ label.setting-line:hover {
   background: var(--panel);
   border-bottom: var(--hairline) solid var(--border);
   user-select: none;
+  container: main-bar / inline-size;
 }
 
 .main-bar-title {
@@ -8421,6 +8434,30 @@ label.setting-line:hover {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+/* A narrow window: the badges give way so the bar's buttons never leave it. First the numbers go
+   (the tooltip and the accessible name keep them), then the badges; New session and Settings
+   still show every server. */
+@container main-bar (max-width: 620px) {
+  .local-llm {
+    gap: 3px;
+  }
+
+  .local-llm-badge {
+    gap: 3px;
+    padding: 0 4px;
+  }
+
+  .local-llm-count {
+    display: none;
+  }
+}
+
+@container main-bar (max-width: 374px) {
+  .local-llm {
+    display: none;
+  }
 }
 
 .workspace {

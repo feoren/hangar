@@ -53,6 +53,7 @@ const LOCAL: LocalLlmState = {
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
   unsloth: { running: false, models: [] },
+  magnitude: { running: false, models: [] },
 };
 
 const SECTIONS = modelSections(
@@ -130,6 +131,7 @@ describe("modelMenuItems", () => {
         llamaapp: { running: false, models: [] },
         strata: { running: false, models: [] },
         unsloth: { running: false, models: [] },
+        magnitude: { running: false, models: [] },
       },
     );
     const labels = modelMenuItems("Aider", sections, vi.fn(), t).flatMap((item) =>
@@ -148,6 +150,7 @@ describe("modelMenuItems", () => {
         llamaapp: { running: false, models: [] },
         strata: { running: false, models: [] },
         unsloth: { running: false, models: [] },
+        magnitude: { running: false, models: [] },
       },
     );
     const row = modelMenuItems("Aider", sections, vi.fn(), t).find(
@@ -178,6 +181,7 @@ describe("a server that does not run but has a hint", () => {
     llamaapp: off,
     strata: off,
     unsloth: off,
+    magnitude: off,
   });
   const claude = { name: "Claude Code", localSources: ["lmstudio" as const] };
 
@@ -365,6 +369,7 @@ describe("models from Hugging Face", () => {
       llamaapp: { running: false, models: [] },
       strata: { running: false, models: [] },
       unsloth: { running: false, models: [] },
+      magnitude: { running: false, models: [] },
     },
   );
 

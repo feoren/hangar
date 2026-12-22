@@ -1,6 +1,6 @@
 //! The API key of a local model server (ADR 0022, amendments 2026-12-08 and 2026-12-09): required
-//! for Unsloth, optional for Ollama, LM Studio, Llama and Strata (a proxy or `--api-key` in front
-//! of them). One keychain account per server ([`LocalServer::key_account`]), stored only in the OS
+//! for Unsloth, optional for the others (a proxy or `--api-key` in front of them, Magnitude's
+//! network access key). One keychain account per server ([`LocalServer::key_account`]), stored only in the OS
 //! keychain, read into memory once for the probe and put into the environment of a session at its
 //! start ([`crate::start_model::fill_key`]).
 //!

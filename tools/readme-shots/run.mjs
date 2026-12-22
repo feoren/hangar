@@ -163,7 +163,7 @@ const SCENES = [
     // 84 tok/s, its last test run lit the green test light, the red dot after its title counts its
     // three running sub-agents, the link group's boxes and light flow to the working sessions, and
     // the asking session has waited for 12 minutes. Below them "Recently opened" with a work
-    // state. The top bar shows the five local model servers, four of them running, and the globe
+    // state. The top bar shows the six local model servers, five of them running, and the globe
     // wears a green dot: Hangar's website answers.
     name: "overview",
     file: "hangar",
@@ -289,7 +289,7 @@ const SCENES = [
     ],
   },
   {
-    // Settings > Providers: the five local model servers, one card each with its state, address
+    // Settings > Providers: the six local model servers, one card each with its state, address
     // and optional key; LM Studio runs without its server, which Hangar starts.
     name: "local-servers",
     file: "hangar-local-servers",
@@ -298,7 +298,7 @@ const SCENES = [
     storage: { "hangar.settingsDialogSize": { width: 1080, height: 792 } },
     steps: [
       ...openSettings("providers"),
-      { ready: `document.querySelectorAll(".server-card").length === 5` },
+      { ready: `document.querySelectorAll(".server-card").length === 6` },
       {
         run: `(document.querySelector(".server-card:last-of-type").scrollIntoView({ block: "end" }), true)`,
         ready: "true",

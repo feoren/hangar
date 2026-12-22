@@ -11,6 +11,7 @@ const SUPPORT: ModelSupport = {
   llamaapp: { state: "yes" },
   strata: { state: "no", reason: "login_required" },
   unsloth: { state: "unchecked" },
+  magnitude: { state: "unchecked" },
 };
 
 describe("parseSourceSupport", () => {
@@ -53,6 +54,9 @@ describe("profileModelSupport", () => {
       state: "unchecked",
     });
     expect(profileModelSupport({ modelSupport: partial })?.strata).toEqual({ state: "unchecked" });
+    expect(profileModelSupport({ modelSupport: partial })?.magnitude).toEqual({
+      state: "unchecked",
+    });
   });
 });
 

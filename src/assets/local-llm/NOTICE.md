@@ -71,8 +71,18 @@ guessing, `unsloth.svg` is a plain letter "U" drawn by Hangar for this purpose (
 no entry in the table above. It stands in for a logo until Unsloth's brand terms allow one;
 replacing the file is all it takes.
 
+## Magnitude: a letter, not the logo
+
+Magnitude's own logo is not used. The Magnitude repository
+(<https://github.com/magnitudedev/magnitude>) is licensed Apache-2.0, whose section 6 grants no
+trademark rights, and no brand guideline that allows the logo in other products was found on
+2026-12-22. `magnitude.svg` is therefore a plain letter "M" drawn by Hangar for this purpose, made
+like the letter for Unsloth above (one path, 24 by 24, `fill="currentColor"`), so it carries no
+third-party rights and no entry in the tables above. Replacing the file is all it takes once
+Magnitude's brand terms allow a logo.
+
 ## Trademarks
 
-Ollama, LM Studio, Llama (llama.app), Strata and Unsloth and their marks are trademarks of their owners.
-Hangar uses them only to show whether that server runs on this computer (nominative use). Their use does not imply that any owner
+Ollama, LM Studio, Llama (llama.app), Strata, Unsloth and Magnitude and their marks are trademarks
+of their owners. Hangar uses them only to show whether that server runs on this computer (nominative use). Their use does not imply that any owner
 endorses or is affiliated with Hangar. A license on the SVG data does not grant any trademark right.

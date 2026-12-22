@@ -25,7 +25,7 @@ interface View {
 
 interface Mocks {
   view: (address: string | null, defaultAddress: string, plainRemote?: boolean) => View;
-  addresses: Record<"ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth", View>;
+  addresses: Record<"ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth" | "magnitude", View>;
   local: LocalLlmState | null;
   localServers: Mock<() => Promise<unknown>>;
   setAddress: Mock<(server: string, address: string | null) => Promise<unknown>>;
@@ -51,6 +51,7 @@ const mocks = vi.hoisted((): Mocks => {
       llamaapp: view(null, "http://127.0.0.1:9931"),
       strata: view(null, "http://127.0.0.1:8080"),
       unsloth: view(null, "http://127.0.0.1:8888"),
+      magnitude: view(null, "http://127.0.0.1:10100"),
     },
     local: null,
     localServers: vi.fn(),
@@ -97,6 +98,7 @@ const STATE: LocalLlmState = {
   llamaapp: off,
   strata: off,
   unsloth: off,
+  magnitude: off,
 };
 
 beforeEach(() => {
@@ -109,6 +111,7 @@ beforeEach(() => {
     llamaapp: mocks.view(null, "http://127.0.0.1:9931"),
     strata: mocks.view(null, "http://127.0.0.1:8080"),
     unsloth: mocks.view(null, "http://127.0.0.1:8888"),
+    magnitude: mocks.view(null, "http://127.0.0.1:10100"),
   };
   mocks.local = STATE;
   mocks.localServers.mockReset();
@@ -147,8 +150,15 @@ async function render() {
   });
 }
 
-type ServerId = "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth";
-const SERVERS: readonly ServerId[] = ["ollama", "lmstudio", "llamaapp", "strata", "unsloth"];
+type ServerId = "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth" | "magnitude";
+const SERVERS: readonly ServerId[] = [
+  "ollama",
+  "lmstudio",
+  "llamaapp",
+  "strata",
+  "unsloth",
+  "magnitude",
+];
 
 function card(id: ServerId): HTMLElement {
   const element = host.querySelector<HTMLElement>(`.server-card[data-server="${id}"]`);
@@ -239,8 +249,8 @@ describe("LocalServerSettings", () => {
     expect(host.textContent).toContain("Local models");
     expect(host.textContent).toContain("empty means the default");
     const cards = host.querySelectorAll(".server-card");
-    expect(cards).toHaveLength(5);
-    const names = ["Ollama", "LM Studio", "Llama (llama.app)", "Strata", "Unsloth"];
+    expect(cards).toHaveLength(6);
+    const names = ["Ollama", "LM Studio", "Llama (llama.app)", "Strata", "Unsloth", "Magnitude"];
     SERVERS.forEach((id, index) => {
       const name = names[index] ?? "";
       expect(card(id).querySelector(".server-card-name")?.textContent).toBe(name);
@@ -263,6 +273,7 @@ describe("LocalServerSettings", () => {
     expect(address("llamaapp").placeholder).toBe("http://127.0.0.1:9931");
     expect(address("strata").placeholder).toBe("http://127.0.0.1:8080");
     expect(address("unsloth").placeholder).toBe("http://127.0.0.1:8888");
+    expect(address("magnitude").placeholder).toBe("http://127.0.0.1:10100");
     // The live state as a word beside the name.
     expect(card("ollama").querySelector(".server-status")?.textContent).toBe("Running · 2 models");
     expect(card("lmstudio").querySelector(".server-status")?.textContent).toBe("Off");
@@ -274,7 +285,7 @@ describe("LocalServerSettings", () => {
     expect(host.textContent).not.toContain("unencrypted");
   });
 
-  it("marks the key optional for four servers and required for Unsloth, the why only read", async () => {
+  it("marks the key optional for five servers and required for Unsloth, the why only read", async () => {
     await render();
     for (const id of SERVERS) {
       const tag = card(id).querySelector(".server-tag");
@@ -297,6 +308,26 @@ describe("LocalServerSettings", () => {
     );
     expect(keyField("ollama").placeholder).toBe("Paste key");
     expect(keyField("unsloth").placeholder).toBe("sk-unsloth-…");
+  });
+
+  it("lists Magnitude's models and never a start button for it", async () => {
+    mocks.local = {
+      ...STATE,
+      magnitude: {
+        running: true,
+        models: [{ id: "hf:org/Qwen3-GGUF/Qwen3-Q4_K_M.gguf", label: "Qwen3", loaded: false }],
+      },
+    };
+    await render();
+    expect(card("magnitude").querySelector(".server-status")?.textContent).toBe(
+      "Running · 1 model",
+    );
+    mocks.local = { ...STATE, magnitude: { running: false, models: [], hint: "appOnly" } };
+    await render();
+    expect(card("magnitude").querySelector(".server-card-detail")?.textContent).toBe(
+      "Magnitude is running, but its server is off.",
+    );
+    expect(buttonsIn(card("magnitude"), "Start server")).toHaveLength(0);
   });
 
   it("marks the key required where a server answers only with one", async () => {
@@ -384,6 +415,7 @@ describe("LocalServerSettings", () => {
         llamaapp: off,
         strata: off,
         unsloth: off,
+        magnitude: off,
       };
       mocks.setAddress.mockImplementation(() =>
         Promise.resolve({
@@ -740,11 +772,11 @@ describe("LocalServerSettings", () => {
     expect(mocks.deleteKey).not.toHaveBeenCalled();
   });
 
-  it("says nothing about a missing key for the four optional servers", async () => {
+  it("says nothing about a missing key for the five optional servers", async () => {
     await render();
     expect(host.textContent).not.toContain("No key stored yet.");
     expect(host.textContent).not.toContain("asks for a key. Paste it here.");
-    expect(host.querySelectorAll('input[type="password"]')).toHaveLength(5);
+    expect(host.querySelectorAll('input[type="password"]')).toHaveLength(6);
   });
 
   it("warns about plain http as soon as a key is typed for a remote server, before saving", async () => {

@@ -1,6 +1,6 @@
 //! Which model sources a catalog agent can use, and why not (ADR 0022, ADR 0038).
 //!
-//! The sources are OpenRouter, Ollama, LM Studio, Llama (llama.app), Strata and Unsloth. An agent can use one when its catalog entry
+//! The sources are OpenRouter, Ollama, LM Studio, Llama (llama.app), Strata, Unsloth and Magnitude. An agent can use one when its catalog entry
 //! has a `remote` or `local` launch for it ([`crate::start_model`]); an agent that cannot says
 //! why in `model_sources_not` with one fixed reason ([`NoReason`]). A source with neither is
 //! simply not checked yet. The Settings table (Providers) shows this and nothing else, so the
@@ -47,6 +47,8 @@ pub struct SourceNots {
     pub strata: Option<NoReason>,
     #[serde(default)]
     pub unsloth: Option<NoReason>,
+    #[serde(default)]
+    pub magnitude: Option<NoReason>,
 }
 
 /// Whether an agent can use one model source, as the Settings table shows it.
@@ -61,7 +63,7 @@ pub enum SourceSupport {
     Unchecked,
 }
 
-/// The six sources of one agent.
+/// The seven sources of one agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct ModelSupport {
     pub openrouter: SourceSupport,
@@ -70,6 +72,7 @@ pub struct ModelSupport {
     pub llamaapp: SourceSupport,
     pub strata: SourceSupport,
     pub unsloth: SourceSupport,
+    pub magnitude: SourceSupport,
 }
 
 fn support(offered: bool, not: Option<NoReason>) -> SourceSupport {
@@ -113,6 +116,10 @@ impl SourceNots {
                 local.is_some_and(|local| local.unsloth.is_some()),
                 self.unsloth,
             ),
+            magnitude: support(
+                local.is_some_and(|local| local.magnitude.is_some()),
+                self.magnitude,
+            ),
         }
     }
 }
@@ -134,6 +141,7 @@ pub fn check(
         (nots.llamaapp, local.is_some_and(|l| l.llamaapp.is_some())),
         (nots.strata, local.is_some_and(|l| l.strata.is_some())),
         (nots.unsloth, local.is_some_and(|l| l.unsloth.is_some())),
+        (nots.magnitude, local.is_some_and(|l| l.magnitude.is_some())),
     ];
     if both
         .iter()
@@ -156,6 +164,7 @@ mod tests {
             llamaapp: None,
             strata: None,
             unsloth: None,
+            magnitude: None,
         }
     }
 
@@ -168,6 +177,7 @@ mod tests {
             llamaapp: Some(NoReason::OtherProtocol),
             strata: Some(NoReason::LoginRequired),
             unsloth: Some(NoReason::OtherProtocol),
+            magnitude: None,
         };
         let found = nots.support(Some(&local()), None);
         assert_eq!(found.ollama, SourceSupport::Yes);
@@ -225,6 +235,7 @@ mod tests {
                 "llamaapp": { "state": "unchecked" },
                 "strata": { "state": "unchecked" },
                 "unsloth": { "state": "unchecked" },
+                "magnitude": { "state": "unchecked" },
             })
         );
     }

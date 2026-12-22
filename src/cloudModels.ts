@@ -11,6 +11,8 @@ import {
   keyNeededProblem,
   keyRefusedProblem,
   localGoneProblem,
+  modelGoneProblem,
+  modelUncheckedProblem,
 } from "./localServers";
 
 /** The providers in menu order. */
@@ -364,8 +366,8 @@ export function missingKeyProvider(message: string): CloudProviderId | null {
 
 /**
  * The notice a session shows when its start failed: for a missing cloud key, a local server the
- * program cannot reach at its set address or one it no longer runs against a sentence that says
- * what to do, for anything else the backend's reason.
+ * program cannot reach at its set address, one it no longer runs against or one that lost the chosen
+ * model a sentence that says what to do, for anything else the backend's reason.
  */
 export function startProblem(error: string, t: Translate): string {
   const provider = missingKeyProvider(error);
@@ -384,6 +386,8 @@ export function startProblem(error: string, t: Translate): string {
     keyNeededProblem(error, t) ??
     keyRefusedProblem(error, t) ??
     localGoneProblem(error, t) ??
+    modelGoneProblem(error, t) ??
+    modelUncheckedProblem(error, t) ??
     t("terminal.startFailed", { error })
   );
 }

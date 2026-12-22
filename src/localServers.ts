@@ -46,16 +46,18 @@ export function parseLocalAddresses(value: unknown): LocalAddresses | null {
   const llamaapp = parseAddress(field(value, "llamaapp"));
   const strata = parseAddress(field(value, "strata"));
   const unsloth = parseAddress(field(value, "unsloth"));
+  const magnitude = parseAddress(field(value, "magnitude"));
   if (
     ollama === null ||
     lmstudio === null ||
     llamaapp === null ||
     strata === null ||
-    unsloth === null
+    unsloth === null ||
+    magnitude === null
   ) {
     return null;
   }
-  return { ollama, lmstudio, llamaapp, strata, unsloth };
+  return { ollama, lmstudio, llamaapp, strata, unsloth, magnitude };
 }
 
 /**
@@ -108,13 +110,17 @@ export function defaultOnlyPrograms(
 // this module through cloudModels.ts). Anchored at both ends: a cloud provider's refusal starts
 // the same way ("... cannot run against OpenRouter").
 const DEFAULT_ONLY =
-  /^(.{1,200}) reaches (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth) only at its default address, not at the one in Settings$/;
+  /^(.{1,200}) reaches (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth|Magnitude) only at its default address, not at the one in Settings$/;
 const KEY_NEEDED =
-  /^(.{1,200}) cannot pass a key to (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth), which only answers with one$/;
+  /^(.{1,200}) cannot pass a key to (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth|Magnitude), which only answers with one$/;
 const KEY_REFUSED =
-  /^The (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth) server refused the stored key$/;
+  /^The (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth|Magnitude) server refused the stored key$/;
 const NO_LOCAL =
-  /^(.{1,200}) cannot run against (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth)$/;
+  /^(.{1,200}) cannot run against (Ollama|LM Studio|Llama \(llama\.app\)|Strata|Unsloth|Magnitude)$/;
+// Only a server that answers an unknown model name with another model is asked before a start
+// (start_model.rs `LocalServer::substitutes_unknown`).
+const MODEL_GONE = /^(Magnitude) no longer lists the model '([^'\s]{1,160})'; pick another model$/;
+const MODEL_UNCHECKED = /^(Magnitude) did not answer, so the chosen model could not be checked$/;
 
 function programAndServer(
   pattern: RegExp,
@@ -163,6 +169,39 @@ export function keyNeededProblem(error: string, t: Translate): string | null {
 export function keyRefusedProblem(error: string, t: Translate): string | null {
   const server = KEY_REFUSED.exec(error)?.[1];
   return server === undefined ? null : t("terminal.localKeyRefused", { server });
+}
+
+/**
+ * A local model's own name: its id without the folders before it and without the ".gguf" ending,
+ * so "hf:org/Qwen3-GGUF/Qwen3-Q4_K_M.gguf" (Magnitude) reads "Qwen3-Q4_K_M".
+ */
+export function modelFileName(id: string): string {
+  const name = (id.split("/").pop() ?? id).replace(/\.gguf$/i, "");
+  return name === "" ? id : name;
+}
+
+/**
+ * The notice for a start stopped because the server no longer lists the chosen model and would
+ * silently answer with another one (start_model.rs `ModelError::NotListed`): what to do, in the
+ * language; `null` for any other error.
+ */
+export function modelGoneProblem(error: string, t: Translate): string | null {
+  const match = MODEL_GONE.exec(error);
+  const server = match?.[1];
+  const id = match?.[2];
+  return server === undefined || id === undefined
+    ? null
+    : t("terminal.localModelGone", { server, model: modelFileName(id) });
+}
+
+/**
+ * The notice for a start stopped because such a server did not answer, so nobody knows whether it
+ * still has the model (start_model.rs `ModelError::NotAnswering`): what to do, in the language;
+ * `null` for any other error.
+ */
+export function modelUncheckedProblem(error: string, t: Translate): string | null {
+  const server = MODEL_UNCHECKED.exec(error)?.[1];
+  return server === undefined ? null : t("terminal.localModelUnchecked", { server });
 }
 
 /** What the field sends: `null` (the default) for a blank field, else the trimmed text. */

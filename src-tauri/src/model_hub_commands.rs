@@ -44,6 +44,7 @@ fn running(state: &LocalLlmState, server: LocalServer) -> bool {
         LocalServer::Llamaapp => state.llamaapp.running,
         LocalServer::Strata => state.strata.running,
         LocalServer::Unsloth => state.unsloth.running,
+        LocalServer::Magnitude => state.magnitude.running,
     }
 }
 

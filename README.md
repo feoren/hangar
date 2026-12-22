@@ -64,11 +64,11 @@ your own accounts, on your own machine. The desktop app is open source under the
   names and a legend.
 - **Pick a model when you start.** The "›" next to Claude Code, Codex CLI, Gemini CLI and others
   under New session opens their models, and local models from Ollama, LM Studio, Llama
-  (llama.app), Strata and Unsloth as well, on this
+  (llama.app), Strata, Unsloth and Magnitude as well, on this
   computer or at an address you set in Settings, such as another machine in your network. For a
   model that reasons, pick the effort too, such as low, medium or high; Codex CLI offers its
   current models straight from its own list. Small pills in the top bar show whether Ollama,
-  LM Studio, Llama, Strata and Unsloth run and how many models they hold, and say when a program
+  LM Studio, Llama, Strata, Unsloth and Magnitude run and how many models they hold, and say when a program
   runs without its server. Drag the programs under New session into the order you like.
 - **Local models that fit your PC.** A traffic light beside each local model shows how it runs on
   your computer: ●●● smooth, ●●○ slow, ●○○ too big. "Add model ..." searches GGUF models on Hugging
@@ -79,7 +79,7 @@ your own accounts, on your own machine. The desktop app is open source under the
   Kimi Code CLI start with any OpenRouter model that can use tools. The start menu offers the
   week's top 20 from OpenRouter's ranking, refreshed by itself, and a search through all the
   others. The key stays in your system's keychain. Settings > Providers lists which agent can use
-  OpenRouter, Ollama, LM Studio, Llama, Strata and Unsloth, and why not where it cannot.
+  OpenRouter, Ollama, LM Studio, Llama, Strata, Unsloth and Magnitude, and why not where it cannot.
 - **Sessions you recognize.** The sidebar groups sessions by program or by project folder. A session
   leads with its project folder instead of your first prompt, names you give stay, and a small
   pill shows the model it runs. Each row shows its state, folder and branch, and its CPU, memory and GPU
@@ -582,7 +582,7 @@ not part of that license: forks need their own name, see [TRADEMARKS.md](TRADEMA
 bundled agent icons are monograms drawn for Hangar; their trademark notes are in
 [`src/assets/agent-icons/NOTICE.md`](src/assets/agent-icons/NOTICE.md). The Ollama and LM Studio
 marks come from Simple Icons (CC0), those of Llama and Strata from their MIT-licensed
-repositories, and Unsloth's is a plain letter drawn for Hangar, see
+repositories, and those of Unsloth and Magnitude are plain letters drawn for Hangar, see
 [`src/assets/local-llm/NOTICE.md`](src/assets/local-llm/NOTICE.md), and the sub-agent figures
 are not under the MIT License: they were made privately for Hangar, all rights reserved. Their
 origin and terms are in [`src/assets/sub-agents/NOTICE.md`](src/assets/sub-agents/NOTICE.md) and

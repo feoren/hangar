@@ -2785,3 +2785,7 @@ Pages changed: [[agent-gate-end-to-end-measurement]], [[agent-gate-adapters]], [
 ## [2026-12-22] review | Agent gate, rework
 Closed four ways past the gate (Qwen notebooks, Cline's per-file waiting time and bare patches, a Vibe hook that does not start), resolved OpenClaw paths as OpenClaw does, raised Droid's floor to 1.38.1 and documented which agents run a tool when the hook fails.
 Pages changed: [[agent-gate-adapters]], [[agent-gate-end-to-end-measurement]].
+
+## [2026-12-22] ingest | Magnitude as the sixth local model server
+Measured 0.3.48 on Windows with five agent programs. It answers unknown model names with another model, so Hangar checks the model list before every process start.
+Pages changed: [[magnitude-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], index.

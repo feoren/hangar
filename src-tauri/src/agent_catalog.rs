@@ -2736,6 +2736,9 @@ commands=['x']
         assert_eq!(support("goose").strata, SourceSupport::Unchecked);
         assert_eq!(claude.unsloth, SourceSupport::Yes);
         assert_eq!(support("qwen").unsloth, SourceSupport::Unchecked);
+        assert_eq!(claude.magnitude, SourceSupport::Yes);
+        assert_eq!(support("aider").magnitude, SourceSupport::Yes);
+        assert_eq!(support("qwen").magnitude, SourceSupport::Unchecked);
         // Aider takes the others but not Unsloth: its own config and .env override the key.
         assert_eq!(support("aider").strata, SourceSupport::Yes);
         assert_eq!(
@@ -2838,6 +2841,12 @@ commands=['x']
                 "strata",
             ),
             (
+                "claude",
+                ModelSource::Magnitude,
+                "ANTHROPIC_AUTH_TOKEN",
+                "magnitude",
+            ),
+            (
                 "copilot",
                 ModelSource::Ollama,
                 "COPILOT_PROVIDER_API_KEY",
@@ -2902,9 +2911,11 @@ commands=['x']
             ("codex", ModelSource::Ollama),
             ("codex", ModelSource::Llamaapp),
             ("codex", ModelSource::Strata),
+            ("codex", ModelSource::Magnitude),
             ("aider", ModelSource::Ollama),
             ("aider", ModelSource::Llamaapp),
             ("aider", ModelSource::Strata),
+            ("aider", ModelSource::Magnitude),
             // Aider's LM Studio key stays a fixed dummy: a project's `.env` can move its base
             // address, and a real key would follow it.
             ("aider", ModelSource::Lmstudio),
@@ -2925,9 +2936,14 @@ commands=['x']
                 .map(LocalSpecs::keyless)
                 .unwrap_or_default()
         };
-        use LocalServer::{Llamaapp, Lmstudio, Ollama, Strata};
-        assert_eq!(keyless("codex"), [Ollama, Lmstudio, Llamaapp, Strata]);
-        assert_eq!(keyless("aider"), [Ollama, Lmstudio, Llamaapp, Strata]);
+        use LocalServer::{Llamaapp, Lmstudio, Magnitude, Ollama, Strata};
+        for id in ["codex", "aider"] {
+            assert_eq!(
+                keyless(id),
+                [Ollama, Lmstudio, Llamaapp, Strata, Magnitude],
+                "{id}"
+            );
+        }
         for id in ["goose", "omp", "hermes"] {
             assert_eq!(keyless(id), [Ollama, Lmstudio], "{id}");
         }
@@ -2980,9 +2996,14 @@ commands=['x']
         // .aider.conf.yml and a project's .env, so a real OpenAI key could end up at Unsloth.
         let mut with_unsloth = all.clone();
         with_unsloth.push(LocalServer::Unsloth);
-        assert_eq!(servers("claude"), with_unsloth);
-        assert_eq!(servers("codex"), with_unsloth);
-        assert_eq!(servers("aider"), all);
+        // Magnitude only where it was measured: Claude Code, Codex CLI and Aider.
+        let with_magnitude = |mut servers: Vec<LocalServer>| {
+            servers.push(LocalServer::Magnitude);
+            servers
+        };
+        assert_eq!(servers("claude"), with_magnitude(with_unsloth.clone()));
+        assert_eq!(servers("codex"), with_magnitude(with_unsloth));
+        assert_eq!(servers("aider"), with_magnitude(all.clone()));
         assert!(servers("gemini").is_empty());
         assert_eq!(servers("hermes"), both);
         assert_eq!(servers("qwen"), all);
@@ -3227,6 +3248,53 @@ commands=['x']
             launch.env,
             vec![("UNSLOTH_API_KEY".to_owned(), "{key}".to_owned())]
         );
+        // Magnitude: each API below /inference, a placeholder where a program wants a key.
+        let magnitude = |id: &str| {
+            crate::start_model::launch(
+                Agent::from_catalog(get(id).clone()).profile.model_spec(),
+                &crate::start_model::StartModel {
+                    source: crate::start_model::ModelSource::Magnitude,
+                    id: "hf:a/b/c.gguf".into(),
+                    effort: None,
+                },
+                &Default::default(),
+            )
+            .unwrap()
+        };
+        let launch = magnitude("claude");
+        assert_eq!(launch.args, strings(&["--model", "hf:a/b/c.gguf"]));
+        for (name, value) in [
+            (
+                "ANTHROPIC_BASE_URL",
+                "http://127.0.0.1:10100/inference/anthropic",
+            ),
+            ("ANTHROPIC_AUTH_TOKEN", "{key:magnitude}"),
+            ("ANTHROPIC_API_KEY", ""),
+        ] {
+            assert!(
+                launch.env.contains(&(name.to_owned(), value.to_owned())),
+                "{name}"
+            );
+        }
+        let launch = magnitude("codex");
+        assert!(launch.args.contains(
+            &"model_providers.magnitude.base_url=http://127.0.0.1:10100/inference/v1".to_owned()
+        ));
+        assert_eq!(
+            launch.args.last().map(String::as_str),
+            Some("hf:a/b/c.gguf")
+        );
+        assert_eq!(
+            magnitude("aider").args,
+            strings(&[
+                "--model",
+                "openai/hf:a/b/c.gguf",
+                "--openai-api-base",
+                "http://127.0.0.1:10100/inference/v1",
+                "--openai-api-key",
+                "magnitude",
+            ])
+        );
         // Aider's LM Studio base carries /v1.
         let aider = Agent::from_catalog(get("aider").clone());
         let launch = crate::start_model::launch(
@@ -3415,6 +3483,7 @@ commands=['x']
             llamaapp: None,
             strata: None,
             unsloth: None,
+            magnitude: None,
         });
         // Same program, nothing of its own: the catalog's fields.
         let merged = merge(vec![user("claude", "claude")], vec![entry.clone()]);

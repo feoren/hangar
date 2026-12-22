@@ -11,7 +11,7 @@
 //! most [`MAX_CHARS`]. The stored form is normalized: scheme and host in lower case, no default
 //! port, no trailing `/`. Its characters pass a cmd.exe launcher ([`crate::batch::argument_ok`]).
 //!
-//! A server's key (any of the five; Unsloth's is required) is bound to the address it was entered
+//! A server's key (any of the six; Unsloth's is required) is bound to the address it was entered
 //! for ([`LocalAddresses::bind_key`]):
 //! a request or a session start sends it only to exactly that address, and a change of the address
 //! unbinds it, so a redirect of the address (by a compromised window, say) sends nothing, and the
@@ -187,6 +187,7 @@ pub struct LocalAddresses {
     llamaapp: Option<LocalAddress>,
     strata: Option<LocalAddress>,
     unsloth: Option<LocalAddress>,
+    magnitude: Option<LocalAddress>,
     /// The base address each server's key was entered for ([`Self::bind_key`]).
     key_addresses: BTreeMap<LocalServer, String>,
     /// The servers that answer only with their key at the address now in effect: what the
@@ -202,6 +203,7 @@ impl LocalAddresses {
             LocalServer::Llamaapp => self.llamaapp.as_ref(),
             LocalServer::Strata => self.strata.as_ref(),
             LocalServer::Unsloth => self.unsloth.as_ref(),
+            LocalServer::Magnitude => self.magnitude.as_ref(),
         }
     }
 
@@ -224,6 +226,7 @@ impl LocalAddresses {
             LocalServer::Llamaapp => self.llamaapp = address,
             LocalServer::Strata => self.strata = address,
             LocalServer::Unsloth => self.unsloth = address,
+            LocalServer::Magnitude => self.magnitude = address,
         }
     }
 
@@ -283,11 +286,12 @@ impl LocalAddresses {
             llamaapp: view(LocalServer::Llamaapp),
             strata: view(LocalServer::Strata),
             unsloth: view(LocalServer::Unsloth),
+            magnitude: view(LocalServer::Magnitude),
         }
     }
 
     /// The file's content: `{ "ollama": "http://…", "lmstudio": null, "llamaapp": null,
-    /// "strata": null, "unsloth": null, "keyAddresses": { "ollama": "http://…" } }`. The older
+    /// "strata": null, "unsloth": null, "magnitude": null, "keyAddresses": { "ollama": "http://…" } }`. The older
     /// `unslothKeyAddress`
     /// is written too for one more version, so a downgrade keeps Unsloth's binding; it is read
     /// only where `keyAddresses` has no entry for Unsloth ([`Self::from_json`]).
@@ -303,6 +307,7 @@ impl LocalAddresses {
             "llamaapp": self.llamaapp.as_ref().map(LocalAddress::as_str),
             "strata": self.strata.as_ref().map(LocalAddress::as_str),
             "unsloth": self.unsloth.as_ref().map(LocalAddress::as_str),
+            "magnitude": self.magnitude.as_ref().map(LocalAddress::as_str),
             "keyAddresses": key_addresses,
             "unslothKeyAddress": self.key_addresses.get(&LocalServer::Unsloth),
         })
@@ -315,6 +320,7 @@ impl LocalAddresses {
             LocalServer::Llamaapp => "llamaapp",
             LocalServer::Strata => "strata",
             LocalServer::Unsloth => "unsloth",
+            LocalServer::Magnitude => "magnitude",
         }
     }
 
@@ -381,7 +387,8 @@ pub struct AddressView {
     pub plain_remote: bool,
 }
 
-/// The servers in Settings: `{ ollama, lmstudio, llamaapp, strata, unsloth }`, each an address view.
+/// The servers in Settings: `{ ollama, lmstudio, llamaapp, strata, unsloth, magnitude }`, each an
+/// address view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddressesView {
@@ -390,6 +397,7 @@ pub struct AddressesView {
     pub llamaapp: AddressView,
     pub strata: AddressView,
     pub unsloth: AddressView,
+    pub magnitude: AddressView,
 }
 
 /// The answer to a new address: the addresses now in effect and the probe made with them at once.
@@ -733,6 +741,10 @@ mod tests {
             addresses.base(LocalServer::Unsloth),
             "http://127.0.0.1:8888"
         );
+        assert_eq!(
+            addresses.base(LocalServer::Magnitude),
+            "http://127.0.0.1:10100"
+        );
         assert!(LocalServer::ALL
             .into_iter()
             .all(|server| addresses.is_local(server)));
@@ -788,6 +800,8 @@ mod tests {
                 "strata": { "address": null, "defaultAddress": "http://127.0.0.1:8080",
                     "plainRemote": false },
                 "unsloth": { "address": null, "defaultAddress": "http://127.0.0.1:8888",
+                    "plainRemote": false },
+                "magnitude": { "address": null, "defaultAddress": "http://127.0.0.1:10100",
                     "plainRemote": false },
             })
         );

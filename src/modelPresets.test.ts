@@ -11,6 +11,7 @@ const OFF: LocalLlmState = {
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
   unsloth: { running: false, models: [] },
+  magnitude: { running: false, models: [] },
 };
 
 const RUNNING: LocalLlmState = {
@@ -25,6 +26,7 @@ const RUNNING: LocalLlmState = {
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
   unsloth: { running: false, models: [] },
+  magnitude: { running: false, models: [] },
 };
 
 const CLAUDE = {

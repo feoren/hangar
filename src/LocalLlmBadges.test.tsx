@@ -28,6 +28,7 @@ const STATE: LocalLlmState = {
   llamaapp: off,
   strata: off,
   unsloth: off,
+  magnitude: off,
 };
 
 const t = createTranslator("en");

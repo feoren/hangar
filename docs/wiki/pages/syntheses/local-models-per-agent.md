@@ -1,13 +1,13 @@
 ---
-title: Local models per agent (Ollama, LM Studio, Llama, Strata, Unsloth)
+title: Local models per agent (Ollama, LM Studio, Llama, Strata, Unsloth, Magnitude)
 type: synthesis
-tags: [agents, catalog, models, ollama, lm-studio, llama-app, strata, unsloth, local-llm]
-sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]"]
+tags: [agents, catalog, models, ollama, lm-studio, llama-app, strata, unsloth, magnitude, local-llm]
+sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]", "[[magnitude-measurement]]"]
 created: 2026-11-27
-updated: 2026-12-09
+updated: 2026-12-22
 ---
 
-# Local models per agent (Ollama, LM Studio, Llama, Strata, Unsloth)
+# Local models per agent (Ollama, LM Studio, Llama, Strata, Unsloth, Magnitude)
 
 Cloud providers (OpenRouter) are in [[cloud-models-per-agent]].
 
@@ -195,10 +195,25 @@ proves nothing). Facts:
   "program runs, server off" hint.
 - Not tested against a running Unsloth; the server is not installed on the development machine.
 
+## Magnitude (2026-12-22)
+The sixth local server, measured with 0.3.48 ([[magnitude-measurement]]). Each API lies below
+`/inference`.
+
+| Agent | What Hangar passes |
+| --- | --- |
+| Claude Code | `--model {model}`; `ANTHROPIC_BASE_URL={base}/inference/anthropic`, `ANTHROPIC_AUTH_TOKEN={key:magnitude}`, `ANTHROPIC_API_KEY=` (empty), `CLAUDE_CODE_ATTRIBUTION_HEADER=0` |
+| Codex CLI | `model_provider=magnitude` with `base_url={base}/inference/v1`, `wire_api=responses`, no key |
+| Aider | `--model openai/{model} --openai-api-base {base}/inference/v1 --openai-api-key magnitude` (a placeholder) |
+
+Copilot CLI, Kimi and Qwen Code would take the same addresses, but nothing ran: not checked. Goose,
+Oh My Pi and Hermes use provider types bound to Ollama or LM Studio. An unknown model name gets
+another model's answer, so every start checks the list first
+([[0022-models-and-local-llm-servers]]).
+
 ## Keys for the local servers (2026-12-09)
 Every local server may have an API key in Hangar (Settings > Providers, below its address). Unsloth
-demands one; for Ollama, LM Studio, Llama and Strata it is optional and only for a person who runs
-the server with one. Facts read on 2026-12-09:
+demands one; for Ollama, LM Studio, Llama, Strata and Magnitude (its network access) it is optional and only for a
+person who runs the server with one. Facts read on 2026-12-09:
 - **Ollama** (`https://docs.ollama.com/api/authentication`): "The local API at
   `http://localhost:11434` does not require authentication." Only direct cloud inference at
   `https://ollama.com/api` and `/v1` takes a key, as `Authorization: Bearer`. So a key for a local
@@ -272,7 +287,8 @@ Nothing ran against a server with a key [UNVERIFIED]: the header names above are
 the llama.cpp source, the unit tests use servers of their own.
 
 ## Reasons shown in Settings
-Settings > Providers lists every catalog agent against OpenRouter, Ollama, LM Studio, Llama and Strata: "Yes" where
+Settings > Providers lists every catalog agent against OpenRouter, Ollama, LM Studio, Llama, Strata,
+Unsloth and Magnitude: "Yes" where
 the catalog has a launch, "No" with one fixed reason from `model_sources_not`, "Not checked" for
 neither. The categories ([[0022-models-and-local-llm-servers]], `src-tauri/src/model_sources.rs`):
 

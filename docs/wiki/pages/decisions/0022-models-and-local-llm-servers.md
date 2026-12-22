@@ -6,7 +6,7 @@ superseded_by:
 tags: [agents, catalog, models, ollama, lm-studio, local-llm, sidebar, top-bar, settings]
 sources: []
 created: 2026-11-27
-updated: 2026-12-09
+updated: 2026-12-22
 ---
 
 # ADR 0022: Model choice per start, local LLM servers (Ollama, LM Studio), Hermes and OpenClaw
@@ -527,3 +527,28 @@ local servers"). Decisions:
   downgrade keeps Unsloth's binding; it is dropped after that.
 - **Window.** For the four optional servers there is no "no key stored yet" line; the plain-http
   warning names the key as soon as one is typed for a remote address, before it is saved.
+
+## Amendment 2026-12-22: Magnitude, a model that must still be there
+
+**Magnitude** is the sixth `LocalServer` (id `magnitude`, default `http://127.0.0.1:10100`), to be
+found and used only; loading and deleting its models stays in Magnitude. Evidence:
+[[magnitude-measurement]].
+- **Detection.** `GET /health` must answer 200 with `service == "magnitude-acn"`, then
+  `/inference/v1/models` is read. A web page answered with 200 never counts, a service that is
+  still starting (503) counts as off. Models whose `supported_parameters` lack `tools` are left
+  out, since no agent can work with them. Size and loaded state are unknown and stay so.
+- **Every start checks the model.** Magnitude answers an unknown model name with another model
+  instead of an error. `ModelLaunch.must_list` makes `manager::spawn` ask the server right before
+  every process start (new, restored, restarted) whether it still lists the model
+  (`local_llm::check_listed`, 5 s per request, on the start's background thread). If not, or if
+  the server does not answer or refuses the key, nothing starts (`ModelError::NotListed`,
+  `NotAnswering`, `KeyRefused`). Rejected:
+  relying on the last probe, which can be older than a removal. What stays open: a model removed
+  while the session runs.
+- **Agents.** Claude Code, Codex CLI (a provider of its own for this start) and Aider, all measured.
+  Programs whose recipe was not run against Magnitude stay "not checked"; OpenCode stays out for the
+  reason it has for every other server.
+- **Key.** Optional, as for Ollama: only Magnitude's network access asks for one, on `/inference`.
+  Codex CLI and Aider pass none and are not offered then.
+- **Logo.** A plain letter "M" drawn for Hangar: Apache-2.0 grants no trademark rights, and no brand
+  guideline was found.

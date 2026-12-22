@@ -1738,6 +1738,10 @@ const de = {
     "[{program} erreicht {server} nur unter der Standardadresse. Setz die Adresse in den Einstellungen unter Anbieter zurück und starte die Session dann neu.]",
   "terminal.localGone":
     "[{program} kann {server} nicht mehr nutzen. Schließ diese Session und starte {program} mit einem anderen Modell neu.]",
+  "terminal.localModelGone":
+    "[{server} hat das Modell {model} nicht mehr und würde still mit einem anderen antworten. Deshalb wurde nichts gestartet. Schließ diese Session und starte eine neue mit einem anderen Modell.]",
+  "terminal.localModelUnchecked":
+    "[{server} antwortet nicht. Hangar konnte deshalb nicht prüfen, ob dein Modell noch da ist; sonst könnte still ein anderes antworten. Starte {server} und dann die Session neu.]",
   "providers.keyPlainHttp":
     "Prompts und dein {name}-Schlüssel gehen unverschlüsselt durchs Netzwerk. Nimm https, wenn der Server es anbietet.",
   "providers.plainHttp":
@@ -1752,7 +1756,7 @@ const de = {
   "providers.address.saveFailed": "Die Adresse konnte nicht gespeichert werden.",
   "providers.matrixTitle": "Welcher Agent welche Modelle nutzen kann",
   "providers.matrixHelp":
-    "OpenRouter erscheint unter Neue Session, sobald oben der Schlüssel gespeichert ist. Ollama, LM Studio, Llama, Strata und Unsloth erscheinen, solange ihr Server läuft.",
+    "OpenRouter erscheint unter Neue Session, sobald oben der Schlüssel gespeichert ist. Ollama, LM Studio, Llama, Strata, Unsloth und Magnitude erscheinen, solange ihr Server läuft.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Ja",
   "providers.matrixNo": "Nein",
@@ -5479,6 +5483,10 @@ const en: Record<MessageKey, string> = {
     "[{program} reaches {server} only at its default address. Reset the address in Settings under Providers, then restart the session.]",
   "terminal.localGone":
     "[{program} can no longer use {server}. Close this session and start {program} again with another model.]",
+  "terminal.localModelGone":
+    "[{server} no longer has the model {model} and would silently answer with another one, so nothing was started. Close this session and start a new one with another model.]",
+  "terminal.localModelUnchecked":
+    "[{server} does not answer, so Hangar could not check that your model is still there; another one might silently answer instead. Start {server}, then restart the session.]",
   "providers.keyPlainHttp":
     "Prompts and your {name} key cross the network unencrypted. Use https if the server offers it.",
   "providers.plainHttp":
@@ -5493,7 +5501,7 @@ const en: Record<MessageKey, string> = {
   "providers.address.saveFailed": "The address could not be saved.",
   "providers.matrixTitle": "Which agent can use which models",
   "providers.matrixHelp":
-    "OpenRouter shows up in New session once its key is saved above. Ollama, LM Studio, Llama, Strata and Unsloth show up while their server is running.",
+    "OpenRouter shows up in New session once its key is saved above. Ollama, LM Studio, Llama, Strata, Unsloth and Magnitude show up while their server is running.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Yes",
   "providers.matrixNo": "No",
@@ -9233,6 +9241,10 @@ const el: Record<MessageKey, string> = {
     "[Το {program} φτάνει στο {server} μόνο στην προεπιλεγμένη διεύθυνση. Επανάφερε τη διεύθυνση στις Ρυθμίσεις, στους Παρόχους, και ξεκίνα ξανά τη συνεδρία.]",
   "terminal.localGone":
     "[Το {program} δεν μπορεί πλέον να χρησιμοποιήσει το {server}. Κλείσε αυτή τη συνεδρία και ξεκίνα ξανά το {program} με άλλο μοντέλο.]",
+  "terminal.localModelGone":
+    "[Το {server} δεν έχει πλέον το μοντέλο {model} και θα απαντούσε σιωπηλά με άλλο, γι' αυτό δεν ξεκίνησε τίποτα. Κλείσε αυτή τη συνεδρία και ξεκίνα μια νέα με άλλο μοντέλο.]",
+  "terminal.localModelUnchecked":
+    "[Το {server} δεν απαντά, οπότε το Hangar δεν μπόρεσε να ελέγξει αν το μοντέλο σου υπάρχει ακόμη· διαφορετικά θα μπορούσε να απαντήσει σιωπηλά κάποιο άλλο. Ξεκίνα το {server} και μετά ξεκίνα ξανά τη συνεδρία.]",
   "providers.keyPlainHttp":
     "Τα prompts και το κλειδί σου για το {name} ταξιδεύουν μη κρυπτογραφημένα στο δίκτυο. Χρησιμοποίησε https, αν το προσφέρει ο διακομιστής.",
   "providers.plainHttp":
@@ -9247,7 +9259,7 @@ const el: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Η διεύθυνση δεν μπόρεσε να αποθηκευτεί.",
   "providers.matrixTitle": "Ποιος πράκτορας μπορεί να χρησιμοποιήσει ποια μοντέλα",
   "providers.matrixHelp":
-    "Το OpenRouter εμφανίζεται στη Νέα συνεδρία μόλις αποθηκευτεί παραπάνω το κλειδί του. Το Ollama, το LM Studio, το Llama, το Strata και το Unsloth εμφανίζονται όσο εκτελείται ο διακομιστής τους.",
+    "Το OpenRouter εμφανίζεται στη Νέα συνεδρία μόλις αποθηκευτεί παραπάνω το κλειδί του. Το Ollama, το LM Studio, το Llama, το Strata, το Unsloth και το Magnitude εμφανίζονται όσο εκτελείται ο διακομιστής τους.",
   "providers.matrixAgent": "Πράκτορας",
   "providers.matrixYes": "Ναι",
   "providers.matrixNo": "Όχι",
@@ -13029,6 +13041,10 @@ const es: Record<MessageKey, string> = {
     "[{program} solo llega a {server} en su dirección predeterminada. Restablece la dirección en Ajustes, en Proveedores, y reinicia la sesión.]",
   "terminal.localGone":
     "[{program} ya no puede usar {server}. Cierra esta sesión e inicia {program} de nuevo con otro modelo.]",
+  "terminal.localModelGone":
+    "[{server} ya no tiene el modelo {model} y respondería con otro sin avisar, así que no se ha iniciado nada. Cierra esta sesión e inicia una nueva con otro modelo.]",
+  "terminal.localModelUnchecked":
+    "[{server} no responde, así que Hangar no ha podido comprobar si tu modelo sigue ahí; si no, podría responder otro sin avisar. Inicia {server} y luego reinicia la sesión.]",
   "providers.keyPlainHttp":
     "Los prompts y tu clave de {name} cruzan la red sin cifrar. Usa https si el servidor lo ofrece.",
   "providers.plainHttp":
@@ -13043,7 +13059,7 @@ const es: Record<MessageKey, string> = {
   "providers.address.saveFailed": "No se pudo guardar la dirección.",
   "providers.matrixTitle": "Qué agente puede usar qué modelos",
   "providers.matrixHelp":
-    "OpenRouter aparece en Nueva sesión en cuanto guardas su clave arriba. Ollama, LM Studio, Llama, Strata y Unsloth aparecen mientras su servidor está en marcha.",
+    "OpenRouter aparece en Nueva sesión en cuanto guardas su clave arriba. Ollama, LM Studio, Llama, Strata, Unsloth y Magnitude aparecen mientras su servidor está en marcha.",
   "providers.matrixAgent": "Agente",
   "providers.matrixYes": "Sí",
   "providers.matrixNo": "No",
@@ -16812,6 +16828,10 @@ const fr: Record<MessageKey, string> = {
     "[{program} n'atteint {server} qu'à son adresse par défaut. Réinitialise l'adresse dans les Réglages, sous Fournisseurs, puis relance la session.]",
   "terminal.localGone":
     "[{program} ne peut plus utiliser {server}. Ferme cette session et relance {program} avec un autre modèle.]",
+  "terminal.localModelGone":
+    "[{server} n'a plus le modèle {model} et répondrait avec un autre sans prévenir, donc rien n'a été lancé. Ferme cette session et lances-en une nouvelle avec un autre modèle.]",
+  "terminal.localModelUnchecked":
+    "[{server} ne répond pas, Hangar n'a donc pas pu vérifier que ton modèle est toujours là ; un autre pourrait répondre à sa place sans prévenir. Lance {server}, puis relance la session.]",
   "providers.keyPlainHttp":
     "Les prompts et ta clé {name} traversent le réseau sans chiffrement. Utilise https si le serveur le propose.",
   "providers.plainHttp":
@@ -16826,7 +16846,7 @@ const fr: Record<MessageKey, string> = {
   "providers.address.saveFailed": "L'adresse n'a pas pu être enregistrée.",
   "providers.matrixTitle": "Quel agent peut utiliser quels modèles",
   "providers.matrixHelp":
-    "OpenRouter apparaît dans Nouvelle session dès que sa clé est enregistrée ci-dessus. Ollama, LM Studio, Llama, Strata et Unsloth apparaissent tant que leur serveur tourne.",
+    "OpenRouter apparaît dans Nouvelle session dès que sa clé est enregistrée ci-dessus. Ollama, LM Studio, Llama, Strata, Unsloth et Magnitude apparaissent tant que leur serveur tourne.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Oui",
   "providers.matrixNo": "Non",
@@ -20605,6 +20625,10 @@ const it: Record<MessageKey, string> = {
     "[{program} raggiunge {server} solo all'indirizzo predefinito. Reimposta l'indirizzo nelle Impostazioni, in Provider, poi riavvia la sessione.]",
   "terminal.localGone":
     "[{program} non può più usare {server}. Chiudi questa sessione e avvia di nuovo {program} con un altro modello.]",
+  "terminal.localModelGone":
+    "[{server} non ha più il modello {model} e risponderebbe con un altro senza avvisare, quindi non è stato avviato nulla. Chiudi questa sessione e avviane una nuova con un altro modello.]",
+  "terminal.localModelUnchecked":
+    "[{server} non risponde, quindi Hangar non ha potuto verificare che il tuo modello ci sia ancora; un altro potrebbe rispondere al suo posto senza avvisare. Avvia {server}, poi riavvia la sessione.]",
   "providers.keyPlainHttp":
     "I prompt e la tua chiave {name} attraversano la rete senza cifratura. Usa https se il server lo offre.",
   "providers.plainHttp":
@@ -20619,7 +20643,7 @@ const it: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Non è stato possibile salvare l'indirizzo.",
   "providers.matrixTitle": "Quale agente può usare quali modelli",
   "providers.matrixHelp":
-    "OpenRouter compare in Nuova sessione appena la sua chiave è salvata qui sopra. Ollama, LM Studio, Llama, Strata e Unsloth compaiono finché il loro server è in esecuzione.",
+    "OpenRouter compare in Nuova sessione appena la sua chiave è salvata qui sopra. Ollama, LM Studio, Llama, Strata, Unsloth e Magnitude compaiono finché il loro server è in esecuzione.",
   "providers.matrixAgent": "Agente",
   "providers.matrixYes": "Sì",
   "providers.matrixNo": "No",
@@ -24376,6 +24400,10 @@ const ja: Record<MessageKey, string> = {
     "[{program} は {server} に既定のアドレスでしか接続できません。設定の「プロバイダー」でアドレスをリセットしてから、セッションを再起動してください。]",
   "terminal.localGone":
     "[{program} は {server} を使えなくなりました。このセッションを閉じて、別のモデルで {program} を起動し直してください。]",
+  "terminal.localModelGone":
+    "[{server} にはモデル {model} がもうありません。そのままでは別のモデルが黙って応答するため、起動しませんでした。このセッションを閉じて、別のモデルで新しいセッションを始めてください。]",
+  "terminal.localModelUnchecked":
+    "[{server} が応答しないため、選んだモデルがまだあるか確認できませんでした。そのままでは別のモデルが黙って応答する可能性があります。{server} を起動してから、セッションを再起動してください。]",
   "providers.keyPlainHttp":
     "プロンプトと {name} のキーが暗号化されずにネットワークを通ります。サーバーが対応していれば https を使ってください。",
   "providers.plainHttp":
@@ -24390,7 +24418,7 @@ const ja: Record<MessageKey, string> = {
   "providers.address.saveFailed": "アドレスを保存できませんでした。",
   "providers.matrixTitle": "どのエージェントがどのモデルを使えるか",
   "providers.matrixHelp":
-    "上でキーを保存すると、OpenRouter が「新しいセッション」に表示されます。Ollama、LM Studio、Llama、Strata、Unsloth は、サーバーが動いている間だけ表示されます。",
+    "上でキーを保存すると、OpenRouter が「新しいセッション」に表示されます。Ollama、LM Studio、Llama、Strata、Unsloth、Magnitude は、サーバーが動いている間だけ表示されます。",
   "providers.matrixAgent": "エージェント",
   "providers.matrixYes": "はい",
   "providers.matrixNo": "いいえ",
@@ -28121,6 +28149,10 @@ const pl: Record<MessageKey, string> = {
     "[{program} dociera do {server} tylko pod adresem domyślnym. Przywróć adres w Ustawieniach, w sekcji Dostawcy, i uruchom sesję ponownie.]",
   "terminal.localGone":
     "[{program} nie może już korzystać z {server}. Zamknij tę sesję i uruchom {program} ponownie z innym modelem.]",
+  "terminal.localModelGone":
+    "[{server} nie ma już modelu {model} i bez ostrzeżenia odpowiadałby innym, więc nic nie uruchomiono. Zamknij tę sesję i uruchom nową z innym modelem.]",
+  "terminal.localModelUnchecked":
+    "[{server} nie odpowiada, więc Hangar nie mógł sprawdzić, czy twój model nadal tam jest; inaczej mógłby bez ostrzeżenia odpowiadać inny. Uruchom {server}, a potem uruchom sesję ponownie.]",
   "providers.keyPlainHttp":
     "Prompty i twój klucz {name} przechodzą przez sieć bez szyfrowania. Użyj https, jeśli serwer to oferuje.",
   "providers.plainHttp":
@@ -28135,7 +28167,7 @@ const pl: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Nie udało się zapisać adresu.",
   "providers.matrixTitle": "Który agent może używać których modeli",
   "providers.matrixHelp":
-    "OpenRouter pojawia się w Nowej sesji, gdy tylko zapiszesz powyżej jego klucz. Ollama, LM Studio, Llama, Strata i Unsloth pojawiają się, dopóki działa ich serwer.",
+    "OpenRouter pojawia się w Nowej sesji, gdy tylko zapiszesz powyżej jego klucz. Ollama, LM Studio, Llama, Strata, Unsloth i Magnitude pojawiają się, dopóki działa ich serwer.",
   "providers.matrixAgent": "Agent",
   "providers.matrixYes": "Tak",
   "providers.matrixNo": "Nie",
@@ -31855,6 +31887,10 @@ const pt: Record<MessageKey, string> = {
     "[{program} só alcança o {server} no endereço padrão. Redefina o endereço nas Configurações, em Provedores, e reinicie a sessão.]",
   "terminal.localGone":
     "[{program} não pode mais usar o {server}. Feche esta sessão e inicie o {program} de novo com outro modelo.]",
+  "terminal.localModelGone":
+    "[O {server} não tem mais o modelo {model} e responderia com outro sem avisar, por isso nada foi iniciado. Feche esta sessão e inicie uma nova com outro modelo.]",
+  "terminal.localModelUnchecked":
+    "[O {server} não responde, por isso o Hangar não conseguiu verificar se o seu modelo ainda está lá; outro poderia responder no lugar dele sem avisar. Inicie o {server} e depois reinicie a sessão.]",
   "providers.keyPlainHttp":
     "Os prompts e a sua chave do {name} cruzam a rede sem criptografia. Use https se o servidor oferecer.",
   "providers.plainHttp":
@@ -31869,7 +31905,7 @@ const pt: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Não foi possível salvar o endereço.",
   "providers.matrixTitle": "Qual agente pode usar quais modelos",
   "providers.matrixHelp":
-    "O OpenRouter aparece em Nova sessão assim que a chave dele for guardada acima. O Ollama, o LM Studio, o Llama, o Strata e o Unsloth aparecem enquanto o servidor deles estiver em execução.",
+    "O OpenRouter aparece em Nova sessão assim que a chave dele for guardada acima. O Ollama, o LM Studio, o Llama, o Strata, o Unsloth e o Magnitude aparecem enquanto o servidor deles estiver em execução.",
   "providers.matrixAgent": "Agente",
   "providers.matrixYes": "Sim",
   "providers.matrixNo": "Não",
@@ -35589,6 +35625,10 @@ const ru: Record<MessageKey, string> = {
     "[{program} подключается к {server} только по адресу по умолчанию. Сбрось адрес в настройках, в разделе «Провайдеры», и перезапусти сессию.]",
   "terminal.localGone":
     "[{program} больше не может использовать {server}. Закрой этот сеанс и запусти {program} заново с другой моделью.]",
+  "terminal.localModelGone":
+    "[В {server} больше нет модели {model}, и вместо неё незаметно отвечала бы другая, поэтому ничего не запущено. Закрой этот сеанс и запусти новый с другой моделью.]",
+  "terminal.localModelUnchecked":
+    "[{server} не отвечает, поэтому Hangar не смог проверить, на месте ли твоя модель; иначе вместо неё могла бы незаметно отвечать другая. Запусти {server}, а затем перезапусти сеанс.]",
   "providers.keyPlainHttp":
     "Промпты и твой ключ {name} идут по сети без шифрования. Используй https, если сервер его поддерживает.",
   "providers.plainHttp":
@@ -35603,7 +35643,7 @@ const ru: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Не удалось сохранить адрес.",
   "providers.matrixTitle": "Какой агент может использовать какие модели",
   "providers.matrixHelp":
-    "OpenRouter появляется в «Новом сеансе», как только выше сохранён его ключ. Ollama, LM Studio, Llama, Strata и Unsloth появляются, пока работает их сервер.",
+    "OpenRouter появляется в «Новом сеансе», как только выше сохранён его ключ. Ollama, LM Studio, Llama, Strata, Unsloth и Magnitude появляются, пока работает их сервер.",
   "providers.matrixAgent": "Агент",
   "providers.matrixYes": "Да",
   "providers.matrixNo": "Нет",
@@ -39301,6 +39341,10 @@ const tr: Record<MessageKey, string> = {
     "[{program}, {server} sunucusuna yalnızca varsayılan adresinden ulaşır. Ayarlar'da Sağlayıcılar altında adresi sıfırla, ardından oturumu yeniden başlat.]",
   "terminal.localGone":
     "[{program} artık {server} kullanamıyor. Bu oturumu kapat ve {program} programını başka bir modelle yeniden başlat.]",
+  "terminal.localModelGone":
+    "[{server} artık {model} modeline sahip değil ve haber vermeden başka bir modelle yanıt verirdi, bu yüzden hiçbir şey başlatılmadı. Bu oturumu kapat ve başka bir modelle yeni bir oturum başlat.]",
+  "terminal.localModelUnchecked":
+    "[{server} yanıt vermiyor, bu yüzden Hangar modelinin hâlâ orada olup olmadığını denetleyemedi; aksi halde haber vermeden başka bir model yanıt verebilirdi. {server} programını başlat, ardından oturumu yeniden başlat.]",
   "providers.keyPlainHttp":
     "İstemler ve {name} anahtarın ağ üzerinden şifrelenmeden geçer. Sunucu sunuyorsa https kullan.",
   "providers.plainHttp": "Promptlar ağda şifrelenmeden gider. Sunucu destekliyorsa https kullan.",
@@ -39314,7 +39358,7 @@ const tr: Record<MessageKey, string> = {
   "providers.address.saveFailed": "Adres kaydedilemedi.",
   "providers.matrixTitle": "Hangi ajan hangi modelleri kullanabilir",
   "providers.matrixHelp":
-    "Anahtarı yukarıda kaydedildiği anda OpenRouter, Yeni oturum içinde görünür. Ollama, LM Studio, Llama, Strata ve Unsloth, sunucuları çalıştığı sürece görünür.",
+    "Anahtarı yukarıda kaydedildiği anda OpenRouter, Yeni oturum içinde görünür. Ollama, LM Studio, Llama, Strata, Unsloth ve Magnitude, sunucuları çalıştığı sürece görünür.",
   "providers.matrixAgent": "Ajan",
   "providers.matrixYes": "Evet",
   "providers.matrixNo": "Hayır",
@@ -42899,6 +42943,10 @@ const zh: Record<MessageKey, string> = {
     "[{program} 只能通过默认地址访问 {server}。请在设置的“提供商”中重置地址，然后重新启动会话。]",
   "terminal.localGone":
     "[{program} 无法再使用 {server}。请关闭此会话，然后用其他模型重新启动 {program}。]",
+  "terminal.localModelGone":
+    "[{server} 中已没有模型 {model}，它会悄悄改用其他模型回答，因此没有启动。请关闭此会话，然后用其他模型新建会话。]",
+  "terminal.localModelUnchecked":
+    "[{server} 没有响应，因此 Hangar 无法确认所选模型是否仍在；否则可能会悄悄由其他模型回答。请先启动 {server}，再重新启动会话。]",
   "providers.keyPlainHttp":
     "提示词和你的 {name} 密钥将以未加密方式通过网络传输。如果服务器支持，请使用 https。",
   "providers.plainHttp": "提示词会以未加密的方式经过网络。如果服务器支持，请使用 https。",
@@ -42912,7 +42960,7 @@ const zh: Record<MessageKey, string> = {
   "providers.address.saveFailed": "无法保存地址。",
   "providers.matrixTitle": "哪个智能体可以使用哪些模型",
   "providers.matrixHelp":
-    "在上方保存密钥后，OpenRouter 会出现在「新建会话」中。Ollama、LM Studio、Llama、Strata 和 Unsloth 在其服务器运行期间出现。",
+    "在上方保存密钥后，OpenRouter 会出现在「新建会话」中。Ollama、LM Studio、Llama、Strata、Unsloth 和 Magnitude 在其服务器运行期间出现。",
   "providers.matrixAgent": "智能体",
   "providers.matrixYes": "是",
   "providers.matrixNo": "否",

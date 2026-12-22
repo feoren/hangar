@@ -37,10 +37,10 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::local_address::LocalAddressBook;
-use crate::local_keys::LocalKeys;
+use crate::local_keys::{send_keyed, Keyed, LocalKeys};
 use crate::lock;
 use crate::model_fit::{self, Fit, Hardware};
-use crate::start_model::{valid_id, LocalServer};
+use crate::start_model::{valid_id, LocalServer, ModelError, MustList};
 
 /// Event with the new [`LocalLlmState`], sent only on a change.
 pub const EVENT: &str = "local-llm-changed";
@@ -128,7 +128,8 @@ pub struct ServerState {
     pub key_needed: bool,
 }
 
-/// What the window gets: `{ ollama, lmstudio, llamaapp, strata, unsloth }`, each a [`ServerState`].
+/// What the window gets: `{ ollama, lmstudio, llamaapp, strata, unsloth, magnitude }`, each a
+/// [`ServerState`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalLlmState {
@@ -137,6 +138,7 @@ pub struct LocalLlmState {
     pub llamaapp: ServerState,
     pub strata: ServerState,
     pub unsloth: ServerState,
+    pub magnitude: ServerState,
 }
 
 impl LocalLlmState {
@@ -147,6 +149,7 @@ impl LocalLlmState {
             LocalServer::Llamaapp => &self.llamaapp,
             LocalServer::Strata => &self.strata,
             LocalServer::Unsloth => &self.unsloth,
+            LocalServer::Magnitude => &self.magnitude,
         }
     }
 
@@ -157,6 +160,7 @@ impl LocalLlmState {
             LocalServer::Llamaapp => &mut self.llamaapp,
             LocalServer::Strata => &mut self.strata,
             LocalServer::Unsloth => &mut self.unsloth,
+            LocalServer::Magnitude => &mut self.magnitude,
         }
     }
 }
@@ -623,6 +627,131 @@ pub fn probe_unsloth(fetch: &dyn Fetch) -> ServerState {
     }
 }
 
+/// The `service` of Magnitude's `GET /health`, which asks for no key: measured on this computer
+/// with 0.3.48, for other computers read from its source (`packages/acn/src/server.ts`). Its
+/// unknown paths answer 200 with a web page, so only this counts.
+pub const MAGNITUDE_SERVICE: &str = "magnitude-acn";
+const MAGNITUDE_HEALTH_PATH: &str = "/health";
+
+/// Whether a `/health` body is Magnitude's.
+pub fn is_magnitude_health(body: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|value| Some(value.get("service")?.as_str()? == MAGNITUDE_SERVICE))
+        .unwrap_or(false)
+}
+
+/// Magnitude `GET /inference/v1/models`: `{ "object": "list", "data": [{ "id": "hf:...", "name":
+/// ..., "supported_parameters": [...] }] }`. The list says neither a size nor what is loaded.
+/// Models that take no tools are left out: no agent can work with them. `None` for another shape.
+pub fn parse_magnitude_models(body: &[u8]) -> Option<Vec<LocalModel>> {
+    let mut keep = None;
+    let models = array(body, "data", &mut keep)?;
+    Some(collect(models.iter().filter_map(|entry| {
+        let takes_no_tools = entry
+            .get("supported_parameters")
+            .and_then(Value::as_array)
+            .is_some_and(|parameters| !parameters.iter().any(|name| name == "tools"));
+        if takes_no_tools {
+            return None;
+        }
+        let id = entry.get("id")?.as_str()?;
+        let label = entry
+            .get("name")
+            .and_then(Value::as_str)
+            .map(clean_label)
+            .filter(|label| !label.is_empty())
+            .unwrap_or_else(|| clean_label(id));
+        Some(LocalModel::new(id, label, false, None))
+    })))
+}
+
+/// Magnitude: found only by its own `/health` ([`is_magnitude_health`]); a server that is still
+/// starting answers 503 there and counts as not running. The models are
+/// `/inference/v1/models`, which other computers may read only with the network access key.
+pub fn probe_magnitude(fetch: &dyn Fetch) -> ServerState {
+    let proof = fetch.get(LocalServer::Magnitude, MAGNITUDE_HEALTH_PATH);
+    if !proof.ok_body().is_some_and(is_magnitude_health) {
+        return ServerState::default();
+    }
+    let list = fetch.get(LocalServer::Magnitude, "/inference/v1/models");
+    if refused(&list) {
+        return needs_key(fetch, LocalServer::Magnitude);
+    }
+    match list.ok_body().and_then(parse_magnitude_models) {
+        Some(models) => ServerState {
+            running: true,
+            models,
+            ..ServerState::default()
+        },
+        None => ServerState::default(),
+    }
+}
+
+/// Time limit of each request of [`check_listed`]: a start may wait longer than a probe, above all
+/// while the server loads or runs a model.
+pub const CHECK_LIMIT: Duration = Duration::from_secs(5);
+
+/// Asks the Magnitude server at `base`, right now, whether it still lists `id`: it answers an
+/// unknown name with another model instead of refusing it. `key`: the stored key, only when it may
+/// go to `base`; it is sent only after a refusal. Blocks the calling thread, which must not be an
+/// async task.
+pub fn check_listed(must: &MustList, key: Option<&str>) -> Result<(), ModelError> {
+    let silent = || ModelError::NotAnswering(must.server.name());
+    crate::updates::ensure_crypto_provider();
+    let client = reqwest::Client::builder()
+        .user_agent(format!("Hangar/{}", env!("CARGO_PKG_VERSION")))
+        .timeout(CHECK_LIMIT)
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .build()
+        .map_err(|_| silent())?;
+    let base = &must.base;
+    let health = tauri::async_runtime::block_on(get_bounded(
+        &client,
+        &format!("{base}{MAGNITUDE_HEALTH_PATH}"),
+        BODY_LIMIT,
+    ));
+    if !health.ok_body().is_some_and(is_magnitude_health) {
+        return Err(silent());
+    }
+    let url = format!("{base}/inference/v1/models");
+    let list = tauri::async_runtime::block_on(async {
+        match send_keyed(|| client.get(&url), key).await {
+            Keyed::Response(response) if response.status().is_success() => {
+                Ok(response_json(response).await)
+            }
+            // It runs, but wants a key or another one: starting it again would not help.
+            Keyed::Refused => Err(ModelError::KeyRefused(must.server.name())),
+            _ => Ok(None),
+        }
+    })?;
+    let models = list
+        .as_deref()
+        .and_then(parse_magnitude_models)
+        .ok_or_else(silent)?;
+    if models.iter().any(|model| model.id == must.id) {
+        Ok(())
+    } else {
+        Err(ModelError::NotListed {
+            server: must.server.name(),
+            id: must.id.clone(),
+        })
+    }
+}
+
+/// The body of an answer, at most [`BODY_LIMIT`].
+async fn response_json(mut response: reqwest::Response) -> Option<Vec<u8>> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if body.len() + chunk.len() > BODY_LIMIT {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Some(body)
+}
+
 /// The servers, side by side (one that accepts a connection and never answers must not hold up the
 /// others), each marked with whether its address is the default; then the hint for a server that
 /// does not answer while its program runs here.
@@ -633,6 +762,7 @@ pub fn probe(fetch: &dyn Fetch) -> LocalLlmState {
         let llamaapp = scope.spawn(|| probe_llamaapp(fetch));
         let strata = scope.spawn(|| probe_strata(fetch));
         let unsloth = scope.spawn(|| probe_unsloth(fetch));
+        let magnitude = scope.spawn(|| probe_magnitude(fetch));
         // A probe that panicked counts as a server that does not answer.
         LocalLlmState {
             ollama: ollama.join().unwrap_or_default(),
@@ -640,6 +770,7 @@ pub fn probe(fetch: &dyn Fetch) -> LocalLlmState {
             llamaapp: llamaapp.join().unwrap_or_default(),
             strata: strata.join().unwrap_or_default(),
             unsloth: unsloth.join().unwrap_or_default(),
+            magnitude: magnitude.join().unwrap_or_default(),
         }
     });
     for server in LocalServer::ALL {
@@ -762,9 +893,14 @@ impl Fetch for HttpFetch {
     /// repeats the request with the stored key (when it is bound to this address), so a server
     /// that wants none never sees it and a service that merely shares the port gets it only after
     /// it refused the plain request. No redirect is followed ([`HttpFetch::new`]).
+    /// Magnitude's `/health` is open even where its API wants the key, so its answer says nothing
+    /// about the key and leaves the notes about it alone.
     fn get(&self, server: LocalServer, path: &str) -> Fetched {
         if server.key_required() {
             return self.request(server, path, path.starts_with("/v1/"));
+        }
+        if server == LocalServer::Magnitude && path == MAGNITUDE_HEALTH_PATH {
+            return self.request(server, path, false);
         }
         let base = self.addresses.current().base(server).to_owned();
         let plain = self.request(server, path, false);
@@ -1294,6 +1430,7 @@ mod tests {
             [
                 "Llamaapp/v1/models",
                 "Lmstudio/api/v1/models",
+                "Magnitude/health",
                 "Ollama/api/tags",
                 "Strata/metrics?format=prometheus",
                 "Unsloth/api/liveness"
@@ -1492,7 +1629,8 @@ mod tests {
                 "lmstudio": { "running": false, "custom": false, "models": [] },
                 "llamaapp": { "running": false, "custom": false, "models": [] },
                 "strata": { "running": false, "custom": false, "models": [] },
-                "unsloth": { "running": false, "custom": false, "models": [] }
+                "unsloth": { "running": false, "custom": false, "models": [] },
+                "magnitude": { "running": false, "custom": false, "models": [] }
             })
         );
     }
@@ -1657,6 +1795,218 @@ mod tests {
         );
         machine.key = key;
         machine
+    }
+
+    const MAGNITUDE_HEALTH: &str =
+        r#"{"service":"magnitude-acn","version":"0.3.48","state":{"_tag":"Ready"}}"#;
+    const MAGNITUDE_MODELS: &str = r#"{"object":"list","data":[
+        {"id":"hf:unsloth/Qwen3.5-GGUF/Qwen3.5-Q4_K_M.gguf","name":"Qwen3.5 0.8B",
+         "supported_parameters":["max_tokens","tools"]},
+        {"id":"hf:a/b/plain.gguf","name":"No tools","supported_parameters":["max_tokens"]},
+        {"id":"hf:a/b/unknown.gguf"},
+        {"id":"bad id","supported_parameters":["tools"]}
+    ]}"#;
+
+    #[test]
+    fn magnitude_lists_the_models_that_take_tools() {
+        let state = probe_magnitude(
+            &Fixtures::default()
+                .json(LocalServer::Magnitude, "/health", MAGNITUDE_HEALTH)
+                .json(
+                    LocalServer::Magnitude,
+                    "/inference/v1/models",
+                    MAGNITUDE_MODELS,
+                ),
+        );
+        assert!(state.running && state.hint.is_none());
+        assert_eq!(
+            ids(&state),
+            [
+                "hf:unsloth/Qwen3.5-GGUF/Qwen3.5-Q4_K_M.gguf",
+                "hf:a/b/unknown.gguf"
+            ]
+        );
+        assert_eq!(state.models[0].label, "Qwen3.5 0.8B");
+        assert_eq!(state.models[1].label, "hf:a/b/unknown.gguf");
+        // It reports neither what is loaded nor a size.
+        assert!(state
+            .models
+            .iter()
+            .all(|model| !model.loaded && model.size.is_none()));
+    }
+
+    #[test]
+    fn a_web_page_or_a_starting_service_is_no_running_magnitude() {
+        for (status, body) in [
+            // What Magnitude itself and many others answer on an unknown path.
+            (200, "<!doctype html><title>Magnitude</title>"),
+            (200, r#"{"service":"other"}"#),
+            (200, r#"{"status":"ok"}"#),
+            (503, MAGNITUDE_HEALTH),
+        ] {
+            let fixtures = Fixtures::default()
+                .with(
+                    LocalServer::Magnitude,
+                    "/health",
+                    Fetched::Answer {
+                        status,
+                        body: body.as_bytes().to_vec(),
+                    },
+                )
+                .json(
+                    LocalServer::Magnitude,
+                    "/inference/v1/models",
+                    MAGNITUDE_MODELS,
+                );
+            assert_eq!(
+                probe_magnitude(&fixtures),
+                ServerState::default(),
+                "{status} {body}"
+            );
+            // Nothing more is asked of a service that did not prove itself.
+            assert_eq!(*lock(&fixtures.asked), ["Magnitude/health"]);
+        }
+    }
+
+    #[test]
+    fn magnitude_in_the_network_names_its_missing_or_refused_key() {
+        for (key, hint) in [(false, Hint::KeyMissing), (true, Hint::KeyRejected)] {
+            let machine = Machine {
+                key,
+                ..Machine::new(
+                    Fixtures::default()
+                        .json(LocalServer::Magnitude, "/health", MAGNITUDE_HEALTH)
+                        .with(
+                            LocalServer::Magnitude,
+                            "/inference/v1/models",
+                            Fetched::Answer {
+                                status: 401,
+                                body: Vec::new(),
+                            },
+                        ),
+                )
+            };
+            let state = probe_magnitude(&machine);
+            assert!(!state.running && state.models.is_empty());
+            assert_eq!(state.hint, Some(hint));
+        }
+    }
+
+    /// A stand-in for Magnitude on 127.0.0.1. With `key` its model list answers 401 without it.
+    /// Reports every request, lowercase.
+    fn magnitude_server(
+        health: &'static str,
+        key: Option<&'static str>,
+    ) -> (String, mpsc::Receiver<String>) {
+        use std::io::{Read as _, Write as _};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut buffer = [0u8; 4096];
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..read]).to_ascii_lowercase();
+                let allowed =
+                    key.is_none_or(|key| request.contains(&format!("authorization: bearer {key}")));
+                let (status, body) = if request.starts_with("get /health ") {
+                    ("200 OK", health)
+                } else if allowed {
+                    ("200 OK", MAGNITUDE_MODELS)
+                } else {
+                    ("401 Unauthorized", "")
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                if tx.send(request).is_err() {
+                    return;
+                }
+            }
+        });
+        (base, rx)
+    }
+
+    fn must(base: &str, id: &str) -> MustList {
+        MustList {
+            server: LocalServer::Magnitude,
+            base: base.to_owned(),
+            id: id.to_owned(),
+        }
+    }
+
+    const LISTED: &str = "hf:unsloth/Qwen3.5-GGUF/Qwen3.5-Q4_K_M.gguf";
+
+    #[test]
+    fn a_start_goes_on_only_with_a_model_the_server_still_lists() {
+        let (base, asked) = magnitude_server(MAGNITUDE_HEALTH, None);
+        assert_eq!(check_listed(&must(&base, LISTED), Some("marker")), Ok(()));
+        assert_eq!(
+            check_listed(&must(&base, "hf:a/b/gone.gguf"), None),
+            Err(ModelError::NotListed {
+                server: "Magnitude",
+                id: "hf:a/b/gone.gguf".into()
+            })
+        );
+        // A server that wants no key never sees it.
+        assert!(asked.try_iter().all(|request| !request.contains("marker")));
+    }
+
+    #[test]
+    fn the_check_sends_the_key_only_after_a_refusal() {
+        let (base, asked) = magnitude_server(MAGNITUDE_HEALTH, Some("marker"));
+        assert_eq!(check_listed(&must(&base, LISTED), Some("marker")), Ok(()));
+        let with_key: Vec<bool> = asked
+            .try_iter()
+            .map(|request| request.contains("marker"))
+            .collect();
+        assert_eq!(with_key, [false, false, true]);
+        // No key or a wrong one: the server runs, so the text is about the key.
+        for key in [None, Some("wrong")] {
+            assert_eq!(
+                check_listed(&must(&base, LISTED), key),
+                Err(ModelError::KeyRefused("Magnitude"))
+            );
+        }
+    }
+
+    /// `/health` answers without a key even where the models need it: asking it must not make the
+    /// server look keyless, or a program that passes no key would be started against it.
+    #[test]
+    fn magnitudes_open_health_leaves_the_key_state_alone() {
+        let (base, asked) = magnitude_server(MAGNITUDE_HEALTH, Some("marker"));
+        let keys = Arc::new(LocalKeys::new(Arc::new(Keys::default())));
+        keys.set(LocalServer::Magnitude, "marker").unwrap();
+        let book = Arc::new(LocalAddressBook::default());
+        book.set(LocalServer::Magnitude, Some(&base)).unwrap();
+        book.bind_key(LocalServer::Magnitude).unwrap();
+        let fetch = HttpFetch::new(book, Some(keys));
+        assert!(probe_magnitude(&fetch).running);
+        assert!(fetch.key_needed(LocalServer::Magnitude));
+        // The next round, between its two requests.
+        fetch.get(LocalServer::Magnitude, "/health");
+        assert!(fetch.key_needed(LocalServer::Magnitude));
+        assert!(asked
+            .try_iter()
+            .filter(|request| request.starts_with("get /health "))
+            .all(|request| !request.contains("marker")));
+    }
+
+    #[test]
+    fn nothing_starts_when_the_list_cannot_be_checked() {
+        let silent = Err(ModelError::NotAnswering("Magnitude"));
+        // Another service took the port.
+        let (base, _asked) = magnitude_server("<!doctype html>", None);
+        assert_eq!(check_listed(&must(&base, LISTED), None), silent);
+        // Nothing listens.
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", closed.local_addr().unwrap());
+        drop(closed);
+        assert_eq!(check_listed(&must(&base, LISTED), None), silent);
     }
 
     #[test]

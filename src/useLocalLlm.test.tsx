@@ -46,6 +46,7 @@ const OFF = {
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
   unsloth: { running: false, models: [] },
+  magnitude: { running: false, models: [] },
 };
 const ON = {
   ollama: { running: true, models: [{ id: "qwen3:8b", label: "qwen3:8b", loaded: false }] },
@@ -53,6 +54,7 @@ const ON = {
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
   unsloth: { running: false, models: [] },
+  magnitude: { running: false, models: [] },
 };
 
 const seenStates: (LocalLlmState | null)[] = [];

@@ -40,6 +40,7 @@ const RUNNING: LocalLlmState = {
   llamaapp: { running: false, models: [] },
   strata: { running: false, models: [] },
   unsloth: { running: false, models: [] },
+  magnitude: { running: false, models: [] },
 };
 
 const CLAUDE: Pick<Profile, "name" | "models" | "localSources"> = {
@@ -104,6 +105,16 @@ describe("parseLocalLlmState", () => {
       },
       strata: { running: true, models: [{ id: "qwen3.6-35b-a3b", label: "x", loaded: false }] },
       unsloth: { running: false, models: [], hint: "keyMissing", keyStored: true },
+      magnitude: {
+        running: true,
+        models: [
+          {
+            id: "hf:unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf",
+            label: "Qwen3.5 0.8B",
+            loaded: false,
+          },
+        ],
+      },
     };
     expect(parseLocalLlmState(value)).toEqual(value);
   });
@@ -274,7 +285,15 @@ describe("server names", () => {
     expect(SERVER_NAMES.llamaapp).toBe("Llama (llama.app)");
     expect(SERVER_NAMES.strata).toBe("Strata");
     expect(SERVER_NAMES.unsloth).toBe("Unsloth");
-    expect(LOCAL_SERVERS).toEqual(["ollama", "lmstudio", "llamaapp", "strata", "unsloth"]);
+    expect(SERVER_NAMES.magnitude).toBe("Magnitude");
+    expect(LOCAL_SERVERS).toEqual([
+      "ollama",
+      "lmstudio",
+      "llamaapp",
+      "strata",
+      "unsloth",
+      "magnitude",
+    ]);
   });
 });
 
@@ -516,6 +535,7 @@ describe("modelSections", () => {
       llamaapp: { running: true, models: [] },
       strata: { running: false, models: [] },
       unsloth: { running: false, models: [] },
+      magnitude: { running: false, models: [] },
     };
     // A running Ollama without models still offers "Add model" (the way to its first one); Llama
     // (llama.app) cannot download, so it offers nothing.
@@ -531,6 +551,7 @@ describe("modelSections", () => {
       llamaapp: { running: true, models: [{ id: "m", label: "m", loaded: false }] },
       strata: { running: false, models: [] },
       unsloth: { running: false, models: [] },
+      magnitude: { running: false, models: [] },
     };
     const sections = modelSections(
       { name: "Aider", localSources: ["ollama", "lmstudio", "llamaapp"] },
@@ -558,6 +579,7 @@ describe("modelSections", () => {
       llamaapp: { running: false, models: [] },
       strata: { running: false, models: [] },
       unsloth: { running: false, models: [] },
+      magnitude: { running: false, models: [] },
     };
     const sections = modelSections(
       { name: "Aider", localSources: ["ollama", "lmstudio"] },
@@ -565,6 +587,59 @@ describe("modelSections", () => {
     );
     expect(sections[0]?.entries.map((entry) => entry.removable)).toEqual([true, undefined]);
     expect(sections[1]?.entries.map((entry) => entry.removable)).toEqual([undefined]);
+  });
+
+  describe("of Magnitude", () => {
+    const labels = (models: { id: string; label: string }[], magnitude = {}) =>
+      modelSections(
+        { name: "Aider", localSources: ["magnitude"] },
+        {
+          ...RUNNING,
+          magnitude: {
+            running: true,
+            models: models.map((model) => ({ ...model, loaded: false })),
+            ...magnitude,
+          },
+        },
+      ).map((section) => ({
+        heading: section.heading,
+        add: section.add,
+        entries: section.entries.map((entry) => [entry.label, entry.removable]),
+      }));
+
+    it("offers its models, but neither adding nor removing one", () => {
+      expect(labels([{ id: "hf:org/Qwen3-GGUF/Qwen3-Q4_K_M.gguf", label: "Qwen3" }])).toEqual([
+        { heading: "Magnitude", add: undefined, entries: [["Qwen3", undefined]] },
+      ]);
+      // Without a model there is nothing to pick, so no section either.
+      expect(labels([])).toEqual([]);
+    });
+
+    it("tells files of one model apart and shows no bare path", () => {
+      const entries = labels([
+        { id: "hf:org/Qwen3-GGUF/Qwen3-Q4_K_M.gguf", label: "Qwen3" },
+        { id: "hf:org/Qwen3-GGUF/Qwen3-Q8_0.gguf", label: "Qwen3" },
+        { id: "hf:org/Gemma-GGUF/Gemma-Q4.gguf", label: "hf:org/Gemma-GGUF/Gemma-Q4.gguf" },
+        { id: "hf:a/LFM-GGUF/LFM-Q4.gguf", label: "LFM" },
+        { id: "hf:b/LFM-GGUF/LFM-Q4.gguf", label: "LFM" },
+      ])[0]?.entries.map(([label]) => label);
+      expect(entries).toEqual([
+        "Qwen3-Q4_K_M",
+        "Qwen3-Q8_0",
+        "Gemma-Q4",
+        "hf:a/LFM-GGUF/LFM-Q4.gguf",
+        "hf:b/LFM-GGUF/LFM-Q4.gguf",
+      ]);
+    });
+
+    it("counts as off when an older answer lacks it", () => {
+      expect(parseLocalLlmState({ ollama: { running: true, models: [] } })?.magnitude).toEqual({
+        running: false,
+        models: [],
+      });
+      const alone = { magnitude: { running: true, models: [] } };
+      expect(parseLocalLlmState(alone)?.magnitude.running).toBe(true);
+    });
   });
 });
 
@@ -602,6 +677,14 @@ describe("modelBadge", () => {
     const long = { source: "provider", id: "x".repeat(40), effort: "max" } as const;
     expect(modelBadge(long, undefined, de)).toBe(`${"x".repeat(21)}… · Maximal`);
     expect(modelBadge({ source: "ollama", id: "hf.co/org/Qwen3:Q4" }, CLAUDE, de)).toBe("Qwen3:Q4");
+    // Magnitude's ids are file paths: the name shows, without its folders and ".gguf".
+    expect(
+      modelBadge(
+        { source: "magnitude", id: "hf:unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf" },
+        CLAUDE,
+        de,
+      ),
+    ).toBe("Qwen3.5-0.8B-Q4_K_M");
     expect(modelBadge(null, CLAUDE, de)).toBeNull();
   });
 });
@@ -654,6 +737,9 @@ describe("seenModelName", () => {
     expect(seenModelName("opus", CLAUDE)).toBe("Opus 5.5");
     expect(seenModelName("qwen/qwen3-coder", CLAUDE)).toBe("qwen3-coder");
     expect(seenModelName("gpt-6.2-sol", undefined)).toBe("gpt-6.2-sol");
+    expect(seenModelName("hf:unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf", undefined)).toBe(
+      "Qwen3.5-0.8B-Q4_K_M",
+    );
   });
 });
 

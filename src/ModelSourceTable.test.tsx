@@ -21,6 +21,7 @@ const SUPPORT: ModelSupport = {
   llamaapp: { state: "yes" },
   strata: { state: "no", reason: "login_required" },
   unsloth: { state: "unchecked" },
+  magnitude: { state: "unchecked" },
 };
 
 function profile(id: string, installed: boolean, modelSupport: ModelSupport | null): Profile {
@@ -77,6 +78,7 @@ describe("ModelSourceTable", () => {
       "Llama (llama.app)",
       "Strata",
       "Unsloth",
+      "Magnitude",
     ]);
     const cells = [...host.querySelectorAll("tbody td")].map((td) => td.textContent);
     expect(cells).toEqual([
@@ -85,6 +87,7 @@ describe("ModelSourceTable", () => {
       "Not checked",
       "Yes",
       "NoOnly with a vendor account",
+      "Not checked",
       "Not checked",
     ]);
     expect(host.querySelector('td[data-state="yes"]')).not.toBeNull();
@@ -120,7 +123,7 @@ describe("ModelSourceTable", () => {
     expect(host.textContent).toContain("Nicht geprüft");
     expect(host.textContent).toContain("Nur in seiner eigenen Konfiguration");
     expect(host.textContent).toContain(
-      "Ollama, LM Studio, Llama, Strata und Unsloth erscheinen, solange ihr Server läuft",
+      "Ollama, LM Studio, Llama, Strata, Unsloth und Magnitude erscheinen, solange ihr Server läuft",
     );
   });
 });

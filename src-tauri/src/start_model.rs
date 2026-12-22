@@ -90,7 +90,7 @@ impl LocalLaunch {
     }
 }
 
-/// `local = { ollama = {...}, lmstudio = {...}, llamaapp = {...}, strata = {...}, unsloth = {...} }`
+/// `local = { ollama = {...}, lmstudio = {...}, llamaapp = {...}, strata = {...}, unsloth = {...}, magnitude = {...} }`
 /// of a catalog entry or profile.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -105,6 +105,8 @@ pub struct LocalSpecs {
     pub strata: Option<LocalLaunch>,
     #[serde(default)]
     pub unsloth: Option<LocalLaunch>,
+    #[serde(default)]
+    pub magnitude: Option<LocalLaunch>,
 }
 
 impl LocalSpecs {
@@ -115,6 +117,7 @@ impl LocalSpecs {
             LocalServer::Llamaapp => self.llamaapp.as_ref(),
             LocalServer::Strata => self.strata.as_ref(),
             LocalServer::Unsloth => self.unsloth.as_ref(),
+            LocalServer::Magnitude => self.magnitude.as_ref(),
         }
     }
 
@@ -169,15 +172,19 @@ pub enum LocalServer {
     Strata,
     /// Unsloth (Studio and Desktop), whose API takes a key in every request.
     Unsloth,
+    /// Magnitude (github.com/magnitudedev/magnitude), which answers a model name it does not
+    /// know with another model ([`Self::substitutes_unknown`]).
+    Magnitude,
 }
 
 impl LocalServer {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Ollama,
         Self::Lmstudio,
         Self::Llamaapp,
         Self::Strata,
         Self::Unsloth,
+        Self::Magnitude,
     ];
 
     /// The server's default base URL on this machine, the value of `{base}` while Settings name
@@ -191,6 +198,7 @@ impl LocalServer {
             // The port of Unsloth Studio and Desktop; port 8888 is also Jupyter's, so the probe
             // asks for Unsloth's own marker ([`crate::local_llm::probe_unsloth`]).
             Self::Unsloth => "http://127.0.0.1:8888",
+            Self::Magnitude => "http://127.0.0.1:10100",
         }
     }
 
@@ -205,6 +213,7 @@ impl LocalServer {
             Self::Llamaapp => "local_llamaapp",
             Self::Strata => "local_strata",
             Self::Unsloth => "local_unsloth",
+            Self::Magnitude => "local_magnitude",
         })
     }
 
@@ -214,6 +223,13 @@ impl LocalServer {
         self == Self::Unsloth
     }
 
+    /// The server does not refuse a model name it does not know: it answers with whatever model
+    /// is active. A start checks first that the chosen model is still listed
+    /// ([`ModelLaunch::must_list`]).
+    pub fn substitutes_unknown(self) -> bool {
+        self == Self::Magnitude
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Ollama => "Ollama",
@@ -221,6 +237,7 @@ impl LocalServer {
             Self::Llamaapp => "Llama (llama.app)",
             Self::Strata => "Strata",
             Self::Unsloth => "Unsloth",
+            Self::Magnitude => "Magnitude",
         }
     }
 }
@@ -359,6 +376,7 @@ pub enum ModelSource {
     Llamaapp,
     Strata,
     Unsloth,
+    Magnitude,
     /// A model of OpenRouter (ADR 0038).
     Openrouter,
 }
@@ -371,6 +389,7 @@ impl ModelSource {
             Self::Llamaapp => Some(LocalServer::Llamaapp),
             Self::Strata => Some(LocalServer::Strata),
             Self::Unsloth => Some(LocalServer::Unsloth),
+            Self::Magnitude => Some(LocalServer::Magnitude),
             Self::Provider | Self::Openrouter => None,
         }
     }
@@ -383,7 +402,8 @@ impl ModelSource {
             | Self::Lmstudio
             | Self::Llamaapp
             | Self::Strata
-            | Self::Unsloth => None,
+            | Self::Unsloth
+            | Self::Magnitude => None,
         }
     }
 }
@@ -414,6 +434,18 @@ pub struct ModelLaunch {
     /// For a local server's key: the address this launch goes to. The key is filled in only
     /// while it is still the address the key was entered for ([`ModelError::KeyAddress`]).
     pub key_base: Option<String>,
+    /// Set for a server that answers an unknown model name with another model
+    /// ([`LocalServer::substitutes_unknown`]): every process start first asks that server whether
+    /// it still lists the model.
+    pub must_list: Option<MustList>,
+}
+
+/// The model a start must still find in the server's list, at the address the launch goes to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MustList {
+    pub server: LocalServer,
+    pub base: String,
+    pub id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -456,6 +488,12 @@ pub enum ModelError {
         program: String,
         server: &'static str,
     },
+    /// The server would silently answer with another model instead.
+    #[error("{server} no longer lists the model '{id}'; pick another model")]
+    NotListed { server: &'static str, id: String },
+    /// Whether the model is still there cannot be checked, so nothing starts.
+    #[error("{0} did not answer, so the chosen model could not be checked")]
+    NotAnswering(&'static str),
     #[error("The model's arguments for {0} would not pass its cmd.exe launcher")]
     UnsafeArgument(String),
     #[error(
@@ -887,6 +925,7 @@ pub fn launch(
                 env: Vec::new(),
                 key: None,
                 key_base: None,
+                must_list: None,
             }
         }
         // A local server's models take no effort from Hangar.
@@ -927,6 +966,11 @@ pub fn launch(
                     .any(|value| value.contains(KEY) || value.contains(KEY_OPTIONAL))
                     .then_some(KeyOwner::Local(server)),
                 key_base: Some(base.to_owned()),
+                must_list: server.substitutes_unknown().then(|| MustList {
+                    server,
+                    base: base.to_owned(),
+                    id: choice.id.clone(),
+                }),
             }
         }
     };
@@ -962,6 +1006,7 @@ fn remote_launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch
             .collect(),
         key: Some(KeyOwner::Cloud(provider)),
         key_base: None,
+        must_list: None,
     })
 }
 
@@ -1101,6 +1146,7 @@ mod tests {
             llamaapp: None,
             strata: None,
             unsloth: None,
+            magnitude: None,
         }
     }
 
@@ -1357,6 +1403,7 @@ mod tests {
             llamaapp: None,
             strata: None,
             unsloth: None,
+            magnitude: None,
         };
         assert_eq!(check_old(None, None, Some(&env_only), true), Ok(()));
         let neither = LocalSpecs {
@@ -1368,6 +1415,7 @@ mod tests {
             llamaapp: None,
             strata: None,
             unsloth: None,
+            magnitude: None,
         };
         assert!(check_old(None, None, Some(&neither), true).is_err());
         let mut bad = local();
@@ -1584,6 +1632,7 @@ mod tests {
             llamaapp: Some(launch(&[])),
             strata: None,
             unsloth: Some(launch(&[("TOKEN", "{key}")])),
+            magnitude: None,
         };
         // Offered servers in menu order; those that take a key anywhere in `env` are not keyless.
         assert_eq!(
@@ -1712,7 +1761,7 @@ mod tests {
             "http://127.0.0.1:9931"
         );
         assert_eq!(LocalServer::Strata.default_base(), "http://127.0.0.1:8080");
-        assert_eq!(LocalServer::ALL.len(), 5);
+        assert_eq!(LocalServer::ALL.len(), 6);
         // The ids the window and the files use.
         for (server, id) in [
             (LocalServer::Llamaapp, "llamaapp"),
@@ -1757,6 +1806,64 @@ mod tests {
         // A catalog entry for a server that is not known is an error, a known one parses.
         assert!(toml::from_str::<LocalSpecs>("strata = { args = [\"{model}\"] }").is_ok());
         assert!(toml::from_str::<LocalSpecs>("llama = { args = [\"{model}\"] }").is_err());
+    }
+
+    /// Magnitude answers an unknown model name with another model, so its launch names the model
+    /// to look up at every process start; no other server's does.
+    #[test]
+    fn only_a_magnitude_launch_must_find_its_model_in_the_list() {
+        assert_eq!(
+            LocalServer::Magnitude.default_base(),
+            "http://127.0.0.1:10100"
+        );
+        assert_eq!(
+            LocalServer::Magnitude.key_account(),
+            Some("local_magnitude")
+        );
+        let source = serde_json::from_value::<ModelSource>(serde_json::json!("magnitude")).unwrap();
+        assert_eq!(source.server(), Some(LocalServer::Magnitude));
+        assert_eq!(source.cloud(), None);
+        let entry = Some(LocalLaunch {
+            args: strings(&["--model", "{model}"]),
+            env: BTreeMap::from([("ANTHROPIC_BASE_URL".to_owned(), "{base}".to_owned())]),
+        });
+        let local = LocalSpecs {
+            strata: entry.clone(),
+            magnitude: entry,
+            ..LocalSpecs::default()
+        };
+        let spec = make_spec(&[], None, Some(&local));
+        let id = "hf:unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf";
+        let mut set = LocalAddresses::default();
+        set.set(
+            LocalServer::Magnitude,
+            crate::local_address::LocalAddress::parse("http://192.0.2.9:10100").ok(),
+        );
+        // At the address the launch goes to, not the default one.
+        let started = launch(spec, &choice(ModelSource::Magnitude, id), &set).unwrap();
+        assert_eq!(
+            started.must_list,
+            Some(MustList {
+                server: LocalServer::Magnitude,
+                base: "http://192.0.2.9:10100".into(),
+                id: id.into(),
+            })
+        );
+        let strata = launch(spec, &choice(ModelSource::Strata, "m"), &set).unwrap();
+        assert_eq!(strata.must_list, None);
+        // The window recognizes these two by their wording (cloudModels.ts).
+        assert_eq!(
+            ModelError::NotListed {
+                server: "Magnitude",
+                id: "m".into()
+            }
+            .to_string(),
+            "Magnitude no longer lists the model 'm'; pick another model"
+        );
+        assert_eq!(
+            ModelError::NotAnswering("Magnitude").to_string(),
+            "Magnitude did not answer, so the chosen model could not be checked"
+        );
     }
 
     #[test]
@@ -1856,6 +1963,7 @@ mod tests {
             llamaapp: None,
             strata: None,
             unsloth: None,
+            magnitude: None,
         };
         assert!(check_old(None, None, Some(&local), true).is_err());
     }

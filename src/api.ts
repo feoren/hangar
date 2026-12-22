@@ -128,8 +128,8 @@ export interface Profile {
    */
   remoteEfforts?: string[];
   /**
-   * Which of OpenRouter, Ollama, LM Studio, Llama, Strata and Unsloth the program can use, with the catalog's reason when
-   * it cannot (Rust `ModelSupport`); `null` for a program the catalog does not know, missing from
+   * Which of OpenRouter, Ollama, LM Studio, Llama, Strata, Unsloth and Magnitude the
+   * program can use, with the catalog's reason when it cannot (Rust `ModelSupport`); `null` for a program the catalog does not know, missing from
    * older backends. Read it with `profileModelSupport` (modelSupport.ts).
    */
   modelSupport?: ModelSupport | null;
@@ -149,7 +149,7 @@ export type NoReason =
 export type SourceSupport =
   { state: "yes" } | { state: "no"; reason: NoReason } | { state: "unchecked" };
 
-/** Rust `ModelSupport`: the six model sources of one program. */
+/** Rust `ModelSupport`: the seven model sources of one program. */
 export interface ModelSupport {
   openrouter: SourceSupport;
   ollama: SourceSupport;
@@ -157,6 +157,7 @@ export interface ModelSupport {
   llamaapp: SourceSupport;
   strata: SourceSupport;
   unsloth: SourceSupport;
+  magnitude: SourceSupport;
 }
 
 /** Rust `ModelOption`: a vendor model of a program; `id` goes into the start, `label` is shown. */
@@ -170,7 +171,7 @@ export interface ProfileModel {
 }
 
 /** A local model server Hangar watches (Rust `local_llm.rs`). */
-export type LocalServerId = "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth";
+export type LocalServerId = "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth" | "magnitude";
 
 /** A cloud provider Hangar can start programs against (Rust `CloudProvider`, ADR 0038). */
 export type CloudProviderId = "openrouter";

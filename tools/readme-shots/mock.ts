@@ -163,7 +163,7 @@ const model = (id: string, label: string, efforts?: string[]) =>
   efforts === undefined ? { id, label } : { id, label, efforts };
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const CODEX_EFFORTS = ["low", "medium", "high", "xhigh"];
-const LOCAL = ["ollama", "lmstudio", "llamaapp", "strata", "unsloth"];
+const LOCAL = ["ollama", "lmstudio", "llamaapp", "strata", "unsloth", "magnitude"];
 // OpenRouter as a cloud source (ADR 0038): Claude Code, Codex CLI and Aider take it here, as
 // agent_catalog.toml gives them `remote.openrouter` (Gemini CLI has none), and those with effort
 // arguments offer the three cloud levels for a model that reasons (start_model.rs
@@ -181,6 +181,7 @@ const ALL_YES = {
   llamaapp: YES,
   strata: YES,
   unsloth: YES,
+  magnitude: YES,
 };
 
 const profiles = [
@@ -245,6 +246,7 @@ const profiles = [
       llamaapp: NO_PROTOCOL,
       strata: NO_PROTOCOL,
       unsloth: NO_PROTOCOL,
+      magnitude: NO_PROTOCOL,
     },
   },
   {
@@ -1316,7 +1318,10 @@ const localModel = (id: string, label: string, size: number, loaded = false) => 
 const named = (id: string, size: number, loaded = false) => localModel(id, id, size, loaded);
 interface LocalServerState {
   running: boolean;
-  models: ReturnType<typeof localModel>[];
+  models: (Omit<ReturnType<typeof localModel>, "size" | "fit"> & {
+    size?: number;
+    fit: { level: string };
+  })[];
   hint?: string;
   startable?: true;
   keyStored?: true;
@@ -1324,7 +1329,7 @@ interface LocalServerState {
 }
 const LM_STUDIO_OFF = SCENE === "local-servers";
 const localLlm: Record<
-  "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth",
+  "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth" | "magnitude",
   LocalServerState
 > = {
   ollama: {
@@ -1345,6 +1350,18 @@ const localLlm: Record<
     models: [named("qwen3.6-coder-14b", 9.1 * GB), named("llama-5-8b-instruct", 4.9 * GB)],
     keyStored: true,
   },
+  // It names no sizes.
+  magnitude: {
+    running: true,
+    models: [
+      {
+        id: "hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-Q4_K_M.gguf",
+        label: "Qwen3.5 4B",
+        loaded: false,
+        fit: { level: "unknown" },
+      },
+    ],
+  },
 };
 /** The default addresses, as local_address.rs names them. */
 const LOCAL_DEFAULTS = {
@@ -1353,6 +1370,7 @@ const LOCAL_DEFAULTS = {
   llamaapp: "http://127.0.0.1:9931",
   strata: "http://127.0.0.1:8080",
   unsloth: "http://127.0.0.1:8888",
+  magnitude: "http://127.0.0.1:10100",
 };
 /**
  * The addresses as `local_servers` answers: `null` for the default. Plain http to another
@@ -1372,6 +1390,7 @@ let localAddresses = {
   llamaapp: addressView("llamaapp", null),
   strata: addressView("strata", null),
   unsloth: addressView("unsloth", null),
+  magnitude: addressView("magnitude", null),
 };
 
 // "Add model" (hf_hub.rs, model_install.rs): made-up numbers for a search on Hugging Face and the
@@ -1453,7 +1472,8 @@ function setLocalServerAddress(args: Args): unknown {
     args.server === "lmstudio" ||
     args.server === "llamaapp" ||
     args.server === "strata" ||
-    args.server === "unsloth"
+    args.server === "unsloth" ||
+    args.server === "magnitude"
       ? args.server
       : "ollama";
   const address =
@@ -1476,7 +1496,8 @@ function localKeyStored(stored: boolean) {
       server === "lmstudio" ||
       server === "llamaapp" ||
       server === "strata" ||
-      server === "unsloth"
+      server === "unsloth" ||
+      server === "magnitude"
     ) {
       const { keyStored: _before, ...rest } = localLlm[server];
       localLlm[server] = stored ? { ...rest, keyStored: true } : rest;

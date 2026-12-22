@@ -16,6 +16,7 @@ export const MODEL_SOURCES = [
   "llamaapp",
   "strata",
   "unsloth",
+  "magnitude",
 ] as const;
 export type ModelSourceId = (typeof MODEL_SOURCES)[number];
 
@@ -27,6 +28,7 @@ export const SOURCE_NAMES: Readonly<Record<ModelSourceId, string>> = {
   llamaapp: SERVER_NAMES.llamaapp,
   strata: SERVER_NAMES.strata,
   unsloth: SERVER_NAMES.unsloth,
+  magnitude: SERVER_NAMES.magnitude,
 };
 
 /** The text of each reason the catalog can name. */
@@ -56,7 +58,7 @@ export function parseSourceSupport(value: unknown): SourceSupport {
   return UNCHECKED;
 }
 
-/** The program's six answers, or `null` when the catalog does not know the program. */
+/** The program's seven answers, or `null` when the catalog does not know the program. */
 export function profileModelSupport(profile: {
   readonly modelSupport?: unknown;
 }): ModelSupport | null {
@@ -69,6 +71,7 @@ export function profileModelSupport(profile: {
     llamaapp: parseSourceSupport(Reflect.get(value, "llamaapp")),
     strata: parseSourceSupport(Reflect.get(value, "strata")),
     unsloth: parseSourceSupport(Reflect.get(value, "unsloth")),
+    magnitude: parseSourceSupport(Reflect.get(value, "magnitude")),
   };
 }
 

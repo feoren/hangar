@@ -1,6 +1,6 @@
 // Models per start and the local model servers (ADR 0022): which models a program offers, whether
-// Ollama, LM Studio, Llama, Strata and Unsloth run on this computer and which models they hold, what the top bar says
-// about them and which sections the start menu shows. Pure: the backend probes the servers
+// Ollama, LM Studio, Llama, Strata, Unsloth and Magnitude run on this computer and which models they
+// hold, what the top bar says about them and which sections the start menu shows. Pure: the backend probes the servers
 // (`local_llm.rs`), the window only reads its answer (useLocalLlm.ts).
 
 import type {
@@ -23,6 +23,7 @@ import {
   type TopModels,
 } from "./cloudModels";
 import type { MessageKey, Translate } from "./i18n";
+import { modelFileName } from "./localServers";
 
 /** The servers in the order the top bar and the start menu show them. */
 export const LOCAL_SERVERS: readonly LocalServerId[] = [
@@ -31,6 +32,7 @@ export const LOCAL_SERVERS: readonly LocalServerId[] = [
   "llamaapp",
   "strata",
   "unsloth",
+  "magnitude",
 ];
 
 /** The programs that can download a model from Hugging Face by themselves (modelHub.ts). */
@@ -58,6 +60,7 @@ export const SERVER_NAMES: Readonly<Record<LocalServerId, string>> = {
   llamaapp: "Llama (llama.app)",
   strata: "Strata",
   unsloth: "Unsloth",
+  magnitude: "Magnitude",
 };
 
 /** The stops of the traffic light next to a local model (model_fit.rs); `unknown`: no statement. */
@@ -296,12 +299,14 @@ export function parseLocalLlmState(value: unknown): LocalLlmState | null {
   const llamaapp = parseServer(field(value, "llamaapp"));
   const strata = parseServer(field(value, "strata"));
   const unsloth = parseServer(field(value, "unsloth"));
+  const magnitude = parseServer(field(value, "magnitude"));
   if (
     ollama === null &&
     lmstudio === null &&
     llamaapp === null &&
     strata === null &&
-    unsloth === null
+    unsloth === null &&
+    magnitude === null
   ) {
     return null;
   }
@@ -311,6 +316,7 @@ export function parseLocalLlmState(value: unknown): LocalLlmState | null {
     llamaapp: llamaapp ?? off,
     strata: strata ?? off,
     unsloth: unsloth ?? off,
+    magnitude: magnitude ?? off,
   };
 }
 
@@ -547,6 +553,25 @@ export interface CloudMenuState {
 }
 
 /**
+ * How a local model reads in the menu. Magnitude names a model without its quantization, so two
+ * files of one model would look the same, and its ids are whole paths
+ * ("hf:org/repo/Qwen3-Q4_K_M.gguf"): there the file name tells them apart. The other servers' own
+ * names stay.
+ */
+function localModelLabel(
+  server: LocalServerId,
+  model: LocalModel,
+  all: readonly LocalModel[],
+): string {
+  if (server !== "magnitude") return model.label;
+  const alone = (name: (other: LocalModel) => string) =>
+    all.every((other) => other.id === model.id || name(other) !== name(model));
+  if (model.label !== model.id && alone((other) => other.label)) return model.label;
+  // The same file name from two repositories: only the whole id tells them apart.
+  return alone((other) => modelFileName(other.id)) ? modelFileName(model.id) : model.id;
+}
+
+/**
  * What the "›" menu of a program row offers: the vendor's models first (headed by the program's
  * name), then each local server the program can use that runs and holds models, then each cloud
  * provider the program can use whose key is stored: its models picked last (with their reasoning
@@ -610,7 +635,7 @@ export function modelSections(
       heading: SERVER_NAMES[id],
       entries: server.models.map((model) => ({
         model: { source: id, id: model.id },
-        label: model.label,
+        label: localModelLabel(id, model, server.models),
         loaded: model.loaded,
         ...(model.size === undefined ? {} : { size: model.size }),
         fit: model.fit ?? UNKNOWN_FIT,
@@ -706,8 +731,8 @@ const BADGE_CHARS = 22;
 
 /**
  * The short text of a session's model badge: a vendor model's label ("Opus 5.5"), a local
- * model's own name without the folders before it ("hf.co/org/Qwen3-Coder:Q4" reads
- * "Qwen3-Coder:Q4"), cut to [`BADGE_CHARS`]. A chosen effort follows the cut name, so it always
+ * model's own name without the folders before it and the file ending ("hf.co/org/Qwen3-Coder:Q4"
+ * reads "Qwen3-Coder:Q4"), cut to [`BADGE_CHARS`]. A chosen effort follows the cut name, so it always
  * shows ("Opus · Hoch"). The full name stays in the tooltip (`modelNote`). `null` without a
  * choice.
  */
@@ -721,7 +746,7 @@ export function modelBadge(
     model.source === "provider"
       ? ((profile === undefined ? undefined : profileModels(profile).find((m) => m.id === model.id))
           ?.label ?? model.id)
-      : (model.id.split("/").pop() ?? model.id);
+      : modelFileName(model.id);
   // Model ids are ASCII by their rule (`validModelId`), labels come from the catalog.
   const name = text.length <= BADGE_CHARS ? text : `${text.slice(0, BADGE_CHARS - 1)}…`;
   return name + effortSuffix(model, t);
@@ -742,7 +767,7 @@ export function seenModelName(id: string, profile: Pick<Profile, "models"> | und
     const name = family.charAt(0).toUpperCase() + family.slice(1);
     return `${name} ${major}${minor === undefined ? "" : `.${minor}`}`;
   }
-  return id.split("/").pop() ?? id;
+  return modelFileName(id);
 }
 
 /** `claude-opus-5-5`, `claude-sonnet-4-5-20250929`, `claude-opus-5-5[1m]`: family, major, minor. */

@@ -2468,6 +2468,7 @@ fn spawn(
     if let Some(book) = lock(&shared.local_addresses).as_ref() {
         refused_key(model, book)?;
     }
+    still_listed(shared, model)?;
     // A cloud model's key, read from the keychain now: without it the process does not start, so
     // a session never runs with an empty key or falls back to another provider unasked.
     let model_env = model_env(shared.secrets.as_ref(), model, &|server, base| {
@@ -2867,6 +2868,27 @@ fn refused_key(
         return Err(start_model::ModelError::KeyRefused(server.name()));
     }
     Ok(())
+}
+
+/// For a server that answers an unknown model name with another model: the chosen one must still
+/// be listed at the launch's address, checked before every process start (new, restored,
+/// restarted). The key stored for that address goes along if the server asks for one.
+fn still_listed(
+    shared: &Shared,
+    model: Option<&ModelLaunch>,
+) -> Result<(), start_model::ModelError> {
+    let Some(must) = model.and_then(|model| model.must_list.as_ref()) else {
+        return Ok(());
+    };
+    // Not held across the requests below.
+    let book = lock(&shared.local_addresses).clone();
+    let key = book
+        .filter(|book| key_goes_to(book, must.server, &must.base))
+        .and_then(|_| {
+            let account = must.server.key_account()?;
+            shared.secrets.get(account).ok().flatten()
+        });
+    crate::local_llm::check_listed(must, key.as_ref().map(|key| key.as_str()))
 }
 
 /// The chosen model's variables for one process start, with a cloud provider's key read from the

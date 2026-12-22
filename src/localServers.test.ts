@@ -11,6 +11,9 @@ import {
   keyRefusedProblem,
   defaultOnlyPrograms,
   localGoneProblem,
+  modelFileName,
+  modelGoneProblem,
+  modelUncheckedProblem,
   parseLocalAddresses,
   parseLocalServersSaved,
 } from "./localServers";
@@ -31,6 +34,7 @@ const DEFAULTS = {
     plainRemote: false,
   },
   unsloth: { address: null, defaultAddress: "http://127.0.0.1:8888", plainRemote: false },
+  magnitude: { address: null, defaultAddress: "http://127.0.0.1:10100", plainRemote: false },
 };
 
 describe("parseLocalAddresses", () => {
@@ -48,6 +52,7 @@ describe("parseLocalAddresses", () => {
     ).toBeNull();
     expect(parseLocalAddresses({ ...DEFAULTS, strata: undefined })).toBeNull();
     expect(parseLocalAddresses({ ...DEFAULTS, unsloth: undefined })).toBeNull();
+    expect(parseLocalAddresses({ ...DEFAULTS, magnitude: undefined })).toBeNull();
     expect(
       parseLocalAddresses({ ...DEFAULTS, ollama: { ...DEFAULTS.ollama, address: 7 } }),
     ).toBeNull();
@@ -170,6 +175,61 @@ describe("the refusals name the newer servers", () => {
       "Llama (llama.app)",
     );
     expect(localGoneProblem("Aider cannot run against Llama", en)).toBeNull();
+  });
+
+  it("reads Magnitude in every refusal a local server can have", () => {
+    expect(
+      defaultAddressProblem(
+        "Codex CLI reaches Magnitude only at its default address, not at the one in Settings",
+        en,
+      ),
+    ).toContain("Magnitude");
+    expect(
+      keyNeededProblem("Aider cannot pass a key to Magnitude, which only answers with one", en),
+    ).toContain("Magnitude");
+    expect(keyRefusedProblem("The Magnitude server refused the stored key", en)).toContain(
+      "Magnitude",
+    );
+    expect(localGoneProblem("Aider cannot run against Magnitude", en)).toContain("Magnitude");
+  });
+});
+
+describe("a model Magnitude would silently replace", () => {
+  const GONE =
+    "Magnitude no longer lists the model 'hf:unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf'; pick another model";
+  const UNCHECKED = "Magnitude did not answer, so the chosen model could not be checked";
+
+  it("says that the model is gone, by its short name, and what to do", () => {
+    expect(modelGoneProblem(GONE, en)).toBe(
+      "[Magnitude no longer has the model Qwen3.5-0.8B-Q4_K_M and would silently answer with another one, so nothing was started. Close this session and start a new one with another model.]",
+    );
+    expect(startProblem(GONE, createTranslator("de"))).toBe(
+      "[Magnitude hat das Modell Qwen3.5-0.8B-Q4_K_M nicht mehr und würde still mit einem anderen antworten. Deshalb wurde nichts gestartet. Schließ diese Session und starte eine neue mit einem anderen Modell.]",
+    );
+    expect(modelGoneProblem(UNCHECKED, en)).toBeNull();
+    expect(modelGoneProblem(`${GONE}, really`, en)).toBeNull();
+  });
+
+  it("says that the server does not answer and to start it", () => {
+    expect(modelUncheckedProblem(UNCHECKED, en)).toBe(
+      "[Magnitude does not answer, so Hangar could not check that your model is still there; another one might silently answer instead. Start Magnitude, then restart the session.]",
+    );
+    expect(startProblem(UNCHECKED, createTranslator("de"))).toBe(
+      "[Magnitude antwortet nicht. Hangar konnte deshalb nicht prüfen, ob dein Modell noch da ist; sonst könnte still ein anderes antworten. Starte Magnitude und dann die Session neu.]",
+    );
+    expect(modelUncheckedProblem(GONE, en)).toBeNull();
+    expect(modelUncheckedProblem(`${UNCHECKED} yet`, en)).toBeNull();
+  });
+});
+
+describe("modelFileName", () => {
+  it("drops the folders and the file ending, nothing else", () => {
+    expect(modelFileName("hf:org/Qwen3-GGUF/Qwen3-Q4_K_M.gguf")).toBe("Qwen3-Q4_K_M");
+    expect(modelFileName("hf.co/org/Qwen3:Q4")).toBe("Qwen3:Q4");
+    expect(modelFileName("qwen3:8b")).toBe("qwen3:8b");
+    // Never an empty name.
+    expect(modelFileName("org/.gguf")).toBe("org/.gguf");
+    expect(modelFileName("org/")).toBe("org/");
   });
 });
 

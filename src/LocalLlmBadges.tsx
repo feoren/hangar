@@ -5,6 +5,7 @@
 
 import llamaappSvg from "./assets/local-llm/llamaapp.svg?raw";
 import lmstudioSvg from "./assets/local-llm/lmstudio.svg?raw";
+import magnitudeSvg from "./assets/local-llm/magnitude.svg?raw";
 import ollamaSvg from "./assets/local-llm/ollama.svg?raw";
 import strataSvg from "./assets/local-llm/strata.svg?raw";
 import unslothSvg from "./assets/local-llm/unsloth.svg?raw";
@@ -32,6 +33,7 @@ const MARKS: Readonly<Record<LocalServerId, Mark>> = {
   llamaapp: markOf(llamaappSvg),
   strata: markOf(strataSvg),
   unsloth: markOf(unslothSvg),
+  magnitude: markOf(magnitudeSvg),
 };
 
 /** A server's mark alone, in the text color: beside its name in the model menu and dialogs. */
