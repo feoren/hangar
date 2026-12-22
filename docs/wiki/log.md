@@ -2861,3 +2861,7 @@ Pages changed: [[linux-distributions-measurement]], [[linux-distributions]], [[f
 ## [2026-12-22] update | Linux update after the desktop tests
 Exit 127 keeps the update on offer, a failed installation shows its reason, no tooltip while installing. Measured why the tooltip stayed and what the package managers print last; found why removing the .rpm leaves folders.
 Pages changed: [[linux-update-notices-measurement]] (new), [[linux-packages-measurement]], [[linux-distributions]], [[0013-linux-release]], [[release-rollout]], index.
+
+## [2026-12-22] update | README scenes for 0.23.0
+Seven scenes beside the overview: model menu, model search, server menu, crew, Second Brain as a city, gallery and "What did the agent see?". The headless mock has to report a graphics card, or the crew's figures stand still to save power.
+Pages changed: [[release-rollout]].

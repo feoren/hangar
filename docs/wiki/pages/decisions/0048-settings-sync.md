@@ -19,7 +19,7 @@ never be able to read what it stores: profiles hold commands and environment var
 sub-agents hold the person's instructions.
 
 ## Options
-- **A synced folder** (Seafile, OneDrive): no server work, but nothing merges, two running apps
+- **A synced folder** (OneDrive, Dropbox): no server work, but nothing merges, two running apps
   overwrite each other, and many people have none. Rejected.
 - **Plain storage on the account:** simple, but the operator could read commands and prompts.
   Rejected.

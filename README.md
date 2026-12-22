@@ -42,7 +42,7 @@ your own accounts, on your own machine. The desktop app is open source under the
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-light.png">
-  <img alt="Hangar with the session Webhooks: Claude Code leads three sub-agents, and the crew beside its terminal shows hangar-backend, hangar-frontend and hangar-tester as compact cards with run time, tokens, estimated cost, current step and the files they touched. Hangar's status line stands under the prompt. The sidebar groups four sessions by project with their models, states and link groups: two work, hangar-security has waited for 12 minutes and Refund docs is done; below, Recently opened offers the work states Checkout release and Mobile beta. The top bar shows the local model servers Ollama, LM Studio, Llama and Unsloth running and Strata off" src="docs/images/hangar-dark.png">
+  <img alt="Hangar with the session Webhooks: Claude Code leads three sub-agents, and the crew beside its terminal shows hangar-backend, hangar-frontend and hangar-tester with portraits, run time, current step and the files they touched. Hangar's status line stands under the prompt. The sidebar groups four sessions by project with their models, states and link groups: two work, hangar-security has waited for 12 minutes and Refund docs is done; below, Recently opened offers the work states Checkout release and Mobile beta. The top bar shows the local model servers Ollama, LM Studio, Llama, Unsloth and Magnitude running and Strata off" src="docs/images/hangar-dark.png">
 </picture>
 
 ## Features
@@ -70,10 +70,13 @@ your own accounts, on your own machine. The desktop app is open source under the
   current models straight from its own list. Small pills in the top bar show whether Ollama,
   LM Studio, Llama, Strata, Unsloth and Magnitude run and how many models they hold, and say when a program
   runs without its server. A click on a pill starts the server, finds and installs models or
-  opens the server's app, wherever that works on your computer. Drag the programs under New session into the order you like.
+  opens the server's app, wherever that works on your computer. The providers stand apart as bars,
+  boxes or colors, whichever you pick under _Settings > Appearance_. Drag the programs under New session into the order you like.
 - **Local models that fit your PC.** A traffic light beside each local model shows how it runs on
-  your computer: ●●● smooth, ●●○ slow, ●○○ too big. "Add model ..." searches GGUF models on Hugging
-  Face and installs the one you pick in Ollama or LM Studio. _Settings > Providers_ gives every
+  your computer: ●●● smooth, ●●○ slow, ●○○ too big, and a bar shows how much of it lies in graphics
+  memory, RAM and on the SSD: as the server reports it once loaded, as an estimate before. The model
+  search starts with what runs well on your computer and installs with one click in Ollama, LM Studio
+  or Magnitude. _Settings > Providers_ gives every
   local server its own address and key; keys stay in your system's keychain.
 - **Hundreds of models through OpenRouter.** Enter your OpenRouter key in Settings, and Claude
   Code, Codex CLI, GitHub Copilot CLI, Aider, Qwen Code, Goose, Pi, Oh My Pi and
@@ -201,6 +204,8 @@ your own accounts, on your own machine. The desktop app is open source under the
   the kind, never the value.
 - **Back after a crash.** After a crash Hangar tells you how many sessions are back and which had to
   start without their conversation; the scrollback is saved every 10 seconds.
+- **What did the agent see?** For Claude Code the session menu lists the files, commands and web
+  pages that went to its provider, with recognizable secrets marked.
 - **Approvals Hangar can see.** Claude Code's hooks tell Hangar when a session waits for your
   approval, also in private sessions, so the row shows it and nothing presses Enter for you.
 - **Watch sub-agents work.** The sub-agents of a Claude Code session appear as a tree below it, each
@@ -209,7 +214,8 @@ your own accounts, on your own machine. The desktop app is open source under the
   terminal the way Claude Code itself does, with recognizable keys and passwords masked; drag the
   line between them to give either side more room, and close finished ones with one click.
 - **Your crew beside the terminal.** Running sub-agents stand in a column next to the agent's
-  terminal as compact cards: figure, run time, tokens, current step and the files they touched.
+  terminal as compact cards: portrait, run time, the files they touched and, in words, what they do
+  right now; the frame shows their state, tokens and cost wait in the tooltip.
   Whoever waits for you comes first with "View"; finished ones say their result and leave after a
   minute. _Settings > Sub-agents_ offers figures, cards or rows, the side of the terminal and a
   calm look with just a state dot. A narrow window shows a strip of faces instead, and the session
@@ -243,6 +249,9 @@ your own accounts, on your own machine. The desktop app is open source under the
   projects only files Git does not track are replaced.
 - **Skills in one place.** _Settings > Skills_ lists the skills on your computer, one line each with
   the agents that read it and one switch, sorted into groups of your own.
+- **A gallery from the community.** Browse profiles, sub-agents and skills others share. Hangar shows
+  the whole content before it adds anything and never overwrites a file of yours; signed in, you can
+  share your own, and every entry is reviewed before it appears.
 - **Session reports.** Export a Claude Code session as a Markdown report with its prompts, the
   agent's answers, one line per tool call, sub-agent runs with their tokens, the open changes and
   the commits made meanwhile.
@@ -260,7 +269,8 @@ your own accounts, on your own machine. The desktop app is open source under the
   commit or ask the agent for a message, and click a diff line to send the agent a comment about it.
 - **The Second Brain.** Your project as a living map of its files and notes: search it, see what
   changed today, follow what the agents edit and pass a file on to a session. Fourteen shapes, from
-  galaxy to city, and nine designs, such as Neon or Aurora, combine freely.
+  galaxy to city, carry the names of your folders and move calmly, and nine designs, such as Neon or
+  Aurora, combine freely.
 - **The project as a tree.** The Files tab shows the session's folder like an editor's explorer:
   filter it with ranked, highlighted matches, insert or drag a path into a terminal in the form its
   program reads (an @ mention for agents, a quoted path for PowerShell, cmd, Git Bash and WSL), see
@@ -352,9 +362,13 @@ Team features need the Team plan; the free plan is for one person. See
   you a head start, previewed live.
 - **Easy on the battery.** On battery Hangar polls less often and holds its animations still; a
   small leaf in the system bar shows that saving is on (Windows and Linux).
+- **The same setup on every computer.** Signed in, you can keep profiles, your own sub-agents and
+  your appearance settings the same on all your computers, end-to-end encrypted. Keys, notes and
+  sessions never travel.
 - **Twelve languages.** The interface speaks English, German, Spanish, French, Italian, Portuguese,
   Polish, Russian, Turkish, Greek, Japanese and Chinese.
-- **Always up to date.** Hangar updates itself with signed updates. It looks for new versions of
+- **Always up to date.** Hangar updates itself with signed updates; the .deb and .rpm on Linux ask for
+  the administrator password first. It looks for new versions of
   your agents every 30 minutes and whenever you return to the window, and offers the update right
   away; programs from the Microsoft Store are left to the Store.
 - **Website one click away.** A globe next to "Buy me a coffee" opens Hangar's website; a green dot
@@ -372,58 +386,58 @@ Team features need the Team plan; the free plan is for one person. See
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-crew-light.png">
-        <img alt="The crew beside the terminal of the session Webhooks: hangar-backend stands first, highlighted, says I need your OK and offers View; hangar-frontend, hangar-tester and hangar-researcher work, each card with run time, tokens, estimated cost, current step and files; hangar-manager is done and reports that the plan holds. Above the terminal a question asks whether Webhooks may change src/cart/total.ts, which Cart rounding is changing too, with Allow once, Allow for this file and Don't allow" src="docs/images/hangar-crew-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-model-menu-light.png">
+        <img alt="New session with the model list of Claude Code open, grouped by provider in colors: quick picks, the cloud models Fable, Opus, Sonnet and Haiku, then the local models of Ollama, LM Studio and Magnitude. Each local model shows its size and speed on the left and a memory bar on the right: qwen3-coder:30b is loaded with 18.9 GB VRAM, Qwen3 Coder Next needs about 24 GB VRAM and 25.5 GB RAM, GLM 4.5 Air about 22.1 GB VRAM, 22.4 GB RAM and 28.9 GB SSD" src="docs/images/hangar-model-menu-dark.png">
       </picture>
-      <br><sub>A calmer crew: each sub-agent's run time, tokens and files at a glance, and whoever waits for you comes first.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-second-brain-light.png">
-        <img alt="The Second Brain of acme-shop as an atom in the Neon design: files and notes glow in pink, cyan and violet on dotted orbits around a bright core, before a dark violet stage. Menus above choose project, shape and design beside a search; the footer counts 54 files, 17 notes and 44 connections, 5 of them changed today" src="docs/images/hangar-second-brain-dark.png">
-      </picture>
-      <br><sub>The Second Brain shows your project as a living map, in fourteen shapes and nine designs; here Atom in Neon.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-work-states-light.png">
-        <img alt="The work state Checkout release right after one click: Invoice totals with Claude Code, Checkout page with Codex CLI and Order e-mails with Gemini CLI are back in three panes and form a link group in the sidebar, and a notice says Work state Checkout release restored and linked. Recently opened still offers Mobile beta with 4 sessions and acme-infra + acme-billing with 2" src="docs/images/hangar-work-states-dark.png">
-      </picture>
-      <br><sub>Work states bring sessions back with their panes and link group, in one click.</sub>
+      <br><sub>Cloud and local models in one menu; the bar shows how much of a model goes to VRAM, RAM and SSD.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-local-models-light.png">
-        <img alt="The dialog Add a model to Ollama with the search qwen3 coder: the variants of Qwen3-Coder-30B-A3B-Instruct-GGUF carry a traffic light, three dots for Smooth, two for Slow and one for Too big for your PC, with their sizes; Q5_K_M is recommended and has the button Install in Ollama. Below follows Qwen3-Coder-Next-GGUF" src="docs/images/hangar-local-models-dark.png">
+        <img alt="The dialog Add a model to Ollama with tabs for LM Studio and Magnitude: a table of popular models on Hugging Face with the columns Model, Speed, Memory and Download and an Install button per row, Running on the one being downloaded. Other sizes of Qwen3 Coder 30B A3B Instruct are unfolded, and below a download of Qwen3 Coder 8B Instruct stands at 62 % of 6.3 GB with 52 s left" src="docs/images/hangar-local-models-dark.png">
       </picture>
-      <br><sub>Find a model on Hugging Face, see whether your PC can run it, and install it in Ollama or LM Studio.</sub>
+      <br><sub>Find a model on Hugging Face, see whether your PC can run it, and install it in Ollama, LM Studio or Magnitude.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-local-servers-light.png">
-        <img alt="Settings, section Providers: the five local model servers Ollama, LM Studio, Llama (llama.app), Strata and Unsloth, one card each with state, address and API key. Ollama, Llama and Unsloth run, LM Studio is open without its server and offers Start server, Strata is off; the keys of Strata and Unsloth are saved" src="docs/images/hangar-local-servers-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-server-menu-light.png">
+        <img alt="The menu of the Ollama badge in the top bar: Ollama is running with 5 models, each with its memory bar, qwen3-coder:30b is loaded; below are Find and install models and Settings. The badges beside it belong to LM Studio, Llama, Strata, Unsloth and Magnitude" src="docs/images/hangar-server-menu-dark.png">
       </picture>
-      <br><sub>Five local model servers, each with its own address and key, found by itself on your computer.</sub>
+      <br><sub>Six local model servers at the top: see their models, start one that is off, find new models.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-themes-light.png">
-        <img alt="Settings, section Appearance: System (selected) and previews of the twelve themes Light, Paper, Sage, Blossom, Fog, Twilight, Ocean, Plum, Espresso, Dark, Midnight and High contrast, with System following the operating system as Fog when it is light and Midnight when it is dark, and five accent colors with violet chosen" src="docs/images/hangar-themes-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-crew-light.png">
+        <img alt="The crew beside the terminal of the session Webhooks, with a portrait for each sub-agent: hangar-backend stands first with a yellow frame, says I need your OK and offers View; hangar-frontend, hangar-tester and hangar-researcher work, with their current step and files; hangar-manager is done and reports that the plan holds. Above the terminal a question asks whether Webhooks may change src/cart/total.ts, which Cart rounding is changing too" src="docs/images/hangar-crew-dark.png">
       </picture>
-      <br><sub>Twelve themes and five accent colors; System follows your operating system with the light and dark theme you pick.</sub>
+      <br><sub>Every sub-agent has a face; the frame shows its state, and whoever waits for you comes first.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-skills-light.png">
-        <img alt="Settings, section Skills: a search, a filter, New group and New skill above the groups Documents, Development and No group. Each skill, such as pdf-forms, meeting-notes and code-review, is one line with a short description, the agents that read it and one switch; pdf-forms is off" src="docs/images/hangar-skills-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-second-brain-light.png">
+        <img alt="The Second Brain of acme-shop as a city: files and notes are buildings in districts named src, docs, notes, tests, scripts and .github, and green lines lead from the working session to its files. The footer counts 54 files, 17 notes and 44 connections, 5 of them changed today" src="docs/images/hangar-second-brain-dark.png">
       </picture>
-      <br><sub>Every skill on your computer in one calm list: one line, one switch, sorted into your own groups.</sub>
+      <br><sub>The Second Brain shows your project as a living map; here as a city with its folders by name.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-gallery-light.png">
+        <img alt="The community gallery on the tab Discover: a search, filters for programs, sub-agents and skills, and six entries with description, author and version; release-notes is marked Taken, sql-migration-checker Newer version" src="docs/images/hangar-gallery-dark.png">
+      </picture>
+      <br><sub>Take over programs, sub-agents and skills from the community, or share your own.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-agent-seen-light.png">
+        <img alt="The dialog What did the agent see? for the session Webhooks: under Needs a look it warns that a Stripe secret key from .env.local was sent; below are the files the agent changed, read or searched, the commands it ran, a web page and a web search" src="docs/images/hangar-agent-seen-dark.png">
+      </picture>
+      <br><sub>See what an agent read, ran and looked up, with a warning when a secret was sent.</sub>
     </td>
   </tr>
 </table>
@@ -492,8 +506,8 @@ Teams that already exist keep their members. See
   server stores and forwards it but cannot read it.
 - **Devices are confirmed.** A new device joins only after a teammate (or your own other device)
   compares a safety number and confirms it.
-- **You choose what is shared.** Sharing is switched on per project and per folder, and Hangar works
-  fully without an account.
+- **You choose what is shared.** Sharing is switched on per project and per folder, and Hangar
+  works on your own without an account.
 - **Your own server.** Run the source-available [Hangar Server](https://github.com/feoren/hangar-server)
   yourself and enter its address in _Settings > Account_; _Test connection_ checks it step by step.
   Without a license it serves one person; teams on your own server need a license from the
@@ -546,8 +560,9 @@ The installer is not yet signed with a code signing certificate, so Windows does
 _More info_ and _Run anyway_. Updates inside Hangar are always signed and verified.
 
 **Can I use Hangar alone?**
-Yes. Every feature except team sessions and the Team window works without an account and without
-a plan.
+Yes. Without an account and without a plan everything works except what needs one by nature: team
+sessions and the Team window, keeping your setup the same on several computers and sharing in the
+gallery.
 
 **Where are my settings and notes?**
 In your user profile (`%APPDATA%` and `%LOCALAPPDATA%`), except shared notes, which live encrypted

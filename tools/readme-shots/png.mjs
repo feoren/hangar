@@ -144,7 +144,7 @@ function roundColors(image, step) {
 
 /**
  * Re-encodes a PNG as small as this simple encoder can make it: losslessly, or with the colors
- * rounded to multiples of `colorStep` (2 or 3 stays invisible) for a picture full of gradients.
+ * rounded to multiples of `colorStep` (2 to 4 stays invisible) for a picture full of gradients.
  */
 export function optimizePng(png, colorStep = 1) {
   const decoded = dropOpaqueAlpha(decode(png));

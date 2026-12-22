@@ -4,12 +4,12 @@
 // a second Claude Code session started as the "hangar-security" sub-agent, Gemini CLI done with the
 // API docs in the project "acme-docs", a PowerShell running the docs site's dev server and a
 // signed-in account in a team of four. Three of the agents form a link group with a lead; each
-// agent started with a model of its own, four of the five local model servers run and an
+// agent started with a model of its own, five of the six local model servers run and an
 // OpenRouter key is stored. acme-shop lives on GitHub, Hangar Note is installed and Hangar Drive
 // is not, and Hangar's website answers.
-// Per scene it adds what that scene shows: a crew of five with one waiting for an approval, the
-// remembered work states and the sessions one of them starts, models on Hugging Face and the
-// states of the local servers.
+// Per scene it adds what that scene shows: a crew of five with one waiting for an approval, models
+// on Hugging Face, the local servers and what they hold, the community gallery and what an agent
+// sent to its provider.
 // The driver (run.mjs) picks what each screenshot shows by clicking through the real frontend.
 // Nothing here talks to a real process, file or network, and every name in it is made up.
 
@@ -33,6 +33,16 @@ type Args = Record<string, unknown>;
 const control: ReadmeShotsControl = { freeze: false };
 window.__readmeShots = control;
 
+// The headless browser draws with a software rasterizer, for which the app saves energy, holds the
+// Second Brain still and says so (src/renderer.ts). The pictures show a PC with a graphics card.
+const UNMASKED_RENDERER_WEBGL = 0x9246;
+for (const { prototype } of [WebGLRenderingContext, WebGL2RenderingContext]) {
+  const original = prototype.getParameter;
+  prototype.getParameter = function (this: WebGLRenderingContext, name: number): unknown {
+    return name === UNMASKED_RENDERER_WEBGL ? "Graphics card" : original.call(this, name);
+  };
+}
+
 /**
  * The scene the driver renders (run.mjs stores its name before the app starts). Most data is the
  * same in every scene; the few differences are named where they are made.
@@ -49,8 +59,6 @@ const SCENE = ((): string => {
 const FAST_OUTPUT = SCENE === "overview";
 /** The crew scene: the lead runs as a team session in its own worktree, five sub-agents at work. */
 const CREW = SCENE === "crew";
-/** The work states scene: one session runs, and opening a work state brings three more. */
-const WORK_STATES = SCENE === "work-states";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -97,14 +105,6 @@ function clockTimeout(handler: TimerHandler, ms?: number, ...rest: unknown[]): n
   return id;
 }
 if (WAIT_JUMP > 0) Reflect.set(window, "setTimeout", clockTimeout);
-// In the work states scene the passing confirmation (App.tsx START_HINT_MS) stays for the
-// screenshot.
-const START_HINT_MS = 2_500;
-if (WORK_STATES) {
-  Reflect.set(window, "setTimeout", (handler: TimerHandler, ms?: number, ...rest: unknown[]) =>
-    realSetTimeout(handler, ms === START_HINT_MS ? HOUR : ms, ...rest),
-  );
-}
 /** Moves the clock WAIT_JUMP ahead and lets the long timers that are due by then fire. */
 function jumpClock(): void {
   jumped = true;
@@ -170,20 +170,6 @@ const LOCAL = ["ollama", "lmstudio", "llamaapp", "strata", "unsloth", "magnitude
 // `CLOUD_EFFORTS`).
 const REMOTE = ["openrouter"];
 const CLOUD_EFFORTS = ["low", "medium", "high"];
-// Which model sources a program can use, with the catalog's reason when it cannot
-// (model_sources.rs `ModelSupport`): Settings > Providers shows it as a table.
-const YES = { state: "yes" };
-const NO_PROTOCOL = { state: "no", reason: "other_protocol" };
-const ALL_YES = {
-  openrouter: YES,
-  ollama: YES,
-  lmstudio: YES,
-  llamaapp: YES,
-  strata: YES,
-  unsloth: YES,
-  magnitude: YES,
-};
-
 const profiles = [
   {
     ...catalogProfile("claude", "Claude Code", ["--continue"]),
@@ -196,7 +182,6 @@ const profiles = [
     localSources: LOCAL,
     remoteSources: REMOTE,
     remoteEfforts: CLOUD_EFFORTS,
-    modelSupport: ALL_YES,
     teamCapable: true,
     skillAgent: true,
     teamBlock: null,
@@ -229,7 +214,6 @@ const profiles = [
     localDefaultOnly: ["ollama", "lmstudio"],
     remoteSources: REMOTE,
     remoteEfforts: CLOUD_EFFORTS,
-    modelSupport: ALL_YES,
   },
   {
     ...catalogProfile("gemini", "Gemini CLI", null),
@@ -239,21 +223,11 @@ const profiles = [
       model("flash", "Flash"),
       model("flash-lite", "Flash Lite"),
     ],
-    modelSupport: {
-      openrouter: NO_PROTOCOL,
-      ollama: NO_PROTOCOL,
-      lmstudio: NO_PROTOCOL,
-      llamaapp: NO_PROTOCOL,
-      strata: NO_PROTOCOL,
-      unsloth: NO_PROTOCOL,
-      magnitude: NO_PROTOCOL,
-    },
   },
   {
     ...catalogProfile("aider", "Aider", null),
     localSources: LOCAL,
     remoteSources: REMOTE,
-    modelSupport: ALL_YES,
   },
   {
     id: "pwsh",
@@ -299,7 +273,7 @@ const cartModel =
   SCENE === "overview"
     ? { source: "openrouter", id: "z-ai/glm-5.3-flash" }
     : started("gpt-6.2-sol");
-/** The sidebar of every scene: five sessions, two of them Claude Code. */
+/** The sessions the scenes choose from: five, two of them Claude Code. */
 const baseSessions = [
   {
     // Short, so the title stands whole beside the crown, the red sub-agent dot, the model pill,
@@ -334,15 +308,14 @@ const baseSessions = [
   { ...plainSession(4, "gemini", DOCS, "Refund docs"), model: started("pro") },
   plainSession(5, "pwsh", DOCS, "Docs server"),
 ];
-const [lead, cart, security, refundDocs, docsServer] = baseSessions;
+const [lead, cart, security, refundDocs] = baseSessions;
 /**
  * The sessions of the scene. Each keeps its number in the base list (and with it its script),
  * whatever the order (`sessionId`). The overview and the crew leave out the docs server, so every
- * row stands whole; the work states scene starts with the docs server alone.
+ * row stands whole.
  */
 function sessionsOfScene() {
   if (SCENE === "overview" || CREW) return [lead, cart, security, refundDocs];
-  if (WORK_STATES) return [docsServer];
   return baseSessions;
 }
 const mainSessions = sessionsOfScene().filter((entry) => entry !== undefined);
@@ -364,7 +337,7 @@ const recaps: Record<number, object> =
 
 const workspace = {
   version: 1,
-  activeKey: WORK_STATES ? uuid(5) : uuid(1),
+  activeKey: uuid(1),
   sessions: mainSessions.map((entry, order) => {
     const number = baseSessions.indexOf(entry) + 1;
     const recap = recaps[number];
@@ -380,7 +353,7 @@ const AGE_MINUTES = [52, 47, 38, 31, 64];
 
 // "Recently opened" (recentlyOpened.ts): programs started in a folder before, none of them open
 // now, newest first: one in the overview, three elsewhere (folded away in every scene but the
-// overview and the work states). Times count back from the clock's start, so the ages read the
+// overview). Times count back from the clock's start, so the ages read the
 // same however long the scene takes to settle.
 const recent = (
   profileId: string,
@@ -428,7 +401,7 @@ const workStateSession = (
 });
 const workStates = [
   {
-    // The one the work states scene opens: three linked agents in a large pane and two small ones.
+    // Three linked agents in a large pane and two small ones.
     id: "state-1",
     name: "Checkout release",
     origin: "manual",
@@ -461,18 +434,7 @@ const workStates = [
     link: true,
     arrangement: { layout: "quad", zones: [0, 1, 2, 3], focus: 0 },
   },
-  {
-    // Remembered by itself when a link group closed, so it is named after its folders.
-    id: "state-3",
-    origin: "auto",
-    savedAt: FIXED_START - 2 * DAY,
-    sessions: [
-      workStateSession("codex", INFRA, "Backups", 31),
-      workStateSession("pwsh", BILLING, "Invoice server", 32),
-    ],
-    arrangement: { layout: "pair", zones: [0, 1], focus: 0 },
-  },
-].slice(0, WORK_STATES ? 3 : 2);
+];
 
 // ANSI helpers
 const E = "\x1b[";
@@ -566,13 +528,7 @@ function claudeSpinner(seconds: number, frame: number): string {
   return magenta(`${glyph} Working…`) + dim(` (${time} · esc to interrupt)`);
 }
 /** The screen of `cols` x `rows`: `body` from the top, the prompt and the status line below. */
-function claudeScreen(
-  body: readonly string[],
-  cols: number,
-  rows: number,
-  folder = LEAD_FOLDER,
-  branch = LEAD_BRANCH,
-): string {
+function claudeScreen(body: readonly string[], cols: number, rows: number): string {
   const width = Math.max(20, cols - 2);
   const foot = [
     SAVE_CURSOR + claudeSpinner(CLAUDE_START_SECONDS, 0),
@@ -580,7 +536,7 @@ function claudeScreen(
     rule(width),
     `> ${E}7m ${E}27m`,
     rule(width),
-    ...statusLines(cols, folder, branch),
+    ...statusLines(cols, LEAD_FOLDER, LEAD_BRANCH),
   ];
   // The foot sits on the last rows, as once Claude Code's output has filled the screen; a body
   // longer than the screen keeps one blank line above it (the last of `gap` ends the body's line).
@@ -679,7 +635,8 @@ const codexFooter = lines([
 
 // Gemini CLI works on the refund page for a while, then answers and rests. Output that ran this
 // long counts as finished work, so the sidebar shows it "done" (attention.ts `sustainedWorkMs`).
-const geminiBox = (mark: string, text: string, width = 36) => {
+const geminiBox = (mark: string, text: string) => {
+  const width = 36;
   return lines([
     dim("╭" + "─".repeat(width) + "╮"),
     dim("│ ") + mark + " " + text + " ".repeat(Math.max(0, width - 3 - text.length)) + dim("│"),
@@ -739,48 +696,6 @@ function codexSpinner(seconds: number, frame: number): string {
   return `${glyph} ${bold("Working")}${dim(` (${String(seconds)}s • esc to interrupt)`)}`;
 }
 
-// The sessions the work state "Checkout release" brings back, each resuming its conversation.
-const billingOut = [
-  dim("> ") + "Why do some invoices differ from the order by a cent?",
-  "",
-  "● The invoice rounds every line, the order only once.",
-  "  I'll share one rounding helper and cover both with tests.",
-  "",
-  `${green("●")} ${bold("Update")}(src/invoice/total.ts)`,
-  dim("  ⎿  ") + dim("Updated with 4 additions, 6 removals"),
-  dim("      17 ") + red("-  lines.map((line) => round(line.net))"),
-  dim("      17 ") + green("+  return roundOnce(sum(lines));"),
-  "",
-  `${green("●")} ${bold("Bash")}(pnpm vitest run src/invoice)`,
-  dim("  ⎿  ") + green("✓ 31 tests passed"),
-  "",
-  `${green("●")} ${bold("Bash")}(hangar-send web "Totals come from roundOnce now")`,
-  dim("  ⎿  ") + "Delivered to web",
-];
-const checkoutOut = lines([
-  dim("› ") + "Show the new total in the checkout",
-  "",
-  "• " + bold("Explored"),
-  dim("  └ ") + "Read Checkout.tsx, total.ts",
-  "",
-  "• " + bold("Edited") + " Checkout.tsx " + dim("(") + green("+8") + " " + red("-2") + dim(")"),
-  "",
-  "• " + bold("Running") + " pnpm test checkout",
-  "",
-  SAVE_CURSOR,
-]);
-const mailOut = () =>
-  lines([
-    cyan("> ") + "Adapt the order e-mail",
-    "",
-    geminiBox(green("✔"), "Edit emails/order.html", 34),
-    "",
-    magenta("✦") + " Done. The e-mail shows the new",
-    "  total and the VAT line.",
-    "",
-    cyan("> ") + dim("Type your message or @path"),
-  ]);
-
 /** The first screen of each session, by session number, for a terminal of `cols` x `rows`. */
 const mainScripts: Record<number, (cols: number, rows: number) => string> = {
   1: (cols, rows) => claudeScreen(claudeCrewOut, cols, rows),
@@ -788,13 +703,10 @@ const mainScripts: Record<number, (cols: number, rows: number) => string> = {
   3: () => CLEAR + HIDE_CURSOR + claudeAskOut,
   4: () => CLEAR + HIDE_CURSOR + (geminiOut[0] ?? ""),
   5: () => CLEAR + pwshOut(DOCS, "acme-docs", 5173),
-  6: (cols, rows) => claudeScreen(billingOut, cols, rows, "acme-billing", "main"),
-  7: () => CLEAR + checkoutOut + codexSpinner(CODEX_START_SECONDS, 0) + codexFooter,
-  8: () => CLEAR + HIDE_CURSOR + mailOut(),
 };
 
 /** Sessions that keep working with a spinner: Claude Code and Codex CLI. */
-const WORKING = new Set([1, 2, 6, 7]);
+const WORKING = new Set([1, 2]);
 /** Sessions that ring the bell, so the sidebar shows them asking. */
 const ASKING = new Set([3]);
 /** Sessions that work a little, then answer and rest: the sidebar shows them done. */
@@ -862,7 +774,7 @@ function keepTicking(
 }
 
 const sessions = new Map<number, Record<string, unknown>>();
-/** The sessions a work state starts get the numbers after the base list's. */
+/** A session outside the base list gets the numbers after it. */
 let nextSessionId = baseSessions.length;
 const takenIds = new Set<number>();
 
@@ -970,7 +882,7 @@ function createSession(args: Args): unknown {
     if (FINISHING.has(id)) {
       keepTicking(id, 0, (s, f) => `${RESTORE_CURSOR}${E}2K${geminiSpinner(s, f)}`, GEMINI_WORK_MS);
       setTimeout(() => {
-        output(id, `${RESTORE_CURSOR}${E}2K${id === 4 ? (geminiOut[1] ?? "") : "Done."}`);
+        output(id, `${RESTORE_CURSOR}${E}2K${geminiOut[1] ?? ""}`);
       }, GEMINI_WORK_MS + 300);
     }
     // A bell makes the session show up as "asks you something" in the sidebar.
@@ -1296,9 +1208,11 @@ const contextUsage = {
   ],
 };
 
-// The five local model servers (local_llm.rs, local_address.rs): the pills in the top bar count the
-// models of those that run, and "New session" offers them beside the vendors' own. In the local
-// servers scene LM Studio runs without its server, which Hangar can start.
+// The six local model servers (local_llm.rs, local_address.rs): the pills in the top bar count the
+// models of those that run, and "New session" offers them beside the vendors' own. In the server
+// menu scene LM Studio runs without its server, which Hangar can start; in the model menu scene
+// only the three that take models from Hangar run and OpenRouter has no key, so the whole menu fits
+// the window.
 /** The computer's memory, for the traffic light (model_fit.rs): 24 GB on the graphics card. */
 const VRAM = 24 * 1024 ** 3;
 const RAM = 32 * 1024 ** 3;
@@ -1310,6 +1224,17 @@ function fitOf(size: number) {
   const fit = { level, need, vram: VRAM, ram: RAM };
   // One too big for both has no split: it does not load.
   return level === "red" ? fit : { ...fit, split: { vram, ram: need - vram, disk: 0 } };
+}
+/** Magnitude streams from the drive what fits neither memory. */
+function magnitudeFit(size: number) {
+  const fit = fitOf(size);
+  const vram = Math.min(fit.need, Math.round(VRAM * 0.92));
+  const ram = Math.min(fit.need - vram, Math.round(RAM * 0.7));
+  return {
+    ...fit,
+    level: fit.level === "green" ? "green" : "yellow",
+    split: { vram, ram, disk: fit.need - vram - ram },
+  };
 }
 const GB = 1_000_000_000;
 const localModel = (id: string, label: string, size: number, loaded = false) => ({
@@ -1331,98 +1256,76 @@ interface LocalServerState {
   hint?: string;
   startable?: true;
   keyStored?: true;
-  custom?: true;
 }
-const LM_STUDIO_OFF = SCENE === "local-servers";
+const QWEN_CODER: LocalServerState["models"][number] = {
+  ...named("qwen3-coder:30b", 18.6 * GB, true),
+  memory: { vram: 20.4 * GB, ram: 0, disk: 0 },
+};
+const GPT_OSS = named("gpt-oss:20b", 13.8 * GB);
+const OFF: LocalServerState = { running: false, models: [] };
+/** Magnitude rates its models itself (magnitude_cli.rs) and streams what fits neither memory. */
+const magnitudeModel = (file: string, label: string, size: number) => ({
+  id: `hf:unsloth/${file}`,
+  label,
+  loaded: false,
+  size,
+  fit: magnitudeFit(size),
+});
+const MODEL_MENU = SCENE === "model-menu";
+const SERVER_MENU = SCENE === "server-menu";
+function ollamaModels(): LocalServerState["models"] {
+  if (MODEL_MENU) return [QWEN_CODER, GPT_OSS];
+  if (!SERVER_MENU) return [QWEN_CODER, GPT_OSS, named("devstral:24b", 14.3 * GB)];
+  return [
+    QWEN_CODER,
+    GPT_OSS,
+    named("devstral:24b", 14.3 * GB),
+    named("qwen3-next:80b", 50.1 * GB),
+    named("qwen3.5:4b", 3.4 * GB),
+  ];
+}
+// Only one model is loaded, so the memory in use adds up with the meters below the sidebar.
 const localLlm: Record<
   "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth" | "magnitude",
   LocalServerState
 > = {
-  ollama: {
-    running: true,
-    models: [
-      {
-        ...named("qwen3-coder:30b", 18.6 * GB, true),
-        memory: { vram: 20.4 * GB, ram: 0, disk: 0 },
-      },
-      named("gpt-oss:20b", 13.8 * GB),
-      named("devstral:24b", 14.3 * GB),
-    ],
-  },
-  lmstudio: LM_STUDIO_OFF
+  ollama: { running: true, models: ollamaModels() },
+  lmstudio: SERVER_MENU
     ? { running: false, models: [], hint: "appOnly", startable: true }
     : {
         running: true,
         models: [
-          // LM Studio reports no split, so a loaded model keeps the estimate.
-          localModel("qwen/qwen3-coder-next", "Qwen3 Coder Next", 46.2 * GB, true),
-          localModel("openai/gpt-oss-120b", "gpt-oss-120b", 63 * GB),
+          localModel("qwen/qwen3-coder-next", "Qwen3 Coder Next", 46.2 * GB),
+          localModel("google/gemma-4-12b", "Gemma 4 12B", 8.1 * GB),
         ],
       },
-  llamaapp: { running: true, models: [named("gemma-4-27b-it", 16.5 * GB)] },
-  strata: { running: false, models: [], keyStored: true },
-  unsloth: {
-    running: true,
-    // It names no sizes.
-    models: ["qwen3.6-coder-14b", "llama-5-8b-instruct"].map((id) => ({
-      id,
-      label: id,
-      loaded: false,
-      fit: { level: "unknown" },
-    })),
-    keyStored: true,
-  },
+  llamaapp: MODEL_MENU ? OFF : { running: true, models: [named("gemma-4-27b-it", 16.5 * GB)] },
+  strata: { ...OFF, keyStored: true },
+  unsloth: MODEL_MENU
+    ? OFF
+    : {
+        running: true,
+        // It names no sizes.
+        models: ["qwen3.6-coder-14b", "llama-5-8b-instruct"].map((id) => ({
+          id,
+          label: id,
+          loaded: false,
+          fit: { level: "unknown" },
+        })),
+        keyStored: true,
+      },
   // It alone tells which part of a model stays on the drive.
   magnitude: {
     running: true,
     installs: true,
     models: [
-      {
-        id: "hf:unsloth/Qwen3-Coder-Next-GGUF/Qwen3-Coder-Next-Q6_K.gguf",
-        label: "Qwen3 Coder Next",
-        loaded: true,
-        fit: { level: "yellow", need: 70 * GB, vram: VRAM, ram: RAM },
-        memory: { vram: 23.6 * GB, ram: 29.1 * GB, disk: 14.2 * GB },
-      },
-      {
-        id: "hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-Q4_K_M.gguf",
-        label: "Qwen3.5 4B",
-        loaded: false,
-        fit: { level: "unknown" },
-      },
+      magnitudeModel("GLM-4.5-Air-GGUF/GLM-4.5-Air-Q4_K_M.gguf", "GLM 4.5 Air", 68.5 * GB),
+      ...(MODEL_MENU
+        ? []
+        : [magnitudeModel("Qwen3.5-4B-GGUF/Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5 4B", 2.8 * GB)]),
     ],
   },
 };
-/** The default addresses, as local_address.rs names them. */
-const LOCAL_DEFAULTS = {
-  ollama: "http://127.0.0.1:11434",
-  lmstudio: "http://127.0.0.1:1234",
-  llamaapp: "http://127.0.0.1:9931",
-  strata: "http://127.0.0.1:8080",
-  unsloth: "http://127.0.0.1:8888",
-  magnitude: "http://127.0.0.1:10100",
-};
-/**
- * The addresses as `local_servers` answers: `null` for the default. Plain http to another
- * computer than this one counts as remote (local_address.rs `LocalAddress::plain_remote`).
- */
-const addressView = (server: keyof typeof LOCAL_DEFAULTS, address: string | null) => ({
-  address,
-  defaultAddress: LOCAL_DEFAULTS[server],
-  plainRemote:
-    address !== null &&
-    address.startsWith("http://") &&
-    !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|$)/.test(address),
-});
-let localAddresses = {
-  ollama: addressView("ollama", null),
-  lmstudio: addressView("lmstudio", null),
-  llamaapp: addressView("llamaapp", null),
-  strata: addressView("strata", null),
-  unsloth: addressView("unsloth", null),
-  magnitude: addressView("magnitude", null),
-};
-
 // "Add model" (hf_hub.rs, model_install.rs): made-up numbers for a search on Hugging Face and the
 // variants of each repo, rated as `rate` does. One installation is under way.
 const hubRepo = (id: string, downloads: number, license: string) => ({
@@ -1442,10 +1345,8 @@ const HUB_REPOS = [
 const HUB_SIZES: Record<string, [string, number][]> = {
   "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF": [
     ["Q4_K_M", 18.6 * GB],
-    ["Q3_K_M", 14.7 * GB],
     ["Q5_K_M", 21.7 * GB],
     ["Q8_0", 32.5 * GB],
-    ["BF16", 61.1 * GB],
   ],
   "unsloth/gemma-4-26B-A4B-it-GGUF": [
     ["Q5_K_M", 19.1 * GB],
@@ -1477,17 +1378,6 @@ function hubPage(args: Args) {
         words.every((word) => repo.id.toLowerCase().includes(word)) &&
         (args.server !== "magnitude" || !repo.id.includes("235B")),
     ),
-  };
-}
-/** Magnitude streams from the drive what fits neither memory. */
-function magnitudeFit(size: number) {
-  const fit = fitOf(size);
-  const vram = Math.min(fit.need, Math.round(VRAM * 0.92));
-  const ram = Math.min(fit.need - vram, Math.round(RAM * 0.7));
-  return {
-    ...fit,
-    level: fit.level === "green" ? "green" : "yellow",
-    split: { vram, ram, disk: fit.need - vram - ram },
   };
 }
 function hubVariants(args: Args) {
@@ -1523,49 +1413,6 @@ const installJobs = [
     already: false,
   },
 ];
-/**
- * `set_local_server_address`: keeps the address (`null` for the default) and answers with all
- * addresses and the probe made with them. No scene saves one; the probe repeats the current state.
- */
-function setLocalServerAddress(args: Args): unknown {
-  const server =
-    args.server === "lmstudio" ||
-    args.server === "llamaapp" ||
-    args.server === "strata" ||
-    args.server === "unsloth" ||
-    args.server === "magnitude"
-      ? args.server
-      : "ollama";
-  const address =
-    typeof args.address === "string" && args.address !== ""
-      ? args.address.toLowerCase().replace(/\/+$/, "")
-      : null;
-  localAddresses = { ...localAddresses, [server]: addressView(server, address) };
-  return { addresses: localAddresses, state: localLlm };
-}
-
-/**
- * `set_local_server_key` and `delete_local_server_key`: every server has a key area in Settings
- * (local_keys.rs); the mock only remembers whether one is stored and never keeps the value.
- */
-function localKeyStored(stored: boolean) {
-  return (args: Args): unknown => {
-    const server = args.server;
-    if (
-      server === "ollama" ||
-      server === "lmstudio" ||
-      server === "llamaapp" ||
-      server === "strata" ||
-      server === "unsloth" ||
-      server === "magnitude"
-    ) {
-      const { keyStored: _before, ...rest } = localLlm[server];
-      localLlm[server] = stored ? { ...rest, keyStored: true } : rest;
-    }
-    return localLlm;
-  };
-}
-
 // Git: where each folder's repository is and how many files are changed per checkout.
 const repoOf = (cwd: string) => (cwd === WORKTREE || cwd === LEAD ? ROOT : cwd);
 /** The branch checked out in a folder. */
@@ -1652,80 +1499,6 @@ const subAgentLibrary = {
 };
 /** No figure picked by hand: each agent wears the one its role points to. */
 const subAgentFigures = {};
-
-// Settings > Skills (skills.rs): made-up skills, two groups, one with a differing copy.
-const skillPlace = (dir: string, readers: string[]) => ({
-  scope: "global",
-  folder: null,
-  dir,
-  fingerprint: "0",
-  readers,
-});
-const claudeAndCodexReaders = ["claude", "opencode"];
-const mockSkill = (name: string, description: string, extra: Record<string, unknown> = {}) => ({
-  name,
-  description,
-  places: [skillPlace(".claude/skills", claudeAndCodexReaders)],
-  readers: claudeAndCodexReaders,
-  notes: [],
-  differs: false,
-  managed: true,
-  origin: null,
-  switches: [{ program: "claude", state: "on" }],
-  usage: null,
-  ...extra,
-});
-let skillGroups = [
-  { id: "g1", name: "Documents", skills: ["pdf-forms", "meeting-notes"] },
-  { id: "g2", name: "Development", skills: ["code-review", "release-notes"] },
-];
-const skillsLibrary = () => ({
-  skills: [
-    mockSkill(
-      "code-review",
-      "Review a change for bugs, style and missing tests before it is merged.",
-      {
-        usage: { count: 42, lastUsedAt: Date.now() - 3 * 3_600_000 },
-        notes: ["allowedTools"],
-      },
-    ),
-    mockSkill("meeting-notes", "Turn raw meeting notes into decisions, owners and next steps.", {
-      places: [
-        skillPlace(".claude/skills", claudeAndCodexReaders),
-        skillPlace(".agents/skills", ["codex", "opencode"]),
-      ],
-      readers: ["claude", "codex", "opencode"],
-      switches: [
-        { program: "claude", state: "on" },
-        { program: "codex", state: "on" },
-      ],
-      differs: true,
-    }),
-    mockSkill("pdf-forms", "Fill in and read PDF forms, tables and scanned pages.", {
-      notes: ["scripts"],
-      switches: [{ program: "claude", state: "off" }],
-      usage: { count: 7, lastUsedAt: Date.now() - 9 * 86_400_000 },
-    }),
-    mockSkill(
-      "release-notes",
-      "Write release notes from the commit history in the project's tone.",
-      {
-        origin: { kind: "frontmatter", detail: "https://example.com/skills/release-notes" },
-      },
-    ),
-    mockSkill(
-      "translate-ui",
-      "Translate interface texts into the project's languages and keep placeholders.",
-      {
-        places: [skillPlace(".agents/skills", ["codex", "opencode"])],
-        readers: ["codex", "opencode"],
-        switches: [{ program: "codex", state: "on" }],
-      },
-    ),
-  ],
-  problems: [],
-  groups: { groups: skillGroups },
-});
 
 // The day so far in tokens and estimated dollars (cost_service.rs): Claude Code's two sessions.
 // Codex CLI and Gemini CLI keep no usage Hangar can read, so the report names them as not counted.
@@ -1843,32 +1616,6 @@ const linkState = () => ({
   unattended: [],
   messages: [],
 });
-/** `link_sessions`, as opening a work state calls it: the new sessions form a group. */
-function linkSessions(args: Args): null {
-  const names = new Map<unknown, unknown>(
-    (Array.isArray(args.names) ? args.names : []).map((entry: unknown) =>
-      typeof entry === "object" && entry !== null && "session" in entry && "name" in entry
-        ? [entry.session, entry.name]
-        : [null, null],
-    ),
-  );
-  const ids = (Array.isArray(args.ids) ? args.ids : []).filter(
-    (id: unknown): id is number => typeof id === "number",
-  );
-  linkGroups.push({
-    id: 2,
-    color: 2,
-    askFirst: false,
-    braked: false,
-    members: ids.map((session) => ({
-      session,
-      name: String(names.get(session) ?? "agent"),
-      role: session === args.lead ? "lead" : "member",
-    })),
-  });
-  return null;
-}
-
 // GitHub (github.rs, ADR 0032): acme-shop's repository is on GitHub and gh is signed in; the docs
 // project has no GitHub remote. No scene opens its issues.
 const GITHUB_REPO = "acme/acme-shop";
@@ -1904,15 +1651,6 @@ const topModels = {
   asOf: Date.UTC(2026, 10, 10, 6, 0, 0),
   models: openRouterTop,
 };
-/** The whole list the search goes through: the top models and a few more that take tools. */
-const openRouterModels = [
-  ...openRouterTop,
-  cloudModel("cohere/command-a-2", "Cohere: Command A 2", false),
-  cloudModel("meta-llama/llama-5-maverick", "Meta: Llama 5 Maverick", false),
-  cloudModel("mistralai/mistral-large-3", "Mistral: Mistral Large 3", true),
-  cloudModel("qwen/qwen3.6-max", "Qwen: Qwen3.6 Max", true),
-];
-
 // Events: the frontend listens through the event plugin; the mock answers some right away.
 const listeners = new Map<string, number[]>();
 let nextEventId = 1;
@@ -2099,6 +1837,135 @@ function brainGraph(cwd: string): Record<string, unknown> {
   return { root: cwd, repoRoot: repoOf(cwd), nodes: timed, synapses, truncated: false };
 }
 
+// The community gallery (gallery.rs, ADR 0049): made-up entries of every kind, two of them taken,
+// one of those in an older version.
+const galleryEntry = (
+  n: number,
+  kind: string,
+  name: string,
+  summary: string,
+  tags: string[],
+  authorName: string,
+  version: number,
+  downloads: number,
+) => ({
+  id: `eeeeeeee-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  kind,
+  name,
+  summary,
+  tags,
+  authorName,
+  language: "en",
+  version,
+  downloads,
+  license: "MIT-0",
+  createdAt: "2026-10-12T08:00:00Z",
+  updatedAt: "2026-11-04T08:00:00Z",
+});
+const galleryEntries = [
+  galleryEntry(
+    1,
+    "skill",
+    "release-notes",
+    "Writes release notes from the commit history, grouped by what changes for the people who use it.",
+    ["git", "writing"],
+    "Mika Rossi",
+    3,
+    1284,
+  ),
+  galleryEntry(
+    2,
+    "subagent",
+    "accessibility-reviewer",
+    "Checks a page for contrast, keyboard use and labels, and names the line to change.",
+    ["review", "frontend"],
+    "Priya Nair",
+    2,
+    967,
+  ),
+  galleryEntry(
+    3,
+    "profile",
+    "Claude Code, plan first",
+    "Starts Claude Code in plan mode, so it shows its plan before it changes a file.",
+    ["planning"],
+    "Jonas Berg",
+    1,
+    842,
+  ),
+  galleryEntry(
+    4,
+    "subagent",
+    "sql-migration-checker",
+    "Reads a migration and warns about locks, lost data and a missing way back.",
+    ["backend", "data"],
+    "Lena Hoff",
+    4,
+    615,
+  ),
+  galleryEntry(
+    5,
+    "skill",
+    "flaky-test-hunter",
+    "Runs a test until it fails, finds the shared state behind it and suggests the smallest fix.",
+    ["testing"],
+    "Tomas Vega",
+    2,
+    538,
+  ),
+  galleryEntry(
+    6,
+    "profile",
+    "Aider with a local model",
+    "Pairs Aider with a coding model on your own graphics card, without an account.",
+    ["local-llm"],
+    "Noor Haddad",
+    1,
+    401,
+  ),
+];
+const galleryInstalled = [
+  { id: galleryEntries[0]?.id, kind: "skill", version: 3, name: "release-notes" },
+  { id: galleryEntries[3]?.id, kind: "subagent", version: 3, name: "sql-migration-checker" },
+];
+
+// "What did the agent see?" (agent_seen.rs, ADR 0047): what the lead's conversation sent to its
+// provider. The backend sends the kind of a secret, never its value, and marked entries first.
+const seen = (
+  kind: string,
+  access: string,
+  target: string,
+  count: number,
+  marks: { secretFile?: true; outside?: true; secrets?: string[] } = {},
+) => ({
+  kind,
+  access,
+  target,
+  count,
+  last: Math.floor(FIXED_START / 1000),
+  secretFile: false,
+  outside: false,
+  secrets: [],
+  ...marks,
+});
+const seenItems = [
+  seen("file", "read", ".env.local", 1, { secretFile: true, secrets: ["stripeKey"] }),
+  seen("file", "edit", "src/payments/webhook.ts", 4),
+  seen("file", "edit", "src/payments/webhook.test.ts", 3),
+  seen("file", "read", "src/payments/retry.ts", 2),
+  seen("file", "search", "src/payments", 2),
+  seen("command", "run", "pnpm vitest run src/payments", 5),
+  seen("command", "run", "git diff --stat", 2),
+  seen("web", "fetch", "https://docs.example.com/webhooks/retries", 1),
+  seen("web", "webSearch", "exponential backoff with jitter", 1),
+];
+const seenReport = {
+  located: true,
+  partial: false,
+  summary: { files: 5, commands: 2, pages: 1, searches: 1, warnings: 1 },
+  items: seenItems,
+};
+
 /** The crew scene: the backend agent wants to edit a file Codex CLI is changing (gate.ts). */
 const backendAsks = {
   id: 1,
@@ -2149,6 +2016,15 @@ const handlers: Record<string, (args: Args) => unknown> = {
     truncated: false,
   }),
   context_usage: () => contextUsage,
+  // The window draws with a graphics chip and has seen no model beside the chosen ones.
+  software_rendering: () => false,
+  recent_seen_models: () => ({}),
+  // No scene opens the settings sync.
+  settings_sync_status: () => null,
+  gallery_available: () => "available",
+  gallery_list: () => ({ entries: galleryEntries, nextPage: null }),
+  gallery_installed: () => galleryInstalled,
+  session_seen: () => seenReport,
   local_llm_status: () => localLlm,
   local_llm_refresh: () => localLlm,
   // Running sub-agents per session, for the red count on its row (subagent_counts.rs).
@@ -2213,7 +2089,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     gpu: 17,
     memoryUsed: 18.6 * 1024 ** 3,
     memoryTotal: 32 * 1024 ** 3,
-    gpuMemory: 2.4 * 1024 ** 3,
+    gpuMemory: 21.3 * 1024 ** 3,
   }),
   team_snapshot: () => teamSnapshot,
   power_state: () => "ac",
@@ -2264,15 +2140,10 @@ const handlers: Record<string, (args: Args) => unknown> = {
   dismiss_turn_failure: () => null,
   // Sub-agent definitions and their figures.
   sub_agent_library: () => subAgentLibrary,
-  skills_library: skillsLibrary,
+  // No scene opens the skills.
+  skills_library: () => ({ skills: [], problems: [], groups: { groups: [] } }),
   // No scene opens a session's commands.
   session_user_commands: () => [],
-  set_skills_enabled: () => null,
-  save_skill_groups: (args: Args) => {
-    const stored = args.groups as { groups: typeof skillGroups };
-    skillGroups = stored.groups;
-    return stored;
-  },
   sub_agent_figures: () => subAgentFigures,
   sub_agent_settings: () => ({ models: {}, provideOff: [] }),
   sync_sub_agents: () => null,
@@ -2287,7 +2158,6 @@ const handlers: Record<string, (args: Args) => unknown> = {
   waiting_messages: () => [],
   // Link groups and their waiting messages; no scene opens the group's history.
   link_state: linkState,
-  link_sessions: linkSessions,
   link_history: () => [],
   // No group waits to come back after a restart.
   link_offers: () => [],
@@ -2314,24 +2184,16 @@ const handlers: Record<string, (args: Args) => unknown> = {
   hangar_drive_can_open: () => false,
   // Hangar's website answers: the globe in the top bar wears a green dot (useWebsiteStatus.ts).
   website_status: () => "up",
-  // An OpenRouter key is stored (never the key itself), with its top list and its whole list.
-  provider_keys: () => ({ openrouter: true }),
-  // The addresses of the local servers (local_address.rs): the defaults on this computer.
-  local_servers: () => localAddresses,
+  // An OpenRouter key is stored outside the model menu scene (never the key itself), with its top list.
+  provider_keys: () => ({ openrouter: !MODEL_MENU }),
   hf_search: hubPage,
   hf_variants: hubVariants,
   model_install_jobs: () => installJobs,
   model_install_start: () => null,
   model_install_cancel: () => null,
-  set_local_server_address: setLocalServerAddress,
-  set_local_server_key: localKeyStored(true),
-  delete_local_server_key: localKeyStored(false),
   // No scene opens the licenses dialog.
   third_party_notices: () => "",
   provider_top_models: () => topModels,
-  // What the stored key has spent (provider_usage.rs), in credits.
-  provider_usage: () => ({ today: 3.42, total: 87.9, asOf: 1_788_000_000_000 }),
-  provider_models: () => openRouterModels,
   // No scene knows a usage limit.
   session_limits: () => [],
   // Every project counts as set up already, so no scene shows the setup offer.

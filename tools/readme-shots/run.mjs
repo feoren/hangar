@@ -1,6 +1,6 @@
 // Renders the README screenshots into docs/images from the real frontend with a mocked backend
 // (mock.ts) in a headless Chromium based browser: one image per scene and color scheme, e.g.
-// hangar-dark.png (the overview) and hangar-themes-light.png.
+// hangar-dark.png (the overview) and hangar-gallery-light.png.
 //
 // Usage: pnpm readme:shots [--scene <name>]...   (default: every scene)
 //
@@ -84,29 +84,28 @@ const BLUR = `(() => {
   return true;
 })()`;
 
-/**
- * Types `text` into the field matching `selector` as one input, the way React hears it: through
- * the value setter of the element's own prototype, then an input event.
- */
-const typeInto = (selector, text) => `(() => {
-  const field = document.querySelector(${JSON.stringify(selector)});
-  if (!(field instanceof HTMLInputElement)) throw new Error("No field " + ${JSON.stringify(selector)});
-  field.focus();
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(text)});
-  field.dispatchEvent(new Event("input", { bubbles: true }));
-  return true;
-})()`;
-
-/** The steps that open Settings on `section` through the menu, File > Settings. */
-const openSettings = (section) => [
-  { run: click(".menu-button"), ready: shows('[role="menuitem"]', "File") },
-  { run: click('[role="menuitem"]', "File"), ready: shows('[role="menuitem"]', "Settings") },
-  { run: click('[role="menuitem"]', "Settings"), ready: shows(".settings-tab") },
+/** The step that opens the menu of a local model server's badge in the top bar. */
+const serverMenu = (server) => [
   {
-    run: click(`#settings-tab-${section}`),
-    ready: `document.querySelector("#settings-tab-${section}")?.getAttribute("aria-selected") === "true"`,
+    run: click(`.local-llm-badge[data-server="${server}"]`),
+    ready: shows(".local-llm-menu", "Find and install"),
   },
 ];
+
+/** Opens the context menu of the sidebar row whose session title is `title`. */
+const rowMenu = (title) => `(() => {
+  const row = [...document.querySelectorAll(".session .session-main")].find(
+    (el) => el.querySelector(".session-title")?.textContent.includes(${JSON.stringify(title)}),
+  );
+  if (!row) throw new Error("No session row " + ${JSON.stringify(title)});
+  const box = row.getBoundingClientRect();
+  row.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, clientX: box.left + 120, clientY: box.top + 20,
+    }),
+  );
+  return true;
+})()`;
 
 /**
  * Opens the models of the "New session" row of `program` beside it with Right arrow, as the
@@ -143,16 +142,20 @@ const BOOT = (version, count = 5) => `(() => {
 const FOLDED = ["recentlyOpened", "newSession"];
 /** The lead's session key in the mock's workspace (mock.ts `uuid(1)`). */
 const LEAD_KEY = "aaaaaaaa-0000-4000-8000-000000000001";
-const SINGLE = { snapLayout: "single", closedGroups: FOLDED };
+const SINGLE = {
+  snapLayout: "single",
+  closedGroups: FOLDED,
+  // The crew stands beside the terminal, so its tree in the sidebar stays folded.
+  closedSubAgentTrees: [LEAD_KEY],
+};
 
 /**
  * The scenes, in README order. `file`: the image name without scheme; `maxBytes`: the size limit
  * of one image; `layout` and `settings`: changes to the stored layout and settings; `settled`:
  * what the sidebar must show before the steps start (default: SETTLED); `boot`: what must show for the
  * app to count as started, given the version shown (default: BOOT); `steps`: what to run once the
- * app is up, each followed by what must show before the next; `hover`: the element the pointer
- * rests on for the screenshot (default: none, the pointer leaves the window); `storage`: more
- * localStorage entries the window starts with. The mock reads the scene's name too (mock.ts
+ * app is up, each followed by what must show before the next; `colorStep`: how far png.mjs may
+ * round the colors to keep the image small (default: not at all). The mock reads the scene's name too (mock.ts
  * `SCENE`).
  */
 const SCENES = [
@@ -171,7 +174,6 @@ const SCENES = [
     layout: {
       snapLayout: "single",
       closedGroups: ["newSession"],
-      // The crew stands beside the terminal, so its tree in the sidebar stays folded.
       closedSubAgentTrees: [LEAD_KEY],
     },
     settings: { ...FLOW, rowLines: 3 },
@@ -181,7 +183,7 @@ const SCENES = [
       {
         ready: `(document.querySelectorAll(".crew-item").length === 3 &&
           ${LAST_ROW_IN_VIEW} &&
-          document.querySelectorAll(".local-llm-badge.running").length === 4 &&
+          document.querySelectorAll(".local-llm-badge.running").length === 5 &&
           document.querySelector(".session .subagent-count") !== null &&
           ${TITLES_WHOLE} &&
           document.querySelector(".session-tests.passed") !== null &&
@@ -194,13 +196,59 @@ const SCENES = [
     ],
   },
   {
+    // The models of "New session" for Claude Code: its own in the cloud, then those of
+    // Ollama, LM Studio and Magnitude on this computer. Each group wears its color, and every local
+    // model has its size and light on the left and where it lies (VRAM, RAM, SSD) on the right.
+    name: "model-menu",
+    file: "hangar-model-menu",
+    maxBytes: 300 * KB,
+    layout: { ...SINGLE, closedGroups: ["recentlyOpened"], sidebarWidth: 400 },
+    settings: { rowLines: 2 },
+    steps: [
+      { ready: shows('.profile-row[data-program="claude"]') },
+      {
+        run: modelFlyout("claude"),
+        ready: `(${shows(".model-menu", "Magnitude")} && document.querySelectorAll(".model-menu .mem-split").length === 5)`,
+      },
+      { run: BLUR, ready: "true" },
+    ],
+  },
+  {
+    // The model search for Ollama: what runs well here as one table, a download under way, and
+    // the first model's other sizes in the same columns.
+    name: "local-models",
+    file: "hangar-local-models",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
+    steps: [
+      ...serverMenu("ollama"),
+      {
+        run: click(".local-llm-menu .menu-item", "Find and install"),
+        ready: `(${shows(".hf-dialog", "Qwen3 Coder 30B")} && document.querySelectorAll(".hf-card .mem-split").length >= 4 && document.querySelector(".hf-skeleton") === null)`,
+      },
+      { run: click(".hf-toggle"), ready: shows(".hf-sizes", "Q5_K_M") },
+      { run: BLUR, ready: "true" },
+    ],
+  },
+  {
+    // The menu of Ollama's badge in the top bar: its state, its models with their memory bars and
+    // the way to more. The badges beside it differ: LM Studio amber (its server is off), Strata
+    // gray, the others green with their number of models.
+    name: "server-menu",
+    file: "hangar-server-menu",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
+    settings: { rowLines: 3 },
+    steps: [...serverMenu("ollama"), { run: BLUR, ready: "true" }],
+  },
+  {
     // The crew: five sub-agents as cards, the one that needs an approval on top with "View", the
     // working ones with run time, what they do in words and the files they touched, the finished
     // one last with its result and a check on its portrait. The approval it waits for stands above the terminal.
     name: "crew",
     file: "hangar-crew",
     maxBytes: 300 * KB,
-    layout: { ...SINGLE, closedSubAgentTrees: [LEAD_KEY], sidebarWidth: 340 },
+    layout: { ...SINGLE, sidebarWidth: 340 },
     settings: { rowLines: 3 },
     boot: (version) => BOOT(version, 4),
     settled: `(${working(1)} && ${shows(".session", "done")} && ${shows(".crew-item.state-waiting", "backend")})`,
@@ -215,15 +263,15 @@ const SCENES = [
     ],
   },
   {
-    // The Second Brain of acme-shop as an atom in the Neon design, one wheel step closer: every
-    // glowing dot is a file or a note, the pulses run to the files the working sessions change.
-    // Neon is a dark stage of its own in both themes.
+    // The Second Brain of acme-shop as a city, one wheel step closer: every folder is a named
+    // district, every building a file or a note, and beams lead from the working sessions to the
+    // files they change.
     name: "second-brain",
     file: "hangar-second-brain",
     maxBytes: 300 * KB,
-    colorStep: 3,
+    colorStep: 4,
     layout: { ...SINGLE, sidebarWidth: 340 },
-    settings: { brainShape: "atom", brainDesign: "neon", rowLines: 3 },
+    settings: { brainShape: "city", brainDesign: "standard", rowLines: 3 },
     steps: [
       {
         run: click(".sidebar-brain"),
@@ -244,92 +292,39 @@ const SCENES = [
     ],
   },
   {
-    // Work states: a click on "Checkout release" in "Recently opened" brought its three sessions
-    // back, each in its pane and linked again, and the confirmation says so. The list below keeps
-    // the other work states and the single sessions.
-    name: "work-states",
-    file: "hangar-work-states",
-    maxBytes: 300 * KB,
-    layout: { snapLayout: "single", closedGroups: ["newSession"], sidebarWidth: 400 },
-    settings: { rowLines: 2 },
-    boot: (version) => `(document.querySelectorAll(".session").length === 1 &&
-      (document.querySelector(".brand-version")?.textContent ?? "").includes(${JSON.stringify(version)}))`,
-    settled: shows(".work-state-row", "Checkout release"),
-    steps: [
-      { ready: shows(".split-view, .pane, main", "localhost") },
-      {
-        run: click(".work-state-row .recent-open", "Checkout release"),
-        ready: `(document.querySelectorAll(".session").length === 4 && ${shows(".start-hint", "Checkout release")})`,
-      },
-      {
-        ready: `(${working(2)} && ${shows(".session", "gemini")} === false && ${shows(".session", "Order e-mails")})`,
-      },
-      { run: BLUR, ready: "true" },
-    ],
-  },
-  {
-    // "Add model ..." in the model menu: GGUF models on Hugging Face for Ollama that run well
-    // here, each with its memory bar and one button; the first one opened with its other sizes.
-    name: "local-models",
-    file: "hangar-local-models",
-    maxBytes: 300 * KB,
-    layout: { snapLayout: "single", closedGroups: ["recentlyOpened"] },
-    storage: { "hangar.dialogSize.hf-dialog": { width: 860, height: 800 } },
-    steps: [
-      { ready: shows('.profile-row[data-program="claude"]') },
-      { run: modelFlyout("claude"), ready: shows(".menu-item", "Add model") },
-      { run: click(".menu-item", "Add model"), ready: shows(".hf-dialog", "Qwen3-Coder-30B") },
-      {
-        run: typeInto(".hf-dialog input[type=search]", "qwen3 coder"),
-        ready: `(${shows(".hf-heading", "qwen3 coder")} && document.querySelectorAll(".hf-card .mem-split").length >= 2 && document.querySelector(".hf-skeleton") === null)`,
-      },
-      { run: click(".hf-toggle"), ready: shows(".hf-sizes", "Q3_K_M") },
-      { run: BLUR, ready: "true" },
-    ],
-  },
-  {
-    // Settings > Providers: the six local model servers, one card each with its state, address
-    // and optional key; LM Studio runs without its server, which Hangar starts.
-    name: "local-servers",
-    file: "hangar-local-servers",
-    maxBytes: 300 * KB,
-    layout: SINGLE,
-    storage: { "hangar.settingsDialogSize": { width: 1080, height: 792 } },
-    steps: [
-      ...openSettings("providers"),
-      { ready: `document.querySelectorAll(".server-card").length === 6` },
-      {
-        run: `(document.querySelector(".server-card:last-of-type").scrollIntoView({ block: "end" }), true)`,
-        ready: "true",
-      },
-      { run: BLUR, ready: "true" },
-    ],
-  },
-  {
-    // Settings > Appearance: the twelve appearances as small previews of the window, "System"
-    // showing Fog by day and Midnight by night, and the five accent colors with violet chosen.
-    name: "themes",
-    file: "hangar-themes",
-    maxBytes: 300 * KB,
-    layout: SINGLE,
-    settings: { lightAppearance: "fog", darkAppearance: "midnight", accent: "violet" },
-    storage: { "hangar.settingsDialogSize": { width: 1080, height: 800 } },
-    steps: [
-      ...openSettings("appearance"),
-      { ready: `document.querySelectorAll(".appearance-option").length === 13` },
-      { run: BLUR, ready: "true" },
-    ],
-  },
-  {
-    // Settings > Skills: the skills on this computer in two groups of the person's own, one line
-    // each with the agents that read it and one switch.
-    name: "skills",
-    file: "hangar-skills",
+    // The community gallery: programs, sub-agents and skills other people shared, one taken and
+    // one with a newer version.
+    name: "gallery",
+    file: "hangar-gallery",
     maxBytes: 300 * KB,
     layout: SINGLE,
     steps: [
-      ...openSettings("skills"),
-      { ready: shows(".settings-panel", "code-review") },
+      { run: click(".menu-button"), ready: shows('[role="menuitem"]', "Tools") },
+      { run: click('[role="menuitem"]', "Tools"), ready: shows('[role="menuitem"]', "gallery") },
+      {
+        run: click('[role="menuitem"]', "gallery"),
+        ready: `document.querySelectorAll(".gallery-row").length >= 6`,
+      },
+      { run: BLUR, ready: "true" },
+    ],
+  },
+  {
+    // "What did the agent see?" of the lead: the file with a secret first, then
+    // the files, commands and web pages its conversation sent to the provider.
+    name: "agent-seen",
+    file: "hangar-agent-seen",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
+    steps: [
+      { run: rowMenu("Webhooks"), ready: shows('[role="menuitem"]', "Agent") },
+      {
+        run: click('[role="menuitem"]', "Agent"),
+        ready: shows('[role="menuitem"]', "What did the agent see?"),
+      },
+      {
+        run: click('[role="menuitem"]', "What did the agent see?"),
+        ready: shows(".seen-dialog", ".env.local"),
+      },
       { run: BLUR, ready: "true" },
     ],
   },
@@ -460,7 +455,6 @@ async function render(page, url, scene, scheme, version) {
     },
     "readmeShots.scene": scene.name,
     "hangar.settings": settings,
-    ...scene.storage,
   };
   await page.evaluate(`(() => {
     localStorage.clear();
@@ -500,17 +494,6 @@ async function render(page, url, scene, scheme, version) {
   // freeze every animation on a fixed frame.
   await sleep(1000);
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: WIDTH - 2, y: HEIGHT - 2 });
-  if (scene.hover) {
-    const { selector, index } = scene.hover;
-    const point = await page.evaluate(`(() => {
-      const target = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
-      if (!target) return null;
-      const box = target.getBoundingClientRect();
-      return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
-    })()`);
-    if (point === null) throw new Error(`Nothing to point at: ${selector} #${index}`);
-    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
-  }
   await page.evaluate("window.__readmeShots.freeze = true");
   // The app's clocks tick once a second; let them pick up the frozen time.
   await sleep(1200);
