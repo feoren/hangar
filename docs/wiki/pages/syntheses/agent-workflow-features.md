@@ -21,7 +21,7 @@ parallel against the contracts below; whoever changes a contract updates this pa
   timeout and, on Windows, `CREATE_NO_WINDOW`.
 - Pure logic lives in small modules with tests (`src/*.ts` with Vitest, Rust unit tests).
   Components and command handlers only wire.
-- Every UI text in `src/i18n.ts` in all 12 languages; every new domain term in `glossary.md`;
+- Every UI text in `src/i18n/` in all 12 languages; every new domain term in `glossary.md`;
   every user-visible feature gets a `src/changelog.json` item for 0.3.0 in all 12 languages.
 - Shortcuts only Ctrl+Shift+letter (or Ctrl+Tab etc.), central in `src/shortcuts.ts`, with tests.
 - Fewer controls, clearer texts. Defaults must be good without opening Settings.

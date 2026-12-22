@@ -187,7 +187,7 @@ export interface SessionModel {
   effort?: string;
 }
 
-/** Rust `LabelKey`: a command label Hangar translates (`agentCommand.<key>` in i18n.ts). */
+/** Rust `LabelKey`: a command label Hangar translates (`agentCommand.<key>` in i18n/). */
 export type AgentCommandLabel =
   | "compact"
   | "clear"

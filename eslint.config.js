@@ -38,4 +38,22 @@ export default tseslint.config(
       "@typescript-eslint/no-non-null-assertion": "error",
     },
   },
+  {
+    // A direct import of a language file would put that language into the start bundle again.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/i18n.ts", "src/i18n/**", "src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/i18n/*", "!**/i18n/everyLanguage"],
+              message: "Import from ./i18n; it loads each language when it is needed.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

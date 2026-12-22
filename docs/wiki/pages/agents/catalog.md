@@ -85,7 +85,7 @@ description in all 12 languages. No agent commands until a measurement.
 
 ## Descriptions
 Every catalog entry has a one-line description in all 12 languages (`agent.<id>.description` in
-`src/i18n.ts`, shown under "Available" in Settings > Programs). One pattern for all: what it is, the
+`src/i18n/`, shown under "Available" in Settings > Programs). One pattern for all: what it is, the
 vendor, and "open source (license)" only where the LICENSE file proves it. Vendors, licenses and
 the pattern with its tests: [[agent-vendors-licenses]].
 

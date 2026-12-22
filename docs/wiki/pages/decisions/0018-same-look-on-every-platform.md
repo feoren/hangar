@@ -52,7 +52,7 @@ from Windows:
   8.20px against 9.38px).
 - Files and licenses in `src/assets/fonts/selawik/` and `src/assets/fonts/cascadia-mono/`, faces
   in `src/fonts.css` with `font-display: block` (local files, no flash of the fallback).
-- **Coverage** (own `cmap` check against the strings of the 12 languages in `src/i18n.ts`):
+- **Coverage** (own `cmap` check against the strings of the 12 languages in `src/i18n/`):
   Selawik covers Latin only (348 code points: Latin-1, Latin Extended-A, so de, en, es, fr, it,
   pl, pt, tr are complete apart from the arrows U+2191..U+2193 and U+2265). Greek (el), Cyrillic
   (ru) and CJK (ja, zh) come from the system font on macOS and Linux, as before. A

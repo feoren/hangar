@@ -596,7 +596,7 @@ Read in the code on 2026-11-30, nothing built or run yet:
   `src-tauri/src/git.rs`: `path_key`, `check_folder`; `src-tauri/src/commands.rs`:
   `known_folders`, `known_of`; `src-tauri/src/team_service.rs`: `notes_teams`, `person`,
   `NotesSignature`; `src-tauri/src/team_engine/notes.rs`: `NotesKeysView`;
-  `src/NotesPanel.tsx`: `SAVE_DELAY_MS`; `src/i18n.ts`: `sharedNotes.otherVersion`.
+  `src/NotesPanel.tsx`: `SAVE_DELAY_MS`; `src/i18n/`: `sharedNotes.otherVersion`.
 - Hangar Note: ADR 0002 ("Conditions agreed with Hangar (2026-11-26)"), ADR 0021 ("Writing next
   to Hangar"), `local-channel.md`, `team-routes-contract.md`, `fsio::take_lock`.
 

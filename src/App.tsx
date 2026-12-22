@@ -116,6 +116,7 @@ import {
   detectLanguage,
   I18nContext,
   setCurrentLanguage,
+  textLanguage,
   type MessageKey,
 } from "./i18n";
 import { formatShortTime, statusText } from "./format";
@@ -530,6 +531,7 @@ import {
   type SecuritySwitches,
   type Settings,
 } from "./settings";
+import { createSettingsUpdate } from "./settingsUpdate";
 import { SettingsDialog } from "./SettingsDialog";
 import type { SettingsSection } from "./settingsSections";
 import type { SettingId } from "./settingsCatalog";
@@ -1026,6 +1028,8 @@ export function App() {
   const [settings, setSettings] = useState<Settings>(() =>
     loadSettings(detectLanguage(navigator.language)),
   );
+  /** Saving the language, once its texts are loaded, brings the other windows along. */
+  const [applySettings] = useState(() => createSettingsUpdate(setSettings));
   /**
    * The security switches as the backend keeps them (mainStore.ts); `null` until they are read.
    * Until then the gate and the command guard are not configured.
@@ -2227,7 +2231,7 @@ export function App() {
 
   useEffect(() => {
     setCurrentLanguage(settings.language);
-    document.documentElement.lang = settings.language;
+    document.documentElement.lang = textLanguage(settings.language);
   }, [settings.language]);
 
   useEffect(() => {
@@ -5526,7 +5530,7 @@ export function App() {
 
   const updateSettings = (patch: Partial<Settings>) => {
     if (patch.restoreSessions === false && settings.restoreSessions) forgetWorkspace();
-    setSettings((current) => ({ ...current, ...patch }));
+    applySettings(patch);
   };
 
   /** An appearance or "System" from the sidebar's quick menu or the app menu. */

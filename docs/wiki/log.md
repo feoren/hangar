@@ -2805,3 +2805,7 @@ Pages changed: [[kimi-gate-live-measurement]], [[0050-kimi-gate-entry]], [[agent
 ## [2026-12-22] update | Server menu in the top bar
 Each local server badge opens a menu; Hangar starts five servers from their documented places (not Strata, which serves only with a chosen model), opens the app of those it installs no models for and offers no stop. Measured on Windows: Ollama, LM Studio and Strata.
 Pages changed: [[local-server-start-measurement]], [[0022-models-and-local-llm-servers]], index.
+
+## [2026-12-22] decision | One language at a time
+Split `src/i18n.ts` into one file per language; a window loads only the one it shows. The start bundle fell from 3,004 kB to 611 kB with German. Pages that named `src/i18n.ts` as the place of the texts now name `src/i18n/`.
+Pages changed: [[0051-one-language-at-a-time]], [[catalog]], [[0014-session-links]], [[0018-same-look-on-every-platform]], [[0036-team-routes-for-hangar-note]], [[0037-notes-panel-companion]], [[missing-git-and-node]], [[agent-vendors-licenses]], [[local-dictation-research]], [[agent-workflow-features]], [[session-resources-and-phone-push]], index.

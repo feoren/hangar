@@ -644,7 +644,7 @@ Amends point 1 and the group's label ("On the way" and "The label's menu" under 
 groups, package 1") for the expanded sidebar: the box's head is that label now. The owner chose
 this form on 2026-12-05: the thin bracket in the group's color ran right beside the program
 group's gray tree guide and got lost there. Window only; `src/linkBoxes.ts` (pure, tested) and
-`LinkBox` in `src/LinkMark.tsx`; its texts are `links.box*` in `src/i18n.ts`.
+`LinkBox` in `src/LinkMark.tsx`; its texts are `links.box*` in `src/i18n/`.
 
 - **Box.** The members of a link group that follow each other in a sidebar group sit in a box
   with a rounded frame in the group's color and a light tint of it. The box starts left of the

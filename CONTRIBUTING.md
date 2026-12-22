@@ -72,7 +72,9 @@ system keychain.
   Shortcuts live in `src/shortcuts.ts` and have tests.
 - **Dependencies:** add one only with a justification covering maintenance status, license
   (MIT, Apache-2.0 or BSD) and size.
-- **UI text:** add every new string to `src/i18n.ts` in all supported languages.
+- **UI text:** add every new string to `src/i18n/<language>.ts` for all supported languages; `de.ts`
+  is the source, and a missing key is a type error. Other code imports `src/i18n.ts`, never a
+  language file; the only exception is `src/i18n/everyLanguage.ts` (texts needed in every language).
 
 ## Sign-off (DCO)
 

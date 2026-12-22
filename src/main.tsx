@@ -8,11 +8,12 @@ import { createRoot } from "react-dom/client";
 
 import { watchDevicePx } from "./devicePixel";
 import { applyDocumentEngine } from "./engine";
-import { detectLanguage } from "./i18n";
+import { detectLanguage, loadStartLanguage } from "./i18n";
 import { loadSettings } from "./settings";
 import { setBundledMonoFont } from "./terminalLook";
 import { appearanceOf, applyAppearance } from "./appearance";
 import { systemPrefersDark } from "./theme";
+import { withTexts } from "./windowStart";
 
 // Before the first render, so a light window does not briefly flash dark (and vice versa).
 const startSettings = loadSettings(detectLanguage(navigator.language));
@@ -35,14 +36,17 @@ if (!root) throw new Error("Element #root missing in index.html");
 // viewer does not parse the whole app.
 const kind = new URLSearchParams(window.location.search).get("window");
 
+// The view comes together with the texts of the chosen language, never before them.
+const texts = loadStartLanguage(startSettings.language);
+
 const WindowView =
   kind === "panel"
-    ? lazy(() => import("./PanelWindow").then((module) => ({ default: module.PanelWindow })))
+    ? lazy(() => withTexts(texts, import("./PanelWindow"), (module) => module.PanelWindow))
     : kind === "file"
       ? lazy(() =>
-          import("./FileViewerWindow").then((module) => ({ default: module.FileViewerWindow })),
+          withTexts(texts, import("./FileViewerWindow"), (module) => module.FileViewerWindow),
         )
-      : lazy(() => import("./App").then((module) => ({ default: module.App })));
+      : lazy(() => withTexts(texts, import("./App"), (module) => module.App));
 
 createRoot(root).render(
   <StrictMode>

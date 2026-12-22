@@ -1,7 +1,8 @@
 // Snippets: short stored texts that go into the active session as if pasted (bracketed paste,
 // no Enter). Stored with the settings; the defaults come in the UI language of the first start.
 
-import { translate, type Language, type MessageKey } from "./i18n";
+import type { Language } from "./i18n";
+import { EVERY_LANGUAGE } from "./i18n/everyLanguage";
 
 export interface Snippet {
   /** Stable within the list, for React keys and reordering. */
@@ -15,16 +16,16 @@ export const SNIPPET_MAX_LENGTH = 8000;
 /** Label length in menus and the launcher. */
 const LABEL_LENGTH = 60;
 
-const DEFAULT_KEYS: readonly MessageKey[] = [
+const DEFAULT_KEYS = [
   "snippets.defaultReview",
   "snippets.defaultTests",
   "snippets.defaultExplain",
-];
+] as const;
 
 export function defaultSnippets(language: Language): Snippet[] {
   return DEFAULT_KEYS.map((key, index) => ({
     id: `default-${String(index + 1)}`,
-    text: translate(language, key),
+    text: EVERY_LANGUAGE[language][key],
   }));
 }
 

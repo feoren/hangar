@@ -19,7 +19,7 @@ const MAX_LABEL: usize = 40;
 /// Most commands per program, so a typo in a generated file cannot flood the menu.
 const MAX_COMMANDS: usize = 30;
 
-/// A label Hangar translates itself (`src/i18n.ts`, `agentCommand.<key>`). Its meaning is the
+/// A label Hangar translates itself (`src/i18n/`, `agentCommand.<key>`). Its meaning is the
 /// same for every program, so `Compact` names the command the context meter's compact button
 /// sends, whatever its text is (`/compact`, `/compress`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]

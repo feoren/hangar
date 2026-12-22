@@ -76,7 +76,7 @@ not confirmed from a source and must be measured.
 ## UI states (explicit enum)
 `NotInstalled` -> `Downloading(progress)` -> `Ready` -> `Recording` -> `Transcribing` -> `Ready`;
 side states `NoMicrophone`, `PermissionDenied`, `Error(message)`. Indicators: recording dot on the
-session row and a small level meter; "Transcribing" spinner. Texts in `src/i18n.ts`, 12 languages.
+session row and a small level meter; "Transcribing" spinner. Texts in `src/i18n/`, 12 languages.
 
 ## Model download and storage
 - Settings page "Dictation": toggle, model choice with size, language, key.

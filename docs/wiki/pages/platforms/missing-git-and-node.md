@@ -67,7 +67,7 @@ What the user saw before, and what Hangar does now when `git` or `node` is not o
   PATH or next to the shim, the start fails with `ManagerError::NodeMissing`, code
   `node_missing`. Native installs, winget and brew never need it.
 - Errors with codes: `[git_missing]` (`GitError::NotFound`, also through `SessionGitError`) and
-  `[node_missing]`; the window translates them from `src/i18n.ts` (`backendError.ts`).
+  `[node_missing]`; the window translates them from `src/i18n/` (`backendError.ts`).
 
 ## Tests
 

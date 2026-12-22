@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import catalogText from "../src-tauri/src/agent_catalog.toml?raw";
 import {
   agentDescriptionKey,
-  DICTIONARIES,
   detectLanguage,
   isLanguage,
   LANGUAGE_NAMES,
@@ -13,6 +12,7 @@ import {
   placeholders,
   translate,
 } from "./i18n";
+import { DICTIONARIES } from "./i18n/allLanguages";
 
 const de = DICTIONARIES.de;
 const deKeys = Object.keys(de).sort();

@@ -41,6 +41,7 @@ export default defineConfig({
     target: "es2022",
   },
   test: {
+    setupFiles: ["src/i18n/testSetup.ts"],
     exclude: [...configDefaults.exclude, "**/.claude/**", "output/**", "release/**"],
   },
 });

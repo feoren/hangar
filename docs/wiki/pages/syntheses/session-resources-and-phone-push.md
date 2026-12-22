@@ -263,7 +263,7 @@ a person does not tell a finished turn from a finished program.
   `rejected`, `task`, `tokenOrigin`, `weakTopic`, `invalidTemplate`, `unknownSession`,
   `rateLimited`. Network error texts are dropped, they may name the topic.
 - The message is built in the backend. The window sends the translated sentence with one `{name}`
-  (`push.asks`, `push.waiting`, `push.done`, `push.failed` in `i18n.ts`, at most 160 characters, no control
+  (`push.asks`, `push.waiting`, `push.done`, `push.failed` in `src/i18n/`, at most 160 characters, no control
   characters); the backend fills in the program and its running number among the sessions of that
   program, "Claude Code (3)" (`push::session_names`), and refuses an unknown session id. The
   session's name, which may come from the first prompt, goes out only with the opt-in

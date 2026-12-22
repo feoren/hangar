@@ -6,6 +6,7 @@ Catalog of all wiki pages. Updated on every ingest.
 - [[overview]]: state of knowledge, open risks and questions
 
 ## Decisions
+- [[0051-one-language-at-a-time]]: accepted: one file per language under `src/i18n/`, each window loads only the one it shows before its first frame; English stands in when a file cannot be read, the last of several quick changes wins (sources: 0, updated: 2026-12-22)
 - [[0050-kimi-gate-entry]]: accepted: Kimi Code team sessions only while the person switches on Hangar's entry in its `config.toml`; no path or secret in it, inert outside team sessions, no start without it (sources: 1, updated: 2026-12-22)
 - [[0049-community-gallery]]: accepted: curated gallery of profiles, sub-agents and skills on the website (MIT-0, 64 KiB text, operator review queue, secret guard on submit, reports); the app shows the whole content, names commands and tools, writes a new file and never starts it; sharing runs the secret guard and replaces the home folder; API `/api/v1/gallery` (sources: 0, updated: 2026-12-18)
 - [[0048-settings-sync]]: accepted: portable settings, profiles and own sub-agents as one bundle of items merged by time, sealed end to end with a sync key from a recovery code (XChaCha20-Poly1305, HKDF, 4 KiB padding), stored as one revisioned blob per account (`GET`, `PUT` with 409 conflict, `DELETE /api/v1/sync`), hidden on servers without it (sources: 0, updated: 2026-12-18)

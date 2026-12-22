@@ -14,7 +14,7 @@ import { ChangesPanel } from "./ChangesPanel";
 import { claimsOf, overlapsBySession, type Overlap } from "./claims";
 import { FilesPanel } from "./FilesPanel";
 import type { ChangesView } from "./gitHistory";
-import { createTranslator, detectLanguage, I18nContext, setCurrentLanguage } from "./i18n";
+import { createTranslator, I18nContext, setCurrentLanguage, textLanguage } from "./i18n";
 import { PinIcon } from "./icons";
 import { SIDE_TAB_LABELS, type SideTab } from "./layout";
 import { GENERAL_FOLDER, parseNoteFolders, type NoteFolderInfo } from "./notes";
@@ -42,7 +42,6 @@ import {
   WINDOW_PREFS_KEY,
 } from "./panelBridge";
 import { insertPathText } from "./pathQuote";
-import { loadSettings } from "./settings";
 import { focusCycleStep, matchShortcut, nextFocusZone } from "./shortcuts";
 import { SidePanel } from "./SidePanel";
 import { teammateOverlapsBySession, type TeammateOverlap } from "./team";
@@ -50,15 +49,12 @@ import { appearanceOf, applyAppearance } from "./appearance";
 import { subscribeSystemTheme, systemPrefersDark } from "./theme";
 import { takesSnapshots, timelineAvailability } from "./timeline";
 import { useNoteAppStatus } from "./useHangarNote";
+import { useStoredSettings } from "./useStoredSettings";
 
 /** Moving or resizing saves the place after this quiet time. */
 const BOUNDS_SAVE_MS = 400;
 const NO_OVERLAPS: readonly Overlap[] = [];
 const NO_TEAMMATES: readonly TeammateOverlap[] = [];
-
-function readSettings() {
-  return loadSettings(detectLanguage(navigator.language));
-}
 
 /** Listens to a Tauri event for the lifetime of the effect that calls it. */
 function useTauriEvent(name: string, handler: (payload: unknown) => void, onReady?: () => void) {
@@ -90,7 +86,7 @@ function useTauriEvent(name: string, handler: (payload: unknown) => void, onRead
 }
 
 export function PanelWindow() {
-  const [settings, setSettings] = useState(readSettings);
+  const settings = useStoredSettings();
   const [context, setContext] = useState(EMPTY_PANEL_CONTEXT);
   const [onTop, setOnTop] = useState(() => loadWindowPrefs().onTop);
   const [tab, setTab] = useState<SideTab>(() => loadWindowPrefs().tab);
@@ -128,7 +124,7 @@ export function PanelWindow() {
 
   useEffect(() => {
     setCurrentLanguage(settings.language);
-    document.documentElement.lang = settings.language;
+    document.documentElement.lang = textLanguage(settings.language);
     document.title = `${t(SIDE_TAB_LABELS[shownTab])} · Hangar`;
     applyAppearance(appearanceOf(settings, systemDark), settings.accent);
   }, [settings, t, shownTab, systemDark]);
@@ -157,11 +153,10 @@ export function PanelWindow() {
     void Promise.resolve().then(refreshFolders);
   }, [refreshFolders]);
 
-  // The main window writes settings; the storage event brings them here.
+  // Whether this window stays on top, when another window stored it.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === WINDOW_PREFS_KEY) setOnTop(loadWindowPrefs().onTop);
-      else setSettings(readSettings());
     };
     window.addEventListener("storage", onStorage);
     return () => {

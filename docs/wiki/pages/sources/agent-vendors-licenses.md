@@ -13,7 +13,7 @@ updated: 2026-11-22
 # Agent vendors and licenses
 
 Desk research of 2026-11-22 for the agent descriptions under "Available" in Settings > Programs
-(`agent.<id>.description` in `src/i18n.ts`). For each of the 22 catalog agents: the vendor and
+(`agent.<id>.description` in `src/i18n/`). For each of the 22 catalog agents: the vendor and
 whether the CLI is open source, from the repository's LICENSE file (GitHub license API), the npm
 package metadata and, where no repository exists, the vendor's terms page. Nothing was installed.
 

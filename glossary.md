@@ -1,7 +1,7 @@
 # Glossary
 
 One English term per German domain term. Code, comments and documentation use these terms only.
-UI texts in `src/i18n.ts` are translated per language and are not bound by this list.
+UI texts in `src/i18n/` are translated per language and are not bound by this list.
 
 | German                                          | English                           | Note                                                                                                  |
 | ----------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------- |

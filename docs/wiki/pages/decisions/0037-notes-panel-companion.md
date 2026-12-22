@@ -367,7 +367,7 @@ Tests).
 - The setting's controls have visible labels and help texts; the segmented control is a
   `radiogroup` like `.notes-sides`.
 
-### i18n keys (all 12 languages in `src/i18n.ts`, German with "du")
+### i18n keys (all 12 languages in `src/i18n/`, German with "du")
 
 | Key | English text |
 | --- | --- |

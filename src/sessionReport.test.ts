@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { DICTIONARIES, LANGUAGES, createTranslator } from "./i18n";
+import { LANGUAGES, createTranslator } from "./i18n";
+import { DICTIONARIES } from "./i18n/allLanguages";
 import { exportFileName } from "./sessionExport";
 import { canExportReport, reportLabels, utcOffsetMinutes } from "./sessionReport";
 

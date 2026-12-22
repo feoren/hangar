@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { ServerCheckList, ServerCheckOutcome } from "./AccountSettings";
-import { createTranslator, DICTIONARIES, I18nContext, LANGUAGES, placeholders } from "./i18n";
+import { createTranslator, I18nContext, LANGUAGES, placeholders } from "./i18n";
+import { DICTIONARIES } from "./i18n/allLanguages";
 import {
   checkForServer,
   parseServerCheck,

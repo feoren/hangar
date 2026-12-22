@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { ModelSupport } from "./api";
-import { createTranslator, DICTIONARIES, LANGUAGES } from "./i18n";
+import { createTranslator, LANGUAGES } from "./i18n";
+import { DICTIONARIES } from "./i18n/allLanguages";
 import { parseSourceSupport, profileModelSupport, REASON_KEYS, supportRows } from "./modelSupport";
 
 const SUPPORT: ModelSupport = {

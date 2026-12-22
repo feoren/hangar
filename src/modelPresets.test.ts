@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { DICTIONARIES } from "./i18n/allLanguages";
 import data from "./modelPresets.json";
-import { DICTIONARIES } from "./i18n";
 import { modelSections, type LocalLlmState } from "./localLlm";
 import { modelPresets, parsePresets, PRESET_NAMES } from "./modelPresets";
 

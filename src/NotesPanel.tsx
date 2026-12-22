@@ -13,7 +13,8 @@ import { api, errorText, type NoteFolder } from "./api";
 import { writeClipboard } from "./clipboard";
 import { folderName } from "./folders";
 import { formatShortTime, relativeTime } from "./format";
-import { DICTIONARIES, LANGUAGES, useT, type MessageKey } from "./i18n";
+import { useT, type MessageKey } from "./i18n";
+import { EVERY_LANGUAGE } from "./i18n/everyLanguage";
 import {
   AlertIcon,
   ChevronIcon,
@@ -228,7 +229,7 @@ const ACTION_LABELS: Record<SharedAction, MessageKey> = {
 const DETAIL_LIMIT = 60;
 
 /** "Note" in every language: a title created in another language also counts as new. */
-const UNTITLED_BASES = LANGUAGES.map((language) => DICTIONARIES[language]["notes.untitled"]);
+const UNTITLED_BASES = Object.values(EVERY_LANGUAGE).map((texts) => texts["notes.untitled"]);
 
 // Remembered while Hangar runs, so closing and reopening the panel finds things as they were.
 let lastScope: NotesScope = DEFAULT_SCOPE;

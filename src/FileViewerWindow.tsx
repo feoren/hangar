@@ -42,7 +42,7 @@ import {
 } from "./fileViewer";
 import { formatBytes } from "./format";
 import { DIFF_PAGE_LINES, lineKind, splitDiff } from "./gitDiff";
-import { createTranslator, detectLanguage, I18nContext, setCurrentLanguage, useT } from "./i18n";
+import { createTranslator, I18nContext, setCurrentLanguage, textLanguage, useT } from "./i18n";
 import {
   CheckIcon,
   CopyIcon,
@@ -54,10 +54,10 @@ import {
 } from "./icons";
 import { revealInvisible } from "./invisible";
 import { Revealed } from "./Revealed";
-import { loadSettings } from "./settings";
 import { fontStack } from "./terminalLook";
 import { appearanceMode, appearanceOf, applyAppearance } from "./appearance";
 import { subscribeSystemTheme, systemPrefersDark } from "./theme";
+import { useStoredSettings } from "./useStoredSettings";
 import type { FileView } from "./viewerEditor";
 import { viewerLinkAction, wordAround } from "./viewerLink";
 import { ViewerLinkCheck } from "./ViewerLinkCheck";
@@ -68,31 +68,17 @@ const COPIED_MS = 1500;
 /** How long a link that did not open stays in the window. */
 const LINK_ERROR_MS = 6000;
 
-function readSettings() {
-  return loadSettings(detectLanguage(navigator.language));
-}
-
 export function FileViewerWindow() {
-  const [settings, setSettings] = useState(readSettings);
+  const settings = useStoredSettings();
   const systemDark = useSyncExternalStore(subscribeSystemTheme, systemPrefersDark);
   const appearance = appearanceOf(settings, systemDark);
   const mode = appearanceMode(appearance);
   const t = useMemo(() => createTranslator(settings.language), [settings.language]);
 
-  useEffect(() => {
-    const onStorage = () => {
-      setSettings(readSettings());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
-
   // Before paint, so a theme switch never shows one frame in the old colors.
   useLayoutEffect(() => {
     setCurrentLanguage(settings.language);
-    document.documentElement.lang = settings.language;
+    document.documentElement.lang = textLanguage(settings.language);
     applyAppearance(appearance, settings.accent);
     const style = document.documentElement.style;
     const variables = viewerCssVariables(viewerPalette(settings.viewerTheme, mode));
