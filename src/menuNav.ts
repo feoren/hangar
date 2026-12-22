@@ -167,9 +167,11 @@ const SUBMENU_INSET = 5;
 /**
  * Where a submenu goes: right of its menu level and level with its row; left of the level when it
  * does not fit on the right, over the level when neither side has room. Always inside the window.
+ * With the row's `bottom` it then goes below the row, or above it, so that it does not appear under
+ * a pointer resting on the row, where the next click would hit one of its entries.
  */
 export function submenuPlace(
-  beside: { left: number; right: number; top: number },
+  beside: { left: number; right: number; top: number; bottom?: number },
   size: { width: number; height: number },
   viewport: { width: number; height: number },
   margin = 8,
@@ -177,8 +179,16 @@ export function submenuPlace(
   const right = beside.right + SUBMENU_GAP;
   const left = beside.left - SUBMENU_GAP - size.width;
   const fitsRight = right + size.width + margin <= viewport.width;
-  const x = fitsRight || left < margin ? right : left;
-  return fitInViewport({ x, y: beside.top - SUBMENU_INSET }, size, viewport, margin);
+  const fitsLeft = left >= margin;
+  const x = fitsRight || !fitsLeft ? right : left;
+  let y = beside.top - SUBMENU_INSET;
+  if (!fitsRight && !fitsLeft && beside.bottom !== undefined) {
+    const below = beside.bottom + SUBMENU_GAP;
+    const above = beside.top - SUBMENU_GAP - size.height;
+    if (below + size.height + margin <= viewport.height) y = below;
+    else if (above >= margin) y = above;
+  }
+  return fitInViewport({ x, y }, size, viewport, margin);
 }
 
 /**

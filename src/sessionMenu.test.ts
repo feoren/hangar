@@ -1,14 +1,197 @@
 import { describe, expect, it } from "vitest";
 
 import { createTranslator } from "./i18n";
-import { queueOffer, sessionMenuEntries, stallOffer, type QueueOffer } from "./sessionMenu";
+import {
+  queueOffer,
+  sessionMenuEntries,
+  stallOffer,
+  type QueueOffer,
+  type SessionAction,
+  type SessionMenuAction,
+  type SessionMenuEntry,
+  type SessionMenuExtras,
+} from "./sessionMenu";
 
 const t = createTranslator("en");
+
+/** Every action of the menu in reading order, wherever it stands, without the dividers. */
+const actionsOf = (entries: readonly SessionMenuEntry[]): SessionMenuAction[] =>
+  entries.flatMap((entry) =>
+    entry.type === "submenu" ? actionsOf(entry.items) : entry.type === "action" ? [entry] : [],
+  );
+const offered = (...args: Parameters<typeof sessionMenuEntries>) =>
+  actionsOf(sessionMenuEntries(...args));
+
+/** The menu's shape: dividers as "-", a submenu as its key with what it holds. */
+type Shape = string | { [submenu: string]: Shape[] };
+const shapeOf = (entries: readonly SessionMenuEntry[]): Shape[] =>
+  entries.map((entry) =>
+    entry.type === "separator"
+      ? "-"
+      : entry.type === "submenu"
+        ? { [entry.key]: shapeOf(entry.items) }
+        : entry.key,
+  );
+
+const EVERYTHING: SessionMenuExtras = {
+  queue: "queued",
+  stall: { peek: true },
+  commands: true,
+  handover: true,
+  partner: true,
+  link: "grow",
+  crewShown: false,
+  drive: true,
+  note: true,
+  pullRequest: true,
+  setup: true,
+};
+
+describe("the session menu's arrangement", () => {
+  it("keeps the first level short and sorts the rest into three submenus", () => {
+    const entries = sessionMenuEntries(
+      { status: "running", subAgents: true },
+      t,
+      false,
+      EVERYTHING,
+    );
+    expect(shapeOf(entries)).toEqual([
+      "rename",
+      "marker",
+      "pin",
+      "-",
+      "peek",
+      "interrupt",
+      "queue",
+      "discardQueue",
+      "-",
+      "commands",
+      { collaboration: ["link", "linkEdit", "linkHistory", "unlink", "-", "partner", "handover"] },
+      { agent: ["subAgents", "crew", "-", "seen", "report"] },
+      { project: ["pullRequest", "setup", "-", "drive", "note"] },
+      "-",
+      "kill",
+      "close",
+    ]);
+  });
+
+  it("names the submenus in the UI language", () => {
+    const names = (language: "de" | "en") =>
+      sessionMenuEntries(
+        { status: "running", subAgents: true },
+        createTranslator(language),
+        false,
+        EVERYTHING,
+      ).flatMap((entry) => (entry.type === "submenu" ? [entry.label] : []));
+    expect(names("de")).toEqual(["Zusammenarbeit", "Agent", "Projekt"]);
+    expect(names("en")).toEqual(["Collaboration", "Agent", "Project"]);
+  });
+
+  it("still reaches every action, each exactly once", () => {
+    // A new action has to be listed here, or this does not compile.
+    const every: Record<SessionAction, true> = {
+      rename: true,
+      marker: true,
+      pin: true,
+      peek: true,
+      interrupt: true,
+      queue: true,
+      discardQueue: true,
+      commands: true,
+      link: true,
+      linkEdit: true,
+      linkHistory: true,
+      unlink: true,
+      partner: true,
+      handover: true,
+      subAgents: true,
+      crew: true,
+      seen: true,
+      report: true,
+      pullRequest: true,
+      setup: true,
+      drive: true,
+      note: true,
+      restart: true,
+      kill: true,
+      close: true,
+    };
+    const keys = (status: "running" | "exited") =>
+      offered({ status, subAgents: true }, t, false, EVERYTHING).map((entry) => entry.key);
+    const running = keys("running");
+    const exited = keys("exited");
+    expect(new Set(running).size).toBe(running.length);
+    expect(new Set(exited).size).toBe(exited.length);
+    expect([...new Set([...running, ...exited])].sort()).toEqual(Object.keys(every).sort());
+  });
+
+  it("shows the only entry of a submenu in its place", () => {
+    expect(
+      shapeOf(
+        sessionMenuEntries({ status: "running" }, t, false, {
+          queue: null,
+          stall: null,
+          partner: true,
+          setup: true,
+        }),
+      ),
+    ).toEqual(["rename", "marker", "pin", "-", "partner", "setup", "-", "kill", "close"]);
+  });
+
+  it("leaves no gap for a plain terminal", () => {
+    expect(shapeOf(sessionMenuEntries({ status: "exited" }, t))).toEqual([
+      "rename",
+      "marker",
+      "pin",
+      "-",
+      "restart",
+      "close",
+    ]);
+  });
+
+  it("drops a divider that has nothing on one side, also inside a submenu", () => {
+    const shape = shapeOf(
+      sessionMenuEntries({ status: "running" }, t, false, {
+        queue: "offer",
+        stall: null,
+        drive: true,
+        note: true,
+      }),
+    );
+    expect(shape).toEqual([
+      "rename",
+      "marker",
+      "pin",
+      "-",
+      "queue",
+      "-",
+      { project: ["drive", "note"] },
+      "-",
+      "kill",
+      "close",
+    ]);
+  });
+
+  it("gives every entry of a level its own key", () => {
+    const entries = sessionMenuEntries(
+      { status: "running", subAgents: true },
+      t,
+      false,
+      EVERYTHING,
+    );
+    for (const level of [
+      entries,
+      ...entries.flatMap((entry) => (entry.type === "submenu" ? [entry.items] : [])),
+    ]) {
+      expect(new Set(level.map((entry) => entry.key)).size).toBe(level.length);
+    }
+  });
+});
 
 describe("sessionMenuEntries", () => {
   it("offers a pull request only where the branch can become one, before Hangar Drive", () => {
     const keys = (pullRequest: boolean | undefined) =>
-      sessionMenuEntries({ status: "running" }, t, false, {
+      offered({ status: "running" }, t, false, {
         queue: null,
         stall: null,
         drive: true,
@@ -22,11 +205,10 @@ describe("sessionMenuEntries", () => {
       "pin",
       "pullRequest",
       "drive",
-      "sep",
       "kill",
       "close",
     ]);
-    const entry = sessionMenuEntries({ status: "exited" }, createTranslator("de"), false, {
+    const entry = offered({ status: "exited" }, createTranslator("de"), false, {
       queue: null,
       stall: null,
       pullRequest: true,
@@ -36,16 +218,16 @@ describe("sessionMenuEntries", () => {
 
   it("offers backing up with Hangar Drive only where it can take the folder", () => {
     const keys = (drive: boolean | undefined) =>
-      sessionMenuEntries({ status: "running" }, t, false, {
+      offered({ status: "running" }, t, false, {
         queue: null,
         stall: null,
         ...(drive === undefined ? {} : { drive }),
       }).map((entry) => entry.key);
     expect(keys(undefined)).not.toContain("drive");
     expect(keys(false)).not.toContain("drive");
-    expect(keys(true)).toEqual(["rename", "marker", "pin", "drive", "sep", "kill", "close"]);
+    expect(keys(true)).toEqual(["rename", "marker", "pin", "drive", "kill", "close"]);
     const german = createTranslator("de");
-    const entry = sessionMenuEntries({ status: "exited" }, german, false, {
+    const entry = offered({ status: "exited" }, german, false, {
       queue: null,
       stall: null,
       drive: true,
@@ -54,20 +236,20 @@ describe("sessionMenuEntries", () => {
   });
 
   it("marks the Hangar Drive entry out with its logo and no other entry", () => {
-    const entries = sessionMenuEntries({ status: "running" }, t, false, {
+    const entries = offered({ status: "running" }, t, false, {
       queue: null,
       stall: null,
       drive: true,
     });
     const icons = entries.flatMap((entry) =>
-      entry.type === "action" && entry.icon !== undefined ? [[entry.key, entry.icon]] : [],
+      entry.icon !== undefined ? [[entry.key, entry.icon]] : [],
     );
     expect(icons).toEqual([["drive", "hangarDrive"]]);
   });
 
   it("offers a new note in Hangar Note only where it can start one, after Hangar Drive", () => {
     const entries = (note: boolean | undefined) =>
-      sessionMenuEntries({ status: "running" }, t, false, {
+      offered({ status: "running" }, t, false, {
         queue: null,
         stall: null,
         drive: true,
@@ -82,7 +264,6 @@ describe("sessionMenuEntries", () => {
       "pin",
       "drive",
       "note",
-      "sep",
       "kill",
       "close",
     ]);
@@ -91,7 +272,7 @@ describe("sessionMenuEntries", () => {
       "New note in Hangar Note",
       "hangarNote",
     ]);
-    const german = sessionMenuEntries({ status: "running" }, createTranslator("de"), false, {
+    const german = offered({ status: "running" }, createTranslator("de"), false, {
       queue: null,
       stall: null,
       note: true,
@@ -99,9 +280,9 @@ describe("sessionMenuEntries", () => {
     expect(german?.type === "action" ? german.label : "").toBe("Neue Notiz in Hangar Note");
   });
 
-  it("offers to set up the project only for a local project folder, after the note", () => {
+  it("offers to set up the project only for a local project folder, before the note", () => {
     const keys = (extras: { setup?: boolean; note?: boolean }) =>
-      sessionMenuEntries({ status: "running" }, t, false, {
+      offered({ status: "running" }, t, false, {
         queue: null,
         stall: null,
         ...extras,
@@ -111,13 +292,12 @@ describe("sessionMenuEntries", () => {
       "rename",
       "marker",
       "pin",
-      "note",
       "setup",
-      "sep",
+      "note",
       "kill",
       "close",
     ]);
-    const entry = sessionMenuEntries({ status: "exited" }, t, false, {
+    const entry = offered({ status: "exited" }, t, false, {
       queue: null,
       stall: null,
       setup: true,
@@ -126,26 +306,18 @@ describe("sessionMenuEntries", () => {
   });
 
   it("offers end process for a running session", () => {
-    const entries = sessionMenuEntries({ status: "running" }, t);
-    expect(entries.map((entry) => entry.key)).toEqual([
-      "rename",
-      "marker",
-      "pin",
-      "sep",
-      "kill",
-      "close",
-    ]);
+    const entries = offered({ status: "running" }, t);
+    expect(entries.map((entry) => entry.key)).toEqual(["rename", "marker", "pin", "kill", "close"]);
     const close = entries.at(-1);
     expect(close?.type === "action" ? close.label : "").toBe(t("session.killAndClose"));
   });
 
   it("offers restart for an ended session", () => {
-    const entries = sessionMenuEntries({ status: "exited" }, t);
+    const entries = offered({ status: "exited" }, t);
     expect(entries.map((entry) => entry.key)).toEqual([
       "rename",
       "marker",
       "pin",
-      "sep",
       "restart",
       "close",
     ]);
@@ -155,14 +327,14 @@ describe("sessionMenuEntries", () => {
 
   it("offers the commands entry only when the session has commands", () => {
     const keys = (hasCommands: boolean) =>
-      sessionMenuEntries({ status: "running" }, t, false, {
+      offered({ status: "running" }, t, false, {
         queue: null,
         stall: null,
         commands: hasCommands,
       }).map((entry) => entry.key);
     expect(keys(false)).not.toContain("commands");
-    expect(keys(true)).toEqual(["rename", "marker", "pin", "commands", "sep", "kill", "close"]);
-    const entry = sessionMenuEntries({ status: "running" }, t, false, {
+    expect(keys(true)).toEqual(["rename", "marker", "pin", "commands", "kill", "close"]);
+    const entry = offered({ status: "running" }, t, false, {
       queue: null,
       stall: null,
       commands: true,
@@ -172,7 +344,7 @@ describe("sessionMenuEntries", () => {
 
   it("offers the sub-agents only for sessions that have them", () => {
     const keys = (subAgents: boolean | undefined, shown = false) =>
-      sessionMenuEntries(
+      offered(
         subAgents === undefined ? { status: "running" } : { status: "running", subAgents },
         t,
         shown,
@@ -183,16 +355,14 @@ describe("sessionMenuEntries", () => {
       "rename",
       "marker",
       "pin",
+      "subAgents",
       "seen",
       "report",
-      "sep-sub-agents",
-      "subAgents",
-      "sep",
       "kill",
       "close",
     ]);
     const label = (shown: boolean) => {
-      const entry = sessionMenuEntries({ status: "running", subAgents: true }, t, shown).find(
+      const entry = offered({ status: "running", subAgents: true }, t, shown).find(
         (item) => item.key === "subAgents",
       );
       return entry?.type === "action" ? entry.label : "";
@@ -205,7 +375,7 @@ describe("sessionMenuEntries", () => {
 
   it("shows or hides the crew beside the sub-agents, only for sessions that have them", () => {
     const crew = (subAgents: boolean, crewShown: boolean | undefined) =>
-      sessionMenuEntries({ status: "running", subAgents }, t, false, {
+      offered({ status: "running", subAgents }, t, false, {
         queue: null,
         stall: null,
         ...(crewShown === undefined ? {} : { crewShown }),
@@ -215,7 +385,7 @@ describe("sessionMenuEntries", () => {
     expect(label(crew(true, true))).toBe(t("crew.hide"));
     expect(crew(false, false)).toBeUndefined();
     expect(crew(true, undefined)).toBeUndefined();
-    const keys = sessionMenuEntries({ status: "running", subAgents: true }, t, false, {
+    const keys = offered({ status: "running", subAgents: true }, t, false, {
       queue: null,
       stall: null,
       crewShown: false,
@@ -225,39 +395,30 @@ describe("sessionMenuEntries", () => {
 
   it("offers the handover only where the caller allows it, after the marker", () => {
     const keys = (handover: boolean) =>
-      sessionMenuEntries({ status: "running" }, t, false, {
+      offered({ status: "running" }, t, false, {
         queue: null,
         stall: null,
         handover,
       }).map((entry) => entry.key);
     expect(keys(false)).not.toContain("handover");
-    expect(keys(true)).toEqual(["rename", "marker", "pin", "handover", "sep", "kill", "close"]);
+    expect(keys(true)).toEqual(["rename", "marker", "pin", "handover", "kill", "close"]);
   });
 
-  it("offers sending to a partner only where the project has partners, after the handover", () => {
+  it("offers sending to a partner only where the project has partners, before the handover", () => {
     const keys = (partner: boolean) =>
-      sessionMenuEntries({ status: "running" }, t, false, {
+      offered({ status: "running" }, t, false, {
         queue: null,
         stall: null,
         handover: true,
         partner,
       }).map((entry) => entry.key);
     expect(keys(false)).not.toContain("partner");
-    expect(keys(true)).toEqual([
-      "rename",
-      "marker",
-      "pin",
-      "handover",
-      "partner",
-      "sep",
-      "kill",
-      "close",
-    ]);
+    expect(keys(true)).toEqual(["rename", "marker", "pin", "partner", "handover", "kill", "close"]);
   });
 
   it("offers the report only for programs whose transcript Hangar reads", () => {
     const report = (session: { status: "running" | "exited"; subAgents?: boolean }) =>
-      sessionMenuEntries(session, t).find((entry) => entry.key === "report");
+      offered(session, t).find((entry) => entry.key === "report");
     // Claude Code sessions with a conversation id, running or ended.
     for (const status of ["running", "exited"] as const) {
       const entry = report({ status, subAgents: true });
@@ -270,7 +431,7 @@ describe("sessionMenuEntries", () => {
 
   it("offers what the agent saw exactly where the report is offered", () => {
     const seen = (session: { status: "running" | "exited"; subAgents?: boolean }) =>
-      sessionMenuEntries(session, t).find((entry) => entry.key === "seen");
+      offered(session, t).find((entry) => entry.key === "seen");
     const entry = seen({ status: "running", subAgents: true });
     expect(entry?.type === "action" ? entry.label : "").toBe(t("seen.menu"));
     expect(seen({ status: "exited", subAgents: true })).toBeDefined();
@@ -307,33 +468,20 @@ describe("queued message entries", () => {
 
   it("shows queue, or edit and discard, before ending the process", () => {
     const keys = (queue: QueueOffer) =>
-      sessionMenuEntries({ status: "running" }, t, false, { queue, stall: null }).map(
-        (entry) => entry.key,
-      );
-    expect(keys(null)).toEqual(["rename", "marker", "pin", "sep", "kill", "close"]);
-    expect(keys("offer")).toEqual([
-      "rename",
-      "marker",
-      "pin",
-      "sep-queue",
-      "queue",
-      "sep",
-      "kill",
-      "close",
-    ]);
+      offered({ status: "running" }, t, false, { queue, stall: null }).map((entry) => entry.key);
+    expect(keys(null)).toEqual(["rename", "marker", "pin", "kill", "close"]);
+    expect(keys("offer")).toEqual(["rename", "marker", "pin", "queue", "kill", "close"]);
     expect(keys("queued")).toEqual([
       "rename",
       "marker",
       "pin",
-      "sep-queue",
       "queue",
       "discardQueue",
-      "sep",
       "kill",
       "close",
     ]);
     const label = (queue: QueueOffer) => {
-      const entry = sessionMenuEntries({ status: "running" }, t, false, {
+      const entry = offered({ status: "running" }, t, false, {
         queue,
         stall: null,
       }).find((item) => item.key === "queue");
@@ -353,27 +501,17 @@ describe("stall hint entries", () => {
   it("offer the last lines only for a session that is not on screen", () => {
     expect(stallOffer(true, true)).toEqual({ peek: false });
     const keys = (onScreen: boolean) =>
-      sessionMenuEntries({ status: "running" }, t, false, {
+      offered({ status: "running" }, t, false, {
         queue: null,
         stall: stallOffer(true, onScreen),
       }).map((entry) => entry.key);
-    expect(keys(false)).toEqual([
-      "rename",
-      "marker",
-      "pin",
-      "sep-stall",
-      "peek",
-      "interrupt",
-      "sep",
-      "kill",
-      "close",
-    ]);
+    expect(keys(false)).toEqual(["rename", "marker", "pin", "peek", "interrupt", "kill", "close"]);
     expect(keys(true)).not.toContain("peek");
     expect(keys(true)).toContain("interrupt");
   });
 
   it("names Ctrl+C in the UI language", () => {
-    const entry = sessionMenuEntries({ status: "running" }, createTranslator("de"), false, {
+    const entry = offered({ status: "running" }, createTranslator("de"), false, {
       queue: null,
       stall: { peek: false },
     }).find((item) => item.key === "interrupt");
@@ -382,46 +520,36 @@ describe("stall hint entries", () => {
 
   it("offers linking only where it works, and editing and unlinking to members", () => {
     const keys = (link: "link" | "member" | null | undefined) =>
-      sessionMenuEntries({ status: "running" }, t, false, {
+      offered({ status: "running" }, t, false, {
         queue: null,
         stall: null,
         partner: true,
         ...(link === undefined ? {} : { link }),
       }).map((entry) => entry.key);
-    expect(keys(undefined)).toEqual(["rename", "marker", "pin", "partner", "sep", "kill", "close"]);
+    expect(keys(undefined)).toEqual(["rename", "marker", "pin", "partner", "kill", "close"]);
     expect(keys(null)).toEqual(keys(undefined));
-    expect(keys("link")).toEqual([
-      "rename",
-      "marker",
-      "pin",
-      "partner",
-      "link",
-      "sep",
-      "kill",
-      "close",
-    ]);
+    expect(keys("link")).toEqual(["rename", "marker", "pin", "link", "partner", "kill", "close"]);
     expect(keys("member")).toEqual([
       "rename",
       "marker",
       "pin",
-      "partner",
       "linkEdit",
       "linkHistory",
       "unlink",
-      "sep",
+      "partner",
       "kill",
       "close",
     ]);
-    const labels = sessionMenuEntries({ status: "running" }, t, false, {
+    const labels = offered({ status: "running" }, t, false, {
       queue: null,
       stall: null,
       link: "member",
-    }).map((entry) => (entry.type === "action" ? entry.label : ""));
+    }).map((entry) => entry.label);
     expect(labels).toContain("Edit link group …");
     expect(labels).toContain("Link group history …");
     expect(labels).toContain("Unlink");
     const german = createTranslator("de");
-    const link = sessionMenuEntries({ status: "running" }, german, false, {
+    const link = offered({ status: "running" }, german, false, {
       queue: null,
       stall: null,
       link: "link",
@@ -432,7 +560,7 @@ describe("stall hint entries", () => {
   });
 
   it("offers a member of a group that can grow Link with … besides editing", () => {
-    const keys = sessionMenuEntries({ status: "running" }, t, false, {
+    const keys = offered({ status: "running" }, t, false, {
       queue: null,
       stall: null,
       link: "grow",
@@ -445,7 +573,6 @@ describe("stall hint entries", () => {
       "linkEdit",
       "linkHistory",
       "unlink",
-      "sep",
       "kill",
       "close",
     ]);
@@ -454,10 +581,10 @@ describe("stall hint entries", () => {
 
 describe("pin entry (ADR 0042)", () => {
   const entry = (pinned: boolean | undefined, language: "en" | "de" = "en") =>
-    sessionMenuEntries(
+    offered(
       { status: "running", ...(pinned === undefined ? {} : { pinned }) },
       createTranslator(language),
-    ).find((each) => each.type === "action" && each.key === "pin");
+    ).find((each) => each.key === "pin");
 
   it("offers to pin an unpinned session and to release a pinned one", () => {
     expect(entry(undefined)).toMatchObject({ label: "Pin to top" });

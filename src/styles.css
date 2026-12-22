@@ -3232,8 +3232,10 @@ h2 .beta-badge {
 }
 
 /* A session's commands: the built-in lists fit the smallest window, commands a profile adds
-   may not, so the menu scrolls inside the window like the model menu. */
-.command-menu {
+   may not, so the menu scrolls inside the window like the model menu. So does
+   the session menu: with every entry on offer it is slightly taller than the smallest window. */
+.command-menu,
+.session-menu {
   max-height: calc(100vh - 16px);
   overflow-y: auto;
 }

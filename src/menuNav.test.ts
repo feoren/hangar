@@ -199,6 +199,20 @@ describe("submenuPlace", () => {
     expect(submenuPlace({ left: 162, right: 560, top: 100 }, size, viewport).x).toBe(512);
   });
 
+  it("goes below or above the row instead of under the pointer where neither side has room", () => {
+    const row = { left: 162, right: 560 };
+    expect(submenuPlace({ ...row, top: 100, bottom: 130 }, size, viewport)).toEqual({
+      x: 512,
+      y: 132,
+    });
+    expect(submenuPlace({ ...row, top: 300, bottom: 330 }, size, viewport).y).toBe(148);
+    // Beside the level, the row's lower edge changes nothing.
+    expect(submenuPlace({ left: 10, right: 160, top: 100, bottom: 130 }, size, viewport)).toEqual({
+      x: 162,
+      y: 95,
+    });
+  });
+
   it("moves up from the lower edge and never above the upper one", () => {
     expect(submenuPlace({ left: 10, right: 160, top: 380 }, size, viewport).y).toBe(262);
     const tall = { width: 200, height: 404 };

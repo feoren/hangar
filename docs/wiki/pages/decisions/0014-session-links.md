@@ -103,7 +103,7 @@ Sending needs the agent to run a command.
     without a letter or digit gives `agent`. `hangar-send` ignores ASCII case in the name.
   - Selecting in the sidebar is Ctrl+click (Cmd+click on macOS) on a row that can be linked; a
     bar below the list shows the count and offers "Link" from two on. The session menu offers
-    "Link with …" only where another session could join, a member gets "Edit group" and
+    (under Collaboration) "Link with …" only where another session could join, a member gets "Edit group" and
     "Unlink". Joining an existing group was not offered at first; since 2026-11-23 it is (see
     "Adding sessions to a group").
   - The send route asks the link group first and the partner projects second; a linked sender
@@ -314,7 +314,7 @@ assume that.
   group to merge with) gets "Link with …" besides "Edit group" (`linkOffer` answers `grow`). The
   dialog then lists the groups to merge with, one click each, and the sessions in no group to add;
   the lead choice is left out, "Edit group" changes it.
-- **Discoverable.** "Link with …" in the session menu shows "Ctrl+click" (Cmd+click on macOS) in
+- **Discoverable.** "Link with …" in the session menu (Collaboration) shows "Ctrl+click" (Cmd+click on macOS) in
   the shortcut column (`selectClickLabel` in `src/shortcuts.ts`). The selection bar always shows
   "Link", turned off with one short line where it cannot work: one more session needed, or more
   than eight. A Ctrl+click on a session that cannot be linked (a shell, an ended one) selects

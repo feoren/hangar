@@ -43,7 +43,7 @@ session report), and the secret guard (ADR 0015) names kinds of secret without v
   16 most recently asked sessions; a request reads only what was appended. Limits: 1000 entries per
   file, 5000 per report, lines over 1 MiB are skipped by the tail reader (their call or result is
   missing). A limit or an unfinished file marks the report `partial`, and the dialog says so.
-- **Window:** the entry "What did the agent see?" in the session menu, offered exactly where the
+- **Window:** the entry "What did the agent see?" in the session menu (Agent), offered exactly where the
   report export is (the program keeps transcripts Hangar finds, `subAgents`). The dialog shows a
   summary, a search field, "Needs a look" first, then files and folders, commands and web; it reads
   again every 5 seconds while open. A click on a file of the project that was read or changed opens

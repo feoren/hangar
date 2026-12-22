@@ -383,7 +383,7 @@ leading `_`, at most 100 characters, empty becomes `session`; the extension is a
 `export_report(sessionId, title, suggestedName, utcOffsetMinutes, labels) -> string | null`
 (`src-tauri/src/report/`): the session's conversation as Markdown, read from the agent's own
 transcript, not the terminal. Only for sessions with `subAgents` (Claude Code with a conversation
-id); the context menu entry "Export as report" and the app menu's "Session > Export session > As report"
+id); the session menu's "Agent > Export as report" and the app menu's "Session > Export session > As report"
 (and with it quick access) are hidden for every other program. Codex is left out because its
 rollouts cannot be linked to a session ([[session-report-transcripts]]).
 - Content: title, program, working folder, branch (`gitBranch` of the newest record, else HEAD),
@@ -577,10 +577,17 @@ request). Right click opens the menu. No window capability is needed for hiding;
     As built (`src/marker.ts`): a fixed palette of eight colors plus none, stored lowercase; emoji
     is free text of 1 to 16 bytes without control characters, with eight quick picks. Opened from
     the session menu (right click or context menu key on a session, right click on a pane
-    header) and File, Marker. Invalid stored values are dropped, the session is kept. The pane
+    header) and the app menu's Session > Marker. Invalid stored values are dropped, the session is kept. The pane
     header never takes the focus (mouse down is prevented), so every key after a click on it,
     Ctrl+C included, still reaches the program; by keyboard the session menu opens from the
     sidebar row.
+    The session menu's arrangement (`SESSION_MENU_LAYOUT` in `src/sessionMenu.ts`): rename, marker
+    and pin, then help while the session hangs and the queued message, then the program's commands
+    and three submenus, last restart or stop and close. Collaboration holds linking, the partner
+    message and the handover; Agent the sub-agents, the crew, what the agent saw and the report;
+    Project the pull request, the setup, Hangar Drive and Hangar Note. A submenu with a single entry
+    shows it directly. A submenu (`PopupMenu`) goes right of the menu, left where the right has no
+    room, and below or above its row where neither has, so it never opens under the pointer.
 14. **Taskbar badge**: number of waiting sessions as an overlay icon (Windows) or badge count.
     As built (`src/taskbarBadge.ts`, `src/badgeImage.ts`): no setting of its own; it follows the
     attention setting (without attention the count is 0). Windows draws a 32 px disc in the
@@ -858,7 +865,7 @@ menu paste uses the clipboard plugin.
       `SubAgentSource` ([[subagent-transcripts]]).
     As built, frontend (`src/subAgents.ts`, `src/useSubAgents.ts`, `src/SubAgentPane.tsx`),
     reworked 2026-11-11 on the owner's request (one sub-agent at a time, its full activity, and
-    finished ones removable): "Show sub-agents" sits in the session menu (sidebar row, rail, pane
+    finished ones removable): "Show sub-agents" sits in the session menu under Agent (sidebar row, rail, pane
     header) and in quick access, only when `subAgents` is true (or the view is open, then it
     reads "Hide sub-agents"). Opening it makes the session active; the body then always uses
     `pair`: the session's terminal in the main zone (so the main agent stays in sight and can be

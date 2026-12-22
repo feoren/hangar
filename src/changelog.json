@@ -228,6 +228,20 @@
         "zh": "菜单更清爽：“会话”和“工具”成为独立分组，贴靠布局和字号移入子菜单。快速访问仍可找到所有功能。"
       },
       {
+        "de": "Kürzeres Menü per Rechtsklick auf eine Session: Zusammenarbeit, Agent und Projekt sind jetzt Untermenüs, alles Dringende bleibt mit einem Klick erreichbar.",
+        "en": "Shorter right-click menu for sessions: Collaboration, Agent and Project are submenus now, everything urgent stays one click away.",
+        "el": "Μικρότερο μενού με δεξί κλικ σε συνεδρία: «Συνεργασία», «Πράκτορας» και «Έργο» είναι υπομενού, τα επείγοντα μένουν ένα κλικ μακριά.",
+        "es": "Menú más corto al hacer clic derecho en una sesión: «Colaboración», «Agente» y «Proyecto» son submenús; lo urgente sigue a un clic.",
+        "fr": "Menu du clic droit plus court sur une session : « Collaboration », « Agent » et « Projet » sont des sous-menus, l'urgent reste à un clic.",
+        "it": "Menu più corto con clic destro su una sessione: «Collaborazione», «Agente» e «Progetto» sono sottomenu, le cose urgenti restano a un clic.",
+        "ja": "セッションの右クリックメニューを短縮：「共同作業」「エージェント」「プロジェクト」はサブメニューになり、急ぎの操作は今までどおりワンクリックです。",
+        "pl": "Krótsze menu po kliknięciu sesji prawym przyciskiem: „Współpraca”, „Agent” i „Projekt” to podmenu, pilne rzeczy są nadal o jedno kliknięcie.",
+        "pt": "Menu mais curto ao clicar com o botão direito numa sessão: «Colaboração», «Agente» e «Projeto» são submenus; o urgente continua a um clique.",
+        "ru": "Меню по правому щелчку на сеансе короче: «Совместная работа», «Агент» и «Проект» теперь подменю, всё срочное по-прежнему в один щелчок.",
+        "tr": "Oturuma sağ tıklayınca açılan menü kısaldı: “İş birliği”, “Ajan” ve “Proje” alt menü oldu, acil olanlar yine tek tık uzağında.",
+        "zh": "会话的右键菜单更短：“协作”“智能体”和“项目”成为子菜单，紧急操作仍然一键可达。"
+      },
+      {
         "de": "Magnitude ist der sechste lokale Modellserver: Hangar findet ihn von selbst und startet Claude Code, Codex CLI und Aider mit seinen Modellen.",
         "en": "Magnitude is the sixth local model server: Hangar finds it by itself and starts Claude Code, Codex CLI and Aider with its models.",
         "el": "Το Magnitude είναι ο έκτος τοπικός διακομιστής μοντέλων: το Hangar τον βρίσκει μόνο του και ξεκινά το Claude Code, το Codex CLI και το Aider με τα μοντέλα του.",

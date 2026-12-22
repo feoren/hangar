@@ -252,7 +252,13 @@ import {
 } from "./partners";
 import type { PartnerActions } from "./ProjectPartners";
 import { noteExcerpt } from "./noteText";
-import { queueOffer, sessionMenuEntries, stallOffer, type SessionAction } from "./sessionMenu";
+import {
+  queueOffer,
+  sessionMenuEntries,
+  stallOffer,
+  type SessionAction,
+  type SessionMenuLeaf,
+} from "./sessionMenu";
 import { canExportReport, reportLabels, utcOffsetMinutes } from "./sessionReport";
 import {
   bindRecap,
@@ -7811,6 +7817,22 @@ export function App() {
     const own = projectOfSession(partnerBook, session);
     return own === undefined ? [] : partnersOf(partnerBook, own.name);
   };
+  /** An entry of the session menu or one of its submenus with what it does for session `id`. */
+  const sessionItem = (entry: SessionMenuLeaf, id: number): PopupItem => {
+    if (entry.type === "separator") return entry;
+    const action = entry.key;
+    const anchor = sessionMenu === null ? null : { x: sessionMenu.x, y: sessionMenu.y };
+    const { icon, ...shown } = entry;
+    return {
+      ...shown,
+      // A leading icon only where the menu marks an entry out (sessionMenu.ts `icon`).
+      ...(icon === "hangarDrive" ? { icon: <HangarDriveLogo size={14} /> } : {}),
+      ...(icon === "hangarNote" ? { icon: <HangarNoteLogo size={14} /> } : {}),
+      run: () => {
+        runSessionAction(action, id, anchor);
+      },
+    };
+  };
   const sessionItems: PopupItem[] =
     menuSession === undefined
       ? []
@@ -7844,19 +7866,15 @@ export function App() {
           // Only for a session with a local project folder.
           setup: setupFolders.has(menuSession.id),
         }).map((entry): PopupItem => {
-          if (entry.type === "separator") return entry;
-          const action = entry.key;
-          const id = menuSession.id;
-          const anchor = sessionMenu === null ? null : { x: sessionMenu.x, y: sessionMenu.y };
-          const { icon, ...shown } = entry;
+          if (entry.type !== "submenu") return sessionItem(entry, menuSession.id);
+          const items = entry.items.map((item) => sessionItem(item, menuSession.id));
           return {
-            ...shown,
-            // A leading icon only where the menu marks an entry out (sessionMenu.ts `icon`).
-            ...(icon === "hangarDrive" ? { icon: <HangarDriveLogo size={14} /> } : {}),
-            ...(icon === "hangarNote" ? { icon: <HangarNoteLogo size={14} /> } : {}),
-            run: () => {
-              runSessionAction(action, id, anchor);
-            },
+            type: "action",
+            key: entry.key,
+            label: entry.label,
+            opensSubmenu: true,
+            submenu: { label: entry.label, items },
+            run: () => undefined,
           };
         });
 
@@ -10500,6 +10518,7 @@ export function App() {
         {sessionMenu !== null && menuSession !== undefined && (
           <PopupMenu
             items={sessionItems}
+            className="session-menu"
             label={t("session.menu")}
             position={sessionMenu}
             onClose={() => {

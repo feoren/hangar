@@ -167,3 +167,100 @@ describe("removing a row", () => {
     expect(document.activeElement?.textContent).toContain("alpha");
   });
 });
+
+describe("a menu with submenus, like the session menu", () => {
+  const link = vi.fn();
+  const onClose = vi.fn();
+  const base: PopupItem[] = [
+    { type: "action", key: "rename", label: "Rename", run },
+    {
+      type: "action",
+      key: "collaboration",
+      label: "Collaboration",
+      opensSubmenu: true,
+      submenu: {
+        label: "Collaboration",
+        items: [
+          { type: "action", key: "link", label: "Link with", run: link },
+          { type: "action", key: "partner", label: "Send to partner", run },
+        ],
+      },
+      run,
+    },
+    { type: "action", key: "close", label: "Close", run },
+  ];
+
+  const show = (items: PopupItem[]) => {
+    root ??= createRoot(host);
+    act(() => {
+      root?.render(
+        <I18nContext.Provider value={createTranslator("en")}>
+          <PopupMenu items={items} label="Session" position={{ x: 0, y: 0 }} onClose={onClose} />
+        </I18nContext.Provider>,
+      );
+    });
+  };
+  const press = (key: string) => {
+    act(() => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    });
+  };
+  const focused = () => document.activeElement?.querySelector(".menu-label")?.textContent;
+  const submenu = () => document.querySelector(".popup-submenu");
+
+  beforeEach(() => {
+    link.mockClear();
+    onClose.mockClear();
+  });
+
+  it("opens with Right, Enter and Space and closes one level with Left and Escape", () => {
+    show(base);
+    press("ArrowDown");
+    expect(focused()).toBe("Collaboration");
+    expect(submenu()).toBeNull();
+    for (const [open, close] of [
+      ["ArrowRight", "ArrowLeft"],
+      ["Enter", "Escape"],
+      [" ", "Escape"],
+    ] as const) {
+      press(open);
+      expect(focused()).toBe("Link with");
+      expect(submenu()?.getAttribute("aria-label")).toBe("Collaboration");
+      press(close);
+      expect(submenu()).toBeNull();
+      expect(focused()).toBe("Collaboration");
+    }
+    expect(onClose).not.toHaveBeenCalled();
+    press("Escape");
+    expect(onClose).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("runs an entry of the submenu and closes the whole menu", () => {
+    show(base);
+    press("c");
+    press("ArrowRight");
+    press("Enter");
+    expect(link).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith("action");
+  });
+
+  it("keeps the focus in the submenu when rows appear above its row", () => {
+    show(base);
+    press("ArrowDown");
+    press("ArrowRight");
+    press("ArrowDown");
+    expect(focused()).toBe("Send to partner");
+    show([{ type: "action", key: "interrupt", label: "Send Ctrl+C", run }, ...base]);
+    expect(focused()).toBe("Send to partner");
+    press("ArrowLeft");
+    expect(focused()).toBe("Collaboration");
+  });
+
+  it("keeps the keyboard in the menu when the submenu with the focus goes", () => {
+    show(base);
+    press("ArrowDown");
+    press("ArrowRight");
+    show(base.filter((item) => item.key !== "collaboration"));
+    expect(focused()).toBe("Rename");
+  });
+});

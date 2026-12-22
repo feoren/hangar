@@ -155,7 +155,7 @@ Option 3, sub-agents by **b**, and a template file of its own.
   on this machine (localStorage, at most 200 folders). When the project's `HANGAR.md` is not
   allowed, the bar offers "Read" instead (the review dialog); closing it hides it for this text
   only, so a changed file is offered again. The setup dialog names a held back file with the same
-  link. Closing an offer never allows anything. Always in the session menu ("Set up
+  link. Closing an offer never allows anything. Always in the session menu (Project > "Set up
   project ...") for a session with a local folder, also once a setup exists: the dialog then
   shows what is unchanged and what could be added. Both only while the HANGAR.md switch is on,
   since the project's file reaches the agents through it alone; the bar only above a program the

@@ -7,6 +7,7 @@ import {
   menuCommand,
   reorderDrop,
   secondaryCommand,
+  submenuPlace,
   type NavEntry,
 } from "./menuNav";
 import { beyondThreshold } from "./sessionDrag";
@@ -123,6 +124,14 @@ export interface PopupFilter {
   onChange: (value: string) => void;
 }
 
+/** The menu level a submenu goes beside (left, right) and the row it belongs to (top, bottom). */
+interface SubmenuAnchor {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 interface Props {
   items: readonly PopupItem[];
   filter?: PopupFilter | undefined;
@@ -135,6 +144,11 @@ interface Props {
    * edge goes to this y instead (above the button) rather than covering the button.
    */
   flipAbove?: number;
+  /**
+   * The menu is a submenu: it goes beside this level and its row (menuNav.ts `submenuPlace`)
+   * instead of to `position`.
+   */
+  beside?: SubmenuAnchor;
   className?: string;
   /** Button that opens the menu: clicking it toggles instead of closing and reopening. */
   anchor?: React.RefObject<HTMLElement | null>;
@@ -174,9 +188,10 @@ interface RowDrag {
 }
 
 /**
- * Floating single-level menu (terminal context menu, program picker of the collapsed sidebar,
- * folder menu). Same keyboard control as the app menu: focus on the first entry, arrows, Home,
- * End, first letter, Enter, Escape; Right and Left reach a row's buttons.
+ * Floating menu (terminal and session context menu, program picker of the collapsed sidebar,
+ * folder menu); a row can open a submenu beside it. Same keyboard control as the app menu: focus on
+ * the first entry, arrows, Home, End, first letter, Enter, Escape; Right and Left reach a row's
+ * buttons or its submenu.
  */
 export function PopupMenu({
   items,
@@ -184,6 +199,7 @@ export function PopupMenu({
   label,
   position,
   flipAbove,
+  beside,
   className,
   anchor,
   autoFocus = true,
@@ -219,7 +235,7 @@ export function PopupMenu({
   const [submenu, setSubmenu] = useState<{
     key: string;
     focus: boolean;
-    place: { x: number; y: number; flipAbove: number };
+    place: SubmenuAnchor;
   } | null>(null);
   /** A submenu waiting to open, switch or close while the pointer moves. */
   const submenuTimer = useRef<number | null>(null);
@@ -242,17 +258,17 @@ export function PopupMenu({
     const element = panel.current;
     if (element) {
       const rect = element.getBoundingClientRect();
+      const size = { width: rect.width, height: rect.height };
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
       const fitsBelow = position.y + rect.height + 8 <= window.innerHeight;
       const start =
         !fitsBelow && flipAbove !== undefined
           ? { x: position.x, y: flipAbove - rect.height }
           : position;
       setPlaced(
-        fitInViewport(
-          start,
-          { width: rect.width, height: rect.height },
-          { width: window.innerWidth, height: window.innerHeight },
-        ),
+        beside === undefined
+          ? fitInViewport(start, size, viewport)
+          : submenuPlace(beside, size, viewport),
       );
     }
     if (autoFocus) {
@@ -309,12 +325,17 @@ export function PopupMenu({
     }
     const rect = row.getBoundingClientRect();
     const own = panel.current?.getBoundingClientRect();
-    // Beside the whole menu, level with the row: the panel's padding and border line up.
     submenuKey.current = item.key;
     setSubmenu({
       key: item.key,
       focus,
-      place: { x: (own?.right ?? rect.right) + 2, y: rect.top - 5, flipAbove: rect.bottom + 5 },
+      // Beside the whole menu, level with the row.
+      place: {
+        left: own?.left ?? rect.left,
+        right: own?.right ?? rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+      },
     });
   };
 
@@ -360,15 +381,28 @@ export function PopupMenu({
       setSecondaryAt(-1);
       return;
     }
-    const index = items.findIndex((item) => item.key === focusKey.current);
-    if (index < 0) return;
+    const found = items.findIndex((item) => item.key === focusKey.current);
     const active = document.activeElement;
+    // The focused entry went (a state it depended on changed): the keyboard goes to the first one.
+    const gone = found < 0;
+    if (gone && active !== null && active !== document.body) return;
+    const index = gone ? firstIndex(entries) : found;
+    if (index < 0) return;
     // A menu that has not taken the focus yet leaves it where it is.
     if (!autoFocus && !(active instanceof Node && panel.current?.contains(active) === true)) {
       return;
     }
+    // The focus is inside the row's open submenu: the row may move, the focus stays there.
+    if (
+      submenuKey.current === focusKey.current &&
+      active?.closest(".menu-panel") !== panel.current &&
+      panel.current?.contains(active) === true
+    ) {
+      setCurrent(index);
+      return;
+    }
     const lost = active === null || active === document.body || active === panel.current;
-    if (index !== current || lost) focusAt(index, secondaryAt);
+    if (index !== current || lost) focusAt(index, gone ? -1 : secondaryAt);
     // Only when the items change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
@@ -739,8 +773,8 @@ export function PopupMenu({
                 key={subOpen.focus ? "focus" : "hover"}
                 items={sub.items}
                 label={sub.label}
-                position={subOpen.place}
-                flipAbove={subOpen.place.flipAbove}
+                position={{ x: subOpen.place.right, y: subOpen.place.top }}
+                beside={subOpen.place}
                 className="popup-submenu"
                 anchor={panel}
                 autoFocus={subOpen.focus}

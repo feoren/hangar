@@ -129,7 +129,7 @@ updated: 2026-12-08
 
 ## Handover
 
-- Session menu "Hand over to …" for agent sessions (not shells, not updates), and only while
+- Session menu, Collaboration > "Hand over to …" for agent sessions (not shells, not updates), and only while
   another installed agent can take over; otherwise the entry is hidden. The dialog lists the
   other installed agents; "Request summary" (running and not working) pastes a summary request
   with Enter into the old session.

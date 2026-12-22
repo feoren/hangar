@@ -2789,3 +2789,7 @@ Pages changed: [[agent-gate-adapters]], [[agent-gate-end-to-end-measurement]].
 ## [2026-12-22] ingest | Magnitude as the sixth local model server
 Measured 0.3.48 on Windows with five agent programs. It answers unknown model names with another model, so Hangar checks the model list before every process start.
 Pages changed: [[magnitude-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], index.
+
+## [2026-12-22] update | The session menu with three submenus
+The menu on a session could reach over 20 entries. What is needed often or in a hurry stays on the first level (at most 13 rows); linking, partner message and handover moved to "Collaboration", sub-agents, crew, what the agent saw and the report to "Agent", pull request, setup, Hangar Drive and Hangar Note to "Project". Nothing was dropped and no condition changed. Submenus of the floating menu now open to the left at the right window edge instead of covering their menu.
+Pages changed: [[0014-session-links]], [[0033-project-setup]], [[0047-what-the-agent-saw]], [[agent-workflow-features]], [[costs-and-handover]].

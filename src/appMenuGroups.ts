@@ -122,8 +122,8 @@ export type MenuEntry = MenuItem | readonly MenuItem[] | null;
 export type AppMenuEntries = Readonly<Record<AppMenuEntryId, MenuEntry>>;
 
 /** Drops dividers at the ends and all but one of several in a row. */
-function tidy(items: readonly MenuItem[]): MenuItem[] {
-  const out: MenuItem[] = [];
+export function tidyDividers<Item extends { type: string }>(items: readonly Item[]): Item[] {
+  const out: Item[] = [];
   for (const item of items) {
     if (item.type === "separator" && (out.length === 0 || out.at(-1)?.type === "separator")) {
       continue;
@@ -144,7 +144,7 @@ export function arrangeMenu<Id extends string>(
   t: Translate,
 ): MenuGroup[] {
   const fill = (slots: readonly Slot<Id>[]): MenuItem[] =>
-    tidy(
+    tidyDividers(
       slots.flatMap((slot): readonly MenuItem[] => {
         if (typeof slot === "object") {
           const items = fill(slot.slots);

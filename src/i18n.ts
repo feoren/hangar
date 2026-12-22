@@ -120,6 +120,7 @@ const de = {
 
   "session.newName": "Neuer Name",
   "session.rename": "Umbenennen",
+  "session.collaboration": "Zusammenarbeit",
   "session.openDevServer": "{url} im Browser öffnen",
   "session.restart": "Neu starten",
   "session.kill": "Prozess beenden",
@@ -3894,6 +3895,7 @@ const en: Record<MessageKey, string> = {
 
   "session.newName": "New name",
   "session.rename": "Rename",
+  "session.collaboration": "Collaboration",
   "session.openDevServer": "Open {url} in the browser",
   "session.restart": "Restart",
   "session.kill": "Stop process",
@@ -7591,6 +7593,7 @@ const el: Record<MessageKey, string> = {
 
   "session.newName": "Νέο όνομα",
   "session.rename": "Μετονομασία",
+  "session.collaboration": "Συνεργασία",
   "session.openDevServer": "Άνοιξε το {url} στον περιηγητή",
   "session.restart": "Επανεκκίνηση",
   "session.kill": "Τερματισμός διεργασίας",
@@ -11413,6 +11416,7 @@ const es: Record<MessageKey, string> = {
 
   "session.newName": "Nuevo nombre",
   "session.rename": "Cambiar nombre",
+  "session.collaboration": "Colaboración",
   "session.openDevServer": "Abrir {url} en el navegador",
   "session.restart": "Reiniciar",
   "session.kill": "Detener proceso",
@@ -15187,6 +15191,7 @@ const fr: Record<MessageKey, string> = {
 
   "session.newName": "Nouveau nom",
   "session.rename": "Renommer",
+  "session.collaboration": "Collaboration",
   "session.openDevServer": "Ouvrir {url} dans le navigateur",
   "session.restart": "Redémarrer",
   "session.kill": "Arrêter le processus",
@@ -18999,6 +19004,7 @@ const it: Record<MessageKey, string> = {
 
   "session.newName": "Nuovo nome",
   "session.rename": "Rinomina",
+  "session.collaboration": "Collaborazione",
   "session.openDevServer": "Apri {url} nel browser",
   "session.restart": "Riavvia",
   "session.kill": "Termina processo",
@@ -22771,6 +22777,7 @@ const ja: Record<MessageKey, string> = {
 
   "session.newName": "新しい名前",
   "session.rename": "名前を変更",
+  "session.collaboration": "共同作業",
   "session.openDevServer": "{url} をブラウザーで開く",
   "session.restart": "再起動",
   "session.kill": "プロセスを終了",
@@ -26536,6 +26543,7 @@ const pl: Record<MessageKey, string> = {
 
   "session.newName": "Nowa nazwa",
   "session.rename": "Zmień nazwę",
+  "session.collaboration": "Współpraca",
   "session.openDevServer": "Otwórz {url} w przeglądarce",
   "session.restart": "Uruchom ponownie",
   "session.kill": "Zakończ proces",
@@ -30271,6 +30279,7 @@ const pt: Record<MessageKey, string> = {
 
   "session.newName": "Novo nome",
   "session.rename": "Renomear",
+  "session.collaboration": "Colaboração",
   "session.openDevServer": "Abrir {url} no navegador",
   "session.restart": "Reiniciar",
   "session.kill": "Encerrar processo",
@@ -34022,6 +34031,7 @@ const ru: Record<MessageKey, string> = {
 
   "session.newName": "Новое имя",
   "session.rename": "Переименовать",
+  "session.collaboration": "Совместная работа",
   "session.openDevServer": "Открыть {url} в браузере",
   "session.restart": "Перезапустить",
   "session.kill": "Завершить процесс",
@@ -37744,6 +37754,7 @@ const tr: Record<MessageKey, string> = {
 
   "session.newName": "Yeni ad",
   "session.rename": "Yeniden adlandır",
+  "session.collaboration": "İş birliği",
   "session.openDevServer": "{url} adresini tarayıcıda aç",
   "session.restart": "Yeniden başlat",
   "session.kill": "İşlemi sonlandır",
@@ -41443,6 +41454,7 @@ const zh: Record<MessageKey, string> = {
 
   "session.newName": "新名称",
   "session.rename": "重命名",
+  "session.collaboration": "协作",
   "session.openDevServer": "在浏览器中打开 {url}",
   "session.restart": "重启",
   "session.kill": "结束进程",
