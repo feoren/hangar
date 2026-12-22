@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::kimi_hook::{EntryProblem, EntryView};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{Emitter as _, Manager as _, State};
@@ -4597,6 +4598,23 @@ pub async fn command_guard_info(gate: State<'_, GateService>) -> Result<GuardInf
     tauri::async_runtime::spawn_blocking(move || gate.command_guard_info())
         .await
         .map_err(|error| error.to_string())
+}
+
+/// Hangar's entry in Kimi Code's configuration (`kimi_hook.rs`). On a blocking thread: it reads
+/// the file and searches the PATH.
+#[tauri::command]
+pub async fn kimi_hook(app: tauri::AppHandle) -> Result<EntryView, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<SessionManager>().kimi_hook())
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// The person's switch for that entry. The error is a kind the window has a text for.
+#[tauri::command]
+pub async fn set_kimi_hook(app: tauri::AppHandle, on: bool) -> Result<EntryView, EntryProblem> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<SessionManager>().set_kimi_hook(on))
+        .await
+        .unwrap_or(Err(EntryProblem::WriteFailed))
 }
 
 // Hangar account (account.rs, account_service.rs). Contract: hangar-account-api.md. Every change

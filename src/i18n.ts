@@ -3452,6 +3452,21 @@ const de = {
   "start.unavailable": "{count} Agenten nicht verfügbar",
   "start.blockVersionUnknown": "Version nicht lesbar: Installation prüfen",
   "start.blockVersionOld": "Version {installed}, Team ab {min}: aktualisieren",
+  "settings.kimiHook": "Kimi Code als Team-Session",
+  "settings.kimiHookHelp":
+    "Hangar trägt dafür dauerhaft einen markierten Hook in deine Kimi-Konfiguration ein. Außerhalb von Team-Sessions bewirkt er nichts, Ausschalten entfernt ihn.",
+  "settings.kimiHookFile": "Betroffene Datei: {file}",
+  "settings.kimiHookChanged":
+    "Der Eintrag wurde verändert. Schalte aus und wieder ein, um ihn zu erneuern.",
+  "settings.kimiHookUnreadable": "Hangar kann {file} nicht lesen und ändert die Datei nicht.",
+  "settings.kimiHookNotToml": "{file} ist kein gültiges TOML. Hangar ändert die Datei nicht.",
+  "settings.kimiHookInvalidHooks":
+    "Hangar kennt einen Hook in {file} nicht oder er ist ungültig. Korrigiere ihn zuerst.",
+  "settings.kimiHookLayout":
+    "Hangar kann die Hooks in {file} so nicht ändern. Schreibe sie als [[hooks]]-Blöcke.",
+  "settings.kimiHookWriteFailed": "{file} ließ sich nicht schreiben.",
+  "settings.kimiHookInUse": "Beende zuerst die laufende Team-Session mit Kimi Code.",
+  "start.blockHookEntry": "Unter Einstellungen > Sicherheit einschalten",
   "start.blockAdmin": "Einstellungen des Administrators stehen im Weg",
   "start.blockFixedFolder": "Fester Arbeitsordner im Profil: in den Einstellungen leeren",
   "team.tasks.title": "Aufgaben",
@@ -7178,6 +7193,20 @@ const en: Record<MessageKey, string> = {
   "start.unavailable": "{count} agents not available",
   "start.blockVersionUnknown": "Version unreadable: check the installation",
   "start.blockVersionOld": "Version {installed}, team from {min}: update it",
+  "settings.kimiHook": "Kimi Code as a team session",
+  "settings.kimiHookHelp":
+    "For this, Hangar keeps one marked hook in your Kimi configuration. Outside team sessions it does nothing, and switching off removes it.",
+  "settings.kimiHookFile": "File: {file}",
+  "settings.kimiHookChanged": "The entry was changed. Switch off and on again to renew it.",
+  "settings.kimiHookUnreadable": "Hangar cannot read {file} and leaves it unchanged.",
+  "settings.kimiHookNotToml": "{file} is not valid TOML. Hangar leaves it unchanged.",
+  "settings.kimiHookInvalidHooks":
+    "Hangar does not know a hook in {file}, or it is invalid. Fix it first.",
+  "settings.kimiHookLayout":
+    "Hangar cannot change the hooks as {file} writes them. Write them as [[hooks]] blocks.",
+  "settings.kimiHookWriteFailed": "{file} could not be written.",
+  "settings.kimiHookInUse": "First end the running Kimi Code team session.",
+  "start.blockHookEntry": "Switch it on under Settings > Security",
   "start.blockAdmin": "Administrator settings are in the way",
   "start.blockFixedFolder": "Fixed working folder in the profile: clear it in Settings",
   "team.tasks.title": "Tasks",
@@ -10994,6 +11023,21 @@ const el: Record<MessageKey, string> = {
   "start.unavailable": "Μη διαθέσιμοι πράκτορες: {count}",
   "start.blockVersionUnknown": "Η έκδοση δεν διαβάζεται: έλεγξε την εγκατάσταση",
   "start.blockVersionOld": "Έκδοση {installed}, ομάδα από {min}: ενημέρωσέ τον",
+  "settings.kimiHook": "Kimi Code ως ομαδική συνεδρία",
+  "settings.kimiHookHelp":
+    "Γι’ αυτό το Hangar κρατά μόνιμα ένα σημειωμένο hook στη διαμόρφωση του Kimi. Εκτός ομαδικών συνεδριών δεν κάνει τίποτα και η απενεργοποίηση το αφαιρεί.",
+  "settings.kimiHookFile": "Αρχείο: {file}",
+  "settings.kimiHookChanged":
+    "Η εγγραφή άλλαξε. Απενεργοποίησε και ενεργοποίησε ξανά για να ανανεωθεί.",
+  "settings.kimiHookUnreadable": "Το Hangar δεν μπορεί να διαβάσει το {file} και δεν το αλλάζει.",
+  "settings.kimiHookNotToml": "Το {file} δεν είναι έγκυρο TOML. Το Hangar δεν το αλλάζει.",
+  "settings.kimiHookInvalidHooks":
+    "Το Hangar δεν αναγνωρίζει ένα hook στο {file} ή αυτό δεν είναι έγκυρο. Διόρθωσέ το πρώτα.",
+  "settings.kimiHookLayout":
+    "Το Hangar δεν μπορεί να αλλάξει τα hooks όπως γράφονται στο {file}. Γράψε τα ως ενότητες [[hooks]].",
+  "settings.kimiHookWriteFailed": "Δεν ήταν δυνατή η εγγραφή του {file}.",
+  "settings.kimiHookInUse": "Τερμάτισε πρώτα την ομαδική συνεδρία Kimi Code που εκτελείται.",
+  "start.blockHookEntry": "Ενεργοποίησέ το στις Ρυθμίσεις > Ασφάλεια",
   "start.blockAdmin": "Ρυθμίσεις διαχειριστή εμποδίζουν",
   "start.blockFixedFolder": "Σταθερός φάκελος εργασίας στο προφίλ: άδειασέ τον στις Ρυθμίσεις",
   "team.tasks.title": "Εργασίες",
@@ -14789,6 +14833,21 @@ const es: Record<MessageKey, string> = {
   "start.unavailable": "{count} agentes no disponibles",
   "start.blockVersionUnknown": "Versión ilegible: revisa la instalación",
   "start.blockVersionOld": "Versión {installed}, equipo desde {min}: actualízalo",
+  "settings.kimiHook": "Kimi Code como sesión de equipo",
+  "settings.kimiHookHelp":
+    "Para ello Hangar mantiene un hook marcado en tu configuración de Kimi. Fuera de las sesiones de equipo no hace nada, y al desactivarlo se elimina.",
+  "settings.kimiHookFile": "Archivo: {file}",
+  "settings.kimiHookChanged":
+    "La entrada se ha modificado. Desactiva y vuelve a activar para renovarla.",
+  "settings.kimiHookUnreadable": "Hangar no puede leer {file} y no lo modifica.",
+  "settings.kimiHookNotToml": "{file} no es TOML válido. Hangar no lo modifica.",
+  "settings.kimiHookInvalidHooks":
+    "Hangar no reconoce un hook de {file} o este no es válido. Corrígelo primero.",
+  "settings.kimiHookLayout":
+    "Hangar no puede cambiar los hooks tal como están en {file}. Escríbelos como bloques [[hooks]].",
+  "settings.kimiHookWriteFailed": "No se pudo escribir {file}.",
+  "settings.kimiHookInUse": "Termina primero la sesión de equipo de Kimi Code en curso.",
+  "start.blockHookEntry": "Actívalo en Configuración > Seguridad",
   "start.blockAdmin": "La configuración del administrador lo impide",
   "start.blockFixedFolder": "Carpeta de trabajo fija en el perfil: vacíala en Ajustes",
   "team.tasks.title": "Tareas",
@@ -18605,6 +18664,21 @@ const fr: Record<MessageKey, string> = {
   "start.unavailable": "{count} agents indisponibles",
   "start.blockVersionUnknown": "Version illisible : vérifie l'installation",
   "start.blockVersionOld": "Version {installed}, équipe dès {min} : mets-le à jour",
+  "settings.kimiHook": "Kimi Code en session d’équipe",
+  "settings.kimiHookHelp":
+    "Pour cela, Hangar garde un hook marqué dans ta configuration Kimi. Hors des sessions d’équipe il ne fait rien, et le désactiver le retire.",
+  "settings.kimiHookFile": "Fichier : {file}",
+  "settings.kimiHookChanged":
+    "L’entrée a été modifiée. Désactive puis réactive pour la renouveler.",
+  "settings.kimiHookUnreadable": "Hangar ne peut pas lire {file} et ne le modifie pas.",
+  "settings.kimiHookNotToml": "{file} n’est pas un TOML valide. Hangar ne le modifie pas.",
+  "settings.kimiHookInvalidHooks":
+    "Hangar ne reconnaît pas un hook de {file} ou celui-ci est invalide. Corrige-le d’abord.",
+  "settings.kimiHookLayout":
+    "Hangar ne peut pas modifier les hooks tels qu’ils sont écrits dans {file}. Écris-les en blocs [[hooks]].",
+  "settings.kimiHookWriteFailed": "Impossible d’écrire {file}.",
+  "settings.kimiHookInUse": "Termine d’abord la session d’équipe Kimi Code en cours.",
+  "start.blockHookEntry": "À activer dans Paramètres > Sécurité",
   "start.blockAdmin": "Les réglages de l'administrateur l'empêchent",
   "start.blockFixedFolder": "Dossier de travail fixé dans le profil : vide-le dans les Réglages",
   "team.tasks.title": "Tâches",
@@ -22397,6 +22471,20 @@ const it: Record<MessageKey, string> = {
   "start.unavailable": "{count} agenti non disponibili",
   "start.blockVersionUnknown": "Versione illeggibile: controlla l'installazione",
   "start.blockVersionOld": "Versione {installed}, team da {min}: aggiornalo",
+  "settings.kimiHook": "Kimi Code come sessione di team",
+  "settings.kimiHookHelp":
+    "Per questo Hangar mantiene un hook contrassegnato nella tua configurazione di Kimi. Fuori dalle sessioni di team non fa nulla, e disattivandolo viene rimosso.",
+  "settings.kimiHookFile": "File: {file}",
+  "settings.kimiHookChanged": "La voce è stata modificata. Disattiva e riattiva per rinnovarla.",
+  "settings.kimiHookUnreadable": "Hangar non riesce a leggere {file} e non lo modifica.",
+  "settings.kimiHookNotToml": "{file} non è un TOML valido. Hangar non lo modifica.",
+  "settings.kimiHookInvalidHooks":
+    "Hangar non riconosce un hook in {file} oppure non è valido. Correggilo prima.",
+  "settings.kimiHookLayout":
+    "Hangar non può modificare gli hook come sono scritti in {file}. Scrivili come blocchi [[hooks]].",
+  "settings.kimiHookWriteFailed": "Impossibile scrivere {file}.",
+  "settings.kimiHookInUse": "Termina prima la sessione di team di Kimi Code in corso.",
+  "start.blockHookEntry": "Attivalo in Impostazioni > Sicurezza",
   "start.blockAdmin": "Le impostazioni dell'amministratore lo impediscono",
   "start.blockFixedFolder": "Cartella di lavoro fissa nel profilo: svuotala nelle Impostazioni",
   "team.tasks.title": "Attività",
@@ -26176,6 +26264,21 @@ const ja: Record<MessageKey, string> = {
   "start.unavailable": "利用できないエージェント: {count}",
   "start.blockVersionUnknown": "バージョンを読み取れません: インストールを確認",
   "start.blockVersionOld": "バージョン {installed}、チームは {min} 以降: 更新が必要",
+  "settings.kimiHook": "Kimi Code をチームセッションで使う",
+  "settings.kimiHookHelp":
+    "そのために Hangar は、印を付けたフックを 1 つ Kimi の設定に残します。チームセッション以外では何もせず、オフにすると削除されます。",
+  "settings.kimiHookFile": "対象ファイル: {file}",
+  "settings.kimiHookChanged":
+    "エントリが変更されています。一度オフにしてからオンにすると更新されます。",
+  "settings.kimiHookUnreadable": "{file} を読み込めないため、Hangar は変更しません。",
+  "settings.kimiHookNotToml": "{file} は有効な TOML ではありません。Hangar は変更しません。",
+  "settings.kimiHookInvalidHooks":
+    "{file} に Hangar が認識できないか無効なフックがあります。先に修正してください。",
+  "settings.kimiHookLayout":
+    "{file} の書き方ではフックを変更できません。[[hooks]] ブロックで記述してください。",
+  "settings.kimiHookWriteFailed": "{file} に書き込めませんでした。",
+  "settings.kimiHookInUse": "先に実行中の Kimi Code チームセッションを終了してください。",
+  "start.blockHookEntry": "設定 > セキュリティでオンにする",
   "start.blockAdmin": "管理者の設定が妨げています",
   "start.blockFixedFolder": "プロファイルに固定の作業フォルダーあり: 設定で空にする",
   "team.tasks.title": "タスク",
@@ -29924,6 +30027,20 @@ const pl: Record<MessageKey, string> = {
   "start.unavailable": "Niedostępni agenci: {count}",
   "start.blockVersionUnknown": "Nie można odczytać wersji: sprawdź instalację",
   "start.blockVersionOld": "Wersja {installed}, zespół od {min}: zaktualizuj",
+  "settings.kimiHook": "Kimi Code jako sesja zespołowa",
+  "settings.kimiHookHelp":
+    "W tym celu Hangar utrzymuje jeden oznaczony hook w twojej konfiguracji Kimi. Poza sesjami zespołowymi nic nie robi, a wyłączenie go usuwa.",
+  "settings.kimiHookFile": "Plik: {file}",
+  "settings.kimiHookChanged": "Wpis został zmieniony. Wyłącz i włącz ponownie, aby go odnowić.",
+  "settings.kimiHookUnreadable": "Hangar nie może odczytać {file} i go nie zmienia.",
+  "settings.kimiHookNotToml": "{file} nie jest poprawnym TOML. Hangar go nie zmienia.",
+  "settings.kimiHookInvalidHooks":
+    "Hangar nie zna jednego z hooków w {file} albo jest on niepoprawny. Najpierw go popraw.",
+  "settings.kimiHookLayout":
+    "Hangar nie może zmienić hooków zapisanych w ten sposób w {file}. Zapisz je jako bloki [[hooks]].",
+  "settings.kimiHookWriteFailed": "Nie udało się zapisać {file}.",
+  "settings.kimiHookInUse": "Najpierw zakończ działającą sesję zespołową Kimi Code.",
+  "start.blockHookEntry": "Włącz w Ustawienia > Bezpieczeństwo",
   "start.blockAdmin": "Przeszkadzają ustawienia administratora",
   "start.blockFixedFolder": "Stały folder roboczy w profilu: wyczyść go w Ustawieniach",
   "team.tasks.title": "Zadania",
@@ -33685,6 +33802,20 @@ const pt: Record<MessageKey, string> = {
   "start.unavailable": "{count} agentes indisponíveis",
   "start.blockVersionUnknown": "Versão ilegível: verifique a instalação",
   "start.blockVersionOld": "Versão {installed}, equipe a partir de {min}: atualize",
+  "settings.kimiHook": "Kimi Code como sessão de equipe",
+  "settings.kimiHookHelp":
+    "Para isso, o Hangar mantém um hook marcado na sua configuração do Kimi. Fora das sessões de equipe ele não faz nada, e desligar o remove.",
+  "settings.kimiHookFile": "Arquivo: {file}",
+  "settings.kimiHookChanged": "A entrada foi alterada. Desligue e ligue novamente para renová-la.",
+  "settings.kimiHookUnreadable": "O Hangar não consegue ler {file} e não o altera.",
+  "settings.kimiHookNotToml": "{file} não é TOML válido. O Hangar não o altera.",
+  "settings.kimiHookInvalidHooks":
+    "O Hangar não reconhece um hook em {file} ou ele é inválido. Corrija-o primeiro.",
+  "settings.kimiHookLayout":
+    "O Hangar não consegue alterar os hooks do jeito que estão escritos em {file}. Escreva-os como blocos [[hooks]].",
+  "settings.kimiHookWriteFailed": "Não foi possível gravar {file}.",
+  "settings.kimiHookInUse": "Primeiro encerre a sessão de equipe do Kimi Code em andamento.",
+  "start.blockHookEntry": "Ative em Configurações > Segurança",
   "start.blockAdmin": "As configurações do administrador impedem",
   "start.blockFixedFolder": "Pasta de trabalho fixa no perfil: limpe-a nas Configurações",
   "team.tasks.title": "Tarefas",
@@ -37419,6 +37550,20 @@ const ru: Record<MessageKey, string> = {
   "start.unavailable": "Недоступные агенты: {count}",
   "start.blockVersionUnknown": "Версию не прочитать: проверь установку",
   "start.blockVersionOld": "Версия {installed}, команда с {min}: обнови",
+  "settings.kimiHook": "Kimi Code в командной сессии",
+  "settings.kimiHookHelp":
+    "Для этого Hangar хранит один помеченный хук в твоей конфигурации Kimi. Вне командных сессий он ничего не делает, а выключение удаляет его.",
+  "settings.kimiHookFile": "Файл: {file}",
+  "settings.kimiHookChanged": "Запись изменена. Выключи и снова включи, чтобы обновить её.",
+  "settings.kimiHookUnreadable": "Hangar не может прочитать {file} и не изменяет его.",
+  "settings.kimiHookNotToml": "{file} не является корректным TOML. Hangar не изменяет его.",
+  "settings.kimiHookInvalidHooks":
+    "Hangar не знает один из хуков в {file} или он неверен. Сначала исправь его.",
+  "settings.kimiHookLayout":
+    "Hangar не может изменить хуки в том виде, как они записаны в {file}. Запиши их блоками [[hooks]].",
+  "settings.kimiHookWriteFailed": "Не удалось записать {file}.",
+  "settings.kimiHookInUse": "Сначала заверши работающую командную сессию Kimi Code.",
+  "start.blockHookEntry": "Включи в разделе Настройки > Безопасность",
   "start.blockAdmin": "Мешают настройки администратора",
   "start.blockFixedFolder": "В профиле задана рабочая папка: очисти её в Настройках",
   "team.tasks.title": "Задачи",
@@ -41134,6 +41279,20 @@ const tr: Record<MessageKey, string> = {
   "start.unavailable": "{count} ajan kullanılamıyor",
   "start.blockVersionUnknown": "Sürüm okunamıyor: kurulumu kontrol et",
   "start.blockVersionOld": "Sürüm {installed}, ekip {min} ile başlar: güncelle",
+  "settings.kimiHook": "Kimi Code ekip oturumu olarak",
+  "settings.kimiHookHelp":
+    "Bunun için Hangar, Kimi yapılandırmanda işaretli bir hook tutar. Ekip oturumları dışında hiçbir şey yapmaz, kapatınca kaldırılır.",
+  "settings.kimiHookFile": "Dosya: {file}",
+  "settings.kimiHookChanged": "Girdi değiştirilmiş. Yenilemek için kapatıp yeniden aç.",
+  "settings.kimiHookUnreadable": "Hangar {file} dosyasını okuyamıyor ve değiştirmiyor.",
+  "settings.kimiHookNotToml": "{file} geçerli bir TOML değil. Hangar dosyayı değiştirmiyor.",
+  "settings.kimiHookInvalidHooks":
+    "Hangar, {file} içindeki bir hooku tanımıyor veya hook geçersiz. Önce onu düzelt.",
+  "settings.kimiHookLayout":
+    "Hangar, {file} içinde bu şekilde yazılmış hookları değiştiremiyor. Onları [[hooks]] blokları olarak yaz.",
+  "settings.kimiHookWriteFailed": "{file} yazılamadı.",
+  "settings.kimiHookInUse": "Önce çalışan Kimi Code ekip oturumunu sonlandır.",
+  "start.blockHookEntry": "Ayarlar > Güvenlik altında aç",
   "start.blockAdmin": "Yönetici ayarları engelliyor",
   "start.blockFixedFolder": "Profilde sabit çalışma klasörü var: Ayarlar'da boşalt",
   "team.tasks.title": "Görevler",
@@ -44652,6 +44811,18 @@ const zh: Record<MessageKey, string> = {
   "start.unavailable": "{count} 个代理不可用",
   "start.blockVersionUnknown": "无法读取版本：请检查安装",
   "start.blockVersionOld": "版本 {installed}，团队需要 {min} 及以上：请更新",
+  "settings.kimiHook": "以团队会话运行 Kimi Code",
+  "settings.kimiHookHelp":
+    "为此，Hangar 会在你的 Kimi 配置中长期保留一个带标记的钩子。在团队会话之外它不做任何事，关闭开关即可删除。",
+  "settings.kimiHookFile": "文件：{file}",
+  "settings.kimiHookChanged": "该条目已被修改。关闭后重新打开即可更新。",
+  "settings.kimiHookUnreadable": "Hangar 无法读取 {file}，不会更改它。",
+  "settings.kimiHookNotToml": "{file} 不是有效的 TOML。Hangar 不会更改它。",
+  "settings.kimiHookInvalidHooks": "Hangar 不认识 {file} 中的某个钩子，或该钩子无效。请先修正。",
+  "settings.kimiHookLayout": "Hangar 无法按 {file} 的写法更改钩子。请写成 [[hooks]] 块。",
+  "settings.kimiHookWriteFailed": "无法写入 {file}。",
+  "settings.kimiHookInUse": "请先结束正在运行的 Kimi Code 团队会话。",
+  "start.blockHookEntry": "在“设置 > 安全”中打开",
   "start.blockAdmin": "管理员设置阻止了它",
   "start.blockFixedFolder": "配置文件中固定了工作文件夹：在设置中清空",
   "team.tasks.title": "任务",

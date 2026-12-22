@@ -24,6 +24,7 @@ vi.mock("./api", () => ({
     gateRules: vi.fn(() => Promise.resolve(backend.rules)),
     gateSnapshot: vi.fn(() => Promise.resolve(null)),
     deleteGateRule: vi.fn(() => Promise.resolve()),
+    kimiHook: vi.fn(() => Promise.resolve(null)),
   },
 }));
 
@@ -64,7 +65,11 @@ async function render(
   await act(async () => {
     root.render(
       <I18nContext.Provider value={t}>
-        <SecuritySettings settings={{ ...defaultSettings("en"), ...changes }} onChange={onChange} />
+        <SecuritySettings
+          settings={{ ...defaultSettings("en"), ...changes }}
+          onChange={onChange}
+          onProgramsChanged={() => undefined}
+        />
       </I18nContext.Provider>,
     );
     await Promise.resolve();

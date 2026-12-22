@@ -105,6 +105,7 @@ const BLOCK_KINDS: readonly TeamBlock["kind"][] = [
   "belowMinVersion",
   "adminSettings",
   "fixedFolder",
+  "hookEntryOff",
 ];
 
 /** The backend's reason, checked; anything malformed counts as none sent. */
@@ -168,5 +169,7 @@ export function teamBlockHint(block: FixableTeamBlock, t: Translate): string {
       return t("start.blockAdmin");
     case "fixedFolder":
       return t("start.blockFixedFolder");
+    case "hookEntryOff":
+      return t("start.blockHookEntry");
   }
 }

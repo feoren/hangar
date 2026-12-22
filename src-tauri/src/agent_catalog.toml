@@ -517,6 +517,10 @@ install_unix = "curl https://cursor.com/install -fsS | bash"
 id = "kimi"
 name = "Kimi Code CLI"
 commands = ["kimi"]
+# A team session only while the person has switched Hangar's entry on in Settings: Kimi takes
+# hooks only from its own config.toml (ADR 0050). Measured with 2.10.2:
+# docs/wiki/pages/sources/kimi-gate-live-measurement.md.
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = false, hook_format = "kimi_user_config", measured = true, min_version = "2.10.2" }
 skill_dirs = { global = [".kimi-code/skills", ".agents/skills"], project = [".kimi-code/skills", ".agents/skills"] }
 resume_args = ["--continue"]
 # A model from the environment alone: KIMI_MODEL_* define a provider in memory that wins over

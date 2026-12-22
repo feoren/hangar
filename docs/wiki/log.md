@@ -2797,3 +2797,7 @@ Pages changed: [[0014-session-links]], [[0033-project-setup]], [[0047-what-the-a
 ## [2026-12-22] ingest | Downloading and removing models in Magnitude
 Measured 0.3.48's command line tool; Hangar uses it instead of the internal RPC and removes only Magnitude's own downloads.
 Pages changed: [[magnitude-download-measurement]], [[model-install]], [[0022-models-and-local-llm-servers]], index.
+
+## [2026-12-22] decision | Kimi Code team sessions through a switched entry
+Measured 2.10.2 on Windows: its `PreToolUse` hook holds edits, but only from the person's own configuration, so Hangar writes its entry there on request. Codebuff left the catalog.
+Pages changed: [[kimi-gate-live-measurement]], [[0050-kimi-gate-entry]], [[agent-gate-adapters]], index.

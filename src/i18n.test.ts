@@ -49,6 +49,16 @@ const SHORT_KEYS = [
   "history.more",
 ] as const;
 
+describe("Kimi's switch", () => {
+  it("names the settings menu as each language does", () => {
+    for (const [language, messages] of Object.entries(DICTIONARIES)) {
+      expect(messages["start.blockHookEntry"], language).toContain(
+        `${messages["settings.title"]} > ${messages["settings.security"]}`,
+      );
+    }
+  });
+});
+
 describe("dictionaries", () => {
   it("exist for every offered language and only for those", () => {
     expect(Object.keys(DICTIONARIES).sort()).toEqual([...LANGUAGES].sort());

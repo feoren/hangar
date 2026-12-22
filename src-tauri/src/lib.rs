@@ -82,6 +82,7 @@ pub mod install_file;
 pub mod install_run;
 pub mod install_source;
 pub mod instructions;
+pub mod kimi_hook;
 pub mod launcher_badge;
 pub mod limit_usage;
 pub mod link_memory;
@@ -1147,6 +1148,8 @@ pub fn run() -> tauri::Result<()> {
             commands::delete_gate_rule,
             commands::configure_command_guard,
             commands::command_guard_info,
+            commands::kimi_hook,
+            commands::set_kimi_hook,
             commands::save_profile,
             commands::delete_profile,
             commands::profile_env,

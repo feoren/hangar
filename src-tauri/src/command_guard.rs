@@ -1852,6 +1852,22 @@ fn is_claude_settings(path: &str) -> bool {
     })
 }
 
+/// Kimi Code's configuration (`.kimi-code/config.toml`), which holds Hangar's gate entry:
+/// matched like [`is_claude_settings`].
+fn is_kimi_config(path: &str) -> bool {
+    const DIR: &str = ".kimi-code";
+    const FILE: &str = "config.toml";
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    parts.windows(2).any(|pair| {
+        let (dir, file) = (without_stream(pair[0]), without_stream(pair[1]));
+        let names_dir = dir == DIR
+            || short_name(dir)
+            || (is_wildcard(dir) && own_letters(dir) >= 5 && glob_match(dir, DIR));
+        names_dir
+            && (file == FILE || short_name(file) || (is_wildcard(file) && glob_match(file, FILE)))
+    })
+}
+
 /// Whether a call names a `.claude` folder in one argument and a settings file in another, so it
 /// writes or reads such a settings file through two paths (`cp settings.json .claude/`,
 /// `Copy-Item settings.json .claude`).
@@ -2043,10 +2059,9 @@ fn protected_path(arg: &str, cwd: Option<&str>, place_of: &Place, style: Style) 
     // Claude Code's own hook settings, in the project or in the home folder: writing them can
     // turn Hangar's gate hook off (`disableAllHooks`, `allowedHttpHookUrls`). Protected wherever
     // they lie, the project's own too, so this comes before the inside-project exception below.
-    if target
-        .as_ref()
-        .is_some_and(|target| is_claude_settings(&target.key))
-        || is_claude_settings(&arg.replace('\\', "/").to_lowercase())
+    let hook_file = |path: &str| is_claude_settings(path) || is_kimi_config(path);
+    if target.as_ref().is_some_and(|target| hook_file(&target.key))
+        || hook_file(&arg.replace('\\', "/").to_lowercase())
     {
         return true;
     }
@@ -5862,6 +5877,25 @@ program = ["x"]
         // Not a different file in `.claude`, nor a `settings.json` elsewhere.
         assert!(!edit_touches_hangar(".claude/config.json", &place, UNIX));
         assert!(!edit_touches_hangar("src/settings.json", &place, UNIX));
+    }
+
+    #[test]
+    fn kimis_configuration_is_protected() {
+        let place = unix_place();
+        for path in [
+            "~/.kimi-code/config.toml",
+            "/home/me/.kimi-code/config.toml",
+            ".kimi-code/config.toml",
+        ] {
+            assert!(edit_touches_hangar(path, &place, UNIX), "{path}");
+        }
+        assert!(hits("echo > ~/.kimi-code/config.toml").contains(&RULE_HANGAR_CONFIG.to_owned()));
+        assert!(!edit_touches_hangar(
+            "~/.kimi-code/history.jsonl",
+            &place,
+            UNIX
+        ));
+        assert!(!edit_touches_hangar("src/config.toml", &place, UNIX));
     }
 
     #[test]

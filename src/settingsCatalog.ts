@@ -100,6 +100,11 @@ const CATALOG = {
     help: "settings.commandGuardHelp",
     parent: "gate",
   },
+  kimiHook: {
+    section: "security",
+    label: "settings.kimiHook",
+    help: "settings.kimiHookHelp",
+  },
   gateRules: {
     section: "security",
     label: "settings.gateRules",

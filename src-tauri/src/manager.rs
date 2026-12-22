@@ -331,6 +331,16 @@ pub enum ManagerError {
     #[error("{0} cannot be a team session yet: Hangar cannot pause its edits")]
     NoTeamSessions(String),
     #[error(
+        "{0} does not start as a team session: Hangar's entry in its configuration is missing. \
+         Switch it on in Settings"
+    )]
+    HookEntryMissing(String),
+    #[error(
+        "{0} does not start as a team session: its profile or an administrator's policy sets \
+         options under which Hangar cannot check its hook entry"
+    )]
+    HookEntryBypassed(String),
+    #[error(
         "{0} cannot be a team session: its profile sets a working folder of its own, which would \
          replace the session's worktree"
     )]
@@ -790,12 +800,25 @@ fn team_blocks(
                 .gate_format()
                 .is_some_and(crate::hook_recipes::admin_settings_present);
             let version = known.get(agent.id()).and_then(Option::as_deref);
-            (
-                agent.id().to_owned(),
-                capabilities.team_block(version, admin),
-            )
+            let block = capabilities
+                .team_block(version, admin)
+                .or_else(|| entry_missing(agent).then_some(TeamBlock::HookEntryOff));
+            (agent.id().to_owned(), block)
         })
         .collect()
+}
+
+/// The agent's gate relies on the entry the person switches on in its own configuration.
+fn needs_user_entry(agent: &Agent) -> bool {
+    agent
+        .capabilities
+        .gate_format()
+        .is_some_and(crate::agent_catalog::HookFormat::needs_user_entry)
+}
+
+/// The gate needs the switched entry, and the file a session of this profile reads lacks it.
+fn entry_missing(agent: &Agent) -> bool {
+    needs_user_entry(agent) && !crate::kimi_hook::ready(&agent.profile.env)
 }
 
 /// What the window shows for a program under "Team": the backend's reason it cannot be a team
@@ -1310,6 +1333,63 @@ impl SessionManager {
             .into_iter()
             .map(|(id, block)| (id, block.is_none()))
             .collect()
+    }
+
+    /// The entry that needs the person's switch, preferring an installed one.
+    fn user_entry_agent(&self) -> Option<(Agent, bool)> {
+        let path = std::env::var_os("PATH");
+        let pathext = std::env::var_os("PATHEXT");
+        let installed =
+            |agent: &Agent| agent.resolve(path.as_deref(), pathext.as_deref()).is_some();
+        let agents = self.agents();
+        let mut entries: Vec<Agent> = agents
+            .iter()
+            .filter(|agent| needs_user_entry(agent))
+            .cloned()
+            .collect();
+        let found = entries.iter().position(installed);
+        match found {
+            Some(index) => Some((entries.swap_remove(index), true)),
+            None => entries.into_iter().next().map(|agent| (agent, false)),
+        }
+    }
+
+    /// Hangar's entry in Kimi Code's configuration as Settings shows it.
+    pub fn kimi_hook(&self) -> crate::kimi_hook::EntryView {
+        match self.user_entry_agent() {
+            Some((agent, installed)) => crate::kimi_hook::view(&agent.profile.env, installed),
+            None => crate::kimi_hook::view(&BTreeMap::new(), false),
+        }
+    }
+
+    /// The person's switch. Off is refused while a team session relies on the entry.
+    pub fn set_kimi_hook(
+        &self,
+        on: bool,
+    ) -> Result<crate::kimi_hook::EntryView, crate::kimi_hook::EntryProblem> {
+        use crate::kimi_hook::{base_command, config_of, switch, EntryProblem};
+        let env = self
+            .user_entry_agent()
+            .map(|(agent, _)| agent.profile.env)
+            .unwrap_or_default();
+        if !on && self.has_running_entry_session() {
+            return Err(EntryProblem::InUse);
+        }
+        let path = config_of(&base_command(&env)).ok_or(EntryProblem::Unreadable)?;
+        switch(&path, on)?;
+        Ok(self.kimi_hook())
+    }
+
+    fn has_running_entry_session(&self) -> bool {
+        let agents = self.agents();
+        self.list().iter().any(|session| {
+            session.mode == SessionMode::Team
+                // A starting session has read the file, or is about to.
+                && session.status != Status::Exited
+                && agents
+                    .iter()
+                    .any(|agent| agent.id() == session.profile_id && needs_user_entry(agent))
+        })
     }
 
     /// Installed entries with their resolved program path, for version and icon queries.
@@ -2380,6 +2460,19 @@ fn spawn(
         (SessionKind::Agent, Some(gate)) if !own_hooks => gate.repo_status(id, agent, cwd, &args),
         _ => None,
     };
+    // Kimi's gate lives in the person's own file: where Hangar cannot vouch for it, the team
+    // session does not start at all, also on a restart.
+    let needs_entry = launch.kind == SessionKind::Agent
+        && launch.mode == SessionMode::Team
+        && needs_user_entry(agent);
+    if needs_entry
+        && (own_hooks
+            || crate::hook_recipes::admin_settings_present(
+                crate::agent_catalog::HookFormat::KimiUserConfig,
+            ))
+    {
+        return Err(ManagerError::HookEntryBypassed(profile.name.clone()));
+    }
     let plan = match (launch.kind, launch.mode, shared.launch_gate()) {
         (SessionKind::Agent, SessionMode::Team, Some(gate)) if own_hooks && gate.applies(agent) => {
             GatePlan::Unavailable(GateStatus::ProfileSettings)
@@ -2522,6 +2615,10 @@ fn spawn(
         .and_then(|dir| path_with(dir, command.get_env("PATH")))
     {
         command.env("PATH", path);
+    }
+    // Read from what the child gets, after everything that sets a variable.
+    if needs_entry && !crate::kimi_hook::ready_in(&command) {
+        return Err(ManagerError::HookEntryMissing(profile.name.clone()));
     }
     let started = Instant::now();
     let mut child = pair
@@ -3002,6 +3099,172 @@ mod tests {
         }
         fn delete(&self, _: &str) -> Result<(), secrets::SecretError> {
             Ok(())
+        }
+    }
+
+    #[test]
+    fn kimi_is_a_team_session_only_while_its_entry_is_in_the_file_it_reads() {
+        let dir = crate::test_support::TempDir::new("kimi-entry");
+        let mut kimi = crate::agent_catalog::builtin()
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.id == "kimi")
+            .map(Agent::from_catalog)
+            .unwrap();
+        // Never the real configuration: the profile's variable points into the test folder.
+        kimi.profile.env.insert(
+            crate::kimi_hook::HOME_ENV.to_owned(),
+            dir.path().to_string_lossy().into_owned(),
+        );
+        assert!(entry_missing(&kimi));
+        let file = dir.path().join("config.toml");
+        crate::kimi_hook::switch(&file, true).unwrap();
+        assert!(!entry_missing(&kimi));
+        crate::kimi_hook::switch(&file, false).unwrap();
+        assert!(entry_missing(&kimi));
+    }
+
+    /// A keychain that answers every account with one value.
+    struct AnyKey(String);
+
+    impl SecretStore for AnyKey {
+        fn get(&self, _: &str) -> Result<Option<zeroize::Zeroizing<String>>, secrets::SecretError> {
+            Ok(Some(zeroize::Zeroizing::new(self.0.clone())))
+        }
+        fn exists(&self, _: &str) -> Result<bool, secrets::SecretError> {
+            Ok(true)
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), secrets::SecretError> {
+            Ok(())
+        }
+        fn delete(&self, _: &str) -> Result<(), secrets::SecretError> {
+            Ok(())
+        }
+    }
+
+    /// A manager whose profile `kimi` has Kimi's capabilities and runs a harmless program.
+    fn kimi_like(
+        env: &[(&str, &Path)],
+        secret_env: &[&str],
+        args: &[&str],
+    ) -> (SessionManager, Profile) {
+        let catalog = crate::agent_catalog::parse(
+            "[[agent]]\nid = 'kimi'\nname = 'Kimi'\ncommands = ['cmd', 'sh']\n\
+             capabilities = { pre_edit_block = true, context_inject = false, \
+             per_session_config = false, hook_format = 'kimi_user_config', measured = true }\n",
+        )
+        .unwrap();
+        let command = if cfg!(windows) { "cmd" } else { "sh" };
+        let mut profile = crate::profile::parse(&format!(
+            "[[profile]]\nid = 'kimi'\nname = 'K'\ncommand = '{command}'\n"
+        ))
+        .unwrap()
+        .remove(0);
+        for (name, value) in env {
+            profile
+                .env
+                .insert((*name).to_owned(), value.to_string_lossy().into_owned());
+        }
+        profile.secret_env = secret_env.iter().map(|name| (*name).to_owned()).collect();
+        profile.args = args.iter().map(|arg| (*arg).to_owned()).collect();
+        let manager =
+            SessionManager::new(vec![profile.clone()], catalog, PathBuf::from("/home/me"));
+        (manager, profile)
+    }
+
+    fn start_team(manager: &SessionManager, cwd: &Path) -> Result<SessionInfo, ManagerError> {
+        manager.create_resuming(
+            "kimi",
+            Some(cwd.to_path_buf()),
+            TermSize { cols: 80, rows: 24 },
+            false,
+            None,
+            SessionMode::Team,
+            |_| {},
+        )
+    }
+
+    #[test]
+    fn a_kimi_team_session_checks_the_file_its_process_reads() {
+        let dir = crate::test_support::TempDir::new("kimi-spawn");
+        // Never the real configuration: the profile's home points into the test folder, which
+        // has the entry; the keychain then moves the child's home somewhere without one.
+        let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+        let with_entry = dir.path().join("with");
+        std::fs::create_dir_all(with_entry.join(".kimi-code")).unwrap();
+        crate::kimi_hook::switch(&with_entry.join(".kimi-code/config.toml"), true).unwrap();
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let (manager, profile) = kimi_like(&[(home, &with_entry)], &[home], &[]);
+        assert!(crate::kimi_hook::ready(&profile.env));
+        let manager =
+            manager.with_secret_store(Arc::new(AnyKey(elsewhere.to_string_lossy().into_owned())));
+        let refused = start_team(&manager, dir.path()).unwrap_err();
+        assert!(
+            matches!(refused, ManagerError::HookEntryMissing(_)),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn a_kimi_team_session_is_refused_with_options_hangar_cannot_check() {
+        let dir = crate::test_support::TempDir::new("kimi-bypass");
+        // With the entry in place, only the options refuse the start.
+        crate::kimi_hook::switch(&dir.path().join("config.toml"), true).unwrap();
+        for (secret_env, args) in [
+            (&["KIMI_CODE_HOME"][..], &[][..]),
+            (&[][..], &["--worktree"][..]),
+            (&[][..], &["--environment=x"][..]),
+        ] {
+            let (manager, _) = kimi_like(
+                &[(crate::kimi_hook::HOME_ENV, dir.path())],
+                secret_env,
+                args,
+            );
+            let refused = start_team(&manager, dir.path()).unwrap_err();
+            assert!(
+                matches!(refused, ManagerError::HookEntryBypassed(_)),
+                "{refused}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_entry_stays_while_a_kimi_team_session_starts_or_runs() {
+        use crate::session::Status;
+        let (manager, _) = kimi_like(&[], &[], &[]);
+        let agent = manager.agents()[0].clone();
+        for (status, mode, relies) in [
+            (Status::Starting, SessionMode::Team, true),
+            (Status::Running, SessionMode::Team, true),
+            (Status::Exited, SessionMode::Team, false),
+            (Status::Running, SessionMode::Private, false),
+        ] {
+            let mut info = SessionInfo::new(1, "kimi".into(), "T".into(), PathBuf::from("/w"), 0);
+            info.status = status;
+            info.mode = mode;
+            lock(&manager.shared.sessions).insert(
+                1,
+                Entry {
+                    info,
+                    agent: agent.clone(),
+                    generation: 0,
+                    runtime: None,
+                    size: TermSize { cols: 80, rows: 24 },
+                    instructions: None,
+                    sub_agent: None,
+                    model: None,
+                    kill_requested: false,
+                    resuming: Resuming::No,
+                    unattended: None,
+                },
+            );
+            assert_eq!(
+                manager.has_running_entry_session(),
+                relies,
+                "{status:?} {mode:?}"
+            );
+            lock(&manager.shared.sessions).clear();
         }
     }
 

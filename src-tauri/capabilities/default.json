@@ -174,6 +174,8 @@
     "allow-delete-gate-rule",
     "allow-configure-command-guard",
     "allow-command-guard-info",
+    "allow-kimi-hook",
+    "allow-set-kimi-hook",
     "allow-save-profile",
     "allow-delete-profile",
     "allow-profile-env",

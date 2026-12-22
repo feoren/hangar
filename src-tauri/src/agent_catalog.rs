@@ -257,11 +257,9 @@ impl Capabilities {
 
     /// The hook format the gate uses for the program, when the gate applies at all.
     pub fn gate_format(self) -> Option<HookFormat> {
-        if self.pre_edit_block && self.per_session_config && self.measured {
-            self.hook_format
-        } else {
-            None
-        }
+        self.hook_format.filter(|format| {
+            self.pre_edit_block && self.measured && format.reachable(self.per_session_config)
+        })
     }
 
     /// [`Capabilities::gate`] on this machine: the installed `version` reaches
@@ -277,7 +275,10 @@ impl Capabilities {
     /// no recipe, recipe not measured, administrator settings in the way, version unknown, inside
     /// [`Capabilities::version_gap`] (counts as not measured), or below the floor.
     pub fn team_block(self, version: Option<&str>, admin_settings: bool) -> Option<TeamBlock> {
-        if !(self.pre_edit_block && self.per_session_config) || self.hook_format.is_none() {
+        let reachable = self
+            .hook_format
+            .is_some_and(|format| format.reachable(self.per_session_config));
+        if !(self.pre_edit_block && reachable) {
             return Some(TeamBlock::NoHooks);
         }
         if !self.measured {
@@ -317,6 +318,9 @@ pub enum TeamBlock {
     },
     AdminSettings,
     FixedFolder,
+    /// The switch in Settings that puts Hangar's entry into the program's own configuration is
+    /// off, or the file cannot be vouched for.
+    HookEntryOff,
 }
 
 /// A version as dotted numbers (up to four parts, missing ones count as 0), for the comparison
@@ -415,9 +419,22 @@ pub enum HookFormat {
     OpenclawPlugin,
     /// A Cline project hook in the session's worktree.
     ClineHook,
+    /// Kimi Code: the entry the person switches on in its own `config.toml` (`kimi_hook.rs`).
+    KimiUserConfig,
 }
 
 impl HookFormat {
+    /// The hooks sit in the person's own configuration, written only while they switch it on,
+    /// instead of being given to one session.
+    pub fn needs_user_entry(self) -> bool {
+        matches!(self, HookFormat::KimiUserConfig)
+    }
+
+    /// The hooks reach a session: per session, or through the switched entry.
+    fn reachable(self, per_session: bool) -> bool {
+        per_session || self.needs_user_entry()
+    }
+
     /// The start arguments or the profile's environment already carry the program's own
     /// configuration where Hangar would put its hooks. Hangar's would replace it or be a second
     /// one, and how the program combines both is not measured, so such a start goes without the
@@ -490,6 +507,22 @@ impl HookFormat {
             // `--cwd` works in another project than the one Hangar watches.
             HookFormat::KodePlugin => has_flag(args, &["--cwd"]),
             HookFormat::GoosePlugin => false,
+            // A keychain variable naming another home folder cannot be read for the check.
+            // Its worktree and environment options work somewhere Hangar does not watch.
+            HookFormat::KimiUserConfig => {
+                secret_env
+                    .iter()
+                    .any(|key| key.eq_ignore_ascii_case(crate::kimi_hook::HOME_ENV))
+                    || has_flag(
+                        args,
+                        &["--worktree", "--environment", "--environment-cwd"],
+                    )
+                    // Also `-wname` and `-w` inside a group (`-cw`, `-yw`).
+                    || args.iter().any(|arg| {
+                        arg.strip_prefix('-')
+                            .is_some_and(|group| !group.starts_with('-') && group.contains('w'))
+                    })
+            }
             // Without the local mode the agent runs in a gateway that never sees the session's
             // variables; a profile or dev state has a configuration of its own.
             HookFormat::OpenclawPlugin => {
@@ -2136,6 +2169,14 @@ packages={ winget='x y' }
         let claude = caps("claude");
         assert!(claude.pre_edit_block && claude.context_inject && claude.per_session_config);
         assert!(claude.gate());
+        // Kimi Code has no per-session way: its gate is the entry the person switches on.
+        let kimi = caps("kimi");
+        assert!(!kimi.per_session_config && kimi.measured);
+        assert_eq!(kimi.gate_format(), Some(HookFormat::KimiUserConfig));
+        assert_eq!(kimi.min_version, MinVersion::parse("2.10.2"));
+        assert!(kimi.team_block(Some("2.10.2"), false).is_none());
+        // The Python `kimi-cli` (1.x) reads another configuration.
+        assert!(kimi.team_block(Some("1.40.0"), false).is_some());
         // Recipes and measurements: docs/wiki/pages/syntheses/agent-gate-adapters.md. Antigravity
         // has its recipe but waits for the measurement of its terminal interface.
         for (id, format, measured, floor) in [
@@ -2194,8 +2235,8 @@ packages={ winget='x y' }
         assert_eq!(
             gated,
             [
-                "claude", "codex", "gemini", "copilot", "cursor", "qwen", "opencode", "goose",
-                "crush", "pi", "omp", "kode", "cline", "vibe", "droid", "openclaw"
+                "claude", "codex", "gemini", "copilot", "cursor", "kimi", "qwen", "opencode",
+                "goose", "crush", "pi", "omp", "kode", "cline", "vibe", "droid", "openclaw"
             ]
         );
         // OpenCode 2.x before the measured 2.3.2 is not offered; 1.x and 2.3.2 on are.
@@ -3597,6 +3638,7 @@ commands=['x']
             ("goose_plugin", HookFormat::GoosePlugin),
             ("openclaw_plugin", HookFormat::OpenclawPlugin),
             ("cline_hook", HookFormat::ClineHook),
+            ("kimi_user_config", HookFormat::KimiUserConfig),
             ("copilot_plugin", HookFormat::CopilotPlugin),
             ("codex_config_flags", HookFormat::CodexConfigFlags),
             ("pi_extension", HookFormat::PiExtension),
@@ -3717,6 +3759,28 @@ commands=['x']
         assert!(HookFormat::QwenSystemSettings.conflicts_with(&[], &none, &secret));
         // Droid: a second settings file; how two combine is not known.
         let droid = HookFormat::DroidSettings;
+        let kimi = HookFormat::KimiUserConfig;
+        for option in [
+            "-w",
+            "-wname",
+            "-cw",
+            "-yw",
+            "--worktree",
+            "--environment",
+            "--environment-cwd=x",
+        ] {
+            assert!(
+                kimi.conflicts_with(&args(&[option]), &none, &[]),
+                "{option}"
+            );
+        }
+        assert!(kimi.conflicts_with(&[], &none, &["KIMI_CODE_HOME".to_owned()]));
+        for option in ["--continue", "-c", "-y", "--add-dir=w"] {
+            assert!(
+                !kimi.conflicts_with(&args(&[option]), &none, &[]),
+                "{option}"
+            );
+        }
         assert!(droid.conflicts_with(&args(&["--settings", "a.json"]), &none, &[]));
         assert!(droid.conflicts_with(&args(&["--settings=a.json"]), &none, &[]));
         assert!(!droid.conflicts_with(&args(&["--resume"]), &none, &[]));

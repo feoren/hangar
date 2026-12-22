@@ -84,6 +84,7 @@ pub const AGENT_ANTIGRAVITY: &str = "agy";
 pub const AGENT_KODE: &str = "kode";
 pub const AGENT_GOOSE: &str = "goose";
 pub const AGENT_CLINE: &str = "cline";
+pub const AGENT_KIMI: &str = "kimi";
 /// The helper's event names.
 pub const EVENT_BEFORE_TOOL: &str = "before-tool";
 pub const EVENT_PRE_TOOL_USE: &str = "pre-tool-use";
@@ -147,6 +148,11 @@ pub const CLINE_ANSWER_SECS: u32 = 100;
 /// OpenClaw's plugin handlers get at most 600 s; Hangar answers with its reason before that.
 pub const OPENCLAW_ANSWER_SECS: u32 = 570;
 
+/// Kimi Code lets the call run when its hook has not answered within the entry's 600 s (the
+/// rule was measured with 2.10.2 and a short limit); the helper's start and Node's come out of
+/// the rest.
+pub const KIMI_ANSWER_SECS: u32 = 570;
+
 /// Kode's plugin folder inside the session folder.
 pub const KODE_DIR: &str = "kode";
 pub const KODE_MANIFEST_DIR: &str = ".kode-plugin";
@@ -197,6 +203,7 @@ const OPENCODE2_ENTRY: &str = include_str!("gate_plugins/opencode2.js");
 pub const GATE_ENV_NAMES: &[&str] = &[
     TOKEN_ENV,
     HELPER_ENV,
+    crate::kimi_hook::EXE_ENV,
     QWEN_SETTINGS_ENV,
     GEMINI_TRUST_ENV,
     CRUSH_CLIENT_SERVER_ENV,
@@ -225,6 +232,15 @@ pub fn default_system_settings(format: HookFormat) -> Option<&'static Path> {
     Some(Path::new(path))
 }
 
+/// Kimi Code's managed policy, at the fixed places its 2.10.2 source reads.
+pub const KIMI_POLICY_FILE: &str = if cfg!(windows) {
+    r"C:\Program Files\Kimi\Code\policy.toml"
+} else if cfg!(target_os = "macos") {
+    "/Library/Application Support/Kimi/Code/policy.toml"
+} else {
+    "/etc/kimi/code/policy.toml"
+};
+
 /// The environment variable whose settings the session's own would take the place of, if the
 /// format has one. For OpenCode it is an inline configuration of the user's own.
 pub fn system_settings_env(format: HookFormat) -> Option<&'static str> {
@@ -244,6 +260,10 @@ pub fn admin_settings_in(env_value: Option<&std::ffi::OsStr>, default_file: Opti
 
 /// [`admin_settings_in`] for this machine; `false` for formats without a system settings file.
 pub fn admin_settings_present(format: HookFormat) -> bool {
+    // A managed policy can drop the person's hooks (`allowManagedOnly`), Hangar's entry too.
+    if format.needs_user_entry() {
+        return admin_settings_in(None, Some(Path::new(KIMI_POLICY_FILE)));
+    }
     let Some(name) = system_settings_env(format) else {
         return false;
     };

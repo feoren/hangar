@@ -277,7 +277,9 @@ your own accounts, on your own machine. The desktop app is open source under the
 - **Private or team sessions.** A private session runs right in your folder. A team session gets its
   own Git worktree, is visible to your team, and Hangar's agent gate asks before the agent edits a
   file another session is working on. Claude Code, Codex CLI, OpenCode, Pi, GitHub Copilot CLI,
-  Cursor CLI and OpenCode 2 can run as team sessions. Team sessions are part of the Team plan.
+  Cursor CLI and OpenCode 2 can run as team sessions, and Kimi Code once you switch on its entry
+  under _Settings > Security_ (Hangar then keeps one marked hook in your Kimi configuration). Team
+  sessions are part of the Team plan.
 - **Remembered answers.** Tell the gate "always" or "never" for a file or folder of a project, and it
   answers for you from then on, with a visible log.
 - **A guard for risky commands.** In team sessions the gate also asks before a shell command such

@@ -810,7 +810,8 @@ pub(crate) fn write_atomic_new(path: &Path, data: &[u8]) -> io::Result<()> {
 }
 
 /// [`write_atomic`] whose final rename is tried again for up to `budget` while another program
-/// holds the target open ([`rename_retrying`]). The temporary file is removed on every failure.
+/// holds the target open ([`rename_retrying`]). The temporary file is removed on a failure, unless
+/// the target was there before and is gone: then it stays as the only copy.
 pub(crate) fn write_atomic_retrying(
     path: &Path,
     data: &[u8],
@@ -841,6 +842,131 @@ pub(crate) fn write_atomic_owner_only(path: &Path, data: &[u8]) -> io::Result<()
 /// milliseconds, and the start must not wait long for it.
 const OWNER_ONLY_RENAME_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
 
+/// Replaces the existing `path` with `data` if `unchanged` still says so right before every
+/// try; `false` leaves the file alone. The file keeps its own permissions: on Windows
+/// `ReplaceFileW` carries its access list over (a rename would give it the folder's), on Unix
+/// its mode is copied.
+pub(crate) fn rewrite_if(
+    path: &Path,
+    data: &[u8],
+    unchanged: impl FnMut() -> bool,
+) -> io::Result<bool> {
+    rewrite_if_with(path, data, unchanged, replace_keeping_permissions)
+}
+
+/// [`rewrite_if`] with the replacing step (`from`, `to`, `backup`) exchangeable for tests.
+fn rewrite_if_with(
+    path: &Path,
+    data: &[u8],
+    mut unchanged: impl FnMut() -> bool,
+    mut replace: impl FnMut(&Path, &Path, &Path) -> io::Result<()>,
+) -> io::Result<bool> {
+    let mut changed = false;
+    let result = write_atomic_with(path, data, create_private_file, |from, to| {
+        let deadline = std::time::Instant::now() + REPLACE_BUDGET;
+        let mut tried = false;
+        loop {
+            if !unchanged() {
+                changed = true;
+                // Nothing was replaced yet, so a target that is gone was removed by another
+                // program: the new copy, which may hold secrets, is not the last one of ours.
+                if !tried {
+                    let _ = fs::remove_file(from);
+                }
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let backup = unused_backup(to)?;
+            tried = true;
+            let Err(error) = replace(from, to, &backup) else {
+                // The backup is the old file itself, with its own permissions; it may hold
+                // secrets and does not stay.
+                remove_retrying(&backup);
+                return Ok(());
+            };
+            // A failed `ReplaceFileW` may have moved the old file to the backup name (error
+            // 1177): it goes back, never over a file that appeared meanwhile.
+            if is_missing(to) && !is_missing(&backup) {
+                rename_no_replace_retrying(&backup, to, REPLACE_BUDGET)?;
+            }
+            if !held_open(&error) || std::time::Instant::now() >= deadline {
+                return Err(error);
+            }
+            std::thread::sleep(RENAME_PAUSE);
+        }
+    });
+    match result {
+        Err(_) if changed => Ok(false),
+        other => other.map(|()| true),
+    }
+}
+
+const REPLACE_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
+
+fn is_missing(path: &Path) -> bool {
+    matches!(fs::symlink_metadata(path), Err(error) if error.kind() == io::ErrorKind::NotFound)
+}
+
+/// A name next to `path` that nothing has: `ReplaceFileW` would overwrite an existing backup.
+fn unused_backup(path: &Path) -> io::Result<PathBuf> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    for _ in 0..100 {
+        let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let backup = path.with_file_name(format!(
+            "{}.bak",
+            atomic_temp_name(&name, std::process::id(), n)
+        ));
+        if is_missing(&backup) {
+            return Ok(backup);
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
+/// Best effort: the new file is in place, so a backup that stays held is no failed write.
+fn remove_retrying(path: &Path) {
+    let deadline = std::time::Instant::now() + REPLACE_BUDGET;
+    while let Err(error) = fs::remove_file(path) {
+        if !held_open(&error) || std::time::Instant::now() >= deadline {
+            return;
+        }
+        std::thread::sleep(RENAME_PAUSE);
+    }
+}
+
+/// `ReplaceFileW` with a backup name: without one, error 1176 can leave no file at `to` at all
+/// (Microsoft's documentation of the function).
+#[cfg(windows)]
+fn replace_keeping_permissions(from: &Path, to: &Path, backup: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::ReplaceFileW;
+
+    let wide = |path: &Path| -> Vec<u16> { path.as_os_str().encode_wide().chain([0]).collect() };
+    let (from, to, backup) = (wide(from), wide(to), wide(backup));
+    // SAFETY: the three paths are NUL-terminated and outlive the call; the two reserved
+    // pointers must be null.
+    let done = unsafe {
+        ReplaceFileW(
+            to.as_ptr(),
+            from.as_ptr(),
+            backup.as_ptr(),
+            0,
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+    };
+    if done == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// A rename replaces in one step, so no backup is made.
+#[cfg(not(windows))]
+fn replace_keeping_permissions(from: &Path, to: &Path, _backup: &Path) -> io::Result<()> {
+    fs::set_permissions(from, fs::metadata(to)?.permissions())?;
+    fs::rename(from, to)
+}
+
 fn write_atomic_with(
     path: &Path,
     data: &[u8],
@@ -859,6 +985,7 @@ fn write_atomic_with(
         std::process::id(),
         TEMP_COUNTER.fetch_add(1, Ordering::Relaxed),
     ));
+    let existed = !is_missing(path);
     let result = (|| {
         let mut file = create(&temp)?;
         file.write_all(data)?;
@@ -866,7 +993,8 @@ fn write_atomic_with(
         drop(file);
         rename(&temp, path)
     })();
-    if result.is_err() {
+    // A target that was there and is gone leaves the temporary file as the only new copy.
+    if result.is_err() && !(existed && is_missing(path)) {
         let _ = fs::remove_file(&temp);
     }
     result
@@ -1062,6 +1190,113 @@ mod tests {
         OpenQuestion, RecapTask, SavedRecap, SavedTestRun, TestTool, TestVerdict,
     };
     use crate::test_support::TempDir;
+
+    /// The files in `dir`, by name.
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_replace_that_moved_the_old_file_away_puts_it_back() {
+        let dir = TempDir::new("replace-1177");
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "old").unwrap();
+        // ERROR_UNABLE_TO_MOVE_REPLACEMENT_2: the old file is under the backup name.
+        let result = rewrite_if_with(
+            &path,
+            b"new",
+            || true,
+            |_, to, backup| {
+                fs::rename(to, backup)?;
+                Err(io::Error::from_raw_os_error(1177))
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+        assert_eq!(names(dir.path()), ["config.toml"]);
+    }
+
+    #[test]
+    fn a_replace_that_lost_the_target_keeps_the_new_content() {
+        let dir = TempDir::new("replace-gone");
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "old").unwrap();
+        let result = rewrite_if_with(
+            &path,
+            b"new",
+            || true,
+            |_, to, _| {
+                fs::remove_file(to)?;
+                Err(io::Error::from_raw_os_error(1176))
+            },
+        );
+        assert!(result.is_err());
+        let left = names(dir.path());
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(
+            fs::read_to_string(dir.path().join(&left[0])).unwrap(),
+            "new"
+        );
+    }
+
+    #[test]
+    fn a_rewrite_leaves_neither_backup_nor_temporary_file() {
+        let dir = TempDir::new("replace-clean");
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "old").unwrap();
+        assert!(rewrite_if(&path, b"new", || true).unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(names(dir.path()), ["config.toml"]);
+    }
+
+    #[test]
+    fn a_target_another_program_removed_leaves_no_temporary_file() {
+        let dir = TempDir::new("replace-removed");
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "old").unwrap();
+        let written = rewrite_if_with(
+            &path,
+            b"new",
+            || {
+                fs::remove_file(&path).unwrap();
+                false
+            },
+            |_, _, _| panic!("nothing may be replaced"),
+        );
+        assert!(!written.unwrap());
+        assert!(names(dir.path()).is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_rewrite_asks_again_before_every_try() {
+        let dir = TempDir::new("replace-asks");
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "old").unwrap();
+        let mut asked = 0;
+        let mut tries = 0;
+        let written = rewrite_if_with(
+            &path,
+            b"new",
+            || {
+                asked += 1;
+                asked == 1
+            },
+            |_, _, _| {
+                tries += 1;
+                Err(io::Error::from_raw_os_error(32))
+            },
+        );
+        assert!(!written.unwrap());
+        assert_eq!((asked, tries), (2, 1));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+        assert_eq!(names(dir.path()), ["config.toml"]);
+    }
 
     /// Counts what the caller pulled, to prove the limit holds whatever the source holds.
     struct Counting<R> {

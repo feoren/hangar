@@ -1,6 +1,7 @@
 //! `hangar gate-hook <agent> <event>`: the agent gate's command hook for agent CLIs without HTTP
 //! hooks (Gemini CLI, Copilot CLI, Codex CLI, Droid, Cursor CLI, Mistral Vibe, Crush,
-//! Antigravity CLI, Kode, Goose, Cline; recipes in `hook_recipes.rs`).
+//! Antigravity CLI, Kode, Goose, Cline, Kimi Code; recipes in `hook_recipes.rs`, Kimi's entry in
+//! `kimi_hook.rs`).
 //!
 //! The agent starts the Hangar executable in this mode with the hook's JSON on stdin. The helper
 //! reads the paths the tool is about to change, asks the running Hangar's endpoint
@@ -31,8 +32,8 @@ use crate::gate::{
 };
 use crate::hook_recipes::{
     AGENT_ANTIGRAVITY, AGENT_CLINE, AGENT_CODEX, AGENT_COPILOT, AGENT_CRUSH, AGENT_CURSOR,
-    AGENT_DROID, AGENT_GEMINI, AGENT_GOOSE, AGENT_KODE, AGENT_VIBE, CLINE_ANSWER_SECS,
-    EVENT_BEFORE_TOOL, EVENT_PRE_TOOL_USE, HELPER_ENV,
+    AGENT_DROID, AGENT_GEMINI, AGENT_GOOSE, AGENT_KIMI, AGENT_KODE, AGENT_VIBE, CLINE_ANSWER_SECS,
+    EVENT_BEFORE_TOOL, EVENT_PRE_TOOL_USE, HELPER_ENV, KIMI_ANSWER_SECS,
 };
 
 /// How long the helper waits in total, below the hooks' own limit (660 s,
@@ -63,6 +64,7 @@ pub enum HookAgent {
     Kode,
     Goose,
     Cline,
+    Kimi,
 }
 
 impl HookAgent {
@@ -70,6 +72,7 @@ impl HookAgent {
     fn limit(self) -> Duration {
         match self {
             HookAgent::Cline => Duration::from_secs(CLINE_ANSWER_SECS.into()),
+            HookAgent::Kimi => Duration::from_secs(KIMI_ANSWER_SECS.into()),
             _ => DEADLINE,
         }
     }
@@ -84,7 +87,8 @@ impl HookAgent {
             | HookAgent::Antigravity
             | HookAgent::Kode
             | HookAgent::Goose
-            | HookAgent::Cline => true,
+            | HookAgent::Cline
+            | HookAgent::Kimi => true,
             HookAgent::Copilot | HookAgent::Codex | HookAgent::Cursor => false,
         }
     }
@@ -103,6 +107,7 @@ impl HookAgent {
             (AGENT_KODE, EVENT_PRE_TOOL_USE) => Some(HookAgent::Kode),
             (AGENT_GOOSE, EVENT_PRE_TOOL_USE) => Some(HookAgent::Goose),
             (AGENT_CLINE, EVENT_PRE_TOOL_USE) => Some(HookAgent::Cline),
+            (AGENT_KIMI, EVENT_PRE_TOOL_USE) => Some(HookAgent::Kimi),
             _ => None,
         }
     }
@@ -111,7 +116,7 @@ impl HookAgent {
 #[derive(Debug, thiserror::Error)]
 pub enum HelperError {
     #[error(
-        "usage: hangar gate-hook <gemini before-tool | copilot pre-tool-use | codex pre-tool-use | droid pre-tool-use | cursor pre-tool-use | vibe pre-tool-use | crush pre-tool-use | agy pre-tool-use | kode pre-tool-use | goose pre-tool-use | cline pre-tool-use>"
+        "usage: hangar gate-hook <gemini before-tool | copilot pre-tool-use | codex pre-tool-use | droid pre-tool-use | cursor pre-tool-use | vibe pre-tool-use | crush pre-tool-use | agy pre-tool-use | kode pre-tool-use | goose pre-tool-use | cline pre-tool-use | kimi pre-tool-use>"
     )]
     Usage,
     #[error("the hook input could not be read: {0}")]
@@ -267,6 +272,53 @@ fn collect_arguments(args: &Value, paths: &mut Paths) {
     }
 }
 
+/// The file Kimi Code writes for `path`. Its hook gets the model's words, which its file tools
+/// read with `~` as the home folder and, on Windows, with Git Bash's spellings (`/c/x`,
+/// `/cygdrive/c/x`, `/tmp/x`; measured with 2.10.2).
+fn kimi_path(path: &str, windows: bool, home: Option<&str>, temp: Option<&str>) -> String {
+    if let Some(home) = home {
+        if path == "~" {
+            return home.to_owned();
+        }
+        let rest = path
+            .strip_prefix("~/")
+            .or_else(|| path.strip_prefix("~\\").filter(|_| windows));
+        if let Some(rest) = rest {
+            return format!("{home}/{rest}");
+        }
+    }
+    // `//server/share` is a share, not a Git Bash path.
+    if !windows || !path.starts_with('/') || path.starts_with("//") {
+        return path.to_owned();
+    }
+    // As Kimi's bridge does, `.` and `..` first.
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    let rooted = parts.join("/");
+    if let (Some(temp), Some(rest)) = (temp, rooted.strip_prefix("tmp/")) {
+        return format!("{temp}/{rest}");
+    }
+    let drive_and_rest = rooted.strip_prefix("cygdrive/").unwrap_or(&rooted);
+    let mut chars = drive_and_rest.chars();
+    if let Some(drive) = chars.next().filter(char::is_ascii_alphabetic) {
+        let rest = chars.as_str();
+        let rest = rest.strip_prefix(':').unwrap_or(rest);
+        if let Some(rest) = rest.strip_prefix(['/', '\\']) {
+            let drive = drive.to_ascii_uppercase();
+            return format!("{drive}:/{}", rest.replace('\\', "/"));
+        }
+    }
+    format!("/{rooted}")
+}
+
 /// Why a call that names more files than the helper asks about does not simply go ahead.
 pub fn too_many_reason() -> String {
     format!(
@@ -308,7 +360,8 @@ pub fn parse_call(agent: HookAgent, input: &[u8]) -> Result<ToolCall, HelperErro
         | HookAgent::Vibe
         | HookAgent::Crush
         | HookAgent::Kode
-        | HookAgent::Goose => (&["tool_name"], &["tool_input"]),
+        | HookAgent::Goose
+        | HookAgent::Kimi => (&["tool_name"], &["tool_input"]),
     };
     let workspace = || {
         ["workspace_roots", "workspaceRoots"]
@@ -451,7 +504,9 @@ pub fn reply(agent: HookAgent, verdict: &Verdict) -> Reply {
         // Droid documents both exit 2 and this JSON as a block; Codex, also documented with both,
         // was measured to fail open on exit 2 with JSON, so Droid gets the JSON with exit 0
         // (measured with Droid 1.38.1).
-        HookAgent::Droid => json_only(claude_shape("deny")),
+        // Kimi Code 2.10.2 reads it too (measured); with exit 0 no shell in between can turn the
+        // block into something else.
+        HookAgent::Droid | HookAgent::Kimi => json_only(claude_shape("deny")),
         // Measured with Vibe 3.2.7 and Antigravity CLI 1.6.1: this JSON with exit 0 blocks
         // (Antigravity lets the tool run on exit 2).
         HookAgent::Vibe | HookAgent::Antigravity => {
@@ -692,7 +747,14 @@ fn run_inner(
     )
     .ok_or(HelperError::Usage)?;
     let text = read_input(input, DEADLINE)?;
-    let call = parse_call(agent, &text)?;
+    let mut call = parse_call(agent, &text)?;
+    if agent == HookAgent::Kimi {
+        let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok();
+        let temp = std::env::var("TEMP").ok();
+        for path in &mut call.paths {
+            *path = kimi_path(path, cfg!(windows), home.as_deref(), temp.as_deref());
+        }
+    }
     if agent == HookAgent::Crush && call.tool == RENAME_TOOL {
         // Only in a session of the gate: anywhere else the helper lets everything through.
         endpoint(gate)?;
@@ -1350,6 +1412,49 @@ mod tests {
             "input": { "input": "*** Update File: src/a.txt\n@@\n-a\n+b\n" } } });
         let call = parse_call(HookAgent::Cline, input.to_string().as_bytes()).unwrap();
         assert_eq!(call.paths, ["src/a.txt"]);
+    }
+
+    #[test]
+    fn kimi_input_is_read_and_answered_in_claude_codes_shape() {
+        // As Kimi Code 2.10.2 sends it (measured).
+        let input = br#"{"hook_event_name":"PreToolUse","session_id":"session_1","cwd":"C:/w","client_type":"kimi_code_cli","tool_name":"Edit","tool_input":{"path":"a.txt","old_string":"a","new_string":"b"},"tool_call_id":"call_m2"}"#;
+        let agent = HookAgent::parse("kimi", "pre-tool-use").unwrap();
+        let call = parse_call(agent, input).unwrap();
+        assert_eq!(call.tool, "Edit");
+        assert_eq!(call.paths, ["a.txt"]);
+        assert_eq!(call.cwd.as_deref(), Some("C:/w"));
+        for verdict in [Verdict::Deny("no".into()), Verdict::Ask("no".into())] {
+            let reply = reply(agent, &verdict);
+            assert_eq!(reply.code, 0);
+            assert!(reply.stdout.contains(r#""permissionDecision":"deny""#));
+        }
+        assert!(agent.blocks_unread_edits() && is_edit_tool("Write") && is_edit_tool("Edit"));
+        assert!(agent.limit() < Duration::from_secs(600));
+    }
+
+    #[test]
+    fn kimis_path_spellings_name_the_file_it_writes() {
+        let on_windows = |path| kimi_path(path, true, Some("C:/Users/x"), Some("C:/T"));
+        for (path, file) in [
+            ("~/a.txt", "C:/Users/x/a.txt"),
+            ("~\\a.txt", "C:/Users/x/a.txt"),
+            ("/e/repo/a.txt", "E:/repo/a.txt"),
+            ("/cygdrive/e/a", "E:/a"),
+            ("/e:/a", "E:/a"),
+            (r"/E:\repo\a.rs", "E:/repo/a.rs"),
+            ("/./e/repo/a.rs", "E:/repo/a.rs"),
+            ("/tmp/../e/repo/a.rs", "E:/repo/a.rs"),
+            ("/x/../e/repo/a.rs", "E:/repo/a.rs"),
+            ("/usr/../e/repo/a.rs", "E:/repo/a.rs"),
+            ("/tmp/a", "C:/T/a"),
+            ("/usr/share/a", "/usr/share/a"),
+            ("//server/share/a", "//server/share/a"),
+            ("src/a.rs", "src/a.rs"),
+        ] {
+            assert_eq!(on_windows(path), file, "{path}");
+        }
+        assert_eq!(kimi_path("/e/a", false, Some("/home/x"), None), "/e/a");
+        assert_eq!(kimi_path("~/a", false, Some("/home/x"), None), "/home/x/a");
     }
 
     #[test]

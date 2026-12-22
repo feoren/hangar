@@ -630,7 +630,15 @@ function SectionContent(props: Props & { section: SettingsSection }) {
         />
       );
     case "security":
-      return <SecuritySettings settings={props.settings} onChange={props.onChange} />;
+      return (
+        <SecuritySettings
+          settings={props.settings}
+          onChange={props.onChange}
+          onProgramsChanged={() => {
+            props.onReloadProfiles().catch(() => undefined);
+          }}
+        />
+      );
     case "appearance":
       return <AppearanceSection {...props} />;
     case "attention":

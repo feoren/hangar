@@ -1,8 +1,8 @@
 ---
 title: "Agent gate adapters: how each agent CLI gets Hangar's gate"
 type: synthesis
-tags: [gate, hooks, team, codex, gemini, copilot, qwen, pi, omp, opencode, droid, vibe, crush, kode, goose, openclaw, cline, antigravity, catalog, helper]
-sources: ["[[agent-hooks-per-session-research]]", "[[agent-hooks-remaining-agents-research]]", "[[gate-hook-helper-measurement]]", "[[codex-gate-live-measurement]]", "[[opencode-gate-live-measurement]]", "[[pi-gate-live-measurement]]", "[[copilot-gate-live-measurement]]", "[[opencode2-and-gemini-gate-findings]]", "[[opencode2-gate-live-measurement]]", "[[agent-hooks-cursor-cline-gemini-opencode2-research]]", "[[cursor-gate-live-measurement]]", "[[claude-http-hook-measurement]]", "[[mixed-team-live-measurement]]", "[[claude-repo-settings-hooks-measurement]]", "[[codex-shell-environment-measurement]]", "[[opencode-pi-project-plugins-measurement]]", "[[agent-gate-end-to-end-measurement]]"]
+tags: [gate, hooks, team, codex, gemini, copilot, qwen, pi, omp, opencode, droid, vibe, crush, kode, goose, openclaw, cline, antigravity, kimi, catalog, helper]
+sources: ["[[agent-hooks-per-session-research]]", "[[agent-hooks-remaining-agents-research]]", "[[gate-hook-helper-measurement]]", "[[codex-gate-live-measurement]]", "[[opencode-gate-live-measurement]]", "[[pi-gate-live-measurement]]", "[[copilot-gate-live-measurement]]", "[[opencode2-and-gemini-gate-findings]]", "[[opencode2-gate-live-measurement]]", "[[agent-hooks-cursor-cline-gemini-opencode2-research]]", "[[cursor-gate-live-measurement]]", "[[claude-http-hook-measurement]]", "[[mixed-team-live-measurement]]", "[[claude-repo-settings-hooks-measurement]]", "[[codex-shell-environment-measurement]]", "[[opencode-pi-project-plugins-measurement]]", "[[agent-gate-end-to-end-measurement]]", "[[kimi-gate-live-measurement]]"]
 created: 2026-11-12
 updated: 2026-12-22
 ---
@@ -34,11 +34,16 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
 >
 > macOS and Linux are [UNVERIFIED] for every agent of the second group.
 
+### Kimi Code: only with the person's switch
+
+**Kimi Code** 2.10.2 takes hooks only from its own `config.toml`, so it is offered only while the
+person has switched Hangar's entry on in Settings ([[0050-kimi-gate-entry]],
+[[kimi-gate-live-measurement]]). Code: `src-tauri/src/kimi_hook.rs`.
+
 ### Not offered, and why
 
 | CLI | Reason (measured unless marked) |
 | --- | --- |
-| Kimi Code 2.10.2 | hooks only in the user's own configuration; no per-session route |
 | Aider | no official hook before an edit. Wrapping its internals through `PYTHONPATH` and `sitecustomize` stopped writes in a measurement; it depends on private functions [owner's decision] |
 | Kiro | hooks only through an agent definition that replaces the person's own [owner's decision] |
 | ForgeCode | no hook that can stop an edit |

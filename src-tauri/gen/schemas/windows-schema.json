@@ -903,6 +903,12 @@
           "markdownDescription": "Enables the kill_session command without any pre-configured scope."
         },
         {
+          "description": "Enables the kimi_hook command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-kimi-hook",
+          "markdownDescription": "Enables the kimi_hook command without any pre-configured scope."
+        },
+        {
           "description": "Enables the last_exit_was_clean command without any pre-configured scope.",
           "type": "string",
           "const": "allow-last-exit-was-clean",
@@ -1543,6 +1549,12 @@
           "type": "string",
           "const": "allow-session-user-commands",
           "markdownDescription": "Enables the session_user_commands command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_kimi_hook command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-kimi-hook",
+          "markdownDescription": "Enables the set_kimi_hook command without any pre-configured scope."
         },
         {
           "description": "Enables the set_launcher_count command without any pre-configured scope.",
@@ -2757,6 +2769,12 @@
           "markdownDescription": "Denies the kill_session command without any pre-configured scope."
         },
         {
+          "description": "Denies the kimi_hook command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-kimi-hook",
+          "markdownDescription": "Denies the kimi_hook command without any pre-configured scope."
+        },
+        {
           "description": "Denies the last_exit_was_clean command without any pre-configured scope.",
           "type": "string",
           "const": "deny-last-exit-was-clean",
@@ -3397,6 +3415,12 @@
           "type": "string",
           "const": "deny-session-user-commands",
           "markdownDescription": "Denies the session_user_commands command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_kimi_hook command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-kimi-hook",
+          "markdownDescription": "Denies the set_kimi_hook command without any pre-configured scope."
         },
         {
           "description": "Denies the set_launcher_count command without any pre-configured scope.",

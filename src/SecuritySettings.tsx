@@ -2,6 +2,7 @@ import { GUARDED_PROGRAMS } from "./commandGuard";
 import { CommandGuardFile, guardNeedsAttention, useCommandGuardInfo } from "./CommandGuardSettings";
 import { GateLog, GateRuleList, useGateRules } from "./GateRulesSettings";
 import { useT } from "./i18n";
+import { KimiHookSetting } from "./KimiHookSetting";
 import type { Settings } from "./settings";
 import { Advanced, SettingsGroup, SwitchRow } from "./SettingsParts";
 
@@ -15,9 +16,12 @@ import { Advanced, SettingsGroup, SwitchRow } from "./SettingsParts";
 export function SecuritySettings({
   settings,
   onChange,
+  onProgramsChanged,
 }: {
   settings: Settings;
   onChange: (patch: Partial<Settings>) => void;
+  /** A switch changed which programs can be team sessions. */
+  onProgramsChanged: () => void;
 }) {
   const t = useT();
   const info = useCommandGuardInfo(settings.commandGuardEnabled);
@@ -69,6 +73,8 @@ export function SecuritySettings({
           </SwitchRow>
         </SwitchRow>
       </SettingsGroup>
+
+      <KimiHookSetting onChanged={onProgramsChanged} />
 
       {rules.length > 0 && (
         <SettingsGroup

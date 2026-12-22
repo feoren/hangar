@@ -166,6 +166,8 @@ const COMMANDS: &[&str] = &[
     "delete_gate_rule",
     "configure_command_guard",
     "command_guard_info",
+    "kimi_hook",
+    "set_kimi_hook",
     "save_profile",
     "delete_profile",
     "profile_env",

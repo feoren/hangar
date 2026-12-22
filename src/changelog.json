@@ -214,6 +214,20 @@
         "zh": "团队会话新增十个代理，例如 Gemini, Qwen, Goose, Crush：Hangar 会在修改发生前将其暂停。"
       },
       {
+        "de": "Kimi Code läuft als Team-Session, sobald du es unter Einstellungen > Sicherheit einschaltest. Hangar trägt dafür einen Hook in deine Kimi-Konfiguration ein.",
+        "en": "Kimi Code runs as a team session once you switch it on under Settings > Security. For this, Hangar adds one hook to your Kimi configuration.",
+        "el": "Το Kimi Code τρέχει ως ομαδική συνεδρία αφού το ενεργοποιήσεις στις Ρυθμίσεις > Ασφάλεια. Για αυτό το Hangar προσθέτει ένα hook στη διαμόρφωση του Kimi.",
+        "es": "Kimi Code funciona como sesión de equipo cuando lo activas en Configuración > Seguridad. Para ello Hangar añade un hook a tu configuración de Kimi.",
+        "fr": "Kimi Code fonctionne en session d’équipe après activation dans Paramètres > Sécurité. Pour cela, Hangar ajoute un hook à ta configuration Kimi.",
+        "it": "Kimi Code funziona come sessione di team dopo averlo attivato in Impostazioni > Sicurezza. Per questo Hangar aggiunge un hook alla tua configurazione di Kimi.",
+        "ja": "設定 > セキュリティでオンにすると、Kimi Code をチームセッションで使えます。そのために Hangar は Kimi の設定にフックを 1 つ追加します。",
+        "pl": "Kimi Code działa jako sesja zespołowa po włączeniu w Ustawienia > Bezpieczeństwo. Hangar dodaje wtedy jeden hook do twojej konfiguracji Kimi.",
+        "pt": "O Kimi Code funciona como sessão de equipe depois de ativado em Configurações > Segurança. Para isso, o Hangar adiciona um hook à sua configuração do Kimi.",
+        "ru": "Kimi Code работает в командной сессии, если включить это в Настройки > Безопасность. Для этого Hangar добавляет один хук в твою конфигурацию Kimi.",
+        "tr": "Kimi Code, Ayarlar > Güvenlik altında açınca ekip oturumu olarak çalışır. Bunun için Hangar, Kimi yapılandırmana bir hook ekler.",
+        "zh": "在“设置 > 安全”中打开后，Kimi Code 可以团队会话运行。为此 Hangar 会在你的 Kimi 配置中添加一个钩子。"
+      },
+      {
         "de": "Codebuff wurde eingestellt und ist nicht mehr im Katalog. Eigene Profile dafür bleiben bestehen.",
         "en": "Codebuff has been discontinued and left the catalog. Your own profiles for it stay.",
         "el": "Το Codebuff καταργήθηκε και βγήκε από τον κατάλογο. Τα δικά σου προφίλ του παραμένουν.",

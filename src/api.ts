@@ -236,7 +236,8 @@ export type TeamBlock =
   | { kind: "unknownVersion" }
   | { kind: "belowMinVersion"; min: string; installed: string }
   | { kind: "adminSettings" }
-  | { kind: "fixedFolder" };
+  | { kind: "fixedFolder" }
+  | { kind: "hookEntryOff" };
 
 /** What Settings saves with `saveProfile` (Rust: `ProfileInput` in profile_edit.rs). */
 export interface ProfileInput {
@@ -1286,6 +1287,9 @@ export const api = {
   configureCommandGuard: (enabled: boolean) => invoke<null>("configure_command_guard", { enabled }),
   /** The guard's rules file, rules and problems; check with `parseGuardInfo`. */
   commandGuardInfo: () => invoke<unknown>("command_guard_info"),
+  /** Hangar's entry in Kimi Code's configuration (Rust: `EntryView` in kimi_hook.rs). */
+  kimiHook: () => invoke<unknown>("kimi_hook"),
+  setKimiHook: (on: boolean) => invoke<unknown>("set_kimi_hook", { on }),
 
   // Profiles in Settings (profile_edit.rs) and secret variables (secrets.rs).
   /** Inserts or replaces a profile in profiles.toml; returns the new list. */

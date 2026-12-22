@@ -216,6 +216,8 @@ struct Inner {
     /// Sessions whose current process may have lost Claude Code's hooks to a settings file
     /// ([`crate::repo_hooks`]): their notices cannot be relied on, so no automatic Enter.
     hooks_off: Mutex<HashSet<SessionId>>,
+    /// Configurations holding Hangar's own hook entry, as named and where links lead.
+    entry_files: Mutex<Vec<PathBuf>>,
     /// Claude Code's user and managed settings files, read next to the project's; `None` for
     /// the real ones ([`claude_extra_settings`]). Tests set their own.
     claude_extra: Mutex<Option<Vec<PathBuf>>>,
@@ -359,6 +361,7 @@ impl GateService {
                 worktrees_dir: Mutex::new(None),
                 worktree_files: Arc::default(),
                 hooks_off: Mutex::new(HashSet::new()),
+                entry_files: Mutex::new(Vec::new()),
                 claude_extra: Mutex::new(None),
                 starts: AtomicUsize::new(0),
                 rules: Mutex::new(Rules::default()),
@@ -900,6 +903,23 @@ impl GateService {
         }
     }
 
+    /// Kimi Code reloads its configuration while it runs: an edit that takes Hangar's entry out
+    /// of it takes the gate away, so every session's edit of that file (also where a link leads)
+    /// is held like one of Hangar's own settings.
+    fn protect_entry_file(&self, env: &BTreeMap<String, String>) {
+        let command = crate::kimi_hook::base_command(env);
+        let Some(file) = crate::kimi_hook::config_of(&command) else {
+            return;
+        };
+        let resolved = std::fs::canonicalize(&file).ok();
+        let mut files = lock(&self.inner.entry_files);
+        for path in std::iter::once(file).chain(resolved) {
+            if !files.contains(&path) {
+                files.push(path);
+            }
+        }
+    }
+
     /// The program hook commands run as `hangar gate-hook`.
     fn helper(&self) -> Result<PathBuf, GateStatus> {
         lock(&self.inner.helper)
@@ -1369,6 +1389,17 @@ impl GateService {
                     ..Install::default()
                 }
             }
+            // The entry in Kimi's own configuration runs what this names, and only here.
+            HookFormat::KimiUserConfig => {
+                let exe = self.helper()?;
+                let exe = exe.to_str().ok_or(GateStatus::InstallPath)?;
+                self.protect_entry_file(user_env);
+                Install {
+                    env: vec![(crate::kimi_hook::EXE_ENV.to_owned(), exe.to_owned())],
+                    helper: true,
+                    ..Install::default()
+                }
+            }
             HookFormat::DroidSettings => {
                 // Which shell Droid runs a hook command in is not documented; a double quoted
                 // path reads the same in cmd.exe and a POSIX shell.
@@ -1704,6 +1735,7 @@ impl LaunchGate for GateService {
             HookFormat::QwenSystemSettings => Some(recipes::QWEN_ANSWER_SECS),
             HookFormat::ClineHook => Some(recipes::CLINE_ANSWER_SECS),
             HookFormat::OpenclawPlugin => Some(recipes::OPENCLAW_ANSWER_SECS),
+            HookFormat::KimiUserConfig => Some(recipes::KIMI_ANSWER_SECS),
             _ => None,
         };
         if let Some(seconds) = answer_within {
@@ -2812,7 +2844,12 @@ impl Inner {
     fn protected_files(&self) -> Vec<PathBuf> {
         let guard = lock(&self.guard).file.clone();
         let rules = lock(&self.rules).file.clone();
-        [guard, rules].into_iter().flatten().collect()
+        let entries = lock(&self.entry_files).clone();
+        [guard, rules]
+            .into_iter()
+            .flatten()
+            .chain(entries)
+            .collect()
     }
 
     /// Where a shell command or an edit of `session` runs, for the guard's checks. Without a
@@ -7126,6 +7163,7 @@ mod tests {
             "antigravity_hooks",
             "kode_plugin",
             "openclaw_plugin",
+            "kimi_user_config",
         ]
         .into_iter()
         .enumerate()
@@ -7152,6 +7190,58 @@ mod tests {
                     "{format}: {name} not stripped"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn kimi_gets_the_program_its_entry_runs_and_no_argument() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        fixture.service.set_helper(helper_exe(true));
+        let launch = launched(prepare_at(&fixture, 1, "kimi_user_config", Path::new("")));
+        assert!(launch.args.is_empty() && launch.prepend.is_empty());
+        assert_eq!(
+            env_of(&launch, crate::kimi_hook::EXE_ENV),
+            helper_exe(true).to_str()
+        );
+        assert!(env_of(&launch, HELPER_ENV).is_some());
+        assert_eq!(
+            lock(&fixture.service.inner.gate).answer_within(1),
+            Some(recipes::KIMI_ANSWER_SECS)
+        );
+    }
+
+    #[test]
+    fn the_file_holding_kimis_entry_is_protected_where_a_link_leads_too() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        let dir = crate::test_support::TempDir::new("kimi-protected");
+        let real = dir.path().join("real");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::write(real.join("config.toml"), "").unwrap();
+        let link = dir.path().join("link");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        #[cfg(windows)]
+        assert!(std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&real)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success());
+        let env = BTreeMap::from([(
+            crate::kimi_hook::HOME_ENV.to_owned(),
+            link.to_string_lossy().into_owned(),
+        )]);
+        fixture.service.protect_entry_file(&env);
+        let place = fixture.service.inner.place_for(None, None);
+        for folder in [&link, &real] {
+            let path = folder.join("config.toml").to_string_lossy().into_owned();
+            assert!(
+                command_guard::edit_touches_hangar(&path, &place, Style::HOST),
+                "{path}"
+            );
         }
     }
 
