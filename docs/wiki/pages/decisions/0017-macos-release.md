@@ -4,9 +4,9 @@ type: decision
 status: accepted
 superseded_by:
 tags: [macos, release, dmg, updater, signing, gatekeeper, environment, platform]
-sources: ["[[macos-release-reading]]", "[[linux-bundling-reading]]", "[[tauri-updater-and-nsis]]", "[[platform-parity-reading]]", "[[launcher-entry-and-macos-usage-reading]]"]
+sources: ["[[macos-release-reading]]", "[[linux-bundling-reading]]", "[[tauri-updater-and-nsis]]", "[[platform-parity-reading]]", "[[launcher-entry-and-macos-usage-reading]]", "[[macos-signing-reading]]"]
 created: 2026-11-20
-updated: 2026-12-04
+updated: 2026-12-22
 ---
 
 # ADR 0017: macOS release
@@ -84,6 +84,42 @@ hurt a first macOS user:
   it quits the usual way. A click on the Dock icon while the window is hidden shows it
   (`RunEvent::Reopen`).
 
+## Amendment 2026-12-22: ready for the first release
+**Found in the code and fixed**
+- A start from the Dock or Finder has no locale variable, so sessions ran in the C locale.
+  Without `LC_ALL`, `LC_CTYPE` and `LANG` a session now gets `LC_CTYPE=UTF-8`
+  (`child_env::needs_utf8_ctype`), as terminal apps do.
+- An update of an app started from the `.dmg` or translocated by Gatekeeper would download and
+  then fail on the read-only volume. The window now asks `app_update_blocked`
+  (`src-tauri/src/app_location.rs`) first and says to move the app to Applications.
+
+**CI takes over part of the hand test** (no test code in the release app):
+- `tools/macos-e2e.sh`, per architecture, on the app copied out of the mounted `.dmg`, started
+  with the Dock's short environment: a session restored from a seeded workspace runs a probe
+  program. Checked: terminal query answered (output and input through the window), login shell
+  `PATH`, UTF-8 locale, `hangar-send` accepted, output in the saved scrollback, the program and
+  its child gone after SIGTERM.
+- Job `check` on macOS: the keychain round trip (`secrets.rs`, otherwise ignored) and
+  `tests/macos_update.rs`, where the updater plugin replaces a stand-in bundle with an archive
+  signed by a throwaway key. The relaunch of the real app is not covered.
+
+**Signing** ([[macos-signing-reading]]): with a Developer ID, the bundle job also notarizes and
+staples the `.dmg`, and checks hardened runtime, both tickets and Gatekeeper's verdict.
+
+**Recommendation for the first release: notarized, not ad hoc.** Each ad hoc build has another
+identity, so after every update macOS may ask again for keychain items (secrets, account and team
+keys), microphone and notifications, and every new download is blocked first. An ad hoc beta is
+possible with the same release steps if no account is wanted.
+
+**Open**
+- Automating other apps (`osascript` in a session) would need the
+  `com.apple.security.automation.apple-events` entitlement and a usage text under the hardened
+  runtime. Not added: it widens what the app may do; decide after the first Mac test.
+
+> [!question] Unverified
+> Every addition above until its first CI run: the macOS code, tests included, was only
+> type-checked for arm64 on Windows (clippy, C parts stubbed), never linked or run on a Mac, and the signing branch runs only with the secrets set.
+
 ## Platform check (macOS)
 | Area | State on macOS | What Hangar does |
 | --- | --- | --- |
@@ -96,6 +132,10 @@ hurt a first macOS user:
 | Shortcuts | every Hangar shortcut tests `ctrlKey`, not `metaKey` (`src/shortcuts.ts`) | the text "Ctrl" is right on macOS; the link dialog says ⌘ for multi-select because Ctrl+click is a right click there; Cmd+C, Cmd+V and Cmd+A come from the default Edit menu |
 | Cmd+Q | ended the process without the quit flow | own Quit item (new) |
 | Keychain | `keyring` 4.2 with `apple-native-keyring-store` | offered |
+| Session locale | none from the Dock or Finder | `LC_CTYPE=UTF-8` when nothing else sets one |
+| Updates | fail on a read-only or translocated app | refused before the download, with what to do |
+| Dictation key | MacBooks have no right Ctrl | default Ctrl+Shift+Space on macOS (`defaultDictationKey`) |
+| Start at login | Hangar offers none on any platform | nothing |
 | Dock badge | `setBadgeCount` (`src/taskbarBadge.ts`, kind `count`) | offered, unchanged |
 | "Show in Finder" | `notes.revealFinder` (`src/platform.ts`) | unchanged |
 

@@ -563,6 +563,8 @@ export const zh: Dictionary = {
   "update.pillHintRestores": "安装 Hangar {version}。正在运行的会话会关闭，之后自动恢复。",
   "update.pillHintEnds": "安装 Hangar {version}。正在运行的会话将被关闭。",
   "update.failed": "更新失败：{error}",
+  "update.readOnlyApp":
+    "Hangar 无法在当前位置自行更新。请退出 Hangar，将应用移到“应用程序”文件夹，然后从那里启动。",
   "update.inSidebar": "有可用更新 {version}。可在侧边栏中安装。",
 
   "home.hideSessions": "隐藏会话",

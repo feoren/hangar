@@ -593,6 +593,8 @@ export const de = {
     "Hangar {version} installieren. Laufende Sessions werden beendet und danach wiederhergestellt.",
   "update.pillHintEnds": "Hangar {version} installieren. Laufende Sessions werden dabei beendet.",
   "update.failed": "Update fehlgeschlagen: {error}",
+  "update.readOnlyApp":
+    'Von hier aus kann sich Hangar nicht selbst aktualisieren. Beende Hangar, ziehe die App in den Ordner "Programme" und starte sie dort.',
   "update.inSidebar": "Update {version} verfügbar. Installieren kannst du es in der Sidebar.",
 
   "home.hideSessions": "Sessions ausblenden",

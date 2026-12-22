@@ -7,11 +7,17 @@ import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ check: vi.fn<() => Promise<unknown>>() }));
+const mocks = vi.hoisted(() => ({
+  check: vi.fn<() => Promise<unknown>>(),
+  blocked: vi.fn<() => Promise<boolean>>(),
+}));
 
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: mocks.check }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn() }));
-vi.mock("./api", () => ({ errorText: (error: unknown) => String(error) }));
+vi.mock("./api", () => ({
+  api: { appUpdateBlocked: mocks.blocked },
+  errorText: (error: unknown) => String(error),
+}));
 vi.mock("./usageStats", () => ({ countFeatureNow: vi.fn(() => Promise.resolve()) }));
 
 import { useUpdater } from "./useUpdater";
@@ -73,6 +79,7 @@ async function settle(step: () => void) {
 
 beforeEach(() => {
   mocks.check.mockReset();
+  mocks.blocked.mockReset().mockResolvedValue(false);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -112,6 +119,20 @@ describe("useUpdater", () => {
       pending.fail(new Error("offline"));
     });
     expect(kind()).toBe("error");
+  });
+
+  it("downloads nothing when the app cannot be replaced where it lies", async () => {
+    const download = vi.fn(() => Promise.resolve());
+    mocks.check.mockResolvedValueOnce({ download });
+    mocks.blocked.mockResolvedValue(true);
+    await run(true);
+    const found = hook().state;
+    if (found.kind !== "available") throw new Error("an update should be on offer");
+    await act(async () => {
+      await hook().install(found.update);
+    });
+    expect(kind()).toBe("error");
+    expect(download).not.toHaveBeenCalled();
   });
 
   it("keeps an install under way when a check fails meanwhile", async () => {

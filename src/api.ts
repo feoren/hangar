@@ -1502,6 +1502,8 @@ export const api = {
   familyOpenPage: (app: FamilyApp) => invoke<null>("family_open_page", { app }),
   /** THIRD_PARTY_NOTICES.md as built into the program (a string; anything else means none). */
   thirdPartyNotices: () => invoke<unknown>("third_party_notices"),
+  /** `true` when an update cannot replace the app (macOS: run from the .dmg or translocated). */
+  appUpdateBlocked: () => invoke<boolean>("app_update_blocked"),
 };
 
 /** The other desktop apps of the Hangar family (Rust: `FamilyApp` in family.rs). */

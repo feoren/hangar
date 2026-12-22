@@ -2842,3 +2842,8 @@ Pages changed: [[hermes-session-route-measurement]], [[local-adapter-measurement
 With the default tools, image analysis on a server without `vision` went to OpenRouter. The offered
 start now passes a fixed `--toolsets` list; measured with vision, compression and typed commands.
 Pages changed: [[hermes-session-route-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[overview]].
+
+## [2026-12-22] ingest | macOS: ready for the first release
+UTF-8 locale for sessions, no update from a read-only or translocated app, a CI start test with a
+real session, keychain and updater tests, notarization of the .dmg. Nothing run on a Mac yet.
+Pages changed: [[macos-signing-reading]], [[0017-macos-release]], [[release-rollout]], index.

@@ -601,6 +601,8 @@ export const ja: Dictionary = {
     "Hangar {version} をインストールします。実行中のセッションは終了し、再起動後に復元されます。",
   "update.pillHintEnds": "Hangar {version} をインストールします。実行中のセッションは終了します。",
   "update.failed": "アップデートに失敗しました: {error}",
+  "update.readOnlyApp":
+    "この場所からは Hangar を更新できません。Hangar を終了し、アプリを「アプリケーション」フォルダに移動してから起動してください。",
   "update.inSidebar": "アップデート {version} があります。サイドバーからインストールできます。",
 
   "home.hideSessions": "セッションを隠す",

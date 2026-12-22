@@ -4,7 +4,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useState } from "react";
 
-import { errorText } from "./api";
+import { api, errorText } from "./api";
 import { t } from "./i18n";
 import { countFeatureNow } from "./usageStats";
 
@@ -69,6 +69,11 @@ export function useUpdater(currentVersion: string | null, autoCheck: boolean) {
     let total = 0;
     let done = 0;
     try {
+      // Before the download: it would run to the end and then fail on the file system.
+      if (await api.appUpdateBlocked().catch(() => false)) {
+        setState({ kind: "error", message: t("update.readOnlyApp") });
+        return;
+      }
       await update.download((event) => {
         if (event.event === "Started") {
           total = event.data.contentLength ?? 0;

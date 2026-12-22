@@ -321,6 +321,7 @@
     "allow-hangar-drive-can-open",
     "allow-hangar-drive-open",
     "allow-family-open-page",
-    "allow-third-party-notices"
+    "allow-third-party-notices",
+    "allow-app-update-blocked"
   ]
 }
