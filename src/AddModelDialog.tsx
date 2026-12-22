@@ -1,4 +1,4 @@
-// "Add model ..." in the model menu of Ollama and LM Studio (wiki page `model-install`): search
+// "Add model ..." in the model menu of Ollama, LM Studio and Magnitude (wiki page `model-install`): search
 // GGUF models on Hugging Face, see at once which of their variants run on this computer, and
 // install one with a click. The program downloads the model itself; Hangar only asks and shows how
 // far it is. Without a search text the most downloaded models are listed. Every request goes
@@ -49,7 +49,7 @@ import { acceptInstall, useModelInstalls } from "./useModelInstalls";
 
 /** What the dialog asks the backend; the tests answer it from fixtures. */
 export interface HubApi {
-  search: (query: string | null, cursor: string | null) => Promise<unknown>;
+  search: (server: InstallServer, query: string | null, cursor: string | null) => Promise<unknown>;
   variants: (server: InstallServer, repo: string) => Promise<unknown>;
   install: (server: InstallServer, repo: string, quant: string) => Promise<unknown>;
   cancel: (job: number) => Promise<unknown>;
@@ -116,7 +116,7 @@ export function AddModelDialog(props: {
   useEffect(() => {
     const request = ++latest.current;
     hub
-      .search(applied === "" ? null : applied, null)
+      .search(props.server, applied === "" ? null : applied, null)
       .then((value) => {
         if (request !== latest.current) return;
         const parsed = parseHfPage(value);
@@ -144,7 +144,7 @@ export function AddModelDialog(props: {
     const cursor = page.next;
     setPage({ ...page, loadingMore: true });
     hub
-      .search(applied === "" ? null : applied, cursor)
+      .search(props.server, applied === "" ? null : applied, cursor)
       .then((value) => {
         if (request !== latest.current) return;
         const parsed = parseHfPage(value);
@@ -177,7 +177,7 @@ export function AddModelDialog(props: {
     hub
       .variants(props.server, repo)
       .then((value) => {
-        const data = parseHfVariants(value);
+        const data = parseHfVariants(value, props.server);
         setVariants((current) => ({
           ...current,
           [repo]:
@@ -228,9 +228,7 @@ export function AddModelDialog(props: {
       });
   };
 
-  const cancel = (job: number) => {
-    hub.cancel(job).catch(() => undefined);
-  };
+  const cancel = (job: number) => hub.cancel(job);
 
   const language = getCurrentLanguage();
   const heading = applied === "" ? t("hf.popular") : t("hf.resultsFor", { query: applied });
@@ -260,14 +258,14 @@ export function AddModelDialog(props: {
           }
         }}
       />
-      <Legend t={t} />
+      <Legend server={props.server} t={t} />
       <div className="launcher-section hf-heading" id={`${id}-heading`}>
         {heading}
       </div>
       <div className="hf-list" aria-busy={page.kind === "loading"}>
         {page.kind === "loading" && (
           <p className="hf-state" role="status">
-            {t("hf.loading")}
+            {props.server === "magnitude" ? t("hf.checkingMagnitude") : t("hf.loading")}
           </p>
         )}
         {page.kind === "error" && (
@@ -366,12 +364,13 @@ function FitTag(props: { fit: ModelFit; t: Translate; language: string; word?: s
 }
 
 /** One line above the list that says what the three lights mean. */
-function Legend({ t }: { t: Translate }) {
+function Legend({ server, t }: { server: InstallServer; t: Translate }) {
   const entries: { level: FitLevel; text: string }[] = [
     { level: "green", text: t("hf.legendGreen") },
     { level: "yellow", text: t("hf.legendYellow") },
-    { level: "red", text: t("hf.legendRed") },
   ];
+  // Magnitude offers nothing it cannot run, so there is no red to explain.
+  if (server !== "magnitude") entries.push({ level: "red", text: t("hf.legendRed") });
   return (
     <p className="hf-legend">
       {entries.map((entry) => (
@@ -410,7 +409,7 @@ interface InstallProps {
   starting: ReadonlySet<string>;
   startErrors: Readonly<Record<string, HubError>>;
   onInstall: (repo: string, quant: string) => void;
-  onCancel: (job: number) => void;
+  onCancel: (job: number) => Promise<unknown>;
   t: Translate;
   language: string;
 }
@@ -629,6 +628,9 @@ function RepoProgress(props: InstallProps & { repo: string }) {
   const startErrors = Object.entries(props.startErrors).filter(([key]) =>
     key.startsWith(`${props.repo}:`),
   );
+  // Magnitude confirms a cancel a moment later; until then the button rests. Per job: how many
+  // refusals were known at the click, or that the request itself failed.
+  const [asked, setAsked] = useState<ReadonlyMap<number, number | "failed">>(new Map());
   if (views.length === 0 && startErrors.length === 0) return null;
   return (
     <div className="hf-installs">
@@ -636,6 +638,10 @@ function RepoProgress(props: InstallProps & { repo: string }) {
         const percent = percentDone(view);
         const failed = view.phase === "failed" ? view.error : undefined;
         const cancelled = failed?.code === "cancelled";
+        const request = asked.get(view.job);
+        const refusals = view.cancelRefused ?? 0;
+        const waiting = request === refusals;
+        const refused = request === "failed" || (typeof request === "number" && refusals > request);
         return (
           <div key={view.job} className="hf-install">
             {isActive(view) && (
@@ -644,12 +650,19 @@ function RepoProgress(props: InstallProps & { repo: string }) {
                   <span className="hf-quant">{view.quant}</span>
                   {/* No live region: the line changes four times a second; the bar has the value. */}
                   <span className="hf-progress-text">{progressText(view, t, language)}</span>
-                  {props.server === "ollama" && (
+                  {(props.server === "ollama" ||
+                    (props.server === "magnitude" && view.phase !== "finishing")) && (
                     <button
                       type="button"
                       className="link-button"
+                      disabled={waiting}
                       onClick={() => {
-                        props.onCancel(view.job);
+                        if (props.server === "magnitude") {
+                          setAsked((current) => new Map(current).set(view.job, refusals));
+                        }
+                        props.onCancel(view.job).catch(() => {
+                          setAsked((current) => new Map(current).set(view.job, "failed"));
+                        });
                       }}
                     >
                       {t("hf.cancel")}
@@ -666,6 +679,11 @@ function RepoProgress(props: InstallProps & { repo: string }) {
                 >
                   <span style={{ width: `${String(percent ?? 100)}%` }} />
                 </div>
+                {refused && (
+                  <p className="hf-note error-text" role="alert">
+                    {t("hf.cancelFailed", { server })}
+                  </p>
+                )}
                 <p className="hf-note">
                   {props.server === "ollama"
                     ? t("hf.continuesOllama")
@@ -683,7 +701,11 @@ function RepoProgress(props: InstallProps & { repo: string }) {
                 className={cancelled ? "hf-note" : "hf-note error-text"}
                 role={cancelled ? "status" : "alert"}
               >
-                {cancelled ? t("hf.cancelled") : hubErrorText(failed, server, t)}
+                {cancelled
+                  ? props.server === "magnitude"
+                    ? t("hf.cancelledMagnitude")
+                    : t("hf.cancelled")
+                  : hubErrorText(failed, server, t)}
               </p>
             )}
           </div>

@@ -75,6 +75,10 @@ pub struct LocalModel {
     pub size: Option<u64>,
     /// Whether it runs on this computer; unknown without a size or without known hardware.
     pub fit: Fit,
+    /// Magnitude's own download (its file is in Magnitude's store): the menu offers to remove
+    /// it. The removal asks Magnitude again ([`crate::magnitude_cli::remove`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub removable: bool,
 }
 
 impl LocalModel {
@@ -85,6 +89,7 @@ impl LocalModel {
             loaded,
             size,
             fit: Fit::default(),
+            removable: false,
         }
     }
 }
@@ -118,6 +123,9 @@ pub struct ServerState {
     /// With [`Hint::AppOnly`]: Hangar can start the server safely (LM Studio's `lms`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub startable: bool,
+    /// Magnitude only: its command line tool is installed here, so Hangar can download models.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub installs: bool,
     /// A key is stored for the server in the keychain. Never the key itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub key_stored: bool,
@@ -235,6 +243,16 @@ pub trait Fetch: Send + Sync {
     /// unknown.
     fn process_names(&self) -> Vec<String> {
         Vec::new()
+    }
+
+    /// Whether the server's command line tool is installed here ([`crate::magnitude_cli`]).
+    fn has_tool(&self, _server: LocalServer) -> bool {
+        false
+    }
+
+    /// Whether the model's file lies in Magnitude's own store.
+    fn downloaded(&self, _model: &str) -> bool {
+        false
     }
 
     /// Whether Hangar can start the server by itself, safely ([`crate::local_apps`]).
@@ -780,6 +798,7 @@ pub fn probe(fetch: &dyn Fetch) -> LocalLlmState {
         found.key_needed = found.running && fetch.key_needed(server);
     }
     mark_apps(&mut state, fetch);
+    mark_magnitude(&mut state.magnitude, fetch);
     rate_models(&mut state, fetch.hardware());
     state
 }
@@ -804,6 +823,18 @@ fn mark_apps(state: &mut LocalLlmState, fetch: &dyn Fetch) {
             found.hint = Some(Hint::AppOnly);
             found.startable = fetch.can_start(server);
         }
+    }
+}
+
+/// What Hangar can do with a running Magnitude on this computer: download, when its tool is
+/// installed, and remove the models that lie in its own store.
+fn mark_magnitude(state: &mut ServerState, fetch: &dyn Fetch) {
+    if !state.running || state.custom || !fetch.has_tool(LocalServer::Magnitude) {
+        return;
+    }
+    state.installs = true;
+    for model in &mut state.models {
+        model.removable = fetch.downloaded(&model.id);
     }
 }
 
@@ -957,6 +988,14 @@ impl Fetch for HttpFetch {
 
     fn can_start(&self, server: LocalServer) -> bool {
         server == LocalServer::Lmstudio && crate::local_apps::lms_path().is_some()
+    }
+
+    fn has_tool(&self, server: LocalServer) -> bool {
+        server == LocalServer::Magnitude && crate::magnitude_cli::tool_path().is_some()
+    }
+
+    fn downloaded(&self, model: &str) -> bool {
+        crate::magnitude_cli::in_store(&crate::magnitude_cli::stores(), model, None)
     }
 
     fn custom(&self, server: LocalServer) -> bool {
@@ -1833,6 +1872,37 @@ mod tests {
             .models
             .iter()
             .all(|model| !model.loaded && model.size.is_none()));
+    }
+
+    #[test]
+    fn magnitude_is_managed_only_with_its_tool_and_only_its_own_files() {
+        struct WithTool(Fixtures, bool);
+        impl Fetch for WithTool {
+            fn get(&self, server: LocalServer, path: &str) -> Fetched {
+                self.0.get(server, path)
+            }
+            fn has_tool(&self, _server: LocalServer) -> bool {
+                self.1
+            }
+            fn downloaded(&self, model: &str) -> bool {
+                model.ends_with("own.gguf")
+            }
+        }
+        let list = r#"{"data":[
+            {"id":"hf:a/b/own.gguf","supported_parameters":["tools"]},
+            {"id":"hf:a/b/found.gguf","supported_parameters":["tools"]}]}"#;
+        for tool in [true, false] {
+            let fetch = WithTool(
+                Fixtures::default()
+                    .json(LocalServer::Magnitude, "/health", MAGNITUDE_HEALTH)
+                    .json(LocalServer::Magnitude, "/inference/v1/models", list),
+                tool,
+            );
+            let magnitude = probe(&fetch).magnitude;
+            assert_eq!(magnitude.installs, tool);
+            let removable: Vec<bool> = magnitude.models.iter().map(|m| m.removable).collect();
+            assert_eq!(removable, [tool, false]);
+        }
     }
 
     #[test]

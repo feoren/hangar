@@ -1,13 +1,13 @@
 ---
-title: Installing models from Hugging Face in Ollama and LM Studio
+title: Installing models from Hugging Face in Ollama, LM Studio and Magnitude
 type: synthesis
 tags: [models, local-llm, ollama, lm-studio, huggingface, gguf, install]
-sources: ["[[0022-models-and-local-llm-servers]]", "[[local-model-fit]]"]
+sources: ["[[0022-models-and-local-llm-servers]]", "[[local-model-fit]]", "[[magnitude-download-measurement]]"]
 created: 2026-12-07
-updated: 2026-12-08
+updated: 2026-12-22
 ---
 
-# Installing models from Hugging Face in Ollama and LM Studio
+# Installing models from Hugging Face in Ollama, LM Studio and Magnitude
 
 "Add model …" ends the Ollama and LM Studio sections of the model menu ("New session" > program
 > models) while that server runs on this computer. It opens a dialog: a search field, a list of
@@ -167,6 +167,25 @@ Measured 2026-12-08 against LM Studio's local server (`lms server start`, Window
 Still [UNVERIFIED]: how a job that fails midway words its error (Hangar shows a generic "did not
 work"), and what happens when the server's API token option is on (Hangar sends no token).
 
+## Magnitude
+
+Since 2026-12-22, through its command line tool (`src-tauri/src/magnitude_cli.rs`,
+[[0022-models-and-local-llm-servers]], [[magnitude-download-measurement]]). Offered while the
+server runs on this computer and the tool lies in one of Magnitude's install places.
+
+| Step | Command | What Hangar makes of it |
+| --- | --- | --- |
+| Search | `models search` | 10 repositories a page; gated, unsupported and too big ones are left out; an empty field asks for `gguf` |
+| Variants | `models show` | only versions that fit: resident is green, streamed yellow; cached 5 minutes |
+| Download | `models pull`, then `models list` every second | progress, then "finishing" while Magnitude tunes the model; stalled after 10 minutes without a byte, 30 minutes of tuning |
+| Cancel | `models cancel`, then `models list` | discards the partial download; offered while downloading only; a download that had ended counts as installed, a refused cancel frees the button |
+| Remove | `models rm` | only Magnitude's own downloads, after a confirmation |
+
+The closed card asks once it is in view, as for the others; Magnitude's first check of a
+repository can take a minute, the card says so. Versions carry Magnitude's own names
+(`Q4_0 · QAD`). Failures midway, a stalled download and macOS or Linux are [UNVERIFIED]: covered
+by tests with a stand-in only.
+
 ## The installation as a state
 
 `InstallState`: `Starting`, `Downloading { done, total }`, `Finishing`, `Done { already }`,
@@ -193,6 +212,8 @@ again whether the repo is open and has that variant. A removal accepts only a na
 - The popular list is by downloads over all GGUF repos, which includes embedding and image models.
 - A repo with more than 1000 files may have an incomplete variant list (see above).
 - A model installed in LM Studio cannot be removed from Hangar.
+- Magnitude: a model that already lies in another
+  program's folder ends as "already there" and stays that program's file.
 - "Cancel" is not offered for LM Studio: it could only stop Hangar from watching while the download
   goes on, and an option that does not do what it says is not offered. A stalled job ends with its
   own message instead.

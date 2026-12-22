@@ -552,3 +552,30 @@ found and used only; loading and deleting its models stays in Magnitude. Evidenc
   Codex CLI and Aider pass none and are not offered then.
 - **Logo.** A plain letter "M" drawn for Hangar: Apache-2.0 grants no trademark rights, and no brand
   guideline was found.
+
+## Amendment 2026-12-22: downloading and removing in Magnitude
+
+Replaces "loading and deleting its models stays in Magnitude" above for downloading and deleting;
+loading stays there. Evidence: [[magnitude-download-measurement]].
+
+- **The way: its command line tool, as an argv list.** Rejected: HTTP. The same data travels over
+  Magnitude's internal `/rpc`, a versioned Effect RPC protocol (version 31 at commit `0db3298`)
+  with an instance header and a list of breaking changes; the tool is the documented surface. The
+  tool talks to the running service only, never starts one and needs no key.
+- **Where the tool is.** Only Magnitude's own install places, never `PATH`: another program named
+  `magnitude` must not be run. On Windows the desktop app's `resources\magnitude.exe` comes first,
+  because beside it the "Magnitude CLI" folder holds only a launcher. Without the tool nothing is offered. It runs with the scrubbed
+  environment of every child, without a console window, from its own folder, with a time limit and
+  a cap on its output.
+- **Only this computer**, as for Ollama: another address set in Settings offers nothing and the
+  backend refuses (`remote`). Key rules unchanged.
+- **Only what runs.** Versions rated `DoesNotFit` or `Unsupported`, and gated or unsupported
+  repositories, are not offered.
+- **Removing.** `rm` deletes only Magnitude's own download and merely hides any other model.
+  The backend removes a model only when all of this holds, asked right before: its `origin` in
+  `models list --json` is `Added`, it is installed, and its file in the snapshot of that commit
+  resolves to a path inside Magnitude's own store (`~/.magnitude/models`; links out of it do not
+  count). The menu offers removal by the file in the store. Everything unclear has no removal.
+- **Cancelling.** An accepted `cancel` does not prove the download stopped: the list decides. A
+  failed or ineffective one is told to the window, which offers it again.
+

@@ -1,13 +1,16 @@
 //! Commands of the "Add model" dialog (wiki page `model-install`): searching Hugging Face,
-//! the variants of a repo, installing one in Ollama or LM Studio, removing one from Ollama.
+//! the variants of a repo, installing one in Ollama, LM Studio or Magnitude, removing one from
+//! Ollama or Magnitude.
 //!
 //! Main window only. The commands check the window and the input, then hand over to
-//! [`crate::hf_hub`] (search, variants) and [`crate::model_install`] (the installation); the
-//! logic lives there. Every check that decides what reaches a server is made here again on the
+//! [`crate::hf_hub`] (search, variants), [`crate::model_install`] (the installation) and
+//! [`crate::magnitude_cli`] (everything Magnitude, which judges and downloads through its own
+//! command line tool); the logic lives there. Every check that decides what reaches a server is made here again on the
 //! trusted side, whatever the window sent: the repo and quantization allowlists, whether the repo
 //! is gated, whether the quantization exists in it, whether the server is this computer's own.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,6 +19,7 @@ use tauri::{Emitter, Manager};
 use crate::hf_hub::{self, HfClient, HfPage, HfVariants, HubError};
 use crate::local_address::LocalAddressBook;
 use crate::local_llm::{LocalLlmMonitor, LocalLlmState};
+use crate::magnitude_cli::{self, Cli, Inspections, Timing, Tool};
 use crate::model_install::{self, InstallView, Installs, Step};
 use crate::start_model::LocalServer;
 
@@ -26,6 +30,9 @@ pub struct ModelHub {
     installs: Arc<Installs>,
     /// The tasks of Ollama's pulls: ending one closes the connection, which ends the download.
     pulls: Mutex<HashMap<u64, tauri::async_runtime::JoinHandle<()>>>,
+    /// The "Cancel" switch of each Magnitude download.
+    stops: Mutex<HashMap<u64, Arc<AtomicBool>>>,
+    inspections: Arc<Inspections>,
 }
 
 fn check_main(window: &tauri::Window) -> Result<(), HubError> {
@@ -34,7 +41,37 @@ fn check_main(window: &tauri::Window) -> Result<(), HubError> {
 
 /// The programs that can download a model by themselves.
 fn installable(server: LocalServer) -> bool {
-    matches!(server, LocalServer::Ollama | LocalServer::Lmstudio)
+    matches!(
+        server,
+        LocalServer::Ollama | LocalServer::Lmstudio | LocalServer::Magnitude
+    )
+}
+
+/// Magnitude's tool, for a server of this computer that runs: everything done with it is checked
+/// here.
+fn magnitude(app: &tauri::AppHandle) -> Result<Arc<dyn Cli>, HubError> {
+    let addresses = app.state::<Arc<LocalAddressBook>>().current();
+    // The tool talks to the service of this computer, whatever the address says.
+    if addresses.is_custom(LocalServer::Magnitude) {
+        return Err(HubError::Remote);
+    }
+    if !running(
+        &app.state::<LocalLlmMonitor>().current(),
+        LocalServer::Magnitude,
+    ) {
+        return Err(HubError::ServerGone);
+    }
+    let tool = Tool::installed().ok_or(HubError::Invalid)?;
+    Ok(Arc::new(tool))
+}
+
+/// Runs blocking work off the async threads.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, HubError> + Send + 'static,
+) -> Result<T, HubError> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|_| HubError::BadAnswer)?
 }
 
 fn running(state: &LocalLlmState, server: LocalServer) -> bool {
@@ -49,15 +86,28 @@ fn running(state: &LocalLlmState, server: LocalServer) -> bool {
 }
 
 /// One page of the search: `query` filters by name, none gives the most downloaded; `cursor` is
-/// the `next` of the page before.
+/// the `next` of the page before. For Magnitude its own search answers, which leaves out what it
+/// cannot run.
 #[tauri::command]
 pub async fn hf_search(
     window: tauri::Window,
+    app: tauri::AppHandle,
     hub: tauri::State<'_, ModelHub>,
+    server: LocalServer,
     query: Option<String>,
     cursor: Option<String>,
 ) -> Result<HfPage, HubError> {
     check_main(&window)?;
+    if !installable(server) {
+        return Err(HubError::Invalid);
+    }
+    if server == LocalServer::Magnitude {
+        let cli = magnitude(&app)?;
+        return blocking(move || {
+            magnitude_cli::search(cli.as_ref(), query.as_deref(), cursor.as_deref())
+        })
+        .await;
+    }
     let client = Arc::clone(&hub.client);
     tauri::async_runtime::spawn_blocking(move || client.search(query.as_deref(), cursor.as_deref()))
         .await
@@ -78,6 +128,7 @@ fn offer_of(server: LocalServer) -> hf_hub::Offer {
 #[tauri::command]
 pub async fn hf_variants(
     window: tauri::Window,
+    app: tauri::AppHandle,
     hub: tauri::State<'_, ModelHub>,
     server: LocalServer,
     repo: String,
@@ -85,6 +136,16 @@ pub async fn hf_variants(
     check_main(&window)?;
     if !installable(server) {
         return Err(HubError::Invalid);
+    }
+    if server == LocalServer::Magnitude {
+        let cli = magnitude(&app)?;
+        let inspections = Arc::clone(&hub.inspections);
+        return blocking(move || {
+            inspections
+                .get(cli.as_ref(), &repo, crate::hardware::detect())
+                .map(|found| found.variants)
+        })
+        .await;
     }
     let client = Arc::clone(&hub.client);
     let offer = offer_of(server);
@@ -105,7 +166,7 @@ pub fn model_install_jobs(
     Ok(hub.installs.views())
 }
 
-/// Asks Ollama or LM Studio to install `repo` in the variant `quant`; answers at once with the
+/// Asks Ollama, LM Studio or Magnitude to install `repo` in the variant `quant`; answers at once with the
 /// first view, the progress follows as `model-install-progress` events.
 #[tauri::command]
 pub async fn model_install_start(
@@ -117,6 +178,9 @@ pub async fn model_install_start(
     quant: String,
 ) -> Result<InstallView, HubError> {
     check_main(&window)?;
+    if server == LocalServer::Magnitude {
+        return start_magnitude(app, &hub, repo, quant).await;
+    }
     if !installable(server) || !hf_hub::valid_repo(&repo) || !hf_hub::valid_quant(&quant) {
         return Err(HubError::Invalid);
     }
@@ -156,13 +220,56 @@ pub async fn model_install_start(
     .map_err(|_| HubError::BadAnswer)??;
     let first = installs.view(job).ok_or(HubError::BadAnswer)?;
     if new {
-        let task =
-            tauri::async_runtime::spawn(run(app, installs, job, server, (base, key), repo, quant));
+        let work = Work::Http {
+            server,
+            base,
+            key,
+            repo,
+            quant,
+        };
+        let task = tauri::async_runtime::spawn(run(app, installs, job, work));
         if server == LocalServer::Ollama {
             let mut pulls = crate::lock(&hub.pulls);
             pulls.retain(|_, handle| !handle.inner().is_finished());
             pulls.insert(job, task);
         }
+    }
+    Ok(first)
+}
+
+/// The Magnitude half of [`model_install_start`]. `variant` is the name from Magnitude's own
+/// list, which is asked again here; the model id that reaches the tool is its answer, never the
+/// window's text.
+async fn start_magnitude(
+    app: tauri::AppHandle,
+    hub: &ModelHub,
+    repo: String,
+    variant: String,
+) -> Result<InstallView, HubError> {
+    if !hf_hub::valid_repo(&repo) || !magnitude_cli::valid_label(&variant) {
+        return Err(HubError::Invalid);
+    }
+    let cli = magnitude(&app)?;
+    let installs = Arc::clone(&hub.installs);
+    let inspections = Arc::clone(&hub.inspections);
+    let registry = Arc::clone(&installs);
+    let asking = Arc::clone(&cli);
+    let (job, new, id) = blocking(move || {
+        let found = inspections.get(asking.as_ref(), &repo, crate::hardware::detect())?;
+        let id = found.id_of(&variant).ok_or(HubError::NotFound)?.to_owned();
+        let (job, new) = registry.begin(LocalServer::Magnitude, &repo, &variant)?;
+        Ok((job, new, id))
+    })
+    .await?;
+    let first = installs.view(job).ok_or(HubError::BadAnswer)?;
+    if new {
+        let stop = Arc::new(AtomicBool::new(false));
+        {
+            let mut stops = crate::lock(&hub.stops);
+            stops.retain(|_, stop| Arc::strong_count(stop) > 1);
+            stops.insert(job, Arc::clone(&stop));
+        }
+        tauri::async_runtime::spawn(run(app, installs, job, Work::Magnitude { cli, id, stop }));
     }
     Ok(first)
 }
@@ -216,17 +323,25 @@ impl Drop for PanicNet {
     }
 }
 
+/// What [`run`] has to do.
+enum Work {
+    Http {
+        server: LocalServer,
+        base: String,
+        key: Option<zeroize::Zeroizing<String>>,
+        repo: String,
+        quant: String,
+    },
+    Magnitude {
+        cli: Arc<dyn Cli>,
+        id: String,
+        stop: Arc<AtomicBool>,
+    },
+}
+
 /// Runs one installation to its end, sends the progress, then asks the servers what they hold so
 /// the new model shows in the menu at once.
-async fn run(
-    app: tauri::AppHandle,
-    installs: Arc<Installs>,
-    job: u64,
-    server: LocalServer,
-    (base, key): (String, Option<zeroize::Zeroizing<String>>),
-    repo: String,
-    quant: String,
-) {
+async fn run(app: tauri::AppHandle, installs: Arc<Installs>, job: u64, work: Work) {
     // A panic in a runner must not leave the job "running" and its slot taken.
     let _net = PanicNet {
         app: app.clone(),
@@ -242,34 +357,32 @@ async fn run(
             }
         }
     };
-    match server {
-        LocalServer::Lmstudio => {
-            model_install::run_lmstudio(
-                &base,
-                &repo,
-                &quant,
-                key.as_deref().map(String::as_str),
-                &mut report,
-            )
-            .await;
+    match work {
+        Work::Magnitude { cli, id, stop } => {
+            magnitude_cli::run_install(cli, &id, &stop, Timing::default(), &mut report).await;
         }
-        _ => {
-            let model = model_install::ollama_name(&repo, &quant);
-            model_install::run_ollama(
-                &base,
-                &model,
-                key.as_deref().map(String::as_str),
-                &mut report,
-            )
-            .await;
+        Work::Http {
+            server,
+            base,
+            key,
+            repo,
+            quant,
+        } => {
+            let secret = key.as_deref().map(String::as_str);
+            if server == LocalServer::Lmstudio {
+                model_install::run_lmstudio(&base, &repo, &quant, secret, &mut report).await;
+            } else {
+                let model = model_install::ollama_name(&repo, &quant);
+                model_install::run_ollama(&base, &model, secret, &mut report).await;
+            }
+            if key.is_some()
+                && installs
+                    .view(job)
+                    .is_some_and(|view| view.error == Some(HubError::KeyRefused))
+            {
+                note_refused(&app, server, &base);
+            }
         }
-    }
-    if key.is_some()
-        && installs
-            .view(job)
-            .is_some_and(|view| view.error == Some(HubError::KeyRefused))
-    {
-        note_refused(&app, server, &base);
     }
     // A runner always ends with a final step; this is the net under it.
     if installs
@@ -300,16 +413,33 @@ async fn refresh_servers(app: &tauri::AppHandle) {
     .await;
 }
 
-/// Removes a model that was installed from Hugging Face (`hf.co/...`) from Ollama. Only a name
-/// Ollama lists itself is accepted.
+/// Removes a model: from Ollama one it installed from Hugging Face (`hf.co/...`), from Magnitude
+/// one Magnitude downloaded itself. Only a name the server lists itself is accepted.
 #[tauri::command]
 pub async fn model_install_remove(
     window: tauri::Window,
     app: tauri::AppHandle,
+    server: LocalServer,
     model: String,
 ) -> Result<(), HubError> {
     check_main(&window)?;
-    if !model_install::removable(&model) {
+    if server == LocalServer::Magnitude {
+        let cli = magnitude(&app)?;
+        let state = app.state::<LocalLlmMonitor>().current();
+        if !state
+            .magnitude
+            .models
+            .iter()
+            .any(|listed| listed.id == model)
+        {
+            return Err(HubError::NotFound);
+        }
+        blocking(move || magnitude_cli::remove(cli.as_ref(), &magnitude_cli::stores(), &model))
+            .await?;
+        refresh_servers(&app).await;
+        return Ok(());
+    }
+    if server != LocalServer::Ollama || !model_install::removable(&model) {
         return Err(HubError::Invalid);
     }
     let (base, key) = {
@@ -338,8 +468,9 @@ pub async fn model_install_remove(
     Ok(())
 }
 
-/// Cancels an installation in Ollama by closing its connection (measured: the download stops and
-/// what was loaded stays for the next try). LM Studio has no way to cancel.
+/// Cancels an installation: in Ollama by closing its connection (measured: the download stops and
+/// what was loaded stays for the next try), in Magnitude by asking it (measured: what was loaded
+/// is dropped; the job ends once Magnitude confirmed). LM Studio has no way to cancel.
 #[tauri::command]
 pub fn model_install_cancel(
     window: tauri::Window,
@@ -348,6 +479,10 @@ pub fn model_install_cancel(
     job: u64,
 ) -> Result<(), HubError> {
     check_main(&window)?;
+    if let Some(stop) = crate::lock(&hub.stops).get(&job) {
+        stop.store(true, Ordering::Relaxed);
+        return Ok(());
+    }
     let handle = crate::lock(&hub.pulls)
         .remove(&job)
         .ok_or(HubError::Invalid)?;

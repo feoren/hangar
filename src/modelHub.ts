@@ -1,5 +1,6 @@
-// Adding a model from Hugging Face to Ollama or LM Studio (wiki page `model-install`): the
-// answers of the backend (`hf_hub.rs`, `model_install.rs`) checked and worded. Pure: the dialog
+// Adding a model from Hugging Face to Ollama, LM Studio or Magnitude (wiki page
+// `model-install`): the answers of the backend (`hf_hub.rs`, `model_install.rs`,
+// `magnitude_cli.rs`) checked and worded. Pure: the dialog
 // (AddModelDialog.tsx) renders, the backend searches and asks the program to download.
 
 import type { MessageKey, Translate } from "./i18n";
@@ -48,6 +49,8 @@ const ERROR_CODES = [
   "failed",
   "cancelled",
   "stalled",
+  "notOwned",
+  "notReady",
   "wrongWindow",
 ] as const;
 
@@ -96,6 +99,8 @@ const ERROR_TEXTS: Readonly<Record<HubErrorCode, MessageKey>> = {
   failed: "hf.error.failed",
   cancelled: "hf.cancelled",
   stalled: "hf.error.stalled",
+  notOwned: "hf.error.notOwned",
+  notReady: "hf.error.notReady",
   wrongWindow: "hf.error.badAnswer",
 };
 
@@ -104,6 +109,8 @@ export function hubErrorText(error: HubError, server: string, t: Translate): str
   if (error.code === "failed" && error.message !== undefined) {
     return t("hf.error.failedWith", { server, message: error.message });
   }
+  // Magnitude answers for itself; an answer Hangar cannot read is not Hugging Face's.
+  if (server === "Magnitude" && error.code === "badAnswer") return t("hf.error.failed");
   return t(ERROR_TEXTS[error.code], { server });
 }
 
@@ -172,8 +179,16 @@ export interface HfVariants {
 }
 
 const QUANT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
+/** Magnitude names a version in its own words ("Q4_0 · QAD"). */
+const MAGNITUDE_VERSION = /^[A-Za-z0-9][^\p{Cc}]{0,63}$/u;
 
-export function parseHfVariants(value: unknown): HfVariants | null {
+/** A variant's name as the backend accepts it for `server`. */
+function variantName(value: unknown, server: InstallServer | undefined): value is string {
+  const pattern = server === "magnitude" ? MAGNITUDE_VERSION : QUANT;
+  return typeof value === "string" && pattern.test(value);
+}
+
+export function parseHfVariants(value: unknown, server?: InstallServer): HfVariants | null {
   if (!isObject(value)) return null;
   const repo = field(value, "repo");
   const list = field(value, "variants");
@@ -185,7 +200,7 @@ export function parseHfVariants(value: unknown): HfVariants | null {
     if (!isObject(entry)) continue;
     const quant = field(entry, "quant");
     const size = count(field(entry, "size"));
-    if (typeof quant !== "string" || !QUANT.test(quant) || size === 0 || seen.has(quant)) continue;
+    if (!variantName(quant, server) || size === 0 || seen.has(quant)) continue;
     seen.add(quant);
     const fit = field(entry, "fit");
     variants.push({
@@ -245,6 +260,8 @@ export interface InstallView {
   /** Done without a download: the program had the model already. */
   already: boolean;
   error?: HubError;
+  /** How often a "Cancel" did not take. */
+  cancelRefused?: number;
 }
 
 const PHASES: readonly InstallPhase[] = ["starting", "downloading", "finishing", "done", "failed"];
@@ -257,10 +274,9 @@ export function parseInstallView(value: unknown): InstallView | null {
   const phase = PHASES.find((name) => name === field(value, "phase"));
   const job = field(value, "job");
   if (
-    (server !== "ollama" && server !== "lmstudio") ||
+    (server !== "ollama" && server !== "lmstudio" && server !== "magnitude") ||
     !validRepo(repo) ||
-    typeof quant !== "string" ||
-    !QUANT.test(quant) ||
+    !variantName(quant, server) ||
     phase === undefined ||
     typeof job !== "number" ||
     !Number.isSafeInteger(job)
@@ -268,6 +284,7 @@ export function parseInstallView(value: unknown): InstallView | null {
     return null;
   }
   const eta = field(value, "etaSeconds");
+  const refused = field(value, "cancelRefused");
   const speed = field(value, "bytesPerSecond");
   const error = field(value, "error");
   return {
@@ -276,6 +293,7 @@ export function parseInstallView(value: unknown): InstallView | null {
     repo,
     quant,
     phase,
+    ...(typeof refused === "number" && refused > 0 ? { cancelRefused: refused } : {}),
     done: count(field(value, "done")),
     total: count(field(value, "total")),
     ...(typeof eta === "number" && Number.isFinite(eta) && eta >= 0
@@ -355,7 +373,7 @@ export function progressText(view: InstallView, t: Translate, language: string):
     case "starting":
       return t("hf.starting");
     case "finishing":
-      return t("hf.finishing");
+      return view.server === "magnitude" ? t("hf.finishingMagnitude") : t("hf.finishing");
     case "downloading": {
       const percent = percentDone(view);
       const size = formatSize(view.total, language);

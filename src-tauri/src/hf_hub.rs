@@ -88,6 +88,12 @@ pub enum HubError {
     Cancelled,
     #[error("no progress for a long time")]
     Stalled,
+    /// Magnitude did not download the model itself, so Hangar does not remove it.
+    #[error("not a model Magnitude downloaded")]
+    NotOwned,
+    /// Magnitude's own download, but it is at work on it or reported a failure.
+    #[error("Magnitude is working on this model or reports a failure for it")]
+    NotReady,
     #[error("wrong window")]
     WrongWindow,
 }

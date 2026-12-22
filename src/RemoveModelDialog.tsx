@@ -1,6 +1,6 @@
-// Removing a model that was installed from Hugging Face in Ollama (wiki page `model-install`):
-// one question, then Ollama deletes it from its own folder. Only for Ollama; LM Studio has no
-// documented way to delete a model.
+// Removing a model from Ollama (one installed from Hugging Face) or from Magnitude (one it
+// downloaded itself), wiki page `model-install`: one question, then the program deletes it from
+// its own folder. LM Studio has no documented way to delete a model.
 
 import { useId, useState } from "react";
 
@@ -11,7 +11,8 @@ import { SERVER_NAMES } from "./localLlm";
 import { hubErrorText, parseHubError, type HubError } from "./modelHub";
 
 export function RemoveModelDialog(props: {
-  /** The id Ollama lists, `hf.co/owner/repo:QUANT`. */
+  server: "ollama" | "magnitude";
+  /** The id the server lists (`hf.co/owner/repo:QUANT`, `hf:owner/repo/file.gguf`). */
   model: string;
   /** Answers like `api.modelInstallRemove`; a seam for the tests. */
   remove?: (model: string) => Promise<unknown>;
@@ -20,14 +21,18 @@ export function RemoveModelDialog(props: {
 }) {
   const t = useT();
   const id = useId();
-  const remove = props.remove ?? api.modelInstallRemove;
+  const remove = props.remove ?? ((model: string) => api.modelInstallRemove(props.server, model));
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<HubError | null>(null);
-  const server = SERVER_NAMES.ollama;
+  const server = SERVER_NAMES[props.server];
   return (
     <Dialog labelledBy={`${id}-title`} className="hf-remove" onClose={props.onClose}>
       <h2 id={`${id}-title`}>{t("hf.removeTitle")}</h2>
-      <p>{t("hf.removeBody", { model: props.model, server })}</p>
+      <p>
+        {props.server === "magnitude"
+          ? t("hf.removeBodyMagnitude", { model: props.model })
+          : t("hf.removeBody", { model: props.model, server })}
+      </p>
       {error !== null && (
         <p className="error-text" role="alert">
           {hubErrorText(error, server, t)}

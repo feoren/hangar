@@ -242,18 +242,18 @@
         "zh": "会话的右键菜单更短：“协作”“智能体”和“项目”成为子菜单，紧急操作仍然一键可达。"
       },
       {
-        "de": "Magnitude ist der sechste lokale Modellserver: Hangar findet ihn von selbst und startet Claude Code, Codex CLI und Aider mit seinen Modellen.",
-        "en": "Magnitude is the sixth local model server: Hangar finds it by itself and starts Claude Code, Codex CLI and Aider with its models.",
-        "el": "Το Magnitude είναι ο έκτος τοπικός διακομιστής μοντέλων: το Hangar τον βρίσκει μόνο του και ξεκινά το Claude Code, το Codex CLI και το Aider με τα μοντέλα του.",
-        "es": "Magnitude es el sexto servidor local de modelos: Hangar lo encuentra solo e inicia Claude Code, Codex CLI y Aider con sus modelos.",
-        "fr": "Magnitude est le sixième serveur de modèles local : Hangar le trouve tout seul et lance Claude Code, Codex CLI et Aider avec ses modèles.",
-        "it": "Magnitude è il sesto server locale di modelli: Hangar lo trova da solo e avvia Claude Code, Codex CLI e Aider con i suoi modelli.",
-        "ja": "Magnitude が 6 つ目のローカルモデルサーバーに加わりました。Hangar が自動で見つけ、そのモデルで Claude Code、Codex CLI、Aider を起動します。",
-        "pl": "Magnitude to szósty lokalny serwer modeli: Hangar sam go znajduje i uruchamia Claude Code, Codex CLI i Aider z jego modelami.",
-        "pt": "O Magnitude é o sexto servidor local de modelos: o Hangar encontra-o sozinho e inicia o Claude Code, o Codex CLI e o Aider com os modelos dele.",
-        "ru": "Magnitude стал шестым локальным сервером моделей: Hangar сам находит его и запускает Claude Code, Codex CLI и Aider с его моделями.",
-        "tr": "Magnitude altıncı yerel model sunucusu: Hangar onu kendisi bulur ve Claude Code, Codex CLI ve Aider'ı onun modelleriyle başlatır.",
-        "zh": "Magnitude 成为第六个本地模型服务器：Hangar 会自动找到它，并用它的模型启动 Claude Code、Codex CLI 和 Aider。"
+        "de": "Magnitude ist der sechste lokale Modellserver: Hangar findet ihn, lädt und löscht seine Modelle und startet damit Claude Code, Codex CLI und Aider.",
+        "en": "Magnitude is the sixth local model server: Hangar finds it, downloads and deletes its models and starts Claude Code, Codex CLI and Aider with them.",
+        "el": "Magnitude, ο έκτος τοπικός διακομιστής: το Hangar τον βρίσκει, κατεβάζει και διαγράφει μοντέλα και ξεκινά με αυτά Claude Code, Codex CLI, Aider.",
+        "es": "Magnitude, sexto servidor local de modelos: Hangar lo encuentra, descarga y borra sus modelos e inicia con ellos Claude Code, Codex CLI y Aider.",
+        "fr": "Magnitude, sixième serveur de modèles local : Hangar le trouve, télécharge et supprime ses modèles et lance avec eux Claude Code, Codex CLI, Aider.",
+        "it": "Magnitude, sesto server locale di modelli: Hangar lo trova, ne scarica ed elimina i modelli e avvia con essi Claude Code, Codex CLI e Aider.",
+        "ja": "Magnitude が 6 つ目のローカルモデルサーバーに。Hangar が自動で見つけ、モデルをダウンロード・削除し、Claude Code、Codex CLI、Aider を起動します。",
+        "pl": "Magnitude, szósty lokalny serwer modeli: Hangar go znajduje, pobiera i usuwa modele i uruchamia z nimi Claude Code, Codex CLI i Aider.",
+        "pt": "O Magnitude é o sexto servidor local de modelos: o Hangar encontra-o, baixa e apaga modelos e inicia com eles Claude Code, Codex CLI e Aider.",
+        "ru": "Magnitude, шестой локальный сервер моделей: Hangar находит его, скачивает и удаляет модели и запускает с ними Claude Code, Codex CLI и Aider.",
+        "tr": "Magnitude altıncı yerel model sunucusu: Hangar onu bulur, modellerini indirir, siler ve Claude Code, Codex CLI ile Aider'ı onlarla başlatır.",
+        "zh": "Magnitude 成为第六个本地模型服务器：Hangar 会自动找到它，下载和删除模型，并用它们启动 Claude Code、Codex CLI 和 Aider。"
       },
       {
         "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",

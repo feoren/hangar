@@ -1623,13 +1623,26 @@ const de = {
   "hf.error.busy": "Es laufen schon drei Installationen. Warte, bis eine fertig ist.",
   "hf.error.failed": "Das hat nicht geklappt. Versuche es noch einmal.",
   "hf.error.failedWith": "Das hat nicht geklappt. {server} meldet: {message}",
-  "hf.remove": "Aus Ollama entfernen …",
-  "hf.removeHint": "{model} aus Ollama löschen",
+  "hf.remove": "Aus {server} entfernen …",
+  "hf.removeHint": "{model} aus {server} löschen",
   "hf.modelMenu": "Weitere Aktionen für {model}",
   "hf.removeTitle": "Modell entfernen?",
   "hf.removeBody":
     "{model} wird aus {server} gelöscht und gibt den Platz auf der Festplatte wieder frei. Du kannst es später wieder installieren.",
   "hf.removeConfirm": "Entfernen",
+  "hf.removeBodyMagnitude":
+    "Magnitude löscht seinen eigenen Download von {model} und gibt den Platz wieder frei. Dateien anderer Programme bleiben erhalten. Sitzungen, die gerade mit diesem Modell arbeiten, verlieren es.",
+  "hf.error.notOwned":
+    "Dieses Modell hat Magnitude nicht selbst heruntergeladen, deshalb löscht Hangar es nicht.",
+  "hf.finishingMagnitude":
+    "Heruntergeladen. Magnitude richtet das Modell für diesen PC ein, das kann ein paar Minuten dauern.",
+  "hf.cancelFailed":
+    "{server} hat den Download nicht abgebrochen. Er läuft weiter, du kannst es noch einmal versuchen.",
+  "hf.error.notReady":
+    "{server} arbeitet gerade an diesem Modell oder meldet dafür einen Fehler. Sieh dort nach und versuche es noch einmal.",
+  "hf.cancelledMagnitude": "Abgebrochen. Magnitude hat den angefangenen Download verworfen.",
+  "hf.checkingMagnitude":
+    "Magnitude prüft, was auf diesem PC läuft. Beim ersten Mal kann das eine Minute dauern …",
   "hf.multiFileOne": "Eine Variante besteht aus mehreren Dateien, die {server} nicht laden kann.",
   "hf.multiFile": "{count} Varianten bestehen aus mehreren Dateien, die {server} nicht laden kann.",
   "hf.error.stalled":
@@ -5371,13 +5384,26 @@ const en: Record<MessageKey, string> = {
   "hf.error.busy": "Three installations are already running. Wait until one has finished.",
   "hf.error.failed": "That did not work. Try again.",
   "hf.error.failedWith": "That did not work. {server} says: {message}",
-  "hf.remove": "Remove from Ollama …",
-  "hf.removeHint": "Delete {model} from Ollama",
+  "hf.remove": "Remove from {server} …",
+  "hf.removeHint": "Delete {model} from {server}",
   "hf.modelMenu": "More actions for {model}",
   "hf.removeTitle": "Remove model?",
   "hf.removeBody":
     "{model} will be deleted from {server} and frees its space on the disk. You can install it again later.",
   "hf.removeConfirm": "Remove",
+  "hf.removeBodyMagnitude":
+    "Magnitude deletes its own download of {model} and frees the space. Files of other programs stay. Sessions working with this model right now lose it.",
+  "hf.error.notOwned":
+    "Magnitude did not download this model itself, so Hangar does not delete it.",
+  "hf.finishingMagnitude":
+    "Downloaded. Magnitude is preparing the model for this computer, which can take a few minutes.",
+  "hf.cancelFailed":
+    "The download could not be cancelled in {server}. It carries on, you can try again.",
+  "hf.error.notReady":
+    "{server} is working on this model or reports a failure for it. Check there and try again.",
+  "hf.cancelledMagnitude": "Cancelled. Magnitude discarded the unfinished download.",
+  "hf.checkingMagnitude":
+    "Magnitude is checking what runs on this computer. The first time can take a minute …",
   "hf.multiFileOne": "One variant is made of several files, which {server} cannot load.",
   "hf.multiFile": "{count} variants are made of several files, which {server} cannot load.",
   "hf.error.stalled":
@@ -9125,13 +9151,25 @@ const el: Record<MessageKey, string> = {
   "hf.error.busy": "Εκτελούνται ήδη τρεις εγκαταστάσεις. Περίμενε να τελειώσει μία.",
   "hf.error.failed": "Δεν λειτούργησε. Δοκίμασε ξανά.",
   "hf.error.failedWith": "Δεν λειτούργησε. Το {server} αναφέρει: {message}",
-  "hf.remove": "Αφαίρεση από το Ollama …",
-  "hf.removeHint": "Διαγραφή του {model} από το Ollama",
+  "hf.remove": "Αφαίρεση από το {server} …",
+  "hf.removeHint": "Διαγραφή του {model} από το {server}",
   "hf.modelMenu": "Περισσότερες ενέργειες για το {model}",
   "hf.removeTitle": "Αφαίρεση μοντέλου;",
   "hf.removeBody":
     "Το {model} θα διαγραφεί από το {server} και θα ελευθερώσει τον χώρο στον δίσκο. Μπορείς να το εγκαταστήσεις ξανά αργότερα.",
   "hf.removeConfirm": "Αφαίρεση",
+  "hf.removeBodyMagnitude":
+    "Το Magnitude διαγράφει τη δική του λήψη του {model} και ελευθερώνει τον χώρο. Τα αρχεία άλλων προγραμμάτων μένουν. Οι συνεδρίες που δουλεύουν τώρα με αυτό το μοντέλο το χάνουν.",
+  "hf.error.notOwned":
+    "Το Magnitude δεν κατέβασε το ίδιο αυτό το μοντέλο, γι’ αυτό το Hangar δεν το διαγράφει.",
+  "hf.finishingMagnitude":
+    "Η λήψη ολοκληρώθηκε. Το Magnitude προετοιμάζει το μοντέλο για αυτόν τον υπολογιστή, κάτι που μπορεί να πάρει λίγα λεπτά.",
+  "hf.cancelFailed": "Η λήψη δεν ακυρώθηκε στο {server}. Συνεχίζεται, μπορείς να δοκιμάσεις ξανά.",
+  "hf.error.notReady":
+    "Το {server} δουλεύει με αυτό το μοντέλο ή αναφέρει σφάλμα γι’ αυτό. Έλεγξε εκεί και δοκίμασε ξανά.",
+  "hf.cancelledMagnitude": "Ακυρώθηκε. Το Magnitude απέρριψε την ημιτελή λήψη.",
+  "hf.checkingMagnitude":
+    "Το Magnitude ελέγχει τι τρέχει σε αυτόν τον υπολογιστή. Την πρώτη φορά μπορεί να πάρει ένα λεπτό …",
   "hf.multiFileOne":
     "Μία παραλλαγή αποτελείται από πολλά αρχεία, τα οποία το {server} δεν μπορεί να φορτώσει.",
   "hf.multiFile":
@@ -12928,13 +12966,26 @@ const es: Record<MessageKey, string> = {
   "hf.error.busy": "Ya hay tres instalaciones en curso. Espera a que termine una.",
   "hf.error.failed": "No ha funcionado. Inténtalo de nuevo.",
   "hf.error.failedWith": "No ha funcionado. {server} indica: {message}",
-  "hf.remove": "Quitar de Ollama …",
-  "hf.removeHint": "Borrar {model} de Ollama",
+  "hf.remove": "Quitar de {server} …",
+  "hf.removeHint": "Borrar {model} de {server}",
   "hf.modelMenu": "Más acciones para {model}",
   "hf.removeTitle": "¿Quitar el modelo?",
   "hf.removeBody":
     "{model} se borrará de {server} y liberará su espacio en el disco. Puedes volver a instalarlo más tarde.",
   "hf.removeConfirm": "Quitar",
+  "hf.removeBodyMagnitude":
+    "Magnitude borra su propia descarga de {model} y libera el espacio. Los archivos de otros programas se conservan. Las sesiones que ahora trabajan con este modelo lo pierden.",
+  "hf.error.notOwned":
+    "Magnitude no descargó este modelo por sí mismo, así que Hangar no lo borra.",
+  "hf.finishingMagnitude":
+    "Descargado. Magnitude prepara el modelo para este equipo; puede tardar unos minutos.",
+  "hf.cancelFailed":
+    "No se pudo cancelar la descarga en {server}. Continúa; puedes intentarlo de nuevo.",
+  "hf.error.notReady":
+    "{server} está trabajando con este modelo o indica un error. Compruébalo allí e inténtalo de nuevo.",
+  "hf.cancelledMagnitude": "Cancelado. Magnitude ha descartado la descarga sin terminar.",
+  "hf.checkingMagnitude":
+    "Magnitude comprueba qué funciona en este equipo. La primera vez puede tardar un minuto …",
   "hf.multiFileOne": "Una variante consta de varios archivos, que {server} no puede cargar.",
   "hf.multiFile": "{count} variantes constan de varios archivos, que {server} no puede cargar.",
   "hf.error.stalled":
@@ -16714,13 +16765,26 @@ const fr: Record<MessageKey, string> = {
   "hf.error.busy": "Trois installations sont déjà en cours. Attends qu'une se termine.",
   "hf.error.failed": "Ça n'a pas marché. Réessaie.",
   "hf.error.failedWith": "Ça n'a pas marché. {server} indique : {message}",
-  "hf.remove": "Retirer d'Ollama …",
-  "hf.removeHint": "Supprimer {model} d'Ollama",
+  "hf.remove": "Retirer ({server}) …",
+  "hf.removeHint": "Supprimer {model} ({server})",
   "hf.modelMenu": "Autres actions pour {model}",
   "hf.removeTitle": "Retirer le modèle ?",
   "hf.removeBody":
     "{model} sera supprimé de {server} et libérera sa place sur le disque. Tu pourras le réinstaller plus tard.",
   "hf.removeConfirm": "Retirer",
+  "hf.removeBodyMagnitude":
+    "Magnitude supprime son propre téléchargement de {model} et libère la place. Les fichiers des autres programmes restent. Les sessions qui travaillent avec ce modèle le perdent.",
+  "hf.error.notOwned":
+    "Magnitude n'a pas téléchargé ce modèle lui-même, Hangar ne le supprime donc pas.",
+  "hf.finishingMagnitude":
+    "Téléchargé. Magnitude prépare le modèle pour cet ordinateur, cela peut prendre quelques minutes.",
+  "hf.cancelFailed":
+    "Le téléchargement n'a pas pu être annulé dans {server}. Il continue, tu peux réessayer.",
+  "hf.error.notReady":
+    "{server} travaille sur ce modèle ou signale une erreur. Vérifie là-bas et réessaie.",
+  "hf.cancelledMagnitude": "Annulé. Magnitude a jeté le téléchargement inachevé.",
+  "hf.checkingMagnitude":
+    "Magnitude vérifie ce qui tourne sur cet ordinateur. La première fois peut prendre une minute …",
   "hf.multiFileOne":
     "Une variante se compose de plusieurs fichiers que {server} ne peut pas charger.",
   "hf.multiFile":
@@ -20515,13 +20579,25 @@ const it: Record<MessageKey, string> = {
   "hf.error.busy": "Sono già in corso tre installazioni. Attendi che una finisca.",
   "hf.error.failed": "Non ha funzionato. Riprova.",
   "hf.error.failedWith": "Non ha funzionato. {server} segnala: {message}",
-  "hf.remove": "Rimuovi da Ollama …",
-  "hf.removeHint": "Elimina {model} da Ollama",
+  "hf.remove": "Rimuovi da {server} …",
+  "hf.removeHint": "Elimina {model} da {server}",
   "hf.modelMenu": "Altre azioni per {model}",
   "hf.removeTitle": "Rimuovere il modello?",
   "hf.removeBody":
     "{model} verrà eliminato da {server} e libererà lo spazio sul disco. Potrai reinstallarlo più tardi.",
   "hf.removeConfirm": "Rimuovi",
+  "hf.removeBodyMagnitude":
+    "Magnitude elimina il proprio download di {model} e libera lo spazio. I file degli altri programmi restano. Le sessioni che ora usano questo modello lo perdono.",
+  "hf.error.notOwned":
+    "Magnitude non ha scaricato da sé questo modello, quindi Hangar non lo elimina.",
+  "hf.finishingMagnitude":
+    "Scaricato. Magnitude prepara il modello per questo computer: può richiedere qualche minuto.",
+  "hf.cancelFailed": "Il download non è stato annullato in {server}. Continua, puoi riprovare.",
+  "hf.error.notReady":
+    "{server} sta lavorando a questo modello o segnala un errore. Controlla lì e riprova.",
+  "hf.cancelledMagnitude": "Annullato. Magnitude ha scartato il download non finito.",
+  "hf.checkingMagnitude":
+    "Magnitude controlla cosa gira su questo computer. La prima volta può richiedere un minuto …",
   "hf.multiFileOne": "Una variante è composta da più file, che {server} non può caricare.",
   "hf.multiFile": "{count} varianti sono composte da più file, che {server} non può caricare.",
   "hf.error.stalled":
@@ -24289,13 +24365,26 @@ const ja: Record<MessageKey, string> = {
   "hf.error.busy": "すでに 3 件のインストールが進行中です。どれかが終わるまでお待ちください。",
   "hf.error.failed": "うまくいきませんでした。もう一度お試しください。",
   "hf.error.failedWith": "うまくいきませんでした。{server} からの内容: {message}",
-  "hf.remove": "Ollama から削除 …",
-  "hf.removeHint": "{model} を Ollama から削除",
+  "hf.remove": "{server} から削除 …",
+  "hf.removeHint": "{model} を {server} から削除",
   "hf.modelMenu": "{model} のその他の操作",
   "hf.removeTitle": "モデルを削除しますか?",
   "hf.removeBody":
     "{model} を {server} から削除し、ディスクの空き容量を戻します。後でもう一度インストールできます。",
   "hf.removeConfirm": "削除",
+  "hf.removeBodyMagnitude":
+    "Magnitude が自分でダウンロードした {model} を削除し、空き容量を戻します。ほかのプログラムのファイルは残ります。このモデルを使用中のセッションは使えなくなります。",
+  "hf.error.notOwned":
+    "このモデルは Magnitude がダウンロードしたものではないため、Hangar は削除しません。",
+  "hf.finishingMagnitude":
+    "ダウンロードが終わりました。Magnitude がこのパソコン向けにモデルを準備しています。数分かかることがあります。",
+  "hf.cancelFailed":
+    "{server} でダウンロードをキャンセルできませんでした。ダウンロードは続いています。もう一度お試しください。",
+  "hf.error.notReady":
+    "{server} がこのモデルを処理中か、エラーを報告しています。そちらで確認して、もう一度お試しください。",
+  "hf.cancelledMagnitude": "キャンセルしました。Magnitude は途中までのダウンロードを破棄しました。",
+  "hf.checkingMagnitude":
+    "このパソコンで動くものを Magnitude が確認しています。初回は 1 分ほどかかることがあります …",
   "hf.multiFileOne": "複数のファイルに分かれたバリアントが 1 件あり、{server} では読み込めません。",
   "hf.multiFile":
     "複数のファイルに分かれたバリアントが {count} 件あり、{server} では読み込めません。",
@@ -28042,13 +28131,25 @@ const pl: Record<MessageKey, string> = {
   "hf.error.busy": "Trwają już trzy instalacje. Poczekaj, aż któraś się skończy.",
   "hf.error.failed": "To się nie udało. Spróbuj ponownie.",
   "hf.error.failedWith": "To się nie udało. {server} zgłasza: {message}",
-  "hf.remove": "Usuń z Ollama …",
-  "hf.removeHint": "Usuń {model} z Ollama",
+  "hf.remove": "Usuń z {server} …",
+  "hf.removeHint": "Usuń {model} z {server}",
   "hf.modelMenu": "Więcej działań dla {model}",
   "hf.removeTitle": "Usunąć model?",
   "hf.removeBody":
     "{model} zostanie usunięty z {server}, co zwolni miejsce na dysku. Możesz go później zainstalować ponownie.",
   "hf.removeConfirm": "Usuń",
+  "hf.removeBodyMagnitude":
+    "Magnitude usunie własny pobrany plik modelu {model} i zwolni miejsce. Pliki innych programów zostają. Sesje, które teraz pracują z tym modelem, stracą go.",
+  "hf.error.notOwned": "Magnitude sam nie pobrał tego modelu, więc Hangar go nie usuwa.",
+  "hf.finishingMagnitude":
+    "Pobrano. Magnitude przygotowuje model dla tego komputera, to może potrwać kilka minut.",
+  "hf.cancelFailed":
+    "Nie udało się anulować pobierania w {server}. Trwa dalej, możesz spróbować ponownie.",
+  "hf.error.notReady":
+    "{server} pracuje nad tym modelem albo zgłasza dla niego błąd. Sprawdź w programie i spróbuj ponownie.",
+  "hf.cancelledMagnitude": "Anulowano. Magnitude odrzucił niedokończone pobieranie.",
+  "hf.checkingMagnitude":
+    "Magnitude sprawdza, co działa na tym komputerze. Za pierwszym razem może to potrwać minutę …",
   "hf.multiFileOne": "Jeden wariant składa się z wielu plików, których {server} nie może pobrać.",
   "hf.multiFile": "Warianty z wielu plików, których {server} nie może pobrać: {count}.",
   "hf.error.stalled":
@@ -31777,13 +31878,26 @@ const pt: Record<MessageKey, string> = {
   "hf.error.busy": "Já há três instalações em andamento. Espere uma terminar.",
   "hf.error.failed": "Não funcionou. Tente de novo.",
   "hf.error.failedWith": "Não funcionou. O {server} informa: {message}",
-  "hf.remove": "Remover do Ollama …",
-  "hf.removeHint": "Excluir {model} do Ollama",
+  "hf.remove": "Remover do {server} …",
+  "hf.removeHint": "Excluir {model} do {server}",
   "hf.modelMenu": "Mais ações para {model}",
   "hf.removeTitle": "Remover o modelo?",
   "hf.removeBody":
     "{model} será excluído do {server} e libera o espaço no disco. Você pode instalá-lo de novo depois.",
   "hf.removeConfirm": "Remover",
+  "hf.removeBodyMagnitude":
+    "O Magnitude exclui o próprio download de {model} e libera o espaço. Os arquivos de outros programas ficam. As sessões que usam esse modelo agora o perdem.",
+  "hf.error.notOwned":
+    "O Magnitude não baixou este modelo por conta própria, por isso o Hangar não o exclui.",
+  "hf.finishingMagnitude":
+    "Baixado. O Magnitude está preparando o modelo para este computador, o que pode levar alguns minutos.",
+  "hf.cancelFailed":
+    "Não foi possível cancelar o download no {server}. Ele continua; você pode tentar de novo.",
+  "hf.error.notReady":
+    "O {server} está trabalhando neste modelo ou indica uma falha. Verifique lá e tente de novo.",
+  "hf.cancelledMagnitude": "Cancelado. O Magnitude descartou o download incompleto.",
+  "hf.checkingMagnitude":
+    "O Magnitude está verificando o que roda neste computador. Na primeira vez pode levar um minuto …",
   "hf.multiFileOne":
     "Uma variante é feita de vários arquivos, que o {server} não consegue carregar.",
   "hf.multiFile":
@@ -35519,13 +35633,25 @@ const ru: Record<MessageKey, string> = {
   "hf.error.busy": "Уже идут три установки. Подожди, пока одна завершится.",
   "hf.error.failed": "Не получилось. Попробуй ещё раз.",
   "hf.error.failedWith": "Не получилось. {server} сообщает: {message}",
-  "hf.remove": "Удалить из Ollama …",
-  "hf.removeHint": "Удалить {model} из Ollama",
+  "hf.remove": "Удалить из {server} …",
+  "hf.removeHint": "Удалить {model} из {server}",
   "hf.modelMenu": "Другие действия для {model}",
   "hf.removeTitle": "Удалить модель?",
   "hf.removeBody":
     "{model} будет удалена из {server}, место на диске освободится. Позже её можно установить снова.",
   "hf.removeConfirm": "Удалить",
+  "hf.removeBodyMagnitude":
+    "Magnitude удалит собственную загрузку {model} и освободит место. Файлы других программ останутся. Сеансы, которые сейчас работают с этой моделью, потеряют её.",
+  "hf.error.notOwned": "Magnitude не скачивал эту модель сам, поэтому Hangar её не удаляет.",
+  "hf.finishingMagnitude":
+    "Загружено. Magnitude готовит модель для этого компьютера, это может занять несколько минут.",
+  "hf.cancelFailed":
+    "Отменить загрузку в {server} не удалось. Она продолжается, можно попробовать ещё раз.",
+  "hf.error.notReady":
+    "{server} сейчас обрабатывает эту модель или сообщает о сбое. Проверь там и попробуй снова.",
+  "hf.cancelledMagnitude": "Отменено. Magnitude отбросил незавершённую загрузку.",
+  "hf.checkingMagnitude":
+    "Magnitude проверяет, что работает на этом компьютере. В первый раз это может занять минуту …",
   "hf.multiFileOne":
     "Один вариант состоит из нескольких файлов, которые {server} не может загрузить.",
   "hf.multiFile": "Варианты из нескольких файлов, которые {server} не может загрузить: {count}.",
@@ -39236,13 +39362,25 @@ const tr: Record<MessageKey, string> = {
   "hf.error.busy": "Zaten üç kurulum sürüyor. Birinin bitmesini bekle.",
   "hf.error.failed": "Olmadı. Tekrar dene.",
   "hf.error.failedWith": "Olmadı. {server} şunu bildiriyor: {message}",
-  "hf.remove": "Ollama'dan kaldır …",
-  "hf.removeHint": "{model} modelini Ollama'dan sil",
+  "hf.remove": "{server} içinden kaldır …",
+  "hf.removeHint": "{model} modelini {server} içinden sil",
   "hf.modelMenu": "{model} için diğer işlemler",
   "hf.removeTitle": "Model kaldırılsın mı?",
   "hf.removeBody":
     "{model}, {server} içinden silinecek ve diskte yer açılacak. Daha sonra yeniden kurabilirsin.",
   "hf.removeConfirm": "Kaldır",
+  "hf.removeBodyMagnitude":
+    "Magnitude, {model} için kendi indirdiğini siler ve yer açar. Diğer programların dosyaları kalır. Şu anda bu modelle çalışan oturumlar onu kaybeder.",
+  "hf.error.notOwned": "Bu modeli Magnitude kendisi indirmedi, bu yüzden Hangar onu silmez.",
+  "hf.finishingMagnitude":
+    "İndirildi. Magnitude modeli bu bilgisayar için hazırlıyor, bu birkaç dakika sürebilir.",
+  "hf.cancelFailed":
+    "İndirme {server} içinde iptal edilemedi. Devam ediyor, tekrar deneyebilirsin.",
+  "hf.error.notReady":
+    "{server} bu model üzerinde çalışıyor veya bir hata bildiriyor. Orada kontrol et ve tekrar dene.",
+  "hf.cancelledMagnitude": "İptal edildi. Magnitude yarım kalan indirmeyi attı.",
+  "hf.checkingMagnitude":
+    "Magnitude bu bilgisayarda neyin çalıştığını denetliyor. İlk sefer bir dakika sürebilir …",
   "hf.multiFileOne": "Bir varyant, {server} tarafından yüklenemeyen birden çok dosyadan oluşuyor.",
   "hf.multiFile": "{count} varyant, {server} tarafından yüklenemeyen birden çok dosyadan oluşuyor.",
   "hf.error.stalled":
@@ -42851,12 +42989,20 @@ const zh: Record<MessageKey, string> = {
   "hf.error.busy": "已有三个安装在进行。请等其中一个完成。",
   "hf.error.failed": "没有成功，请重试。",
   "hf.error.failedWith": "没有成功。{server} 报告： {message}",
-  "hf.remove": "从 Ollama 中删除 …",
-  "hf.removeHint": "从 Ollama 中删除 {model}",
+  "hf.remove": "从 {server} 中删除 …",
+  "hf.removeHint": "从 {server} 中删除 {model}",
   "hf.modelMenu": "{model} 的更多操作",
   "hf.removeTitle": "删除模型？",
   "hf.removeBody": "{model} 将从 {server} 中删除，并释放磁盘空间。你以后可以重新安装。",
   "hf.removeConfirm": "删除",
+  "hf.removeBodyMagnitude":
+    "Magnitude 会删除它自己下载的 {model} 并释放空间。其他程序的文件会保留。正在使用此模型的会话将无法继续使用它。",
+  "hf.error.notOwned": "这个模型不是 Magnitude 自己下载的，因此 Hangar 不会删除它。",
+  "hf.finishingMagnitude": "下载完成。Magnitude 正在为这台电脑准备模型，可能需要几分钟。",
+  "hf.cancelFailed": "{server} 未能取消下载。下载仍在继续，可以再试一次。",
+  "hf.error.notReady": "{server} 正在处理此模型或报告了错误。请在其中检查后重试。",
+  "hf.cancelledMagnitude": "已取消。Magnitude 已丢弃未完成的下载。",
+  "hf.checkingMagnitude": "Magnitude 正在检查哪些模型能在这台电脑上运行，首次可能需要一分钟 …",
   "hf.multiFileOne": "有 1 个版本由多个文件组成，{server} 无法加载。",
   "hf.multiFile": "有 {count} 个版本由多个文件组成，{server} 无法加载。",
   "hf.error.stalled": "{server} 已经很久没有下载任何内容了。请在其中检查下载，然后重试。",

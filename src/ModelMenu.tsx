@@ -105,6 +105,13 @@ function effortItems(
   });
 }
 
+/** The model "Remove …" was picked for. */
+export interface RemovableModel {
+  id: string;
+  label: string;
+  server: "ollama" | "magnitude";
+}
+
 /** What the cloud rows do: open the search over a provider's models, and the top list's source. */
 export interface CloudActions {
   onSearch: (provider: CloudProviderId) => void;
@@ -116,8 +123,8 @@ export interface CloudActions {
   onShown?: () => void;
   /** "Add model …" of a local server: opens the search on Hugging Face (AddModelDialog.tsx). */
   onAddModel?: (server: InstallServer) => void;
-  /** "Remove …" of an Ollama model installed from Hugging Face: opens the confirmation. */
-  onRemoveModel?: (model: { id: string; label: string }) => void;
+  /** "Remove …" of an Ollama or Magnitude download: opens the confirmation. */
+  onRemoveModel?: (model: RemovableModel) => void;
   /** "Start server" under a hint: starts a server whose program runs without it (LM Studio). */
   onStartServer?: (server: LocalServerId) => void;
   /** Whether a server is being started or its last start failed ([`useStartStatus`]). */
@@ -135,20 +142,23 @@ function modelItem(
   onPick: (model: SessionModel) => void,
   t: Translate,
   icon?: ReactNode,
-  onRemove?: (model: { id: string; label: string }) => void,
+  onRemove?: (model: RemovableModel) => void,
 ): PopupItem {
   const efforts = effortItems(program, entry, onPick, t);
-  // A model installed from Hugging Face in Ollama can be removed again; its submenu holds only that.
+  // A download of Ollama or Magnitude can be removed again; its submenu holds only that.
+  const source = entry.model.source;
   const removal: PopupItem[] =
-    entry.removable === true && onRemove !== undefined
+    entry.removable === true &&
+    onRemove !== undefined &&
+    (source === "ollama" || source === "magnitude")
       ? [
           {
             type: "action",
             key: "remove",
-            label: t("hf.remove"),
-            title: t("hf.removeHint", { model: entry.label }),
+            label: t("hf.remove", { server: SERVER_NAMES[source] }),
+            title: t("hf.removeHint", { model: entry.label, server: SERVER_NAMES[source] }),
             run: () => {
-              onRemove({ id: entry.model.id, label: entry.label });
+              onRemove({ id: entry.model.id, label: entry.label, server: source });
             },
           },
         ]

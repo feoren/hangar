@@ -91,10 +91,17 @@ pub enum InstallState {
 /// What the program reported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
-    Progress { done: u64, total: u64 },
+    Progress {
+        done: u64,
+        total: u64,
+    },
     Finishing,
-    Success { already: bool },
+    Success {
+        already: bool,
+    },
     Fail(HubError),
+    /// A "Cancel" did not take; the installation goes on as it was.
+    CancelRefused,
 }
 
 impl InstallState {
@@ -116,6 +123,7 @@ impl InstallState {
             Step::Finishing => Self::Finishing,
             Step::Success { already } => Self::Done { already },
             Step::Fail(error) => Self::Failed(error),
+            Step::CancelRefused => self.clone(),
         })
     }
 
@@ -180,6 +188,14 @@ pub struct InstallView {
     pub already: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<HubError>,
+    /// How often a "Cancel" did not take, so the window can offer it again.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub cancel_refused: u32,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde hands the field over by reference.
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 /// One installation's bookkeeping: state, speed and what goes out as an event.
@@ -193,6 +209,7 @@ pub struct Tracker {
     speed: Speed,
     bytes_per_second: Option<u64>,
     last_emit: Option<Instant>,
+    cancel_refused: u32,
 }
 
 impl Tracker {
@@ -206,6 +223,7 @@ impl Tracker {
             speed: Speed::default(),
             bytes_per_second: None,
             last_emit: None,
+            cancel_refused: 0,
         }
     }
 
@@ -253,6 +271,7 @@ impl Tracker {
                 InstallState::Failed(error) => Some(error.clone()),
                 _ => None,
             },
+            cancel_refused: self.cancel_refused,
         }
     }
 
@@ -266,13 +285,17 @@ impl Tracker {
         now: Instant,
     ) -> Option<InstallView> {
         let before = self.state.name();
+        let refused = step == Step::CancelRefused;
         let next = self.state.apply(step)?;
-        if let InstallState::Downloading { done, .. } = next {
+        self.cancel_refused += u32::from(refused);
+        if let (InstallState::Downloading { done, .. }, false) = (&next, refused) {
+            let done = *done;
             let measured = self.speed.push(now, done);
             self.bytes_per_second = server_speed.filter(|speed| *speed > 0).or(measured);
         }
         self.state = next;
-        let due = self.state.name() != before
+        let due = refused
+            || self.state.name() != before
             || self.state.is_final()
             || self
                 .last_emit
@@ -901,6 +924,18 @@ mod tests {
 
     fn t0() -> Instant {
         Instant::now()
+    }
+
+    #[test]
+    fn a_refused_cancel_changes_no_phase_and_goes_out_at_once() {
+        let mut tracker = Tracker::new(1, LocalServer::Magnitude, "a/b", "Q8_0");
+        let now = Instant::now();
+        tracker.step(Step::Progress { done: 1, total: 2 }, None, now);
+        let view = tracker.step(Step::CancelRefused, None, now).expect("sent");
+        assert_eq!(
+            (view.phase, view.done, view.cancel_refused),
+            ("downloading", 1, 1)
+        );
     }
 
     #[test]

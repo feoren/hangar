@@ -272,3 +272,33 @@ describe("numbers", () => {
     expect(formatRemaining(3 * 3600 + 25 * 60, t)).toBe("3 h 25 min");
   });
 });
+
+describe("Magnitude", () => {
+  const label = "Q4_0 \u00b7 QAD";
+
+  it("keeps its variant names, which hold spaces and a middle dot", () => {
+    const answer = {
+      repo: "a/b",
+      gated: false,
+      variants: [{ quant: label, size: 5, files: 1 }],
+    };
+    expect(parseHfVariants(answer, "ollama")?.variants).toEqual([]);
+    const parsed = parseHfVariants(answer, "magnitude");
+    expect(parsed?.variants.map((variant) => variant.quant)).toEqual([label]);
+    const view = parseInstallView({
+      job: 1,
+      server: "magnitude",
+      repo: "a/b",
+      quant: label,
+      phase: "finishing",
+    });
+    expect(view?.quant).toBe(label);
+  });
+
+  it("words a model it did not download", () => {
+    const t = createTranslator("en");
+    expect(hubErrorText(parseHubError({ code: "notOwned" }), "Magnitude", t)).toContain(
+      "did not download",
+    );
+  });
+});

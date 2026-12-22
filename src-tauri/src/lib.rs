@@ -92,6 +92,7 @@ pub mod local_apps;
 pub mod local_keys;
 pub mod local_llm;
 pub mod login_path;
+pub mod magnitude_cli;
 pub mod main_store;
 pub mod main_window;
 pub mod manager;

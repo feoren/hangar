@@ -2793,3 +2793,7 @@ Pages changed: [[magnitude-measurement]], [[0022-models-and-local-llm-servers]],
 ## [2026-12-22] update | The session menu with three submenus
 The menu on a session could reach over 20 entries. What is needed often or in a hurry stays on the first level (at most 13 rows); linking, partner message and handover moved to "Collaboration", sub-agents, crew, what the agent saw and the report to "Agent", pull request, setup, Hangar Drive and Hangar Note to "Project". Nothing was dropped and no condition changed. Submenus of the floating menu now open to the left at the right window edge instead of covering their menu.
 Pages changed: [[0014-session-links]], [[0033-project-setup]], [[0047-what-the-agent-saw]], [[agent-workflow-features]], [[costs-and-handover]].
+
+## [2026-12-22] ingest | Downloading and removing models in Magnitude
+Measured 0.3.48's command line tool; Hangar uses it instead of the internal RPC and removes only Magnitude's own downloads.
+Pages changed: [[magnitude-download-measurement]], [[model-install]], [[0022-models-and-local-llm-servers]], index.

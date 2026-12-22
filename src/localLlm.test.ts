@@ -590,6 +590,23 @@ describe("modelSections", () => {
   });
 
   describe("of Magnitude", () => {
+    it("offers adding with its tool installed, and removing its own downloads only", () => {
+      const state = parseLocalLlmState({
+        ...RUNNING,
+        magnitude: {
+          running: true,
+          installs: true,
+          models: [
+            { id: "hf:org/a/a.gguf", label: "A", removable: true },
+            { id: "hf:org/b/b.gguf", label: "B" },
+          ],
+        },
+      });
+      const sections = modelSections({ name: "Aider", localSources: ["magnitude"] }, state);
+      expect(sections[0]?.add).toBe("magnitude");
+      expect(sections[0]?.entries.map((entry) => entry.removable)).toEqual([true, undefined]);
+    });
+
     const labels = (models: { id: string; label: string }[], magnitude = {}) =>
       modelSections(
         { name: "Aider", localSources: ["magnitude"] },

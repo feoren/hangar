@@ -418,6 +418,7 @@ describe("models from Hugging Face", () => {
     expect(onRemoveModel).toHaveBeenCalledWith({
       id: "hf.co/unsloth/Qwen3-GGUF:Q4_K_M",
       label: "Qwen3",
+      server: "ollama",
     });
   });
 });

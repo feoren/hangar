@@ -167,7 +167,7 @@ describe("the list", () => {
   it("shows the most downloaded models first, with downloads and license", async () => {
     const api = hub();
     await open(api);
-    expect(api.search).toHaveBeenCalledWith(null, null);
+    expect(api.search).toHaveBeenCalledWith("ollama", null, null);
     expect(text()).toContain("Popular on Hugging Face");
     expect(card("acme/Model-GGUF").querySelector("h3")?.textContent).toBe("Model-GGUF");
     expect(text()).toContain("by acme · 1.2M downloads · License: mit");
@@ -188,7 +188,7 @@ describe("the list", () => {
       await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY_MS + 80));
     });
     await flush();
-    expect(api.search).toHaveBeenLastCalledWith("qwen coder", null);
+    expect(api.search).toHaveBeenLastCalledWith("ollama", "qwen coder", null);
     expect(text()).toContain("Results for qwen coder");
     type("llama");
     act(() => {
@@ -197,7 +197,7 @@ describe("the list", () => {
         ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     await flush();
-    expect(api.search).toHaveBeenLastCalledWith("llama", null);
+    expect(api.search).toHaveBeenLastCalledWith("ollama", "llama", null);
   });
 
   it("loads the next page with the cursor and adds only new models", async () => {
@@ -212,7 +212,7 @@ describe("the list", () => {
       });
     await open(hub({ search }));
     await click(button("Load more"));
-    expect(search).toHaveBeenLastCalledWith(null, "cursor1");
+    expect(search).toHaveBeenLastCalledWith("ollama", null, "cursor1");
     expect(document.querySelectorAll('.hf-card-name[title="acme/Model-GGUF"]')).toHaveLength(1);
     expect(card("zed/Other-GGUF")).toBeTruthy();
     expect(() => button("Load more")).toThrow();
@@ -579,6 +579,86 @@ describe("installing", () => {
     expect(text()).toContain("Cancelled. What was already downloaded is kept");
     expect(document.querySelector(".hf-note.error-text")).toBeNull();
     expect(text()).toContain("Install in Ollama again");
+  });
+});
+
+describe("Magnitude", () => {
+  const view = (phase: string, done = 0) => ({
+    job: 301,
+    server: "magnitude",
+    repo: "acme/Model-GGUF",
+    quant: "Q6_K",
+    phase,
+    done,
+    total: 100,
+  });
+
+  it("asks Magnitude's search and lists no light it never gives", async () => {
+    const api = hub();
+    await open(api, "magnitude");
+    expect(api.search).toHaveBeenCalledWith("magnitude", null, null);
+    expect(document.querySelectorAll(".hf-legend-item")).toHaveLength(2);
+  });
+
+  it("cancels a download once, and says that it is discarded", async () => {
+    const api = hub();
+    await open(api, "magnitude");
+    act(() => {
+      acceptInstall(view("downloading", 40));
+    });
+    act(() => {
+      button("Cancel").click();
+    });
+    expect(api.cancel).toHaveBeenCalledWith(301);
+    expect(button("Cancel").disabled).toBe(true);
+    act(() => {
+      acceptInstall({ ...view("failed"), error: { code: "cancelled" } });
+    });
+    expect(text()).toContain("discarded");
+    expect(text()).not.toContain("continues next time");
+  });
+
+  it("frees the button and says so when Magnitude did not cancel", async () => {
+    await open(hub(), "magnitude");
+    act(() => {
+      acceptInstall({ ...view("downloading", 40), job: 303 });
+    });
+    act(() => {
+      button("Cancel").click();
+    });
+    expect(button("Cancel").disabled).toBe(true);
+    act(() => {
+      acceptInstall({ ...view("downloading", 41), job: 303, cancelRefused: 1 });
+    });
+    expect(button("Cancel").disabled).toBe(false);
+    expect(text()).toContain("could not be cancelled");
+    act(() => {
+      button("Cancel").click();
+    });
+    expect(button("Cancel").disabled).toBe(true);
+    expect(text()).not.toContain("could not be cancelled");
+  });
+
+  it("frees the button when the request itself fails", async () => {
+    await open(hub({ cancel: vi.fn(() => rejectWith({ code: "invalid" })) }), "magnitude");
+    act(() => {
+      acceptInstall({ ...view("downloading", 40), job: 304 });
+    });
+    act(() => {
+      button("Cancel").click();
+    });
+    await flush();
+    expect(button("Cancel").disabled).toBe(false);
+    expect(text()).toContain("could not be cancelled");
+  });
+
+  it("says what happens after the download, with nothing left to cancel", async () => {
+    await open(hub(), "magnitude");
+    act(() => {
+      acceptInstall({ ...view("finishing"), job: 305 });
+    });
+    expect(text()).toContain("preparing the model for this computer");
+    expect(() => button("Cancel")).toThrow();
   });
 });
 

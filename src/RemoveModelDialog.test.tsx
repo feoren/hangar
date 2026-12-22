@@ -36,13 +36,22 @@ afterEach(() => {
   host.remove();
 });
 
-function open(remove: (model: string) => Promise<unknown>) {
+function open(
+  remove: (model: string) => Promise<unknown>,
+  server: "ollama" | "magnitude" = "ollama",
+) {
   const onRemoved = vi.fn();
   const onClose = vi.fn();
   act(() => {
     root.render(
       <I18nContext.Provider value={t}>
-        <RemoveModelDialog model={MODEL} remove={remove} onRemoved={onRemoved} onClose={onClose} />
+        <RemoveModelDialog
+          server={server}
+          model={MODEL}
+          remove={remove}
+          onRemoved={onRemoved}
+          onClose={onClose}
+        />
       </I18nContext.Provider>,
     );
   });
@@ -76,6 +85,12 @@ describe("RemoveModelDialog", () => {
     expect(remove).toHaveBeenCalledWith(MODEL);
     expect(onRemoved).toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("says for Magnitude that other programs' files stay", () => {
+    open(vi.fn(), "magnitude");
+    expect(document.body.textContent).toContain("deletes its own download");
+    expect(document.body.textContent).toContain("Files of other programs stay");
   });
 
   it("closes without removing on Cancel", () => {

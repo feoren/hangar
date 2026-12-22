@@ -78,6 +78,7 @@ import { labelWithVersion, type ProgramVersions } from "./programs";
 import { offerShowsInstalled, runnableUpdate, type ProgramUpdates } from "./programUpdates";
 import { shownModel, modelSections, type InstallServer, type LocalLlmState } from "./localLlm";
 import { RemoveModelDialog } from "./RemoveModelDialog";
+import type { RemovableModel } from "./ModelMenu";
 import { startLocalServer, useStartStatus } from "./useLocalLlm";
 import { modelPresets } from "./modelPresets";
 import { AddModelDialog } from "./AddModelDialog";
@@ -618,7 +619,7 @@ export function Sidebar(props: Props) {
   const { top: topModels, ask: askTopModels } = useTopModels(providerKeys);
   // Models from Hugging Face: the open "Add model" dialog and the model asked to remove.
   const [addModel, setAddModel] = useState<InstallServer | null>(null);
-  const [removeModel, setRemoveModel] = useState<{ id: string; label: string } | null>(null);
+  const [removeModel, setRemoveModel] = useState<RemovableModel | null>(null);
   const [cloudPicker, setCloudPicker] = useState<{
     profile: Profile;
     provider: CloudProviderId;
@@ -1952,6 +1953,7 @@ export function Sidebar(props: Props) {
         )}
         {removeModel !== null && (
           <RemoveModelDialog
+            server={removeModel.server}
             model={removeModel.id}
             onRemoved={() => {
               setRemoveModel(null);

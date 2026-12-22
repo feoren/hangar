@@ -477,7 +477,7 @@ UI texts in `src/i18n.ts` are translated per language and are not bound by this 
 | Variante (Quantisierung)                        | variant                           | one quantization of a model repo, files summed, with its fit light; `hf_hub::Variant`                 |
 | Empfohlene Variante                             | recommended variant               | largest variant of the best light with at most 6 bits; `hf_hub::rate`                                 |
 | Gesperrtes Modell (gated)                       | gated model                       | Hugging Face repo that needs sign-in and consent; shown, never installable from Hangar                |
-| Installation (Modell)                           | model installation                | one download by Ollama or LM Studio as a state enum; `model_install.rs`                               |
+| Installation (Modell)                           | model installation                | one download by Ollama, LM Studio or Magnitude as a state enum; `model_install.rs`                    |
 | Qualitätsstufe (Quantisierung)                  | quality step                      | best, very good, good, small, from a variant's nominal bits; `quantQuality`                           |
 | Variantenübersicht                              | variant summary                   | counts per fit light and the recommended variant on a closed repo card                                |
 | Modellfilter                                    | model filter                      | field atop the model flyout from ten models on; `modelMenuRows.ts`                                    |

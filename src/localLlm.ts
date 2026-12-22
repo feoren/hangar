@@ -36,16 +36,19 @@ export const LOCAL_SERVERS: readonly LocalServerId[] = [
 ];
 
 /** The programs that can download a model from Hugging Face by themselves (modelHub.ts). */
-export type InstallServer = "ollama" | "lmstudio";
+export type InstallServer = "ollama" | "lmstudio" | "magnitude";
 
 export function isInstallServer(id: LocalServerId): id is InstallServer {
-  return id === "ollama" || id === "lmstudio";
+  return id === "ollama" || id === "lmstudio" || id === "magnitude";
 }
 
 /** The prefix of the models Ollama pulled from Hugging Face: the ones Hangar may remove. */
 export const OLLAMA_HF_PREFIX = "hf.co/";
 
-/** Only a model Ollama pulled from Hugging Face is offered for removal (LM Studio: none). */
+/**
+ * Whether the name alone makes a model removable: one Ollama pulled from Hugging Face.
+ * Magnitude's are marked by the backend ([`LocalModel.removable`]); LM Studio has none.
+ */
 export function removableModel(server: LocalServerId, id: string): boolean {
   return (
     server === "ollama" && id.startsWith(OLLAMA_HF_PREFIX) && id.length > OLLAMA_HF_PREFIX.length
@@ -84,6 +87,8 @@ export const UNKNOWN_FIT: ModelFit = { level: "unknown" };
 export interface LocalModel {
   id: string;
   label: string;
+  /** A download of Magnitude's own, which it can delete again. */
+  removable?: true;
   /** In memory right now, so it answers without a wait. */
   loaded: boolean;
   /** The size on disk in bytes, as the server reports it; missing when it does not. */
@@ -114,6 +119,8 @@ export interface LocalServer {
   hint?: ServerHint;
   /** With `appOnly`: Hangar can start the server itself (LM Studio's `lms server start`). */
   startable?: true;
+  /** Magnitude only: Hangar can download models through its command line tool. */
+  installs?: true;
   /** A key is stored for the server (required for Unsloth, optional for the rest), never the key. */
   keyStored?: true;
   /**
@@ -264,6 +271,7 @@ function parseServer(value: unknown): LocalServer | null {
         id,
         label: labelOf(field(item, "label"), id),
         loaded: field(item, "loaded") === true,
+        ...(field(item, "removable") === true ? { removable: true as const } : {}),
         ...(size === undefined ? {} : { size }),
         // No stop is the same as none sent: the model then reads as "size unknown".
         ...(fit.level === "unknown" ? {} : { fit }),
@@ -280,6 +288,7 @@ function parseServer(value: unknown): LocalServer | null {
     ...(shownHint === "appOnly" && field(value, "startable") === true
       ? { startable: true as const }
       : {}),
+    ...(field(value, "installs") === true ? { installs: true as const } : {}),
     ...(field(value, "keyStored") === true ? { keyStored: true as const } : {}),
     ...(field(value, "keyNeeded") === true ? { keyNeeded: true as const } : {}),
   };
@@ -338,6 +347,7 @@ function sameServer(a: LocalServer, b: LocalServer): boolean {
     a.custom === b.custom &&
     a.hint === b.hint &&
     a.startable === b.startable &&
+    a.installs === b.installs &&
     a.keyStored === b.keyStored &&
     a.keyNeeded === b.keyNeeded &&
     a.models.length === b.models.length &&
@@ -348,6 +358,7 @@ function sameServer(a: LocalServer, b: LocalServer): boolean {
         model.id === other.id &&
         model.label === other.label &&
         model.loaded === other.loaded &&
+        model.removable === other.removable &&
         model.size === other.size &&
         sameFit(model.fit, other.fit)
       );
@@ -513,7 +524,7 @@ export interface ModelEntry {
   size?: number;
   /** A local model's traffic light; only local models have one. */
   fit?: ModelFit;
-  /** An Ollama model installed from Hugging Face: the menu offers to remove it. */
+  /** A model Hangar can remove again (Ollama from Hugging Face, Magnitude's own download). */
   removable?: true;
   /** The reasoning efforts a start can pick; empty: the model opens no submenu. */
   efforts: readonly string[];
@@ -628,7 +639,11 @@ export function modelSections(
     }
     // A server on another computer cannot take a model from here (the traffic light judges this
     // one), so it offers no "Add model".
-    const add = isInstallServer(id) && server.custom !== true ? id : undefined;
+    // Magnitude also needs its command line tool to download anything.
+    const add =
+      isInstallServer(id) && server.custom !== true && (id !== "magnitude" || server.installs)
+        ? id
+        : undefined;
     if (server.models.length === 0 && add === undefined) continue;
     sections.push({
       source: id,
@@ -639,7 +654,9 @@ export function modelSections(
         loaded: model.loaded,
         ...(model.size === undefined ? {} : { size: model.size }),
         fit: model.fit ?? UNKNOWN_FIT,
-        ...(removableModel(id, model.id) ? { removable: true as const } : {}),
+        ...(removableModel(id, model.id) || (id === "magnitude" && model.removable)
+          ? { removable: true as const }
+          : {}),
         efforts: [],
         defaultEffort: null,
       })),
