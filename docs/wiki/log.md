@@ -2842,3 +2842,7 @@ Pages changed: [[hermes-session-route-measurement]], [[local-adapter-measurement
 With the default tools, image analysis on a server without `vision` went to OpenRouter. The offered
 start now passes a fixed `--toolsets` list; measured with vision, compression and typed commands.
 Pages changed: [[hermes-session-route-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[overview]].
+
+## [2026-12-22] ingest | Hangar on Linux distributions
+The 0.23.0 bundles installed and driven in containers of sixteen distributions and on desktops in virtual machines, with the update dialog. Two flaws found and fixed: the notification without an icon, the window that grew at every start on GNOME with Wayland.
+Pages changed: [[linux-distributions-measurement]], [[linux-distributions]], [[freedesktop-notifications]], [[0007-detachable-side-panel]], [[0013-linux-release]], index.
