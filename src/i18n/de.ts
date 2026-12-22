@@ -600,7 +600,7 @@ export const de = {
   "update.manual":
     "Hangar {version} ist da. Lade das neue Paket herunter und installiere es wie beim ersten Mal.",
   "update.denied":
-    "Hangar {version} wurde nicht installiert. Das Administratorpasswort war falsch, oder es lässt sich hier nicht abfragen. Such noch einmal nach Updates, um es erneut zu versuchen, oder lade das Paket herunter.",
+    "Das Administratorpasswort wurde nicht bestätigt: Dialog abgebrochen oder Passwort falsch. Erschien kein Passwortdialog, installiere das Paket von Hand.",
   "update.waiting":
     "Das Update wird noch installiert. Vielleicht liegt der Passwortdialog hinter einem anderen Fenster, oder ein anderes Programm installiert gerade etwas. Hangar wartet weiter.",
   "update.openDownloads": "Herunterladen",

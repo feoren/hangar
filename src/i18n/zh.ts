@@ -569,7 +569,7 @@ export const zh: Dictionary = {
   "update.managed": "Hangar {version} 已发布。更新会通过你的软件包管理器提供。",
   "update.manual": "Hangar {version} 已发布。请下载新的安装包，并像第一次那样安装。",
   "update.denied":
-    "Hangar {version} 未能安装。管理员密码有误，或此处无法询问密码。请再次检查更新以重试，或下载安装包。",
+    "管理员密码未得到确认：对话框已取消或密码有误。如果没有出现密码对话框，请手动安装软件包。",
   "update.waiting":
     "更新仍在安装。密码对话框可能在其他窗口后面，或者另一个程序正在安装内容。Hangar 会继续等待。",
   "update.openDownloads": "下载",

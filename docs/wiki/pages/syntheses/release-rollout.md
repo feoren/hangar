@@ -222,9 +222,7 @@ own path (`install_appimage`), so the user's file name stays as it was (read in 
 not measured). The Tauri updater docs say nothing about stable names.
 
 > [!question] Unverified
-> - No AppImage has been seen updating itself from GitHub.
-> - The password dialog of a package update on a real desktop ([[linux-packages-measurement]] ran
->   the root step without it).
+> No AppImage has been seen updating itself from GitHub.
 
 ## AUR
 `packaging/aur/` holds `PKGBUILD` and `.SRCINFO` of `hangar-desktop-bin`, which repacks the .deb of

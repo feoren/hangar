@@ -598,7 +598,7 @@ export const pl: Dictionary = {
   "update.manual":
     "Hangar {version} jest już dostępny. Pobierz nowy pakiet i zainstaluj go tak jak za pierwszym razem.",
   "update.denied":
-    "Hangar {version} nie został zainstalowany. Hasło administratora było błędne albo nie można tu o nie zapytać. Sprawdź aktualizacje ponownie, aby spróbować jeszcze raz, albo pobierz pakiet.",
+    "Hasło administratora nie zostało potwierdzone: anulowano okno albo hasło było błędne. Jeśli okno z hasłem się nie pojawiło, zainstaluj pakiet ręcznie.",
   "update.waiting":
     "Aktualizacja nadal się instaluje. Okno z hasłem może być za innym oknem albo inny program właśnie coś instaluje. Hangar czeka dalej.",
   "update.openDownloads": "Pobierz",

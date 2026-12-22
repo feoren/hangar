@@ -1058,8 +1058,9 @@ export const api = {
   },
   /**
    * Downloads the update `rid` and installs it as a Linux package after the system's password
-   * dialog. "cancelled": the dialog was closed; "denied": the password was wrong or nothing could
-   * ask for it; "manual": Hangar cannot ask for the password on this system.
+   * dialog. "cancelled": the dialog was closed; "denied": the password was not confirmed (KDE
+   * also says so for a closed dialog), or nothing could ask for it; "manual": Hangar cannot ask
+   * for the password on this system.
    * `onProgress`: the download in percent, `null` while the size is unknown.
    */
   installPackageUpdate: async (

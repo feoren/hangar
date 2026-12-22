@@ -599,7 +599,7 @@ export const pt: Dictionary = {
   "update.manual":
     "O Hangar {version} já saiu. Baixe o novo pacote e instale-o como da primeira vez.",
   "update.denied":
-    "O Hangar {version} não foi instalado. A senha de administrador estava errada ou não pode ser pedida aqui. Procure atualizações de novo para tentar outra vez ou baixe o pacote.",
+    "A senha de administrador não foi confirmada: janela cancelada ou senha errada. Se nenhuma janela de senha apareceu, instale o pacote à mão.",
   "update.waiting":
     "A atualização ainda está sendo instalada. Talvez a janela da senha esteja atrás de outra janela, ou outro programa esteja instalando algo agora. O Hangar continua esperando.",
   "update.openDownloads": "Baixar",

@@ -12,7 +12,7 @@ export type HangarUpdateStatus =
   | { kind: "current"; version: string }
   | { kind: "available"; update: { version: string } }
   | { kind: "installing"; update: { version: string } }
-  | { kind: "external"; version: string; how: "managed" | "denied" | "manual" }
+  | { kind: "external"; version: string; how: "managed" | "manual" }
   | { kind: "error"; message: string };
 
 /**
@@ -49,20 +49,15 @@ export function hangarUpdateStatus(
   }
 }
 
-/** An update Hangar did not install itself: who brings it, or what to do. */
+/** An update Hangar does not install itself: who brings it. */
 export function externalUpdateText(
-  state: { version: string; how: "managed" | "denied" | "manual" },
+  state: { version: string; how: "managed" | "manual" },
   t: Translate,
 ): string {
   const version = displayVersion(state.version, t("version.beta"));
-  switch (state.how) {
-    case "managed":
-      return t("update.managed", { version });
-    case "denied":
-      return t("update.denied", { version });
-    case "manual":
-      return t("update.manual", { version });
-  }
+  return state.how === "managed"
+    ? t("update.managed", { version })
+    : t("update.manual", { version });
 }
 
 /** What the programs line reads from `ProgramUpdateState`. */

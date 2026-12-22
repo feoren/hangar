@@ -38,8 +38,11 @@ Arch.
   2.34 the README named was wrong.
 - AUR: `hangar`, `hangar-bin` and `hangar-git` are taken; `hangar-desktop-bin` was free and builds.
 
+The password dialog and the update on real desktops: [[linux-distributions-measurement]]. What
+followed from it: [[linux-update-notices-measurement]].
+
 > [!question] Unverified
-> The polkit dialog on a real desktop and an update downloaded from GitHub.
+> An update downloaded from GitHub.
 
 ## Significance for Hangar
 - [[0013-linux-release]], "Addendum 2026-12-22": .rpm, Hangar's own package installer, AUR.

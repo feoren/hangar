@@ -2857,3 +2857,7 @@ Pages changed: [[macos-signing-reading]], [[0017-macos-release]], [[release-roll
 ## [2026-12-22] ingest | Hangar on Linux distributions
 The 0.23.0 bundles installed and driven in containers of sixteen distributions and on desktops in virtual machines, with the update dialog. Two flaws found and fixed: the notification without an icon, the window that grew at every start on GNOME with Wayland.
 Pages changed: [[linux-distributions-measurement]], [[linux-distributions]], [[freedesktop-notifications]], [[0007-detachable-side-panel]], [[0013-linux-release]], index.
+
+## [2026-12-22] update | Linux update after the desktop tests
+Exit 127 keeps the update on offer, a failed installation shows its reason, no tooltip while installing. Measured why the tooltip stayed and what the package managers print last; found why removing the .rpm leaves folders.
+Pages changed: [[linux-update-notices-measurement]] (new), [[linux-packages-measurement]], [[linux-distributions]], [[0013-linux-release]], [[release-rollout]], index.

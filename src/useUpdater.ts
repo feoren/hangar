@@ -12,15 +12,15 @@ export type UpdateState =
   | { kind: "idle" }
   | { kind: "checking"; manual: boolean }
   | { kind: "current"; version: string }
-  | { kind: "available"; update: Update }
+  /** `denied`: the last attempt ended without a confirmed password; it can be repeated. */
+  | { kind: "available"; update: Update; denied?: true }
   /** `waiting`: a package is downloaded, but its installation takes unusually long. */
   | { kind: "installing"; update: Update; percent: number | null; waiting?: true }
   /**
-   * A newer version Hangar did not install itself: the package manager brings it ("managed"), the
-   * system did not allow it ("denied"), or the person installs the package from the download page
-   * ("manual").
+   * A newer version Hangar does not install itself: the package manager brings it ("managed"), or
+   * the person installs the package from the download page ("manual").
    */
-  | { kind: "external"; version: string; how: "managed" | "denied" | "manual" }
+  | { kind: "external"; version: string; how: "managed" | "manual" }
   | { kind: "error"; message: string };
 
 /** Where the packages are; the notice for an update by hand links to it. */
@@ -108,12 +108,10 @@ export function useUpdater(currentVersion: string | null, autoCheck: boolean) {
         if (outcome === "installed") {
           await countFeatureNow("updateInstalled");
           await relaunch();
+        } else if (outcome === "manual") {
+          setState({ kind: "external", version: update.version, how: "manual" });
         } else {
-          setState(
-            outcome === "cancelled"
-              ? { kind: "available", update }
-              : { kind: "external", version: update.version, how: outcome },
-          );
+          setState({ kind: "available", update, ...(outcome === "denied" && { denied: true }) });
         }
         return;
       }
@@ -149,8 +147,13 @@ export function useUpdater(currentVersion: string | null, autoCheck: boolean) {
     }
   }, []);
 
+  /** Closes the notice; an update that can be installed stays on offer. */
   const dismiss = useCallback(() => {
-    setState({ kind: "idle" });
+    setState((current) =>
+      current.kind === "available"
+        ? { kind: "available", update: current.update }
+        : { kind: "idle" },
+    );
   }, []);
 
   return { state, checkedAt, check: runCheck, install, dismiss };

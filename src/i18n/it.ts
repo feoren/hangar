@@ -602,7 +602,7 @@ export const it: Dictionary = {
   "update.manual":
     "È uscito Hangar {version}. Scarica il nuovo pacchetto e installalo come la prima volta.",
   "update.denied":
-    "Hangar {version} non è stato installato. La password di amministratore era sbagliata, oppure qui non può essere richiesta. Cerca di nuovo gli aggiornamenti per riprovare, o scarica il pacchetto.",
+    "La password di amministratore non è stata confermata: richiesta annullata o password sbagliata. Se non è comparsa alcuna richiesta della password, installa il pacchetto a mano.",
   "update.waiting":
     "L'aggiornamento è ancora in corso di installazione. Forse la finestra della password è dietro un'altra finestra, oppure un altro programma sta installando qualcosa. Hangar continua ad aspettare.",
   "update.openDownloads": "Scarica",

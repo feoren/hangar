@@ -5751,7 +5751,10 @@ body.resizing-horizontal * {
 }
 
 .wrap-notice .notice-text {
-  white-space: normal;
+  max-height: 40vh;
+  overflow-y: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .notice .link-button {

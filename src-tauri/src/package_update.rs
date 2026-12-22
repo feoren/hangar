@@ -52,8 +52,8 @@ const MAX_OUTPUT_TAIL: usize = 600;
 
 /// pkexec(1): the dialog was dismissed.
 const PKEXEC_DISMISSED: i32 = 126;
-/// pkexec(1): not authorized (also after a wrong password), no authentication agent, or the
-/// program could not be run. The code alone does not tell them apart.
+/// pkexec(1): not authorized (a wrong password, on KDE Plasma also a dismissed dialog), no
+/// authentication agent, or the program could not be run. Code and message are the same for all.
 const PKEXEC_NOT_AUTHORIZED: i32 = 127;
 
 /// How this copy of Hangar gets its updates.
@@ -104,7 +104,8 @@ pub enum Outcome {
     Installed,
     /// The person closed the password dialog; the update stays on offer.
     Cancelled,
-    /// The administrator password was wrong, or no authentication agent could ask for it.
+    /// The password was not confirmed: dismissed on KDE Plasma, wrong, or nothing could ask for it.
+    /// The update stays on offer.
     Denied,
     /// Hangar cannot ask for the password here (no polkit, an rpm-ostree system): the person
     /// installs the package.
@@ -263,8 +264,35 @@ fn outcome(code: Option<i32>, stderr: &str) -> Result<Outcome, PackageUpdateErro
         Some(0) => Ok(Outcome::Installed),
         Some(PKEXEC_DISMISSED) => Ok(Outcome::Cancelled),
         Some(PKEXEC_NOT_AUTHORIZED) => Ok(Outcome::Denied),
-        _ => Err(PackageUpdateError::Refused(tail(stderr))),
+        _ => Err(PackageUpdateError::Refused(reason(stderr))),
     }
+}
+
+/// The part of the root part's message that says why. dnf, zypper and dpkg print tables and
+/// progress first, in English ([`run_manager`]); the reason stands at the first line about an error
+/// or, with zypper, right before it.
+fn reason(message: &str) -> String {
+    /// Without such a line: enough for a sentence and what belongs to it.
+    const LAST_LINES: usize = 4;
+    let text = tail(message);
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    // Not every "error": packages are called libgpg-error.
+    let about_error = |line: &&str| {
+        let line = line.to_ascii_lowercase();
+        line.starts_with("e: ")
+            || line.starts_with("error")
+            || line.contains(" error")
+            || line.contains("failed")
+    };
+    let start = match lines.iter().position(about_error) {
+        Some(line) => line.saturating_sub(1),
+        None => lines.len().saturating_sub(LAST_LINES),
+    };
+    lines[start..].join("\n")
 }
 
 /// The end of a program's output, where the reason stands.
@@ -583,6 +611,39 @@ mod tests {
             "the reason"
         );
         assert!(outcome(None, "").is_err());
+    }
+
+    /// Recorded from an installation without room on the disk (package name and path adapted).
+    #[test]
+    fn a_failed_installation_shows_the_reason_not_the_table() {
+        let refused = |output: &str| {
+            let message = format!("/usr/bin/dnf did not install the update: {output}\n");
+            outcome(Some(1), &message).unwrap_err().to_string()
+        };
+        let dnf = "Size\nUpgrading:\n hangar x86_64 0:0.23.2-1 @commandline 160 MiB\n \
+            libgpg-error x86_64 1.51 fedora 1 MiB\n\nTransaction Summary:\n Upgrading: 1 package\n\n\
+            Running transaction\nTransaction failed: Rpm transaction failed.\n  \
+            - installing package hangar-0.23.2-1.x86_64 needs 51MB more space on the / filesystem";
+        assert_eq!(
+            refused(dnf),
+            "Running transaction\nTransaction failed: Rpm transaction failed.\n\
+             - installing package hangar-0.23.2-1.x86_64 needs 51MB more space on the / filesystem"
+        );
+        let zypper = "Checking for file conflicts: [..done]\n(1/1) Installing: hangar [..\n\
+            \tinstalling package hangar needs 12KB more space on the / filesystem\nerror]\n\
+            Installation of hangar failed:\n\
+            Error: Subprocess failed. Error: RPM failed: Command exited with status 1.\n\
+            Abort, retry, ignore? [a/r/i] (a): a\n\
+            Problem occurred during or after installation or removal of packages:\n\
+            Installation has been aborted as directed.\n\
+            Please see the above error message for a hint.";
+        assert!(refused(zypper).starts_with("installing package hangar needs 12KB more space"));
+        let dpkg = "Unpacking hangar (0.23.2) ...\ndpkg: error processing archive hangar.deb (--unpack):\n \
+            cannot copy extracted data: failed to write (No space left on device)\n\
+            E: Sub-process /usr/bin/dpkg returned an error code (1)";
+        assert!(refused(dpkg).contains("No space left on device"));
+        assert!(!refused("a\nb\nc\nd\ne").contains("dnf"));
+        assert_eq!(refused("a\nb\nc\nd\ne"), "b\nc\nd\ne");
     }
 
     #[test]

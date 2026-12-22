@@ -1,12 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import {
-  api,
-  type AgentCommand,
-  type CloudProviderId,
-  type Profile,
-  type SessionModel,
-} from "./api";
+import { type AgentCommand, type CloudProviderId, type Profile, type SessionModel } from "./api";
 import { AppMenu } from "./AppMenu";
 import { appMenuGroups, type AppMenuEntries } from "./appMenuGroups";
 import type { AttentionReason, AttentionState } from "./attention";
@@ -144,11 +138,11 @@ import {
 import { StatusChip } from "./StatusChip";
 import { SubAgentTree } from "./SubAgentTree";
 import { SessionActionGuard } from "./timing";
-import { pillProgress, updatePill, updatePillHint } from "./updatePill";
+import { pillProgress, updatePill, updatePillHint, updatePillTooltip } from "./updatePill";
 import { useClock } from "./useClock";
 import { formatClock } from "./limitRescue";
-import { DOWNLOAD_PAGE, type UpdateState } from "./useUpdater";
-import { externalUpdateText } from "./updateStatus";
+import { type UpdateState } from "./useUpdater";
+import { UpdateNotice } from "./UpdateNotice";
 import { useWaitingEdges } from "./useWaitingEdges";
 import { resourceParts } from "./resources";
 import { contextHint, outputRateHint } from "./contextUsage";
@@ -2315,79 +2309,6 @@ function reducedMotion(): boolean {
   );
 }
 
-/**
- * The answers to a manual check (checking, up to date, failed), an update Hangar could not install
- * itself, and one whose installation takes long. An available update shows only as the button in
- * the header.
- */
-function UpdateNotice({ state, onDismiss }: { state: UpdateState; onDismiss: () => void }) {
-  const t = useT();
-
-  switch (state.kind) {
-    case "checking":
-      return state.manual ? (
-        <div className="notice">
-          <span className="notice-text">{t("update.checking")}</span>
-        </div>
-      ) : null;
-    case "current": {
-      const text = t("update.current", {
-        version: displayVersion(state.version, t("version.beta")),
-      });
-      return (
-        <div className="notice">
-          <span className="notice-text" title={text}>
-            {text}
-          </span>
-          <button type="button" className="link-button" onClick={onDismiss}>
-            {t("common.ok")}
-          </button>
-        </div>
-      );
-    }
-    case "installing":
-      return state.waiting ? (
-        <div className="notice wrap-notice" role="status">
-          <span className="notice-text">{t("update.waiting")}</span>
-        </div>
-      ) : null;
-    case "external":
-      return (
-        <div className="notice wrap-notice" role="status">
-          <span className="notice-text">{externalUpdateText(state, t)}</span>
-          {state.how !== "managed" && (
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                void api.openWebUrl(DOWNLOAD_PAGE).catch(() => undefined);
-                onDismiss();
-              }}
-            >
-              {t("update.openDownloads")}
-            </button>
-          )}
-          <button type="button" className="link-button" onClick={onDismiss}>
-            {t("common.ok")}
-          </button>
-        </div>
-      );
-    case "error":
-      return (
-        <div className="notice error-notice" role="alert">
-          <span className="notice-text" title={state.message}>
-            {state.message}
-          </span>
-          <button type="button" className="link-button" onClick={onDismiss}>
-            {t("common.ok")}
-          </button>
-        </div>
-      );
-    default:
-      return null;
-  }
-}
-
 /** Home view and back; pressed while the sessions are aside. */
 function HomeButton({ shown, onHome }: { shown: boolean; onHome: () => void }) {
   const t = useT();
@@ -2451,7 +2372,7 @@ function BrainButton({ shown, onToggle }: { shown: boolean; onToggle: () => void
 /**
  * "Update" at the top right of the sidebar, nothing else: one click installs. While installing,
  * the same pill fills with the progress (a shimmer while the size is unknown) and is disabled.
- * The tooltip names the version and what happens to running sessions.
+ * The tooltip names the version and what happens to running sessions (updatePillTooltip).
  */
 function UpdatePillButton({
   state,
@@ -2473,7 +2394,7 @@ function UpdatePillButton({
     <button
       type="button"
       className={pill.installing ? "update-pill installing" : "update-pill"}
-      title={hint}
+      title={updatePillTooltip(pill, hint)}
       aria-label={`${t("update.pill")}: ${hint}`}
       disabled={pill.installing}
       onClick={onInstall}

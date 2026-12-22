@@ -2,7 +2,7 @@
 title: Hangar on Linux distributions
 type: synthesis
 tags: [linux, platform, deb, rpm, arch, appimage, test]
-sources: ["[[linux-distributions-measurement]]", "[[freedesktop-notifications]]"]
+sources: ["[[linux-distributions-measurement]]", "[[linux-update-notices-measurement]]", "[[freedesktop-notifications]]"]
 created: 2026-12-22
 updated: 2026-12-22
 ---
@@ -57,12 +57,13 @@ Arch, all drawn in software.
 
 ## Known flaws
 - Plasma on Wayland shows the generic Wayland icon in the title bar.
-- Removing the .rpm leaves the empty folder `/usr/lib/Hangar`, which the package does not own.
+- Removing the .rpm leaves `/usr/lib/Hangar` with the empty folders of the license texts. The
+  package owns the folder itself, but tauri-bundler gives it no entries for folders below
+  ([[linux-update-notices-measurement]]). Left alone: a script run as root at removal is not worth
+  it, and flattening the folders would leave the old ones behind on Windows.
 - `pkexec` hands on the caller's umask on Debian 13, Fedora and Arch, so a program it starts must
   set its own ([[linux-distributions-measurement]]); the update does.
 - **Plasma: a cancelled update looks like a wrong password.** pkexec ends with 127 for both, so
-  Hangar shows its notice and takes the "Update" button away until the next check.
-- When an installation fails, the notice shows the start of the package manager's output and cuts
-  off the reason at its end.
+  Hangar shows a notice that names both; "Update" stays for another try.
 - With a locked KWallet Hangar shows "No sessions started yet" until the wallet's dialog is
   answered, which can lie minimized in the taskbar.

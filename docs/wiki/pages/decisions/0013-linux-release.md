@@ -4,7 +4,7 @@ type: decision
 status: accepted
 superseded_by:
 tags: [linux, release, appimage, deb, rpm, aur, polkit, updater, environment, platform]
-sources: ["[[linux-bundling-reading]]", "[[tauri-updater-and-nsis]]", "[[freedesktop-notifications]]", "[[platform-parity-reading]]", "[[launcher-entry-and-macos-usage-reading]]", "[[linux-packages-measurement]]"]
+sources: ["[[linux-bundling-reading]]", "[[tauri-updater-and-nsis]]", "[[freedesktop-notifications]]", "[[platform-parity-reading]]", "[[launcher-entry-and-macos-usage-reading]]", "[[linux-packages-measurement]]", "[[linux-distributions-measurement]]", "[[linux-update-notices-measurement]]"]
 created: 2026-11-18
 updated: 2026-12-22
 ---
@@ -166,9 +166,13 @@ Fedora and openSUSE users had only the AppImage, and a .deb had to be replaced b
   a package repository.
 - **One dialog, in the person's language**, from the action `com.feoren.hangar.install-update`
   (`src-tauri/linux/`). `auth_admin` without `_keep`: every update asks. Cancelling keeps the
-  update on offer. Without polkit or an authentication agent, and on rpm-ostree systems, Hangar
-  says so and opens the download page. pkexec answers a wrong password and a missing agent with
-  the same code (127), so that message names both. When the package manager waits for another one,
+  update on offer. Without polkit, and on rpm-ostree systems, Hangar says so and links to the
+  download page. pkexec answers a wrong password, a missing agent and, on KDE Plasma, a cancelled
+  dialog with the same code (127) and message ([[linux-distributions-measurement]]), so the update
+  stays on offer then too and the notice names all three. While installing, the button has no
+  tooltip: WebKitGTK renews a shown one only when the mouse moves
+  ([[linux-update-notices-measurement]]). When the installation fails, the notice shows the package
+  manager's reason, not the table before it. When the package manager waits for another one,
   Hangar says after a minute that it is still waiting and cancels nothing.
 - **A copy of a package manager never replaces itself.** The channel is `managed` when the marker
   `/usr/lib/Hangar/package-managed` exists, when the program is not at `/usr/bin/hangar`, or when
@@ -200,10 +204,8 @@ the plugin's install in a .deb or .rpm copy. The plugin would still check the up
 the system would still ask for a password; what is lost then is the second check as root. Such a
 script could already start programs through the terminal sessions, so nothing new opens up.
 
-> [!question] Unverified
-> The password dialog on a real desktop: the root step ran without polkit, as the root of a
-> container. (apt with its user `_apt` accepts a package in a folder only root can open: measured
-> with an empty package in WSL Ubuntu, `apt-get install --download-only`, exit 0.)
+The password dialog and the whole update ran on real desktops:
+[[linux-distributions-measurement]].
 
 ## Evidence
 - `raw/2026-11-18-linux-appimage-wsl-run.md`: first CI build (glibc 2.34, .deb Depends, `hangar-send` in both bundles) and a first run of the AppImage in WSLg.

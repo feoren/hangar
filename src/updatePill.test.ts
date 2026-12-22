@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createTranslator } from "./i18n";
-import { pillProgress, updatePill, updatePillHint } from "./updatePill";
+import { pillProgress, updatePill, updatePillHint, updatePillTooltip } from "./updatePill";
 
 const de = createTranslator("de");
 
@@ -45,6 +45,15 @@ describe("updatePillHint", () => {
     expect(updatePillHint({ installing: true, version: "1.2.0", percent: null }, 2, true, de)).toBe(
       de("update.installing", { version: "1.2.0" }),
     );
+  });
+});
+
+describe("updatePillTooltip", () => {
+  it("shows none while installing: WebKitGTK would leave it standing after a cancel", () => {
+    expect(updatePillTooltip({ installing: false, version: "1.2.0" }, "hint")).toBe("hint");
+    expect(
+      updatePillTooltip({ installing: true, version: "1.2.0", percent: 100 }, "hint"),
+    ).toBeUndefined();
   });
 });
 

@@ -210,10 +210,23 @@ describe("useUpdater", () => {
     expect(hook().state).toEqual({ kind: "external", version: "2.0.0", how: "manual" });
   });
 
-  it("says so when the system did not allow the installation", async () => {
+  it("keeps the update on offer when the password was not confirmed", async () => {
     mocks.installPackageUpdate.mockResolvedValueOnce("denied");
     await installPackage();
-    expect(hook().state).toEqual({ kind: "external", version: "2.0.0", how: "denied" });
+    const denied = hook().state;
+    expect(denied).toMatchObject({ kind: "available", denied: true });
+    if (denied.kind !== "available") throw new Error("the update should stay on offer");
+    act(() => {
+      hook().dismiss();
+    });
+    expect(hook().state).toEqual({ kind: "available", update: denied.update });
+    // The next attempt uses the same update and starts without the notice.
+    mocks.installPackageUpdate.mockResolvedValueOnce("cancelled");
+    await act(async () => {
+      await hook().install(denied.update);
+    });
+    expect(mocks.installPackageUpdate).toHaveBeenCalledTimes(2);
+    expect(hook().state).toEqual({ kind: "available", update: denied.update });
   });
 
   it("tells that it waits when the package manager takes long, and goes on", async () => {

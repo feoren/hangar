@@ -594,7 +594,7 @@ export const en: Dictionary = {
   "update.manual":
     "Hangar {version} is out. Download the new package and install it as you did the first time.",
   "update.denied":
-    "Hangar {version} was not installed. The administrator password was wrong, or it cannot be asked for here. Check for updates again to retry, or download the package.",
+    "The administrator password was not confirmed: dialog cancelled or wrong password. If no password dialog appeared, install the package by hand.",
   "update.waiting":
     "The update is still being installed. The password dialog may be behind another window, or another program is installing something right now. Hangar keeps waiting.",
   "update.openDownloads": "Download",

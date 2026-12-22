@@ -52,6 +52,15 @@ export function updatePillHint(
     : t("update.pillHintEnds", { version });
 }
 
+/**
+ * The tooltip, none while installing: WebKitGTK changes or removes a shown tooltip only when the
+ * mouse moves, so under the password dialog "Installing (100 %)" would stay after it was closed.
+ * The fill shows the progress, the accessible name says it.
+ */
+export function updatePillTooltip(pill: UpdatePill, hint: string): string | undefined {
+  return pill.installing ? undefined : hint;
+}
+
 /** Width of the progress fill inside the button, in percent; `null` for the unknown shimmer. */
 export function pillProgress(pill: UpdatePill): number | null {
   if (!pill.installing || pill.percent === null) return null;
