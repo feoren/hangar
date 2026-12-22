@@ -672,14 +672,14 @@ describe("a card", () => {
     expect(api.variants).toHaveBeenCalledTimes(1);
     expect(api.variants).toHaveBeenCalledWith("ollama", "acme/Model-GGUF");
     const acme = card("acme/Model-GGUF");
-    const facts = acme.querySelector(".hf-facts");
+    const cell = (name: string) => acme.querySelector(`.hf-row > .${name}`);
     // Dots, color class and the word: the light never relies on color alone.
-    expect(facts?.querySelector(".hf-fit")?.className).toContain("fit-green");
-    expect(facts?.querySelector(".hf-fit-word")?.textContent).toBe("Smooth");
-    expect(facts?.querySelector(".mem-text")?.textContent.replaceAll("\u00a0", " ")).toBe(
-      "about 7 GB VRAM",
-    );
-    expect(facts?.textContent).toContain("6 GB download, very good quality");
+    expect(cell("hf-speed")?.querySelector(".fit-green")?.textContent).toBe("●●●");
+    expect(cell("hf-speed")?.querySelector(".hf-fit-word")?.textContent).toBe("Smooth");
+    expect(
+      cell("hf-memory")?.querySelector(".mem-text")?.textContent.replaceAll("\u00a0", " "),
+    ).toBe("about 7 GB VRAM");
+    expect(cell("hf-size")?.textContent).toBe("6 GBvery good quality");
     expect(acme.querySelectorAll(".hf-install")).toHaveLength(1);
     expect(acme.querySelector(".hf-install")?.textContent).toBe("Install");
     expect(acme.querySelector(".hf-install")?.className).toContain("primary-button");
@@ -767,6 +767,88 @@ describe("a card", () => {
   });
 });
 
+describe("the size of the dialog", () => {
+  const frame = () => document.querySelector<HTMLElement>(".dialog-frame");
+
+  it("opens at its new standard size once, then keeps the one chosen", async () => {
+    // Chosen for the narrower dialog of before.
+    localStorage.setItem("hangar.dialogSize.hf-dialog", '{"width":640,"height":500}');
+    await open(hub());
+    expect(frame()?.style.width).toBe("");
+    act(() => {
+      root.unmount();
+    });
+    root = createRoot(host);
+    localStorage.setItem("hangar.dialogSize.hf-dialog@2", '{"width":900,"height":600}');
+    await open(hub());
+    expect(frame()?.style.width).toBe("900px");
+    localStorage.clear();
+  });
+});
+
+describe("the columns", () => {
+  const COLUMNS = ["hf-what", "hf-speed", "hf-memory", "hf-size", "hf-action"];
+  const columnsOf = (row: Element | null | undefined) =>
+    Array.from(row?.children ?? [], (cell) => cell.classList[0]);
+
+  it("gives every row the same cells: the headings, a model, its other sizes, a placeholder", async () => {
+    await open(hub());
+    await openVariants();
+    await click(button("Show"));
+    expect(document.querySelector(".hf-table")?.getAttribute("role")).toBe("table");
+    const rows = Array.from(document.querySelectorAll(".hf-list .hf-row"));
+    // The headings, the model and its two other sizes.
+    expect(rows).toHaveLength(4);
+    for (const row of rows) {
+      expect(row.getAttribute("role")).toBe("row");
+      expect(columnsOf(row)).toEqual(COLUMNS);
+    }
+    const headings = Array.from(document.querySelectorAll('[role="columnheader"]'));
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      "Model",
+      "Speed",
+      "Memory",
+      "Download",
+      "Install",
+    ]);
+  });
+
+  it("has its headings and their widths before the first model is there", async () => {
+    await open(hub({ search: vi.fn(() => new Promise(() => undefined)) }));
+    expect(columnsOf(document.querySelector(".hf-skeleton .hf-row"))).toEqual(COLUMNS);
+    const widest = (column: string) =>
+      Array.from(document.querySelectorAll(`.hf-list .${column} .hf-widest > span`), (span) =>
+        span.getAttribute("data-text"),
+      );
+    // The button's column fits each of its states.
+    expect(widest("hf-action")).toEqual(["Install", "Running …", "Installed", "Cancel", "Close"]);
+    expect(widest("hf-speed")).toEqual(["Smooth", "Slow", "Too big", "Size unknown"]);
+    expect(document.querySelector(".hf-widest")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("puts a download at the foot of the dialog, not above the list", async () => {
+    await open(hub());
+    const list = document.querySelector(".hf-list");
+    const before = list?.previousElementSibling;
+    act(() => {
+      acceptInstall(PROGRESS);
+    });
+    const downloads = document.querySelector(".hf-downloads");
+    const blocks = Array.from(document.querySelectorAll(".hf-list, .hf-activity, .hf-footer"));
+    expect(blocks.map((block) => block.className)).toEqual(["hf-list", "hf-activity", "hf-footer"]);
+    expect(blocks[1]?.contains(downloads)).toBe(true);
+    // In the list's columns, as is the last line with its note and "Close".
+    expect(downloads?.querySelector(".hf-widths")).not.toBeNull();
+    const foot = document.querySelector(".hf-footer");
+    expect(foot?.querySelector(".hf-widths")).not.toBeNull();
+    expect(foot?.querySelector(".hf-foot")?.textContent).toBe(
+      "You can close this window, the download carries on.Close",
+    );
+    expect(document.querySelector(".hf-list")).toBe(list);
+    expect(list?.previousElementSibling).toBe(before);
+  });
+});
+
 describe("the other sizes", () => {
   it("lists size, quality, light and action, and holds back the one too big", async () => {
     await open(hub());
@@ -782,7 +864,8 @@ describe("the other sizes", () => {
     const rows = Array.from(document.querySelectorAll(".hf-variant"));
     expect(rows).toHaveLength(1);
     expect(rows[0]?.querySelector("strong")?.textContent).toBe("4 GB");
-    expect(rows[0]?.querySelector(".hf-quality")?.textContent).toBe("good quality Q4_K_M");
+    expect(rows[0]?.querySelector(".hf-quality")?.textContent).toBe("good quality");
+    expect(rows[0]?.querySelector(".hf-quant")?.textContent).toBe("Version: Q4_K_M");
     expect(rows[0]?.querySelector(".hf-fit-word")?.textContent).toBe("Smooth");
     expect(rows[0]?.querySelector("button")?.className).toContain("secondary-button");
     expect(rows[0]?.querySelector("button")?.getAttribute("aria-label")).toBe(
@@ -796,7 +879,8 @@ describe("the other sizes", () => {
     const all = Array.from(document.querySelectorAll(".hf-variant"));
     expect(all).toHaveLength(2);
     expect(all[1]?.textContent).toContain("Too big for your PC");
-    expect(all[1]?.querySelector(".hf-quality")?.textContent).toBe("best quality BF16");
+    expect(all[1]?.querySelector(".hf-quality")?.textContent).toBe("best quality");
+    expect(all[1]?.querySelector(".hf-quant")?.textContent).toBe("Version: BF16");
   });
 
   it("counts several variants held back in the plural", async () => {

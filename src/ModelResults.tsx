@@ -1,7 +1,7 @@
 // The models a search finds for one server (AddModelDialog.tsx): asks page by page, loads the
 // variants of a few models at a time and lets the list grow from the top (modelSearchList.ts), so
 // nothing jumps and Hugging Face is asked only for what is looked at. With "Only what runs well"
-// the rest is held back and counted.
+// the rest is held back and counted. The list is one table: every figure has its column.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
@@ -10,7 +10,8 @@ import { useT, type MessageKey } from "./i18n";
 import { SERVER_NAMES, type InstallServer } from "./localLlm";
 import { memoryName, type MemoryKind } from "./memorySplit";
 import { MemoryKey } from "./MemorySplitBar";
-import { ModelCard, type CardInstalls } from "./ModelCard";
+import { ColumnHead } from "./ModelColumns";
+import { ModelCard, PlaceholderCells, type CardInstalls } from "./ModelCard";
 import {
   hubErrorText,
   parseHfPage,
@@ -47,7 +48,7 @@ export function ModelResults(props: Props) {
   const [target, setTarget] = useState(CARD_STEP);
   const [attempt, setAttempt] = useState(0);
   const latest = useRef(0);
-  const end = useRef<HTMLLIElement>(null);
+  const end = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   /** How many cards there were when a button that goes away handed its focus to the list. */
   const parked = useRef<number | null>(null);
@@ -246,12 +247,9 @@ export function ModelResults(props: Props) {
         aria-busy={busy}
         tabIndex={-1}
       >
-        {loading && (
-          <p
-            className={props.server === "magnitude" ? "hf-note hf-checking" : "sr-only"}
-            role="status"
-          >
-            {props.server === "magnitude" ? t("hf.checkingMagnitude") : t("hf.loading")}
+        {loading && props.server !== "magnitude" && (
+          <p className="sr-only" role="status">
+            {t("hf.loading")}
           </p>
         )}
         {page.kind === "error" && (
@@ -276,8 +274,9 @@ export function ModelResults(props: Props) {
           </p>
         )}
         {(loading || items.length > 0) && (
-          <ul
-            className="hf-cards"
+          <div
+            className="hf-table"
+            role="table"
             aria-labelledby={`${id}-heading`}
             onFocus={(event) => {
               // With the keyboard, the last card is the end of the list.
@@ -287,6 +286,7 @@ export function ModelResults(props: Props) {
               }
             }}
           >
+            <ColumnHead server={props.server} language={props.language} />
             {shown.cards.map((repo) => (
               <ModelCard
                 {...props}
@@ -301,18 +301,22 @@ export function ModelResults(props: Props) {
             {waiting &&
               // The first screen is filled; later one placeholder says that more is coming.
               Array.from({ length: count === 0 ? 4 : 1 }, (_, index) => (
-                <li
+                <div
                   key={`waiting-${String(index)}`}
                   ref={index === 0 ? end : undefined}
                   className="hf-card hf-skeleton"
                   aria-hidden="true"
                 >
-                  <span />
-                  <span />
-                  <span />
-                </li>
+                  <div className="hf-row">
+                    <span className="hf-what hf-blank">
+                      <span />
+                      <span />
+                    </span>
+                    <PlaceholderCells />
+                  </div>
+                </div>
               ))}
-          </ul>
+          </div>
         )}
         {shown.stopped !== undefined && (
           <div className={count === 0 ? "hf-state" : "hf-more"} role="alert">
@@ -355,7 +359,14 @@ export function ModelResults(props: Props) {
           </div>
         )}
       </div>
-      <Legend loads={Object.values(loads)} server={props.server} />
+      {loading && props.server === "magnitude" ? (
+        // In the legend's place: the list stays where it is once the answer is there.
+        <p className="hf-legend hf-checking" role="status">
+          {t("hf.checkingMagnitude")}
+        </p>
+      ) : (
+        <Legend loads={Object.values(loads)} server={props.server} />
+      )}
     </>
   );
 }

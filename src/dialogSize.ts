@@ -188,13 +188,23 @@ export const DIALOG_SIZE_PREFIX = "hangar.dialogSize.";
 const GENERATED_ID = /[^A-Za-z0-9_-]/;
 
 /**
+ * Dialogs whose layout changed so much that a size chosen for the old one would only harm: a new
+ * number lets them open at their standard size once, and a size chosen from then on is kept.
+ */
+const LAYOUTS: Readonly<Partial<Record<string, number>>> = { "hf-dialog": 2 };
+
+/**
  * The storage key of a kind of dialog: from its classes ("launcher hf-dialog" gives
  * "hangar.dialogSize.launcher.hf-dialog"), else from its fixed title id ("close-title"); dialogs
  * with neither share one entry. Pure, so the same dialog always finds its size again.
  */
 export function dialogSizeKey(className: string | undefined, labelledBy: string): string {
   const classes = (className ?? "").trim().split(/\s+/).filter(Boolean);
-  if (classes.length > 0) return `${DIALOG_SIZE_PREFIX}${classes.join(".")}`;
+  if (classes.length > 0) {
+    const name = classes.join(".");
+    const layout = LAYOUTS[name];
+    return `${DIALOG_SIZE_PREFIX}${name}${layout === undefined ? "" : `@${String(layout)}`}`;
+  }
   if (labelledBy !== "" && !GENERATED_ID.test(labelledBy)) {
     return `${DIALOG_SIZE_PREFIX}${labelledBy}`;
   }

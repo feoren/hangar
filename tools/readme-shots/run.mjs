@@ -283,7 +283,7 @@ const SCENES = [
         run: typeInto(".hf-dialog input[type=search]", "qwen3 coder"),
         ready: `(${shows(".hf-heading", "qwen3 coder")} && document.querySelectorAll(".hf-card .mem-split").length >= 2 && document.querySelector(".hf-skeleton") === null)`,
       },
-      { run: click(".hf-toggle"), ready: shows(".hf-size-list", "Q3_K_M") },
+      { run: click(".hf-toggle"), ready: shows(".hf-sizes", "Q3_K_M") },
       { run: BLUR, ready: "true" },
     ],
   },

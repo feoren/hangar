@@ -141,6 +141,7 @@ describe("parseSettings", () => {
       snippets: [{ id: "mine", text: "Fix the build" }],
       dailyBudget: 12.5,
       dictation: { enabled: true, model: "small", language: "de", key: "f9" },
+      modelGroups: "boxes",
       speech: { enabled: true, voice: "urn:voice", onlyInBackground: false, sayName: true },
     };
     expect(parseSettings(JSON.stringify(stored), "de")).toEqual({
@@ -593,6 +594,18 @@ describe("parseSettings", () => {
       expect(settings.crewSize).toBe("cards");
       expect(settings.crewSide).toBe("right");
       expect(settings.crewCalm).toBe(false);
+    }
+  });
+
+  it("shows the model groups in colors by default, also for older settings and unknown values", () => {
+    expect(defaultSettings("de").modelGroups).toBe("colors");
+    for (const stored of [undefined, "stripes", 3, null]) {
+      expect(parseSettings(JSON.stringify({ modelGroups: stored }), "de").modelGroups).toBe(
+        "colors",
+      );
+    }
+    for (const look of ["bar", "boxes", "colors"]) {
+      expect(parseSettings(JSON.stringify({ modelGroups: look }), "de").modelGroups).toBe(look);
     }
   });
 

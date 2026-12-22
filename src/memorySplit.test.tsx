@@ -10,6 +10,7 @@ import { createTranslator, I18nContext, setCurrentLanguage } from "./i18n";
 import type { ModelFit } from "./localLlm";
 import {
   allotSteps,
+  memoryNote,
   memorySegments,
   memoryText,
   memoryView,
@@ -107,6 +108,33 @@ describe("memoryView", () => {
   });
 });
 
+describe("memoryNote", () => {
+  const note = (...args: [Parameters<typeof memoryNote>[1], string, ModelFit["level"]?]) =>
+    memoryNote({ fit: { level: args[2] ?? "unknown" } }, args[0], args[1], false, t);
+
+  it("says in the bar's place why there is none, and claims nothing it does not know", () => {
+    expect(note("ollama", "qwen3:8b", "red")).toBe("Too big for your PC");
+    expect(note("ollama", "gpt-oss:120b-cloud")).toBe("Runs in the cloud");
+    expect(note("ollama", "kimi-k2:cloud")).toBe("Runs in the cloud");
+    // Only Ollama names its cloud models that way.
+    expect(note("lmstudio", "acme/model-cloud")).toBe("Split unknown");
+    expect(note("unsloth", "m")).toBe("Unsloth does not tell the split");
+    expect(note("magnitude", "m")).toBe("Split unknown");
+  });
+
+  it("calls a model too big only where this computer was judged and nothing disproves it", () => {
+    const red = { fit: { level: "red" } } as const;
+    expect(memoryNote(red, "ollama", "qwen3:235b", false, t)).toBe("Too big for your PC");
+    // Loaded: it runs, so it is not too big.
+    const loaded = { ...red, loaded: true };
+    expect(memoryNote(loaded, "ollama", "qwen3:235b", false, t)).toBe("Split unknown");
+    expect(memoryNote(loaded, "strata", "m", false, t)).toBe("Strata does not tell the split");
+    // An address of its own: maybe another computer.
+    expect(memoryNote(red, "ollama", "qwen3:235b", true, t)).toBe("Split unknown");
+    expect(memoryNote(red, "ollama", "glm-5:cloud", true, t)).toBe("Runs in the cloud");
+  });
+});
+
 describe("modelTooltip", () => {
   it("rounds beside the bar and in the tooltip alike", () => {
     for (const level of ["green", "yellow"] as const) {
@@ -115,7 +143,7 @@ describe("modelTooltip", () => {
         const shown = memoryView(model);
         const figure = level === "green" ? "11.9 GB" : "12 GB";
         expect(shown && words(shown, t, "en")).toContain(figure);
-        const lines = modelTooltip(model, "ollama", t, "en").split("\n");
+        const lines = modelTooltip(model, "ollama", "m", t, "en").split("\n");
         expect(lines).toContain(`VRAM: ${figure}`);
         if (level === "green") expect(lines[0]).toContain(figure);
       }
@@ -124,7 +152,7 @@ describe("modelTooltip", () => {
 
   it("gives the figures with their shares and the source", () => {
     const memory = { vram: 11 * GIB, ram: 8.25 * GIB, disk: 4 * GIB };
-    const text = modelTooltip({ fit: fit("yellow", 12, 8), memory }, "magnitude", t, "en");
+    const text = modelTooltip({ fit: fit("yellow", 12, 8), memory }, "magnitude", "m", t, "en");
     expect(text).toContain("Loaded right now, reported by Magnitude:");
     expect(text).toContain("VRAM: 11 GB (47%)");
     expect(text).toContain("RAM: 8.3 GB (35%)");
@@ -136,15 +164,16 @@ describe("modelTooltip", () => {
   });
 
   it("calls an estimate an estimate, and falls back to the light's sentence", () => {
-    const text = modelTooltip({ fit: fit("yellow", 12, 8) }, "ollama", t, "en");
+    const text = modelTooltip({ fit: fit("yellow", 12, 8) }, "ollama", "m", t, "en");
     expect(text).toContain("Expected once loaded:");
     expect(text).toContain("An estimate. Long conversations need more.");
-    expect(modelTooltip({}, "ollama", t, "en")).toBe(t("fit.tipUnknown"));
+    expect(modelTooltip({}, "ollama", "m", t, "en")).toBe(t("fit.tipUnknown"));
+    expect(modelTooltip({}, "ollama", "glm-5:cloud", t, "en")).toBe("Runs in the cloud");
   });
 
   it("keeps a loaded model's split an estimate while its server reports none", () => {
     const loaded = { fit: fit("yellow", 12, 8), loaded: true };
-    expect(modelTooltip(loaded, "lmstudio", t, "en")).toContain(
+    expect(modelTooltip(loaded, "lmstudio", "m", t, "en")).toContain(
       "Loaded, but LM Studio does not report the split. Estimated:",
     );
     expect(memoryView(loaded)?.measured).toBe(false);
@@ -152,16 +181,16 @@ describe("modelTooltip", () => {
 
   it("lets Magnitude say itself that a model is too big, without comparing the memories", () => {
     const red = { fit: { level: "red", need: 30 * GIB, vram: 12 * GIB, ram: 32 * GIB } } as const;
-    expect(modelTooltip(red, "magnitude", t, "en")).toBe(
+    expect(modelTooltip(red, "magnitude", "m", t, "en")).toBe(
       "Magnitude says this model does not fit on this PC. It needs about 30 GB.",
     );
-    expect(modelTooltip(red, "ollama", t, "en")).toContain("together");
+    expect(modelTooltip(red, "ollama", "m", t, "en")).toContain("together");
     // Without a need it is still too big, only without a figure.
     const bare = { fit: { level: "red" } } as const;
-    expect(modelTooltip(bare, "magnitude", t, "en")).toBe(
+    expect(modelTooltip(bare, "magnitude", "m", t, "en")).toBe(
       "Magnitude says this model does not fit on this PC.",
     );
-    expect(modelTooltip(bare, "ollama", t, "en")).toBe("Too big for your PC");
+    expect(modelTooltip(bare, "ollama", "m", t, "en")).toBe("Too big for your PC");
   });
 
   it("names a server that never tells the split, but not where the model is too big", () => {
@@ -169,10 +198,10 @@ describe("modelTooltip", () => {
     const light = (level: "green" | "red") => ({
       fit: { level, need: 5 * GIB, vram: 12 * GIB, ram: 32 * GIB },
     });
-    expect(modelTooltip({}, "unsloth", t, "en")).toContain(`Unsloth ${says}`);
-    expect(modelTooltip(light("green"), "strata", t, "en")).toContain(`Strata ${says}`);
-    expect(modelTooltip(light("red"), "strata", t, "en")).not.toContain(says);
-    expect(modelTooltip(light("green"), "ollama", t, "en")).not.toContain(says);
+    expect(modelTooltip({}, "unsloth", "m", t, "en")).toContain(`Unsloth ${says}`);
+    expect(modelTooltip(light("green"), "strata", "m", t, "en")).toContain(`Strata ${says}`);
+    expect(modelTooltip(light("red"), "strata", "m", t, "en")).not.toContain(says);
+    expect(modelTooltip(light("green"), "ollama", "m", t, "en")).not.toContain(says);
   });
 });
 

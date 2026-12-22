@@ -58,6 +58,7 @@ import {
   StopIcon,
   TeamIcon,
 } from "./icons";
+import type { ModelGroups } from "./modelGroups";
 import { ProgramList, ProgramRow } from "./ProgramRow";
 import { ProgramUpdateOffer } from "./ProgramUpdateOffer";
 import { targetTooltip, type StartTarget, type WorktreeChance } from "./startTarget";
@@ -515,6 +516,8 @@ interface Props {
   peekRequest: { id: number; token: number } | null;
   /** How a session row lays out its facts: the layout of the shown line count (rowLines.ts). */
   rowLayout: RowLayout;
+  /** How the model menu of a program row sets its groups apart (modelGroups.ts). */
+  modelGroups: ModelGroups;
   /** The line count the rows show, checked in the group menu. */
   rowLines: RowLineCount;
   /** "4 lines" to "1 line" in the group menu: shows the layout of that count (rowLines.ts). */
@@ -2038,6 +2041,7 @@ export function Sidebar(props: Props) {
                   version={version && !offerShowsInstalled(programUpdate) ? version : null}
                   updateAvailable={programUpdate?.updateAvailable === true}
                   models={models}
+                  groups={props.modelGroups}
                   presets={modelPresets(profile.id, models)}
                   cloud={{
                     onSearch: (provider) => {

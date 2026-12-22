@@ -193,6 +193,16 @@ const CATALOG = {
   sessionGrouping: { section: "appearance", label: "sidebar.groupBy", help: "sidebar.groupByHelp" },
   treeFlow: { section: "appearance", label: "treeFlow.enabled", help: "treeFlow.enabledHelp" },
   rowLayout: { section: "appearance", label: "settings.rowStyleEdit" },
+  modelGroups: {
+    section: "appearance",
+    label: "settings.modelGroups",
+    help: "settings.modelGroupsHelp",
+    keywords: [
+      "settings.modelGroups.bar",
+      "settings.modelGroups.boxes",
+      "settings.modelGroups.colors",
+    ],
+  },
   drivePlace: {
     section: "appearance",
     label: "settings.drivePlace",

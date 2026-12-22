@@ -11,17 +11,21 @@
 // (CloudModelPicker.tsx). The flyout is fixed to the window (PopupMenu), since the group's body
 // scrolls.
 //
-// Each source has a heading with its mark. A local model's row reads at a glance: its name (cut
-// in the middle when long, whole in the tooltip), "loaded" as a tag of its own, its size and the
-// traffic light as colored dots plus a word. Models that fit come first, then by name
+// A local model's row has two lines in two equal halves, so every figure stands below the one of
+// the row above: on the left its name (cut in the middle when long, whole in the tooltip) with
+// "loaded" beside it, and below it the size and the traffic light as colored dots plus a word; on
+// the right the memory bar and below it its figures. Models that fit come first, then by name
 // (modelMenuRows.ts); from ten models on a filter field sits at the top.
+//
+// Each source is a group under a heading: its mark, its name and, on the right, where its models
+// run. How the groups are set apart is a setting (modelGroups.ts).
 
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 
 import type { CloudProviderId, LocalServerId, ModelSource, SessionModel } from "./api";
 import { isCloudProvider, RANKING_PAGES, topSourceText } from "./cloudModels";
 import { getCurrentLanguage, useT, type Translate } from "./i18n";
-import { GlobeIcon, PlusIcon } from "./icons";
+import { BoltIcon, GlobeIcon, PlusIcon } from "./icons";
 import { ServerMark } from "./LocalLlmBadges";
 import {
   effortLabel,
@@ -34,9 +38,10 @@ import {
   type ModelSection,
   startFailedText,
 } from "./localLlm";
-import { memoryView, modelTooltip } from "./memorySplit";
-import { MemorySplitBar, MemorySplitRoom } from "./MemorySplitBar";
+import { memoryNote, memoryView, modelTooltip, runsInCloud } from "./memorySplit";
+import { MemorySplitBar } from "./MemorySplitBar";
 import { fitDots, fitLabel } from "./modelFit";
+import type { GroupTone, ModelGroups } from "./modelGroups";
 import { formatSize } from "./modelHub";
 import {
   filterSections,
@@ -55,46 +60,67 @@ function isLocalSource(source: ModelSource): source is LocalServerId {
   return LOCAL_SERVERS.some((id) => id === source);
 }
 
-/** A section's mark: the server's own for a local one, a globe for the cloud. */
-function sourceMark(source: ModelSource): ReactNode {
+/** A group's mark: the server's own for a local one, a globe for the cloud, a bolt for presets. */
+function groupMark(tone: GroupTone): ReactNode {
   return (
     <span className="menu-heading-mark" aria-hidden="true">
-      {isLocalSource(source) ? <ServerMark id={source} size={12} /> : <GlobeIcon size={12} />}
+      {tone === "presets" ? (
+        <BoltIcon size={14} />
+      ) : isLocalSource(tone) ? (
+        <ServerMark id={tone} size={14} />
+      ) : (
+        <GlobeIcon size={14} />
+      )}
     </span>
   );
 }
 
 /**
- * The end of a local model's row: "loaded" as a tag, the size, and the light as dots in its
- * color plus its word, so it never relies on color alone. Below it, where that is known, how the
- * model is split over VRAM, RAM and SSD.
+ * Where a group's models run, and how many a local server holds. A server with an address of its
+ * own may stand anywhere, also on this computer under another port: only the address is certain.
  */
-function localMeta(entry: ModelEntry, t: Translate, language: string): ReactNode {
-  const fit = entry.fit;
-  if (fit === undefined) return undefined;
+function groupPlace(section: ModelSection, t: Translate): string {
+  if (!isLocalSource(section.source)) return t("model.groupCloud");
+  const place = t(section.custom === true ? "model.groupCustom" : "model.groupLocal");
+  const count = section.total ?? section.entries.length;
+  if (count === 0) return place;
+  const models = count === 1 ? t("localLlm.oneModel") : t("localLlm.models", { count });
+  return `${place} · ${models}`;
+}
+
+/**
+ * The cells of a local model's row beside its name: below it the size and the light as dots in
+ * its color plus its word, so it never relies on color alone; on the right the memory bar over
+ * its figures, or in words why there is none.
+ */
+function localCells(entry: ModelEntry, source: LocalServerId, t: Translate, language: string) {
+  const level = entry.fit?.level ?? "unknown";
   const memory = memoryView(entry);
-  const tags = (
-    <span className="model-meta">
-      {entry.loaded && <span className="model-loaded">{t("model.loaded")}</span>}
-      <span className="model-size">
-        {entry.size === undefined ? "" : formatSize(entry.size, language)}
-      </span>
-      <span className={`model-fit fit-${fit.level}`}>
-        <span className="model-fit-dots" aria-hidden="true">
-          {fitDots(fit.level)}
-        </span>
-        <span className="model-fit-word">{fitLabel(fit.level, t)}</span>
-      </span>
-    </span>
-  );
-  // Magnitude's figures come a moment after its list: their room is there from the start.
-  const later = memory === null && entry.model.source === "magnitude";
-  if (memory === null && !later) return tags;
+  // Nothing of it lies here, so there is no size to miss; "runs in the cloud" says it all.
+  const factless = level === "unknown" && runsInCloud(source, entry.model.id);
   return (
-    <span className="model-meta-lines">
-      {tags}
-      {memory === null ? <MemorySplitRoom /> : <MemorySplitBar view={memory} />}
-    </span>
+    <>
+      <span className="model-facts">
+        {!factless && (
+          <>
+            <span className="model-size">
+              {entry.size === undefined ? "" : formatSize(entry.size, language)}
+            </span>
+            <span className={`model-fit-dots fit-${level}`} aria-hidden="true">
+              {fitDots(level)}
+            </span>
+            <span className="model-fit-word">{fitLabel(level, t)}</span>
+          </>
+        )}
+      </span>
+      {memory === null ? (
+        <span className="model-memory-note">
+          {memoryNote(entry, source, entry.model.id, entry.custom === true, t)}
+        </span>
+      ) : (
+        <MemorySplitBar view={memory} />
+      )}
+    </>
   );
 }
 
@@ -184,8 +210,8 @@ function modelItem(
   const effort = entry.model.effort;
   const fit = entry.fit;
   const language = getCurrentLanguage();
-  // A local model carries its tags at the row's end; a cloud model names its effort quietly.
-  const meta = localMeta(entry, t, language);
+  // A local model has a row of two lines; a cloud model names its effort quietly.
+  const local = fit !== undefined && isLocalSource(source);
   const detail =
     fit === undefined
       ? entry.loaded
@@ -194,7 +220,8 @@ function modelItem(
           ? effortLabel(effort, t)
           : ""
       : "";
-  const short = shortModelName(entry.label);
+  // A local row cuts its name to its column by itself (PopupMenu.tsx).
+  const short = local ? null : shortModelName(entry.label);
   const start =
     effort === undefined
       ? t("model.startWith", { program, model: entry.label })
@@ -210,12 +237,20 @@ function modelItem(
     ...(short === null ? {} : { shortLabel: short }),
     ...(icon === undefined ? {} : { icon }),
     ...(detail === "" ? {} : { detail }),
-    ...(meta === undefined ? {} : { meta }),
+    ...(local
+      ? {
+          halves: true,
+          meta: localCells(entry, source, t, language),
+          ...(entry.loaded
+            ? { tag: <span className="model-loaded">{t("model.loaded")}</span> }
+            : {}),
+        }
+      : {}),
     title:
       fit === undefined || !isLocalSource(source)
         ? start
         : `${start}
-${modelTooltip(entry, source, t, language)}`,
+${modelTooltip(entry, source, entry.model.id, t, language)}`,
     ...(efforts.length > 0
       ? { submenu: { label: t("model.effortMenu", { model: entry.label }), items: efforts } }
       : removal.length > 0
@@ -399,7 +434,13 @@ function presetItems(
 ): PopupItem[] {
   if (presets.length === 0) return [];
   return [
-    { type: "heading", key: "heading:presets", label: t("preset.heading") },
+    {
+      type: "heading",
+      key: "heading:presets",
+      label: t("preset.heading"),
+      icon: groupMark("presets"),
+      tone: "presets",
+    },
     ...presets.map((preset): PopupItem => {
       const effort = preset.model.effort;
       const model =
@@ -452,7 +493,9 @@ export function modelMenuItems(
         type: "heading",
         key: `heading:${section.source}`,
         label: section.heading,
-        icon: sourceMark(section.source),
+        icon: groupMark(section.source),
+        detail: groupPlace(section, t),
+        tone: section.source,
       },
       ...(section === noted
         ? [
@@ -493,6 +536,8 @@ export function flyoutPlace(row: { right: number; top: number; bottom: number })
 export function ModelFlyout(props: {
   program: string;
   sections: readonly ModelSection[];
+  /** How the groups are set apart (a setting). */
+  groups: ModelGroups;
   place: FlyoutPlace;
   /** Opened with the keyboard: the first model takes the focus. */
   autoFocus: boolean;
@@ -541,6 +586,7 @@ export function ModelFlyout(props: {
   return (
     <PopupMenu
       items={shownItems}
+      grouped
       filter={
         modelCount(props.sections) >= MODEL_FILTER_FROM
           ? {
@@ -555,7 +601,15 @@ export function ModelFlyout(props: {
       position={props.place}
       flipAbove={props.place.flipAbove}
       anchor={props.anchor}
-      className="model-menu"
+      // By the whole list, not the filtered one: the menu keeps its width while typing.
+      className={
+        `model-menu groups-${props.groups}` +
+        (props.sections.some(
+          (section) => isLocalSource(section.source) && section.entries.length > 0,
+        )
+          ? " wide"
+          : "")
+      }
       autoFocus={props.autoFocus}
       onBack={props.onBack}
       onClose={props.onClose}

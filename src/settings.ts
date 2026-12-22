@@ -22,6 +22,7 @@ import { DEFAULT_FIGURE_MOTION, parseFigureMotion, type FigureMotion } from "./f
 import { clamp } from "./layout";
 import { isLanguage, type Language } from "./i18n";
 import { DEFAULT_PROGRAM_PREFS, parseProgramPrefs, type ProgramPrefs } from "./programPrefs";
+import { DEFAULT_MODEL_GROUPS, parseModelGroups, type ModelGroups } from "./modelGroups";
 import type { RowLineCount } from "./rowLayout";
 import { DEFAULT_ROW_LAYOUTS, DEFAULT_ROW_LINES, parseRowLines, type RowLayouts } from "./rowLines";
 import { DEFAULT_DRIVE_PLACE, parseDrivePlace, type DrivePlace } from "./hangarDrive";
@@ -254,6 +255,8 @@ export interface Settings {
   crewSide: CrewSide;
   /** The crew's calm look: no stage and no light ring, a state dot. Calm mode implies it. */
   crewCalm: boolean;
+  /** How the model menu of an agent sets its groups apart (modelGroups.ts). */
+  modelGroups: ModelGroups;
   /**
    * Calm mode (ADR 0042): numbers, system bar, animations, figures and the minimap step aside;
    * the terminal and the session list with its status stay (calm.ts).
@@ -442,6 +445,7 @@ export function defaultSettings(language: Language): Settings {
     crewSize: DEFAULT_CREW_SIZE,
     crewSide: DEFAULT_CREW_SIDE,
     crewCalm: false,
+    modelGroups: DEFAULT_MODEL_GROUPS,
     calmMode: false,
     figureMotion: DEFAULT_FIGURE_MOTION,
     claimsEnabled: true,
@@ -587,6 +591,7 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     crewSize: parseCrewSize(get("crewSize")),
     crewSide: parseCrewSide(get("crewSide")),
     crewCalm: flag("crewCalm"),
+    modelGroups: parseModelGroups(get("modelGroups")),
     calmMode: flag("calmMode"),
     figureMotion: parseFigureMotion(get("figureMotion")),
     // Never from localStorage: any window of this origin could have written them there.

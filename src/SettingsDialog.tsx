@@ -11,6 +11,7 @@ import {
 import { AccountSettings } from "./AccountSettings";
 import type { Appearance } from "./appearance";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { ModelGroupsSetting } from "./ModelGroupsSetting";
 import { BrainDesignPicker } from "./BrainDesignPicker";
 import { BRAIN_DRAWINGS, DRAWING_NAMES } from "./brainDrawing";
 import { BrainShapePicker } from "./BrainShapePicker";
@@ -754,6 +755,12 @@ function AppearanceSection(props: Props) {
           language={settings.language}
           onChange={({ rowLayouts, rowLines }) => {
             onChange({ rowLayouts, rowLines });
+          }}
+        />
+        <ModelGroupsSetting
+          value={settings.modelGroups}
+          onChange={(modelGroups) => {
+            onChange({ modelGroups });
           }}
         />
         <DrivePlaceField

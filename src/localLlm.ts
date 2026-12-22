@@ -613,6 +613,8 @@ export interface ModelEntry {
   fit?: ModelFit;
   /** Where a loaded local model lies, when its server reports it. */
   memory?: LoadedMemory;
+  /** Its server has an address of its own: this computer's light may not be about it. */
+  custom?: true;
   /** A model Hangar can remove again (Ollama from Hugging Face, Magnitude's own download). */
   removable?: true;
   /** The reasoning efforts a start can pick; empty: the model opens no submenu. */
@@ -626,6 +628,10 @@ export interface ModelSection {
   /** The program's name for its own models, else the server's or provider's name. */
   heading: string;
   entries: ModelEntry[];
+  /** How many models the source holds, when the filter shows only some of them. */
+  total?: number;
+  /** A local server with an address of its own in Settings: maybe not on this computer. */
+  custom?: true;
   /** A running Ollama or LM Studio on this computer: "Add model …" follows its models. */
   add?: InstallServer;
   /**
@@ -717,6 +723,7 @@ export function modelSections(
   for (const id of local === null ? [] : usableLocalSources(profile, local)) {
     const server = local?.[id];
     if (server === undefined) continue;
+    const custom = server.custom === true ? { custom: true as const } : {};
     if (!server.running) {
       // Not running, but more than "off": the menu says so and what to do (hintText).
       if (server.hint !== undefined) {
@@ -724,6 +731,7 @@ export function modelSections(
           source: id,
           heading: SERVER_NAMES[id],
           entries: [],
+          ...custom,
           hint: { server: id, state: server },
         });
       }
@@ -740,6 +748,7 @@ export function modelSections(
         loaded: model.loaded,
         ...(model.size === undefined ? {} : { size: model.size }),
         fit: model.fit ?? UNKNOWN_FIT,
+        ...custom,
         ...(model.memory === undefined ? {} : { memory: model.memory }),
         ...(removableModel(id, model.id) || (id === "magnitude" && model.removable)
           ? { removable: true as const }
@@ -747,6 +756,7 @@ export function modelSections(
         efforts: [],
         defaultEffort: null,
       })),
+      ...custom,
       ...(add === undefined ? {} : { add }),
       ...(profile.localNote === "isolated_start" ? { note: profile.localNote } : {}),
     });

@@ -27,7 +27,7 @@ import {
   type LocalLlmState,
   type LocalServer,
 } from "./localLlm";
-import { memoryView, modelTooltip } from "./memorySplit";
+import { memoryNote, memoryView, modelTooltip, runsInCloud, tooBigHere } from "./memorySplit";
 import { MemorySplitBar, MemorySplitRoom } from "./MemorySplitBar";
 import { fitLabel } from "./modelFit";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
@@ -95,6 +95,7 @@ export function serverMenuItems(
   const starting = !server.running && start === "starting";
   const rows: PopupItem[] = [];
   const target = installTarget(id, server);
+  const custom = server.custom === true;
   const add = actions.onAddModel;
   if (!server.running && server.startable === true) {
     rows.push({
@@ -116,14 +117,19 @@ export function serverMenuItems(
       rows.push({
         type: "note",
         key: `model:${model.id}`,
-        label: model.loaded ? `${label} · ${t("model.loaded")}` : label,
-        title: modelTooltip(model, id, t, getCurrentLanguage()),
+        label,
+        named: true,
+        ...(model.loaded ? { tag: <span className="model-loaded">{t("model.loaded")}</span> } : {}),
+        title: modelTooltip(model, id, model.id, t, getCurrentLanguage()),
         ...(memory !== null
           ? { meta: <MemorySplitBar view={memory} /> }
           : id === "magnitude"
             ? // Its figures come a moment after its list: their room is there from the start.
               { meta: <MemorySplitRoom text={fitLabel(model.fit?.level ?? "unknown", t)} /> }
-            : {}),
+            : // The same silence under every model would only be noise; the tooltip has the reason.
+              tooBigHere(model, custom) || runsInCloud(id, model.id)
+              ? { meta: <span>{memoryNote(model, id, model.id, custom, t)}</span> }
+              : {}),
       });
     }
     const more = server.models.length - SHOWN_MODELS;
