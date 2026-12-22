@@ -16,13 +16,33 @@ const FIT_RANK: Readonly<Record<FitLevel, number>> = { green: 0, yellow: 1, unkn
 /**
  * A local section's models: those that fit this computer first (smooth, slow, unknown, too big),
  * then by name as people read it ("qwen3:8b" before "qwen3:14b"). Models without a light (the
- * program's own, a cloud provider's) keep the order their source gave them.
+ * program's own, a cloud provider's) keep the order their source gave them. A light in `opened`
+ * counts instead of the present one.
  */
-export function sortModelEntries(entries: readonly ModelEntry[], language: string): ModelEntry[] {
+export function sortModelEntries(
+  entries: readonly ModelEntry[],
+  language: string,
+  opened?: ReadonlyMap<string, FitLevel>,
+): ModelEntry[] {
   if (entries.every((entry) => entry.fit === undefined)) return [...entries];
   const collator = new Intl.Collator(language, { numeric: true, sensitivity: "base" });
-  const rank = (entry: ModelEntry) => FIT_RANK[entry.fit?.level ?? "unknown"];
+  const rank = (entry: ModelEntry) =>
+    FIT_RANK[opened?.get(entryKey(entry)) ?? entry.fit?.level ?? "unknown"];
   return [...entries].sort((a, b) => rank(a) - rank(b) || collator.compare(a.label, b.label));
+}
+
+/** A model's key in the flyout: two servers may name the same model. */
+export function entryKey(entry: ModelEntry): string {
+  return `${entry.model.source}:${entry.model.id}`;
+}
+
+/** The lights at one moment, by [`entryKey`]: a light that comes later must not move the rows. */
+export function openedLights(sections: readonly ModelSection[]): ReadonlyMap<string, FitLevel> {
+  return new Map(
+    sections.flatMap((section) =>
+      section.entries.map((entry) => [entryKey(entry), entry.fit?.level ?? "unknown"] as const),
+    ),
+  );
 }
 
 /** How many models the flyout lists: what decides whether it gets a filter field. */

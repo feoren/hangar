@@ -480,7 +480,8 @@ UI texts in `src/i18n/` are translated per language and are not bound by this li
 | Gesperrtes Modell (gated)                       | gated model                       | Hugging Face repo that needs sign-in and consent; shown, never installable from Hangar                |
 | Installation (Modell)                           | model installation                | one download by Ollama, LM Studio or Magnitude as a state enum; `model_install.rs`                    |
 | Qualitätsstufe (Quantisierung)                  | quality step                      | best, very good, good, small, from a variant's nominal bits; `quantQuality`                           |
-| Variantenübersicht                              | variant summary                   | counts per fit light and the recommended variant on a closed repo card                                |
+| Speicherverteilung                              | memory split                      | bytes of a model in VRAM, RAM and on the drive, estimated or reported; `memorySplit.ts`               |
+| Nur was gut läuft                               | runs-well filter                  | holds back models no variant of which runs well here; `modelSearchList.ts`                            |
 | Modellfilter                                    | model filter                      | field atop the model flyout from ten models on; `modelMenuRows.ts`                                    |
 | Dialograhmen                                    | dialog frame                      | holds role, chosen size and resize grips of every `Dialog`; size per kind                             |
 | Gesehen-Liste                                   | seen list                         | what a session's conversation sent to the provider, with marks; `agent_seen.rs`, ADR 0047             |

@@ -12,6 +12,7 @@ import {
   parseFit,
   parseLocalLlmState,
   parseSessionModel,
+  parseSplit,
   profileLocalSources,
   profileModels,
   sameLocalLlmState,
@@ -197,6 +198,10 @@ describe("parseLocalLlmState", () => {
     ]) {
       expect(parseFit(bad)).toEqual({ level: "unknown" });
     }
+    // Magnitude may say "too big" without its figures; the others need theirs.
+    expect(parseFit({ level: "red" })).toEqual({ level: "red" });
+    expect(parseFit({ level: "red", vram: 0, ram: 5 })).toEqual({ level: "red", vram: 0, ram: 5 });
+    expect(parseFit({ level: "yellow", vram: 0, ram: 5 })).toEqual({ level: "unknown" });
     const state = parseLocalLlmState({
       ollama: {
         running: true,
@@ -213,6 +218,67 @@ describe("parseLocalLlmState", () => {
     if (other === null) throw new Error("no state");
     other.ollama.models[0] = { id: "a", label: "a", loaded: false, fit: { ...good, level: "red" } };
     expect(sameLocalLlmState(state, other)).toBe(false);
+  });
+
+  it("reads where a model lies, and only complete figures", () => {
+    const GIB = 1024 ** 3;
+    const fit = { level: "yellow", need: 20 * GIB, vram: 12 * GIB, ram: 32 * GIB };
+    const split = { vram: 12 * GIB, ram: 8 * GIB, disk: 0 };
+    expect(parseFit({ ...fit, split })).toEqual({ ...fit, split });
+    for (const bad of [
+      null,
+      "12 GB",
+      [1, 2, 3],
+      { vram: 1, ram: 1 },
+      { vram: 1, ram: -1, disk: 0 },
+      { vram: "1", ram: 1, disk: 0 },
+      { vram: 1.5, ram: 1, disk: 0 },
+      { vram: 0, ram: 0, disk: 0 },
+    ]) {
+      expect(parseSplit(bad)).toBeUndefined();
+      // The light stays: only the split says nothing.
+      expect(parseFit({ ...fit, split: bad })).toEqual(fit);
+    }
+    const memory = { ...split, context: 32768 };
+    const state = parseLocalLlmState({
+      ollama: {
+        running: true,
+        models: [
+          { id: "a", loaded: true, memory },
+          { id: "b", loaded: false, memory },
+          { id: "c", loaded: true, memory: { vram: 1 } },
+          { id: "d", loaded: true, memory: { ...split, context: "many" } },
+        ],
+      },
+    });
+    // One that is not loaded lies nowhere, whatever the answer says.
+    expect(state?.ollama.models.map((model) => model.memory)).toEqual([
+      memory,
+      undefined,
+      undefined,
+      split,
+    ]);
+  });
+
+  it("sees a changed split or memory as a change", () => {
+    const fit = { level: "green", need: 5, vram: 9, ram: 9 };
+    const state = (ram: number, held: number) =>
+      parseLocalLlmState({
+        ollama: {
+          running: true,
+          models: [
+            {
+              id: "a",
+              loaded: true,
+              fit: { ...fit, split: { vram: 5, ram, disk: 0 } },
+              memory: { vram: held, ram: 0, disk: 0, context: 4096 },
+            },
+          ],
+        },
+      });
+    expect(sameLocalLlmState(state(0, 5), state(0, 5))).toBe(true);
+    expect(sameLocalLlmState(state(0, 5), state(1, 5))).toBe(false);
+    expect(sameLocalLlmState(state(0, 5), state(0, 6))).toBe(false);
   });
 
   it("drops broken models, not the server", () => {

@@ -110,7 +110,14 @@ export type PopupItem =
    * A short sentence in the menu, e.g. why an option is missing; not focusable. `describes`
    * names the key of the entry it explains: screen readers read it along with that entry.
    */
-  | { type: "note"; key: string; label: string; describes?: string };
+  | {
+      type: "note";
+      key: string;
+      label: string;
+      describes?: string;
+      meta?: React.ReactNode;
+      title?: string;
+    };
 
 /**
  * A field at the top of a long menu that narrows its rows. Typing on a row goes into it, Down
@@ -669,8 +676,10 @@ export function PopupMenu({
               id={`${noteId}-${String(index)}`}
               role="presentation"
               className="menu-note"
+              title={item.title}
             >
               {item.label}
+              {item.meta}
             </li>
           );
         }

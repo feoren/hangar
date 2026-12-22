@@ -268,8 +268,8 @@ const SCENES = [
     ],
   },
   {
-    // "Add model ..." in the model menu: GGUF models on Hugging Face for Ollama, the first one
-    // opened with the traffic light of each variant, the next one with its recommended variant.
+    // "Add model ..." in the model menu: GGUF models on Hugging Face for Ollama that run well
+    // here, each with its memory bar and one button; the first one opened with its other sizes.
     name: "local-models",
     file: "hangar-local-models",
     maxBytes: 300 * KB,
@@ -281,10 +281,9 @@ const SCENES = [
       { run: click(".menu-item", "Add model"), ready: shows(".hf-dialog", "Qwen3-Coder-30B") },
       {
         run: typeInto(".hf-dialog input[type=search]", "qwen3 coder"),
-        ready: `(${shows(".hf-heading", "qwen3 coder")} && document.querySelectorAll(".hf-card .hf-summary").length >= 2)`,
+        ready: `(${shows(".hf-heading", "qwen3 coder")} && document.querySelectorAll(".hf-card .mem-split").length >= 2 && document.querySelector(".hf-skeleton") === null)`,
       },
-      { run: click(".hf-toggle"), ready: shows(".hf-table", "Q4_K_M") },
-      { run: click(".hf-variants .link-button"), ready: shows(".hf-table", "Too big") },
+      { run: click(".hf-toggle"), ready: shows(".hf-size-list", "Q3_K_M") },
       { run: BLUR, ready: "true" },
     ],
   },

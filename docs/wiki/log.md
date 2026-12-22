@@ -2829,3 +2829,7 @@ Pages changed: [[local-guard-measurement]], [[0022-models-and-local-llm-servers]
 ## [2026-12-22] ingest | Where a local model lies: VRAM, RAM, disk
 Measured Ollama's `/api/ps` with a model on the card, shared and in RAM; read what the other five servers report. Each model now carries an expected split and, when loaded and reported, the real one; Magnitude's comes from its command line tool.
 Pages changed: [[memory-split-measurement]], [[local-model-fit]], [[0022-models-and-local-llm-servers]], [[model-install]], index.
+
+## [2026-12-22] update | The new model search
+The dialog that finds and installs models was redesigned: what runs well first, one button per card, a memory bar, all downloads above the list. Documented how the list grows, where the focus goes and what decides that a model is installed.
+Pages changed: [[model-install]].

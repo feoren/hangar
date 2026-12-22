@@ -175,6 +175,32 @@ describe("the menu of a server's pill", () => {
     expect(menu()).toBeNull();
   });
 
+  it("shows where a loaded model lies", () => {
+    const GIB = 1024 ** 3;
+    const memory = { vram: 11 * GIB, ram: 9 * GIB, disk: 0 };
+    act(() => {
+      root.render(
+        <I18nContext.Provider value={t}>
+          <LocalLlmBadges
+            state={{
+              ...MENU_STATE,
+              ollama: { running: true, models: [{ ...model("m1"), memory }, model("m2")] },
+            }}
+            onAddModel={onAddModel}
+            onSettings={onSettings}
+          />
+        </I18nContext.Provider>,
+      );
+    });
+    open("ollama");
+    const bars = Array.from(host.querySelectorAll(".mem-split"));
+    // The one without figures claims nothing.
+    expect(
+      bars.map((bar) => bar.querySelector(".mem-text")?.textContent.replaceAll("\u00a0", " ")),
+    ).toEqual(["11 GB VRAM · 9 GB RAM"]);
+    expect(bars[0]?.classList.contains("measured")).toBe(true);
+  });
+
   it("starts a server that can be started", async () => {
     open("llamaapp");
     expect(rows()).toEqual(["Start server", "Settings"]);
