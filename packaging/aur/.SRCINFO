@@ -1,0 +1,20 @@
+pkgbase = hangar-desktop-bin
+	pkgdesc = Terminal sessions and agent CLIs in one window
+	pkgver = 0.23.0
+	pkgrel = 1
+	url = https://github.com/feoren/hangar
+	arch = x86_64
+	license = MIT
+	depends = alsa-lib
+	depends = gcc-libs
+	depends = glibc
+	depends = gtk3
+	depends = libayatana-appindicator
+	depends = webkit2gtk-4.1
+	conflicts = hangar
+	options = !strip
+	options = !debug
+	source = https://github.com/feoren/hangar/releases/download/v0.23.0/Hangar_0.23.0-0_amd64.deb
+	sha256sums = 0000000000000000000000000000000000000000000000000000000000000000
+
+pkgname = hangar-desktop-bin

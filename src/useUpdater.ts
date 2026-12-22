@@ -4,7 +4,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useState } from "react";
 
-import { errorText } from "./api";
+import { api, errorText } from "./api";
 import { t } from "./i18n";
 import { countFeatureNow } from "./usageStats";
 
@@ -13,11 +13,23 @@ export type UpdateState =
   | { kind: "checking"; manual: boolean }
   | { kind: "current"; version: string }
   | { kind: "available"; update: Update }
-  | { kind: "installing"; update: Update; percent: number | null }
+  /** `waiting`: a package is downloaded, but its installation takes unusually long. */
+  | { kind: "installing"; update: Update; percent: number | null; waiting?: true }
+  /**
+   * A newer version Hangar did not install itself: the package manager brings it ("managed"), the
+   * system did not allow it ("denied"), or the person installs the package from the download page
+   * ("manual").
+   */
+  | { kind: "external"; version: string; how: "managed" | "denied" | "manual" }
   | { kind: "error"; message: string };
+
+/** Where the packages are; the notice for an update by hand links to it. */
+export const DOWNLOAD_PAGE = "https://github.com/feoren/hangar/releases/latest";
 
 const FIRST_CHECK_DELAY_MS = 5_000;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/** The password and the package manager rarely take longer; then another one may be at work. */
+export const WAITING_AFTER_MS = 60_000;
 
 /** `autoCheck`: check regularly in the background (a setting). Manual checks always work. */
 export function useUpdater(currentVersion: string | null, autoCheck: boolean) {
@@ -34,10 +46,19 @@ export function useUpdater(currentVersion: string | null, autoCheck: boolean) {
           : { kind: "checking", manual },
       );
       try {
-        const update = await check();
+        // A package asks for its own entry: the plugin would look for others (package_update.rs).
+        const { channel, target } = await api.updateSource();
+        const update = await check(target === null ? undefined : { target });
+        const managed = channel === "managed";
         setCheckedAt(Date.now());
         setState((current) => {
           if (current.kind === "installing") return current;
+          if (managed && update) {
+            // The package manager announces it; Hangar only answers a question.
+            return manual
+              ? { kind: "external", version: update.version, how: "managed" }
+              : { kind: "idle" };
+          }
           if (update) return { kind: "available", update };
           // Automatic checks that find nothing stay silent.
           return manual ? { kind: "current", version: currentVersion ?? "" } : { kind: "idle" };
@@ -68,7 +89,39 @@ export function useUpdater(currentVersion: string | null, autoCheck: boolean) {
     setState({ kind: "installing", update, percent: null });
     let total = 0;
     let done = 0;
+    let waiting: number | undefined;
     try {
+      const { channel } = await api.updateSource();
+      if (channel === "package") {
+        // A .deb or .rpm: the backend downloads, asks for the password and installs.
+        const outcome = await api.installPackageUpdate(update.rid, (percent) => {
+          setState({ kind: "installing", update, percent });
+          window.clearTimeout(waiting);
+          // Nothing is cancelled: ending a package manager halfway would break the installation.
+          if (percent === null || percent === 100) {
+            waiting = window.setTimeout(() => {
+              setState({ kind: "installing", update, percent, waiting: true });
+            }, WAITING_AFTER_MS);
+          }
+        });
+        window.clearTimeout(waiting);
+        if (outcome === "installed") {
+          await countFeatureNow("updateInstalled");
+          await relaunch();
+        } else {
+          setState(
+            outcome === "cancelled"
+              ? { kind: "available", update }
+              : { kind: "external", version: update.version, how: outcome },
+          );
+        }
+        return;
+      }
+      if (channel !== "plugin") {
+        // Also a package whose program was replaced meanwhile: never the plugin's own install.
+        setState({ kind: "external", version: update.version, how: "managed" });
+        return;
+      }
       await update.download((event) => {
         if (event.event === "Started") {
           total = event.data.contentLength ?? 0;
@@ -86,6 +139,7 @@ export function useUpdater(currentVersion: string | null, autoCheck: boolean) {
       await update.install();
       await relaunch();
     } catch (error) {
+      window.clearTimeout(waiting);
       setState({ kind: "error", message: t("update.failed", { error: errorText(error) }) });
     }
   }, []);

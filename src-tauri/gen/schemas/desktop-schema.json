@@ -897,6 +897,12 @@
           "markdownDescription": "Enables the hold_link_message command without any pre-configured scope."
         },
         {
+          "description": "Enables the install_package_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-install-package-update",
+          "markdownDescription": "Enables the install_package_update command without any pre-configured scope."
+        },
+        {
           "description": "Enables the kill_session command without any pre-configured scope.",
           "type": "string",
           "const": "allow-kill-session",
@@ -2013,6 +2019,12 @@
           "markdownDescription": "Enables the unwatch_sub_agents command without any pre-configured scope."
         },
         {
+          "description": "Enables the update_channel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-channel",
+          "markdownDescription": "Enables the update_channel command without any pre-configured scope."
+        },
+        {
           "description": "Enables the waiting_message_text command without any pre-configured scope.",
           "type": "string",
           "const": "allow-waiting-message-text",
@@ -2767,6 +2779,12 @@
           "type": "string",
           "const": "deny-hold-link-message",
           "markdownDescription": "Denies the hold_link_message command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the install_package_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-install-package-update",
+          "markdownDescription": "Denies the install_package_update command without any pre-configured scope."
         },
         {
           "description": "Denies the kill_session command without any pre-configured scope.",
@@ -3883,6 +3901,12 @@
           "type": "string",
           "const": "deny-unwatch-sub-agents",
           "markdownDescription": "Denies the unwatch_sub_agents command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_channel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-channel",
+          "markdownDescription": "Denies the update_channel command without any pre-configured scope."
         },
         {
           "description": "Denies the waiting_message_text command without any pre-configured scope.",

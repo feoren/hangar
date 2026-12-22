@@ -1,0 +1,31 @@
+# Maintainer: Feoren
+# Repacks the .deb of the GitHub release. Version, build and checksum are written by
+# tools/release.py --aur; after any other change run: makepkg --printsrcinfo > .SRCINFO
+# The names hangar, hangar-bin and hangar-git belong to another program (a container image tool)
+# that installs /usr/bin/hangar as well.
+
+pkgname=hangar-desktop-bin
+pkgver=0.23.0
+# Part of the file name on GitHub, not of the version: a release has one build.
+_build=0
+pkgrel=1
+pkgdesc="Terminal sessions and agent CLIs in one window"
+arch=('x86_64')
+url="https://github.com/feoren/hangar"
+license=('MIT')
+depends=('alsa-lib' 'gcc-libs' 'glibc' 'gtk3' 'libayatana-appindicator' 'webkit2gtk-4.1')
+conflicts=('hangar')
+options=('!strip' '!debug')
+source=("https://github.com/feoren/hangar/releases/download/v${pkgver}/Hangar_${pkgver}-${_build}_amd64.deb")
+sha256sums=('0000000000000000000000000000000000000000000000000000000000000000')
+
+package() {
+    bsdtar -xf "$srcdir"/data.tar.* -C "$pkgdir"
+
+    # pacman updates this package, never Hangar itself: the marker turns its own installer off, and
+    # the polkit action of that installer is not needed.
+    rm -r "$pkgdir/usr/share/polkit-1"
+    install -Dm644 /dev/null "$pkgdir/usr/lib/Hangar/package-managed"
+
+    install -Dm644 "$pkgdir/usr/lib/Hangar/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

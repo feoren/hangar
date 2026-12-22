@@ -588,6 +588,14 @@ export const en: Dictionary = {
   "update.pillHintEnds": "Install Hangar {version}. Running sessions will be closed.",
   "update.failed": "Update failed: {error}",
   "update.inSidebar": "Update {version} available. You can install it from the sidebar.",
+  "update.managed": "Hangar {version} is out. Your package manager brings the update.",
+  "update.manual":
+    "Hangar {version} is out. Download the new package and install it as you did the first time.",
+  "update.denied":
+    "Hangar {version} was not installed. The administrator password was wrong, or it cannot be asked for here. Check for updates again to retry, or download the package.",
+  "update.waiting":
+    "The update is still being installed. The password dialog may be behind another window, or another program is installing something right now. Hangar keeps waiting.",
+  "update.openDownloads": "Download",
 
   "home.hideSessions": "Hide sessions",
   "home.show": "Show home view",

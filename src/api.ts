@@ -24,6 +24,14 @@ import type { WorkspaceTemplate } from "./templates";
 import type { SessionState } from "./team";
 import type { UsageFeature, UsageSettings } from "./usageStats";
 
+export type UpdateChannel = "plugin" | "package" | "managed";
+/** `target`: the entry of latest.json to ask for; `null`: the updater picks it by itself. */
+export interface UpdateSource {
+  channel: UpdateChannel;
+  target: string | null;
+}
+export type PackageUpdateOutcome = "installed" | "cancelled" | "denied" | "manual";
+
 export type SessionStatus = "starting" | "running" | "exited";
 
 /** "user": from profiles.toml; "catalog": from the built-in agent catalog. */
@@ -1035,6 +1043,38 @@ export const api = {
   websiteStatus: () => invoke<unknown>("website_status"),
   /** Linux: the waiting sessions on the launcher icon; 0 hides the count (launcher_badge.rs). */
   setLauncherCount: (count: number) => invoke<unknown>("set_launcher_count", { count }),
+  /**
+   * How this copy of Hangar gets its updates: "plugin" (it replaces itself), "package" (a .deb or
+   * .rpm, `installPackageUpdate`) or "managed" (the package manager brings them). Anything else
+   * the backend might say counts as "managed", which installs nothing.
+   */
+  updateSource: async (): Promise<UpdateSource> => {
+    const source = await invoke<{ channel?: unknown; target?: unknown } | null>("update_channel");
+    const channel = source?.channel;
+    return {
+      channel: channel === "plugin" || channel === "package" ? channel : "managed",
+      target: typeof source?.target === "string" ? source.target : null,
+    };
+  },
+  /**
+   * Downloads the update `rid` and installs it as a Linux package after the system's password
+   * dialog. "cancelled": the dialog was closed; "denied": the password was wrong or nothing could
+   * ask for it; "manual": Hangar cannot ask for the password on this system.
+   * `onProgress`: the download in percent, `null` while the size is unknown.
+   */
+  installPackageUpdate: async (
+    rid: number,
+    onProgress: (percent: number | null) => void,
+  ): Promise<PackageUpdateOutcome> => {
+    const channel = new Channel<{ received: number; total: number | null }>();
+    channel.onmessage = ({ received, total }) => {
+      onProgress(total ? Math.min(100, Math.round((received / total) * 100)) : null);
+    };
+    const outcome = await invoke<unknown>("install_package_update", { rid, onProgress: channel });
+    return outcome === "installed" || outcome === "cancelled" || outcome === "denied"
+      ? outcome
+      : "manual";
+  },
   /** Push settings and which secrets are stored, never their values (phonePush.ts parses it). */
   pushSettings: () => invoke<unknown>("push_settings"),
   /** Saves the push settings; secrets go to the keychain only. Rejects with an error kind. */

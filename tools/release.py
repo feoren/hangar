@@ -11,6 +11,7 @@ Usage:
   py -3 -I tools/release.py --macos 0.2.0                   # add the macOS bundles of the CI run (see below)
   py -3 -I tools/release.py --macos 0.2.0 --macos-bundles <folder>   # ... from a folder instead
   py -3 -I tools/release.py --verify 0.2.0               # right before the upload (see below)
+  py -3 -I tools/release.py --aur 0.2.0                  # after publishing: update packaging/aur (see below)
 
 Always run with -I (isolated mode): the script refuses to start without it (exit 2), because an
 ignored .pyc or .pyd file next to it would otherwise replace a module of the standard library.
@@ -90,23 +91,32 @@ Authenticode code signing of the installer (against the SmartScreen warning), op
   build Get-AuthenticodeSignature checks the installer and the program: without a valid, timestamped
   signature the script aborts. Process and vendors: docs/wiki/pages/syntheses/release-rollout.md.
 
-Linux (ADR 0013): the CI job linux-bundle (ubuntu-22.04) builds the AppImage and the .deb, unsigned,
-as the workflow artifact "linux-bundles"; the updater key never goes to CI. --version builds Windows
-only and says "without Linux". Its commit ("chore: Version ...") carries X.Y.Z+Build, so the CI run
-of that commit builds the Linux bundles of exactly this release. After pushing it and waiting for
-the job, `--linux X.Y.Z` (before --next):
+Linux (ADR 0013): the CI job linux-bundle (ubuntu-22.04) builds the AppImage, the .deb and the .rpm,
+unsigned, as the workflow artifact "linux-bundles"; the updater key never goes to CI. --version
+builds Windows only and says "without Linux". Its commit ("chore: Version ...") carries X.Y.Z+Build,
+so the CI run of that commit builds the Linux bundles of exactly this release. After pushing it and
+waiting for the job, `--linux X.Y.Z` (before --next):
   - downloads the artifact of the push run of ci.yml on main for HEAD (`gh run download`), or takes
     the bundles from --linux-bundles <folder>; each file name must carry this version,
-  - signs the AppImage with `tauri signer sign --app-version <version>` (same key, password prompt
-    and reduced environment as the installer) and checks the copy with the same verifier,
-  - adds Hangar_<x.y.z-build>_amd64.AppImage and Hangar_<x.y.z-build>_amd64.deb to
-    release/<version>/, both to SHA256SUMS.txt, and the AppImage to latest.json under
-    "linux-x86_64-appimage" (with the download folder latest.json already names),
+  - asks for the key password once and signs all three with `tauri signer sign --app-version
+    <version>` (same key and reduced environment as the installer), then checks each copy with the
+    same verifier,
+  - adds Hangar_<x.y.z-build>_amd64.AppImage, Hangar_<x.y.z-build>_amd64.deb and
+    Hangar_<x.y.z-build>_x86_64.rpm to release/<version>/ and to SHA256SUMS.txt, and to latest.json
+    under "linux-x86_64-appimage", "linux-x86_64-deb-pkexec" and "linux-x86_64-rpm-pkexec" (with
+    the download folder latest.json already names),
   - prints the gh commands (or the upload order) with every file.
-The key carries the installer type: tauri-plugin-updater 2.14.1 looks for "linux-x86_64-<type>"
-first and then "linux-x86_64". A plain "linux-x86_64" would offer the AppImage to .deb
-installations, which the updater then cannot install (it runs dpkg on it); the .deb gets no
-in-app update (ADR 0013).
+Asked without a target, tauri-plugin-updater 2.14.1 looks for "linux-x86_64-<installer type>" first
+and then "linux-x86_64". The AppImage uses that. There is no plain "linux-x86_64": it would offer one
+format to the installations of another. Nor are there "linux-x86_64-deb" and "-rpm": a .deb up to
+0.22.0 would find its entry and install it the plugin's way (dpkg on a file in the user's folder).
+From 0.23.0 on the packages ask for their "-pkexec" keys by name (src-tauri/src/package_update.rs).
+
+AUR (ADR 0013): packaging/aur/ holds PKGBUILD and .SRCINFO of hangar-desktop-bin, which repacks the
+.deb of the GitHub release. `--aur X.Y.Z` writes the version, the build and the .deb's SHA-256 into
+both. Run it after publishing (after --next is fine): it needs no key, reads the newest recorded
+release of X.Y.Z and refuses a .deb that differs from the record. The owner publishes the two files
+to the AUR (release-rollout.md).
 
 macOS (ADR 0017): the CI job macos-bundle builds per architecture (aarch64 on Apple silicon, x64 on
 Intel) the .app, signed ad hoc unless an Apple Developer ID is set up as CI secrets, packs it as the
@@ -174,6 +184,8 @@ CARGO_LOCK = ROOT / "src-tauri" / "Cargo.lock"
 PACKAGE_JSON = ROOT / "package.json"
 CHANGELOG_JSON = ROOT / "src" / "changelog.json"
 BUNDLE_DIR = ROOT / "src-tauri" / "target" / "release" / "bundle" / "nsis"
+# The AUR package (ADR 0013); --aur keeps version and checksum of both files current.
+AUR_DIR = ROOT / "packaging" / "aur"
 MAIN_EXE = ROOT / "src-tauri" / "target" / "release" / "hangar.exe"
 
 
@@ -225,12 +237,23 @@ FULL_VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:\+(\d+))?$")
 DEFAULT_TIMESTAMP_URL = "http://time.certum.pl"
 THUMBPRINT = re.compile(r"^[0-9A-F]{40}$")
 TIMESTAMP_URL = re.compile(r"^https?://\S+$")
-# The Linux bundles come from CI (ADR 0013): workflow file, artifact name and the platform key.
+# The Linux bundles come from CI (ADR 0013): workflow file, artifact name and, per format, the key in latest.json.
+# The two packages ask for theirs by name (Format::update_target in src-tauri/src/package_update.rs);
+# linux-x86_64, linux-x86_64-deb and linux-x86_64-rpm must stay unused, see the text above.
 CI_WORKFLOW = "ci.yml"
 LINUX_ARTIFACT = "linux-bundles"
-LINUX_PLATFORM = "linux-x86_64-appimage"
-# Tauri names both after productName, the version from tauri.conf.json (with "+Build") and the arch.
-LINUX_BUNDLE = re.compile(r"^Hangar_(.+)_amd64\.(AppImage|deb)$")
+LINUX_PLATFORMS = {
+    "AppImage": "linux-x86_64-appimage",
+    "deb": "linux-x86_64-deb-pkexec",
+    "rpm": "linux-x86_64-rpm-pkexec",
+}
+# Tauri names them after productName, the version from tauri.conf.json (with "+Build") and the arch;
+# the .rpm the way rpm does, with the package release (always 1).
+LINUX_BUNDLE = {
+    "AppImage": re.compile(r"^Hangar_(.+)_amd64\.AppImage$"),
+    "deb": re.compile(r"^Hangar_(.+)_amd64\.deb$"),
+    "rpm": re.compile(r"^Hangar-(.+)-1\.x86_64\.rpm$"),
+}
 # Where --linux puts the downloaded artifact, inside release/<version>/; removed afterwards.
 LINUX_DOWNLOAD_NAME = "linux-download"
 # The macOS bundles come from CI as well (ADR 0017): artifact, the CI job that builds them, the
@@ -1825,44 +1848,51 @@ def without_linux_lines(base_version):
         "Without Linux: this run builds Windows only. To add the Linux bundles, push the release "
         "commit, wait for the CI job linux-bundle of that commit, then run (before --next)",
         "  py -3 -I tools/release.py --linux %s" % base_version,
-        "It signs the AppImage and prints the publish commands with every file; use those instead.",
+        "It signs them and prints the publish commands with every file; use those instead.",
     ]
 
 
-# The bundles found for this release, and the .deb's SHA-256 when it was found.
-LinuxBundles = collections.namedtuple("LinuxBundles", "appimage deb deb_sha256")
+# A bundle found for this release and its SHA-256 when it was found.
+LinuxBundle = collections.namedtuple("LinuxBundle", "path sha256")
 
 
 def linux_bundle_names(version):
-    """Names under release/: the shown version, like the installer (0.2.0+31 -> 0.2.0-31)."""
+    """Names under release/ per format: the shown version, like the installer (0.2.0+31 ->
+    0.2.0-31), and the arch the way each format writes it."""
     shown = display(version)
-    return "Hangar_%s_amd64.AppImage" % shown, "Hangar_%s_amd64.deb" % shown
+    return {
+        "AppImage": "Hangar_%s_amd64.AppImage" % shown,
+        "deb": "Hangar_%s_amd64.deb" % shown,
+        "rpm": "Hangar_%s_x86_64.rpm" % shown,
+    }
 
 
 def find_linux_bundles(folder, version):
-    """The AppImage and the .deb in `folder` (any depth: the artifact keeps the appimage/ and deb/
-    folders), or None when there is neither. Aborts unless there is exactly one of each and both
+    """The bundles in `folder` by format (any depth: the artifact keeps the appimage/, deb/ and
+    rpm/ folders), or None when there is none. Aborts unless there is exactly one of each and all
     names carry `version`: a bundle of another commit would announce a build that is not this one.
     Links are skipped, the folder may come from a download."""
     folder = Path(folder)
-    found = {".AppImage": [], ".deb": []}
+    found = {kind: [] for kind in LINUX_PLATFORMS}
     if folder.is_dir():
         for path in sorted(folder.rglob("*")):
-            if path.suffix in found and path.is_file() and not path.is_symlink():
-                found[path.suffix].append(path)
+            kind = path.suffix[1:]
+            if kind in found and path.is_file() and not path.is_symlink():
+                found[kind].append(path)
     if not any(found.values()):
         return None
-    for suffix, paths in found.items():
+    bundles = {}
+    for kind, paths in found.items():
         if len(paths) != 1:
-            fail("expected exactly one %s in %s, found: %d" % (suffix, folder, len(paths)))
-        match = LINUX_BUNDLE.match(paths[0].name)
+            fail("expected exactly one .%s in %s, found: %d" % (kind, folder, len(paths)))
+        match = LINUX_BUNDLE[kind].match(paths[0].name)
         if not match or match.group(1) not in (version, display(version)):
             fail(
                 "%s is not a bundle of version %s; take the CI run of the release commit"
                 % (paths[0].name, version)
             )
-    deb = found[".deb"][0]
-    return LinuxBundles(found[".AppImage"][0], deb, sha256_hex(deb))
+        bundles[kind] = LinuxBundle(paths[0], sha256_hex(paths[0]))
+    return bundles
 
 
 def pick_ci_run(runs_text, commit, job="linux-bundle"):
@@ -1967,43 +1997,47 @@ def read_release_manifest(target, version):
 
 
 def collect_linux(bundles, signed, version, target, verifier):
-    """Copies both bundles under release/, verifies the AppImage copy and adds both to
-    SHA256SUMS.txt and the AppImage to latest.json. Same rules as collect(): the copies must
-    have the hashes that held through signing, and the verifier checks the copy that is uploaded
-    against the text latest.json gets. Returns the installer's name and the Linux names."""
+    """Copies the bundles under release/, verifies each copy and adds all of them to
+    SHA256SUMS.txt and latest.json. Same rules as collect(): the copies must have the hashes that
+    held through signing, and the verifier checks the copy that is uploaded against the text
+    latest.json gets. `signed` maps each format to its Signed. Returns the installer's name and
+    the Linux names."""
     manifest, setup_name, base_url = read_release_manifest(target, version)
-    appimage_name, deb_name = linux_bundle_names(version)
-    copies = [(bundles.appimage, target / appimage_name, signed.sha256), (bundles.deb, target / deb_name, bundles.deb_sha256)]
+    names = linux_bundle_names(version)
+    copies = {kind: target / name for kind, name in names.items()}
 
     def discard(message):
-        for _, copy, _ in copies:
+        for copy in copies.values():
             copy.unlink(missing_ok=True)
         fail(message)
 
-    for source, copy, _ in copies:
-        shutil.copy2(source, copy)
-    if any(sha256_hex(copy) != expected for _, copy, expected in copies):
-        discard("a Linux bundle changed after it was signed or found; nothing was collected")
+    for kind, copy in copies.items():
+        shutil.copy2(bundles[kind].path, copy)
+    if any(sha256_hex(copy) != signed[kind].sha256 for kind, copy in copies.items()):
+        discard("a Linux bundle changed after it was signed; nothing was collected")
     text_file = target / VERIFY_SIGNATURE_NAME
-    try:
-        text_file.write_text(signed.text, encoding="utf-8")
-        problem = update_signature_problem(verifier, target / appimage_name, text_file, version)
-    finally:
-        text_file.unlink(missing_ok=True)
-    if problem:
-        signed.signature.unlink(missing_ok=True)
-        discard(problem)
-    write_checksums(target, merged_checksum_names(target, setup_name, [appimage_name, deb_name]))
-    manifest["platforms"][LINUX_PLATFORM] = {
-        "signature": signed.text,
-        "url": "%s/%s" % (base_url, appimage_name),
-    }
+    for kind, copy in copies.items():
+        try:
+            text_file.write_text(signed[kind].text, encoding="utf-8")
+            problem = update_signature_problem(verifier, copy, text_file, version)
+        finally:
+            text_file.unlink(missing_ok=True)
+        if problem:
+            for item in signed.values():
+                item.signature.unlink(missing_ok=True)
+            discard(problem)
+    write_checksums(target, merged_checksum_names(target, setup_name, list(names.values())))
+    for kind, platform in LINUX_PLATFORMS.items():
+        manifest["platforms"][platform] = {
+            "signature": signed[kind].text,
+            "url": "%s/%s" % (base_url, names[kind]),
+        }
     write_json(target / "latest.json", manifest)
-    return setup_name, [appimage_name, deb_name]
+    return setup_name, list(names.values())
 
 
 def add_linux(base_version, bundles_dir, key_path, allow_dirty):
-    """--linux: adds the signed AppImage and the .deb to the Windows release of `base_version`."""
+    """--linux: adds the signed AppImage, .deb and .rpm to the Windows release of `base_version`."""
     problem = unlock_variable_problem(os.environ)
     if problem:
         fail(problem)
@@ -2031,13 +2065,21 @@ def add_linux(base_version, bundles_dir, key_path, allow_dirty):
         )
     tools = tool_fingerprint()
     verifier = build_verifier()
-    signed = sign_update(key_path, bundles.appimage, version, sha256_hex(bundles.appimage), tools=tools)
+    password = key_password()
+    signed = {
+        kind: sign_update(key_path, bundle.path, version, bundle.sha256, password=password, tools=tools)
+        for kind, bundle in bundles.items()
+    }
+    del password
     setup_name, linux_names = collect_linux(bundles, signed, version, target, verifier)
     record_release(target, version, verifier)
     if downloaded:
         shutil.rmtree(bundles_dir, ignore_errors=True)
     print()
-    print("Linux added to %s: %s (updater: %s) and %s." % (target, linux_names[0], LINUX_PLATFORM, linux_names[1]))
+    print(
+        "Linux added to %s: %s (updater: %s)."
+        % (target, ", ".join(linux_names), ", ".join(LINUX_PLATFORMS.values()))
+    )
     for line in publish_lines(base_version, version, target, setup_name, extra_release_names(target, setup_name)):
         print(line)
 
@@ -2172,6 +2214,60 @@ def collect_macos(bundles, signed, version, target, verifier):
     return setup_name, names
 
 
+def set_aur_fields(text, fields, separator, indent=""):
+    """`text` with the value of every field replaced. Aborts unless each field stands on exactly
+    one line, so a rewritten PKGBUILD never keeps an old version or checksum unnoticed."""
+    for name, value in fields.items():
+        pattern = re.compile(r"^%s%s%s.*$" % (indent, re.escape(name), re.escape(separator)), re.MULTILINE)
+        text, count = pattern.subn(lambda match: indent + name + separator + value, text)
+        if count != 1:
+            fail("packaging/aur: expected exactly one line for %s, found %d" % (name, count))
+    return text
+
+
+def update_aur(base_version, state=None, folder=None):
+    """--aur X.Y.Z: puts the version, the build and the SHA-256 of the released .deb into PKGBUILD
+    and .SRCINFO. The hash comes from the record written after the checks, and the file in the
+    release folder must still have it: the AUR package vouches for exactly that download."""
+    if not BASE_VERSION.match(base_version):
+        fail("--aur expects X.Y.Z, e.g. 0.12.224")
+    state = release_state_dir() if state is None else Path(state)
+    folder = AUR_DIR if folder is None else Path(folder)
+    record_path = find_record(base_version, state)
+    if record_path is None:
+        fail("no record of %s in %s; it is written by --version, --linux and --macos" % (base_version, state))
+    record = read_record(record_path)
+    version = record["version"]
+    parsed = parse_version(version)
+    if parsed is None or not parsed[1] or dotted(parsed[0]) != base_version:
+        fail("the release record %s does not belong to %s" % (record_path, base_version))
+    deb_name = linux_bundle_names(version)["deb"]
+    expected = record["files"].get(deb_name)
+    if not isinstance(expected, str):
+        fail("release %s has no %s; run --linux first" % (display(version), deb_name))
+    deb = RELEASE_DIR / display(version) / deb_name
+    if not deb.is_file() or sha256_hex(deb) != expected:
+        fail("%s is missing or differs from the record %s" % (deb, record_path))
+    build = version.split("+", 1)[1]
+    url = "%s/%s" % (github_base_url(base_version), deb_name)
+    files = {
+        "PKGBUILD": ("=", "", {"pkgver": base_version, "_build": build, "pkgrel": "1", "sha256sums": "('%s')" % expected}),
+        ".SRCINFO": (" = ", "\t", {"pkgver": base_version, "pkgrel": "1", "source": url, "sha256sums": expected}),
+    }
+    # Both texts before the first write, so an unexpected file never leaves only one updated.
+    texts = {}
+    for name, (separator, indent, fields) in files.items():
+        try:
+            texts[name] = set_aur_fields((folder / name).read_text(encoding="utf-8"), fields, separator, indent)
+        except OSError as error:
+            fail("%s is not readable: %s" % (folder / name, error))
+    for name, text in texts.items():
+        with open(folder / name, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+    print("packaging/aur updated to %s: %s, SHA-256 %s" % (display(version), deb_name, expected))
+    print("Commit both files, then publish them to the AUR (release-rollout.md, \"AUR\").")
+
+
 def add_macos(base_version, bundles_dir, key_path, allow_dirty):
     """--macos: adds the signed archives and the .dmg files to the release of `base_version`."""
     problem = unlock_variable_problem(os.environ)
@@ -2279,6 +2375,11 @@ def main():
         help="right before the upload: compare the release folder with the hashes recorded after "
         "the checks and run the signature verifier again",
     )
+    mode.add_argument(
+        "--aur",
+        metavar="X.Y.Z",
+        help="after publishing: write the version and the .deb's SHA-256 into packaging/aur",
+    )
     parser.add_argument(
         "--macos-bundles",
         metavar="FOLDER",
@@ -2291,7 +2392,7 @@ def main():
         metavar="FOLDER",
         type=Path,
         default=None,
-        help="with --linux: take the AppImage and the .deb from this folder instead of downloading them",
+        help="with --linux: take the AppImage, the .deb and the .rpm from this folder instead of downloading them",
     )
     parser.add_argument("--no-build", action="store_true", help="only set the version, do not build")
     parser.add_argument("--allow-dirty", action="store_true", help="build even with uncommitted changes")
@@ -2317,6 +2418,10 @@ def main():
     if args.verify is not None:
         # Needs neither the key nor a build; it only reads the release folder and the record.
         verify_release(args.verify)
+        return
+    if args.aur is not None:
+        # Needs neither the key nor a build; it only changes files in the repo.
+        update_aur(args.aur)
         return
     if args.linux_bundles is not None and args.linux is None:
         fail("--linux-bundles works only with --linux")

@@ -30,6 +30,11 @@ describe("hangarUpdateStatus", () => {
     expect(
       hangarUpdateStatus({ kind: "available", update: { version: "1.3.0" } }, null, "de", de),
     ).toBe(de("update.inSidebar", { version: "1.3.0" }));
+    for (const how of ["managed", "denied", "manual"] as const) {
+      expect(hangarUpdateStatus({ kind: "external", version: "1.3.0", how }, null, "de", de)).toBe(
+        de(`update.${how}`, { version: "1.3.0" }),
+      );
+    }
     expect(hangarUpdateStatus({ kind: "error", message: "offline" }, checkedAt, "de", de)).toBe(
       "offline",
     );

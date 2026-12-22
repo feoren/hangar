@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The password dialog of an update of the .deb and .rpm (src-tauri/src/package_update.rs). -->
+<policyconfig>
+  <vendor>Hangar</vendor>
+  <vendor_url>https://github.com/feoren/hangar</vendor_url>
+  <action id="com.feoren.hangar.install-update">
+    <description>Install a Hangar update</description>
+    <message>The administrator password is needed to install the Hangar update</message>
+    <message xml:lang="de">Zum Installieren des Hangar-Updates ist das Administratorpasswort nötig</message>
+    <message xml:lang="el">Για την εγκατάσταση της ενημέρωσης του Hangar χρειάζεται ο κωδικός διαχειριστή</message>
+    <message xml:lang="es">Se necesita la contraseña de administrador para instalar la actualización de Hangar</message>
+    <message xml:lang="fr">Le mot de passe administrateur est nécessaire pour installer la mise à jour de Hangar</message>
+    <message xml:lang="it">Per installare l'aggiornamento di Hangar serve la password di amministratore</message>
+    <message xml:lang="ja">Hangar の更新をインストールするには管理者パスワードが必要です</message>
+    <message xml:lang="pl">Aby zainstalować aktualizację Hangar, potrzebne jest hasło administratora</message>
+    <message xml:lang="pt">A senha de administrador é necessária para instalar a atualização do Hangar</message>
+    <message xml:lang="ru">Для установки обновления Hangar нужен пароль администратора</message>
+    <message xml:lang="tr">Hangar güncellemesini yüklemek için yönetici parolası gerekiyor</message>
+    <message xml:lang="zh_CN">安装 Hangar 更新需要输入管理员密码</message>
+    <icon_name>hangar</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/hangar</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install-update</annotate>
+  </action>
+</policyconfig>

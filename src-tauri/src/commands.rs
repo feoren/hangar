@@ -3127,6 +3127,99 @@ pub async fn set_launcher_count(app: tauri::AppHandle, count: u32) -> bool {
     .unwrap_or(false)
 }
 
+/// How this copy gets its updates; see [`update_channel`].
+#[derive(serde::Serialize)]
+pub struct UpdateSource {
+    channel: &'static str,
+    /// The entry of latest.json to ask for; `None`: the plugin picks it by itself.
+    target: Option<&'static str>,
+}
+
+/// How this copy gets its updates (package_update.rs): `plugin` everywhere but in a Linux package.
+#[tauri::command]
+pub async fn update_channel() -> UpdateSource {
+    #[cfg(target_os = "linux")]
+    {
+        use crate::package_update::{bundle_format, detect_channel, Format, UpdateChannel};
+        // An unknown channel must not replace anything, hence `managed` on failure.
+        let channel = tauri::async_runtime::spawn_blocking(detect_channel)
+            .await
+            .unwrap_or(UpdateChannel::Managed);
+        UpdateSource {
+            channel: match channel {
+                UpdateChannel::Plugin => "plugin",
+                UpdateChannel::Package => "package",
+                UpdateChannel::Managed => "managed",
+            },
+            target: bundle_format().map(Format::update_target),
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    UpdateSource {
+        channel: "plugin",
+        target: None,
+    }
+}
+
+/// Progress of a package download; `total` is `None` when the server names no size.
+#[derive(Clone, serde::Serialize)]
+pub struct PackageProgress {
+    received: u64,
+    total: Option<u64>,
+}
+
+/// Downloads the update `rid` (a tauri-plugin-updater resource of this window, from `check`) and
+/// installs it as a `.deb` or `.rpm` (package_update.rs). The plugin checks the signature after
+/// the download, the root part again before it installs. Answers `installed`, `cancelled`, `denied`
+/// or `manual`. Only from the main window.
+#[tauri::command]
+pub async fn install_package_update(
+    webview: tauri::WebviewWindow,
+    rid: tauri::ResourceId,
+    on_progress: Channel<PackageProgress>,
+) -> Result<&'static str, String> {
+    crate::main_store::check_main(webview.label()).map_err(|error| error.to_string())?;
+    #[cfg(target_os = "linux")]
+    {
+        use crate::package_update::{self, Outcome};
+        if !package_update::can_ask() {
+            return Ok("manual");
+        }
+        let update = webview
+            .resources_table()
+            .get::<tauri_plugin_updater::Update>(rid)
+            .map_err(|error| error.to_string())?;
+        let mut received = 0_u64;
+        let package = update
+            .download(
+                |chunk, total| {
+                    received += chunk as u64;
+                    let _ = on_progress.send(PackageProgress { received, total });
+                },
+                || {},
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        let outcome = tauri::async_runtime::spawn_blocking(move || {
+            package_update::install(&package, &update.version, &update.signature)
+        })
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+        Ok(match outcome {
+            Outcome::Installed => "installed",
+            Outcome::Cancelled => "cancelled",
+            Outcome::Denied => "denied",
+            Outcome::Manual => "manual",
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (rid, on_progress);
+        Err("Hangar is not installed from a Linux package".to_owned())
+    }
+}
+
 /// The keychain may take a moment or ask the user, hence on a blocking thread.
 async fn push_blocking<T: Send + 'static>(
     app: tauri::AppHandle,

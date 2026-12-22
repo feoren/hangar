@@ -112,6 +112,8 @@
     "allow-provider-usage",
     "allow-website-status",
     "allow-set-launcher-count",
+    "allow-update-channel",
+    "allow-install-package-update",
     "allow-push-settings",
     "allow-push-save",
     "allow-push-test",

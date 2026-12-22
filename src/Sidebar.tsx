@@ -1,6 +1,12 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import type { AgentCommand, CloudProviderId, Profile, SessionModel } from "./api";
+import {
+  api,
+  type AgentCommand,
+  type CloudProviderId,
+  type Profile,
+  type SessionModel,
+} from "./api";
 import { AppMenu } from "./AppMenu";
 import { appMenuGroups, type AppMenuEntries } from "./appMenuGroups";
 import type { AttentionReason, AttentionState } from "./attention";
@@ -140,7 +146,8 @@ import { SessionActionGuard } from "./timing";
 import { pillProgress, updatePill, updatePillHint } from "./updatePill";
 import { useClock } from "./useClock";
 import { formatClock } from "./limitRescue";
-import type { UpdateState } from "./useUpdater";
+import { DOWNLOAD_PAGE, type UpdateState } from "./useUpdater";
+import { externalUpdateText } from "./updateStatus";
 import { useWaitingEdges } from "./useWaitingEdges";
 import { resourceParts } from "./resources";
 import { contextHint, outputRateHint } from "./contextUsage";
@@ -2305,8 +2312,9 @@ function reducedMotion(): boolean {
 }
 
 /**
- * The answers to a manual check (checking, up to date, failed). An available update shows only
- * as the button in the header.
+ * The answers to a manual check (checking, up to date, failed), an update Hangar could not install
+ * itself, and one whose installation takes long. An available update shows only as the button in
+ * the header.
  */
 function UpdateNotice({ state, onDismiss }: { state: UpdateState; onDismiss: () => void }) {
   const t = useT();
@@ -2333,6 +2341,33 @@ function UpdateNotice({ state, onDismiss }: { state: UpdateState; onDismiss: () 
         </div>
       );
     }
+    case "installing":
+      return state.waiting ? (
+        <div className="notice wrap-notice" role="status">
+          <span className="notice-text">{t("update.waiting")}</span>
+        </div>
+      ) : null;
+    case "external":
+      return (
+        <div className="notice wrap-notice" role="status">
+          <span className="notice-text">{externalUpdateText(state, t)}</span>
+          {state.how !== "managed" && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                void api.openWebUrl(DOWNLOAD_PAGE).catch(() => undefined);
+                onDismiss();
+              }}
+            >
+              {t("update.openDownloads")}
+            </button>
+          )}
+          <button type="button" className="link-button" onClick={onDismiss}>
+            {t("common.ok")}
+          </button>
+        </div>
+      );
     case "error":
       return (
         <div className="notice error-notice" role="alert">

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-install-package-update"
+description = "Enables the install_package_update command without any pre-configured scope."
+commands.allow = ["install_package_update"]
+
+[[permission]]
+identifier = "deny-install-package-update"
+description = "Denies the install_package_update command without any pre-configured scope."
+commands.deny = ["install_package_update"]

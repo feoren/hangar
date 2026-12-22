@@ -3,10 +3,10 @@ title: "ADR 0013: Linux x64 release"
 type: decision
 status: accepted
 superseded_by:
-tags: [linux, release, appimage, deb, updater, environment, platform]
-sources: ["[[linux-bundling-reading]]", "[[tauri-updater-and-nsis]]", "[[freedesktop-notifications]]", "[[platform-parity-reading]]", "[[launcher-entry-and-macos-usage-reading]]"]
+tags: [linux, release, appimage, deb, rpm, aur, polkit, updater, environment, platform]
+sources: ["[[linux-bundling-reading]]", "[[tauri-updater-and-nsis]]", "[[freedesktop-notifications]]", "[[platform-parity-reading]]", "[[launcher-entry-and-macos-usage-reading]]", "[[linux-packages-measurement]]"]
 created: 2026-11-18
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 # ADR 0013: Linux x64 release
@@ -36,7 +36,8 @@ job on ubuntu-latest), but nothing is bundled, and three things would hurt a fir
 ## Decision
 - **AppImage plus .deb, x64.** The AppImage is the only format the updater replaces on Linux
   (platform key `linux-x86_64`), so it is the update format. The .deb is for users who want the
-  package manager; it gets no in-app update. No .rpm or Flatpak for now.
+  package manager; it gets no in-app update. No .rpm or Flatpak for now. (Changed on 2026-12-22:
+  .rpm added, both packages update in the app; see the addendum.)
 - **One target list:** `bundle.targets` is `["nsis", "appimage", "deb"]`. The bundler drops
   targets the platform cannot build, so Windows keeps building NSIS alone and the Windows release
   does not change.
@@ -55,9 +56,10 @@ job on ubuntu-latest), but nothing is bundled, and three things would hurt a fir
   hundred lines; starting from a terminal is no answer for a desktop app. Windows is unchanged.
 - **AppImage variables removed for children** (`child_env::appimage_fixes`): `APPIMAGE`,
   `APPDIR`, `ARGV0`, `OWD` go; entries below the mount point are taken out of every variable;
-  `GDK_BACKEND=x11` and an empty `GTK_THEME` go. Only when Hangar's own executable lies inside
-  `APPDIR`: an `APPDIR` inherited from another program's environment stays untouched. Hangar's
-  own process keeps them, its bundled GTK needs them.
+  `GDK_BACKEND=x11` and `GTK_THEME` go (the hook of the 2026-12-22 build sets `Adwaita:light` or
+  `Adwaita:dark` instead of an empty value and leaves `GDK_BACKEND` alone). Only when Hangar's own
+  executable lies inside `APPDIR`: an `APPDIR` inherited from another program's environment stays
+  untouched. Hangar's own process keeps them, its bundled GTK needs them.
 - **Only offer what works:** "Show in Explorer" reads "Show in file manager" on Linux
   (`src/platform.ts`). Since 2026-11-20 the GPU shows on Linux too ([[gpu-readings]]), the
   launcher icon carries the count ("Platform check" below), and desktop notifications are offered
@@ -133,6 +135,70 @@ Tauri's own path already reached.
   `linux-x86_64`: tauri-plugin-updater 2.14.1 tries `linux-x86_64-<bundle type>` first and falls
   back to `linux-x86_64`, so a plain key would offer the AppImage to .deb installations, which
   cannot install it ([[release-rollout]], "Adding Linux").
+
+## Addendum 2026-12-22: .rpm, updates of the packages, AUR
+Fedora and openSUSE users had only the AppImage, and a .deb had to be replaced by hand. Evidence:
+[[linux-packages-measurement]].
+
+- **.rpm as a third format**, from the same build. `bundle.targets` gets `rpm`. Its dependencies
+  are library names (`libwebkit2gtk-4.1.so.0()(64bit)`, ...), which Tauri writes itself; only ALSA is
+  added by hand. Package names would differ between Fedora and openSUSE, library names do not.
+- **Hangar installs its own packages** (`src-tauri/src/package_update.rs`) instead of the plugin.
+  The plugin checks the download, but installs it with `dpkg -i` or `rpm -U`: no dependency is
+  fetched, `rpm` on Fedora 45 refuses a package without an OpenPGP signature, the package lies in a
+  folder of the user while the password dialog is open, and a cancelled dialog leads to a password
+  field of its own that feeds `sudo -S`. Hangar instead starts
+  `pkexec /usr/bin/hangar install-update <version> <signature>` and passes the package on standard
+  input. That process, as root, checks the updater signature and the signed version again with the
+  key built into it, refuses anything not newer than itself, writes the package to a folder only
+  root can open and calls apt, zypper or dnf. The signature check got stricter, not weaker: the
+  bytes root installs are the bytes it checked. It sets its own umask first and creates every file
+  with a fixed mode, because pkexec passes the caller's umask on (Fedora): with 000 the checked
+  package would have been writable for everyone until the package manager read it.
+- **As root nothing but the update.** polkit before 0.120 (Ubuntu 22.04) ignores `exec.argv1`, so
+  there the action covers any call of the program. Hangar therefore ends at once when pkexec
+  started it with another subcommand or none. The root step also refuses a copy with the marker of
+  a package repository.
+- **One dialog, in the person's language**, from the action `com.feoren.hangar.install-update`
+  (`src-tauri/linux/`). `auth_admin` without `_keep`: every update asks. Cancelling keeps the
+  update on offer. Without polkit or an authentication agent, and on rpm-ostree systems, Hangar
+  says so and opens the download page. pkexec answers a wrong password and a missing agent with
+  the same code (127), so that message names both. When the package manager waits for another one,
+  Hangar says after a minute that it is still waiting and cancels nothing.
+- **A copy of a package manager never replaces itself.** The channel is `managed` when the marker
+  `/usr/lib/Hangar/package-managed` exists, when the program is not at `/usr/bin/hangar`, or when
+  dpkg or rpm does not list it. Then a manual check says that the package manager brings the
+  update, and a background check stays silent. A later package repository ships the same marker.
+- **Three keys in `latest.json`**, each signed: `linux-x86_64-appimage` as before,
+  `linux-x86_64-deb-pkexec` and `linux-x86_64-rpm-pkexec`. The packages ask for theirs by name
+  (`check({ target })`, the name from the backend); the plugin then reads that key and no other
+  (`get_urls` in 2.14.1), so a missing entry never turns into another format. Without a target it
+  tries `linux-x86_64-<installer>` and `linux-x86_64`, which stay unused: a .deb of 0.22.0 or older
+  finds nothing, as before, and is replaced by hand once. Under the plain names it would have
+  installed the update the plugin's way, from a folder of the user and with a password field of its
+  own.
+- **Only the channel `plugin` reaches the plugin's install.** The frontend asks the backend once
+  per attempt; `managed`, also the answer for a program that was replaced while it runs, installs
+  nothing.
+- **AUR: `hangar-desktop-bin`** (`packaging/aur/`), repacked from the .deb, with the marker and
+  without the polkit action. `hangar`, `hangar-bin` and `hangar-git` belong to a container image
+  tool that also installs `/usr/bin/hangar`, so the package conflicts with `hangar`. The owner
+  publishes it ([[release-rollout]], "AUR").
+
+Not chosen: an own apt or dnf repository (another key and a server to keep up, for the same
+effect), an OpenPGP signature on the .rpm (the key would have to reach the build in CI; possible
+later), Flatpak (a sandbox around an app whose purpose is starting the user's programs).
+
+**Residual risk.** The main window keeps `updater:allow-install`, which the AppImage and Windows
+need; the capability cannot depend on the package format. Script running in that window could call
+the plugin's install in a .deb or .rpm copy. The plugin would still check the updater signature and
+the system would still ask for a password; what is lost then is the second check as root. Such a
+script could already start programs through the terminal sessions, so nothing new opens up.
+
+> [!question] Unverified
+> The password dialog on a real desktop: the root step ran without polkit, as the root of a
+> container. (apt with its user `_apt` accepts a package in a folder only root can open: measured
+> with an empty package in WSL Ubuntu, `apt-get install --download-only`, exit 0.)
 
 ## Evidence
 - `raw/2026-11-18-linux-appimage-wsl-run.md`: first CI build (glibc 2.34, .deb Depends, `hangar-send` in both bundles) and a first run of the AppImage in WSLg.

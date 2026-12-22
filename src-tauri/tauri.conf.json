@@ -27,12 +27,14 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "appimage", "deb", "app", "dmg"],
+    "targets": ["nsis", "appimage", "deb", "rpm", "app", "dmg"],
     "createUpdaterArtifacts": true,
     "publisher": "Feoren",
     "copyright": "© 2026 Feoren",
     "category": "DeveloperTool",
+    "homepage": "https://hangar.feoren.com",
     "shortDescription": "Terminal sessions and agent CLIs in one window",
+    "longDescription": "Hangar hosts terminal sessions and starts coding agents such as Claude Code, Codex CLI or Gemini CLI. A sidebar switches between the running sessions.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,6 +43,7 @@
       "icons/icon.ico"
     ],
     "resources": {
+      "../LICENSE": "LICENSE",
       "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
       "../src/assets/fonts/cascadia-mono/OFL.txt": "licenses/fonts/cascadia-mono/OFL.txt",
       "../src/assets/fonts/fira-code/OFL.txt": "licenses/fonts/fira-code/OFL.txt",
@@ -60,7 +63,18 @@
     "linux": {
       "deb": {
         "section": "devel",
-        "depends": ["libasound2 | libasound2t64"]
+        "depends": ["libasound2 | libasound2t64"],
+        "recommends": ["pkexec | policykit-1"],
+        "files": {
+          "/usr/share/polkit-1/actions/com.feoren.hangar.policy": "linux/com.feoren.hangar.policy"
+        }
+      },
+      "rpm": {
+        "depends": ["libasound.so.2()(64bit)"],
+        "recommends": ["/usr/bin/pkexec"],
+        "files": {
+          "/usr/share/polkit-1/actions/com.feoren.hangar.policy": "linux/com.feoren.hangar.policy"
+        }
       }
     },
     "windows": {

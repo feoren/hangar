@@ -450,6 +450,8 @@ UI texts in `src/i18n/` are translated per language and are not bound by this li
 | Vorlesen (wartende Session)                     | read aloud                        | speaks which session waits and what it asks; `speakQuestions.ts`, `speech.ts`, ADR 0031               |
 | Login-Shell-PATH                                | login shell PATH                  | PATH of `$SHELL -ilc`, put in front at startup; `login_path.rs`                                       |
 | AppImage-Variablen                              | AppImage variables                | what AppRun sets for Hangar, removed for child processes; `appimage_fixes`                            |
+| Paket-Update (.deb, .rpm)                       | package update                    | Hangar downloads and checks it, the package manager installs it as root; `package_update.rs`          |
+| Update-Weg                                      | update channel                    | who replaces Hangar: plugin, package or managed (a package repository); `UpdateChannel`               |
 | Dateimanager                                    | file manager                      | Explorer, Finder or the Linux desktop's file manager; `revealLabelKey`                                |
 | Datenfluss (Baumlinien)                         | tree flow                         | optional light on the sidebar tree guides to working sessions; `treeFlow.ts`                          |
 | Anonyme Nutzungsstatistik                       | usage statistics                  | opt-in, off by default; `telemetry*.rs`, ADR 0019                                                     |

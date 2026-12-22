@@ -5464,6 +5464,15 @@ body.resizing-horizontal * {
   white-space: nowrap;
 }
 
+/* A sentence the person has to read to the end. */
+.wrap-notice {
+  padding-block: 6px;
+}
+
+.wrap-notice .notice-text {
+  white-space: normal;
+}
+
 .notice .link-button {
   flex: none;
   font-weight: 600;

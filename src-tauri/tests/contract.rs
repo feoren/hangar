@@ -821,7 +821,7 @@ fn dictation_signals_carry_no_text_and_commands_check_the_window() {
 
 /// One target list for every platform (ADR 0013, ADR 0017): the bundler builds only the formats
 /// of the platform it runs on, so Windows keeps building the NSIS installer alone, Linux builds
-/// the AppImage (the format the updater replaces) and a .deb, and macOS the .app (whose archive
+/// the AppImage, a .deb and an .rpm, and macOS the .app (whose archive
 /// the updater replaces) and a .dmg. Updater artifacts stay on in the config; release.py and CI
 /// turn them off for `tauri build`, and the owner's machine signs afterwards.
 #[test]
@@ -829,7 +829,7 @@ fn bundle_targets_per_platform() {
     let config: serde_json::Value = serde_json::from_str(&read("tauri.conf.json")).unwrap();
     assert_eq!(
         config["bundle"]["targets"],
-        serde_json::json!(["nsis", "appimage", "deb", "app", "dmg"])
+        serde_json::json!(["nsis", "appimage", "deb", "rpm", "app", "dmg"])
     );
     assert_eq!(
         config["bundle"]["createUpdaterArtifacts"],
@@ -840,6 +840,21 @@ fn bundle_targets_per_platform() {
         .as_array()
         .unwrap();
     assert!(depends.contains(&serde_json::json!("libasound2 | libasound2t64")));
+    // Library names instead of package names: Fedora and openSUSE name the packages differently.
+    // Tauri adds WebKitGTK, GTK and the tray library the same way.
+    let depends = config["bundle"]["linux"]["rpm"]["depends"]
+        .as_array()
+        .unwrap();
+    assert_eq!(depends, &[serde_json::json!("libasound.so.2()(64bit)")]);
+    // The password dialog of an update (package_update.rs).
+    for format in ["deb", "rpm"] {
+        assert_eq!(
+            config["bundle"]["linux"][format]["files"]
+                ["/usr/share/polkit-1/actions/com.feoren.hangar.policy"],
+            serde_json::json!("linux/com.feoren.hangar.policy"),
+            "{format}"
+        );
+    }
 }
 
 /// macOS asks for two things before an app with the hardened runtime may open the microphone: the

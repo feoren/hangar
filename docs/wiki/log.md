@@ -2842,3 +2842,9 @@ Pages changed: [[hermes-session-route-measurement]], [[local-adapter-measurement
 With the default tools, image analysis on a server without `vision` went to OpenRouter. The offered
 start now passes a fixed `--toolsets` list; measured with vision, compression and typed commands.
 Pages changed: [[hermes-session-route-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[overview]].
+
+## [2026-12-22] ingest | .rpm, updates of the Linux packages, AUR
+Built .deb and .rpm on Ubuntu 22.04 and ran install and update in Debian, Ubuntu, Fedora and
+openSUSE root file systems; read how the updater plugin installs packages and why Hangar does it
+itself; built `hangar-desktop-bin` on Arch. The polkit dialog on a desktop is still open.
+Pages changed: [[linux-packages-measurement]], [[linux-bundling-reading]], [[0013-linux-release]], [[release-rollout]], index.

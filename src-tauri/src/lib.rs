@@ -114,6 +114,8 @@ pub mod notes_watch;
 pub mod notices;
 pub mod notify;
 pub mod output;
+#[cfg(target_os = "linux")]
+pub mod package_update;
 pub mod panel_window;
 pub mod partner_inbox;
 pub mod partner_service;
@@ -1087,6 +1089,8 @@ pub fn run() -> tauri::Result<()> {
             commands::provider_top_models,
             commands::website_status,
             commands::set_launcher_count,
+            commands::update_channel,
+            commands::install_package_update,
             commands::push_settings,
             commands::push_save,
             commands::push_test,

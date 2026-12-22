@@ -7,7 +7,7 @@ raw: raw/2026-11-18-linux-bundling-reading.md
 url: https://v2.tauri.app/distribute/appimage/
 retrieved: 2026-11-18
 created: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-22
 ---
 
 # Linux bundling (AppImage, .deb, updater)
@@ -19,6 +19,11 @@ CI job `linux-bundle` is the first real build.
 ## Key points
 - The updater replaces the AppImage on Linux; the docs name no other Linux format. The platform
   key in `latest.json` is `linux-x86_64`.
+
+> [!warning] Contradiction
+> The docs name only the AppImage; the plugin's source (2.14.1) also installs .deb and .rpm and
+> looks for `linux-x86_64-<format>` first ([[linux-packages-measurement]]). The source counts.
+
 - A binary only runs where glibc is at least as new as on the build machine, so the docs say to
   build on the oldest base system to support.
 - GUI apps on macOS and Linux do not inherit the `PATH` of the shell dotfiles (the AppImage page

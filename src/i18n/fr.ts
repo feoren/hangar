@@ -601,6 +601,15 @@ export const fr: Dictionary = {
   "update.failed": "Échec de la mise à jour : {error}",
   "update.inSidebar":
     "Mise à jour {version} disponible. Tu peux l'installer depuis la barre latérale.",
+  "update.managed":
+    "Hangar {version} est sorti. La mise à jour arrive par ton gestionnaire de paquets.",
+  "update.manual":
+    "Hangar {version} est sorti. Télécharge le nouveau paquet et installe-le comme la première fois.",
+  "update.denied":
+    "Hangar {version} n'a pas été installé. Le mot de passe administrateur était incorrect, ou il ne peut pas être demandé ici. Recherche à nouveau les mises à jour pour réessayer, ou télécharge le paquet.",
+  "update.waiting":
+    "La mise à jour est toujours en cours d'installation. La demande de mot de passe est peut-être derrière une autre fenêtre, ou un autre programme installe quelque chose en ce moment. Hangar continue d'attendre.",
+  "update.openDownloads": "Télécharger",
 
   "home.hideSessions": "Masquer les sessions",
   "home.show": "Afficher l'accueil",

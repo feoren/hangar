@@ -100,6 +100,8 @@ const COMMANDS: &[&str] = &[
     "provider_usage",
     "website_status",
     "set_launcher_count",
+    "update_channel",
+    "install_package_update",
     "push_settings",
     "push_save",
     "push_test",

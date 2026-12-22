@@ -7,16 +7,27 @@ import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ check: vi.fn<() => Promise<unknown>>() }));
+const mocks = vi.hoisted(() => ({
+  check: vi.fn<(options?: { target?: string }) => Promise<unknown>>(),
+  relaunch: vi.fn(() => Promise.resolve()),
+  updateSource: vi.fn<() => Promise<{ channel: string; target: string | null }>>(),
+  installPackageUpdate:
+    vi.fn<(rid: number, onProgress: (percent: number | null) => void) => Promise<string>>(),
+}));
 
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: mocks.check }));
-vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn() }));
-vi.mock("./api", () => ({ errorText: (error: unknown) => String(error) }));
+vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: mocks.relaunch }));
+vi.mock("./api", () => ({
+  api: { updateSource: mocks.updateSource, installPackageUpdate: mocks.installPackageUpdate },
+  errorText: (error: unknown) => String(error),
+}));
 vi.mock("./usageStats", () => ({ countFeatureNow: vi.fn(() => Promise.resolve()) }));
 
-import { useUpdater } from "./useUpdater";
+import { useUpdater, WAITING_AFTER_MS } from "./useUpdater";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+
+const DEB = "linux-x86_64-deb-pkexec";
 
 type Hook = ReturnType<typeof useUpdater>;
 
@@ -57,10 +68,15 @@ function deferredCheck() {
   return { answer, fail };
 }
 
+/** Lets the awaits before and after a mocked answer pass, without waiting for a pending one. */
+async function flush() {
+  for (let step = 0; step < 8; step += 1) await Promise.resolve();
+}
+
 async function run(manual: boolean) {
   await act(async () => {
     void hook().check(manual);
-    await Promise.resolve();
+    await flush();
   });
 }
 
@@ -73,6 +89,9 @@ async function settle(step: () => void) {
 
 beforeEach(() => {
   mocks.check.mockReset();
+  mocks.relaunch.mockClear();
+  mocks.updateSource.mockReset().mockResolvedValue({ channel: "plugin", target: null });
+  mocks.installPackageUpdate.mockReset();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -131,5 +150,139 @@ describe("useUpdater", () => {
       pending.fail(new Error("offline"));
     });
     expect(kind()).toBe("installing");
+  });
+
+  /** Offers the update of an installed .deb or .rpm and starts installing it. */
+  async function installPackage() {
+    mocks.updateSource.mockResolvedValue({ channel: "package", target: DEB });
+    // Without `download`: the plugin's own install must not be used for packages.
+    mocks.check.mockResolvedValueOnce({ rid: 7, version: "2.0.0" });
+    await run(true);
+    const found = hook().state;
+    if (found.kind !== "available") throw new Error("an update should be on offer");
+    await act(async () => {
+      await hook().install(found.update);
+    });
+  }
+
+  it("installs a package through the backend and restarts", async () => {
+    mocks.installPackageUpdate.mockImplementationOnce((rid, onProgress) => {
+      expect(rid).toBe(7);
+      onProgress(40);
+      return Promise.resolve("installed");
+    });
+    await installPackage();
+    expect(mocks.check).toHaveBeenCalledWith({ target: DEB });
+    expect(hook().state).toMatchObject({ kind: "installing", percent: 40 });
+    expect(mocks.relaunch).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the update on offer when the password dialog is closed", async () => {
+    mocks.installPackageUpdate.mockResolvedValueOnce("cancelled");
+    await installPackage();
+    expect(kind()).toBe("available");
+    expect(mocks.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("points to the download page where Hangar cannot ask for the password", async () => {
+    mocks.installPackageUpdate.mockResolvedValueOnce("manual");
+    await installPackage();
+    expect(hook().state).toEqual({ kind: "external", version: "2.0.0", how: "manual" });
+  });
+
+  it("says so when the system did not allow the installation", async () => {
+    mocks.installPackageUpdate.mockResolvedValueOnce("denied");
+    await installPackage();
+    expect(hook().state).toEqual({ kind: "external", version: "2.0.0", how: "denied" });
+  });
+
+  it("tells that it waits when the package manager takes long, and goes on", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish: (outcome: string) => void = () => undefined;
+      mocks.installPackageUpdate.mockImplementationOnce((_rid, onProgress) => {
+        onProgress(100);
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      });
+      mocks.updateSource.mockResolvedValue({ channel: "package", target: DEB });
+      mocks.check.mockResolvedValueOnce({ rid: 7, version: "2.0.0" });
+      await run(true);
+      const found = hook().state;
+      if (found.kind !== "available") throw new Error("an update should be on offer");
+      await act(async () => {
+        void hook().install(found.update);
+        await flush();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(WAITING_AFTER_MS - 1);
+      });
+      expect(hook().state).not.toHaveProperty("waiting");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(hook().state).toMatchObject({ kind: "installing", waiting: true });
+      await act(async () => {
+        finish("cancelled");
+        await flush();
+      });
+      expect(kind()).toBe("available");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never lets the plugin install where the channel is not its own", async () => {
+    const update = { rid: 7, version: "2.0.0", download: vi.fn(), install: vi.fn() };
+    mocks.check.mockResolvedValueOnce(update);
+    await run(true);
+    const found = hook().state;
+    if (found.kind !== "available") throw new Error("an update should be on offer");
+    // The program was replaced after the check, so the backend no longer knows its package.
+    mocks.updateSource.mockReset().mockResolvedValue({ channel: "managed", target: DEB });
+    await act(async () => {
+      await hook().install(found.update);
+    });
+    expect(mocks.updateSource).toHaveBeenCalledOnce();
+    expect(hook().state).toEqual({ kind: "external", version: "2.0.0", how: "managed" });
+    expect(update.download).not.toHaveBeenCalled();
+    expect(update.install).not.toHaveBeenCalled();
+    expect(mocks.installPackageUpdate).not.toHaveBeenCalled();
+  });
+
+  it("lets the plugin pick the entry of an AppImage, Windows or macOS copy", async () => {
+    const update = {
+      version: "2.0.0",
+      download: vi.fn(() => Promise.resolve()),
+      install: vi.fn(() => Promise.resolve()),
+    };
+    mocks.check.mockResolvedValueOnce(update);
+    await run(true);
+    expect(mocks.check).toHaveBeenCalledWith(undefined);
+    const found = hook().state;
+    if (found.kind !== "available") throw new Error("an update should be on offer");
+    await act(async () => {
+      await hook().install(found.update);
+    });
+    expect(update.install).toHaveBeenCalledOnce();
+    expect(mocks.relaunch).toHaveBeenCalledOnce();
+  });
+
+  it("reports a refused package and does not restart", async () => {
+    mocks.installPackageUpdate.mockRejectedValueOnce(new Error("no space"));
+    await installPackage();
+    expect(kind()).toBe("error");
+    expect(mocks.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("offers nothing to install where a package manager updates Hangar", async () => {
+    mocks.updateSource.mockResolvedValue({ channel: "managed", target: DEB });
+    mocks.check.mockResolvedValue({ rid: 7, version: "2.0.0" });
+    await run(false);
+    expect(kind()).toBe("idle");
+    await run(true);
+    expect(hook().state).toEqual({ kind: "external", version: "2.0.0", how: "managed" });
   });
 });

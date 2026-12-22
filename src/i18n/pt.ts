@@ -592,6 +592,15 @@ export const pt: Dictionary = {
   "update.pillHintEnds": "Instalar o Hangar {version}. As sessões em execução serão encerradas.",
   "update.failed": "Falha na atualização: {error}",
   "update.inSidebar": "Atualização {version} disponível. Você pode instalá-la pela barra lateral.",
+  "update.managed":
+    "O Hangar {version} já saiu. A atualização chega pelo seu gerenciador de pacotes.",
+  "update.manual":
+    "O Hangar {version} já saiu. Baixe o novo pacote e instale-o como da primeira vez.",
+  "update.denied":
+    "O Hangar {version} não foi instalado. A senha de administrador estava errada ou não pode ser pedida aqui. Procure atualizações de novo para tentar outra vez ou baixe o pacote.",
+  "update.waiting":
+    "A atualização ainda está sendo instalada. Talvez a janela da senha esteja atrás de outra janela, ou outro programa esteja instalando algo agora. O Hangar continua esperando.",
+  "update.openDownloads": "Baixar",
 
   "home.hideSessions": "Ocultar sessões",
   "home.show": "Mostrar a tela inicial",

@@ -588,6 +588,13 @@ export const tr: Dictionary = {
   "update.pillHintEnds": "Hangar {version} sürümünü yükle. Çalışan oturumlar kapatılacak.",
   "update.failed": "Güncelleme başarısız: {error}",
   "update.inSidebar": "Güncelleme var: {version}. Kenar çubuğundan yükleyebilirsin.",
+  "update.managed": "Hangar {version} çıktı. Güncelleme paket yöneticinden gelir.",
+  "update.manual": "Hangar {version} çıktı. Yeni paketi indir ve ilk seferki gibi kur.",
+  "update.denied":
+    "Hangar {version} yüklenmedi. Yönetici parolası yanlıştı veya burada sorulamıyor. Yeniden denemek için güncellemeleri tekrar denetle ya da paketi indir.",
+  "update.waiting":
+    "Güncelleme hâlâ yükleniyor. Parola penceresi başka bir pencerenin arkasında olabilir veya başka bir program şu anda bir şey yüklüyor olabilir. Hangar beklemeye devam ediyor.",
+  "update.openDownloads": "İndir",
 
   "home.hideSessions": "Oturumları gizle",
   "home.show": "Başlangıç görünümünü göster",

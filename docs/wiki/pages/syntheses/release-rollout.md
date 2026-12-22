@@ -1,10 +1,10 @@
 ---
 title: Rolling out a release (installer and auto-update)
 type: synthesis
-tags: [release, updater, nsis, windows, linux, appimage, deb, macos, dmg]
-sources: ["[[tauri-updater-and-nsis]]", "[[code-signing-research]]", "[[linux-bundling-reading]]", "[[macos-release-reading]]"]
+tags: [release, updater, nsis, windows, linux, appimage, deb, rpm, aur, macos, dmg]
+sources: ["[[tauri-updater-and-nsis]]", "[[code-signing-research]]", "[[linux-bundling-reading]]", "[[linux-packages-measurement]]", "[[macos-release-reading]]"]
 created: 2026-11-07
-updated: 2026-12-09
+updated: 2026-12-22
 ---
 
 # Rolling out a release
@@ -165,8 +165,8 @@ Website, download button (always the newest release):
 ```
 
 ## Adding Linux
-[[0013-linux-release]]: the CI job `linux-bundle` (ubuntu-22.04) builds the AppImage and the .deb
-with updater artifacts off and uploads them unsigned as the workflow artifact `linux-bundles`
+[[0013-linux-release]]: the CI job `linux-bundle` (ubuntu-22.04) builds the AppImage, the .deb and the
+.rpm with updater artifacts off and uploads them unsigned as the workflow artifact `linux-bundles`
 (kept 14 days). The updater key never goes to CI; the owner's machine signs, as for Windows.
 
 Why a second step: the Linux bundles must carry the released `X.Y.Z+Build`, and only the release
@@ -183,38 +183,38 @@ run, so the CI run of that commit builds the Linux bundles of exactly this relea
      artifact with `gh run download <run> --name linux-bundles` into
      `release/X.Y.Z-Build/linux-download/` (removed afterwards). `--linux-bundles <folder>` takes the
      files from a folder instead (that folder stays)
-   - requires exactly one `.AppImage` and one `.deb` whose names carry this version
-     (`Hangar_X.Y.Z+Build_amd64.AppImage`: the bundler names both after `productName`, the
-     unchanged `version` of `tauri.conf.json` and the arch, read in tauri-bundler's source). A bundle
-     of another commit aborts
-   - signs the AppImage itself with `tauri signer sign --app-version X.Y.Z+Build`: same key, same
-     password prompt and refusal of `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, same reduced environment
-     and key id check as the installer. With `createUpdaterArtifacts: true` the signature covers the
-     `.AppImage` file and the AppImage is the updater bundle itself (Tauri updater docs;
-     `v1Compatible` would use a `.tar.gz` instead)
-   - copies `Hangar_X.Y.Z-Build_amd64.AppImage` and `Hangar_X.Y.Z-Build_amd64.deb` to the release
-     folder, checks their SHA-256 against the signed and the found bytes, and runs the verifier on
-     the AppImage copy against the text `latest.json` gets, as for the installer
-   - rewrites `SHA256SUMS.txt` over the installer, `Hangar-Setup.exe`, the AppImage and the .deb, and
-     adds `platforms["linux-x86_64-appimage"]` (signature text, URL in the download folder the
-     Windows entry already names, GitHub or `--base-url`) to `latest.json`; the Windows entry, the
-     version, the notes and `pub_date` stay
-   - prints the `gh` commands with all six files (setup, `Hangar-Setup.exe`, AppImage, .deb,
-     `SHA256SUMS.txt`, `latest.json`), or the upload order for a self-hosted folder
+   - requires exactly one `.AppImage`, one `.deb` and one `.rpm` whose names carry this version
+     (`Hangar_X.Y.Z+Build_amd64.AppImage` and `.deb`, `Hangar-X.Y.Z+Build-1.x86_64.rpm`, read in
+     tauri-bundler's source and seen in the local build). A bundle of another commit aborts
+   - asks for the key password once and signs all three with `tauri signer sign --app-version
+     X.Y.Z+Build`: same key, refusal of `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, reduced environment
+     and key id check as the installer
+   - copies `Hangar_X.Y.Z-Build_amd64.AppImage`, `Hangar_X.Y.Z-Build_amd64.deb` and
+     `Hangar_X.Y.Z-Build_x86_64.rpm` to the release folder, checks their SHA-256 against the signed
+     bytes, and runs the verifier on each copy against the text `latest.json` gets
+   - rewrites `SHA256SUMS.txt` over the installers and the three files, and adds
+     `linux-x86_64-appimage`, `linux-x86_64-deb-pkexec` and `linux-x86_64-rpm-pkexec` (signature
+     text, URL in the download folder the Windows entry already names, GitHub or `--base-url`) to `latest.json`; the
+     Windows entry, the version, the notes and `pub_date` stay
+   - prints the `gh` commands with every file, or the upload order for a self-hosted folder
 3. Publish with those commands, then step 6 and step 7 as above.
 
 Without the artifact (job failed, older than 14 days, run not finished) `--linux` aborts and
 changes nothing; the release can still go out without Linux with the commands of the Windows run.
 
-**Platform key.** `tauri-plugin-updater` 2.14.1 (`src/updater.rs`, `get_urls`) looks for
-`linux-x86_64-<installer>` first and then `linux-x86_64`, the installer being the bundle type the
-bundler patches into the binary (`__TAURI_BUNDLE_TYPE_VAR_APP` for AppImage, `_DEB` for .deb;
-`tauri-utils` `platform::bundle_type`). A .deb installation installs an update with `dpkg -i` and
-rejects anything that is not a .deb. A plain `linux-x86_64` entry would therefore offer the AppImage
-to .deb installations, which would fail on install. `linux-x86_64-appimage` reaches AppImages only;
-a .deb installation finds no entry, which a background check ignores (`src/useUpdater.ts`) and a
-manual check reports as an error. The CI job checks that the AppImage's `hangar` binary carries the
-AppImage bundle type; without it AppImages would get no update.
+**Platform keys.** Asked without a target, `tauri-plugin-updater` 2.14.1 (`src/updater.rs`,
+`get_urls`) looks for `linux-x86_64-<installer>` first and then `linux-x86_64`, the installer being the bundle type the
+bundler patches into the binary (`__TAURI_BUNDLE_TYPE_VAR_APP`, `_DEB`, `_RPM`; `tauri-utils`
+`platform::bundle_type`). There is no plain `linux-x86_64` entry: it would offer one format to the
+installations of another. There is no `linux-x86_64-deb` or `-rpm` either: a .deb of 0.22.0 or
+older would install it the plugin's way. The packages ask for their `-pkexec` keys by name, and with
+a target the plugin reads that key only. Never rename or add one of these keys. The CI job checks that the binary in each bundle carries its type;
+without it that format would get no update.
+
+**How a package updates.** From 0.23.0 on, the .deb and the .rpm install through Hangar's own root
+step ([[0013-linux-release]], "Addendum 2026-12-22"). A .deb of 0.22.0 or older finds no entry, as
+with every release so far: its background check stays silent, a manual check reports an error, and
+the person installs the new .deb by hand once. The release notes of 0.23.0 say so.
 
 **File names.** The URL in `latest.json` is per release, so names with the version are fine; the
 updater downloads the URL, checks the signature and writes the bytes over the running AppImage's
@@ -222,9 +222,28 @@ own path (`install_appimage`), so the user's file name stays as it was (read in 
 not measured). The Tauri updater docs say nothing about stable names.
 
 > [!question] Unverified
-> - Not yet run end to end: no Linux release has been published, and no AppImage has updated itself.
-> - Whether a .deb installation should get updates too (a signed .deb under `linux-x86_64-deb`,
->   installed through `pkexec dpkg -i`); [[0013-linux-release]] says no for now.
+> - No AppImage has been seen updating itself from GitHub.
+> - The password dialog of a package update on a real desktop ([[linux-packages-measurement]] ran
+>   the root step without it).
+
+## AUR
+`packaging/aur/` holds `PKGBUILD` and `.SRCINFO` of `hangar-desktop-bin`, which repacks the .deb of
+the GitHub release for Arch and Manjaro ([[0013-linux-release]]). `hangar`, `hangar-bin` and
+`hangar-git` belong to another program. The checked-in checksum is a row of zeros until the first
+release with it. The owner publishes, after the GitHub release is public:
+
+1. `py -3 -I tools/release.py --aur X.Y.Z` (after `--next` is fine, needs no key). It takes the
+   build and the .deb's SHA-256 from the release record, checks the file against it and writes both
+   files. Commit them.
+2. First time only: an account on aur.archlinux.org with an SSH key, then
+   `git clone ssh://aur@aur.archlinux.org/hangar-desktop-bin.git` outside this repository (an empty
+   clone creates the package on the first push; branch `master`).
+3. Copy both files into that clone, commit (`X.Y.Z-1`) and push.
+4. On an Arch machine: `makepkg -si` in the clone, or `yay -S hangar-desktop-bin`.
+
+After a change to the PKGBUILD other than version and checksum, regenerate `.SRCINFO` with
+`makepkg --printsrcinfo > .SRCINFO` on Arch; `tools/test_release.py` compares the two files.
+Raise `pkgrel` by hand for a fix of the package without a new Hangar version.
 
 ## Adding macOS
 [[0017-macos-release]]: the CI job `macos-bundle` builds per architecture (`aarch64` on
@@ -537,6 +556,8 @@ Get-AuthenticodeSignature .\release\0.2.0-31\Hangar-Setup.exe | Format-List Stat
 ## Limits and open points
 - The update URLs are hard-coded in `tauri.conf.json`. Moving to a different host requires a
   release that is still served from an old URL.
-- Windows x64, Linux x64 (AppImage updates, .deb without) and macOS arm64 and x64 (`darwin-*`,
+- Windows x64, Linux x64 (AppImage, .deb and .rpm, all with updates) and macOS arm64 and x64 (`darwin-*`,
   prepared, not shipped yet).
-- The website has no Linux download link yet ([[0013-linux-release]], part 2).
+- The .rpm has no OpenPGP signature: `dnf install ./file.rpm` accepts it, `rpm -i` on Fedora 45
+  refuses it, zypper needs `--allow-unsigned-rpm`. A GPG key of the owner's would lift that (Tauri
+  signs with `TAURI_SIGNING_RPM_KEY`), but it would have to reach the build.

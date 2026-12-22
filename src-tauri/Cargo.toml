@@ -283,6 +283,11 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Updates of the .deb and .rpm (package_update.rs): the part that runs as root checks the updater
+# signature itself, with the crate and call tauri-plugin-updater uses. Both are in the tree through
+# the plugin (see dev-dependencies above for the licenses), so they add no code.
+minisign-verify = "0.3"
+base64 = "0.23"
 # Desktop notifications (notify.rs) through org.freedesktop.Notifications. zbus (pure Rust D-Bus,
 # no libdbus; MIT, dbus2 org, maintained) is already in the Linux tree at this version with its
 # default features, through keyring and tauri-plugin-single-instance, so it adds no code.

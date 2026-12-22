@@ -12,6 +12,7 @@ export type HangarUpdateStatus =
   | { kind: "current"; version: string }
   | { kind: "available"; update: { version: string } }
   | { kind: "installing"; update: { version: string } }
+  | { kind: "external"; version: string; how: "managed" | "denied" | "manual" }
   | { kind: "error"; message: string };
 
 /**
@@ -41,8 +42,26 @@ export function hangarUpdateStatus(
       return t("update.installing", {
         version: displayVersion(state.update.version, t("version.beta")),
       });
+    case "external":
+      return externalUpdateText(state, t);
     case "error":
       return state.message;
+  }
+}
+
+/** An update Hangar did not install itself: who brings it, or what to do. */
+export function externalUpdateText(
+  state: { version: string; how: "managed" | "denied" | "manual" },
+  t: Translate,
+): string {
+  const version = displayVersion(state.version, t("version.beta"));
+  switch (state.how) {
+    case "managed":
+      return t("update.managed", { version });
+    case "denied":
+      return t("update.denied", { version });
+    case "manual":
+      return t("update.manual", { version });
   }
 }
 

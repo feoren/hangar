@@ -298,7 +298,7 @@ class RepositoryTest(unittest.TestCase):
     def test_installers_carry_the_notices_and_every_font_license(self) -> None:
         config = json.loads((ROOT / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
         resources = config["bundle"]["resources"]
-        expected = {"../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"}
+        expected = {"../LICENSE": "LICENSE", "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"}
         for font in notices.fonts(notices.FONTS):
             for name, _ in font.licenses:
                 expected["../src/assets/fonts/%s/%s" % (font.name, name)] = "licenses/fonts/%s/%s" % (font.name, name)

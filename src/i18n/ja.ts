@@ -602,6 +602,15 @@ export const ja: Dictionary = {
   "update.pillHintEnds": "Hangar {version} をインストールします。実行中のセッションは終了します。",
   "update.failed": "アップデートに失敗しました: {error}",
   "update.inSidebar": "アップデート {version} があります。サイドバーからインストールできます。",
+  "update.managed":
+    "Hangar {version} が公開されました。アップデートはパッケージマネージャーから届きます。",
+  "update.manual":
+    "Hangar {version} が公開されました。新しいパッケージをダウンロードし、初回と同じ方法でインストールしてください。",
+  "update.denied":
+    "Hangar {version} はインストールされませんでした。管理者パスワードが間違っていたか、この環境ではパスワードを確認できません。もう一度アップデートを確認してやり直すか、パッケージをダウンロードしてください。",
+  "update.waiting":
+    "アップデートはまだインストール中です。パスワードの画面が別のウィンドウの後ろにあるか、ほかのプログラムが何かをインストールしている可能性があります。Hangar はこのまま待ちます。",
+  "update.openDownloads": "ダウンロード",
 
   "home.hideSessions": "セッションを隠す",
   "home.show": "ホーム表示",

@@ -448,9 +448,19 @@ the others are in beta.
 1. **Install.** Get it from the [latest release](https://github.com/feoren/hangar/releases/latest).
    - **Windows:** download **`Hangar-Setup.exe`** and run it. It installs for your user only,
      without administrator rights.
-   - **Linux (x64):** download the **`.AppImage`**, make it executable (`chmod +x Hangar_*.AppImage`)
-     and start it; it updates itself. On Debian or Ubuntu you can install the **`.deb`** instead
-     (`sudo apt install ./Hangar_*.deb`) and update it the same way by hand.
+   - **Linux (x64):** take the package of your distribution from the table. From 0.23.0 on, Hangar
+     offers new versions of every format itself; a `.deb` of 0.22.0 or older has to be replaced by
+     hand once more.
+
+     | Distribution                                              | File            | Install                                                   | Update                                     |
+     | --------------------------------------------------------- | --------------- | --------------------------------------------------------- | ------------------------------------------ |
+     | Ubuntu 22.04+, Debian 12+, Linux Mint 21+, Pop!_OS 22.04+ | **`.deb`**      | `sudo apt install ./Hangar_*.deb`                         | in Hangar, with the administrator password |
+     | Fedora                                                    | **`.rpm`**      | `sudo dnf install ./Hangar_*.rpm`                         | in Hangar, with the administrator password |
+     | openSUSE                                                  | **`.rpm`**      | `sudo zypper install --allow-unsigned-rpm ./Hangar_*.rpm` | in Hangar, with the administrator password |
+     | Arch, Manjaro and everything else                         | **`.AppImage`** | `chmod +x Hangar_*.AppImage`, then start it               | in Hangar, without a password              |
+
+     The `.rpm` carries no signature of its own; `SHA256SUMS.txt` in the release lists the
+     checksums of every file.
 2. **Start an agent.** Pick a project folder under _New session_, choose _Private_ or _Team_ and
    click an agent. Hangar lists every agent it finds on your machine, with its version; under
    _Team_ it lists only the agents that can run as team sessions.
@@ -512,12 +522,12 @@ Every field is listed at [hangar.feoren.com/telemetry](https://hangar.feoren.com
 
 ## Requirements
 
-|                  |                                                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Operating system | Windows 10 version 1809 or later, or Windows 11 (x64). Linux x64 with glibc 2.34 or later (Ubuntu 22.04, Debian 12 or newer). macOS is planned.   |
-| Agents           | Install the agent CLIs you want to use (Claude Code, Codex CLI, Gemini CLI, Aider, ...) with your own accounts. Hangar finds them on your `PATH`. |
-| Git              | Needed for team sessions (worktrees), change tracking, commits and shared notes.                                                                  |
-| Team features    | A Hangar account with the Team plan. The account is created in the browser when you sign in; the free plan is for one person.                     |
+|                  |                                                                                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Operating system | Windows 10 version 1809 or later, or Windows 11 (x64). Linux x64 with glibc 2.35 or later (Ubuntu 22.04 or later, Debian 12 or later, current Fedora, openSUSE and Arch). macOS is planned. |
+| Agents           | Install the agent CLIs you want to use (Claude Code, Codex CLI, Gemini CLI, Aider, ...) with your own accounts. Hangar finds them on your `PATH`.                                           |
+| Git              | Needed for team sessions (worktrees), change tracking, commits and shared notes.                                                                                                            |
+| Team features    | A Hangar account with the Team plan. The account is created in the browser when you sign in; the free plan is for one person.                                                               |
 
 ## FAQ
 

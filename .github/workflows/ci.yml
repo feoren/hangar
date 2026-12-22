@@ -156,7 +156,7 @@ jobs:
             "$py" "crates/$crate/test_vectors.py"
           done
 
-  # The Linux bundles (ADR 0013): an AppImage and a .deb, unsigned. Built on the oldest Ubuntu
+  # The Linux bundles (ADR 0013): an AppImage, a .deb and a .rpm, unsigned. Built on the oldest Ubuntu
   # Hangar supports, because a binary only runs where glibc is at least as new as on the build
   # machine. Updater signatures are made by tools/release.py on the owner's machine; no signing
   # key ever reaches CI, so updater artifacts are turned off here as release.py does.
@@ -181,23 +181,24 @@ jobs:
       # No cache, neither crates nor npm packages: cargo checks a crate's checksum only while
       # downloading it, so a cache someone tampered with would end up in a bundle that may be
       # published.
-      # The same packages as the check job, plus patchelf for the AppImage tooling.
+      # The same packages as the check job, plus patchelf for the AppImage tooling and rpm
+      # and cpio for the checks below; Tauri writes the .rpm without them.
       - name: Linux dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
-            cmake clang libclang-dev libasound2-dev patchelf
+            cmake clang libclang-dev libasound2-dev patchelf rpm cpio
 
       - run: pnpm install --frozen-lockfile
 
       - name: Build
         run: >-
-          pnpm tauri build --bundles appimage,deb
+          pnpm tauri build --bundles appimage,deb,rpm
           --config '{"bundle":{"createUpdaterArtifacts":false}}'
           -- --locked
 
-      # hangar-send (ADR 0012) has to be in both bundles, next to the app. The highest glibc
+      # hangar-send (ADR 0012) has to be in every bundle, next to the app. The highest glibc
       # symbol version is the oldest glibc the bundles run on. The AppRun hooks show which
       # variables the image sets for Hangar (child_env.rs undoes them for child processes).
       - name: Check bundles
@@ -206,38 +207,68 @@ jobs:
           bundle="$PWD/src-tauri/target/release/bundle"
           image=$(ls "$bundle"/appimage/*.AppImage)
           deb=$(ls "$bundle"/deb/*.deb)
+          rpm=$(ls "$bundle"/rpm/*.rpm)
           cd "$RUNNER_TEMP"
+          mkdir unpacked-deb unpacked-rpm
+          dpkg-deb -x "$deb" unpacked-deb
+          # rpm checks its digests here. rpm2cpio ends with 1 even when the archive is complete: it
+          # compares with a size field the rpm crate fills differently. cpio notices a cut-off one.
+          rpm -K --nosignature "$rpm"
+          rpm2cpio "$rpm" >rpm.cpio || true
+          (cd unpacked-rpm && cpio -id --quiet) <rpm.cpio
           "$image" --appimage-extract >/dev/null
           root="$RUNNER_TEMP/squashfs-root"
           if [ ! -x "$root/usr/bin/hangar-send" ]; then
             echo "::error::hangar-send is missing from the AppImage"
             exit 1
           fi
-          # The updater picks its entry in latest.json by the bundle type the bundler patches into
-          # the binary (linux-x86_64-appimage, tools/release.py); unpatched, AppImages get no update.
-          # Not the _APP string alone: tauri-utils keeps it as a match arm in every binary. The
-          # bundler overwrites the placeholder _UNK, so that one must be gone.
-          if grep -q __TAURI_BUNDLE_TYPE_VAR_UNK "$root/usr/bin/hangar"; then
-            echo "::error::the hangar binary in the AppImage carries no AppImage bundle type"
+          # The app picks its entry in latest.json by the bundle type the bundler patches into the
+          # binary (LINUX_PLATFORMS in tools/release.py); unpatched, that format gets no update. Not the _APP string alone: tauri-utils keeps it as a match arm in every
+          # binary. The bundler overwrites the placeholder _UNK, so that one must be gone.
+          for tree in "$root" unpacked-deb unpacked-rpm; do
+            if grep -q __TAURI_BUNDLE_TYPE_VAR_UNK "$tree/usr/bin/hangar"; then
+              echo "::error::the hangar binary in $tree carries no bundle type"
+              exit 1
+            fi
+          done
+          # Packages keep the file modes of the build machine and install them as root: nothing in
+          # them may be writable for the group or others. Read from the package, not from the
+          # unpacked files, whose modes the umask here changes. Links always show rwxrwxrwx.
+          modes=$(dpkg-deb -c "$deb"; rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' "$rpm")
+          if ! grep -q '^-rwxr-xr-x .*/usr/bin/hangar$' <<<"$modes"; then
+            echo "::error::the file modes of the packages could not be read"
             exit 1
           fi
-          # Listed into a variable first: `grep -q` in a pipe would end dpkg-deb with SIGPIPE.
-          # The bundler writes its tar paths without a leading "./" (tauri-bundler, debian.rs,
-          # create_tar_from_dir), dpkg-built packages with one; either form counts.
-          contents=$(dpkg-deb -c "$deb")
-          if ! grep -Eq ' (\./)?usr/bin/hangar-send$' <<<"$contents"; then
-            echo "::error::hangar-send is missing from the .deb"
+          if writable=$(grep -E '^[^l](.{4}w|.{7}w)' <<<"$modes"); then
+            echo "::error::files writable for the group or others: $writable"
             exit 1
           fi
-          # The license texts (bundle.resources in tauri.conf.json) ship in both bundles, in the
-          # resource folder below usr/lib.
-          for file in THIRD_PARTY_NOTICES.md licenses/fonts/hack/LICENSE.md; do
+          # The license texts (bundle.resources in tauri.conf.json) ship in every bundle. The
+          # packages also carry the polkit action their update asks the password with
+          # (package_update.rs); it names /usr/bin/hangar, so the program has to be there.
+          for tree in unpacked-deb unpacked-rpm; do
+            for file in usr/bin/hangar usr/bin/hangar-send usr/share/applications/Hangar.desktop \
+              usr/share/icons/hicolor/128x128/apps/hangar.png \
+              usr/share/polkit-1/actions/com.feoren.hangar.policy \
+              usr/lib/Hangar/LICENSE usr/lib/Hangar/THIRD_PARTY_NOTICES.md \
+              usr/lib/Hangar/licenses/fonts/hack/LICENSE.md; do
+              if [ ! -f "$tree/$file" ]; then
+                echo "::error::$file is missing from $tree"
+                exit 1
+              fi
+            done
+          done
+          for file in LICENSE THIRD_PARTY_NOTICES.md licenses/fonts/hack/LICENSE.md; do
             if [ -z "$(find "$root/usr/lib" -path "*/$file" -print -quit)" ]; then
               echo "::error::$file is missing from the AppImage"
               exit 1
             fi
-            if ! grep -Eq " (\./)?usr/lib/[^ ]+/$file\$" <<<"$contents"; then
-              echo "::error::$file is missing from the .deb"
+          done
+          # Fedora and openSUSE name these packages differently; the library names fit both.
+          requires=$(rpm -qp --requires "$rpm")
+          for library in libwebkit2gtk-4.1.so.0 libgtk-3.so.0 libasound.so.2; do
+            if ! grep -qF "$library()(64bit)" <<<"$requires"; then
+              echo "::error::the .rpm does not require $library"
               exit 1
             fi
           done
@@ -250,6 +281,7 @@ jobs:
             echo "### Linux bundles"
             echo "- Highest glibc symbol version: \`$glibc\`"
             echo "- .deb Depends: \`$(dpkg-deb -f "$deb" Depends)\`"
+            echo "- .rpm Requires: \`$(tr '\n' ' ' <<<"$requires")\`"
           } >> "$GITHUB_STEP_SUMMARY"
           ls -la "$root/usr/bin"
           for hook in "$root"/apprun-hooks/*; do
@@ -316,6 +348,7 @@ jobs:
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
           if-no-files-found: error
           retention-days: 14
 
