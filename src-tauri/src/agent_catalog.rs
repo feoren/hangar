@@ -2632,6 +2632,8 @@ commands=['x']
         ] {
             assert_eq!(env[name], "anthropic/claude-sonnet-4.5", "{name}");
         }
+        // Without it an agent file's own `model` beats the variable above (2.1.251 and newer).
+        assert_eq!(env["CLAUDE_CODE_SUBAGENT_MODEL_FORCE"], "1");
         assert_eq!(started.args, ["--model", "anthropic/claude-sonnet-4.5"]);
         // Reasoning efforts for cloud models only where the program has effort_args.
         let efforts = |id: &str| {
@@ -3164,6 +3166,14 @@ commands=['x']
                     "http://127.0.0.1:1234".to_owned()
                 ),
                 ("CLAUDE_CODE_ATTRIBUTION_HEADER".to_owned(), "0".to_owned()),
+                (
+                    "CLAUDE_CODE_SUBAGENT_MODEL".to_owned(),
+                    "qwen/qwen3-8b".to_owned()
+                ),
+                (
+                    "CLAUDE_CODE_SUBAGENT_MODEL_FORCE".to_owned(),
+                    "1".to_owned()
+                ),
             ]
         );
         // Llama (llama.app) and Strata: Claude Code's base has no /v1 (it appends /v1/messages),
@@ -3201,6 +3211,11 @@ commands=['x']
                     ),
                     ("ANTHROPIC_BASE_URL".to_owned(), base.to_owned()),
                     ("CLAUDE_CODE_ATTRIBUTION_HEADER".to_owned(), "0".to_owned()),
+                    ("CLAUDE_CODE_SUBAGENT_MODEL".to_owned(), "m".to_owned()),
+                    (
+                        "CLAUDE_CODE_SUBAGENT_MODEL_FORCE".to_owned(),
+                        "1".to_owned()
+                    ),
                 ]
             );
             // The OpenAI-compatible programs get the base with /v1; Codex builds a provider

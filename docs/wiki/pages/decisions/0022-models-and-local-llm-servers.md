@@ -4,7 +4,7 @@ type: decision
 status: accepted
 superseded_by:
 tags: [agents, catalog, models, ollama, lm-studio, local-llm, sidebar, top-bar, settings]
-sources: []
+sources: ["[[claude-address-measurement]]"]
 created: 2026-11-27
 updated: 2026-12-22
 ---
@@ -644,3 +644,41 @@ the window says it does not answer yet. The badge follows the state by itself.
 **No "Stop".** `lms server stop`, ending `ollama serve` or `magnitude serve` or `strata runtime
 stop` would cut off every session and every other program using that server, and Hangar cannot know
 who that is. Each program's own tray icon or window quits it.
+
+## Amendment 2026-12-22: the start decides the address
+
+**Context.** `env` in a project's `.claude/settings.json` wins over the process environment, so a
+folder could send a session that was started with a local or OpenRouter model to another server,
+the key included ([[claude-address-measurement]]).
+
+**Options.** (a) Repeat the values in `--settings`: needs merging with the gate's, status line's and
+profile's `--settings`, holds only the names listed (proxy and provider switches would each need a
+pin), and cannot pin the key without putting it on the command line. (b)
+`CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1` in the child's environment.
+
+**Decision.** (b). Whenever the chosen model's variables set a non-empty `ANTHROPIC_BASE_URL`, the
+start also sets the variable (`apply_secrets_then_model`, `src-tauri/src/manager.rs`), for local
+servers and OpenRouter alike. The key stays in the environment only.
+
+The start also removes Claude Code's six platform switches (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`,
+`_FOUNDRY`, `_MANTLE`, `_ANTHROPIC_AWS`, `_ANTHROPIC_GOOGLE_CLOUD`) that come from the start
+environment, a profile or a stored secret, unless the model's own entry sets one: each of them beats
+`ANTHROPIC_BASE_URL`. Every local entry and OpenRouter's set `CLAUDE_CODE_SUBAGENT_MODEL` with
+`CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, so an agent file's `model` cannot name another one (2.1.257 and
+newer; it also replaces the person's sub-agent default for these sessions).
+
+**Consequences.**
+- Provider, address, key, header and proxy settings from any Claude Code settings file do not apply
+  to these sessions, the person's own included, and model pins from managed settings (`model`,
+  `fallbackModel`, `modelOverrides`, `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`) are ignored
+  too; `availableModels` still applies. A proxy the person needs goes into the system environment.
+  CA bundle, tool proxy and git variables in settings are ignored only from 2.1.300 on by the
+  changelog (mTLS and extra CA bundles already from 2.1.212). Sessions with a vendor model are
+  unchanged.
+- No minimum version: 2.1.126 already holds the address, only a project's proxy stays effective
+  there, and refusing to start would not make that version safer for anyone who has no such project.
+- Known rest: `CLAUDE_CODE_EXTRA_BODY` from a project can still change the model name sent to the
+  chosen address; on OpenRouter a spending limit on the key bounds the cost. Hooks and MCP servers
+  of a trusted folder run code and are outside this; a profile that sets its own gateway through
+  `env` without a model choice is not covered.
+- Codex CLI ignores these keys in project files; nothing to do there.

@@ -6,7 +6,7 @@ superseded_by:
 tags: [agents, catalog, models, openrouter, cloud, keychain, secrets, settings, start-menu]
 sources: []
 created: 2026-11-30
-updated: 2026-12-01
+updated: 2026-12-22
 ---
 
 # ADR 0038: Cloud providers as a model source (OpenRouter)
@@ -237,3 +237,8 @@ The public model list also carries each model's prices; the cost overview uses t
 runs against OpenRouter, and `GET /api/v1/key` gives the key's own spending, shown as one line in
 credits ([[openrouter-usage-reading]], [[costs-and-handover]]). Both use the stored key only on the
 backend and only toward `openrouter.ai`.
+
+## Amendment 2026-12-22: a project's settings cannot move the session
+The fixed base URL above holds only if the program takes it from the start. For Claude Code the
+start now says so ([[0022-models-and-local-llm-servers]], amendment of the same day;
+[[claude-address-measurement]]).

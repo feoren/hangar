@@ -3042,6 +3042,13 @@ fn model_env(
 /// the server's entry sets (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), or the key would go in plain
 /// text to whatever listens on that local port; a start against a cloud provider must never send
 /// the profile's key of another provider (an Anthropic key to OpenRouter).
+///
+/// A model that brings its own address also tells Claude Code that the start decides the route:
+/// without that, `env` in the folder's `.claude/settings.json` wins over the process environment
+/// and can send the session, key included, somewhere else (ADR 0022). Claude Code then ignores
+/// provider, address, key and proxy settings from every settings file, the person's own too.
+/// Switches to a cloud platform in the start environment would still beat the address, so the
+/// child does not get them.
 fn apply_secrets_then_model(
     command: &mut CommandBuilder,
     secrets: &[(String, zeroize::Zeroizing<String>)],
@@ -3053,7 +3060,29 @@ fn apply_secrets_then_model(
     for (name, value) in model {
         command.env(name, value.as_str());
     }
+    if model
+        .iter()
+        .any(|(name, value)| name == "ANTHROPIC_BASE_URL" && !value.is_empty())
+    {
+        command.env("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1");
+        for switch in CLAUDE_PLATFORM_SWITCHES {
+            if !model.iter().any(|(name, _)| name == switch) {
+                command.env_remove(switch);
+            }
+        }
+    }
 }
+
+/// Claude Code's provider switches (https://code.claude.com/docs/en/env-vars): each sends the
+/// session to that platform's address instead of `ANTHROPIC_BASE_URL`.
+const CLAUDE_PLATFORM_SWITCHES: [&str; 6] = [
+    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+    "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_MANTLE",
+    "CLAUDE_CODE_USE_VERTEX",
+];
 
 #[cfg(test)]
 mod tests {
@@ -3884,6 +3913,98 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         assert_eq!(
             plain.get_env("ANTHROPIC_API_KEY").and_then(|v| v.to_str()),
             Some("KEY-MARKER")
+        );
+    }
+
+    #[test]
+    fn a_model_start_keeps_its_address_from_the_folders_settings() {
+        const HELD: &str = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
+        const SWITCHES: [&str; 6] = [
+            "CLAUDE_CODE_USE_BEDROCK",
+            "CLAUDE_CODE_USE_VERTEX",
+            "CLAUDE_CODE_USE_FOUNDRY",
+            "CLAUDE_CODE_USE_MANTLE",
+            "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+            "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+        ];
+        let catalog = crate::agent_catalog::builtin().unwrap();
+        let claude = catalog.into_iter().find(|a| a.id == "claude").unwrap();
+        let claude = crate::agent_catalog::Agent::from_catalog(claude);
+        let store = AnyKey("OR-KEY-MARKER".into());
+        let mut checked = 0;
+        use start_model::ModelSource as Source;
+        let sources = [
+            Source::Ollama,
+            Source::Lmstudio,
+            Source::Llamaapp,
+            Source::Strata,
+            Source::Unsloth,
+            Source::Magnitude,
+            Source::Openrouter,
+        ];
+        for source in sources {
+            let choice = StartModel {
+                source,
+                id: "some-model".into(),
+                effort: None,
+            };
+            let launch =
+                start_model::launch(claude.profile.model_spec(), &choice, &Default::default())
+                    .unwrap();
+            let env = model_env(&store, Some(&launch), &|_, _| true).unwrap();
+            let mut command = CommandBuilder::new("claude");
+            // Neither the start environment, a profile nor a stored secret can switch it off
+            // or send the session to a cloud platform.
+            command.env(HELD, "");
+            for switch in SWITCHES {
+                command.env(switch, "1");
+            }
+            let secrets = [HELD, SWITCHES[0]]
+                .map(|name| (name.to_owned(), zeroize::Zeroizing::new("0".to_owned())));
+            apply_secrets_then_model(&mut command, &secrets, &env);
+            let get = |name: &str| command.get_env(name).and_then(|value| value.to_str());
+            assert_eq!(get(HELD), Some("1"), "{source:?}");
+            assert!(get("ANTHROPIC_BASE_URL").is_some_and(|base| !base.is_empty()));
+            for switch in SWITCHES {
+                assert_eq!(get(switch), None, "{source:?} {switch}");
+            }
+            // A sub-agent file that names its own model still asks for the chosen one.
+            assert_eq!(get("CLAUDE_CODE_SUBAGENT_MODEL"), Some("some-model"));
+            assert_eq!(get("CLAUDE_CODE_SUBAGENT_MODEL_FORCE"), Some("1"));
+            checked += 1;
+        }
+        assert_eq!(checked, start_model::LocalServer::ALL.len() + 1);
+
+        // Without an address of Hangar's choosing the folder's and the person's settings stay
+        // in charge: no model at all, and a model of another program.
+        for model in [
+            Vec::new(),
+            vec![(
+                "OPENROUTER_API_KEY".to_owned(),
+                zeroize::Zeroizing::new("OR-KEY-MARKER".to_owned()),
+            )],
+        ] {
+            let mut command = CommandBuilder::new("agent");
+            command.env_remove(HELD);
+            command.env(SWITCHES[0], "1");
+            apply_secrets_then_model(&mut command, &[], &model);
+            assert_eq!(command.get_env(HELD), None);
+            assert!(command.get_env(SWITCHES[0]).is_some());
+        }
+    }
+
+    #[test]
+    fn a_platform_switch_the_model_entry_sets_itself_stays() {
+        let model = [
+            ("ANTHROPIC_BASE_URL", "http://127.0.0.1:4000"),
+            ("CLAUDE_CODE_USE_BEDROCK", "1"),
+        ]
+        .map(|(name, value)| (name.to_owned(), zeroize::Zeroizing::new(value.to_owned())));
+        let mut command = CommandBuilder::new("claude");
+        apply_secrets_then_model(&mut command, &[], &model);
+        assert_eq!(
+            command.get_env("CLAUDE_CODE_USE_BEDROCK"),
+            Some("1".as_ref())
         );
     }
 

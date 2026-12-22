@@ -4,7 +4,7 @@ type: overview
 tags: []
 sources: []
 created: 2026-11-07
-updated: 2026-11-22
+updated: 2026-12-22
 ---
 
 # Overview
@@ -21,6 +21,11 @@ These points were set as assumptions at the start and still need evidence:
 > - macOS: load the login shell environment so that `claude`/`codex` are found on the PATH. Built
 >   for macOS and Linux ([[0013-linux-release]], [[0017-macos-release]]); not yet run on a Mac.
 > - Path for config and layout (so far only "the platform's usual config path") and keychain integration.
+
+## Model address of a session
+A project's `env` beats the start environment in Claude Code; a start with a local or OpenRouter
+model says that it decides the route ([[0022-models-and-local-llm-servers]],
+[[claude-address-measurement]]). Still open: `CLAUDE_CODE_EXTRA_BODY` can change the model name, and versions before 2.1.212.
 
 ## Restoring sessions
 Workspace and scrollback live in the local app data folder; agents resume via `resume_args`

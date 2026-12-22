@@ -310,6 +310,20 @@
         "ru": "Мелкие исправления: {{file}} в отдельной боковой панели, снимки в репозиториях SHA-256, фокус в диалогах и другое.",
         "tr": "Küçük düzeltmeler: ayrılmış yan panelde {{file}}, SHA-256 depolarında anlık görüntüler, iletişim kutularında odak ve daha fazlası.",
         "zh": "小修复：分离侧边面板中的 {{file}}、SHA-256 仓库中的快照、对话框焦点等。"
+      },
+      {
+        "de": "Claude Code mit lokalem Modell oder OpenRouter bleibt beim gewählten Ziel. Anbieter und Proxy aus seinen Einstellungsdateien gelten dort nicht.",
+        "en": "Claude Code with a local model or OpenRouter stays with the chosen destination. Provider and proxy entries in its settings files do not apply there.",
+        "el": "Το Claude Code με τοπικό μοντέλο ή OpenRouter μένει στον προορισμό που διάλεξες. Πάροχος και proxy από τα αρχεία ρυθμίσεών του δεν ισχύουν εκεί.",
+        "es": "Claude Code con modelo local u OpenRouter se queda en el destino elegido. El proveedor y el proxy de sus archivos de ajustes no se aplican ahí.",
+        "fr": "Claude Code avec un modèle local ou OpenRouter garde la destination choisie. Fournisseur et proxy de ses fichiers de réglages n'y sont pas appliqués.",
+        "it": "Claude Code con modello locale o OpenRouter resta sulla destinazione scelta. Provider e proxy nei suoi file di impostazioni lì non valgono.",
+        "ja": "ローカルモデルや OpenRouter を使う Claude Code は、選んだ接続先のまま動きます。設定ファイルのプロバイダーとプロキシの指定は適用されません。",
+        "pl": "Claude Code z lokalnym modelem lub OpenRouter trzyma się wybranego celu. Dostawca i proxy z jego plików ustawień tam nie działają.",
+        "pt": "O Claude Code com modelo local ou OpenRouter fica no destino escolhido. Fornecedor e proxy dos ficheiros de definições não se aplicam aí.",
+        "ru": "Claude Code с локальной моделью или OpenRouter остаётся на выбранном адресе. Провайдер и прокси из его файлов настроек там не действуют.",
+        "tr": "Yerel model veya OpenRouter kullanan Claude Code seçilen hedefte kalır. Ayar dosyalarındaki sağlayıcı ve proxy orada geçerli değildir.",
+        "zh": "使用本地模型或 OpenRouter 的 Claude Code 始终连接你选择的目标。其设置文件中的提供商和代理条目在这些会话中不生效。"
       }
     ]
   },
