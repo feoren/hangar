@@ -73,7 +73,7 @@ offered starts nothing and says so; it never falls back to the program's own mod
   delegation, cron, connections, image generation and speech, because a tool with a model of its own
   would use the cloud keys of the gateway. The start menu says so. A typed `/model <name>` can lead
   to the provider configured in Hermes. With a hostname as server address, Hermes sends an existing
-  key named after the domain to it (`llm.example.com` gets `EXAMPLE_API_KEY`). An unknown model gets Hermes' context length of 256,000 tokens, so
+  key named after the domain to it (`llm.example.com` gets `EXAMPLE_API_KEY`). A web search leaves the computer, for a search service and not for a model. Commands that look risky are judged by the session's own model (read in the source, not measured). An unknown model gets Hermes' context length of 256,000 tokens, so
   compression may come late for a small local window.
 - **Precedences.** OpenCode: managed settings load after the inline configuration, and a project can
   add `policies`; both show in `models` or `debug config`, and the start is refused. Oh My Pi: the

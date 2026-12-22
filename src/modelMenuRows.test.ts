@@ -78,6 +78,13 @@ describe("the filter", () => {
     expect(filterSections(sections, "  ")).toEqual(sections);
     expect(filterSections(sections, "gemma")).toEqual([]);
   });
+
+  it("keeps a section's note while filtering", () => {
+    const noted = sections.map((section) => ({ ...section, note: "isolated_start" as const }));
+    const found = filterSections(noted, "qwen");
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.every((section) => section.note === "isolated_start")).toBe(true);
+  });
 });
 
 describe("shortModelName", () => {
