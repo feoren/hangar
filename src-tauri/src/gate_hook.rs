@@ -1,5 +1,6 @@
 //! `hangar gate-hook <agent> <event>`: the agent gate's command hook for agent CLIs without HTTP
-//! hooks (Gemini CLI, Copilot CLI, Codex CLI, Droid, Cursor CLI; recipes in `hook_recipes.rs`).
+//! hooks (Gemini CLI, Copilot CLI, Codex CLI, Droid, Cursor CLI, Mistral Vibe, Crush,
+//! Antigravity CLI, Kode, Goose, Cline; recipes in `hook_recipes.rs`).
 //!
 //! The agent starts the Hangar executable in this mode with the hook's JSON on stdin. The helper
 //! reads the paths the tool is about to change, asks the running Hangar's endpoint
@@ -26,16 +27,18 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::gate::{
-    sub_agent_ref, SubAgentRef, DECISION_TIMEOUT, MAX_FIELD_BYTES, ROUTE_PRE_TOOL_USE,
+    is_edit_tool, sub_agent_ref, SubAgentRef, DECISION_TIMEOUT, MAX_FIELD_BYTES, ROUTE_PRE_TOOL_USE,
 };
 use crate::hook_recipes::{
-    AGENT_CODEX, AGENT_COPILOT, AGENT_CURSOR, AGENT_DROID, AGENT_GEMINI, EVENT_BEFORE_TOOL,
-    EVENT_PRE_TOOL_USE, HELPER_ENV,
+    AGENT_ANTIGRAVITY, AGENT_CLINE, AGENT_CODEX, AGENT_COPILOT, AGENT_CRUSH, AGENT_CURSOR,
+    AGENT_DROID, AGENT_GEMINI, AGENT_GOOSE, AGENT_KODE, AGENT_VIBE, CLINE_ANSWER_SECS,
+    EVENT_BEFORE_TOOL, EVENT_PRE_TOOL_USE, HELPER_ENV,
 };
 
 /// How long the helper waits in total, below the hooks' own limit (660 s,
 /// [`crate::gate::HOOK_TIMEOUT_SECS`]) and above Hangar's decision time, so Hangar's answer
-/// always comes first and the agent never runs into its own timeout.
+/// always comes first and the agent never runs into its own timeout. It covers all paths of one
+/// tool call together ([`HookAgent::limit`]).
 pub const DEADLINE: Duration = Duration::from_secs(DECISION_TIMEOUT.as_secs() + 30);
 /// Largest hook input read; a bigger one is let through unread.
 const MAX_INPUT: u64 = 16 * 1024 * 1024;
@@ -54,9 +57,38 @@ pub enum HookAgent {
     Codex,
     Droid,
     Cursor,
+    Vibe,
+    Crush,
+    Antigravity,
+    Kode,
+    Goose,
+    Cline,
 }
 
 impl HookAgent {
+    /// How long one tool call may wait in total; after it the call is denied.
+    fn limit(self) -> Duration {
+        match self {
+            HookAgent::Cline => Duration::from_secs(CLINE_ANSWER_SECS.into()),
+            _ => DEADLINE,
+        }
+    }
+
+    /// Whether a call of a known edit tool in which the helper finds no file is blocked.
+    fn blocks_unread_edits(self) -> bool {
+        match self {
+            HookAgent::Gemini
+            | HookAgent::Droid
+            | HookAgent::Vibe
+            | HookAgent::Crush
+            | HookAgent::Antigravity
+            | HookAgent::Kode
+            | HookAgent::Goose
+            | HookAgent::Cline => true,
+            HookAgent::Copilot | HookAgent::Codex | HookAgent::Cursor => false,
+        }
+    }
+
     /// The agent and event as the hook command names them; `None` for anything else.
     pub fn parse(agent: &str, event: &str) -> Option<Self> {
         match (agent, event) {
@@ -65,6 +97,12 @@ impl HookAgent {
             (AGENT_CODEX, EVENT_PRE_TOOL_USE) => Some(HookAgent::Codex),
             (AGENT_DROID, EVENT_PRE_TOOL_USE) => Some(HookAgent::Droid),
             (AGENT_CURSOR, EVENT_PRE_TOOL_USE) => Some(HookAgent::Cursor),
+            (AGENT_VIBE, EVENT_PRE_TOOL_USE) => Some(HookAgent::Vibe),
+            (AGENT_CRUSH, EVENT_PRE_TOOL_USE) => Some(HookAgent::Crush),
+            (AGENT_ANTIGRAVITY, EVENT_PRE_TOOL_USE) => Some(HookAgent::Antigravity),
+            (AGENT_KODE, EVENT_PRE_TOOL_USE) => Some(HookAgent::Kode),
+            (AGENT_GOOSE, EVENT_PRE_TOOL_USE) => Some(HookAgent::Goose),
+            (AGENT_CLINE, EVENT_PRE_TOOL_USE) => Some(HookAgent::Cline),
             _ => None,
         }
     }
@@ -73,7 +111,7 @@ impl HookAgent {
 #[derive(Debug, thiserror::Error)]
 pub enum HelperError {
     #[error(
-        "usage: hangar gate-hook <gemini before-tool | copilot pre-tool-use | codex pre-tool-use | droid pre-tool-use | cursor pre-tool-use>"
+        "usage: hangar gate-hook <gemini before-tool | copilot pre-tool-use | codex pre-tool-use | droid pre-tool-use | cursor pre-tool-use | vibe pre-tool-use | crush pre-tool-use | agy pre-tool-use | kode pre-tool-use | goose pre-tool-use | cline pre-tool-use>"
     )]
     Usage,
     #[error("the hook input could not be read: {0}")]
@@ -84,6 +122,8 @@ pub enum HelperError {
     Shape,
     #[error("{HELPER_ENV} is missing or malformed; the session was not started by Hangar's gate")]
     Env,
+    #[error("no answer in the time this tool call may wait")]
+    Late,
     #[error("Hangar's gate endpoint is not reachable: {0}")]
     Connect(#[source] io::Error),
     #[error("Hangar's gate endpoint answered with status {0}")]
@@ -133,7 +173,6 @@ const PATCH_MARKERS: &[&str] = &[
     "*** Move to: ",
 ];
 
-/// Every file a patch touches, in order and without repeats.
 /// Every file a patch touches, in order and without repeats; at most `MAX_PATHS + 1`, which is
 /// enough to know the call names too many.
 pub fn patch_paths(text: &str) -> Vec<String> {
@@ -178,13 +217,29 @@ impl Paths {
 }
 
 /// Keys the agents use for the file of a write or edit tool.
-const PATH_KEYS: &[&str] = &["file_path", "path", "filePath", "absolute_path"];
+const PATH_KEYS: &[&str] = &[
+    "file_path",
+    "path",
+    "filePath",
+    "absolute_path",
+    "Path",
+    "notebook_path",
+];
 
 /// The files named in a tool's arguments: a path field, or patch text in any string field (or
 /// the arguments as a whole). Copilot's `toolArgs` may also come as a JSON string.
-fn argument_paths(args: &Value) -> Vec<String> {
+fn argument_paths(tool: &str, args: &Value) -> Vec<String> {
     let mut paths = Paths::default();
     collect_arguments(args, &mut paths);
+    // A patch tool's text names its files even without the `*** Begin Patch` line (Cline 3.0.77
+    // adds the line itself).
+    if matches!(tool, "apply_patch" | "ApplyPatch") {
+        if let Value::Object(fields) = args {
+            for text in fields.values().filter_map(Value::as_str) {
+                paths.add_patch(text);
+            }
+        }
+    }
     paths.list
 }
 
@@ -242,26 +297,51 @@ pub fn parse_call(agent: HookAgent, input: &[u8]) -> Result<ToolCall, HelperErro
     }
     let (tool_keys, args_keys): (&[&str], &[&str]) = match agent {
         HookAgent::Copilot => (&["toolName", "tool_name"], &["toolArgs", "tool_input"]),
-        HookAgent::Gemini | HookAgent::Codex | HookAgent::Droid | HookAgent::Cursor => {
-            (&["tool_name"], &["tool_input"])
-        }
+        // Antigravity nests both: `toolCall: {name, args}`.
+        HookAgent::Antigravity => (&["name"], &["args"]),
+        // Cline: `tool_call: {id, name, input}`.
+        HookAgent::Cline => (&["name"], &["input"]),
+        HookAgent::Gemini
+        | HookAgent::Codex
+        | HookAgent::Droid
+        | HookAgent::Cursor
+        | HookAgent::Vibe
+        | HookAgent::Crush
+        | HookAgent::Kode
+        | HookAgent::Goose => (&["tool_name"], &["tool_input"]),
     };
     let workspace = || {
-        json.get("workspace_roots")
+        ["workspace_roots", "workspaceRoots"]
+            .iter()
+            .find_map(|key| json.get(*key))
             .and_then(Value::as_array)
             .and_then(|roots| roots.first())
             .and_then(Value::as_str)
             .map(str::to_owned)
     };
-    let tool = string_field(&json, tool_keys).ok_or(HelperError::Shape)?;
+    let call = match agent {
+        HookAgent::Antigravity => json.get("toolCall").ok_or(HelperError::Shape)?,
+        HookAgent::Cline => json.get("tool_call").ok_or(HelperError::Shape)?,
+        _ => &json,
+    };
+    let tool = string_field(call, tool_keys).ok_or(HelperError::Shape)?;
     let args = args_keys
         .iter()
-        .find_map(|key| json.get(*key))
+        .find_map(|key| call.get(*key))
         .unwrap_or(&Value::Null);
+    // Vibe names its tools with their namespace (`file_system.write_file`).
+    let tool = match (agent, tool.rsplit_once('.')) {
+        (HookAgent::Vibe, Some((_, name))) => name.to_owned(),
+        // Goose may name a tool with its extension (`developer__write`).
+        (HookAgent::Goose, _) => tool
+            .rsplit_once("__")
+            .map_or_else(|| tool.clone(), |(_, name)| name.to_owned()),
+        _ => tool,
+    };
     Ok(ToolCall {
+        paths: argument_paths(&tool, args),
         tool,
-        paths: argument_paths(args),
-        cwd: string_field(&json, &["cwd"]).or_else(workspace),
+        cwd: string_field(&json, &["cwd", "working_dir"]).or_else(workspace),
         agent: sub_agent_ref(
             json.get("agent_id").and_then(Value::as_str),
             json.get("agent_type").and_then(Value::as_str),
@@ -370,14 +450,38 @@ pub fn reply(agent: HookAgent, verdict: &Verdict) -> Reply {
         HookAgent::Codex => json_only(claude_shape("deny")),
         // Droid documents both exit 2 and this JSON as a block; Codex, also documented with both,
         // was measured to fail open on exit 2 with JSON, so Droid gets the JSON with exit 0
-        // (Droid itself is not measured: not installed).
+        // (measured with Droid 1.38.1).
         HookAgent::Droid => json_only(claude_shape("deny")),
+        // Measured with Vibe 3.2.7 and Antigravity CLI 1.6.1: this JSON with exit 0 blocks
+        // (Antigravity lets the tool run on exit 2).
+        HookAgent::Vibe | HookAgent::Antigravity => {
+            json_only(serde_json::json!({ "decision": "deny", "reason": reason }))
+        }
+        // Measured with Crush 1.1.0.
+        HookAgent::Crush => {
+            json_only(serde_json::json!({ "version": 1, "decision": "deny", "reason": reason }))
+        }
         // Measured live with Cursor CLI 2026.11.19 through cursor-agent.cmd and PowerShell: this
         // JSON with exit 0 rejects the tool, and the agent gets `agent_message`.
         HookAgent::Cursor => json_only(serde_json::json!({
             "permission": "deny",
             "user_message": reason,
             "agent_message": reason,
+        })),
+        // Measured with Kode 2.2.1: the model reads the plain text of stderr, where it would
+        // read JSON as it stands.
+        HookAgent::Kode => Reply {
+            stdout: String::new(),
+            stderr: reason.clone(),
+            code: DENY_CODE,
+        },
+        // Measured with Goose 1.64.0, which does not read Claude Code's answer.
+        HookAgent::Goose => json_only(serde_json::json!({ "decision": "block", "reason": reason })),
+        // Measured with Cline 3.0.77: the replaced input fails the tool's own check and the run
+        // goes on with the reason; `cancel` would end the whole run.
+        HookAgent::Cline => json_only(serde_json::json!({
+            "context": reason,
+            "overrideInput": { "path": "", "hangar_denied": reason },
         })),
         // Copilot CLI reads exit 2 as a deny even when stdout says otherwise (docs, not measured).
         HookAgent::Copilot => Reply {
@@ -413,7 +517,7 @@ fn post(
     deadline: Instant,
 ) -> Result<(u16, String), HelperError> {
     let left = || deadline.saturating_duration_since(Instant::now());
-    let timed_out = || HelperError::Connect(io::ErrorKind::TimedOut.into());
+    let timed_out = || HelperError::Late;
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let mut stream =
         TcpStream::connect_timeout(&address, CONNECT.min(left()).max(Duration::from_millis(1)))
@@ -480,6 +584,29 @@ pub fn unreadable_path_reason() -> String {
         .to_owned()
 }
 
+/// Crush's `lsp_rename` names a symbol and no file, so the gate cannot check what it changes.
+const RENAME_TOOL: &str = "lsp_rename";
+
+pub fn unchecked_rename_reason() -> String {
+    "Hangar: a rename through the language server names no file, so the gate cannot check it. \
+     Change the files one by one with `edit` instead."
+        .to_owned()
+}
+
+/// Why a call is not made when its time is up before every path was answered.
+fn late_reason() -> String {
+    "Hangar: the user did not answer in the time this agent waits, so the edit was not made. Ask \
+     the user before trying again."
+        .to_owned()
+}
+
+/// Why an edit in which the helper finds no file does not go ahead.
+fn unknown_edit_reason() -> String {
+    "Hangar: the gate finds no file in this edit, so it cannot check it. Name the file as the \
+     edit tool documents it."
+        .to_owned()
+}
+
 /// Asks the gate about every path of `call`, one after the other; the first deny or ask decides.
 /// A path the endpoint cannot answer for counts as allowed (reported on `notes`); a path the
 /// endpoint would not read is asked about.
@@ -500,6 +627,9 @@ fn decide(
     }
     for path in call.paths.iter().take(MAX_PATHS) {
         let body = gate_request(&call.tool, path, call.cwd.as_deref(), call.agent.as_ref());
+        if Instant::now() >= deadline {
+            return Verdict::Deny(late_reason());
+        }
         let verdict = post(port, token, &body, deadline).and_then(|(status, body)| {
             if status == 200 {
                 read_verdict(&body)
@@ -510,6 +640,9 @@ fn decide(
         match verdict {
             Ok(Verdict::Allow) => {}
             Ok(verdict) => return verdict,
+            Err(HelperError::Late) => return Verdict::Deny(late_reason()),
+            // Also an error that only came when the time was up (a connect that hung).
+            Err(_) if Instant::now() >= deadline => return Verdict::Deny(late_reason()),
             Err(error) => {
                 let _ = writeln!(notes, "hangar gate-hook: {error}; the edit goes ahead");
             }
@@ -549,7 +682,7 @@ fn run_inner(
     notes: &mut impl Write,
     gate: Option<&str>,
 ) -> Result<Reply, HelperError> {
-    let deadline = Instant::now() + DEADLINE;
+    let started = Instant::now();
     let [agent, event] = args else {
         return Err(HelperError::Usage);
     };
@@ -560,14 +693,23 @@ fn run_inner(
     .ok_or(HelperError::Usage)?;
     let text = read_input(input, DEADLINE)?;
     let call = parse_call(agent, &text)?;
+    if agent == HookAgent::Crush && call.tool == RENAME_TOOL {
+        // Only in a session of the gate: anywhere else the helper lets everything through.
+        endpoint(gate)?;
+        return Ok(reply(agent, &Verdict::Deny(unchecked_rename_reason())));
+    }
     if call.paths.is_empty() {
+        if agent.blocks_unread_edits() && is_edit_tool(&call.tool) {
+            endpoint(gate)?;
+            return Ok(reply(agent, &Verdict::Deny(unknown_edit_reason())));
+        }
         return Ok(reply(agent, &Verdict::Allow));
     }
     if call.paths.len() > MAX_PATHS {
         return Ok(reply(agent, &Verdict::Ask(too_many_reason())));
     }
     let (port, token) = endpoint(gate)?;
-    let verdict = decide(&call, port, token, deadline, notes);
+    let verdict = decide(&call, port, token, started + agent.limit(), notes);
     Ok(reply(agent, &verdict))
 }
 
@@ -1067,5 +1209,164 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
         let read = read_input(std::io::Cursor::new(b"{}".to_vec()), Duration::from_secs(5));
         assert_eq!(read.unwrap(), b"{}");
+    }
+
+    #[test]
+    fn the_new_agents_calls_are_read_and_answered_in_their_own_words() {
+        let read = |agent, input: serde_json::Value| {
+            parse_call(agent, input.to_string().as_bytes()).unwrap()
+        };
+        let cline = read(
+            HookAgent::Cline,
+            serde_json::json!({
+                "workspaceRoots": ["w t"],
+                "tool_call": { "id": "1", "name": "editor", "input": { "path": "a b", "new_text": "x" } },
+            }),
+        );
+        assert_eq!(
+            (cline.tool.as_str(), cline.cwd.as_deref()),
+            ("editor", Some("w t"))
+        );
+        assert_eq!(cline.paths, ["a b"]);
+        let goose = read(
+            HookAgent::Goose,
+            serde_json::json!({
+                "tool_name": "developer__edit", "working_dir": "w",
+                "tool_input": { "path": "src/a.rs", "before": "x", "after": "y" },
+            }),
+        );
+        assert_eq!(
+            (goose.tool.as_str(), goose.cwd.as_deref()),
+            ("edit", Some("w"))
+        );
+        let kode = read(
+            HookAgent::Kode,
+            serde_json::json!({
+                "tool_name": "NotebookEdit", "cwd": "w",
+                "tool_input": { "notebook_path": "n.ipynb" },
+            }),
+        );
+        assert_eq!(kode.paths, ["n.ipynb"]);
+
+        let deny = Verdict::Deny("no".into());
+        let out = reply(HookAgent::Kode, &deny);
+        assert_eq!(
+            (out.stdout.as_str(), out.stderr.as_str(), out.code),
+            ("", "no", DENY_CODE)
+        );
+        for ask in [deny, Verdict::Ask("no".into())] {
+            let out = reply(HookAgent::Goose, &ask);
+            let json: Value = serde_json::from_str(&out.stdout).unwrap();
+            assert_eq!((json["decision"].as_str(), out.code), (Some("block"), 0));
+            let out = reply(HookAgent::Cline, &ask);
+            let json: Value = serde_json::from_str(&out.stdout).unwrap();
+            assert_eq!(json["overrideInput"]["hangar_denied"], "no");
+            assert!(json.get("cancel").is_none());
+        }
+        for (name, agent) in [
+            (AGENT_KODE, HookAgent::Kode),
+            (AGENT_GOOSE, HookAgent::Goose),
+            (AGENT_CLINE, HookAgent::Cline),
+        ] {
+            assert_eq!(HookAgent::parse(name, EVENT_PRE_TOOL_USE), Some(agent));
+        }
+    }
+
+    #[test]
+    fn vibe_crush_and_antigravity_calls_are_read_and_answered() {
+        let read = |agent, input: serde_json::Value| {
+            parse_call(agent, input.to_string().as_bytes()).unwrap()
+        };
+        let vibe = read(
+            HookAgent::Vibe,
+            serde_json::json!({ "tool_name": "file_system.write_file", "cwd": "w",
+                                "tool_input": { "path": "a" } }),
+        );
+        assert_eq!(vibe.tool, "write_file");
+        let agy = read(
+            HookAgent::Antigravity,
+            serde_json::json!({ "cwd": "w",
+                "toolCall": { "name": "edit_file", "args": { "Path": "a b" } } }),
+        );
+        assert_eq!(
+            (agy.tool.as_str(), agy.paths),
+            ("edit_file", vec!["a b".to_owned()])
+        );
+        for bad in ["[]", "{}", r#"{"toolCall":{}}"#, "not json"] {
+            for agent in [HookAgent::Antigravity, HookAgent::Cline, HookAgent::Goose] {
+                assert!(parse_call(agent, bad.as_bytes()).is_err(), "{bad}");
+            }
+        }
+        for agent in [HookAgent::Vibe, HookAgent::Antigravity, HookAgent::Crush] {
+            let out = reply(agent, &Verdict::Ask("no".into()));
+            let json: Value = serde_json::from_str(&out.stdout).unwrap();
+            assert_eq!((json["decision"].as_str(), out.code), (Some("deny"), 0));
+            assert_eq!(json["version"] == 1, agent == HookAgent::Crush);
+        }
+    }
+
+    /// An endpoint that lets every question go ahead after `delay`.
+    fn slow_allow(delay: Duration) -> u16 {
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut stream = stream;
+                    let _ = stream.read(&mut [0; 4096]);
+                    std::thread::sleep(delay);
+                    let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+                });
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn the_time_of_a_call_covers_all_its_paths_and_then_denies() {
+        let port = slow_allow(Duration::from_millis(300));
+        let call = ToolCall {
+            tool: "apply_patch".to_owned(),
+            paths: vec!["a".to_owned(), "b".to_owned()],
+            cwd: None,
+            agent: None,
+        };
+        let deadline = Instant::now() + Duration::from_millis(450);
+        let verdict = decide(&call, port, "token", deadline, &mut Vec::new());
+        assert!(matches!(verdict, Verdict::Deny(_)), "{verdict:?}");
+    }
+
+    fn answer_of(agent: &str, input: &str) -> String {
+        let args = [OsString::from(agent), OsString::from("pre-tool-use")];
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let input = io::Cursor::new(input.to_owned().into_bytes());
+        run(&args, input, &mut out, &mut err, Some("1:abc"));
+        String::from_utf8(out).unwrap() + &String::from_utf8(err).unwrap()
+    }
+
+    #[test]
+    fn a_patch_without_its_first_line_still_names_its_files() {
+        let input = serde_json::json!({ "tool_call": { "name": "apply_patch",
+            "input": { "input": "*** Update File: src/a.txt\n@@\n-a\n+b\n" } } });
+        let call = parse_call(HookAgent::Cline, input.to_string().as_bytes()).unwrap();
+        assert_eq!(call.paths, ["src/a.txt"]);
+    }
+
+    #[test]
+    fn a_known_edit_tool_without_a_file_is_blocked() {
+        for (agent, tool) in [
+            ("droid", "Edit"),
+            ("kode", "Write"),
+            ("vibe", "write_file"),
+            ("goose", "write"),
+        ] {
+            let input = serde_json::json!({ "tool_name": tool, "tool_input": { "other": 1 } });
+            assert!(
+                answer_of(agent, &input.to_string()).contains("finds no file"),
+                "{agent}"
+            );
+        }
+        let input = serde_json::json!({ "tool_name": "shell", "tool_input": { "command": "ls" } });
+        assert_eq!(answer_of("goose", &input.to_string()), "");
     }
 }

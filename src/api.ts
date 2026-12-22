@@ -302,8 +302,9 @@ export type SessionMode = "private" | "team";
 /**
  * Rust `GateStatus`: "none" (not for this program, gate off, update session), "active", or why a
  * program that could take the gate does not get it ("noEndpoint", "launcher", "profileSettings",
- * "installPath", "hookFiles", "repoHooks"), or that the working folder's own settings may switch
- * the hooks off ("repoSettings").
+ * "installPath", "hookFiles", "repoHooks", "hooksDisabled", "projectFile", "folderNotTrusted",
+ * "needsWorktree", "ownConfig", "needsShell"), or that the working folder's own settings may
+ * switch the hooks off ("repoSettings").
  */
 export type GateStatus =
   | "none"
@@ -314,7 +315,13 @@ export type GateStatus =
   | "installPath"
   | "hookFiles"
   | "repoSettings"
-  | "repoHooks";
+  | "repoHooks"
+  | "hooksDisabled"
+  | "projectFile"
+  | "folderNotTrusted"
+  | "needsWorktree"
+  | "ownConfig"
+  | "needsShell";
 
 export type SessionKind = "agent" | "update";
 

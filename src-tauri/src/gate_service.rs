@@ -50,7 +50,7 @@
 //! only peeks and never blocks. A held request checks every [`WAIT_TICK`] whether the
 //! agent still waits, so an interrupted agent does not leave a card behind.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ffi::OsStr;
 use std::io::{self, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -64,6 +64,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 use crate::agent_catalog::{Agent, HookFormat};
+use crate::agent_settings;
 use crate::agent_turns::{self, AgentTurns};
 use crate::claims::WorktreeClaims;
 use crate::command_guard::{
@@ -76,10 +77,11 @@ use crate::gate::{
     ROUTE_USER_PROMPT_SUBMIT_JSON, TOKEN_ENV,
 };
 use crate::gate_rules::{self, GateRule, RuleAnswer, RuleBook, RuleEffect, RuleScope};
+use crate::gemini_trust;
 use crate::hook_http::{self, Head, Status};
 use crate::hook_recipes::{
-    self as recipes, Shell, AGENT_CODEX, AGENT_CURSOR, AGENT_DROID, AGENT_GEMINI,
-    EVENT_BEFORE_TOOL, EVENT_PRE_TOOL_USE, HELPER_ENV,
+    self as recipes, Shell, AGENT_ANTIGRAVITY, AGENT_CODEX, AGENT_CURSOR, AGENT_DROID,
+    AGENT_GEMINI, EVENT_BEFORE_TOOL, EVENT_PRE_TOOL_USE, HELPER_ENV,
 };
 use crate::lock;
 use crate::manager::{GateLaunch, GatePlan, LaunchGate};
@@ -94,6 +96,8 @@ use crate::team_decisions::TeamDecision;
 use crate::team_share::TeammateFile;
 use crate::team_tasks::TeamTask;
 use crate::turn_failures::{self, SessionFailure, TurnFailures};
+use crate::worktree;
+use crate::worktree_hooks::{self, HookFile, PlaceError, Placed};
 
 /// Event to the main window with the newest [`GateSnapshot`].
 pub const EVENT: &str = "gate-changed";
@@ -205,6 +209,10 @@ struct Inner {
     helper: Mutex<Option<PathBuf>>,
     /// Hook file folders per session, removed when its process ends.
     session_dirs: Mutex<HashMap<SessionId, Vec<PathBuf>>>,
+    /// Folder of the worktrees Hangar makes; hook files go into none other.
+    worktrees_dir: Mutex<Option<PathBuf>>,
+    /// Hook files placed in worktrees, per worktree and marker file.
+    worktree_files: Arc<Mutex<WorktreeFiles>>,
     /// Sessions whose current process may have lost Claude Code's hooks to a settings file
     /// ([`crate::repo_hooks`]): their notices cannot be relied on, so no automatic Enter.
     hooks_off: Mutex<HashSet<SessionId>>,
@@ -348,6 +356,8 @@ impl GateService {
                 team_decisions: Mutex::new(None),
                 helper: Mutex::new(std::env::current_exe().ok()),
                 session_dirs: Mutex::new(HashMap::new()),
+                worktrees_dir: Mutex::new(None),
+                worktree_files: Arc::default(),
                 hooks_off: Mutex::new(HashSet::new()),
                 claude_extra: Mutex::new(None),
                 starts: AtomicUsize::new(0),
@@ -707,6 +717,85 @@ impl GateService {
     /// Hangar quits: waiting edits are denied, no token works any more.
     pub fn stop(&self) {
         deliver(lock(&self.inner.gate).shutdown());
+        for (_, held) in lock(&self.inner.worktree_files).drain() {
+            held.placed.remove();
+        }
+    }
+
+    /// The folder of Hangar's worktrees ([`worktree::DIR_NAME`]). Takes away the hook files a
+    /// run that never ended left in them; called before any session starts.
+    pub fn set_worktrees_dir(&self, dir: PathBuf) {
+        for worktree in worktrees_below(&dir) {
+            worktree_hooks::remove_leftovers(&worktree, lock(&self.inner.helper).as_deref());
+        }
+        *lock(&self.inner.worktrees_dir) = Some(dir);
+    }
+
+    /// Whether `cwd` is a worktree Hangar made itself.
+    fn own_worktree(&self, cwd: &Path) -> bool {
+        let base = lock(&self.inner.worktrees_dir).clone();
+        base.is_some_and(|base| worktree::check_layout(&base, cwd).is_ok())
+    }
+
+    /// Puts the hook files `files` names into `session`'s worktree `cwd`, for as long as a
+    /// session of that worktree runs.
+    fn place_in_worktree(
+        &self,
+        session: SessionId,
+        cwd: &Path,
+        files: &dyn Fn(&Path) -> [HookFile; 2],
+    ) -> Result<(), GateStatus> {
+        if !self.own_worktree(cwd) {
+            return Err(GateStatus::NeedsWorktree);
+        }
+        let mut held = lock(&self.inner.worktree_files);
+        let files = files(cwd);
+        let placed = worktree_hooks::place(cwd, &files).map_err(|error| {
+            eprintln!("hangar: agent gate file not placed: {error}");
+            match error {
+                PlaceError::Taken(_) => GateStatus::ProjectFile,
+                PlaceError::Io(_) => GateStatus::HookFiles,
+            }
+        })?;
+        held.entry(held_key(cwd, files[1].path))
+            .or_insert_with(|| HeldFiles {
+                sessions: HashSet::new(),
+                placed,
+            })
+            .sessions
+            .insert(session);
+        Ok(())
+    }
+
+    /// Takes `session`'s hold on worktree files back and removes those nobody holds, on a thread
+    /// of its own as [`Self::remove_dirs`] does.
+    fn release_worktree_files(&self, session: SessionId) {
+        let mut unheld = false;
+        for held in lock(&self.inner.worktree_files).values_mut() {
+            unheld |= held.sessions.remove(&session) && held.sessions.is_empty();
+        }
+        if !unheld {
+            return;
+        }
+        let files = Arc::clone(&self.inner.worktree_files);
+        let removal = thread::Builder::new()
+            .name("gate-worktree-cleanup".to_owned())
+            .spawn(move || {
+                // Looked at again under the lock: a new start may hold them by now.
+                lock(&files).retain(|_, held| {
+                    if held.sessions.is_empty() {
+                        held.placed.remove();
+                    }
+                    !held.sessions.is_empty()
+                });
+            });
+        match removal {
+            #[cfg(test)]
+            Ok(handle) => lock(&self.inner.cleanups).push(handle),
+            #[cfg(not(test))]
+            Ok(_) => {}
+            Err(error) => eprintln!("hangar: agent gate files not removed: {error}"),
+        }
     }
 
     /// Port of the endpoint, once started.
@@ -868,6 +957,8 @@ impl GateService {
         user_args: &[String],
         version: Option<&str>,
         status: &StatusParts,
+        cwd: &Path,
+        user_env: &BTreeMap<String, String>,
     ) -> Result<Install, GateStatus> {
         let batch = crate::batch::is_batch(program);
         let path_text = |path: &Path| path.to_string_lossy().into_owned();
@@ -892,7 +983,9 @@ impl GateService {
                     ..Install::default()
                 }
             }
-            HookFormat::GeminiSystemSettings => {
+            // `repo_status` has checked that Gemini CLI trusts the repository; the variable then
+            // trusts this worktree for the session.
+            HookFormat::GeminiProjectSettings => {
                 let command = recipes::helper_command(
                     &self.helper()?,
                     AGENT_GEMINI,
@@ -901,17 +994,233 @@ impl GateService {
                     false,
                 )
                 .map_err(|_| GateStatus::InstallPath)?;
-                let dir = self.session_dir(port, session)?;
-                let file = write_file(
-                    &dir,
-                    recipes::GEMINI_FILE,
-                    &recipes::gemini_settings(&command),
+                let settings = recipes::gemini_settings(&command);
+                self.place_in_worktree(session, cwd, &|root| {
+                    worktree_hooks::gemini_files(root, settings.clone())
+                })?;
+                Install {
+                    env: vec![(recipes::GEMINI_TRUST_ENV.to_owned(), "true".to_owned())],
+                    helper: true,
+                    ..Install::default()
+                }
+            }
+            HookFormat::CrushPlugin => {
+                let script =
+                    recipes::crush_plugin(&self.helper()?).map_err(|_| GateStatus::InstallPath)?;
+                self.place_in_worktree(session, cwd, &|_| {
+                    worktree_hooks::crush_files(script.clone())
+                })?;
+                Install {
+                    env: vec![(recipes::CRUSH_CLIENT_SERVER_ENV.to_owned(), "0".to_owned())],
+                    helper: true,
+                    ..Install::default()
+                }
+            }
+            HookFormat::GoosePlugin => {
+                let hooks =
+                    recipes::goose_hooks(&self.helper()?).map_err(|_| GateStatus::InstallPath)?;
+                let var = session_var(user_env);
+                let path = if cfg!(windows) {
+                    agent_settings::path_with_sh(
+                        &var("PATH").unwrap_or_default(),
+                        var("ProgramFiles").map(PathBuf::from).as_deref(),
+                        &Path::is_file,
+                    )
+                    .ok_or(GateStatus::NeedsShell)?
+                } else {
+                    None
+                };
+                self.place_in_worktree(session, cwd, &|_| {
+                    worktree_hooks::goose_files(hooks.clone())
+                })?;
+                Install {
+                    env: path
+                        .into_iter()
+                        .map(|path| ("PATH".to_owned(), path))
+                        .collect(),
+                    helper: true,
+                    ..Install::default()
+                }
+            }
+            HookFormat::ClineHook => {
+                let script =
+                    recipes::cline_script(&self.helper()?).map_err(|_| GateStatus::InstallPath)?;
+                let var = session_var(user_env);
+                let disk = repo_hooks::Disk::real();
+                let main = repo_hooks::project_dirs(cwd, &disk)
+                    .iter()
+                    .find_map(|dir| repo_hooks::root_checkout(dir, &disk))
+                    .unwrap_or_else(|| cwd.to_path_buf());
+                let mut env = vec![(recipes::CLINE_BACKEND_ENV.to_owned(), "local".to_owned())];
+                // Trusting the worktree loads whatever hooks and plugins it holds, so only for a
+                // repository the person trusts and that brings none; otherwise Cline asks.
+                if agent_settings::cline_trusts(&var, home_dir(&var).as_deref(), &main)
+                    && !agent_settings::cline_brings_code(cwd)
+                {
+                    env.push((recipes::CLINE_TRUST_ENV.to_owned(), "1".to_owned()));
+                }
+                self.place_in_worktree(session, cwd, &|_| {
+                    worktree_hooks::cline_files(script.clone())
+                })?;
+                Install {
+                    env,
+                    helper: true,
+                    ..Install::default()
+                }
+            }
+            HookFormat::KodePlugin => {
+                let script =
+                    recipes::kode_script(&self.helper()?).map_err(|_| GateStatus::InstallPath)?;
+                let dir = self.session_dir(port, session)?.join(recipes::KODE_DIR);
+                let dir_text = path_text(&dir);
+                if batch && !crate::batch::argument_ok(&dir_text) {
+                    return Err(GateStatus::Launcher);
+                }
+                let manifest = dir.join(recipes::KODE_MANIFEST_DIR);
+                let hooks = dir.join(recipes::KODE_HOOKS_DIR);
+                for folder in [&dir, &manifest, &hooks] {
+                    create_private_dir(folder).map_err(|_| GateStatus::HookFiles)?;
+                }
+                write_file(&manifest, recipes::KODE_MANIFEST, &recipes::kode_manifest())?;
+                write_file(&hooks, recipes::KODE_HOOKS, &recipes::kode_hooks())?;
+                write_file(&hooks, recipes::KODE_SCRIPT, &script)?;
+                Install {
+                    prepend: vec![recipes::KODE_PLUGIN_FLAG.to_owned(), dir_text],
+                    helper: true,
+                    ..Install::default()
+                }
+            }
+            HookFormat::OpenclawPlugin => {
+                let var = session_var(user_env);
+                let home = home_dir(&var);
+                let state = agent_settings::openclaw_state(&var, home.as_deref())
+                    .ok_or(GateStatus::HookFiles)?;
+                let user = agent_settings::openclaw_config(&var, home.as_deref())
+                    .filter(|file| file.is_file());
+                let dir = self.session_dir(port, session)?.join(recipes::OPENCLAW_DIR);
+                let plugin = dir.join(recipes::OPENCLAW_PLUGIN_DIR);
+                for folder in [&dir, &plugin] {
+                    create_private_dir(folder).map_err(|_| GateStatus::HookFiles)?;
+                }
+                write_file(
+                    &plugin,
+                    recipes::OPENCLAW_MANIFEST,
+                    &recipes::openclaw_manifest(),
                 )?;
+                write_file(
+                    &plugin,
+                    recipes::OPENCLAW_PACKAGE,
+                    &recipes::openclaw_package(),
+                )?;
+                write_file(
+                    &plugin,
+                    recipes::OPENCLAW_ENTRY_FILE,
+                    &recipes::openclaw_extension(),
+                )?;
+                let session_file = write_file(
+                    &dir,
+                    recipes::OPENCLAW_SESSION,
+                    &recipes::openclaw_session(
+                        user.as_deref().map(path_text).as_deref(),
+                        &path_text(&plugin),
+                        &path_text(cwd),
+                    ),
+                )?;
+                // OpenClaw includes files of allowed folders only; the person's own list stays.
+                let mut roots: Vec<PathBuf> = var(recipes::OPENCLAW_ROOTS_ENV)
+                    .map(|list| std::env::split_paths(&list).collect())
+                    .unwrap_or_default();
+                for root in user
+                    .as_deref()
+                    .and_then(Path::parent)
+                    .into_iter()
+                    .chain([state.as_path()])
+                {
+                    if !roots.iter().any(|known| known == root) {
+                        roots.push(root.to_path_buf());
+                    }
+                }
+                let roots = std::env::join_paths(roots)
+                    .ok()
+                    .and_then(|list| list.into_string().ok())
+                    .ok_or(GateStatus::HookFiles)?;
                 Install {
                     env: vec![
-                        (recipes::GEMINI_SETTINGS_ENV.to_owned(), path_text(&file)),
-                        (recipes::GEMINI_TRUST_ENV.to_owned(), "true".to_owned()),
+                        (
+                            recipes::OPENCLAW_CONFIG_ENV.to_owned(),
+                            path_text(&session_file),
+                        ),
+                        // Without it the state would follow the overlay's folder, and the
+                        // person's credentials and extensions would be gone.
+                        (recipes::OPENCLAW_STATE_ENV.to_owned(), path_text(&state)),
+                        (recipes::OPENCLAW_ROOTS_ENV.to_owned(), roots),
                     ],
+                    helper: true,
+                    ..Install::default()
+                }
+            }
+            HookFormat::VibeHooks => {
+                let var = session_var(user_env);
+                let command = recipes::vibe_command(
+                    &self.helper()?,
+                    recipes::vibe_runs_git_bash(&|name| var(name).map(Into::into), &Path::is_file),
+                )
+                .map_err(|_| GateStatus::InstallPath)?;
+                let dir = self.session_dir(port, session)?.join(recipes::VIBE_DIR);
+                let dir_text = path_text(&dir);
+                if batch && !crate::batch::argument_ok(&dir_text) {
+                    return Err(GateStatus::Launcher);
+                }
+                let config = dir.join(recipes::VIBE_CONFIG_DIR);
+                for folder in [&dir, &config] {
+                    create_private_dir(folder).map_err(|_| GateStatus::HookFiles)?;
+                }
+                write_file(
+                    &config,
+                    recipes::VIBE_HOOKS,
+                    &recipes::vibe_hooks(&command, &format!("hangar-gate-{port}-{session}")),
+                )?;
+                Install {
+                    prepend: vec![recipes::ADD_DIR_FLAG.to_owned(), dir_text],
+                    helper: true,
+                    ..Install::default()
+                }
+            }
+            HookFormat::AntigravityHooks => {
+                let command = recipes::helper_command(
+                    &self.helper()?,
+                    AGENT_ANTIGRAVITY,
+                    EVENT_PRE_TOOL_USE,
+                    Shell::for_agent(false),
+                    false,
+                )
+                .map_err(|_| GateStatus::InstallPath)?;
+                let dir = self
+                    .session_dir(port, session)?
+                    .join(recipes::ANTIGRAVITY_DIR);
+                let dir_text = path_text(&dir);
+                if batch && !crate::batch::argument_ok(&dir_text) {
+                    return Err(GateStatus::Launcher);
+                }
+                let config = dir.join(recipes::ANTIGRAVITY_CONFIG_DIR);
+                for folder in [&dir, &config] {
+                    create_private_dir(folder).map_err(|_| GateStatus::HookFiles)?;
+                }
+                write_file(
+                    &config,
+                    recipes::ANTIGRAVITY_HOOKS,
+                    &recipes::antigravity_hooks(&command),
+                )?;
+                let mut prepend = Vec::new();
+                if !user_args
+                    .iter()
+                    .any(|arg| arg == recipes::ANTIGRAVITY_NO_SERVER_FLAG)
+                {
+                    prepend.push(recipes::ANTIGRAVITY_NO_SERVER_FLAG.to_owned());
+                }
+                prepend.extend([recipes::ADD_DIR_FLAG.to_owned(), dir_text]);
+                Install {
+                    prepend,
                     helper: true,
                     ..Install::default()
                 }
@@ -973,8 +1282,14 @@ impl GateService {
                     return Err(GateStatus::Launcher);
                 }
                 write_file(&dir, recipes::PI_FILE, &recipes::pi_extension())?;
+                let mut prepend = vec![recipes::PI_EXTENSION_FLAG.to_owned(), file_text];
+                if format == HookFormat::OmpExtension {
+                    let overlay =
+                        write_file(&dir, recipes::OMP_OVERLAY_FILE, &recipes::omp_overlay())?;
+                    prepend.extend([recipes::OMP_CONFIG_FLAG.to_owned(), path_text(&overlay)]);
+                }
                 Install {
-                    prepend: vec![recipes::PI_EXTENSION_FLAG.to_owned(), file_text],
+                    prepend,
                     helper: true,
                     ..Install::default()
                 }
@@ -1084,6 +1399,100 @@ impl GateService {
         };
         Ok(install)
     }
+}
+
+/// A variable as the session's process sees it: the profile's plain environment before
+/// Hangar's own. Names compare without case on Windows.
+fn session_var(env: &BTreeMap<String, String>) -> impl Fn(&str) -> Option<String> + '_ {
+    move |name| {
+        env.iter()
+            .find(|(key, _)| *key == name || (cfg!(windows) && key.eq_ignore_ascii_case(name)))
+            .map(|(_, value)| value.clone())
+            .or_else(|| std::env::var(name).ok())
+    }
+}
+
+/// The home folder as a Node.js program finds it (`os.homedir`).
+fn home_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    var(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+}
+
+/// `NO_PROXY` and `no_proxy` with the loopback address appended: Qwen Code sends its HTTP hooks
+/// through a proxy of the environment otherwise, and the endpoint is never reached (measured
+/// with 0.27.2). The values the session had stay; each name falls back to the other's.
+fn loopback_past_proxy(
+    profile: &BTreeMap<String, String>,
+    inherited: &dyn Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    let of = |name: &str| {
+        let exact = |key: &str| key == name || (cfg!(windows) && key.eq_ignore_ascii_case(name));
+        profile
+            .iter()
+            .find(|(key, _)| exact(key))
+            .map(|(_, value)| value.clone())
+            .or_else(|| inherited(name))
+            .unwrap_or_default()
+    };
+    let with_loopback = |lists: [String; 2]| {
+        let mut hosts: Vec<&str> = Vec::new();
+        for host in lists.iter().flat_map(|list| list.split(',')).map(str::trim) {
+            if !host.is_empty() && !hosts.contains(&host) {
+                hosts.push(host);
+            }
+        }
+        if !hosts.contains(&"127.0.0.1") {
+            hosts.push("127.0.0.1");
+        }
+        hosts.join(",")
+    };
+    let (upper, lower) = (of("NO_PROXY"), of("no_proxy"));
+    // One variable on Windows: both names get every host.
+    let (for_upper, for_lower) = if cfg!(windows) {
+        let all = with_loopback([upper, lower]);
+        (all.clone(), all)
+    } else {
+        let fallback = |own: &str, other: &str| {
+            let value = if own.is_empty() { other } else { own };
+            with_loopback([value.to_owned(), String::new()])
+        };
+        (fallback(&upper, &lower), fallback(&lower, &upper))
+    };
+    vec![
+        ("NO_PROXY".to_owned(), for_upper),
+        ("no_proxy".to_owned(), for_lower),
+    ]
+}
+
+/// The sessions that hold the hook files of one worktree, and the files themselves.
+struct HeldFiles {
+    sessions: HashSet<SessionId>,
+    placed: Placed,
+}
+
+type WorktreeFiles = HashMap<(String, &'static str), HeldFiles>;
+
+/// One set of hook files of one worktree, however its path is written.
+fn held_key(cwd: &Path, marker: &'static str) -> (String, &'static str) {
+    (crate::git::path_key(cwd), marker)
+}
+
+/// The worktree folders in `base`, `<base>/<repository>/<name>`; links are not listed.
+fn worktrees_below(base: &Path) -> Vec<PathBuf> {
+    let folders = |dir: &Path| {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+            .map(|entry| entry.path())
+            .collect::<Vec<_>>()
+    };
+    folders(base)
+        .iter()
+        .flat_map(|repo| folders(repo))
+        .collect()
 }
 
 /// Claude Code's settings key of the status line.
@@ -1253,6 +1662,7 @@ impl LaunchGate for GateService {
         program: &Path,
         args: &[String],
         version: Option<&str>,
+        cwd: &Path,
     ) -> GatePlan {
         let Some(format) = agent.capabilities.gate_format() else {
             return GatePlan::Skip;
@@ -1271,7 +1681,16 @@ impl LaunchGate for GateService {
         let status = self.status_parts(Some(format), args);
         // Each program takes its hooks in its own format; the endpoint and token are the same.
         let install = match self.install(
-            format, session, port, context, program, args, version, &status,
+            format,
+            session,
+            port,
+            context,
+            program,
+            args,
+            version,
+            &status,
+            cwd,
+            &agent.profile.env,
         ) {
             Ok(install) => install,
             Err(status) => {
@@ -1280,6 +1699,20 @@ impl LaunchGate for GateService {
             }
         };
         let token = Zeroizing::new(lock(&self.inner.gate).register(session, TokenScope::Hooks));
+        // Agents that give up on a hook before Hangar would.
+        let answer_within = match format {
+            HookFormat::QwenSystemSettings => Some(recipes::QWEN_ANSWER_SECS),
+            HookFormat::ClineHook => Some(recipes::CLINE_ANSWER_SECS),
+            HookFormat::OpenclawPlugin => Some(recipes::OPENCLAW_ANSWER_SECS),
+            _ => None,
+        };
+        if let Some(seconds) = answer_within {
+            lock(&self.inner.gate).set_answer_within(session, seconds);
+        }
+        let direct = (format == HookFormat::QwenSystemSettings)
+            .then(|| loopback_past_proxy(&agent.profile.env, &|name| std::env::var(name).ok()))
+            .into_iter()
+            .flatten();
         let token_var = if install.helper {
             (
                 HELPER_ENV.to_owned(),
@@ -1299,6 +1732,7 @@ impl LaunchGate for GateService {
             .env
             .into_iter()
             .chain(status.env.iter().cloned())
+            .chain(direct)
             .map(|(name, value)| (name, Zeroizing::new(value)))
             .chain(std::iter::once(token_var))
             .chain(notice_var)
@@ -1461,6 +1895,61 @@ impl LaunchGate for GateService {
                 repo_hooks::pi_project_extensions(cwd, &repo_hooks::Disk::real())
                     .then_some(GateStatus::RepoHooks)
             }
+            HookFormat::OmpExtension => {
+                repo_hooks::omp_project_extensions(cwd, &repo_hooks::Disk::real())
+                    .then_some(GateStatus::RepoHooks)
+            }
+            HookFormat::QwenSystemSettings => {
+                let var = session_var(&agent.profile.env);
+                let user = var("QWEN_HOME")
+                    .filter(|home| !home.is_empty())
+                    .map(PathBuf::from)
+                    .or_else(|| home_dir(&var).map(|home| home.join(".qwen")))
+                    .map(|folder| folder.join("settings.json"));
+                repo_hooks::qwen_hooks_off(cwd, user.as_deref(), &repo_hooks::Disk::real())
+                    .then_some(GateStatus::HooksDisabled)
+            }
+            HookFormat::GeminiProjectSettings => {
+                let var = session_var(&agent.profile.env);
+                let disk = repo_hooks::Disk::real();
+                let main = repo_hooks::project_dirs(cwd, &disk)
+                    .iter()
+                    .find_map(|dir| repo_hooks::root_checkout(dir, &disk))
+                    .unwrap_or_else(|| cwd.to_path_buf());
+                let block = gemini_trust::check(
+                    &gemini_trust::Files::locate(&|name| var(name).map(Into::into), home_dir(&var)),
+                    cwd,
+                    &main,
+                    &disk,
+                    &worktree_hooks::is_gemini_settings,
+                    &|path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()),
+                );
+                block.map(|block| match block {
+                    gemini_trust::Block::ProjectFile => GateStatus::ProjectFile,
+                    gemini_trust::Block::FolderNotTrusted => GateStatus::FolderNotTrusted,
+                    gemini_trust::Block::HooksDisabled => GateStatus::HooksDisabled,
+                })
+            }
+            HookFormat::OpenclawPlugin => {
+                let var = session_var(&agent.profile.env);
+                let file = agent_settings::openclaw_config(&var, home_dir(&var).as_deref())?;
+                match std::fs::symlink_metadata(&file) {
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+                    _ => (!crate::unattended::read_settings(&file)
+                        .is_some_and(|text| agent_settings::openclaw_allows_gate(&text)))
+                    .then_some(GateStatus::OwnConfig),
+                }
+            }
+            HookFormat::GoosePlugin => {
+                let var = session_var(&agent.profile.env);
+                let file = agent_settings::goose_config(&var, home_dir(&var).as_deref())?;
+                match std::fs::symlink_metadata(&file) {
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+                    _ => crate::unattended::read_settings(&file)
+                        .is_none_or(|text| agent_settings::goose_plugin_off(&text, cwd))
+                        .then_some(GateStatus::OwnConfig),
+                }
+            }
             _ => None,
         }
     }
@@ -1469,6 +1958,7 @@ impl LaunchGate for GateService {
         lock(&self.inner.hooks_off).remove(&session);
         let ended = lock(&self.inner.gate).forget(session);
         self.remove_dirs(session);
+        self.release_worktree_files(session);
         if !ended.is_empty() {
             deliver(ended);
             self.inner.publish();
@@ -2460,6 +2950,20 @@ impl Inner {
                     gate::parse_pre_tool_use(&mut body)
                 };
                 match parsed {
+                    // Only Qwen Code asks on the JSON route, and only for its edit tools: one
+                    // that names no file cannot be checked.
+                    Ok(request)
+                        if head.path == ROUTE_PRE_TOOL_USE_JSON
+                            && gate::is_edit_tool(&request.tool)
+                            && request.path.is_none()
+                            && request.unreadable_path.is_none()
+                            && lock(&self.gate).enabled() =>
+                    {
+                        (
+                            Status::Ok,
+                            Outcome::Deny(gate::unnamed_edit_reason()).body(),
+                        )
+                    }
                     Ok(request) => (
                         Status::Ok,
                         filled(self.decide(session, request, stream).body()),
@@ -2667,7 +3171,7 @@ impl Inner {
             Opened::Full => return Outcome::Ask(gate::full_reason(&shown_path, &named, &reserved)),
         };
         self.publish();
-        self.hold(id, ticket, &rx, stream, Outcome::Allow)
+        self.hold(id, ticket, &rx, stream, Outcome::Allow, session)
     }
 
     /// Answers one shell command: at once when no guard rule matches it, by the person's
@@ -2828,7 +3332,7 @@ impl Inner {
         // A client that only closed its sending side still reads the answer: a held command
         // must not run because the hook stopped talking.
         let gone = Outcome::Deny(gate::command_ended_reason(&rules));
-        self.hold(id, ticket, &rx, stream, gone)
+        self.hold(id, ticket, &rx, stream, gone, session)
     }
 
     /// Waits for the outcome of decision `id`: the person's answer, a rule set meanwhile, the
@@ -2840,10 +3344,19 @@ impl Inner {
         rx: &std::sync::mpsc::Receiver<Outcome>,
         stream: &TcpStream,
         gone: Outcome,
+        session: SessionId,
     ) -> Outcome {
-        let deadline = Instant::now() + self.limits.decision;
+        let limit =
+            lock(&self.gate)
+                .answer_within(session)
+                .map_or(self.limits.decision, |seconds| {
+                    self.limits
+                        .decision
+                        .min(Duration::from_secs(seconds.into()))
+                });
+        let deadline = Instant::now() + limit;
         loop {
-            match rx.recv_timeout(WAIT_TICK.min(self.limits.decision)) {
+            match rx.recv_timeout(WAIT_TICK.min(limit)) {
                 Ok(outcome) => return outcome,
                 // Dropped without an answer: only when withdrawn, which this thread does.
                 Err(RecvTimeoutError::Disconnected) => return Outcome::Allow,
@@ -3015,6 +3528,7 @@ mod tests {
             Path::new("claude.exe"),
             &[],
             None,
+            Path::new(""),
         ));
         let token = launch.env[0].1.to_string();
         (fixture.service.port().unwrap(), token)
@@ -3178,7 +3692,9 @@ mod tests {
         let program = Path::new("claude.exe");
         // Off by default: nothing added, no endpoint.
         assert!(matches!(
-            fixture.service.prepare(1, &claude(), program, &[], None),
+            fixture
+                .service
+                .prepare(1, &claude(), program, &[], None, Path::new("")),
             GatePlan::Skip
         ));
         assert_eq!(fixture.service.port(), None);
@@ -3186,10 +3702,15 @@ mod tests {
         assert!(matches!(
             fixture
                 .service
-                .prepare(1, &plain_agent(), program, &[], None),
+                .prepare(1, &plain_agent(), program, &[], None, Path::new("")),
             GatePlan::Skip
         ));
-        let launch = launched(fixture.service.prepare(1, &claude(), program, &[], None));
+        let launch =
+            launched(
+                fixture
+                    .service
+                    .prepare(1, &claude(), program, &[], None, Path::new("")),
+            );
         assert_eq!(launch.args[0], "--settings");
         assert!(launch.args[1].contains(&format!("127.0.0.1:{}", fixture.service.port().unwrap())));
         assert_eq!(launch.env[0].0, TOKEN_ENV);
@@ -3200,7 +3721,12 @@ mod tests {
             context_inject: false,
             ..no_context.capabilities
         };
-        let launch = launched(fixture.service.prepare(2, &no_context, program, &[], None));
+        let launch =
+            launched(
+                fixture
+                    .service
+                    .prepare(2, &no_context, program, &[], None, Path::new("")),
+            );
         assert!(!launch.args[1].contains(ROUTE_USER_PROMPT_SUBMIT));
     }
 
@@ -3210,7 +3736,14 @@ mod tests {
         fixture.service.configure(true);
         let program = Path::new("claude.exe");
         let hook_of = |version: Option<&str>| -> serde_json::Value {
-            let launch = launched(fixture.service.prepare(1, &claude(), program, &[], version));
+            let launch = launched(fixture.service.prepare(
+                1,
+                &claude(),
+                program,
+                &[],
+                version,
+                Path::new(""),
+            ));
             let json: serde_json::Value = serde_json::from_str(&launch.args[1]).unwrap();
             json["hooks"]["PreToolUse"][0]["hooks"][0].clone()
         };
@@ -3230,7 +3763,12 @@ mod tests {
         let fixture = fixture(DECISION_TIMEOUT);
         fixture.service.configure(true);
         let program = Path::new(r"C:\npm\claude.cmd");
-        let launch = launched(fixture.service.prepare(1, &claude(), program, &[], None));
+        let launch =
+            launched(
+                fixture
+                    .service
+                    .prepare(1, &claude(), program, &[], None, Path::new("")),
+            );
         let path = PathBuf::from(&launch.args[1]);
         assert!(path.starts_with(fixture.settings.path()), "{path:?}");
         // What cmd.exe passes on unchanged, as the manager checks before the start.
@@ -3240,7 +3778,12 @@ mod tests {
         assert_eq!(text, gate::claude_settings(port, true, false, false));
         assert!(!text.contains(launch.env[0].1.as_str()));
         // A second start reuses the file.
-        let again = launched(fixture.service.prepare(2, &claude(), program, &[], None));
+        let again =
+            launched(
+                fixture
+                    .service
+                    .prepare(2, &claude(), program, &[], None, Path::new("")),
+            );
         assert_eq!(again.args[1], launch.args[1]);
     }
 
@@ -3289,12 +3832,26 @@ mod tests {
         );
         service.configure(true);
         assert!(matches!(
-            service.prepare(1, &claude(), Path::new(r"C:\npm\claude.cmd"), &[], None),
+            service.prepare(
+                1,
+                &claude(),
+                Path::new(r"C:\npm\claude.cmd"),
+                &[],
+                None,
+                Path::new("")
+            ),
             GatePlan::Unavailable(GateStatus::Launcher)
         ));
         // A real program file still gets the gate inline.
         assert!(matches!(
-            service.prepare(1, &claude(), Path::new("claude.exe"), &[], None),
+            service.prepare(
+                1,
+                &claude(),
+                Path::new("claude.exe"),
+                &[],
+                None,
+                Path::new("")
+            ),
             GatePlan::Launch(_)
         ));
     }
@@ -3764,11 +4321,14 @@ mod tests {
         let fixture = fixture(DECISION_TIMEOUT);
         fixture.service.configure(true);
         let program = Path::new("claude.exe");
-        let launch = launched(
-            fixture
-                .service
-                .prepare(1, &claude(), program, &[], Some("2.1.329")),
-        );
+        let launch = launched(fixture.service.prepare(
+            1,
+            &claude(),
+            program,
+            &[],
+            Some("2.1.329"),
+            Path::new(""),
+        ));
         assert_eq!(launch.env[0].0, TOKEN_ENV);
         assert_eq!(launch.env[1].0, NOTIFY_TOKEN_ENV);
         assert_ne!(launch.env[0].1.as_str(), launch.env[1].1.as_str());
@@ -3783,7 +4343,12 @@ mod tests {
         );
         assert_eq!(fixture.service.permission_waiting(), [1]);
         // Without a known version: the gate as before, no notices.
-        let older = launched(fixture.service.prepare(2, &claude(), program, &[], None));
+        let older =
+            launched(
+                fixture
+                    .service
+                    .prepare(2, &claude(), program, &[], None, Path::new("")),
+            );
         assert_eq!(older.env.len(), 1);
         assert!(!older.args[1].contains("PermissionRequest"));
     }
@@ -5620,6 +6185,7 @@ mod tests {
             Path::new("qwen.exe"),
             &[],
             None,
+            Path::new(""),
         ));
         let port = fixture.service.port().unwrap();
         assert!(launch.prepend.is_empty() && launch.args.is_empty());
@@ -5645,41 +6211,393 @@ mod tests {
         );
     }
 
+    /// A folder laid out as a worktree Hangar made, and the service knowing its base.
+    fn own_worktree(fixture: &Fixture, temp: &TempDir) -> PathBuf {
+        let base = temp.path().join(worktree::DIR_NAME);
+        let root = base
+            .join(worktree::repo_dir_name(&temp.path().join("repo")))
+            .join("work");
+        std::fs::create_dir_all(&root).unwrap();
+        fixture.service.set_worktrees_dir(base);
+        root
+    }
+
+    fn prepare_at(fixture: &Fixture, session: SessionId, format: &str, cwd: &Path) -> GatePlan {
+        fixture.service.prepare(
+            session,
+            &agent_in(format, false),
+            Path::new("agent.exe"),
+            &[],
+            None,
+            cwd,
+        )
+    }
+
+    fn joined_cleanups(fixture: &Fixture) {
+        for cleanup in std::mem::take(&mut *lock(&fixture.service.inner.cleanups)) {
+            cleanup.join().unwrap();
+        }
+    }
+
     #[test]
-    fn gemini_gets_a_settings_file_that_runs_the_helper() {
+    fn worktree_hook_files_stay_while_a_session_of_the_worktree_runs() {
+        for (format, marker, folder) in [
+            (
+                "gemini_project_settings",
+                recipes::GEMINI_PROJECT_SETTINGS,
+                ".gemini",
+            ),
+            ("crush_plugin", recipes::CRUSH_PLUGIN_FILE, ".crush"),
+        ] {
+            let fixture = fixture(DECISION_TIMEOUT);
+            fixture.service.configure(true);
+            fixture.service.set_helper(helper_exe(true));
+            let temp = TempDir::new("gate worktree files");
+            let root = own_worktree(&fixture, &temp);
+            let launch = launched(prepare_at(&fixture, 3, format, &root));
+            launched(prepare_at(&fixture, 4, format, &root));
+            let file = root.join(marker);
+            let text = std::fs::read_to_string(&file).unwrap();
+            assert!(text.contains("gate-hook"), "{text}");
+            let port = fixture.service.port().unwrap();
+            let gate = env_of(&launch, HELPER_ENV).unwrap();
+            assert!(gate.starts_with(&format!("{port}:")), "{gate}");
+            assert!(env_of(&launch, TOKEN_ENV).is_none());
+            assert_token_only_in_env(&fixture, &launch);
+            let token = token_of(&launch);
+            for (path, text) in files_below(&root) {
+                assert!(!text.contains(&token), "token in {path:?}");
+            }
+            fixture.service.ended(3);
+            joined_cleanups(&fixture);
+            assert!(file.exists(), "session 4 still runs");
+            fixture.service.ended(4);
+            joined_cleanups(&fixture);
+            assert!(!root.join(folder).exists());
+
+            launched(prepare_at(&fixture, 5, format, &root));
+            fixture.service.stop();
+            assert!(!root.join(folder).exists());
+        }
+    }
+
+    #[test]
+    fn a_qwen_edit_that_names_no_file_is_blocked_and_a_notebook_is_asked_about() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        let launch = launched(prepare_at(
+            &fixture,
+            1,
+            "qwen_system_settings",
+            Path::new(""),
+        ));
+        let port = fixture.service.port().unwrap();
+        let token = token_of(&launch);
+        let call = |input: serde_json::Value| {
+            serde_json::json!({
+                "hook_event_name": "PreToolUse",
+                "tool_name": "notebook_edit",
+                "tool_input": input,
+                "cwd": fixture.root,
+            })
+            .to_string()
+        };
+        let none = call(serde_json::json!({ "new_source": "x" }));
+        let (_, answer) = post(port, ROUTE_PRE_TOOL_USE_JSON, Some(&token), &none);
+        assert!(answer.contains("finds no file"), "{answer}");
+        lock(&fixture.service.inner.gate).set_answer_within(1, 1);
+        let held = call(serde_json::json!({ "notebook_path": fixture.root.join("src/shared.rs") }));
+        let (_, answer) = post(port, ROUTE_PRE_TOOL_USE_JSON, Some(&token), &held);
+        assert!(answer.contains("deny"), "{answer}");
+    }
+
+    #[test]
+    fn a_shell_command_held_past_the_short_time_says_that_time() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        let (port, token) = launch(&fixture, 1);
+        lock(&fixture.service.inner.gate).set_answer_within(1, 1);
+        let risky = bash(&fixture.root, "git push --force");
+        let (_, answer) = post(port, ROUTE_PRE_TOOL_USE, Some(&token), &risky);
+        assert!(answer.contains("waits only 1 seconds"), "{answer}");
+    }
+
+    #[test]
+    fn a_worktree_is_one_however_its_path_is_written() {
+        let marker = recipes::CRUSH_PLUGIN_FILE;
+        let plain = held_key(Path::new("/trees/work"), marker);
+        assert_eq!(held_key(Path::new("/trees/work/"), marker), plain);
+        if cfg!(windows) {
+            let other = held_key(Path::new(r"\\?\C:\Trees\Work"), marker);
+            assert_eq!(other, held_key(Path::new("c:/trees/work"), marker));
+        }
+    }
+
+    #[test]
+    fn hook_files_go_only_into_a_worktree_of_hangars_and_never_over_a_file() {
+        for (format, marker) in [
+            ("gemini_project_settings", recipes::GEMINI_PROJECT_SETTINGS),
+            ("crush_plugin", recipes::CRUSH_PLUGIN_FILE),
+        ] {
+            let fixture = fixture(DECISION_TIMEOUT);
+            fixture.service.configure(true);
+            fixture.service.set_helper(helper_exe(true));
+            let temp = TempDir::new("gate worktree refusals");
+            let root = own_worktree(&fixture, &temp);
+            assert!(matches!(
+                prepare_at(&fixture, 3, format, temp.path()),
+                GatePlan::Unavailable(GateStatus::NeedsWorktree)
+            ));
+            let file = root.join(marker);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "mine").unwrap();
+            assert!(matches!(
+                prepare_at(&fixture, 3, format, &root),
+                GatePlan::Unavailable(GateStatus::ProjectFile)
+            ));
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
+        }
+    }
+
+    #[test]
+    fn vibe_and_antigravity_get_a_folder_of_the_session() {
+        for (format, folder, config, event) in [
+            (
+                "vibe_hooks",
+                "vibe",
+                ".vibe/hooks.toml",
+                "gate-hook vibe pre-tool-use",
+            ),
+            (
+                "antigravity_hooks",
+                "agy",
+                ".agents/hooks.json",
+                "gate-hook agy pre-tool-use",
+            ),
+        ] {
+            let fixture = fixture(DECISION_TIMEOUT);
+            fixture.service.configure(true);
+            fixture.service.set_helper(helper_exe(false));
+            let launch = launched(prepare_at(&fixture, 3, format, Path::new("")));
+            let at = launch
+                .prepend
+                .iter()
+                .position(|a| a == "--add-dir")
+                .unwrap();
+            let dir = PathBuf::from(&launch.prepend[at + 1]);
+            assert!(dir.ends_with(folder), "{dir:?}");
+            assert!(dir.starts_with(fixture.settings.path().join(SESSIONS_DIR)));
+            let text = std::fs::read_to_string(dir.join(config)).unwrap();
+            assert!(text.contains(event), "{text}");
+            assert_eq!(launch.prepend[0] == "--no-server", folder == "agy");
+            assert_token_only_in_env(&fixture, &launch);
+            fixture.service.ended(3);
+            wait_until_gone(dir.parent().unwrap());
+        }
+    }
+
+    #[test]
+    fn cline_and_goose_hook_files_go_into_the_worktree() {
+        for (format, marker, folder) in [
+            ("cline_hook", recipes::CLINE_HOOK_FILE, ".cline"),
+            ("goose_plugin", recipes::GOOSE_PLUGIN_FILE, ".agents"),
+        ] {
+            let fixture = fixture(DECISION_TIMEOUT);
+            fixture.service.configure(true);
+            fixture.service.set_helper(helper_exe(false));
+            let temp = TempDir::new("gate project hooks");
+            let root = own_worktree(&fixture, &temp);
+            // Goose needs `sh`, which the profile's PATH decides.
+            let shells = temp.path().join("bin");
+            std::fs::create_dir_all(&shells).unwrap();
+            std::fs::write(shells.join("sh.exe"), "").unwrap();
+            let mut agent = agent_in(format, false);
+            agent
+                .profile
+                .env
+                .insert("PATH".into(), shells.to_string_lossy().into_owned());
+            let empty = temp.path().join("home").to_string_lossy().into_owned();
+            for name in ["USERPROFILE", "HOME", "CLINE_DIR"] {
+                agent.profile.env.insert(name.into(), empty.clone());
+            }
+            let launch = launched(fixture.service.prepare(
+                3,
+                &agent,
+                Path::new("agent.exe"),
+                &[],
+                None,
+                &root,
+            ));
+            assert!(env_of(&launch, HELPER_ENV).is_some());
+            assert!(root.join(marker).is_file(), "{format}");
+            let token = token_of(&launch);
+            for (path, text) in files_below(&root) {
+                assert!(!text.contains(&token), "token in {path:?}");
+            }
+            if format == "cline_hook" {
+                assert_eq!(env_of(&launch, recipes::CLINE_BACKEND_ENV), Some("local"));
+                // Nobody trusted the repository: Cline asks itself.
+                assert!(env_of(&launch, recipes::CLINE_TRUST_ENV).is_none());
+                assert_eq!(
+                    lock(&fixture.service.inner.gate).answer_within(3),
+                    Some(recipes::CLINE_ANSWER_SECS)
+                );
+            }
+            fixture.service.ended(3);
+            joined_cleanups(&fixture);
+            assert!(!root.join(folder).exists(), "{format}");
+        }
+    }
+
+    #[test]
+    fn kode_and_openclaw_get_a_folder_of_the_session() {
         let fixture = fixture(DECISION_TIMEOUT);
         fixture.service.configure(true);
         fixture.service.set_helper(helper_exe(true));
+        let kode = launched(prepare_at(&fixture, 3, "kode_plugin", Path::new("")));
+        assert_eq!(kode.prepend[0], recipes::KODE_PLUGIN_FLAG);
+        let dir = PathBuf::from(&kode.prepend[1]);
+        for file in [
+            ".kode-plugin/plugin.json",
+            "hooks/hooks.json",
+            "hooks/gate.cjs",
+        ] {
+            assert!(dir.join(file).is_file(), "{file}");
+        }
+        assert_token_only_in_env(&fixture, &kode);
+
+        let home = TempDir::new("gate openclaw home");
+        let state = home.path().join(".openclaw");
+        std::fs::create_dir_all(&state).unwrap();
+        let user = state.join("openclaw.json");
+        std::fs::write(&user, "{}").unwrap();
+        let mut agent = agent_in("openclaw_plugin", false);
+        for (name, value) in [
+            ("OPENCLAW_HOME", home.path().to_string_lossy().into_owned()),
+            (recipes::OPENCLAW_STATE_ENV, String::new()),
+            (recipes::OPENCLAW_CONFIG_ENV, String::new()),
+        ] {
+            agent.profile.env.insert(name.into(), value);
+        }
         let launch = launched(fixture.service.prepare(
-            3,
-            &agent_in("gemini_system_settings", false),
-            Path::new("gemini.exe"),
+            4,
+            &agent,
+            Path::new("openclaw"),
             &[],
             None,
+            Path::new("the worktree"),
         ));
-        let file = PathBuf::from(env_of(&launch, recipes::GEMINI_SETTINGS_ENV).unwrap());
-        let settings: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        let command = settings["hooks"]["BeforeTool"][0]["hooks"][0]["command"]
-            .as_str()
-            .unwrap();
-        assert!(
-            command.contains(helper_exe(true).to_str().unwrap()),
-            "{command}"
+        let overlay = env_of(&launch, recipes::OPENCLAW_CONFIG_ENV).unwrap();
+        let overlay: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(overlay).unwrap()).unwrap();
+        assert_eq!(overlay["$include"], user.to_string_lossy().as_ref());
+        assert_eq!(overlay["agents"]["defaults"]["cwd"], "the worktree");
+        assert_eq!(
+            env_of(&launch, recipes::OPENCLAW_STATE_ENV).unwrap(),
+            state.to_string_lossy()
         );
-        assert!(
-            command.ends_with("gate-hook gemini before-tool"),
-            "{command}"
-        );
-        assert_eq!(env_of(&launch, recipes::GEMINI_TRUST_ENV), Some("true"));
-        // The helper gets port and token under the neutral name only.
-        let port = fixture.service.port().unwrap();
-        let gate = env_of(&launch, HELPER_ENV).unwrap();
-        assert!(gate.starts_with(&format!("{port}:")), "{gate}");
-        assert!(env_of(&launch, TOKEN_ENV).is_none());
+        assert!(env_of(&launch, recipes::OPENCLAW_ROOTS_ENV)
+            .unwrap()
+            .contains(&*state.to_string_lossy()));
         assert_token_only_in_env(&fixture, &launch);
-        fixture.service.ended(3);
-        wait_until_gone(file.parent().unwrap());
+        assert_eq!(
+            fixture.service.repo_status(4, &agent, home.path(), &[]),
+            None
+        );
+        std::fs::write(&user, r#"{"agents":{"entries":{"a":{"cwd":"x"}}}}"#).unwrap();
+        assert_eq!(
+            fixture.service.repo_status(4, &agent, home.path(), &[]),
+            Some(GateStatus::OwnConfig)
+        );
+    }
+
+    #[test]
+    fn a_goose_configuration_that_cannot_be_read_counts_against_the_gate() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        let home = TempDir::new("gate goose home");
+        let config = home.path().join("config").join("config.yaml");
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        let mut agent = agent_in("goose_plugin", false);
+        agent.profile.env.insert(
+            "GOOSE_PATH_ROOT".into(),
+            home.path().to_string_lossy().into_owned(),
+        );
+        let status = || fixture.service.repo_status(3, &agent, home.path(), &[]);
+        assert_eq!(status(), None);
+        std::fs::write(&config, [0xff, 0xfe, 0x00]).unwrap();
+        assert_eq!(status(), Some(GateStatus::OwnConfig));
+        std::fs::write(&config, "x".repeat(1024 * 1024 + 1)).unwrap();
+        assert_eq!(status(), Some(GateStatus::OwnConfig));
+        std::fs::write(&config, "plugins: {}\n").unwrap();
+        assert_eq!(status(), None);
+    }
+
+    #[test]
+    fn oh_my_pi_gets_more_time_for_its_handlers() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        let launch = launched(prepare_at(&fixture, 3, "omp_extension", Path::new("")));
+        assert_eq!(launch.prepend[0], "-e");
+        assert_eq!(launch.prepend[2], "--config");
+        let overlay = std::fs::read_to_string(&launch.prepend[3]).unwrap();
+        assert!(overlay.contains("toolCallTimeoutMs: 660000"), "{overlay}");
+        let pi = launched(prepare_at(&fixture, 4, "pi_extension", Path::new("")));
+        assert_eq!(pi.prepend.len(), 2);
+    }
+
+    #[test]
+    fn qwen_is_answered_before_it_gives_up() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        let launch = launched(prepare_at(
+            &fixture,
+            1,
+            "qwen_system_settings",
+            Path::new(""),
+        ));
+        assert!(env_of(&launch, "NO_PROXY").unwrap().contains("127.0.0.1"));
+        assert_eq!(lock(&fixture.service.inner.gate).answer_within(1), Some(55));
+        fixture.service.ended(1);
+        assert_eq!(lock(&fixture.service.inner.gate).answer_within(1), None);
+    }
+
+    #[test]
+    fn a_session_with_less_time_gets_its_deny_when_that_time_is_over() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        fixture.service.configure(true);
+        let (port, token) = launch(&fixture, 1);
+        lock(&fixture.service.inner.gate).set_answer_within(1, 1);
+        let body = serde_json::json!({
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Edit",
+            "tool_input": { "file_path": fixture.root.join("src/shared.rs") },
+            "cwd": fixture.root,
+        })
+        .to_string();
+        let started = Instant::now();
+        let (status, answer) = post(port, ROUTE_PRE_TOOL_USE, Some(&token), &body);
+        assert_eq!(status, 200);
+        assert!(answer.contains("deny"), "{answer}");
+        assert!(answer.contains("waits only 1 seconds"), "{answer}");
+        assert!(started.elapsed() < Duration::from_secs(30));
+    }
+
+    #[test]
+    fn loopback_is_added_to_the_proxy_exceptions_that_were_there() {
+        let profile = BTreeMap::from([("NO_PROXY".to_owned(), "intern, 127.0.0.1".to_owned())]);
+        let none = |_: &str| None;
+        let found = loopback_past_proxy(&profile, &none);
+        assert_eq!(
+            found[0],
+            ("NO_PROXY".to_owned(), "intern,127.0.0.1".to_owned())
+        );
+        assert_eq!(found[1].0, "no_proxy");
+        assert!(found[1].1.ends_with("127.0.0.1"));
+        let inherited = |name: &str| (name == "no_proxy").then(|| "corp".to_owned());
+        for (_, value) in loopback_past_proxy(&BTreeMap::new(), &inherited) {
+            assert_eq!(value, "corp,127.0.0.1");
+        }
     }
 
     #[test]
@@ -5693,6 +6611,7 @@ mod tests {
             Path::new("copilot.exe"),
             &["--continue".to_owned()],
             None,
+            Path::new(""),
         ));
         assert_eq!(launch.prepend[0], "--plugin-dir");
         let plugin = PathBuf::from(&launch.prepend[1]);
@@ -5727,6 +6646,7 @@ mod tests {
             Path::new("codex.exe"),
             &["resume".to_owned(), "--last".to_owned()],
             None,
+            Path::new(""),
         ));
         assert_eq!(launch.prepend.len(), 3);
         assert_eq!(launch.prepend[0], recipes::CODEX_TRUST_FLAG);
@@ -5751,6 +6671,7 @@ mod tests {
             Path::new("codex.exe"),
             &[recipes::CODEX_TRUST_FLAG.to_owned()],
             None,
+            Path::new(""),
         ));
         assert_eq!(own.prepend[0], "-c");
     }
@@ -5861,11 +6782,17 @@ mod tests {
         let shim = Path::new(r"C:\npm\codex.cmd");
         fixture.service.set_helper(helper_exe(true));
         assert!(matches!(
-            fixture.service.prepare(1, &codex, shim, &[], None),
+            fixture
+                .service
+                .prepare(1, &codex, shim, &[], None, Path::new("")),
             GatePlan::Unavailable(GateStatus::InstallPath)
         ));
         fixture.service.set_helper(helper_exe(false));
-        let launch = launched(fixture.service.prepare(1, &codex, shim, &[], None));
+        let launch = launched(
+            fixture
+                .service
+                .prepare(1, &codex, shim, &[], None, Path::new("")),
+        );
         // What the manager checks before starting a cmd.exe launcher.
         assert_eq!(crate::batch::check(shim, &launch.prepend), Ok(()));
     }
@@ -5881,7 +6808,7 @@ mod tests {
         };
         fixture.service.set_helper(PathBuf::from(odd));
         for format in [
-            "gemini_system_settings",
+            "gemini_project_settings",
             "codex_config_flags",
             "droid_settings",
         ] {
@@ -5892,7 +6819,8 @@ mod tests {
                         &agent_in(format, false),
                         Path::new("x.exe"),
                         &[],
-                        None
+                        None,
+                        Path::new("")
                     ),
                     GatePlan::Unavailable(GateStatus::InstallPath)
                 ),
@@ -5917,6 +6845,7 @@ mod tests {
                 Path::new("x.exe"),
                 &[],
                 None,
+                Path::new(""),
             ));
         }
     }
@@ -5932,8 +6861,10 @@ mod tests {
                 Path::new("pi.exe"),
                 &["--continue".to_owned()],
                 None,
+                Path::new(""),
             ));
-            assert_eq!(launch.prepend.len(), 2, "{format}");
+            let expected = if format == "omp_extension" { 4 } else { 2 };
+            assert_eq!(launch.prepend.len(), expected, "{format}");
             assert_eq!(launch.prepend[0], "-e");
             let file = PathBuf::from(&launch.prepend[1]);
             assert!(file.is_absolute(), "{file:?}");
@@ -5968,6 +6899,7 @@ mod tests {
             Path::new("opencode.exe"),
             &["--continue".to_owned()],
             None,
+            Path::new(""),
         ));
         assert!(launch.prepend.is_empty() && launch.args.is_empty());
         let config: serde_json::Value =
@@ -6003,6 +6935,7 @@ mod tests {
             Path::new("opencode.exe"),
             &["--continue".to_owned()],
             Some("2.3.2"),
+            Path::new(""),
         ));
         // Before the user's arguments, so `--continue` resumes on the private server.
         assert_eq!(launch.prepend, ["--standalone"]);
@@ -6033,6 +6966,7 @@ mod tests {
             Path::new("opencode.exe"),
             &["--standalone".to_owned()],
             Some("2.3.2"),
+            Path::new(""),
         ));
         assert!(launch.prepend.is_empty());
         fixture.service.ended(15);
@@ -6049,6 +6983,7 @@ mod tests {
             Path::new("droid.exe"),
             &["--resume".to_owned()],
             None,
+            Path::new(""),
         ));
         assert_eq!(launch.prepend[0], "--settings");
         assert_eq!(launch.prepend.len(), 2);
@@ -6083,6 +7018,7 @@ mod tests {
             Path::new("cursor-agent.exe"),
             &["--resume".to_owned()],
             None,
+            Path::new(""),
         ));
         assert_eq!(launch.prepend[0], "--plugin-dir");
         assert_eq!(launch.prepend.len(), 2);
@@ -6130,6 +7066,7 @@ mod tests {
             shim,
             &[],
             None,
+            Path::new(""),
         ));
         // What the manager checks before starting a cmd.exe launcher.
         assert_eq!(crate::batch::check(shim, &launch.prepend), Ok(()));
@@ -6179,13 +7116,16 @@ mod tests {
         for (session, format) in [
             "claude_settings",
             "qwen_system_settings",
-            "gemini_system_settings",
             "copilot_plugin",
             "codex_config_flags",
             "pi_extension",
             "omp_extension",
             "opencode_plugin",
             "droid_settings",
+            "vibe_hooks",
+            "antigravity_hooks",
+            "kode_plugin",
+            "openclaw_plugin",
         ]
         .into_iter()
         .enumerate()
@@ -6196,8 +7136,13 @@ mod tests {
                 Path::new("x.exe"),
                 &[],
                 None,
+                Path::new(""),
             ));
             for (name, _) in &launch.env {
+                // The person's own proxy exceptions, extended: a child Hangar keeps them.
+                if name.eq_ignore_ascii_case("no_proxy") {
+                    continue;
+                }
                 assert!(
                     recipes::GATE_ENV_NAMES.contains(&name.as_str()),
                     "{format}: {name} missing from GATE_ENV_NAMES"
@@ -6230,6 +7175,7 @@ mod tests {
             Path::new("qwen.exe"),
             &[],
             None,
+            Path::new(""),
         ));
         let file = PathBuf::from(env_of(&launch, recipes::QWEN_SETTINGS_ENV).unwrap());
         assert!(!file.starts_with(&planted), "{file:?}");
@@ -6478,6 +7424,7 @@ mod tests {
             Path::new("claude.exe"),
             &[],
             Some("2.1.332"),
+            Path::new(""),
         ));
         assert!(launch.status_line);
         let settings = settings_of(&launch);
@@ -6500,6 +7447,7 @@ mod tests {
             Path::new("claude.exe"),
             &[],
             Some("2.1.332"),
+            Path::new(""),
         ));
         assert!(!plain.status_line);
         assert!(settings_of(&plain).get("statusLine").is_none());
@@ -6520,6 +7468,7 @@ mod tests {
             Path::new("claude.cmd"),
             &[],
             Some("2.1.332"),
+            Path::new(""),
         ));
         let file = &launch.args[launch.args.len() - 1];
         assert!(file.ends_with("-status.json"), "{file}");
@@ -6599,11 +7548,14 @@ mod tests {
         let fixture = status_fixture();
         fixture.service.configure(true);
         let qwen = agent_in("qwen_system_settings", false);
-        let launch = launched(
-            fixture
-                .service
-                .prepare(7, &qwen, Path::new("qwen.exe"), &[], None),
-        );
+        let launch = launched(fixture.service.prepare(
+            7,
+            &qwen,
+            Path::new("qwen.exe"),
+            &[],
+            None,
+            Path::new(""),
+        ));
         assert!(launch.status_line);
         let file = env_of(&launch, recipes::QWEN_SETTINGS_ENV).unwrap();
         let settings: serde_json::Value =
@@ -6638,12 +7590,14 @@ mod tests {
         let fixture = status_fixture();
         fixture.service.configure(true);
         let codex = agent_in("codex_config_flags", false);
-        let launch =
-            launched(
-                fixture
-                    .service
-                    .prepare(4, &codex, Path::new("codex.exe"), &[], None),
-            );
+        let launch = launched(fixture.service.prepare(
+            4,
+            &codex,
+            Path::new("codex.exe"),
+            &[],
+            None,
+            Path::new(""),
+        ));
         assert!(launch.status_line);
         let expected = status_line::codex_args(&[]);
         assert!(launch.prepend.ends_with(&expected), "{:?}", launch.prepend);
@@ -6652,11 +7606,14 @@ mod tests {
             .iter()
             .any(|a| a.starts_with("hooks.PreToolUse")));
         // Through codex.cmd as well.
-        let batch = launched(
-            fixture
-                .service
-                .prepare(5, &codex, Path::new("codex.cmd"), &[], None),
-        );
+        let batch = launched(fixture.service.prepare(
+            5,
+            &codex,
+            Path::new("codex.cmd"),
+            &[],
+            None,
+            Path::new(""),
+        ));
         assert!(batch.prepend.ends_with(&expected));
         let alone = fixture
             .service

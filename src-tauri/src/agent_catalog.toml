@@ -54,9 +54,10 @@
 #                    given to one session without touching the user's settings files;
 #                    hook_format: how Hangar writes its hooks for one session:
 #                    "claude_settings" (Claude Code's `--settings`), "qwen_system_settings",
-#                    "gemini_system_settings", "copilot_plugin", "codex_config_flags",
-#                    "pi_extension", "omp_extension", "opencode_plugin", "droid_settings" or
-#                    "cursor_plugin"
+#                    "gemini_project_settings", "copilot_plugin", "codex_config_flags",
+#                    "pi_extension", "omp_extension", "opencode_plugin", "droid_settings",
+#                    "cursor_plugin", "vibe_hooks", "crush_plugin", "antigravity_hooks",
+#                    "kode_plugin", "goose_plugin", "openclaw_plugin" or "cline_hook"
 #                    (recipes in src-tauri/src/hook_recipes.rs and
 #                    docs/wiki/pages/syntheses/agent-gate-adapters.md); measured: the recipe was
 #                    run once against the live program and held an edit; min_version: oldest
@@ -67,7 +68,7 @@
 #                    sessions, only where pre_edit_block, per_session_config and measured are
 #                    true, hook_format is set, the installed version reaches min_version (an
 #                    unknown version does not) and no administrator's system settings file would
-#                    be replaced (Gemini CLI, Qwen Code; for OpenCode an OPENCODE_CONFIG_CONTENT
+#                    be replaced (Qwen Code; for OpenCode an OPENCODE_CONFIG_CONTENT
 #                    of the user's own in Hangar's environment).
 #                    A user profile with the same id and program inherits them.
 #   instruction_args Optional. Arguments that hand the program Hangar's global instructions
@@ -396,14 +397,11 @@ name = "Gemini CLI"
 commands = ["gemini"]
 skill_dirs = { global = [".gemini/skills", ".agents/skills"], project = [".gemini/skills", ".agents/skills"] }
 resume_args = ["--resume"]
-# BeforeTool on write_file and replace from a per-session system settings file
-# (GEMINI_CLI_SYSTEM_SETTINGS_PATH) that runs `hangar gate-hook gemini before-tool`; the session's
-# folder is trusted for the session (GEMINI_CLI_TRUST_WORKSPACE). Stays off (measured = false):
-# since 0.60.0 Gemini skips a system settings file unless an administrator owns it and every
-# folder above it, which a session file of Hangar's never is
-# (docs/wiki/pages/sources/opencode2-and-gemini-gate-findings.md); no other per-session route
-# leaves the user's setup alone (docs/wiki/pages/sources/agent-hooks-cursor-cline-gemini-opencode2-research.md).
-capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "gemini_system_settings", measured = false, min_version = "0.68.0" }
+# BeforeTool on write_file and replace from the worktree's own .gemini/settings.json, offered
+# only for a repository the person already trusts in Gemini (gemini_trust.rs): since 0.60.0
+# Gemini skips a session's system settings file.
+# docs/wiki/pages/syntheses/agent-gate-adapters.md
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "gemini_project_settings", measured = true, min_version = "0.74.1" }
 # Sub-agents in ~/.gemini/agents/*.md (frontmatter `name` and `description`, nothing else: the
 # 0.70.0 schema is strict). Measured with 0.70.0, which registers a copy before any sign-in:
 # docs/wiki/pages/sources/sub-agent-formats-measurement.md.
@@ -436,6 +434,8 @@ packages = { npm = "@google/gemini-cli" }
 [[agent]]
 id = "antigravity"
 name = "Antigravity CLI"
+# Headless only measured: the terminal interface is not, so it is not offered yet.
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "antigravity_hooks", measured = false, min_version = "1.6.1" }
 commands = ["agy"]
 resume_args = ["--continue"]
 # Gemini API only, an API key needs `modelProvider` in its settings file.
@@ -537,10 +537,9 @@ name = "Qwen Code"
 commands = ["qwen"]
 skill_dirs = { global = [".qwen/skills", ".agents/skills"], project = [".qwen/skills", ".agents/skills"] }
 # PreToolUse on write_file and edit and UserPromptSubmit as HTTP hooks to Hangar's endpoint, from a
-# per-session system settings file (QWEN_CODE_SYSTEM_SETTINGS_PATH). Recipe built, live
-# measurement pending (measured = false keeps it off):
+# per-session system settings file (QWEN_CODE_SYSTEM_SETTINGS_PATH):
 # docs/wiki/pages/syntheses/agent-gate-adapters.md.
-capabilities = { pre_edit_block = true, context_inject = true, per_session_config = true, hook_format = "qwen_system_settings", measured = false, min_version = "0.27.2" }
+capabilities = { pre_edit_block = true, context_inject = true, per_session_config = true, hook_format = "qwen_system_settings", measured = true, min_version = "0.27.2" }
 # OpenAI-compatible auth from the environment alone: OPENAI_API_KEY, OPENAI_BASE_URL and
 # OPENAI_MODEL must all be set, so the key is a dummy (getAuthTypeFromEnv in
 # packages/cli/src/utils/modelConfigUtils.ts; docs/users/configuration/auth.md, both at
@@ -663,6 +662,8 @@ packages = { pypi = "aider-chat" }
 [[agent]]
 id = "goose"
 name = "Goose"
+# A project plugin in the session's worktree; Goose runs it through `sh`.
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "goose_plugin", measured = true, min_version = "1.64.0" }
 commands = ["goose"]
 skill_dirs = { global = [".agents/skills", ".claude/skills", ".goose/skills"], project = [".agents/skills", ".claude/skills", ".goose/skills"] }
 args = ["session"]
@@ -700,6 +701,7 @@ remote = { openrouter = { protocol = "origin", env = { GOOSE_PROVIDER = "openrou
 [[agent]]
 id = "crush"
 name = "Crush"
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "crush_plugin", measured = true, min_version = "1.1.0" }
 commands = ["crush"]
 model_sources_not = { openrouter = "no_model_per_start", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "Cr"
@@ -739,10 +741,9 @@ self_update = { args = ["update"], aware = true }
 id = "omp"
 name = "Oh My Pi"
 commands = ["omp"]
-# Pi's extension with `-e <file>`; Oh My Pi also gates ast_edit and reads patch text. Recipe built,
-# live measurement pending (not installed; measured = false keeps it off):
-# docs/wiki/pages/syntheses/agent-gate-adapters.md. Floor: the version the research read.
-capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "omp_extension", measured = false, min_version = "18.19.0" }
+# Pi's extension with `-e <file>`; Oh My Pi also gates ast_edit and reads every edit mode:
+# docs/wiki/pages/syntheses/agent-gate-adapters.md.
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "omp_extension", measured = true, min_version = "19.8.8" }
 # Ollama and LM Studio are built-in, keyless providers found without a models.yml entry; their
 # bases come from OLLAMA_BASE_URL (no /v1) and LM_STUDIO_BASE_URL (with /v1). `--model
 # <provider>/<id>` picks the model; OMP_SKIP_SETUP skips the first-run setup scenes. docs/providers.md,
@@ -772,6 +773,8 @@ install_unix = "curl -fsSL https://forgecode.dev/cli | sh"
 [[agent]]
 id = "kode"
 name = "Kode CLI"
+# Hooks in a plugin folder of the session (`--plugin-dir`).
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "kode_plugin", measured = true, min_version = "2.2.1" }
 commands = ["kode", "kwa"]
 model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "Ko"
@@ -797,6 +800,8 @@ packages = { npm = "codebuff" }
 [[agent]]
 id = "cline"
 name = "Cline CLI"
+# A project hook in the session's worktree.
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "cline_hook", measured = true, min_version = "3.0.77" }
 commands = ["cline"]
 skill_dirs = { global = [".cline/skills"], project = [".cline/skills", ".clinerules/skills", ".claude/skills"] }
 model_sources_not = { openrouter = "key_as_argument_only", ollama = "writes_user_settings", lmstudio = "writes_user_settings", llamaapp = "writes_user_settings", strata = "writes_user_settings", unsloth = "writes_user_settings" }
@@ -810,6 +815,7 @@ packages = { npm = "cline" }
 [[agent]]
 id = "vibe"
 name = "Mistral Vibe"
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "vibe_hooks", measured = true, min_version = "3.2.7" }
 commands = ["vibe"]
 resume_args = ["--continue"]
 model_sources_not = { ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
@@ -827,11 +833,9 @@ name = "Droid (Factory)"
 commands = ["droid"]
 resume_args = ["--resume"]
 # PreToolUse on Edit, Create and ApplyPatch from a settings file given with `--settings <file>`
-# that runs `hangar gate-hook droid pre-tool-use`. Recipe built, live measurement pending (not
-# installed; whether `--settings` carries hooks in the interactive REPL is undocumented;
-# measured = false keeps it off): docs/wiki/pages/syntheses/agent-gate-adapters.md. Floor: the
-# version the CLI reference names.
-capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "droid_settings", measured = false, min_version = "0.174.0" }
+# that runs `hangar gate-hook droid pre-tool-use`:
+# docs/wiki/pages/syntheses/agent-gate-adapters.md.
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "droid_settings", measured = true, min_version = "1.38.1" }
 model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }
 icon = "D"
 homepage = "https://docs.factory.com/cli/getting-started/quickstart"
@@ -884,6 +888,8 @@ install_unix = "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | ba
 [[agent]]
 id = "openclaw"
 name = "OpenClaw"
+# A configuration overlay of the session that loads Hangar's plugin.
+capabilities = { pre_edit_block = true, context_inject = false, per_session_config = true, hook_format = "openclaw_plugin", measured = true, min_version = "2026.12.17" }
 commands = ["openclaw"]
 args = ["tui", "--local"]
 model_sources_not = { openrouter = "config_file_only", ollama = "config_file_only", lmstudio = "config_file_only", llamaapp = "config_file_only", strata = "config_file_only", unsloth = "config_file_only" }

@@ -9,6 +9,8 @@
 
 use std::io::{self, BufRead};
 
+use crate::gate::{ROUTE_PRE_TOOL_USE_JSON, ROUTE_USER_PROMPT_SUBMIT_JSON};
+
 /// Request line plus headers, in bytes.
 pub const MAX_HEAD_BYTES: usize = 16 * 1024;
 pub const MAX_HEADERS: usize = 64;
@@ -121,6 +123,13 @@ pub struct Head {
     pub from_browser: bool,
 }
 
+/// Node's `fetch` (Qwen Code's HTTP hooks) adds this one header of the family; it passes on the
+/// `/json` routes only, which no one else calls. A browser never sends it alone: it names the
+/// site as well, and a CORS request carries `Origin`.
+fn is_node_fetch(name: &str, value: &str) -> bool {
+    name.eq_ignore_ascii_case("sec-fetch-mode") && value == "cors"
+}
+
 /// Reads one line ending in LF (CR before it is dropped) into `line`, counting against `budget`.
 fn read_line(
     reader: &mut impl BufRead,
@@ -187,6 +196,10 @@ pub fn read_head(reader: &mut impl BufRead) -> Result<Head, HeadError> {
     let mut host: Option<String> = None;
     let mut from_browser = false;
     let mut length: Option<u64> = None;
+    let http_hook_route = matches!(
+        target.split_once('?').map_or(target, |(path, _)| path),
+        ROUTE_PRE_TOOL_USE_JSON | ROUTE_USER_PROMPT_SUBMIT_JSON
+    );
     let mut headers = 0;
     loop {
         read_line(reader, &mut line, &mut budget)?;
@@ -221,9 +234,10 @@ pub fn read_head(reader: &mut impl BufRead) -> Result<Head, HeadError> {
             }
             host = Some(value.to_owned());
         } else if name.eq_ignore_ascii_case("origin")
-            || name
+            || (name
                 .get(..10)
                 .is_some_and(|prefix| prefix.eq_ignore_ascii_case("sec-fetch-"))
+                && !(http_hook_route && is_node_fetch(name, value)))
         {
             from_browser = true;
         } else if name.eq_ignore_ascii_case("transfer-encoding") {
@@ -328,6 +342,12 @@ mod tests {
             let raw = format!("POST / HTTP/1.1\r\n{header}\r\nContent-Length: 0\r\n\r\n");
             assert!(head(raw.as_bytes()).unwrap().from_browser, "{header}");
         }
+        let node = head(b"POST /v1/pre-tool-use/json HTTP/1.1\r\nsec-fetch-mode: cors\r\nContent-Length: 0\r\n\r\n");
+        assert!(!node.unwrap().from_browser);
+        let page = head(
+            b"POST /v1/pre-tool-use/json HTTP/1.1\r\nsec-fetch-mode: cors\r\nOrigin: null\r\nContent-Length: 0\r\n\r\n",
+        );
+        assert!(page.unwrap().from_browser);
         let host = head(b"POST / HTTP/1.1\r\nHost:  127.0.0.1:4711 \r\nContent-Length: 0\r\n\r\n");
         assert_eq!(host.unwrap().host.as_deref(), Some("127.0.0.1:4711"));
         let twice = head(b"POST / HTTP/1.1\r\nHost: a\r\nHost: b\r\nContent-Length: 0\r\n\r\n");
@@ -438,5 +458,24 @@ mod tests {
         assert!(empty.ends_with(
             "Content-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
         ));
+    }
+
+    #[test]
+    fn nodes_header_passes_on_the_routes_of_http_hooks_only() {
+        for (route, browser) in [
+            ("/v1/pre-tool-use/json", false),
+            ("/v1/user-prompt-submit/json", false),
+            ("/v1/pre-tool-use", true),
+            ("/v1/send", true),
+        ] {
+            let raw = format!(
+                "POST {route} HTTP/1.1\r\nsec-fetch-mode: cors\r\nContent-Length: 0\r\n\r\n"
+            );
+            assert_eq!(
+                head(raw.as_bytes()).unwrap().from_browser,
+                browser,
+                "{route}"
+            );
+        }
     }
 }

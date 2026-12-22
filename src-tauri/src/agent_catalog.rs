@@ -379,9 +379,9 @@ pub enum HookFormat {
     /// Qwen Code: a system settings file named by `QWEN_CODE_SYSTEM_SETTINGS_PATH`, HTTP hooks in
     /// Claude Code's shape.
     QwenSystemSettings,
-    /// Gemini CLI: a system settings file named by `GEMINI_CLI_SYSTEM_SETTINGS_PATH` with a
-    /// `BeforeTool` command hook running `hangar gate-hook`.
-    GeminiSystemSettings,
+    /// Gemini CLI: `.gemini/settings.json` in the session's worktree with a `BeforeTool` command
+    /// hook running `hangar gate-hook`, and folder trust for a repository the person trusts.
+    GeminiProjectSettings,
     /// Copilot CLI: `--plugin-dir <folder>` with a plugin whose `preToolUse` hook runs
     /// `hangar gate-hook` as a program.
     CopilotPlugin,
@@ -390,7 +390,8 @@ pub enum HookFormat {
     CodexConfigFlags,
     /// Pi: `-e <file>` with an in-process extension whose `tool_call` handler asks the endpoint.
     PiExtension,
-    /// Oh My Pi: the same extension with `-e <file>`.
+    /// Oh My Pi: the same extension with `-e <file>`, and a `--config` overlay that gives it
+    /// time to wait.
     OmpExtension,
     /// OpenCode: `OPENCODE_CONFIG_CONTENT` naming an in-process plugin file with a
     /// `tool.execute.before` hook.
@@ -400,6 +401,20 @@ pub enum HookFormat {
     /// Cursor CLI: `--plugin-dir <folder>` with a local plugin whose `preToolUse` hook runs
     /// `hangar gate-hook` through the hook shell.
     CursorPlugin,
+    /// Mistral Vibe: `--add-dir <folder>` whose `.vibe/hooks.toml` runs `hangar gate-hook`.
+    VibeHooks,
+    /// Crush: a plugin script in the session's worktree with a `PreToolUse` hook.
+    CrushPlugin,
+    /// Antigravity CLI: `--add-dir <folder>` whose `.agents/hooks.json` runs `hangar gate-hook`.
+    AntigravityHooks,
+    /// Kode's `--plugin-dir` with a session folder.
+    KodePlugin,
+    /// A Goose project plugin in the session's worktree.
+    GoosePlugin,
+    /// An OpenClaw configuration overlay that loads Hangar's plugin.
+    OpenclawPlugin,
+    /// A Cline project hook in the session's worktree.
+    ClineHook,
 }
 
 impl HookFormat {
@@ -427,8 +442,17 @@ impl HookFormat {
             HookFormat::ClaudeSettings => args
                 .iter()
                 .any(|arg| arg == "--settings" || arg.starts_with("--settings=")),
-            HookFormat::QwenSystemSettings => has_env(crate::hook_recipes::QWEN_SETTINGS_ENV),
-            HookFormat::GeminiSystemSettings => has_env(crate::hook_recipes::GEMINI_SETTINGS_ENV),
+            // `--safe-mode` switches hooks off, `--bare` skips the settings Hangar passes, and a
+            // sandbox cannot run them.
+            HookFormat::QwenSystemSettings => {
+                has_env(crate::hook_recipes::QWEN_SETTINGS_ENV)
+                    || has_flag(args, &["--safe-mode", "--bare", "--sandbox", "-s"])
+            }
+            // With `--skip-trust` the project's hooks never run, without a word (measured with
+            // 0.74.1); in a sandbox the helper is not there.
+            HookFormat::GeminiProjectSettings => {
+                has_env("GEMINI_SANDBOX") || has_flag(args, &["--skip-trust", "--sandbox", "-s"])
+            }
             // A later `-c hooks=...` or `-c hooks.PreToolUse=...` sets the key of Hangar's layer
             // and would replace it while the session shows the gate as active.
             HookFormat::CodexConfigFlags => codex_overrides(args).any(|value| {
@@ -459,8 +483,39 @@ impl HookFormat {
             HookFormat::DroidSettings => args
                 .iter()
                 .any(|arg| arg == "--settings" || arg.starts_with("--settings=")),
+            HookFormat::VibeHooks => false,
+            // `--clean` reads no plugins, `--cwd` another project's, `--host` another process.
+            HookFormat::CrushPlugin => has_flag(args, &["--clean", "--cwd", "-c", "--host", "-H"]),
+            HookFormat::AntigravityHooks => has_flag(args, &["--server"]),
+            // `--cwd` works in another project than the one Hangar watches.
+            HookFormat::KodePlugin => has_flag(args, &["--cwd"]),
+            HookFormat::GoosePlugin => false,
+            // Without the local mode the agent runs in a gateway that never sees the session's
+            // variables; a profile or dev state has a configuration of its own.
+            HookFormat::OpenclawPlugin => {
+                !args
+                    .iter()
+                    .any(|arg| matches!(arg.as_str(), "--local" | "chat" | "terminal"))
+                    || has_flag(args, &["--profile", "--dev", "--container"])
+            }
+            // Another folder or configuration, or a background process that runs the hooks
+            // without the session's variables.
+            HookFormat::ClineHook => has_flag(
+                args,
+                &["--cwd", "-c", "--config", "--data-dir", "--zen", "--acp"],
+            ),
         }
     }
+}
+
+/// Whether `args` hold one of `flags`, also written as `flag=value`.
+fn has_flag(args: &[String], flags: &[&str]) -> bool {
+    args.iter().any(|arg| {
+        flags.iter().any(|flag| {
+            arg.strip_prefix(flag)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
+        })
+    })
 }
 
 /// The values of Codex's `-c <key=value>`, `--config <key=value>` and `--config=<key=value>`.
@@ -2073,18 +2128,25 @@ packages={ winget='x y' }
         let claude = caps("claude");
         assert!(claude.pre_edit_block && claude.context_inject && claude.per_session_config);
         assert!(claude.gate());
-        // Recipes: docs/wiki/pages/syntheses/agent-gate-adapters.md. Codex, Copilot, OpenCode and Pi were
-        // measured live; the others have their recipe but wait for that measurement.
+        // Recipes and measurements: docs/wiki/pages/syntheses/agent-gate-adapters.md. Antigravity
+        // has its recipe but waits for the measurement of its terminal interface.
         for (id, format, measured, floor) in [
             ("codex", HookFormat::CodexConfigFlags, true, "0.167.2"),
-            ("gemini", HookFormat::GeminiSystemSettings, false, "0.68.0"),
+            ("gemini", HookFormat::GeminiProjectSettings, true, "0.74.1"),
+            ("vibe", HookFormat::VibeHooks, true, "3.2.7"),
+            ("crush", HookFormat::CrushPlugin, true, "1.1.0"),
+            ("antigravity", HookFormat::AntigravityHooks, false, "1.6.1"),
             ("copilot", HookFormat::CopilotPlugin, true, "1.0.114"),
-            ("qwen", HookFormat::QwenSystemSettings, false, "0.27.2"),
+            ("qwen", HookFormat::QwenSystemSettings, true, "0.27.2"),
             ("opencode", HookFormat::OpencodePlugin, true, "1.19.5"),
             ("pi", HookFormat::PiExtension, true, "1.5.2"),
-            ("omp", HookFormat::OmpExtension, false, "18.19.0"),
-            ("droid", HookFormat::DroidSettings, false, "0.174.0"),
+            ("omp", HookFormat::OmpExtension, true, "19.8.8"),
+            ("droid", HookFormat::DroidSettings, true, "1.38.1"),
             ("cursor", HookFormat::CursorPlugin, true, "2026.11.19"),
+            ("kode", HookFormat::KodePlugin, true, "2.2.1"),
+            ("goose", HookFormat::GoosePlugin, true, "1.64.0"),
+            ("openclaw", HookFormat::OpenclawPlugin, true, "2026.12.17"),
+            ("cline", HookFormat::ClineHook, true, "3.0.77"),
         ] {
             let caps = caps(id);
             assert_eq!(caps.hook_format, Some(format), "{id}");
@@ -2096,7 +2158,21 @@ packages={ winget='x y' }
         // Context goes in through Qwen's HTTP prompt hook only; the helper hands none yet.
         assert!(caps("qwen").context_inject);
         for id in [
-            "codex", "gemini", "copilot", "opencode", "pi", "omp", "droid", "cursor",
+            "codex",
+            "gemini",
+            "copilot",
+            "opencode",
+            "pi",
+            "omp",
+            "droid",
+            "cursor",
+            "vibe",
+            "crush",
+            "antigravity",
+            "kode",
+            "goose",
+            "openclaw",
+            "cline",
         ] {
             assert!(!caps(id).context_inject, "{id}");
         }
@@ -2109,7 +2185,10 @@ packages={ winget='x y' }
             .collect();
         assert_eq!(
             gated,
-            ["claude", "codex", "copilot", "cursor", "opencode", "pi"]
+            [
+                "claude", "codex", "gemini", "copilot", "cursor", "qwen", "opencode", "goose",
+                "crush", "pi", "omp", "kode", "cline", "vibe", "droid", "openclaw"
+            ]
         );
         // OpenCode 2.x before the measured 2.3.2 is not offered; 1.x and 2.3.2 on are.
         let opencode = caps("opencode");
@@ -3434,7 +3513,14 @@ commands=['x']
         assert!(!format.conflicts_with(&args(&["--model", "x"]), &none, &[]));
         for (name, format) in [
             ("qwen_system_settings", HookFormat::QwenSystemSettings),
-            ("gemini_system_settings", HookFormat::GeminiSystemSettings),
+            ("gemini_project_settings", HookFormat::GeminiProjectSettings),
+            ("vibe_hooks", HookFormat::VibeHooks),
+            ("crush_plugin", HookFormat::CrushPlugin),
+            ("antigravity_hooks", HookFormat::AntigravityHooks),
+            ("kode_plugin", HookFormat::KodePlugin),
+            ("goose_plugin", HookFormat::GoosePlugin),
+            ("openclaw_plugin", HookFormat::OpenclawPlugin),
+            ("cline_hook", HookFormat::ClineHook),
             ("copilot_plugin", HookFormat::CopilotPlugin),
             ("codex_config_flags", HookFormat::CodexConfigFlags),
             ("pi_extension", HookFormat::PiExtension),
@@ -3463,19 +3549,45 @@ commands=['x']
             &env("QWEN_CODE_SYSTEM_SETTINGS_PATH"),
             &[]
         ));
-        assert!(HookFormat::GeminiSystemSettings.conflicts_with(
-            &none,
-            &env("GEMINI_CLI_SYSTEM_SETTINGS_PATH"),
+        assert!(HookFormat::GeminiProjectSettings.conflicts_with(
+            &["--skip-trust".to_owned()],
+            &BTreeMap::new(),
             &[]
         ));
-        assert_eq!(
-            HookFormat::GeminiSystemSettings.conflicts_with(
-                &none,
-                &env("gemini_cli_system_settings_path"),
-                &[]
-            ),
-            cfg!(windows)
-        );
+        for (format, arg) in [
+            (HookFormat::QwenSystemSettings, "--bare"),
+            (HookFormat::QwenSystemSettings, "--safe-mode"),
+            (HookFormat::CrushPlugin, "--cwd=elsewhere"),
+            (HookFormat::CrushPlugin, "--clean"),
+            (HookFormat::AntigravityHooks, "--server"),
+            (HookFormat::KodePlugin, "--cwd"),
+            (HookFormat::ClineHook, "--zen"),
+            (HookFormat::ClineHook, "--data-dir=x"),
+        ] {
+            assert!(
+                format.conflicts_with(&[arg.to_owned()], &BTreeMap::new(), &[]),
+                "{arg}"
+            );
+        }
+        // OpenClaw only in its local mode, where the run sees the session's variables.
+        for (args, conflict) in [
+            (vec!["tui", "--local"], false),
+            (vec!["chat"], false),
+            (vec!["tui"], true),
+            (vec!["tui", "--local", "--profile", "x"], true),
+        ] {
+            let args: Vec<String> = args.into_iter().map(str::to_owned).collect();
+            assert_eq!(
+                HookFormat::OpenclawPlugin.conflicts_with(&args, &BTreeMap::new(), &[]),
+                conflict,
+                "{args:?}"
+            );
+        }
+        assert!(!HookFormat::CrushPlugin.conflicts_with(
+            &["--continue".to_owned()],
+            &BTreeMap::new(),
+            &[]
+        ));
         assert!(!HookFormat::QwenSystemSettings.conflicts_with(
             &none,
             &env("GEMINI_CLI_SYSTEM_SETTINGS_PATH"),

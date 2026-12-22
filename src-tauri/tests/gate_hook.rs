@@ -6,6 +6,7 @@
 //! documented, not measured here (docs/wiki/pages/syntheses/agent-gate-adapters.md).
 
 use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
@@ -119,13 +120,17 @@ struct Fixture {
     events: Receiver<GateSnapshot>,
     root: PathBuf,
     _settings: TempDir,
+    _root: TempDir,
 }
 
 /// Session 1 works in `root`; session 2, in another worktree of the same repository, changes
 /// `src/shared.rs`.
 fn fixture(name: &str) -> Fixture {
     guard_helper();
-    let root = std::env::current_dir().unwrap().join("repo-under-test");
+    // A folder that exists: the OpenClaw driver changes into it. One per test, as they run at once.
+    let root_dir = TempDir::new(&format!("{name}-root"));
+    let root = root_dir.0.join("repo-under-test");
+    std::fs::create_dir_all(&root).unwrap();
     let worktrees = Arc::new(vec![
         WorktreeClaims {
             repo: "repo".into(),
@@ -172,6 +177,7 @@ fn fixture(name: &str) -> Fixture {
         events,
         root,
         _settings: settings,
+        _root: root_dir,
     }
 }
 
@@ -340,6 +346,7 @@ fn codex_hook_command_round_trips_through_the_shell() {
         Path::new("codex.exe"),
         &[],
         None,
+        Path::new(""),
     ));
     // The command exactly as Codex reads it from the `-c` value.
     let value = &launch.prepend[2];
@@ -412,19 +419,24 @@ fn codex_hook_command_round_trips_through_the_shell() {
 #[test]
 fn gemini_hook_command_round_trips_through_the_shell() {
     let fixture = fixture("gate-hook-gemini");
+    // Gemini reads project files only, so its hooks go into a worktree Hangar made.
+    let base = fixture.root.join(hangar_lib::worktree::DIR_NAME);
+    let worktree = base
+        .join(hangar_lib::worktree::repo_dir_name(&fixture.root))
+        .join("work");
+    // What an earlier run left there would count as the project's own.
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&worktree).unwrap();
+    fixture.service.set_worktrees_dir(base);
     let launch = launched(fixture.service.prepare(
         1,
         &catalog_agent("gemini"),
         Path::new("gemini.exe"),
         &[],
         None,
+        &worktree,
     ));
-    let file = launch
-        .env
-        .iter()
-        .find(|(name, _)| name == hook_recipes::GEMINI_SETTINGS_ENV)
-        .map(|(_, value)| PathBuf::from(value.as_str()))
-        .unwrap();
+    let file = worktree.join(hook_recipes::GEMINI_PROJECT_SETTINGS);
     let settings: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let command_line = settings["hooks"]["BeforeTool"][0]["hooks"][0]["command"]
@@ -450,6 +462,7 @@ fn gemini_hook_command_round_trips_through_the_shell() {
         serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("{e}: {output:?}"));
     assert_eq!(stdout["decision"], "deny");
     assert!(stdout["reason"].as_str().unwrap().contains("src/shared.rs"));
+    let _ = std::fs::remove_dir_all(&fixture.root);
 }
 
 #[test]
@@ -461,6 +474,7 @@ fn copilot_hook_runs_the_helper_as_a_program() {
         Path::new("copilot.exe"),
         &[],
         None,
+        Path::new(""),
     ));
     let plugin = PathBuf::from(&launch.prepend[1]);
     let hooks: serde_json::Value =
@@ -504,6 +518,7 @@ fn droid_hook_command_round_trips_through_the_shell() {
         Path::new("droid.exe"),
         &[],
         None,
+        Path::new(""),
     ));
     assert_eq!(launch.prepend[0], "--settings");
     let settings: serde_json::Value =
@@ -552,6 +567,13 @@ if (kind === "pi") {
   mod.default({ on: (name, h) => { if (name === "tool_call") handler = h; } });
   tamper();
   const result = await handler({ toolName, input: args }, { cwd, hasUI: false });
+  console.log(JSON.stringify({ result: result ?? null }));
+} else if (kind === "openclaw") {
+  let handler;
+  mod.default.register({ on: (name, h) => { if (name === "before_tool_call") handler = h; } });
+  process.chdir(cwd);
+  tamper();
+  const result = await handler({ toolName, params: args });
   console.log(JSON.stringify({ result: result ?? null }));
 } else {
   const hooks = await mod.HangarGate({ directory: cwd });
@@ -634,12 +656,14 @@ fn pi_extension_asks_the_endpoint_and_blocks_on_a_deny() {
     }
     let fixture = fixture("gate-plugin-pi");
     let dir = TempDir::new("gate-plugin-pi-run");
-    let launch =
-        launched(
-            fixture
-                .service
-                .prepare(1, &catalog_agent("pi"), Path::new("pi.exe"), &[], None),
-        );
+    let launch = launched(fixture.service.prepare(
+        1,
+        &catalog_agent("pi"),
+        Path::new("pi.exe"),
+        &[],
+        None,
+        Path::new(""),
+    ));
     let file = PathBuf::from(&launch.prepend[1]);
     let gate = gate_env(&launch);
     // A file nobody else changes, named relative to the session's folder: no decision.
@@ -719,6 +743,226 @@ fn pi_extension_asks_the_endpoint_and_blocks_on_a_deny() {
     assert_eq!(answer["result"], serde_json::Value::Null);
 }
 
+#[test]
+fn omp_edits_and_openclaw_tools_are_asked_about_in_every_form() {
+    if !node_available() {
+        eprintln!("node not found; the plugin tests are skipped");
+        return;
+    }
+    let fixture = fixture("gate-plugin-omp-openclaw");
+    let dir = TempDir::new("gate-plugin-omp-openclaw-run");
+    let module = |file: &str, text: String| {
+        let path = dir.0.join(file);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let pi = module("omp.mjs", hook_recipes::pi_extension());
+    let claw = module("claw.mjs", hook_recipes::openclaw_extension());
+    let launch = launched(fixture.service.prepare(
+        1,
+        &catalog_agent("omp"),
+        Path::new("omp.exe"),
+        &[],
+        None,
+        Path::new(""),
+    ));
+    let gate = gate_env(&launch);
+    let ask = |kind: &str, file: &Path, tool: &str, args: serde_json::Value| {
+        let (file, root, gate) = (file.to_owned(), fixture.root.clone(), gate.clone());
+        let (kind, tool) = (kind.to_owned(), tool.to_owned());
+        let dir = TempDir::new("gate-plugin-held-form");
+        std::thread::spawn(move || run_plugin(&dir, &kind, &file, &tool, args, &root, &gate))
+    };
+    let other = "src/shared.rs";
+    for args in [
+        serde_json::json!({ "input": format!("@@:open {other}\n@@:find\na\n@@:rep\nb\n") }),
+        serde_json::json!({ "input": format!("*** Edit File: {other}\n") }),
+        serde_json::json!({ "input": format!("# \"{other}\"\nnew\n") }),
+        serde_json::json!({ "path": "src/own.rs", "edits": [{ "rename": other }] }),
+    ] {
+        let held = ask("pi", &pi, "edit", args.clone());
+        let answer = plugin_answer(&answer_while(&fixture, Answer::Deny, held));
+        assert_eq!(answer["result"]["block"], true, "{args}");
+    }
+    let unknown = plugin_answer(
+        &ask(
+            "pi",
+            &pi,
+            "edit",
+            serde_json::json!({ "input": "nothing to read" }),
+        )
+        .join()
+        .unwrap(),
+    );
+    assert_eq!(unknown["result"]["block"], true);
+
+    for (tool, args) in [
+        (
+            "write",
+            serde_json::json!({ "path": other, "content": "x" }),
+        ),
+        (
+            "apply_patch",
+            serde_json::json!({ "input": format!("*** Begin Patch\n*** Update File: {other}\n") }),
+        ),
+    ] {
+        let held = ask("openclaw", &claw, tool, args);
+        let answer = plugin_answer(&answer_while(&fixture, Answer::Deny, held));
+        assert_eq!(answer["result"]["block"], true, "{tool}");
+        assert!(answer["result"]["blockReason"]
+            .as_str()
+            .unwrap()
+            .contains(other));
+    }
+    let unknown = plugin_answer(
+        &ask("openclaw", &claw, "apply_patch", serde_json::json!({}))
+            .join()
+            .unwrap(),
+    );
+    assert_eq!(unknown["result"]["block"], true);
+    let read = plugin_answer(
+        &ask(
+            "openclaw",
+            &claw,
+            "read",
+            serde_json::json!({ "path": other }),
+        )
+        .join()
+        .unwrap(),
+    );
+    assert_eq!(read["result"], serde_json::Value::Null);
+}
+
+#[test]
+fn openclaw_paths_are_read_as_openclaw_does_and_the_time_covers_the_whole_call() {
+    if !node_available() {
+        eprintln!("node not found; the plugin tests are skipped");
+        return;
+    }
+    let fixture = fixture("gate-plugin-paths");
+    let dir = TempDir::new("gate-plugin-paths-run");
+    let module = |file: &str, text: String| {
+        let path = dir.0.join(file);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let claw = module("claw.mjs", hook_recipes::openclaw_extension());
+    let pi = module("omp.mjs", hook_recipes::pi_extension());
+    let launch = launched(fixture.service.prepare(
+        1,
+        &catalog_agent("omp"),
+        Path::new("omp.exe"),
+        &[],
+        None,
+        Path::new(""),
+    ));
+    let gate = gate_env(&launch);
+    let ask = |kind: &str, file: &Path, tool: &str, args: serde_json::Value| {
+        let (file, root, gate) = (file.to_owned(), fixture.root.clone(), gate.clone());
+        let (kind, tool) = (kind.to_owned(), tool.to_owned());
+        let dir = TempDir::new("gate-plugin-held-path");
+        std::thread::spawn(move || run_plugin(&dir, &kind, &file, &tool, args, &root, &gate))
+    };
+    let absolute = fixture.root.join("src/shared.rs");
+    let url = url::Url::from_file_path(&absolute).unwrap().to_string();
+    let mut named = vec!["@src/shared.rs".to_owned(), url];
+    if cfg!(windows) {
+        let slashed = absolute.to_string_lossy().replace('\\', "/");
+        let (drive, rest) = slashed.split_once(":/").unwrap();
+        named.push(format!("/{}/{rest}", drive.to_lowercase()));
+        named.push(format!("/mnt/{}/{rest}", drive.to_lowercase()));
+    }
+    for path in named {
+        let args = serde_json::json!({ "path": path, "content": "x" });
+        let held = ask("openclaw", &claw, "write", args);
+        let answer = plugin_answer(&answer_while(&fixture, Answer::Deny, held));
+        assert_eq!(answer["result"]["block"], true, "{path}");
+    }
+
+    let held = ask(
+        "pi",
+        &pi,
+        "edit",
+        serde_json::json!({ "input": "@@:open src/shared.rs all\n" }),
+    );
+    let answer = plugin_answer(&answer_while(&fixture, Answer::Deny, held));
+    assert_eq!(answer["result"]["block"], true);
+    for (tool, args) in [
+        (
+            "edit",
+            serde_json::json!({ "input": "@@:open \"bad\n@@:open src/own.rs\n" }),
+        ),
+        ("ast_edit", serde_json::json!({ "ops": [] })),
+    ] {
+        let answer = plugin_answer(&ask("pi", &pi, tool, args).join().unwrap());
+        assert_eq!(answer["result"]["block"], true, "{tool}");
+    }
+
+    // Nobody answers: the call is not made once its time is up.
+    let short = |file: &str, text: String| {
+        let short = text.replace("const DEADLINE_MS = 630000;", "const DEADLINE_MS = 1500;");
+        let short = short.replace("const HANGAR_MS = 570000;", "const HANGAR_MS = 1500;");
+        assert_ne!(short, text, "{file}");
+        module(file, short)
+    };
+    let claw = short("claw-short.mjs", hook_recipes::openclaw_extension());
+    let pi = short("omp-short.mjs", hook_recipes::pi_extension());
+    for (kind, module) in [("openclaw", &claw), ("pi", &pi)] {
+        let args = serde_json::json!({ "path": "src/shared.rs", "content": "x" });
+        let answer = plugin_answer(&ask(kind, module, "write", args).join().unwrap());
+        assert_eq!(answer["result"]["block"], true, "{kind}");
+    }
+}
+
+#[test]
+fn openclaw_asks_about_the_name_it_corrects_a_path_to() {
+    if !node_available() {
+        eprintln!("node not found; the plugin tests are skipped");
+        return;
+    }
+    let dir = TempDir::new("gate-plugin-corrected-run");
+    let claw = dir.0.join("claw.mjs");
+    std::fs::write(&claw, hook_recipes::openclaw_extension()).unwrap();
+    for (named, corrected) in [("a.txt</arg_value>>", "a.txt"), ("a.docodex", "a.docx")] {
+        let endpoint = TcpListener::bind("127.0.0.1:0").unwrap();
+        let gate = format!("{}:token", endpoint.local_addr().unwrap().port());
+        let (tx, asked) = channel();
+        std::thread::spawn(move || {
+            for stream in endpoint.incoming() {
+                let mut stream = stream.unwrap();
+                let mut request = Vec::new();
+                let mut part = [0u8; 4096];
+                loop {
+                    let read = stream.read(&mut part).unwrap();
+                    request.extend_from_slice(&part[..read]);
+                    let text = String::from_utf8_lossy(&request);
+                    let body = text.split_once("\r\n\r\n").map(|(_, body)| body);
+                    if let Some(Ok(body)) = body.map(serde_json::from_str::<serde_json::Value>) {
+                        let _ = tx.send(body["tool_input"]["file_path"].clone());
+                        break;
+                    }
+                    assert!(read > 0, "{text}");
+                }
+                stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    .unwrap();
+            }
+        });
+        let args = serde_json::json!({ "path": named, "content": "x" });
+        let output = run_plugin(&dir, "openclaw", &claw, "write", args, &dir.0, &gate);
+        plugin_answer(&output);
+        let asked: Vec<_> = asked.try_iter().collect();
+        let names = |name: &str| {
+            asked.iter().any(|path| {
+                path.as_str()
+                    .is_some_and(|path| Path::new(path).file_name() == Some(name.as_ref()))
+            })
+        };
+        assert!(names(corrected), "{named}: {asked:?}");
+        assert!(asked.len() > 1, "{named}: {asked:?}");
+    }
+}
+
 /// The module copied into the test folder before the session's own folder went away.
 fn file_copy_after_end(dir: &TempDir, kind: &str) -> PathBuf {
     let kept = dir.0.join(format!("{kind}-kept.mjs"));
@@ -740,6 +984,7 @@ fn opencode_plugin_asks_the_endpoint_and_throws_on_a_deny() {
         Path::new("opencode.exe"),
         &[],
         None,
+        Path::new(""),
     ));
     let config: serde_json::Value = launch
         .env
@@ -845,6 +1090,7 @@ fn claude_bash_hook_holds_a_risky_command_until_the_person_answers() {
         Path::new("claude.exe"),
         &[],
         None,
+        Path::new(""),
     ));
     let settings: serde_json::Value = serde_json::from_str(&launch.args[1]).unwrap();
     let groups = settings["hooks"]["PreToolUse"].as_array().unwrap();
@@ -901,6 +1147,7 @@ fn pi_and_opencode_extensions_send_shell_commands_to_the_guard() {
             Path::new(program),
             &[],
             None,
+            Path::new(""),
         ));
         let file = if kind == "pi" {
             PathBuf::from(&launch.prepend[1])
@@ -982,6 +1229,7 @@ fn extension_shell_commands_fail_closed_when_the_endpoint_is_unreachable() {
             Path::new(&format!("{agent}.exe")),
             &[],
             None,
+            Path::new(""),
         ));
         let file = extension_file(&launch, kind);
         let answer = plugin_answer(&run_plugin(
@@ -1059,6 +1307,7 @@ fn extension_failures_block_shell_commands_and_unknown_command_tools_are_checked
             Path::new(&format!("{agent}.exe")),
             &[],
             None,
+            Path::new(""),
         ));
         let file = extension_file(&launch, kind);
         let gate = gate_env(&launch);
@@ -1165,6 +1414,7 @@ fn extension_shell_commands_that_are_no_text_are_blocked() {
             Path::new(&format!("{agent}.exe")),
             &[],
             None,
+            Path::new(""),
         ));
         let file = extension_file(&launch, kind);
         let gate = gate_env(&launch);
@@ -1206,6 +1456,7 @@ fn extensions_cut_a_huge_command_but_count_all_of_it() {
             Path::new(&format!("{agent}.exe")),
             &[],
             None,
+            Path::new(""),
         ));
         let file = extension_file(&launch, kind);
         let gate = gate_env(&launch);
@@ -1263,6 +1514,7 @@ fn extensions_block_commands_when_their_variable_changes_after_load() {
             Path::new(&format!("{agent}.exe")),
             &[],
             None,
+            Path::new(""),
         ));
         let file = extension_file(&launch, kind);
         let gate = gate_env(&launch);
@@ -1345,6 +1597,7 @@ fn extension_shell_tools_carry_their_dialect_and_working_folder() {
             Path::new(&format!("{agent}.exe")),
             &[],
             None,
+            Path::new(""),
         ));
         let file = extension_file(&launch, kind);
         let gate = gate_env(&launch);
@@ -1372,6 +1625,7 @@ fn extension_shell_tools_carry_their_dialect_and_working_folder() {
         Path::new("opencode.exe"),
         &[],
         None,
+        Path::new(""),
     ));
     let file = extension_file(&launch, "opencode");
     let answer = plugin_answer(&run_plugin(

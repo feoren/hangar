@@ -3,11 +3,12 @@
 // from the HANGAR_GATE variable of the session's environment only; neither is ever written here.
 // Free of dependencies: only node: modules, which Node (Pi) and Bun (Oh My Pi, OpenCode) both
 // provide. node:http rather than fetch, because Node's fetch sends Sec-Fetch-Mode, which Hangar's
-// endpoint refuses as a request from a browser page.
+// endpoint refuses on this route as a request from a browser page.
 // Shell commands go to the same endpoint as tool "Bash" with the command line; Hangar's command
 // guard decides there whether the person is asked.
 // Edits fail open: whatever goes wrong (no variable, endpoint unreachable, an answer it cannot
-// read) lets the edit through, as every other hook of Hangar's gate does. A shell command whose
+// read) lets the edit through, as every other hook of Hangar's gate does. Time running out is no
+// such case: an edit still unanswered then is not made. A shell command whose
 // question to the endpoint fails is blocked instead (the command guard fails closed); only a
 // missing variable, a session without the gate, lets it through.
 // The variable is read once, when this file loads. Other code in the agent's process (a plugin
@@ -19,7 +20,8 @@ import { isAbsolute, resolve } from "node:path";
 
 const GATE_ENV = "HANGAR_GATE";
 const ROUTE = "/v1/pre-tool-use";
-// Above Hangar's own decision time (600 s), so Hangar's answer always comes first.
+// Above Hangar's own decision time (600 s), so Hangar's answer always comes first. It covers
+// all files of one tool call together.
 const DEADLINE_MS = 630000;
 const MAX_ANSWER = 1024 * 1024;
 const MAX_PATHS = 64;
@@ -140,7 +142,7 @@ function verdictOf(text) {
 }
 
 // One question to the endpoint, the same request Claude Code's HTTP hook sends. Never rejects.
-function askGate(gate, tool, toolInput, cwd, signal) {
+function askGate(gate, tool, toolInput, cwd, signal, limitMs = DEADLINE_MS) {
   return new Promise((done) => {
     let settled = false;
     let call;
@@ -159,7 +161,10 @@ function askGate(gate, tool, toolInput, cwd, signal) {
       call?.destroy();
       finish({ kind: "aborted" });
     };
-    const timer = setTimeout(() => failed("no answer in time"), DEADLINE_MS);
+    const timer = setTimeout(() => {
+      call?.destroy();
+      finish({ kind: "late", note: "no answer in time" });
+    }, limitMs);
     if (signal?.aborted) return onAbort();
     signal?.addEventListener?.("abort", onAbort, { once: true });
     const body = JSON.stringify({
@@ -209,9 +214,13 @@ function askGate(gate, tool, toolInput, cwd, signal) {
   });
 }
 
+const LATE_EDIT =
+  "Hangar: the user did not answer in the time this agent waits, so the edit was not made. Ask the user before trying again.";
+
 // Asks about every file of one tool call, one after the other; the first deny, ask or abort
-// decides. `notes` lists what could not be asked about (those files go ahead).
-async function decideEdit(tool, paths, cwd, signal, normalize) {
+// decides, and so does the end of the call's time. `normalize` gives the path, or every path, a
+// name may stand for. `notes` lists what could not be asked about (those files go ahead).
+async function decideEdit(tool, paths, cwd, signal, normalize, limitMs = DEADLINE_MS) {
   const notes = [];
   if (paths.length === 0) return { kind: "allow", notes };
   if (paths.length > MAX_PATHS) {
@@ -226,9 +235,14 @@ async function decideEdit(tool, paths, cwd, signal, normalize) {
   }
   const gate = gateEndpoint();
   if (gate === undefined) return { kind: "allow", notes: [GATE_ENV + " is missing or malformed"] };
-  for (const named of paths) {
-    const filePath = absolutePath(normalize(named), cwd);
-    const verdict = await askGate(gate, tool, { file_path: filePath }, cwd, signal);
+  const end = Date.now() + limitMs;
+  for (const path of paths.flatMap(normalize)) {
+    const left = end - Date.now();
+    const verdict =
+      left > 0
+        ? await askGate(gate, tool, { file_path: absolutePath(path, cwd) }, cwd, signal, left)
+        : { kind: "late" };
+    if (verdict.kind === "late") return { kind: "deny", reason: LATE_EDIT, notes };
     if (verdict.kind === "error") notes.push(verdict.note);
     else if (verdict.kind !== "allow") return { ...verdict, notes };
   }
@@ -260,7 +274,7 @@ function commandInput(command) {
 // Asks about one shell command. A command that is not there, or only blank, runs nothing and goes
 // ahead; one that is there but no text is asked about (and blocked by the endpoint). `tool` names
 // the shell for Hangar's reading: "Bash", "PowerShell", or "Shell" when it is not known.
-async function decideCommand(tool, command, cwd, signal) {
+async function decideCommand(tool, command, cwd, signal, limitMs = DEADLINE_MS) {
   if (command === undefined || (typeof command === "string" && command.trim() === "")) {
     return { kind: "allow", notes: [] };
   }
@@ -276,11 +290,11 @@ async function decideCommand(tool, command, cwd, signal) {
   }
   const gate = gateEndpoint();
   if (gate === undefined) return { kind: "allow", notes: [GATE_ENV + " is missing or malformed"] };
-  const verdict = await askGate(gate, tool, commandInput(command), cwd, signal);
+  const verdict = await askGate(gate, tool, commandInput(command), cwd, signal, limitMs);
   // A command the guard could not check is blocked, not let through: a client that floods the
   // endpoint must not be able to wave a command past it. The session runs inside Hangar, so the
   // endpoint is there while the agent is.
-  if (verdict.kind === "error") {
+  if (verdict.kind === "error" || verdict.kind === "late") {
     return {
       kind: "deny",
       reason:

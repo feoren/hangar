@@ -74,7 +74,7 @@ fn inside_gate() -> bool {
 /// [`changes`] with `inside_gate`: Hangar itself runs inside a gated session (it inherited a
 /// gate token). Then every variable the gate sets ([`crate::hook_recipes::GATE_ENV_NAMES`]) is
 /// removed, since they all came from that session's gate. Otherwise only the token variables
-/// go: a `GEMINI_CLI_SYSTEM_SETTINGS_PATH` or trust variable without a token is the user's or an
+/// go: a system settings or trust variable without a token is the user's or an
 /// administrator's own and stays for private sessions.
 pub fn changes_with(
     profile_env: &BTreeMap<String, String>,
@@ -580,7 +580,7 @@ mod tests {
         let outside = changes_with(&none, false, false);
         assert!(outside.contains(&Change::Remove(crate::gate::TOKEN_ENV)));
         assert!(outside.contains(&Change::Remove(crate::hook_recipes::HELPER_ENV)));
-        assert!(!outside.contains(&Change::Remove(crate::hook_recipes::GEMINI_SETTINGS_ENV)));
+        assert!(!outside.contains(&Change::Remove(crate::hook_recipes::GEMINI_TRUST_ENV)));
     }
 
     #[test]

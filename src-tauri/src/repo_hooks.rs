@@ -148,7 +148,7 @@ pub fn project_dirs(cwd: &Path, disk: &Disk<'_>) -> Vec<PathBuf> {
 
 /// The root checkout of a linked worktree: its `.git` file says `gitdir: <main>/.git/worktrees/
 /// <name>`. `None` for an ordinary checkout or any other shape.
-fn root_checkout(root: &Path, disk: &Disk<'_>) -> Option<PathBuf> {
+pub(crate) fn root_checkout(root: &Path, disk: &Disk<'_>) -> Option<PathBuf> {
     let text = (disk.read)(&root.join(".git"))?;
     let gitdir = text
         .lines()
@@ -402,6 +402,55 @@ fn config_names(file: &Path, keys: &[&str], disk: &Disk<'_>) -> bool {
         Some(text) => names_a_list(&text, keys),
         None => (disk.exists)(file),
     }
+}
+
+/// Whether an Oh My Pi start in `cwd` would load code the project brings along into its own
+/// process: `.omp/extensions`, `.omp/hooks`, `.omp/tools` or `.omp/commands`, or `extensions`
+/// named in `.omp/settings.json` or `.omp/config.yml`. Loaded without asking (measured with
+/// 19.8.8); such code could switch the gate's check off.
+pub fn omp_project_extensions(cwd: &Path, disk: &Disk<'_>) -> bool {
+    project_dirs(cwd, disk).iter().any(|dir| {
+        let own = dir.join(".omp");
+        ["extensions", "hooks", "tools", "commands"]
+            .iter()
+            .any(|folder| (disk.non_empty)(&own.join(folder)))
+            || config_names(
+                &own.join("settings.json"),
+                &["extensions", "packages"],
+                disk,
+            )
+            || ["config.yml", "config.yaml"].iter().any(|name| {
+                let file = own.join(name);
+                match (disk.read)(&file) {
+                    Some(text) => text.contains("extensions") || text.contains("\\u"),
+                    None => (disk.exists)(&file),
+                }
+            })
+    })
+}
+
+/// Whether a Qwen Code start in `cwd` runs without hooks: `disableAllHooks` in the person's
+/// settings (`user`) or in `.qwen/settings.json` of the project switches Hangar's off too
+/// (measured with 0.27.2). A file that names the key and is no strict JSON, or a project file
+/// that cannot be read, counts.
+pub fn qwen_hooks_off(cwd: &Path, user: Option<&Path>, disk: &Disk<'_>) -> bool {
+    let off = |text: &str| match serde_json::from_str::<Value>(text) {
+        Ok(settings) => settings
+            .get("disableAllHooks")
+            .is_some_and(|value| value != &Value::Bool(false)),
+        Err(_) => text.contains("disableAllHooks") || text.contains("\\u"),
+    };
+    let project = project_dirs(cwd, disk).iter().any(|dir| {
+        let file = dir.join(".qwen").join("settings.json");
+        match (disk.read)(&file) {
+            Some(text) => off(&text),
+            None => (disk.exists)(&file),
+        }
+    });
+    project
+        || user
+            .and_then(|file| (disk.read_own)(file))
+            .is_some_and(|text| off(&text))
 }
 
 /// Whether an OpenCode start in `cwd` would load plugins the project brings along: OpenCode
@@ -955,5 +1004,36 @@ mod tests {
             .with(git, "")
             .with("/work/repo/.pi/skills/s/SKILL.md", "x")
             .pi_extensions("/work/repo"));
+    }
+
+    #[test]
+    fn omp_project_code_and_qwens_switch_are_seen() {
+        let temp = crate::test_support::TempDir::new("omp and qwen settings");
+        let root = temp.path().join("repo");
+        let write = |file: &str, text: &str| {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(".git/HEAD", "ref: refs/heads/main\n");
+        let disk = Disk::real();
+        assert!(!omp_project_extensions(&root, &disk));
+        assert!(!qwen_hooks_off(&root, None, &disk));
+
+        write(".omp/settings.json", r#"{"theme":"x"}"#);
+        assert!(!omp_project_extensions(&root, &disk));
+        write(".omp/config.yml", "extensions:\n  - ./x.ts\n");
+        assert!(omp_project_extensions(&root, &disk));
+        std::fs::remove_file(root.join(".omp/config.yml")).unwrap();
+        write(".omp/hooks/pre/x.ts", "export default () => {};\n");
+        assert!(omp_project_extensions(&root, &disk));
+
+        write(".qwen/settings.json", r#"{"disableAllHooks":false}"#);
+        assert!(!qwen_hooks_off(&root, None, &disk));
+        let user = temp.path().join("user.json");
+        std::fs::write(&user, r#"{"disableAllHooks":true}"#).unwrap();
+        assert!(qwen_hooks_off(&root, Some(&user), &disk));
+        write(".qwen/settings.json", "{ disableAllHooks: true }");
+        assert!(qwen_hooks_off(&root, None, &disk));
     }
 }

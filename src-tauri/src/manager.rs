@@ -166,7 +166,8 @@ pub trait LaunchGate: Send + Sync {
     fn applies(&self, agent: &Agent) -> bool;
     /// `args`: the start arguments the gate's own are added to. `version`: the installed
     /// version of the program as the version query found it, for a hook format whose settings
-    /// depend on it (Claude Code's `onFailure`); `None` when unknown or not asked.
+    /// depend on it (Claude Code's `onFailure`); `None` when unknown or not asked. `cwd`: the
+    /// session's working folder, where some formats put their hook file.
     fn prepare(
         &self,
         session: SessionId,
@@ -174,6 +175,7 @@ pub trait LaunchGate: Send + Sync {
         program: &Path,
         args: &[String],
         version: Option<&str>,
+        cwd: &Path,
     ) -> GatePlan;
     /// For a private agent session (ADR 0016): the report-only notice hooks, which tell Hangar
     /// when the agent shows a permission or input dialog. Never a gate: `None` for a program
@@ -2383,13 +2385,13 @@ fn spawn(
             GatePlan::Unavailable(GateStatus::ProfileSettings)
         }
         (SessionKind::Agent, SessionMode::Team, Some(gate))
-            if repo == Some(GateStatus::RepoHooks) && gate.applies(agent) =>
+            if repo.is_some_and(GateStatus::refuses_gate) && gate.applies(agent) =>
         {
-            GatePlan::Unavailable(GateStatus::RepoHooks)
+            repo.map_or(GatePlan::Skip, GatePlan::Unavailable)
         }
         (SessionKind::Agent, SessionMode::Team, Some(gate)) => {
             let version = gate_version(shared, agent, &program);
-            gate.prepare(id, agent, &program, &args, version.as_deref())
+            gate.prepare(id, agent, &program, &args, version.as_deref(), cwd)
         }
         _ => GatePlan::Skip,
     };

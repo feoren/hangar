@@ -69,6 +69,38 @@ pub enum GateStatus {
     /// or Pi extensions that run beside Hangar's in-process gate and could switch it off. The
     /// session starts without the gate.
     RepoHooks,
+    /// The person's or the project's settings switch the agent's hooks off (Qwen Code's
+    /// `disableAllHooks`, Gemini CLI's `hooksConfig`); the session starts without the gate.
+    HooksDisabled,
+    /// A file of the project is where the gate's hook file has to go (Gemini CLI's
+    /// `.gemini/settings.json`, a file under Crush's plugin path); Hangar never overwrites it.
+    ProjectFile,
+    /// The agent does not trust the repository yet, so it would ignore the hooks; Hangar does
+    /// not trust it on the person's behalf (Gemini CLI, `gemini_trust`).
+    FolderNotTrusted,
+    /// The agent takes its hooks only from a file in the working folder, which Hangar writes
+    /// into worktrees it made itself, and the session runs in none.
+    NeedsWorktree,
+    /// The agent's own settings would leave the gate without effect, or Hangar cannot read them
+    /// well enough to tell (OpenClaw, Goose); the session starts without the gate.
+    OwnConfig,
+    /// The agent runs its hooks through `sh` and none is installed (Goose).
+    NeedsShell,
+}
+
+impl GateStatus {
+    /// Whether what the working folder or the person's settings say means no gate at all
+    /// ([`crate::manager::LaunchGate::repo_status`]); `RepoSettings` still passes the hooks.
+    pub fn refuses_gate(self) -> bool {
+        matches!(
+            self,
+            GateStatus::RepoHooks
+                | GateStatus::HooksDisabled
+                | GateStatus::ProjectFile
+                | GateStatus::FolderNotTrusted
+                | GateStatus::OwnConfig
+        )
+    }
 }
 
 /// What the frontend learns about a session. The profile's environment (`env`) is left out

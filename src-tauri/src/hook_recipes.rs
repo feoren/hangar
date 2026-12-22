@@ -26,10 +26,9 @@ pub const HELPER_ENV: &str = "HANGAR_GATE";
 
 /// Qwen Code reads its system settings from this file instead of the administrator's one.
 pub const QWEN_SETTINGS_ENV: &str = "QWEN_CODE_SYSTEM_SETTINGS_PATH";
-/// Gemini CLI reads its system settings from this file instead of the administrator's one.
-pub const GEMINI_SETTINGS_ENV: &str = "GEMINI_CLI_SYSTEM_SETTINGS_PATH";
 /// Gemini CLI drops every hook in a folder it does not trust; this trusts the session's folder
-/// for the session only.
+/// for the session only. It trusts the folder's `.env`, MCP servers and hooks too, so it is set
+/// only after `gemini_trust` found the repository trusted by the person.
 pub const GEMINI_TRUST_ENV: &str = "GEMINI_CLI_TRUST_WORKSPACE";
 /// Codex runs session hooks only with this flag (no persisted hook trust for a `-c` layer).
 pub const CODEX_TRUST_FLAG: &str = "--dangerously-bypass-hook-trust";
@@ -59,7 +58,7 @@ pub const DROID_SETTINGS_FLAG: &str = "--settings";
 pub const CURSOR_PLUGIN_FLAG: &str = "--plugin-dir";
 
 /// Qwen Code's tool ids for file edits (`write-file.ts`, `edit.ts`).
-pub const QWEN_EDIT_MATCHER: &str = "^(write_file|edit)$";
+pub const QWEN_EDIT_MATCHER: &str = "^(write_file|edit|notebook_edit)$";
 /// Gemini CLI's tool names for file edits (`base-declarations.ts`).
 pub const GEMINI_EDIT_MATCHER: &str = "write_file|replace";
 /// Copilot CLI's edit tools; Copilot anchors the matcher itself (`^(?:PATTERN)$`).
@@ -79,6 +78,12 @@ pub const AGENT_COPILOT: &str = "copilot";
 pub const AGENT_CODEX: &str = "codex";
 pub const AGENT_DROID: &str = "droid";
 pub const AGENT_CURSOR: &str = "cursor";
+pub const AGENT_VIBE: &str = "vibe";
+pub const AGENT_CRUSH: &str = "crush";
+pub const AGENT_ANTIGRAVITY: &str = "agy";
+pub const AGENT_KODE: &str = "kode";
+pub const AGENT_GOOSE: &str = "goose";
+pub const AGENT_CLINE: &str = "cline";
 /// The helper's event names.
 pub const EVENT_BEFORE_TOOL: &str = "before-tool";
 pub const EVENT_PRE_TOOL_USE: &str = "pre-tool-use";
@@ -88,7 +93,6 @@ const GEMINI_TIMEOUT_MS: u64 = HOOK_TIMEOUT_SECS * 1000;
 
 /// Folder and file names inside a session's own folder.
 pub const QWEN_FILE: &str = "qwen-settings.json";
-pub const GEMINI_FILE: &str = "gemini-settings.json";
 pub const COPILOT_DIR: &str = "copilot-plugin";
 pub const COPILOT_MANIFEST: &str = "plugin.json";
 pub const COPILOT_HOOKS: &str = "hooks.json";
@@ -105,12 +109,86 @@ pub const CURSOR_MANIFEST_DIR: &str = ".cursor-plugin";
 pub const CURSOR_MANIFEST: &str = "plugin.json";
 pub const CURSOR_HOOKS_DIR: &str = "hooks";
 pub const CURSOR_HOOKS: &str = "hooks.json";
+/// Mistral Vibe loads `.vibe/hooks.toml` of every folder named with `--add-dir`.
+pub const VIBE_DIR: &str = "vibe";
+pub const VIBE_CONFIG_DIR: &str = ".vibe";
+pub const VIBE_HOOKS: &str = "hooks.toml";
+/// Antigravity CLI loads `.agents/hooks.json` of every folder named with `--add-dir`.
+pub const ANTIGRAVITY_DIR: &str = "agy";
+pub const ANTIGRAVITY_CONFIG_DIR: &str = ".agents";
+pub const ANTIGRAVITY_HOOKS: &str = "hooks.json";
+/// Oh My Pi's settings overlay for one run.
+pub const OMP_OVERLAY_FILE: &str = "hangar-gate.yml";
+
+/// Where Crush looks for project plugins, relative to the worktree; `hook add` in a script there
+/// adds the hook for one project. Its `.gitignore` of `*` keeps both files out of git.
+pub const CRUSH_PLUGIN_FILE: &str = ".crush/plugins/hangar-gate/hangar-gate.sh";
+pub const CRUSH_PLUGIN_IGNORE: &str = ".crush/plugins/hangar-gate/.gitignore";
+/// Where Gemini CLI reads a project's settings, relative to the worktree.
+pub const GEMINI_PROJECT_SETTINGS: &str = ".gemini/settings.json";
+pub const GEMINI_PROJECT_IGNORE: &str = ".gemini/.gitignore";
+
+/// `--config <file>` layers one more settings file over Oh My Pi's for one run.
+pub const OMP_CONFIG_FLAG: &str = "--config";
+/// `--add-dir <folder>` of Mistral Vibe and Antigravity CLI.
+pub const ADD_DIR_FLAG: &str = "--add-dir";
+/// Antigravity CLI would otherwise join a shared server that never sees the session's
+/// environment (not measured; a precaution).
+pub const ANTIGRAVITY_NO_SERVER_FLAG: &str = "--no-server";
+/// Crush's client/server mode runs hooks in the server's environment, without the session's.
+pub const CRUSH_CLIENT_SERVER_ENV: &str = "CRUSH_CLIENT_SERVER";
+
+/// Qwen Code lets a tool run when an HTTP hook has not answered after 60 s (measured with
+/// 0.27.2), so Hangar answers its sessions within this time.
+pub const QWEN_ANSWER_SECS: u32 = 55;
+/// Cline lets the call run when its hook has not answered after 120 s (measured with 3.0.77);
+/// the helper's start and Node's come out of the rest.
+pub const CLINE_ANSWER_SECS: u32 = 100;
+/// OpenClaw's plugin handlers get at most 600 s; Hangar answers with its reason before that.
+pub const OPENCLAW_ANSWER_SECS: u32 = 570;
+
+/// Kode's plugin folder inside the session folder.
+pub const KODE_DIR: &str = "kode";
+pub const KODE_MANIFEST_DIR: &str = ".kode-plugin";
+pub const KODE_MANIFEST: &str = "plugin.json";
+pub const KODE_HOOKS_DIR: &str = "hooks";
+pub const KODE_HOOKS: &str = "hooks.json";
+pub const KODE_SCRIPT: &str = "gate.cjs";
+pub const KODE_PLUGIN_FLAG: &str = "--plugin-dir";
+/// Goose's project plugin and what keeps it out of git, relative to the worktree.
+pub const GOOSE_PLUGIN_FILE: &str = ".agents/plugins/hangar-gate/hooks/hooks.json";
+pub const GOOSE_PLUGIN_IGNORE: &str = ".agents/plugins/hangar-gate/.gitignore";
+/// Cline's project hook and what keeps it out of git.
+pub const CLINE_HOOK_FILE: &str = ".cline/hooks/PreToolUse.mjs";
+pub const CLINE_HOOK_IGNORE: &str = ".cline/hooks/.gitignore";
+/// Cline runs hooks in a shared background process otherwise, without the session's variables.
+pub const CLINE_BACKEND_ENV: &str = "CLINE_SESSION_BACKEND_MODE";
+pub const CLINE_TRUST_ENV: &str = "CLINE_TRUST_WORKSPACE";
+/// OpenClaw's configuration overlay and plugin, inside the session folder.
+pub const OPENCLAW_DIR: &str = "openclaw";
+pub const OPENCLAW_SESSION: &str = "session.json";
+pub const OPENCLAW_PLUGIN_DIR: &str = "gate";
+pub const OPENCLAW_MANIFEST: &str = "openclaw.plugin.json";
+pub const OPENCLAW_PACKAGE: &str = "package.json";
+pub const OPENCLAW_ENTRY_FILE: &str = "index.js";
+pub const OPENCLAW_CONFIG_ENV: &str = "OPENCLAW_CONFIG_PATH";
+pub const OPENCLAW_STATE_ENV: &str = "OPENCLAW_STATE_DIR";
+pub const OPENCLAW_ROOTS_ENV: &str = "OPENCLAW_INCLUDE_ROOTS";
+
+/// Mistral Vibe's edit tools, as its hooks see them (`file_system.<name>`).
+pub const VIBE_EDIT_MATCHER: &str = "re:.*(write_file|edit|search_replace)";
+/// Crush's tools that change files. `lsp_rename` names no file; the helper refuses it.
+pub const CRUSH_EDIT_MATCHER: &str =
+    "^(write|edit|multiedit|download|lsp_replace_symbol|lsp_rename)$";
+/// Antigravity CLI's tools that change files.
+pub const ANTIGRAVITY_EDIT_MATCHER: &str = "write_file|edit_file";
 
 /// The shared part of the in-process gate (request, paths, fail-open policy) and each agent's
 /// entry. Plain JavaScript, which is valid TypeScript, so the agents' loaders (jiti for Pi, Bun
 /// for Oh My Pi and OpenCode) take it as a `.ts` module without a build step.
 const PLUGIN_CORE: &str = include_str!("gate_plugins/core.js");
 const PI_ENTRY: &str = include_str!("gate_plugins/pi.js");
+const OPENCLAW_ENTRY: &str = include_str!("gate_plugins/openclaw.js");
 const OPENCODE_ENTRY: &str = include_str!("gate_plugins/opencode.js");
 const OPENCODE2_ENTRY: &str = include_str!("gate_plugins/opencode2.js");
 
@@ -120,23 +198,21 @@ pub const GATE_ENV_NAMES: &[&str] = &[
     TOKEN_ENV,
     HELPER_ENV,
     QWEN_SETTINGS_ENV,
-    GEMINI_SETTINGS_ENV,
     GEMINI_TRUST_ENV,
+    CRUSH_CLIENT_SERVER_ENV,
     OPENCODE_CONFIG_CONTENT_ENV,
+    CLINE_BACKEND_ENV,
+    CLINE_TRUST_ENV,
+    OPENCLAW_CONFIG_ENV,
+    OPENCLAW_STATE_ENV,
+    OPENCLAW_ROOTS_ENV,
 ];
 
-/// Where an administrator's system settings file sits by default: Gemini CLI from its docs and
-/// `settings.ts`; Qwen Code's Windows path from its settings docs, the other two by analogy with
-/// Gemini CLI, of which Qwen Code is a fork [UNVERIFIED].
+/// Where an administrator's system settings file sits by default: Qwen Code's Windows path from
+/// its settings docs, the other two by analogy with Gemini CLI, of which Qwen Code is a fork
+/// [UNVERIFIED]. Gemini CLI's own is read by `gemini_trust`, which does not replace it.
 pub fn default_system_settings(format: HookFormat) -> Option<&'static Path> {
     let path = match format {
-        HookFormat::GeminiSystemSettings if cfg!(windows) => {
-            r"C:\ProgramData\gemini-cli\settings.json"
-        }
-        HookFormat::GeminiSystemSettings if cfg!(target_os = "macos") => {
-            "/Library/Application Support/GeminiCli/settings.json"
-        }
-        HookFormat::GeminiSystemSettings => "/etc/gemini-cli/settings.json",
         HookFormat::QwenSystemSettings if cfg!(windows) => {
             r"C:\ProgramData\qwen-code\settings.json"
         }
@@ -153,7 +229,6 @@ pub fn default_system_settings(format: HookFormat) -> Option<&'static Path> {
 /// format has one. For OpenCode it is an inline configuration of the user's own.
 pub fn system_settings_env(format: HookFormat) -> Option<&'static str> {
     match format {
-        HookFormat::GeminiSystemSettings => Some(GEMINI_SETTINGS_ENV),
         HookFormat::QwenSystemSettings => Some(QWEN_SETTINGS_ENV),
         HookFormat::OpencodePlugin => Some(OPENCODE_CONFIG_CONTENT_ENV),
         _ => None,
@@ -282,8 +357,8 @@ pub fn qwen_settings(port: u16, context: bool) -> String {
     pretty(&serde_json::json!({ "hooks": hooks }))
 }
 
-/// Gemini CLI's system settings for one session: a `BeforeTool` command hook that runs the
-/// helper. Gemini concatenates it with the user's and the project's hooks.
+/// Gemini CLI's project settings (`.gemini/settings.json` of the session's worktree): a
+/// `BeforeTool` command hook that runs the helper. Gemini concatenates it with the user's hooks.
 pub fn gemini_settings(command: &str) -> String {
     pretty(&serde_json::json!({
         "hooks": {
@@ -391,6 +466,246 @@ pub fn opencode2_config(plugin_dir: &Path) -> Option<String> {
     Some(serde_json::json!({ "plugins": [url.as_str()] }).to_string())
 }
 
+/// Whether Mistral Vibe on Windows runs hook commands in Git Bash (else PowerShell): the same
+/// search as its `get_windows_bash_path`, a `bash.exe` on `PATH` that is not the WSL launcher,
+/// one shipped with the `git.exe` on `PATH`, or a Git for Windows in the usual folders. `var`
+/// reads the session's environment.
+pub fn vibe_runs_git_bash(
+    var: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    is_file: &dyn Fn(&Path) -> bool,
+) -> bool {
+    let entries: Vec<_> = var("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    let wsl = |dir: &Path| {
+        let dir = dir
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .replace('\\', "/");
+        dir.ends_with("/system32") || dir.ends_with("/windowsapps")
+    };
+    if entries
+        .iter()
+        .any(|dir| !wsl(dir) && is_file(&dir.join("bash.exe")))
+    {
+        return true;
+    }
+    let beside_git = entries.iter().any(|dir| {
+        is_file(&dir.join("git.exe"))
+            && dir.parent().is_some_and(|root| {
+                is_file(&root.join("bin").join("bash.exe"))
+                    || is_file(&root.join("usr").join("bin").join("bash.exe"))
+            })
+    });
+    beside_git
+        || ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+            .iter()
+            .filter_map(|name| var(name))
+            .any(|root| {
+                let root = Path::new(&root);
+                is_file(&root.join("Git").join("bin").join("bash.exe"))
+                    || is_file(
+                        &root
+                            .join("Programs")
+                            .join("Git")
+                            .join("bin")
+                            .join("bash.exe"),
+                    )
+            })
+}
+
+/// `exe` with forward slashes on Windows: inside a POSIX shell a backslash is an escape.
+fn forward_slashes(exe: &Path) -> std::path::PathBuf {
+    match exe.to_str() {
+        Some(text) if cfg!(windows) => text.replace('\\', "/").into(),
+        _ => exe.to_path_buf(),
+    }
+}
+
+/// The helper command for Mistral Vibe. Its hooks run in Git Bash or, without one, PowerShell on
+/// Windows (`git_bash`), in the shell elsewhere. A path without spaces or parentheses stands bare
+/// and reads the same in all of them.
+pub fn vibe_command(exe: &Path, git_bash: bool) -> Result<String, RecipeError> {
+    let exe = forward_slashes(exe);
+    let quoted = helper_command(&exe, AGENT_VIBE, EVENT_PRE_TOOL_USE, Shell::Posix, false)?;
+    let path = exe.to_str().ok_or(RecipeError::InstallPath)?;
+    if !path.contains([' ', '(', ')']) {
+        return Ok(format!(
+            "{path} {HELPER_SUBCOMMAND} {AGENT_VIBE} {EVENT_PRE_TOOL_USE}"
+        ));
+    }
+    Ok(if cfg!(windows) && !git_bash {
+        // PowerShell calls a quoted path only after `&`; the path holds no `$` or backtick.
+        format!("& {quoted}")
+    } else {
+        quoted
+    })
+}
+
+/// Mistral Vibe's `.vibe/hooks.toml` for one session. `name` must be unique: Vibe keeps only the
+/// first hook of a name. The command holds no `'` ([`helper_command`]), so a TOML literal string
+/// carries it.
+pub fn vibe_hooks(command: &str, name: &str) -> String {
+    format!(
+        "[[hooks]]\nname = '{name}'\ntype = 'pre_tool'\nmatch = '{VIBE_EDIT_MATCHER}'\n\
+         command = '{command}'\ntimeout = {HOOK_TIMEOUT_SECS}\nstrict = true\n"
+    )
+}
+
+/// The Crush plugin script. Crush reads it with its own POSIX shell interpreter, so the helper's
+/// path goes with forward slashes and double quotes, inside single quotes.
+pub fn crush_plugin(exe: &Path) -> Result<String, RecipeError> {
+    let command = helper_command(
+        &forward_slashes(exe),
+        AGENT_CRUSH,
+        EVENT_PRE_TOOL_USE,
+        Shell::Posix,
+        false,
+    )?;
+    Ok(format!(
+        "hook add PreToolUse --matcher '{CRUSH_EDIT_MATCHER}' --command '{command}' \
+         --name hangar-gate --timeout {HOOK_TIMEOUT_SECS} --on-error deny\n"
+    ))
+}
+
+/// Kode's plugin manifest.
+pub fn kode_manifest() -> String {
+    pretty(&serde_json::json!({ "name": "hangar-gate", "version": "1.0.0" }))
+}
+
+/// Kode's plugin hooks. The command names a script, not Hangar's program: on Windows Kode does
+/// not run a command with a quoted path and lets the edit through without a word (measured with
+/// 2.2.1).
+pub fn kode_hooks() -> String {
+    pretty(&serde_json::json!({
+        "hooks": {
+            "PreToolUse": [{
+                "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+                "hooks": [{
+                    "type": "command",
+                    "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/gate.cjs\"",
+                    "timeout": HOOK_TIMEOUT_SECS,
+                }],
+            }],
+        },
+    }))
+}
+
+/// `path` as a JavaScript string literal.
+fn js_path(exe: &Path) -> Result<String, RecipeError> {
+    let path = exe.to_str().ok_or(RecipeError::InstallPath)?;
+    Ok(serde_json::Value::from(path).to_string())
+}
+
+/// The script Kode's hook runs: stdin, stdout, stderr and exit code are the helper's.
+pub fn kode_script(exe: &Path) -> Result<String, RecipeError> {
+    Ok(format!(
+        "const {{ spawnSync }} = require(\"node:child_process\");\n\
+         const run = spawnSync({exe}, [\"gate-hook\", \"{AGENT_KODE}\", \"{EVENT_PRE_TOOL_USE}\"], \
+         {{ stdio: \"inherit\", windowsHide: true }});\n\
+         process.exit(run.status ?? 0);\n",
+        exe = js_path(exe)?
+    ))
+}
+
+/// Cline's hook script. Cline reads `{}` as "go ahead", also when the helper said nothing.
+pub fn cline_script(exe: &Path) -> Result<String, RecipeError> {
+    Ok(format!(
+        "// Hangar's agent gate; written for a running session and removed after it.\n\
+         import {{ spawnSync }} from \"node:child_process\";\n\
+         import {{ readFileSync }} from \"node:fs\";\n\
+         const run = spawnSync({exe}, [\"gate-hook\", \"{AGENT_CLINE}\", \"{EVENT_PRE_TOOL_USE}\"], \
+         {{ input: readFileSync(0), encoding: \"utf8\", windowsHide: true }});\n\
+         process.stdout.write(run.stdout?.trim() ? run.stdout : \"{{}}\");\n",
+        exe = js_path(exe)?
+    ))
+}
+
+/// Goose's plugin hooks. Goose runs the command with `sh -c`; `on_failure` makes it block when
+/// the hook crashes or runs out of time instead of letting the edit through.
+pub fn goose_hooks(exe: &Path) -> Result<String, RecipeError> {
+    let command = helper_command(
+        &forward_slashes(exe),
+        AGENT_GOOSE,
+        EVENT_PRE_TOOL_USE,
+        Shell::Posix,
+        false,
+    )?;
+    Ok(pretty(&serde_json::json!({
+        "hooks": {
+            "PreToolUse": [{
+                "hooks": [{
+                    "type": "command",
+                    "command": command,
+                    "timeout": HOOK_TIMEOUT_SECS,
+                    "on_failure": "block",
+                }],
+            }],
+        },
+    })))
+}
+
+/// OpenClaw's configuration for one session: the user's own file included, Hangar's plugin and
+/// the session's folder on top. No port or token is in it.
+pub fn openclaw_session(user_config: Option<&str>, plugin: &str, cwd: &str) -> String {
+    let mut config = serde_json::json!({
+        "plugins": {
+            "load": { "paths": [plugin] },
+            "entries": { "hangar-gate": { "enabled": true } },
+        },
+        "agents": { "defaults": { "cwd": cwd } },
+    });
+    if let Some(user) = user_config {
+        config["$include"] = serde_json::Value::from(user);
+    }
+    pretty(&config)
+}
+
+pub fn openclaw_manifest() -> String {
+    pretty(&serde_json::json!({
+        "id": "hangar-gate",
+        "configSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+    }))
+}
+
+pub fn openclaw_package() -> String {
+    pretty(&serde_json::json!({
+        "name": "hangar-gate",
+        "version": "1.0.0",
+        "type": "module",
+        "openclaw": { "extensions": ["./index.js"] },
+    }))
+}
+
+pub fn openclaw_extension() -> String {
+    format!("{PLUGIN_CORE}{OPENCLAW_ENTRY}")
+}
+
+/// Antigravity CLI's `.agents/hooks.json` for one session.
+pub fn antigravity_hooks(command: &str) -> String {
+    pretty(&serde_json::json!({
+        "hangar-gate": {
+            "PreToolUse": [{
+                "matcher": ANTIGRAVITY_EDIT_MATCHER,
+                "hooks": [{
+                    "type": "command",
+                    "command": command,
+                    "timeout": HOOK_TIMEOUT_SECS,
+                }],
+            }],
+        },
+    }))
+}
+
+/// Oh My Pi ends a `tool_call` handler after 30 s and blocks the call; the gate waits for the
+/// person longer (measured with 19.8.8).
+pub fn omp_overlay() -> String {
+    format!(
+        "extensionHandlers:\n  toolCallTimeoutMs: {}\n",
+        HOOK_TIMEOUT_SECS * 1000
+    )
+}
+
 /// `.cursor-plugin/plugin.json` of the Cursor CLI plugin that carries the gate's hook.
 pub fn cursor_manifest() -> String {
     pretty(&serde_json::json!({
@@ -459,14 +774,10 @@ mod tests {
         ));
         assert!(!admin_settings_in(Some(std::ffi::OsStr::new("")), None));
         assert!(!admin_settings_in(None, None));
-        // Only the two formats with a system settings file have a default one.
-        for format in [
-            HookFormat::GeminiSystemSettings,
-            HookFormat::QwenSystemSettings,
-        ] {
-            assert!(default_system_settings(format).is_some_and(Path::is_absolute));
-            assert!(system_settings_env(format).is_some());
-        }
+        // Only the format with a system settings file has a default one.
+        let format = HookFormat::QwenSystemSettings;
+        assert!(default_system_settings(format).is_some_and(Path::is_absolute));
+        assert!(system_settings_env(format).is_some());
         for format in [
             HookFormat::ClaudeSettings,
             HookFormat::CopilotPlugin,
@@ -475,6 +786,10 @@ mod tests {
             HookFormat::OmpExtension,
             HookFormat::DroidSettings,
             HookFormat::CursorPlugin,
+            HookFormat::GeminiProjectSettings,
+            HookFormat::VibeHooks,
+            HookFormat::CrushPlugin,
+            HookFormat::AntigravityHooks,
         ] {
             assert!(default_system_settings(format).is_none());
             assert!(system_settings_env(format).is_none());
@@ -817,5 +1132,50 @@ mod tests {
         );
         let own = vec!["--dangerously-bypass-hook-trust".to_owned()];
         assert_eq!(codex_args(command, &own), ["-c".to_owned(), value]);
+    }
+
+    #[test]
+    fn the_hook_scripts_carry_the_programs_path_as_a_string() {
+        let path = if cfg!(windows) {
+            r"C:\Program Files\Hangar App\hangar.exe"
+        } else {
+            "/opt/Hangar App/hangar"
+        };
+        let literal = serde_json::Value::from(path).to_string();
+        for script in [
+            kode_script(Path::new(path)).unwrap(),
+            cline_script(Path::new(path)).unwrap(),
+        ] {
+            assert!(script.contains(&literal), "{script}");
+            assert!(script.contains("gate-hook"), "{script}");
+        }
+        assert!(cline_script(Path::new(path))
+            .unwrap()
+            .contains(": \"{}\");"));
+        // Kode runs no quoted program path on Windows, so its command names the script only.
+        assert!(kode_hooks().contains(r#"node \"${CLAUDE_PLUGIN_ROOT}/hooks/gate.cjs\""#));
+        let goose: serde_json::Value =
+            serde_json::from_str(&goose_hooks(Path::new(path)).unwrap()).unwrap();
+        let hook = &goose["hooks"]["PreToolUse"][0]["hooks"][0];
+        assert_eq!(hook["on_failure"], "block");
+        let command = hook["command"].as_str().unwrap();
+        assert!(
+            command.ends_with("gate-hook goose pre-tool-use"),
+            "{command}"
+        );
+        assert!(!command.contains('\\'), "{command}");
+    }
+
+    #[test]
+    fn the_openclaw_overlay_includes_the_persons_file_only_when_there_is_one() {
+        let with: serde_json::Value =
+            serde_json::from_str(&openclaw_session(Some("u.json"), "gate", "w")).unwrap();
+        assert_eq!(with["$include"], "u.json");
+        assert_eq!(with["plugins"]["load"]["paths"][0], "gate");
+        assert_eq!(with["agents"]["defaults"]["cwd"], "w");
+        let without: serde_json::Value =
+            serde_json::from_str(&openclaw_session(None, "gate", "w")).unwrap();
+        assert!(without.get("$include").is_none());
+        assert!(openclaw_extension().contains("before_tool_call"));
     }
 }

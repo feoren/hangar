@@ -591,6 +591,20 @@ const de = {
     "Änderungen werden in dieser Session vielleicht nicht angehalten: Claude-Code-Einstellungen des Projekts oder deine eigenen schalten Hooks ab oder schränken sie ein.",
   "gate.repoHooks":
     "Änderungen werden in dieser Session nicht angehalten: Der Projektordner bringt eigene Hooks oder Plugins für diesen Agenten mit, die sonst ungeprüft laufen oder Hangars Prüfung umgehen könnten.",
+  "gate.hooksDisabled":
+    "Änderungen werden in dieser Session nicht angehalten: Deine Einstellungen oder die des Projekts schalten die Hooks dieses Agenten ab.",
+  "gate.projectFile":
+    "Änderungen werden in dieser Session nicht angehalten: Im Projekt liegt schon eine Datei dort, wo Hangars Hook hin müsste. Hangar überschreibt sie nicht.",
+  "gate.folderNotTrusted":
+    "Änderungen werden in dieser Session nicht angehalten: Der Agent vertraut diesem Projekt noch nicht. Starte ihn einmal selbst im Hauptordner und bestätige das Vertrauen.",
+  "gate.needsWorktree":
+    "Änderungen werden in dieser Session nicht angehalten: Dieser Agent braucht dafür einen Arbeitsbaum, den Hangar angelegt hat.",
+  "gate.ownConfig":
+    "Änderungen werden in dieser Session nicht angehalten: Die eigenen Einstellungen dieses Agenten würden Hangars Prüfung aushebeln, oder Hangar kann sie nicht sicher lesen.",
+  "gate.needsShell":
+    "Änderungen werden in dieser Session nicht angehalten: Dieser Agent braucht dafür die Shell sh. Installiere Git für Windows.",
+  "gate.timeoutShort":
+    "Ohne Antwort gilt nach {seconds} Sekunden „Nicht erlauben“, länger wartet dieser Agent nicht.",
   "settings.subAgentExcerpts": "Texte von Sub-Agents zeigen",
   "settings.subAgentExcerptsHelp":
     "Zeigt Auftrag, Text und Werkzeugaufrufe jedes Sub-Agents mit ihren Befehlen, Dateipfaden und Webadressen, die ersten Zeilen jedes Ergebnisses und in der Seitenleiste, woran der neueste Aufruf arbeitet. Hangar blendet Schlüssel und Passwörter aus, die es erkennt, kann aber nicht jedes finden. Gespeichert wird nichts. Ausgeschaltet stehen nur die Namen der Werkzeuge und Zahlen da.",
@@ -4341,6 +4355,20 @@ const en: Record<MessageKey, string> = {
     "Edits may not be paused in this session: the project's Claude Code settings or your own switch hooks off or limit them.",
   "gate.repoHooks":
     "Edits are not paused in this session: the project folder brings its own hooks or plugins for this agent, which could otherwise run unchecked or get around Hangar's check.",
+  "gate.hooksDisabled":
+    "Edits are not paused in this session: your settings or the project's switch this agent's hooks off.",
+  "gate.projectFile":
+    "Edits are not paused in this session: the project already has a file where Hangar's hook would go. Hangar does not overwrite it.",
+  "gate.folderNotTrusted":
+    "Edits are not paused in this session: the agent does not trust this project yet. Start it once yourself in the main folder and confirm the trust.",
+  "gate.needsWorktree":
+    "Edits are not paused in this session: for that, this agent needs a worktree that Hangar created.",
+  "gate.ownConfig":
+    "Edits are not paused in this session: this agent's own settings would defeat Hangar's check, or Hangar cannot read them reliably.",
+  "gate.needsShell":
+    "Edits are not paused in this session: for that, this agent needs the sh shell. Install Git for Windows.",
+  "gate.timeoutShort":
+    'Without an answer, it counts as "Don\'t allow" after {seconds} seconds; this agent waits no longer.',
   "settings.subAgentExcerpts": "Show sub-agent text",
   "settings.subAgentExcerptsHelp":
     "Shows each sub-agent's task, text and tool calls with their commands, file paths and web addresses, the first lines of each result, and in the sidebar what the newest call works on. Hangar hides keys and passwords it recognizes, but cannot catch every one. Nothing is stored. When off, only tool names and counts show.",
@@ -8031,6 +8059,20 @@ const el: Record<MessageKey, string> = {
     "Οι αλλαγές ίσως δεν σταματούν σε αυτή τη συνεδρία: ρυθμίσεις του Claude Code του έργου ή του χρήστη απενεργοποιούν ή περιορίζουν τα hooks.",
   "gate.repoHooks":
     "Οι αλλαγές δεν σταματούν σε αυτή τη συνεδρία: ο φάκελος του έργου φέρνει δικά του hooks ή plugins για αυτόν τον πράκτορα, που αλλιώς θα μπορούσαν να τρέξουν χωρίς έλεγχο ή να παρακάμψουν τον έλεγχο του Hangar.",
+  "gate.hooksDisabled":
+    "Οι αλλαγές δεν σταματούν σε αυτή τη συνεδρία: οι ρυθμίσεις σας ή του έργου απενεργοποιούν τα hooks αυτού του πράκτορα.",
+  "gate.projectFile":
+    "Οι αλλαγές δεν σταματούν σε αυτή τη συνεδρία: το έργο έχει ήδη ένα αρχείο στη θέση όπου θα έμπαινε το hook του Hangar. Το Hangar δεν το αντικαθιστά.",
+  "gate.folderNotTrusted":
+    "Οι αλλαγές δεν σταματούν σε αυτή τη συνεδρία: ο πράκτορας δεν εμπιστεύεται ακόμη αυτό το έργο. Ξεκινήστε τον μία φορά μόνοι σας στον κύριο φάκελο και επιβεβαιώστε την εμπιστοσύνη.",
+  "gate.needsWorktree":
+    "Οι αλλαγές δεν σταματούν σε αυτή τη συνεδρία: για αυτό ο πράκτορας χρειάζεται ένα δέντρο εργασίας που δημιούργησε το Hangar.",
+  "gate.ownConfig":
+    "Οι αλλαγές δεν σταματούν σε αυτή τη συνεδρία: οι ρυθμίσεις του ίδιου του πράκτορα θα ακύρωναν τον έλεγχο του Hangar ή το Hangar δεν μπορεί να τις διαβάσει με ασφάλεια.",
+  "gate.needsShell":
+    "Οι αλλαγές δεν σταματούν σε αυτή τη συνεδρία: για αυτό ο πράκτορας χρειάζεται το κέλυφος sh. Εγκαταστήστε το Git για Windows.",
+  "gate.timeoutShort":
+    "Χωρίς απάντηση, μετά από {seconds} δευτερόλεπτα ισχύει «Να μην επιτραπεί»· αυτός ο πράκτορας δεν περιμένει περισσότερο.",
   "settings.subAgentExcerpts": "Εμφάνιση κειμένου υπο-πρακτόρων",
   "settings.subAgentExcerptsHelp":
     "Δείχνει την εργασία, το κείμενο και τις κλήσεις εργαλείων κάθε υπο-πράκτορα με τις εντολές, τις διαδρομές αρχείων και τις διευθύνσεις ιστού τους, τις πρώτες γραμμές κάθε αποτελέσματος και, στην πλευρική στήλη, με τι ασχολείται η πιο πρόσφατη κλήση. Το Hangar κρύβει τα κλειδιά και τους κωδικούς που αναγνωρίζει, αλλά δεν μπορεί να τα εντοπίσει όλα. Τίποτα δεν αποθηκεύεται. Όταν είναι ανενεργό, φαίνονται μόνο τα ονόματα εργαλείων και αριθμοί.",
@@ -11829,6 +11871,20 @@ const es: Record<MessageKey, string> = {
     "En esta sesión puede que los cambios no se detengan: la configuración de Claude Code del proyecto o del usuario desactiva o limita los hooks.",
   "gate.repoHooks":
     "En esta sesión los cambios no se detienen: la carpeta del proyecto trae sus propios hooks o plugins para este agente, que si no podrían ejecutarse sin revisión o eludir la comprobación de Hangar.",
+  "gate.hooksDisabled":
+    "En esta sesión los cambios no se detienen: tus ajustes o los del proyecto desactivan los hooks de este agente.",
+  "gate.projectFile":
+    "En esta sesión los cambios no se detienen: el proyecto ya tiene un archivo donde iría el hook de Hangar. Hangar no lo sobrescribe.",
+  "gate.folderNotTrusted":
+    "En esta sesión los cambios no se detienen: el agente aún no confía en este proyecto. Inícialo una vez tú mismo en la carpeta principal y confirma la confianza.",
+  "gate.needsWorktree":
+    "En esta sesión los cambios no se detienen: para ello este agente necesita un árbol de trabajo creado por Hangar.",
+  "gate.ownConfig":
+    "En esta sesión los cambios no se detienen: los ajustes propios de este agente anularían la comprobación de Hangar, o Hangar no puede leerlos con seguridad.",
+  "gate.needsShell":
+    "En esta sesión los cambios no se detienen: para ello este agente necesita la shell sh. Instala Git para Windows.",
+  "gate.timeoutShort":
+    "Sin respuesta, tras {seconds} segundos cuenta como «No permitir»; este agente no espera más.",
   "settings.subAgentExcerpts": "Mostrar el texto de los subagentes",
   "settings.subAgentExcerptsHelp":
     "Muestra la tarea, el texto y las llamadas a herramientas de cada subagente con sus comandos, rutas de archivo y direcciones web, las primeras líneas de cada resultado y, en la barra lateral, en qué trabaja la llamada más reciente. Hangar oculta las claves y contraseñas que reconoce, pero no puede detectarlas todas. No se guarda nada. Desactivado, solo aparecen los nombres de las herramientas y las cifras.",
@@ -15591,6 +15647,20 @@ const fr: Record<MessageKey, string> = {
     "Les modifications ne sont peut-être pas retenues dans cette session : des réglages de Claude Code du projet ou de l'utilisateur désactivent ou limitent les hooks.",
   "gate.repoHooks":
     "Les modifications ne sont pas retenues dans cette session : le dossier du projet apporte ses propres hooks ou plugins pour cet agent, qui sinon pourraient s'exécuter sans vérification ou contourner le contrôle de Hangar.",
+  "gate.hooksDisabled":
+    "Les modifications ne sont pas retenues dans cette session : vos réglages ou ceux du projet désactivent les hooks de cet agent.",
+  "gate.projectFile":
+    "Les modifications ne sont pas retenues dans cette session : le projet contient déjà un fichier là où le hook de Hangar devrait aller. Hangar ne l'écrase pas.",
+  "gate.folderNotTrusted":
+    "Les modifications ne sont pas retenues dans cette session : l'agent ne fait pas encore confiance à ce projet. Lancez-le une fois vous-même dans le dossier principal et confirmez la confiance.",
+  "gate.needsWorktree":
+    "Les modifications ne sont pas retenues dans cette session : pour cela, cet agent a besoin d'un arbre de travail créé par Hangar.",
+  "gate.ownConfig":
+    "Les modifications ne sont pas retenues dans cette session : les réglages propres à cet agent rendraient le contrôle de Hangar sans effet, ou Hangar ne peut pas les lire de façon sûre.",
+  "gate.needsShell":
+    "Les modifications ne sont pas retenues dans cette session : pour cela, cet agent a besoin du shell sh. Installez Git pour Windows.",
+  "gate.timeoutShort":
+    "Sans réponse, après {seconds} secondes cela vaut « Ne pas autoriser » ; cet agent n'attend pas plus longtemps.",
   "settings.subAgentExcerpts": "Afficher le texte des sous-agents",
   "settings.subAgentExcerptsHelp":
     "Affiche la tâche, le texte et les appels d'outils de chaque sous-agent avec leurs commandes, chemins de fichiers et adresses web, les premières lignes de chaque résultat et, dans la barre latérale, ce sur quoi porte l'appel le plus récent. Hangar masque les clés et mots de passe qu'il reconnaît, mais ne peut pas tous les repérer. Rien n'est enregistré. Désactivé, seuls les noms des outils et les nombres s'affichent.",
@@ -19380,6 +19450,20 @@ const it: Record<MessageKey, string> = {
     "In questa sessione le modifiche potrebbero non venire fermate: impostazioni di Claude Code del progetto o dell'utente disattivano o limitano gli hook.",
   "gate.repoHooks":
     "In questa sessione le modifiche non vengono fermate: la cartella del progetto porta propri hook o plugin per questo agente, che altrimenti potrebbero essere eseguiti senza controllo o aggirare la verifica di Hangar.",
+  "gate.hooksDisabled":
+    "In questa sessione le modifiche non vengono fermate: le tue impostazioni o quelle del progetto disattivano gli hook di questo agente.",
+  "gate.projectFile":
+    "In questa sessione le modifiche non vengono fermate: nel progetto c'è già un file dove andrebbe l'hook di Hangar. Hangar non lo sovrascrive.",
+  "gate.folderNotTrusted":
+    "In questa sessione le modifiche non vengono fermate: l'agente non si fida ancora di questo progetto. Avvialo una volta tu nella cartella principale e conferma la fiducia.",
+  "gate.needsWorktree":
+    "In questa sessione le modifiche non vengono fermate: per questo l'agente ha bisogno di un albero di lavoro creato da Hangar.",
+  "gate.ownConfig":
+    "In questa sessione le modifiche non vengono fermate: le impostazioni proprie di questo agente annullerebbero la verifica di Hangar, oppure Hangar non riesce a leggerle con certezza.",
+  "gate.needsShell":
+    "In questa sessione le modifiche non vengono fermate: per questo l'agente ha bisogno della shell sh. Installa Git per Windows.",
+  "gate.timeoutShort":
+    "Senza risposta, dopo {seconds} secondi vale «Non consentire»; questo agente non aspetta di più.",
   "settings.subAgentExcerpts": "Mostra il testo dei sotto-agenti",
   "settings.subAgentExcerptsHelp":
     "Mostra il compito, il testo e le chiamate agli strumenti di ogni sotto-agente con i loro comandi, percorsi di file e indirizzi web, le prime righe di ogni risultato e, nella barra laterale, su cosa lavora la chiamata più recente. Hangar nasconde le chiavi e le password che riconosce, ma non può individuarle tutte. Non viene salvato nulla. Se disattivato, compaiono solo i nomi degli strumenti e i conteggi.",
@@ -23142,6 +23226,20 @@ const ja: Record<MessageKey, string> = {
     "このセッションでは変更が一時停止されない可能性があります。プロジェクトまたはユーザーの Claude Code 設定がフックを無効にするか制限しています。",
   "gate.repoHooks":
     "このセッションでは変更は一時停止されません。プロジェクトフォルダーにこのエージェント用の独自のフックまたはプラグインがあり、そのままでは確認なしに実行されたり Hangar の確認を回避したりする可能性があるためです。",
+  "gate.hooksDisabled":
+    "このセッションでは変更は一時停止されません。あなたの設定またはプロジェクトの設定で、このエージェントのフックが無効になっています。",
+  "gate.projectFile":
+    "このセッションでは変更は一時停止されません。Hangar のフックを置く場所に、プロジェクトのファイルがすでにあります。Hangar は上書きしません。",
+  "gate.folderNotTrusted":
+    "このセッションでは変更は一時停止されません。このエージェントはまだこのプロジェクトを信頼していません。一度ご自身でメインフォルダーで起動し、信頼を確認してください。",
+  "gate.needsWorktree":
+    "このセッションでは変更は一時停止されません。このエージェントには Hangar が作成した作業ツリーが必要です。",
+  "gate.ownConfig":
+    "このセッションでは変更は一時停止されません。このエージェント独自の設定が Hangar の確認を無効にするか、Hangar が確実に読み取れないためです。",
+  "gate.needsShell":
+    "このセッションでは変更は一時停止されません。このエージェントには sh シェルが必要です。Git for Windows をインストールしてください。",
+  "gate.timeoutShort":
+    "回答がない場合、{seconds} 秒後に「許可しない」とみなされます。このエージェントはそれ以上待ちません。",
   "settings.subAgentExcerpts": "サブエージェントのテキストを表示",
   "settings.subAgentExcerptsHelp":
     "各サブエージェントのタスク、テキスト、ツール呼び出し（コマンド、ファイルパス、Web アドレスを含む）、各結果の最初の数行、そしてサイドバーには最新の呼び出しが扱っている対象を表示します。Hangar は認識できるキーやパスワードを隠しますが、すべてを見つけられるわけではありません。何も保存されません。オフの場合はツール名と数値だけが表示されます。",
@@ -26878,6 +26976,20 @@ const pl: Record<MessageKey, string> = {
     "W tej sesji zmiany mogą nie być wstrzymywane: ustawienia Claude Code projektu lub użytkownika wyłączają lub ograniczają hooki.",
   "gate.repoHooks":
     "W tej sesji zmiany nie są wstrzymywane: folder projektu ma własne hooki lub wtyczki dla tego agenta, które inaczej mogłyby działać bez sprawdzenia lub obejść kontrolę Hangar.",
+  "gate.hooksDisabled":
+    "W tej sesji zmiany nie są wstrzymywane: twoje ustawienia lub ustawienia projektu wyłączają hooki tego agenta.",
+  "gate.projectFile":
+    "W tej sesji zmiany nie są wstrzymywane: w projekcie jest już plik w miejscu, gdzie miałby trafić hook Hangar. Hangar go nie nadpisuje.",
+  "gate.folderNotTrusted":
+    "W tej sesji zmiany nie są wstrzymywane: agent nie ufa jeszcze temu projektowi. Uruchom go raz samodzielnie w folderze głównym i potwierdź zaufanie.",
+  "gate.needsWorktree":
+    "W tej sesji zmiany nie są wstrzymywane: ten agent potrzebuje do tego drzewa roboczego utworzonego przez Hangar.",
+  "gate.ownConfig":
+    "W tej sesji zmiany nie są wstrzymywane: własne ustawienia tego agenta unieważniłyby kontrolę Hangar albo Hangar nie może ich pewnie odczytać.",
+  "gate.needsShell":
+    "W tej sesji zmiany nie są wstrzymywane: ten agent potrzebuje do tego powłoki sh. Zainstaluj Git dla Windows.",
+  "gate.timeoutShort":
+    "Bez odpowiedzi po {seconds} sekundach obowiązuje „Nie zezwalaj”; ten agent nie czeka dłużej.",
   "settings.subAgentExcerpts": "Pokazuj tekst podagentów",
   "settings.subAgentExcerptsHelp":
     "Pokazuje zadanie, tekst i wywołania narzędzi każdego podagenta wraz z ich poleceniami, ścieżkami plików i adresami stron, pierwsze wiersze każdego wyniku, a na pasku bocznym to, czym zajmuje się najnowsze wywołanie. Hangar ukrywa klucze i hasła, które rozpoznaje, ale nie wychwyci wszystkich. Nic nie jest zapisywane. Po wyłączeniu widać tylko nazwy narzędzi i liczby.",
@@ -30595,6 +30707,20 @@ const pt: Record<MessageKey, string> = {
     "Nesta sessão as alterações talvez não sejam pausadas: configurações do Claude Code do projeto ou do usuário desativam ou limitam os hooks.",
   "gate.repoHooks":
     "Nesta sessão as alterações não são pausadas: a pasta do projeto traz hooks ou plugins próprios para este agente, que de outro modo poderiam rodar sem verificação ou contornar a verificação do Hangar.",
+  "gate.hooksDisabled":
+    "Nesta sessão as alterações não são pausadas: as suas configurações ou as do projeto desativam os hooks deste agente.",
+  "gate.projectFile":
+    "Nesta sessão as alterações não são pausadas: o projeto já tem um arquivo onde o hook do Hangar ficaria. O Hangar não o sobrescreve.",
+  "gate.folderNotTrusted":
+    "Nesta sessão as alterações não são pausadas: o agente ainda não confia neste projeto. Inicie-o uma vez você mesmo na pasta principal e confirme a confiança.",
+  "gate.needsWorktree":
+    "Nesta sessão as alterações não são pausadas: para isso, este agente precisa de uma árvore de trabalho criada pelo Hangar.",
+  "gate.ownConfig":
+    "Nesta sessão as alterações não são pausadas: as configurações próprias deste agente anulariam a verificação do Hangar, ou o Hangar não consegue lê-las com segurança.",
+  "gate.needsShell":
+    "Nesta sessão as alterações não são pausadas: para isso, este agente precisa do shell sh. Instale o Git para Windows.",
+  "gate.timeoutShort":
+    "Sem resposta, após {seconds} segundos vale «Não permitir»; este agente não espera mais.",
   "settings.subAgentExcerpts": "Mostrar o texto dos subagentes",
   "settings.subAgentExcerptsHelp":
     "Mostra a tarefa, o texto e as chamadas de ferramentas de cada subagente com seus comandos, caminhos de arquivo e endereços da web, as primeiras linhas de cada resultado e, na barra lateral, no que a chamada mais recente está trabalhando. O Hangar oculta as chaves e senhas que reconhece, mas não consegue pegar todas. Nada é salvo. Desativado, aparecem só os nomes das ferramentas e números.",
@@ -34326,6 +34452,20 @@ const ru: Record<MessageKey, string> = {
     "В этой сессии изменения могут не приостанавливаться: настройки Claude Code проекта или пользователя отключают или ограничивают хуки.",
   "gate.repoHooks":
     "В этой сессии изменения не приостанавливаются: в папке проекта есть собственные хуки или плагины для этого агента, которые иначе могли бы запускаться без проверки или обходить проверку Hangar.",
+  "gate.hooksDisabled":
+    "В этой сессии изменения не приостанавливаются: ваши настройки или настройки проекта отключают хуки этого агента.",
+  "gate.projectFile":
+    "В этой сессии изменения не приостанавливаются: в проекте уже есть файл там, где должен быть хук Hangar. Hangar его не перезаписывает.",
+  "gate.folderNotTrusted":
+    "В этой сессии изменения не приостанавливаются: агент ещё не доверяет этому проекту. Один раз запустите его сами в главной папке и подтвердите доверие.",
+  "gate.needsWorktree":
+    "В этой сессии изменения не приостанавливаются: для этого агенту нужно рабочее дерево, созданное Hangar.",
+  "gate.ownConfig":
+    "В этой сессии изменения не приостанавливаются: собственные настройки этого агента обошли бы проверку Hangar, или Hangar не может надёжно их прочитать.",
+  "gate.needsShell":
+    "В этой сессии изменения не приостанавливаются: для этого агенту нужна оболочка sh. Установите Git для Windows.",
+  "gate.timeoutShort":
+    "Без ответа через {seconds} секунд считается «Не разрешать»: этот агент не ждёт дольше.",
   "settings.subAgentExcerpts": "Показывать текст субагентов",
   "settings.subAgentExcerptsHelp":
     "Показывает задачу, текст и вызовы инструментов каждого субагента с их командами, путями к файлам и веб-адресами, первые строки каждого результата, а в боковой панели то, над чем работает последний вызов. Hangar скрывает ключи и пароли, которые распознаёт, но не может найти все. Ничего не сохраняется. Если выключено, видны только названия инструментов и числа.",
@@ -38029,6 +38169,20 @@ const tr: Record<MessageKey, string> = {
     "Bu oturumda değişiklikler duraklatılmayabilir: projenin veya kullanıcının Claude Code ayarları hook'ları kapatıyor veya sınırlıyor.",
   "gate.repoHooks":
     "Bu oturumda değişiklikler duraklatılmıyor: proje klasörünün bu ajan için kendi hook'ları veya eklentileri var; aksi halde bunlar denetlenmeden çalışabilir veya Hangar'ın denetimini atlatabilirdi.",
+  "gate.hooksDisabled":
+    "Bu oturumda değişiklikler duraklatılmıyor: sizin veya projenin ayarları bu ajanın hook'larını kapatıyor.",
+  "gate.projectFile":
+    "Bu oturumda değişiklikler duraklatılmıyor: Hangar'ın hook'unun gireceği yerde projede zaten bir dosya var. Hangar üzerine yazmaz.",
+  "gate.folderNotTrusted":
+    "Bu oturumda değişiklikler duraklatılmıyor: ajan bu projeye henüz güvenmiyor. Onu bir kez ana klasörde kendiniz başlatıp güveni onaylayın.",
+  "gate.needsWorktree":
+    "Bu oturumda değişiklikler duraklatılmıyor: bunun için bu ajanın Hangar'ın oluşturduğu bir çalışma ağacına ihtiyacı var.",
+  "gate.ownConfig":
+    "Bu oturumda değişiklikler duraklatılmıyor: bu ajanın kendi ayarları Hangar'ın denetimini boşa çıkarırdı veya Hangar onları güvenle okuyamıyor.",
+  "gate.needsShell":
+    "Bu oturumda değişiklikler duraklatılmıyor: bunun için bu ajanın sh kabuğuna ihtiyacı var. Windows için Git kurun.",
+  "gate.timeoutShort":
+    'Yanıt verilmezse {seconds} saniye sonra "İzin verme" sayılır; bu ajan daha uzun beklemez.',
   "settings.subAgentExcerpts": "Alt ajan metnini göster",
   "settings.subAgentExcerptsHelp":
     "Her alt ajanın görevini, metnini ve araç çağrılarını komutları, dosya yolları ve web adresleriyle birlikte, her sonucun ilk satırlarını ve kenar çubuğunda en yeni çağrının neyle uğraştığını gösterir. Hangar tanıdığı anahtarları ve parolaları gizler, ancak hepsini yakalayamaz. Hiçbir şey kaydedilmez. Kapalıyken yalnızca araç adları ve sayılar görünür.",
@@ -41691,6 +41845,16 @@ const zh: Record<MessageKey, string> = {
     "此会话中的修改可能不会暂停：项目或用户的 Claude Code 设置关闭或限制了钩子。",
   "gate.repoHooks":
     "此会话中的修改不会暂停：项目文件夹自带此代理的钩子或插件，否则它们可能在未经检查的情况下运行或绕过 Hangar 的检查。",
+  "gate.hooksDisabled": "此会话中的修改不会暂停：你的设置或项目的设置关闭了此代理的钩子。",
+  "gate.projectFile":
+    "此会话中的修改不会暂停：项目中已有文件位于 Hangar 钩子应放置的位置。Hangar 不会覆盖它。",
+  "gate.folderNotTrusted":
+    "此会话中的修改不会暂停：此代理尚未信任该项目。请先在主文件夹中自行启动一次并确认信任。",
+  "gate.needsWorktree": "此会话中的修改不会暂停：此代理需要由 Hangar 创建的工作树。",
+  "gate.ownConfig":
+    "此会话中的修改不会暂停：此代理自身的设置会使 Hangar 的检查失效，或 Hangar 无法可靠读取这些设置。",
+  "gate.needsShell": "此会话中的修改不会暂停：此代理需要 sh shell。请安装 Git for Windows。",
+  "gate.timeoutShort": "如果不回答，{seconds} 秒后视为“不允许”；此代理不会等待更久。",
   "settings.subAgentExcerpts": "显示子代理文本",
   "settings.subAgentExcerptsHelp":
     "显示每个子代理的任务、文本和工具调用（包括其命令、文件路径和网址）、每个结果的前几行，并在侧边栏显示最新调用正在处理的内容。Hangar 会隐藏它能识别的密钥和密码，但无法全部发现。不会保存任何内容。关闭时只显示工具名称和数字。",

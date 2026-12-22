@@ -532,6 +532,12 @@ describe("gateHint", () => {
     expect(gateHint("hookFiles", t)).toBe(t("gate.hookFiles"));
     expect(gateHint("repoSettings", t)).toBe(t("gate.repoSettings"));
     expect(gateHint("repoHooks", t)).toBe(t("gate.repoHooks"));
+    expect(gateHint("hooksDisabled", t)).toBe(t("gate.hooksDisabled"));
+    expect(gateHint("projectFile", t)).toBe(t("gate.projectFile"));
+    expect(gateHint("folderNotTrusted", t)).toBe(t("gate.folderNotTrusted"));
+    expect(gateHint("needsWorktree", t)).toBe(t("gate.needsWorktree"));
+    expect(gateHint("ownConfig", t)).toBe(t("gate.ownConfig"));
+    expect(gateHint("needsShell", t)).toBe(t("gate.needsShell"));
     expect(gateHint("active", t)).toBeNull();
     expect(gateHint("none", t)).toBeNull();
     expect(gateHint(undefined, t)).toBeNull();

@@ -136,3 +136,11 @@ describe("GateCard for a held shell command", () => {
     expect(html).toMatch(/aria-disabled="true"[^>]*>Block</u);
   });
 });
+
+describe("GateCard for an agent that waits less than the person has", () => {
+  it("names the agent's own time, and Hangar's ten minutes for a long one", () => {
+    expect(render({ ...held, answerWithinSecs: 100 })).toContain("100 seconds");
+    expect(render({ ...held, answerWithinSecs: 570 })).not.toContain("570");
+    expect(render(held)).not.toContain("seconds");
+  });
+});

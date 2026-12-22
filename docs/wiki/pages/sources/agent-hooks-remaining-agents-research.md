@@ -163,3 +163,9 @@ are fail open on crash or timeout.
 > (seen at a probe endpoint with Node 26.13.1, recorded in
 > `raw/2026-11-12-pi-gate-live-measurement.md`), which Hangar's endpoint refuses as a browser
 > request; the extension uses `node:http` instead, which sends no `Origin` or `Sec-Fetch-*` header.
+
+> [!warning] Contradiction
+> This research says Kode 2.2.1 documents no hooks and Goose offers no per-session route.
+> [[agent-gate-end-to-end-measurement]] ran both: Kode takes Claude Code style hooks from
+> `--plugin-dir`, and Goose takes a project plugin in the session's worktree. The measurement
+> holds; see [[agent-gate-adapters]].

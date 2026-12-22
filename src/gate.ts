@@ -137,6 +137,8 @@ export interface GateAgent {
 
 /** One edit or shell command waiting for the person's answer (Rust: `PendingDecision`). */
 export interface PendingDecision {
+  /** Set when the agent gives up on a held call before Hangar would (Qwen Code, Cline). */
+  answerWithinSecs?: number;
   /** Unique per app run. */
   id: number;
   /** The waiting session. */
@@ -541,6 +543,18 @@ export function gateHint(status: GateStatus | undefined, t: Translate): string |
       return t("gate.repoSettings");
     case "repoHooks":
       return t("gate.repoHooks");
+    case "hooksDisabled":
+      return t("gate.hooksDisabled");
+    case "projectFile":
+      return t("gate.projectFile");
+    case "folderNotTrusted":
+      return t("gate.folderNotTrusted");
+    case "needsWorktree":
+      return t("gate.needsWorktree");
+    case "ownConfig":
+      return t("gate.ownConfig");
+    case "needsShell":
+      return t("gate.needsShell");
     case "active":
     case "none":
     case undefined:

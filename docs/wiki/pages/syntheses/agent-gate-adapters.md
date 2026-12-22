@@ -1,13 +1,13 @@
 ---
-title: "Agent gate adapters: Codex, Gemini, Copilot, Qwen, Pi, Oh My Pi, OpenCode and Droid"
+title: "Agent gate adapters: how each agent CLI gets Hangar's gate"
 type: synthesis
-tags: [gate, hooks, team, codex, gemini, copilot, qwen, pi, omp, opencode, droid, catalog, helper]
-sources: ["[[agent-hooks-per-session-research]]", "[[agent-hooks-remaining-agents-research]]", "[[gate-hook-helper-measurement]]", "[[codex-gate-live-measurement]]", "[[opencode-gate-live-measurement]]", "[[pi-gate-live-measurement]]", "[[copilot-gate-live-measurement]]", "[[opencode2-and-gemini-gate-findings]]", "[[opencode2-gate-live-measurement]]", "[[agent-hooks-cursor-cline-gemini-opencode2-research]]", "[[cursor-gate-live-measurement]]", "[[claude-http-hook-measurement]]", "[[mixed-team-live-measurement]]", "[[claude-repo-settings-hooks-measurement]]", "[[codex-shell-environment-measurement]]", "[[opencode-pi-project-plugins-measurement]]"]
+tags: [gate, hooks, team, codex, gemini, copilot, qwen, pi, omp, opencode, droid, vibe, crush, kode, goose, openclaw, cline, antigravity, catalog, helper]
+sources: ["[[agent-hooks-per-session-research]]", "[[agent-hooks-remaining-agents-research]]", "[[gate-hook-helper-measurement]]", "[[codex-gate-live-measurement]]", "[[opencode-gate-live-measurement]]", "[[pi-gate-live-measurement]]", "[[copilot-gate-live-measurement]]", "[[opencode2-and-gemini-gate-findings]]", "[[opencode2-gate-live-measurement]]", "[[agent-hooks-cursor-cline-gemini-opencode2-research]]", "[[cursor-gate-live-measurement]]", "[[claude-http-hook-measurement]]", "[[mixed-team-live-measurement]]", "[[claude-repo-settings-hooks-measurement]]", "[[codex-shell-environment-measurement]]", "[[opencode-pi-project-plugins-measurement]]", "[[agent-gate-end-to-end-measurement]]"]
 created: 2026-11-12
-updated: 2026-12-09
+updated: 2026-12-22
 ---
 
-# Agent gate adapters: Codex, Gemini, Copilot, Qwen, Pi, Oh My Pi, OpenCode and Droid
+# Agent gate adapters: how each agent CLI gets Hangar's gate
 
 How Hangar's agent gate ([[team-service-v1]] step B) reaches one session of each agent CLI, so
 that the CLI can be a team session ([[0008-private-and-team-sessions]]). The recipes follow
@@ -18,20 +18,33 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
 (helper), `agent_catalog.rs` (`HookFormat`), `agent_catalog.toml` (flags).
 
 > [!note] What is offered
-> Team-capable besides Claude Code: **Codex CLI** from 0.167.2 ([[codex-gate-live-measurement]]),
-> **Copilot CLI** from 1.0.114 ([[copilot-gate-live-measurement]]), **OpenCode** 1.x from 1.19.5
-> ([[opencode-gate-live-measurement]]) and 2.x from 2.3.2 with a V2 plugin folder and
-> `--standalone` ([[opencode2-gate-live-measurement]]; 2.0.0 to 2.3.1 unmeasured, `version_gap`)
-> and **Pi** from 1.5.2
-> ([[pi-gate-live-measurement]]; live Pi process with a scripted model, as both stored sign-ins
-> had expired). Qwen Code, Oh My Pi and Droid have their recipe built and tested, but
-> `measured = false` keeps them off until each one is run live once (owner's decision: measure
-> first; they are not installed on the measuring machine). Gemini CLI's recipe cannot work from
-> 0.60.0: the system settings file must be owned by an administrator
-> ([[opencode2-and-gemini-gate-findings]], [[agent-hooks-cursor-cline-gemini-opencode2-research]]).
-> **Cursor CLI** from 2026.11.19 is team-capable with a local plugin (`--plugin-dir`, signed in
-> only; [[cursor-gate-live-measurement]]). Cline CLI has no route that leaves the user's setup
-> alone ([[agent-hooks-cursor-cline-gemini-opencode2-research]]).
+> Team-capable besides Claude Code, with the catalog's floor: **Codex CLI** 0.167.2
+> ([[codex-gate-live-measurement]]), **Copilot CLI** 1.0.114 ([[copilot-gate-live-measurement]]),
+> **OpenCode** 1.19.5 ([[opencode-gate-live-measurement]]) and 2.3.2 on
+> ([[opencode2-gate-live-measurement]]; 2.0.0 to 2.3.1 unmeasured, `version_gap`), **Pi** 1.5.2
+> ([[pi-gate-live-measurement]]), **Cursor CLI** 2026.11.19 ([[cursor-gate-live-measurement]]),
+> and, each run end to end with Hangar's own endpoint ([[agent-gate-end-to-end-measurement]]):
+> **Gemini CLI** 0.74.1, **Qwen Code** 0.27.2, **Droid** 1.38.1, **Mistral Vibe** 3.2.7,
+> **Crush** 1.1.0, **Oh My Pi** 19.8.8, **Kode** 2.2.1, **Goose** 1.64.0, **OpenClaw** 2026.12.17
+> and **Cline CLI** 3.0.77. Droid 0.174.0 passes headless but is below the floor: its terminal
+> interface refuses the dummy key, so it could not be measured.
+>
+> **Antigravity CLI** has its recipe (`measured = false`): only headless `-p` was run, not the
+> terminal interface.
+>
+> macOS and Linux are [UNVERIFIED] for every agent of the second group.
+
+### Not offered, and why
+
+| CLI | Reason (measured unless marked) |
+| --- | --- |
+| Kimi Code 2.10.2 | hooks only in the user's own configuration; no per-session route |
+| Aider | no official hook before an edit. Wrapping its internals through `PYTHONPATH` and `sitecustomize` stopped writes in a measurement; it depends on private functions [owner's decision] |
+| Kiro | hooks only through an agent definition that replaces the person's own [owner's decision] |
+| ForgeCode | no hook that can stop an edit |
+| Codebuff | discontinued on 2026-12-01 according to its npm page and README; the successor Freebuff CLI has no hooks in its source |
+| Amp | loads a project plugin, but a real run needs an account; `tool.call` never seen [UNVERIFIED] |
+| Hermes Agent | the agent runs in one gateway process per profile whose environment is frozen: a session's plugin and token would miss or leak into other sessions |
 
 ## Shape
 
@@ -42,15 +55,11 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
   `create_session` both use `Capabilities::team_ready` (`manager.rs`, `team_ready`): the catalog
   data, the installed version at or above the catalog's `min_version` (from the version query of
   [[0003-program-versions]] and its cache; an unknown version does not count), and no
-  administrator's system settings that the session's file would replace (Gemini CLI, Qwen Code:
+  administrator's system settings that the session's file would replace (Qwen Code:
   the variable already set in Hangar's own environment, or the default file present:
-  `C:\ProgramData\gemini-cli\settings.json`, `/etc/gemini-cli/settings.json`,
-  `/Library/Application Support/GeminiCli/settings.json`; Qwen Code
   `C:\ProgramData\qwen-code\settings.json` from its docs, `/etc/qwen-code/settings.json` and
   `/Library/Application Support/QwenCode/settings.json` by analogy [UNVERIFIED]). Floors:
-  Codex 0.167.2 (measured; the first release with the bypass flag is not known), OpenCode 1.19.5
-  and Pi 1.5.2 (measured), Copilot 1.0.109, Gemini 0.68.0, Qwen 0.27.2, Oh My Pi 18.19.0 (the
-  versions the research read), Droid 0.174.0 (the version the CLI reference names). For OpenCode
+  the versions in the note above. For OpenCode
   an `OPENCODE_CONFIG_CONTENT` already in Hangar's own environment counts like an administrator's
   settings: the session's value would take its place, so OpenCode is not offered then.
   `Capabilities::team_block` names which of these stands in the way (`TeamBlock`); the window
@@ -61,10 +70,24 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
   settings and trust variables too. Without a token they are the user's or an administrator's own
   and stay for private sessions.
 - **One endpoint.** Every format ends at the same loopback endpoint and the same decision logic
-  as Claude Code (`/v1/pre-tool-use`). Qwen Code calls it as an HTTP hook; Gemini CLI, Copilot
-  CLI, Codex CLI and Droid run the helper `hangar gate-hook <agent> <event>`, which turns their
-  hook input into Claude Code's request and the answer back into their own format; Pi, Oh My Pi
-  and OpenCode run Hangar's extension inside the agent, which sends the same request itself.
+  as Claude Code (`/v1/pre-tool-use`). Qwen Code calls it as an HTTP hook; the others with a
+  command hook run the helper `hangar gate-hook <agent> <event>`, which turns their hook input
+  into Claude Code's request and the answer back into their own format; Pi, Oh My Pi, OpenCode
+  and OpenClaw run Hangar's extension inside the agent, which sends the same request itself.
+- **Browser requests are refused.** An `Origin` or any `Sec-Fetch-*` header gets 403, with one
+  exception on the two `/json` routes Qwen Code calls: `sec-fetch-mode: cors` alone, which
+  Node's `fetch` adds. A browser never sends it without `Sec-Fetch-Site`, and a cross-origin
+  POST always carries `Origin`.
+- **Agents that stop waiting first.** Qwen Code lets the tool run after 60 s without an answer,
+  Cline after 120 s: Hangar answers these sessions with its own deny after 55 s and 100 s
+  (`PendingDecision.answerWithinSecs`, the card says so); OpenClaw blocks after 600 s and is
+  answered after 570 s.
+- **One time limit per tool call.** A call that names several files gets one limit for all of
+  them (helper 100 s for Cline, 630 s else; in-process extensions 630 s, OpenClaw 570 s; Qwen's
+  calls name one file). When it is up the call is denied; a file not asked about never counts as
+  allowed.
+- **An edit whose file is unknown is blocked.** A known edit tool in whose input Hangar finds no
+  path is refused by the helper (second group), the `/json` route and the extensions.
 - **Token only in the environment.** `HANGAR_HOOK_TOKEN` for HTTP hooks (header interpolation),
   `HANGAR_GATE=<port>:<token>` for the helper and the in-process extensions (a neutral name:
   Gemini CLI may strip names with TOKEN, KEY, AUTH, and a Codex shell environment policy with
@@ -84,15 +107,18 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
   `remove_dir_all` does not descend into reparse points).
 - **Arguments before the user's.** `GateLaunch.prepend` puts global options before the profile's
   arguments, because Codex's may start with a subcommand (`resume --last`).
-- **Conflicts.** A profile that already sets `QWEN_CODE_SYSTEM_SETTINGS_PATH` or
-  `GEMINI_CLI_SYSTEM_SETTINGS_PATH` gets no gate (`ProfileSettings`), as Claude Code with its own
+- **Conflicts.** A profile that already sets `QWEN_CODE_SYSTEM_SETTINGS_PATH` gets no gate (`ProfileSettings`), as Claude Code with its own
   `--settings`. Copilot plugin folders add up and never conflict. A Codex profile or resume
   argument `-c`/`--config` that sets `hooks` or `hooks.PreToolUse` conflicts: it names the key of
   Hangar's layer and, coming later, would replace it [UNVERIFIED last wins, so treated as a
   conflict]. Pi `-e` extensions add up and never conflict; Oh My Pi conflicts with the user's
   `--trusted-extension` (refused next to `-e`), OpenCode with a profile's
   `OPENCODE_CONFIG_CONTENT`, Droid with the user's own `--settings`. A variable counts whether
-  the profile keeps it plain (`env`) or in the keychain (`secret_env`).
+  the profile keeps it plain (`env`) or in the keychain (`secret_env`). Start arguments that
+  would take the gate away conflict too: Qwen `--safe-mode`, `--bare`, `--sandbox`; Gemini
+  `--skip-trust`, `--sandbox` or `GEMINI_SANDBOX`; Crush `--clean`, `--cwd`, `--host`;
+  Antigravity `--server`; Kode `--cwd`; Cline `--cwd`, `--config`, `--data-dir`, `--zen`,
+  `--acp`; OpenClaw anything but its local mode, and `--profile`, `--dev`, `--container`.
 
 > [!note] Shell commands
 > Since [[0010-command-guard]] Claude Code's matcher also names `Bash` and `PowerShell`; the Pi
@@ -108,8 +134,8 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
 
 | CLI | Format | What the start gets | Edit tools |
 | --- | --- | --- | --- |
-| Qwen Code | `qwen_system_settings` | env `QWEN_CODE_SYSTEM_SETTINGS_PATH=<folder>/qwen-settings.json`, `HANGAR_HOOK_TOKEN` | matcher `^(write_file\|edit)$` |
-| Gemini CLI | `gemini_system_settings` | env `GEMINI_CLI_SYSTEM_SETTINGS_PATH=<folder>/gemini-settings.json`, `GEMINI_CLI_TRUST_WORKSPACE=true`, `HANGAR_GATE` | matcher `write_file\|replace` |
+| Qwen Code | `qwen_system_settings` | env `QWEN_CODE_SYSTEM_SETTINGS_PATH=<folder>/qwen-settings.json`, `HANGAR_HOOK_TOKEN` | matcher `^(write_file\|edit\|notebook_edit)$` |
+| Gemini CLI | `gemini_project_settings` | worktree `.gemini/settings.json`, env `GEMINI_CLI_TRUST_WORKSPACE=true`, `HANGAR_GATE` | matcher `write_file\|replace` |
 | Copilot CLI | `copilot_plugin` | argv `--plugin-dir <folder>/copilot-plugin` first, `HANGAR_GATE` | matcher `edit\|create\|apply_patch` |
 | Codex CLI | `codex_config_flags` | argv `--dangerously-bypass-hook-trust -c hooks.PreToolUse=[...]` first, `HANGAR_GATE` | matcher `apply_patch` |
 | Pi | `pi_extension` | argv `-e <folder>/hangar-gate.ts` first, `HANGAR_GATE` | `write`, `edit` in the extension |
@@ -118,16 +144,27 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
 | OpenCode 2.x | `opencode_plugin` (version 2.0.0 or later) | argv `--standalone` first, env `OPENCODE_CONFIG_CONTENT={"plugins":["file:///<folder>/hangar-gate"]}` (folder with `index.ts`), `HANGAR_GATE` | `write`, `edit`, `multiedit`, `patch`, `apply_patch` and the shell tool `shell` in the plugin |
 | Droid | `droid_settings` | argv `--settings <folder>/droid-settings.json` first, `HANGAR_GATE` | matcher `Edit\|Create\|ApplyPatch` |
 | Cursor CLI | `cursor_plugin` | argv `--plugin-dir <folder>/cursor-plugin` first, `HANGAR_GATE` | matcher `Write\|Delete` |
+| Mistral Vibe | `vibe_hooks` | argv `--add-dir <folder>/vibe` first (with `.vibe/hooks.toml`), `HANGAR_GATE` | `write_file`, `edit`, `search_replace` |
+| Crush | `crush_plugin` | worktree `.crush/plugins/hangar-gate/`, env `CRUSH_CLIENT_SERVER=0`, `HANGAR_GATE` | `write`, `edit`, `multiedit`, `download`, `lsp_replace_symbol`; `lsp_rename` blocked |
+| Antigravity CLI | `antigravity_hooks` | argv `--no-server --add-dir <folder>/agy` first (with `.agents/hooks.json`), `HANGAR_GATE` | matcher `write_file\|edit_file` |
+| Kode | `kode_plugin` | argv `--plugin-dir <folder>/kode` first, `HANGAR_GATE` | matcher `Write\|Edit\|MultiEdit\|NotebookEdit` |
+| Goose | `goose_plugin` | worktree `.agents/plugins/hangar-gate/`, `HANGAR_GATE`, `PATH` with Git's `bin` where it held no `sh` | every tool; the endpoint passes the others |
+| OpenClaw | `openclaw_plugin` | env `OPENCLAW_CONFIG_PATH=<folder>/openclaw/session.json`, `OPENCLAW_STATE_DIR`, `OPENCLAW_INCLUDE_ROOTS`, `HANGAR_GATE` | `write`, `edit`, `apply_patch`, shell `exec` in the plugin |
+| Cline CLI | `cline_hook` | worktree `.cline/hooks/PreToolUse.mjs`, env `CLINE_SESSION_BACKEND_MODE=local`, `CLINE_TRUST_WORKSPACE=1` (conditions below), `HANGAR_GATE` | every tool; the endpoint passes the others |
 
 - **Qwen Code.** The settings file has Claude Code's shape: `hooks.PreToolUse` with one `http`
   hook to `http://127.0.0.1:<port>/v1/pre-tool-use/json`, `timeout` 660, header
   `Authorization: Bearer ${HANGAR_HOOK_TOKEN}`, `allowedEnvVars`; `UserPromptSubmit` to
-  `/v1/user-prompt-submit/json` for context. The `/json` routes answer "no decision" with `{}`
+  `/v1/user-prompt-submit/json` for context. `notebook_edit` names its file in `notebook_path`. The `/json` routes answer "no decision" with `{}`
   instead of the empty body Claude Code gets, because Qwen reads a body only as JSON; decisions
   carry `hookSpecificOutput.hookEventName`. Content type is always `application/json`.
 - **Gemini CLI.** `hooks.BeforeTool`, one `command` hook named `hangar-gate`, `timeout` 660000 ms,
   command `& '<exe>' gate-hook gemini before-tool` (PowerShell on Windows) or
-  `"<exe>" gate-hook gemini before-tool` (`bash -c` elsewhere).
+  `"<exe>" gate-hook gemini before-tool` elsewhere, in the worktree's `.gemini/settings.json`.
+  Offered only when all hold (`gemini_trust.rs`): the project has no settings file of its own
+  there; the person already trusts the main folder in Gemini or switched folder trust off; no
+  settings file switches hooks off or disables `hangar-gate`. A file that cannot be read counts
+  against the gate. With `--skip-trust` the project's hooks never run, without a word.
 - **Copilot CLI.** `plugin.json` (`name` `hangar-gate`, `hooks` = `hooks.json`) and `hooks.json`
   (`version` 1, `preToolUse` with `exec` = the Hangar executable, `args` =
   `[gate-hook, copilot, pre-tool-use]`, `timeoutSec` 660). No shell, so the path needs no quoting.
@@ -152,8 +189,12 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
   browser. A deny returns `{ block: true, reason }`; an "ask" opens Pi's own confirmation when
   there is a UI and blocks otherwise; an aborted turn aborts the request (the card goes away).
   Through npm's `pi.cmd` the file path must pass the cmd.exe check, else `Launcher`. Oh My Pi's
-  hashline `edit` mode puts paths in `[PATH#TAG]` headers that the extension does not read
-  [UNVERIFIED shape]; it stays unmeasured.
+  other `edit` modes name their files in `input` (`@@:open <path>`, the default `sloppy` mode;
+  `*** Edit File:`; `# <path>` sections of `magic`) or in `edits[].rename`; the extension reads
+  all of them and blocks an `edit` in which it finds no file. Oh My Pi ends a `tool_call`
+  handler after 30 s: Hangar adds `--config hangar-gate.yml`
+  (`extensionHandlers.toolCallTimeoutMs: 660000`). Project code under `.omp/` (extensions,
+  hooks, tools, commands, or named in its settings) counts as `repoHooks`.
 - **OpenCode.** The same core with `opencode.js`: a `tool.execute.before` hook for `write`,
   `edit`, `multiedit`, `patch` and `apply_patch` (measured: `write` with an absolute `filePath`).
   Paths are taken as given; patch text is read only for `patch` and `apply_patch`, from
@@ -165,19 +206,89 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
   scripts with the session's environment. With the inline configuration the session folder holds
   only the plugin file and the user's own plugins still load (measured).
 - **Droid.** `droid-settings.json` with `hooks.PreToolUse`, matcher `Edit|Create|ApplyPatch`, one
-  `command` hook `"<exe>" gate-hook droid pre-tool-use` (double quoted path, read the same by
-  cmd.exe and a POSIX shell; which shell Droid uses on Windows is not documented), `timeout` 660 s.
-  Whether `--settings` carries `hooks` in the interactive REPL is undocumented.
+  `command` hook `"<exe>" gate-hook droid pre-tool-use`, `timeout` 660 s.
+- **Mistral Vibe.** Vibe reads `.vibe/hooks.toml` of every `--add-dir` folder. The command runs in
+  Git's bash when Vibe finds one, else in PowerShell, and Hangar quotes for the one it will be.
+  Tool names arrive with a namespace (`file_system.write_file`). The added folder is part of the
+  agent's context and writable to it. The hook is `strict = true`: without it Vibe writes when
+  the hook does not start (measured with the helper removed).
+- **Crush.** A project plugin, a shell script Crush reads with its own interpreter:
+  `hook add PreToolUse --matcher .. --command '"<exe>" gate-hook crush pre-tool-use' --timeout
+  660 --on-error deny`; deny `{"version":1,"decision":"deny","reason":..}`. `lsp_rename` names a
+  symbol and no file, so it is refused with a hint. A project cannot take the hook away: Crush
+  appends the hooks of every configuration and `hook remove` reaches only its own file
+  (measured with `crushrc`, four forms of `.crush.json` and a second project plugin).
+- **Antigravity CLI.** Input `{cwd, toolCall: {name, args: {Path, ..}}}`; only a JSON deny with
+  exit 0 blocks. The agent can edit the hook folder it was given.
+- **Kode.** A plugin folder (`.kode-plugin/plugin.json`, `hooks/hooks.json`, `hooks/gate.cjs`).
+  The hook command is `node "${CLAUDE_PLUGIN_ROOT}/hooks/gate.cjs"`: on Windows a command with a
+  quoted program path does not run and the edit goes through without a word. Deny by exit 2 with
+  the reason on stderr. The project's own hooks are added to the plugin's and any exit 2
+  blocks: a project with `disableAllHooks` and an allowing hook did not get past the gate
+  (measured).
+- **Goose.** A project plugin whose command Goose runs with `sh -c`; without `sh` no hook runs, so
+  Hangar appends Git's `bin` to the session's `PATH` or does not offer the session
+  (`needsShell`). `on_failure: "block"`. Deny `{"decision":"block","reason":..}` (Claude Code's
+  answer is not understood). Goose records every plugin it finds in the person's `config.yaml`
+  (`plugins.<path>.enabled`), one entry per worktree; Hangar never changes that file, and a plugin
+  switched off there for this worktree means no gate (`ownConfig`). Goose writes a long path as
+  a YAML complex key (`? <path>`); an entry Hangar cannot read for certain counts as off.
+- **OpenClaw.** The overlay `$include`s the person's `openclaw.json` (left out when there is
+  none), loads Hangar's plugin and sets `agents.defaults.cwd` to the session's folder;
+  `OPENCLAW_STATE_DIR` keeps the person's state. Not offered (`ownConfig`) when their file sets a
+  working folder per agent, includes further files, switches plugins off, blocks or does not
+  allow `hangar-gate`, or is not plain JSON with comments. A normal OpenClaw session works in
+  `~/.openclaw/workspace`, not in the folder it was started in. Paths are resolved as OpenClaw
+  does (`~`, `file://`, `/c/` and `/mnt/c/` on Windows); for a leading `@` both readings are
+  asked. OpenClaw's two repairs of a garbled path (a trailing `</arg_value>>`, `.docodex` for
+  `.docx`) are asked about as further readings.
+- **Cline CLI.** `.cline/hooks/PreToolUse.mjs`; allow `{}`, deny
+  `{"context":..,"overrideInput":{"path":"","hangar_denied":..}}` (`cancel` would end the run).
+  Trusting a folder loads its rules, hooks and plugins, so `CLINE_TRUST_WORKSPACE=1` is set only
+  when the person's `trusted-workspaces.json` names the main folder and the worktree brings no
+  hooks or plugins of its own; otherwise Cline asks its own question, and does not run without
+  a yes.
+
+### Files in the worktree
+
+Gemini CLI, Crush, Goose and Cline take hooks for one session from the project only
+(`worktree_hooks.rs`): only in a worktree Hangar made (`needsWorktree`), never over a file that is
+there (`projectFile`), never through a link, hidden from git by a `.gitignore` written first, no
+port or token inside. Each file appears whole (temporary file, then linked into place), and the
+`.gitignore` starts with `# Hangar's agent gate`. The sessions of one worktree share them; when
+the last one ends, only what Hangar wrote goes. A crashed run's leftovers go at the next start.
+
+### When the hook itself fails
+
+| Lets the tool run | Blocks |
+| --- | --- |
+| Droid, Kode and Cline when the helper crashes or is missing; Qwen Code when the endpoint is gone; the other command hooks without a switch (first group, see Accepted risks) | Goose (`on_failure: "block"`), Mistral Vibe (`strict`), Crush (`--on-error deny`) |
+
+### Sub-agents and interactive runs
+
+Gate asked for a sub-agent's edits and the deny held: Mistral Vibe, Droid, Crush, Gemini CLI,
+Goose, Qwen Code 0.30.9, Cline CLI and Oh My Pi. In Kode the gate was
+asked for the sub-agent's edits and the deny held; the allowed write was then refused by Kode's
+own permission prompt, which a sub-agent does not inherit a bypass for. OpenClaw's terminal in
+local mode, the only mode offered, listed no `sessions_spawn` tool in the measurement, so no
+sub-agent was run there. Not measured: Qwen Code 0.27.2.
+
+The terminal interface was run for Mistral Vibe, Droid 1.38.1, Crush, Gemini CLI, Goose, both
+Qwen Code versions, Oh My Pi, Kode, OpenClaw and Cline CLI. A deny given after 540 s still held,
+one-shot in Droid, Mistral Vibe, Crush, Gemini CLI, Goose and Oh My Pi and in the terminal
+interface in Kode.
 
 ## The helper `hangar gate-hook`
 
 - `main.rs` branches to `gate_hook::main` before Tauri, so no window, single instance lock or
   plugin starts. The release build is a GUI-subsystem program; measured, cmd.exe, PowerShell and a
   direct start wait for it and pipe stdin and stdout.
-- Input per agent: Gemini CLI, Codex and Droid `tool_name`, `tool_input`, `cwd`; Copilot CLI `toolName`,
+- Input per agent: most `tool_name`, `tool_input`, `cwd` (Goose `working_dir`, Cline
+  `tool_call.{name,input}` and `workspaceRoots`, Antigravity `toolCall`); Copilot CLI `toolName`,
   `toolArgs` (object or JSON string; also the snake case shape of its PascalCase events). Path keys
-  `file_path`, `path`, `filePath`, `absolute_path`; any string field with `*** Begin Patch` (or the
-  whole `toolArgs` string) is read as a patch.
+  `file_path`, `path`, `filePath`, `absolute_path`, `notebook_path`; any string field with
+  `*** Begin Patch` (for the patch tools also one with the file lines alone, which Cline applies;
+  or the whole `toolArgs` string) is read as a patch.
 - Patch: every `*** Add File:`, `*** Update File:`, `*** Delete File:` and `*** Move to:` line, in
   order, without repeats, CRLF and indentation tolerated. Relative paths go to the endpoint with
   the hook's `cwd`; the endpoint resolves them and compares keys with `/` for `\`
@@ -201,13 +312,18 @@ in-process extension and plugin), `gate_service.rs` (install, folders, cleanup),
     measurement showed exit 2 together with JSON can fail open, so the JSON goes with exit 0 [not
     measured for Droid].
   Hangar's "ask" (queue full) stays an ask for Copilot and Droid and becomes a deny that says so
-  for Gemini and Codex, which have no usable ask.
+  for the others, which have no usable ask.
 - Fails open with a line on stderr: no `HANGAR_GATE`, endpoint unreachable, a non-200 answer (an
   ended session's token gives 401), malformed input, input over 16 MiB, stdin not closed within
-  the deadline (read on a thread of its own). Total wait at most 630 s, above Hangar's 600 s
-  decision time and below the hooks' 660 s.
+  the deadline (read on a thread of its own). Total wait at most 630 s (Cline 100 s), above
+  Hangar's decision time and below the agent's own limit. A decision that has not come by then
+  is a deny, not a failure that lets the edit through.
 
 ## New gate states
+
+`hooksDisabled` (Qwen `disableAllHooks`, Gemini `hooksConfig`), `projectFile`,
+`folderNotTrusted`, `needsWorktree`, `ownConfig` and `needsShell` name why a session of the
+second group goes without the gate (above).
 
 `GateStatus` gained `installPath` (the Hangar executable's path holds a character the agent's hook
 shell would read, or needs quotes through a cmd.exe launcher) and `hookFiles` (the session folder
@@ -250,15 +366,9 @@ gate; for the send plan the config counts as unreadable, so no sending). Reasone
   (the user wrote them), and a project hook added while the session runs is not seen. A reviewed
   `hooks.state` trust hash would avoid the bypass altogether, but its hash is not a public
   contract.
-- **Gemini workspace trust.** `GEMINI_CLI_TRUST_WORKSPACE=true` trusts the session's worktree for
-  the session (its `.gemini/settings.json`, `.env` and project hooks) without asking. The same
-  reasoning as for Codex applies: choosing a repository does not review its `.gemini/` hooks and
-  settings, so this is no accepted risk but a precondition. Today it is unreachable (the catalog
-  keeps Gemini at `measured = false`); before Gemini is offered for team sessions, its start must
-  look for project hooks and settings under `.gemini/` the way Codex's does and leave the trust
-  variable out where there are any. Child processes of
-  that Gemini session inherit the variable, so a Gemini CLI started from its shell trusts its own
-  folder too.
+- **Gemini workspace trust.** `GEMINI_CLI_TRUST_WORKSPACE=true` trusts the session's worktree:
+  its `.env` too. It is set only for a repository whose main folder the person already trusts
+  (above). Child processes of the session inherit the variable.
 - **Plugins of the project in the agent's process.** OpenCode and Pi load plugins the working
   folder brings along into the same process as Hangar's gate ([[opencode-pi-project-plugins-measurement]]);
   such a plugin could remove or change `HANGAR_GATE`, patch `node:http` or run commands itself.
@@ -272,9 +382,9 @@ gate; for the send plan the config counts as unreadable, so no sending). Reasone
 - **`HANGAR_GATE` visible to the agent.** The agent's shell commands see `HANGAR_GATE` (port and
   token), as Claude Code's see `HANGAR_HOOK_TOKEN` today. The token only lets that session ask the
   local gate about its own edits; it dies with the process.
-- **System settings.** For Qwen Code and Gemini CLI the session's file would take the place of an
-  administrator's system settings file; Hangar therefore offers neither as a team session where
-  such a file or variable is present (see above).
+- **System settings.** For Qwen Code the session's file would take the place of an
+  administrator's system settings file; Hangar therefore does not offer it where such a file or
+  variable is present (see above).
 - **Fail open and coverage.** Each CLI lets the tool run on a hook error or timeout; shell tools
   write files without a hook path (measured with OpenCode: after two denied writes the model wrote
   the file with PowerShell). The file watcher (claims) stays the second line.
@@ -301,26 +411,24 @@ gate; for the send plan the config counts as unreadable, so no sending). Reasone
 | Helper reads stdin, answers on stdout, exit codes; round trip through cmd.exe, PowerShell and a direct start against a real endpoint | measured, `tests/gate_hook.rs` (debug build) and [[gate-hook-helper-measurement]] (GUI-subsystem probe) |
 | Codex accepts and registers the `-c` value, also through `codex.cmd` | measured with 0.167.2 |
 | Codex runs the hook on a live `apply_patch`; `HANGAR_GATE` in the hook environment; real patch text (LF, paths relative to `cwd`); a JSON deny with exit 0 stops the write, exit 2 does not | measured with 0.167.2 through `codex.cmd`, [[codex-gate-live-measurement]] (probe as hook command; the helper itself in `tests/gate_hook.rs`) |
-| Gemini CLI: system settings file from `GEMINI_CLI_SYSTEM_SETTINGS_PATH` | skipped by 0.70.0 unless an administrator owns the file and its folders, [[opencode2-and-gemini-gate-findings]]; recipe unusable |
+| Gemini CLI: system settings file from `GEMINI_CLI_SYSTEM_SETTINGS_PATH` | skipped by 0.70.0 unless an administrator owns the file and its folders, [[opencode2-and-gemini-gate-findings]]; replaced by the project file |
+| The second group end to end: Gemini CLI, Qwen Code, Droid, Mistral Vibe, Crush, Oh My Pi, Antigravity (headless), Kode, Goose, OpenClaw, Cline | measured, [[agent-gate-end-to-end-measurement]] |
 | Copilot CLI: plugin loads from `--plugin-dir` headless and interactive (only the usual folder trust dialog), `exec` without a shell, `HANGAR_GATE` arrives, `apply_patch` with the patch string in `toolArgs`, deny (exit 2) stops the write, an empty answer lets add and update through | measured with 1.0.114, [[copilot-gate-live-measurement]] |
 | Copilot CLI: `edit` and `create` tool input shapes, first release with `exec` | not measured (the model used `apply_patch` only) |
 | OpenCode 2.x: 1.x plugin named in `OPENCODE_CONFIG_CONTENT` | not called by 2.3.2, a denied write went through, [[opencode2-and-gemini-gate-findings]] |
 | Cursor CLI: `--plugin-dir` plugin with `preToolUse` (signed in), PowerShell hook shell through `cursor-agent.cmd`, `Write`/`Delete` with absolute `file_path`, `workspace_roots` instead of `cwd`, matcher, deny JSON with exit 0, interactive after the workspace trust question, the helper end to end | measured with 2026.11.19, [[cursor-gate-live-measurement]] |
 | OpenCode 2.x: V2 plugin folder in `plugins`, `--standalone`, `execute.before` holds `write`, `edit` and `shell`, nothing installed, headless and TUI | measured with 2.3.2, [[opencode2-gate-live-measurement]] |
-| Qwen Code: HTTP hook from the system settings file, `{}` read as no decision, first release with HTTP hooks | not measured (not installed) |
 | OpenCode: plugin loads from `OPENCODE_CONFIG_DIR/plugins` (with an npm install there) | measured with 1.19.5, three live turns, [[opencode-gate-live-measurement]]; no longer used |
 | OpenCode: plugin loads from an `OPENCODE_CONFIG_CONTENT` `file://` URL without any install, `HANGAR_GATE` and the token arrive, `write` (`filePath`) is held before it runs, a thrown deny stops it, an empty answer lets it run, the user's own plugins in `~/.config/opencode/plugins` still load | measured with 1.19.5, two live turns, [[opencode-gate-live-measurement]] |
 | OpenCode: `edit`, `multiedit`, `apply_patch` argument names; merging with a `plugin` list in the user's `opencode.json` | not measured |
 | Pi: `-e` loads without a trust prompt next to the user's packages, `HANGAR_GATE` and the token arrive, `write` is held before it runs, `{ block: true }` stops it | measured with 1.5.2, live process and scripted model, [[pi-gate-live-measurement]] |
 | Pi: `edit` live, Hangar's "ask" in the TUI, a real model's reaction to the reason | not measured (Node test of the extension in `tests/gate_hook.rs`) |
-| Oh My Pi: `-e` without trust prompt, `tool_call` block, edit modes and their path fields, `node:http` under Bun | not measured (not installed) |
-| Droid: `--settings` carries `hooks` in the REPL, `Edit` and `ApplyPatch` input, JSON deny with exit 0, hook shell on Windows | not measured (not installed); helper round trip through cmd.exe or `sh -c` in `tests/gate_hook.rs` |
 | OpenCode 2.4.4 and Pi 1.8.0: project plugins and extensions load into the gate's process (OpenCode without asking, from every folder above, before Hangar's; Pi after trust, working folder only, after Hangar's `-e`) | measured with `debug config` and `--help`, no session, [[opencode-pi-project-plugins-measurement]] |
 | Mixed team: a Claude Code and a Codex session of two people hold each other's claimed file, each through its own hook path, and the deny stops the edit; Claude Code's context names the Codex teammate's file and reservation | measured live with Claude Code 2.1.330 and Codex 0.171.0 against `hangar-server` 0.5.1, [[mixed-team-live-measurement]]; files and reservations in both directions in `tests/team.rs` |
 
 Minimum versions are enforced from the catalog's `min_version` (see Shape). Context injection
 stays off for the helper CLIs and the in-process extensions until their output shapes are
-measured; Qwen Code gets it through its HTTP prompt hook once it is offered.
+measured; Qwen Code gets it through its HTTP prompt hook.
 
 ## Mixed team: Claude Code and Codex
 

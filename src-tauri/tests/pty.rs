@@ -1932,6 +1932,7 @@ impl LaunchGate for RecordingGate {
         _program: &std::path::Path,
         _args: &[String],
         _version: Option<&str>,
+        _cwd: &std::path::Path,
     ) -> GatePlan {
         self.prepared.lock().unwrap().push(session);
         match agent.id() {

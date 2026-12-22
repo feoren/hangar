@@ -15,6 +15,9 @@ import { OverlapIcon } from "./icons";
 import { Revealed } from "./Revealed";
 import { useArmDelay } from "./useArmDelay";
 
+// Below this an agent's own limit is worth naming instead of Hangar's ten minutes.
+const SHORT_WAIT_SECS = 540;
+
 /**
  * A pending decision of the gate: which session wants to change which file, who else is changing
  * it, and the three answers. It sits at the top of the waiting session's pane, so the input line
@@ -215,7 +218,9 @@ export function GateCard(props: {
         <span className="gate-note">
           {props.more > 0
             ? t("gate.more", { count: props.more })
-            : t(command === null ? "gate.timeout" : "gate.commandTimeout")}
+            : decision.answerWithinSecs !== undefined && decision.answerWithinSecs < SHORT_WAIT_SECS
+              ? t("gate.timeoutShort", { seconds: decision.answerWithinSecs })
+              : t(command === null ? "gate.timeout" : "gate.commandTimeout")}
         </span>
       </div>
     </section>

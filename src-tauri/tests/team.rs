@@ -2482,6 +2482,7 @@ fn codex_start(gate: &DeviceGate, session: u64) -> CodexStart {
         std::path::Path::new("codex.exe"),
         &[],
         Some("0.171.0"),
+        std::path::Path::new(""),
     ));
     assert_eq!(launch.prepend[0], "--dangerously-bypass-hook-trust");
     assert_eq!(launch.prepend[1], "-c");
@@ -2512,6 +2513,7 @@ fn claude_start(gate: &DeviceGate, session: u64) -> ClaudeStart {
         std::path::Path::new("claude.exe"),
         &[],
         None,
+        std::path::Path::new(""),
     ));
     assert_eq!(launch.args[0], "--settings");
     ClaudeStart {

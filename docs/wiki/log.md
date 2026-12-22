@@ -2777,3 +2777,11 @@ Pages changed: [[0011-work-log-and-daily-review]], [[0044-pane-content]], [[0049
 ## [2026-12-22] decision | Two drawings of the second brain, the bodies as a digital model
 The look from before the bodies is back as a choice in the settings (Points of light), pixel for pixel, behind one interface with the new one (Hologram). The bodies lost their natural colors, highlights and soft shading: glass in the design's colors, edges traced from a picture of normals and depth, height lines, a grid or dots on the surface, gas as a raster of lights.
 Pages changed: [[0040-second-brain]].
+
+## [2026-12-22] ingest | Agent gate end to end for eleven more agents
+Measured with Hangar's own endpoint; ten are offered for team sessions, Antigravity waits for its terminal interface. Corrected the older research on Kode and Goose.
+Pages changed: [[agent-gate-end-to-end-measurement]], [[agent-gate-adapters]], [[agent-hooks-remaining-agents-research]], index.
+
+## [2026-12-22] review | Agent gate, rework
+Closed four ways past the gate (Qwen notebooks, Cline's per-file waiting time and bare patches, a Vibe hook that does not start), resolved OpenClaw paths as OpenClaw does, raised Droid's floor to 1.38.1 and documented which agents run a tool when the hook fails.
+Pages changed: [[agent-gate-adapters]], [[agent-gate-end-to-end-measurement]].

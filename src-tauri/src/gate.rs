@@ -49,6 +49,19 @@ pub const EDIT_TOOLS: &[&str] = &[
     "apply_patch",
     "Create",
     "ApplyPatch",
+    // Crush.
+    "write",
+    "multiedit",
+    "download",
+    "lsp_replace_symbol",
+    // Mistral Vibe.
+    "search_replace",
+    // Antigravity CLI.
+    "edit_file",
+    // Cline.
+    "editor",
+    // Qwen Code.
+    "notebook_edit",
 ];
 /// Tools that run a shell command, for the command guard (`command_guard.rs`), each with
 /// `tool_input.command`: Claude Code's `Bash` and `PowerShell` (the names and the `command`
@@ -1035,6 +1048,22 @@ pub fn timeout_reason(path: &str, titles: &[String], reserved: &[ReservedBy]) ->
     )
 }
 
+/// Why an edit is denied when the agent waits less than the person has ([`Gate::answer_within`]).
+pub fn short_timeout_reason(
+    seconds: u32,
+    path: &str,
+    titles: &[String],
+    reserved: &[ReservedBy],
+) -> String {
+    format!(
+        "Hangar: this agent waits only {seconds} seconds and the user has not answered in that \
+         time, so the edit was not made; {}. {} Ask the user before trying again.{}",
+        cause(titles, reserved),
+        facts(path, titles, reserved),
+        reserved_advice(reserved)
+    )
+}
+
 /// Why the agent's own prompt asks instead, when Hangar cannot hold one more edit.
 pub fn full_reason(path: &str, titles: &[String], reserved: &[ReservedBy]) -> String {
     format!(
@@ -1070,6 +1099,13 @@ pub fn command_not_text_reason() -> String {
 pub fn unreadable_call_reason() -> String {
     "Hangar: Hangar could not read this tool call, so it was not made. Write it again without \
      unusual characters (such as a lone surrogate escape) in its command, path or folder."
+        .to_owned()
+}
+
+/// Why a tool call of an edit tool that names no file was not made.
+pub fn unnamed_edit_reason() -> String {
+    "Hangar: the gate finds no file in this edit, so it cannot check it, and it was not made. \
+     Name the file as the edit tool documents it."
         .to_owned()
 }
 
@@ -1119,6 +1155,16 @@ pub fn command_timeout_reason(rules: &[AskRule]) -> String {
         "Hangar: no answer from the user within {} minutes, so this shell command was not run; it \
          matches the user's rules for risky commands. {} Ask the user before trying again.",
         DECISION_TIMEOUT.as_secs() / 60,
+        rule_facts(rules)
+    )
+}
+
+/// [`command_timeout_reason`] for an agent that waits less than the person has.
+pub fn short_command_timeout_reason(seconds: u32, rules: &[AskRule]) -> String {
+    format!(
+        "Hangar: this agent waits only {seconds} seconds and the user has not answered in that \
+         time, so this shell command was not run; it matches the user's rules for risky commands. \
+         {} Ask the user before trying again.",
         rule_facts(rules)
     )
 }
@@ -1822,6 +1868,9 @@ pub struct PendingDecision {
     /// name sub-agents.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub agents: Vec<SubAgentRef>,
+    /// Seconds the person has, for an agent that waits less than [`DECISION_TIMEOUT`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answer_within_secs: Option<u32>,
 }
 
 /// A guard rule as a card and a reason name it.
@@ -2006,6 +2055,8 @@ pub struct Gate<W> {
     next_id: u64,
     next_ticket: u64,
     next_log: u64,
+    /// Sessions whose agent stops waiting before [`DECISION_TIMEOUT`], with the seconds it has.
+    answer_within: HashMap<SessionId, u32>,
 }
 
 impl<W> Default for Gate<W> {
@@ -2020,6 +2071,7 @@ impl<W> Default for Gate<W> {
             next_id: 1,
             next_ticket: 1,
             next_log: 1,
+            answer_within: HashMap::new(),
         }
     }
 }
@@ -2076,6 +2128,7 @@ impl<W> Gate<W> {
         self.tokens.retain(|(holder, _), _| *holder != session);
         self.allowed.remove(&session);
         self.told.remove(&session);
+        self.answer_within.remove(&session);
         let ids: Vec<u64> = self
             .pending
             .iter()
@@ -2127,6 +2180,15 @@ impl<W> Gate<W> {
             .filter_map(|id| self.pending.remove(&id))
             .flat_map(|p| p.resolve(&Outcome::Allow))
             .collect()
+    }
+
+    /// `session`'s agent stops waiting after `seconds`: its decisions expire then.
+    pub fn set_answer_within(&mut self, session: SessionId, seconds: u32) {
+        self.answer_within.insert(session, seconds);
+    }
+
+    pub fn answer_within(&self, session: SessionId) -> Option<u32> {
+        self.answer_within.get(&session).copied()
     }
 
     /// Queues a decision about a shell command the guard matched. The same command of the
@@ -2204,6 +2266,7 @@ impl<W> Gate<W> {
                         }
                     }),
                     agents: agent.iter().cloned().collect(),
+                    answer_within_secs: self.answer_within.get(&session).copied(),
                 },
                 key,
                 titles: Vec::new(),
@@ -2291,6 +2354,7 @@ impl<W> Gate<W> {
                     created_at: now_millis,
                     command: None,
                     agents: agent.iter().cloned().collect(),
+                    answer_within_secs: self.answer_within.get(&session).copied(),
                 },
                 key: conflict.key,
                 titles,
@@ -2392,7 +2456,13 @@ impl<W> Gate<W> {
     /// Nobody answered in time; `None` when it was answered meanwhile.
     pub fn expire(&mut self, id: u64) -> Option<Vec<(W, Outcome)>> {
         let pending = self.pending.remove(&id)?;
-        let reason = pending.reason(timeout_reason, command_timeout_reason);
+        let reason = match pending.decision.answer_within_secs {
+            Some(seconds) => pending.reason(
+                |path, titles, reserved| short_timeout_reason(seconds, path, titles, reserved),
+                |rules| short_command_timeout_reason(seconds, rules),
+            ),
+            None => pending.reason(timeout_reason, command_timeout_reason),
+        };
         Some(pending.resolve(&Outcome::Deny(reason)))
     }
 
@@ -4492,5 +4562,11 @@ mod tests {
                 .count(),
             MAX_CONTEXT_DECISIONS
         );
+    }
+
+    #[test]
+    fn qwens_notebook_edit_is_an_edit() {
+        assert!(is_edit_tool("notebook_edit"));
+        assert!(crate::hook_recipes::QWEN_EDIT_MATCHER.contains("notebook_edit"));
     }
 }

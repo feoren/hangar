@@ -1624,6 +1624,7 @@ fn live_agents_claude_and_codex_hold_each_others_files() {
             std::path::Path::new(&codex_program),
             &[],
             codex_version.as_deref(),
+            &work_b.0,
         ) else {
             panic!("codex gets no gate");
         };
@@ -1691,6 +1692,7 @@ fn live_agents_claude_and_codex_hold_each_others_files() {
             std::path::Path::new(&claude_program),
             &[],
             claude_version.as_deref(),
+            &work_a.0,
         ) else {
             panic!("claude gets no gate");
         };

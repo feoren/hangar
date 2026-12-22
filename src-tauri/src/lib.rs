@@ -10,6 +10,7 @@ pub mod agent_figures;
 pub mod agent_models;
 pub mod agent_provision;
 pub mod agent_seen;
+pub mod agent_settings;
 pub mod agent_turns;
 pub mod app_menu;
 pub mod arena;
@@ -58,6 +59,7 @@ pub mod gate;
 pub mod gate_hook;
 pub mod gate_rules;
 pub mod gate_service;
+pub mod gemini_trust;
 pub mod git;
 pub mod git_actions;
 pub mod git_activity;
@@ -181,6 +183,7 @@ pub mod work_log;
 pub mod work_states;
 pub mod worktree;
 pub mod worktree_cleanup;
+pub mod worktree_hooks;
 pub mod wsl;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -766,6 +769,13 @@ pub fn run() -> tauri::Result<()> {
                     .status_line,
             );
             gate.set_status_dir(status_dir);
+            // Hook files go only into worktrees Hangar made (`worktree_hooks.rs`); leftovers of
+            // a run that never ended go now, before any session starts.
+            gate.set_worktrees_dir(
+                app.state::<main_store::MainStore>()
+                    .dir()
+                    .join(worktree::DIR_NAME),
+            );
             gate.load_rules(gate_rules_file);
             gate.load_command_guard(guard_file);
             app.state::<SessionManager>()

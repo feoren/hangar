@@ -200,6 +200,20 @@
         "zh": "Claude Code：恢复的会话因错误结束时（例如切换账户后），“重启”会继续同一对话。"
       },
       {
+        "de": "Team-Sessions mit zehn weiteren Agenten, etwa Gemini, Qwen, Goose, Crush: Hangar hält Änderungen an, bevor sie passieren.",
+        "en": "Team sessions with ten more agents, such as Gemini, Qwen, Goose, Crush: Hangar pauses edits before they happen.",
+        "el": "Συνεδρίες ομάδας με δέκα ακόμη πράκτορες, π.χ. Gemini, Qwen, Goose, Crush: το Hangar σταματά αλλαγές πριν γίνουν.",
+        "es": "Sesiones de equipo con diez agentes más, como Gemini, Qwen, Goose, Crush: Hangar detiene los cambios antes de que ocurran.",
+        "fr": "Sessions d'équipe avec dix agents de plus, comme Gemini, Qwen, Goose, Crush : Hangar retient les modifications avant qu'elles aient lieu.",
+        "it": "Sessioni di squadra con altri dieci agenti, come Gemini, Qwen, Goose, Crush: Hangar ferma le modifiche prima che avvengano.",
+        "ja": "さらに10種のエージェント（Gemini, Qwen, Goose, Crush など）でチームセッションが使えます。Hangar が変更を実行前に一時停止します。",
+        "pl": "Sesje zespołowe z dziesięcioma kolejnymi agentami, np. Gemini, Qwen, Goose, Crush: Hangar wstrzymuje zmiany, zanim nastąpią.",
+        "pt": "Sessões de equipe com mais dez agentes, como Gemini, Qwen, Goose, Crush: o Hangar pausa as alterações antes que aconteçam.",
+        "ru": "Командные сессии ещё с десятью агентами, например Gemini, Qwen, Goose, Crush: Hangar приостанавливает изменения заранее.",
+        "tr": "On ajan daha takım oturumu açabiliyor, örneğin Gemini, Qwen, Goose, Crush: Hangar değişiklikleri önceden duraklatır.",
+        "zh": "团队会话新增十个代理，例如 Gemini, Qwen, Goose, Crush：Hangar 会在修改发生前将其暂停。"
+      },
+      {
         "de": "Aufgeräumtes Menü: „Session“ und „Extras“ sind eigene Gruppen, Snap-Layouts und Schriftgröße eigene Untermenüs. Alles bleibt im Schnellzugriff auffindbar.",
         "en": "Tidier menu: Session and Tools are groups of their own, snap layouts and text size are submenus. Quick access still finds everything.",
         "el": "Πιο τακτοποιημένο μενού: νέες ομάδες «Συνεδρία» και «Εργαλεία», υπομενού για διατάξεις και μέγεθος κειμένου. Η γρήγορη πρόσβαση βρίσκει τα πάντα.",
