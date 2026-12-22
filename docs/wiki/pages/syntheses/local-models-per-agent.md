@@ -2,7 +2,7 @@
 title: Local models per agent (Ollama, LM Studio, Llama, Strata, Unsloth, Magnitude)
 type: synthesis
 tags: [agents, catalog, models, ollama, lm-studio, llama-app, strata, unsloth, magnitude, local-llm]
-sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]", "[[magnitude-measurement]]", "[[local-adapter-measurement]]", "[[local-leak-measurement]]"]
+sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]", "[[magnitude-measurement]]", "[[local-adapter-measurement]]", "[[local-leak-measurement]]", "[[hermes-session-route-measurement]]"]
 created: 2026-11-27
 updated: 2026-12-22
 ---
@@ -48,6 +48,7 @@ Nothing was accepted by a real server except where [[provider-probe-measurement]
 | Qwen Code 0.31.0+ | all six | measured (OpenAI path) | `--auth-type openai`, `OPENAI_*`, adapter `qwen`: no start with providers in a settings file |
 | Goose 1.64.0+ | all but Magnitude | measured (OpenAI and OpenRouter paths) | `--provider`, `--model`, `GOOSE_SUBAGENT_*`, adapter `goose`: no start with a recipe naming provider or model |
 | Kimi Code CLI 2.10.2+ | all six | measured (OpenAI path) | `KIMI_MODEL_*`, adapter `kimi`: no resume, no start with `[secondary_model]` |
+| Hermes Agent 0.22.2+ | Ollama, LM Studio, Llama, Strata, Magnitude | measured (OpenAI path) | `--ignore-user-config --provider custom --base-url`, a fixed `--toolsets` list, adapter `hermes`: no config of the user's, no resume, no key ([[hermes-session-route-measurement]]) |
 
 ## Not offered, and why
 Settings > Providers shows one fixed reason from `model_sources_not`, "Not checked" for neither
@@ -57,7 +58,7 @@ offered starts nothing and says so; it never falls back to the program's own mod
 | Agent | Reason | Why |
 | --- | --- | --- |
 | Goose with Magnitude | `sub_agents_switch_model` | an agent file can name a model, and Magnitude answers an unknown name with another one |
-| Hermes Agent (also OpenRouter) | `keeps_first_settings` | a running background gateway keeps the environment of its first start |
+| Hermes Agent with OpenRouter and Unsloth | `keeps_first_settings` | the gateway keeps the keys of its first start; per session a key only goes as an argument |
 | Mistral Vibe | `resume_keeps_model` | a resumed conversation keeps its model |
 | Crush, ForgeCode, Kode, Droid, OpenClaw | `config_file_only` | a per-session configuration would replace the user's |
 | Cline | `writes_user_settings` | `-P` and `-m` are saved as the default |
@@ -67,6 +68,13 @@ offered starts nothing and says so; it never falls back to the program's own mod
 | any adapter below its version | `needs_newer_version` | the menu offers none either |
 
 ## Notes on the offered entries
+- **Hermes Agent:** the session runs with Hermes' default settings (no MCP servers, approvals and
+  toolsets of the user's `config.yaml`, no classic REPL) and without vision, browser, computer use,
+  delegation, cron, connections, image generation and speech, because a tool with a model of its own
+  would use the cloud keys of the gateway. The start menu says so. A typed `/model <name>` can lead
+  to the provider configured in Hermes. With a hostname as server address, Hermes sends an existing
+  key named after the domain to it (`llm.example.com` gets `EXAMPLE_API_KEY`). An unknown model gets Hermes' context length of 256,000 tokens, so
+  compression may come late for a small local window.
 - **Precedences.** OpenCode: managed settings load after the inline configuration, and a project can
   add `policies`; both show in `models` or `debug config`, and the start is refused. Oh My Pi: the
   `--config` overlay wins over user and project settings. Copilot: a custom agent's `model:` would

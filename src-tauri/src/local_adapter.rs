@@ -42,6 +42,9 @@ const PI_EXTENSION: &str = include_str!("local_plugins/pi.js");
 pub const QWEN_FROM: &str = "0.31.0";
 pub const GOOSE_FROM: &str = "1.64.0";
 pub const KIMI_FROM: &str = "2.10.2";
+/// Oldest Hermes Agent measured to freeze `--base-url` with the session; an older one may drop it
+/// and take an address from its environment.
+pub const HERMES_FROM: &str = "0.22.2";
 
 /// The oldest version `adapter` was measured with, where the version decides.
 pub fn minimum_version(adapter: LocalAdapter) -> Option<&'static str> {
@@ -51,6 +54,7 @@ pub fn minimum_version(adapter: LocalAdapter) -> Option<&'static str> {
         LocalAdapter::Qwen => Some(QWEN_FROM),
         LocalAdapter::Goose => Some(GOOSE_FROM),
         LocalAdapter::Kimi => Some(KIMI_FROM),
+        LocalAdapter::Hermes => Some(HERMES_FROM),
         LocalAdapter::Pi | LocalAdapter::Aider => None,
     }
 }
@@ -381,6 +385,10 @@ mod tests {
         assert!(!supported(LocalAdapter::Omp, Some("19.8.8")));
         assert!(!supported(LocalAdapter::Omp, None));
         assert!(supported(LocalAdapter::Pi, None));
+        let hermes = |version| supported(LocalAdapter::Hermes, version);
+        assert!(hermes(Some("0.22.2+1636.gbb834a2")));
+        assert!(!hermes(Some("0.22.1")));
+        assert!(!hermes(None));
     }
 
     #[test]

@@ -73,10 +73,9 @@ not offer is refused, a restored session whose stored model is gone starts with 
 default.
 
 ## Hermes Agent and OpenClaw
-- `hermes` (Nous Research): starts with `hermes`; with an LM Studio model as
-  `hermes chat --provider lmstudio -m <model>`, with an Ollama model as
-  `hermes chat --cli --provider custom --base-url http://127.0.0.1:11434/v1 -m <model>`
-  ([[local-models-per-agent]]).
+- `hermes` (Nous Research): starts with `hermes`; with a model of a local server as
+  `hermes chat --cli --ignore-user-config --provider custom --base-url <address>/v1 -m <model>`
+  (not OpenRouter or Unsloth, which need a key; [[local-models-per-agent]]).
 - `openclaw`: starts as `openclaw tui --local`, which needs no gateway. It has no model flag at the
   start (models change with `/model` inside the session), so it offers no models.
 

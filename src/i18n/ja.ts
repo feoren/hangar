@@ -1533,6 +1533,8 @@ export const ja: Dictionary = {
   "model.filterLabel": "モデルを絞り込む",
   "model.filterPlaceholder": "モデルを絞り込む …",
   "model.filterNone": "「{query}」に一致するモデルはありません。",
+  "model.isolatedStart":
+    "ここでは {program} はあなた自身の設定と、画像・ブラウザーのツールなしで起動します。/model でクラウドのプロバイダーに切り替わることがあります。",
   "hf.addModel": "モデルを追加 …",
   "hf.addModelHint": "Hugging Face で GGUF モデルを検索し、{server} にインストールします",
   "hf.title": "{server} にモデルを追加",

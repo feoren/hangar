@@ -17,7 +17,9 @@ use crate::model_sources::{ModelSupport, SourceNots};
 use crate::profile::Profile;
 use crate::resolve::resolve_all;
 use crate::resolve::resolve_program;
-use crate::start_model::{CloudProvider, LocalServer, LocalSpecs, ModelOption, RemoteSpecs};
+use crate::start_model::{
+    CloudProvider, LocalNote, LocalServer, LocalSpecs, ModelOption, RemoteSpecs,
+};
 use crate::updates::{builtin_for_command, Latest, NpmVariant, PlatformHint};
 
 pub const BUILTIN: &str = include_str!("agent_catalog.toml");
@@ -922,6 +924,7 @@ impl Agent {
                 .as_ref()
                 .map(LocalSpecs::keyless)
                 .unwrap_or_default(),
+            local_note: self.profile.local.as_ref().and_then(LocalSpecs::note),
             remote_sources: self
                 .profile
                 .remote
@@ -1007,6 +1010,8 @@ pub struct ProfileView {
     /// ([`LocalSpecs::keyless`]); the window leaves them out while that server answers only with
     /// its key.
     pub local_keyless: Vec<LocalServer>,
+    /// A limit of the program's local starts the start menu states ([`LocalSpecs::note`]).
+    pub local_note: Option<LocalNote>,
     /// The cloud providers the program can run against (ADR 0038), in menu order. The window
     /// offers one only while its key is stored.
     pub remote_sources: Vec<CloudProvider>,
@@ -2535,6 +2540,69 @@ commands=['x']
     }
 
     #[test]
+    fn hermes_holds_a_local_model_by_its_arguments_alone() {
+        use crate::start_model::{LocalAdapter, LocalNote, LocalServer};
+        let agents = builtin().unwrap();
+        let hermes = agents.iter().find(|agent| agent.id == "hermes").unwrap();
+        let local = hermes.local.as_ref().unwrap();
+        assert_eq!(
+            local.servers(),
+            [
+                LocalServer::Ollama,
+                LocalServer::Lmstudio,
+                LocalServer::Llamaapp,
+                LocalServer::Strata,
+                LocalServer::Magnitude,
+            ]
+        );
+        assert!(hermes.remote.is_none());
+        // No key at all: not offered while a server answers only with one.
+        assert_eq!(local.keyless(), local.servers());
+        for server in local.servers() {
+            let launch = local.get(server).unwrap();
+            assert!(launch.env.is_empty(), "{server:?}");
+            assert_eq!(launch.adapter, Some(LocalAdapter::Hermes), "{server:?}");
+            // Without the first flag `--base-url` is dropped and the user's config decides.
+            assert_eq!(
+                launch.args[..6],
+                [
+                    "chat",
+                    "--cli",
+                    "--ignore-user-config",
+                    "--provider",
+                    "custom",
+                    "--base-url"
+                ],
+                "{server:?}"
+            );
+            assert!(launch.uses_base(), "{server:?}");
+            assert!(!launch.args.iter().any(|arg| arg == "--api-key"));
+            // A tool with a model of its own reaches the user's cloud keys: image analysis
+            // falls back to OpenRouter, a sub-agent or a cron job takes another model.
+            let at = launch.args.iter().position(|arg| arg == "--toolsets");
+            let tools: Vec<&str> = launch.args[at.unwrap() + 1].split(',').collect();
+            assert_eq!(
+                tools,
+                [
+                    "web",
+                    "terminal",
+                    "file",
+                    "code_execution",
+                    "skills",
+                    "todo",
+                    "memory",
+                    "session_search",
+                    "clarify"
+                ],
+                "{server:?}"
+            );
+            assert_eq!(launch.note, Some(LocalNote::IsolatedStart), "{server:?}");
+        }
+        assert_eq!(local.note(), Some(LocalNote::IsolatedStart));
+        assert!(!LocalAdapter::Hermes.resumes());
+    }
+
+    #[test]
     fn cloud_providers_in_builtin_catalog() {
         use crate::start_model::{launch, CloudProvider, ModelSource, ModelSpec, StartModel, KEY};
         let agents = builtin().unwrap();
@@ -2764,7 +2832,11 @@ commands=['x']
         }
         // Not offered where a session could end up at another model or address.
         let hermes = support("hermes");
-        for found in [hermes.openrouter, hermes.ollama, hermes.magnitude] {
+        for found in [hermes.ollama, hermes.lmstudio, hermes.magnitude] {
+            assert_eq!(found, SourceSupport::Yes);
+        }
+        // A key could only be an argument, which every process list shows.
+        for found in [hermes.openrouter, hermes.unsloth] {
             let reason = NoReason::KeepsFirstSettings;
             assert_eq!(found, SourceSupport::No { reason });
         }
@@ -3072,7 +3144,6 @@ commands=['x']
             "droid",
             "amp",
             "openclaw",
-            "hermes",
         ] {
             assert!(servers(id).is_empty(), "{id}");
         }
@@ -3548,6 +3619,7 @@ commands=['x']
                 args: strings(&["--model", "{model}"]),
                 env: Default::default(),
                 adapter: None,
+                note: None,
             }),
             lmstudio: None,
             llamaapp: None,

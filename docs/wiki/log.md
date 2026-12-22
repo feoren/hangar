@@ -2825,3 +2825,12 @@ Pages changed: [[local-leak-measurement]], [[local-adapter-measurement]], [[0022
 ## [2026-12-22] ingest | Checks before the start bring Goose and Qwen Code back
 Goose and Qwen Code are offered again, Kimi Code now with all six servers; a settings file that would move the session stops the start, Kimi never resumes a chosen model, Aider is pinned without a model entry.
 Pages changed: [[local-guard-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[cloud-models-per-agent]], index.
+
+## [2026-12-22] ingest | Hermes Agent holds a local model by its arguments
+Three start forms measured. `--ignore-user-config` with `--base-url` is offered for the five servers without a required key; OpenRouter and Unsloth stay out. The earlier "not possible" held only for variables and the classic REPL.
+Pages changed: [[hermes-session-route-measurement]], [[local-adapter-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[cloud-models-per-agent]], index.
+
+## [2026-12-22] ingest | Hermes Agent: tools with a model of their own
+With the default tools, image analysis on a server without `vision` went to OpenRouter. The offered
+start now passes a fixed `--toolsets` list; measured with vision, compression and typed commands.
+Pages changed: [[hermes-session-route-measurement]], [[0022-models-and-local-llm-servers]], [[local-models-per-agent]], [[overview]].

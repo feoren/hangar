@@ -25,7 +25,8 @@ These points were set as assumptions at the start and still need evidence:
 ## Model address of a session
 A project's `env` beats the start environment in Claude Code; a start with a local or OpenRouter
 model says that it decides the route ([[0022-models-and-local-llm-servers]],
-[[claude-address-measurement]]). Still open: `CLAUDE_CODE_EXTRA_BODY` can change the model name, and versions before 2.1.212.
+[[claude-address-measurement]]). Hermes Agent holds a local model only with its own settings off
+and a fixed tool list ([[hermes-session-route-measurement]]). Still open: `CLAUDE_CODE_EXTRA_BODY` can change the model name, and versions before 2.1.212.
 
 ## Restoring sessions
 Workspace and scrollback live in the local app data folder; agents resume via `resume_args`

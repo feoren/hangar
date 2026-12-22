@@ -326,18 +326,18 @@
         "zh": "如果设置会改走别的模型，Goose、Qwen Code 和 Kimi 将拒绝启动；选了模型时，Kimi 总是开始新对话。"
       },
       {
-        "de": "Entfallen: lokale Modelle und OpenRouter bei Hermes. Eine fortgesetzte Session blieb bei ihren ersten Einstellungen.",
-        "en": "Removed: local models and OpenRouter for Hermes. A resumed session kept its first settings.",
-        "el": "Καταργήθηκαν τοπικά μοντέλα και OpenRouter στο Hermes: μια συνεδρία που συνεχιζόταν κρατούσε τις πρώτες της ρυθμίσεις.",
-        "es": "Eliminados los modelos locales y OpenRouter en Hermes: una sesión reanudada conservaba sus primeros ajustes.",
-        "fr": "Retiré : modèles locaux et OpenRouter pour Hermes. Une session reprise gardait ses premiers réglages.",
-        "it": "Rimossi modelli locali e OpenRouter in Hermes: una sessione ripresa manteneva le prime impostazioni.",
-        "ja": "Hermes のローカルモデルと OpenRouter を削除しました。再開したセッションは最初の設定のままでした。",
-        "pl": "Usunięto modele lokalne i OpenRouter w Hermes: wznowiona sesja zachowywała pierwsze ustawienia.",
-        "pt": "Removidos os modelos locais e o OpenRouter no Hermes: uma sessão retomada mantinha as primeiras definições.",
-        "ru": "Убраны локальные модели и OpenRouter в Hermes: продолженная сессия сохраняла первые настройки.",
-        "tr": "Hermes'te yerel modeller ve OpenRouter kaldırıldı: sürdürülen bir oturum ilk ayarlarında kalıyordu.",
-        "zh": "Hermes 移除了本地模型和 OpenRouter：恢复的会话会沿用最初的设置。"
+        "de": "Hermes: Lokale Modelle gehen wieder (nicht Unsloth), ohne deine Hermes-Einstellungen, Bild- und Browser-Werkzeuge. OpenRouter entfällt.",
+        "en": "Hermes runs local models again (not Unsloth), without your Hermes settings and without image and browser tools. OpenRouter is removed.",
+        "el": "Το Hermes τρέχει ξανά τοπικά μοντέλα (όχι Unsloth), χωρίς τις ρυθμίσεις σου και τα εργαλεία εικόνας και περιήγησης. Το OpenRouter αφαιρέθηκε.",
+        "es": "Hermes vuelve a usar modelos locales (no Unsloth), sin tus ajustes ni herramientas de imagen y navegador. Se quita OpenRouter.",
+        "fr": "Hermes relance les modèles locaux (sauf Unsloth), sans tes réglages ni outils d’image et de navigateur. OpenRouter est retiré.",
+        "it": "Hermes usa di nuovo i modelli locali (non Unsloth), senza le tue impostazioni né strumenti per immagini e browser. Rimosso OpenRouter.",
+        "ja": "Hermes でローカルモデルを再び使えます（Unsloth を除く）。あなたの設定と画像・ブラウザーのツールは使いません。OpenRouter は削除しました。",
+        "pl": "Hermes znów działa z modelami lokalnymi (bez Unsloth), bez twoich ustawień i narzędzi do obrazów i przeglądarki. Usunięto OpenRouter.",
+        "pt": "O Hermes volta a usar modelos locais (menos Unsloth), sem as suas configurações e ferramentas de imagem e navegador. OpenRouter saiu.",
+        "ru": "Hermes снова работает с локальными моделями (кроме Unsloth), без твоих настроек и инструментов для картинок и браузера. OpenRouter убран.",
+        "tr": "Hermes yine yerel modellerle çalışıyor (Unsloth hariç), ayarların ve görsel ile tarayıcı araçları olmadan. OpenRouter kaldırıldı.",
+        "zh": "Hermes 重新支持本地模型（Unsloth 除外），启动时不使用你的设置，也没有图像和浏览器工具。移除了 OpenRouter。"
       },
       {
         "de": "Kleine Fehler behoben: {{file}} im abgelösten Seitenfenster, Schnappschüsse in SHA-256-Repositorys, Fokus in Dialogen und mehr.",

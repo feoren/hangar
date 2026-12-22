@@ -1427,6 +1427,8 @@ export const zh: Dictionary = {
   "model.filterLabel": "筛选模型",
   "model.filterPlaceholder": "筛选模型 …",
   "model.filterNone": "没有与“{query}”匹配的模型。",
+  "model.isolatedStart":
+    "在这里，{program} 启动时不使用你自己的设置，也没有图像和浏览器工具。/model 可以切换到你的云服务商。",
   "hf.addModel": "添加模型 …",
   "hf.addModelHint": "在 Hugging Face 上搜索 GGUF 模型并安装到 {server}",
   "hf.title": "向 {server} 添加模型",

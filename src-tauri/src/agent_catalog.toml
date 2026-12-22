@@ -851,12 +851,7 @@ homepage = "https://ampcode.com/manual"
 latest = { npm = "@sourcegraph/amp", compare = "equal" }
 packages = { npm = "@sourcegraph/amp", winget = "Sourcegraph.Amp" }
 
-# Nous Research's Hermes Agent: `hermes` starts it interactively. The CLI reference lists
-# `hermes chat --provider <id> -m <model>` with the provider id `lmstudio` (LM Studio's default
-# server, http://localhost:1234/v1). Local Ollama is the custom endpoint (base with /v1, no key).
-# `--cli` keeps the classic REPL. website/docs/reference/cli-commands.md,
-# website/docs/integrations/providers.md and hermes_cli/_parser.py at
-# https://github.com/NousResearch/hermes-agent/tree/28ef6e4e7d1df3015bf786dea6b0d355baf5c211.
+# Nous Research's Hermes Agent: `hermes` starts it interactively.
 [[agent]]
 id = "hermes"
 name = "Hermes Agent"
@@ -865,11 +860,18 @@ skill_dirs = { global = [".hermes/skills"], project = [".hermes/skills", ".agent
 # Its gateway runs on with CREATE_BREAKAWAY_FROM_JOB; without the job's leave Hermes stops with
 # "windows_breakaway_unavailable".
 job_breakaway = true
-# No local server and no OpenRouter: every chat runs in one background gateway per profile, which
-# keeps the environment it was started with, and no flag passes an address on. A running gateway
-# would take a session to another server or model, and that cannot be told from outside (measured
-# with 0.22.2, docs/wiki/pages/sources/local-adapter-measurement.md).
-model_sources_not = { openrouter = "keeps_first_settings", ollama = "keeps_first_settings", lmstudio = "keeps_first_settings", llamaapp = "keeps_first_settings", strata = "keeps_first_settings", unsloth = "keeps_first_settings", magnitude = "keeps_first_settings" }
+# Every chat runs in one background gateway that keeps the environment of its first start, so no
+# variable reaches a session. `--ignore-user-config` is the one interactive start that hands
+# `--base-url` on: the gateway freezes it with the session, reads no config.yaml (no other
+# provider by fallback or sub-agent) and runs without the user's settings and MCP servers. The
+# worker still has the gateway's cloud keys, and a tool with a model of its own would use them
+# (image analysis falls back to OpenRouter), so the tools are a fixed list without vision,
+# browser, computer use and delegation, and without the ones that start work elsewhere (cron,
+# connections, image generation, speech). `note` tells the user. A key would have to be an
+# argument, so no server that demands one, and no OpenRouter (measured with 0.22.2,
+# docs/wiki/pages/sources/hermes-session-route-measurement.md).
+local = { ollama = { args = ["chat", "--cli", "--ignore-user-config", "--provider", "custom", "--base-url", "{base}/v1", "-m", "{model}", "--toolsets", "web,terminal,file,code_execution,skills,todo,memory,session_search,clarify"], adapter = "hermes", note = "isolated_start" }, lmstudio = { args = ["chat", "--cli", "--ignore-user-config", "--provider", "custom", "--base-url", "{base}/v1", "-m", "{model}", "--toolsets", "web,terminal,file,code_execution,skills,todo,memory,session_search,clarify"], adapter = "hermes", note = "isolated_start" }, llamaapp = { args = ["chat", "--cli", "--ignore-user-config", "--provider", "custom", "--base-url", "{base}/v1", "-m", "{model}", "--toolsets", "web,terminal,file,code_execution,skills,todo,memory,session_search,clarify"], adapter = "hermes", note = "isolated_start" }, strata = { args = ["chat", "--cli", "--ignore-user-config", "--provider", "custom", "--base-url", "{base}/v1", "-m", "{model}", "--toolsets", "web,terminal,file,code_execution,skills,todo,memory,session_search,clarify"], adapter = "hermes", note = "isolated_start" }, magnitude = { args = ["chat", "--cli", "--ignore-user-config", "--provider", "custom", "--base-url", "{base}/inference/v1", "-m", "{model}", "--toolsets", "web,terminal,file,code_execution,skills,todo,memory,session_search,clarify"], adapter = "hermes", note = "isolated_start" } }
+model_sources_not = { openrouter = "keeps_first_settings", unsloth = "keeps_first_settings" }
 icon = "He"
 homepage = "https://github.com/NousResearch/hermes-agent"
 install_windows = "iex (irm https://hermes-agent.nousresearch.com/install.ps1)"

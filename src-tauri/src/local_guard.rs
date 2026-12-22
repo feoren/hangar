@@ -30,7 +30,13 @@ pub fn redirecting_file(
             .into_iter()
             .find(|file| !recipe_holds(file)),
         LocalAdapter::Kimi => Some(kimi_config(env)?).filter(|file| !kimi_holds(file)),
-        LocalAdapter::Opencode | LocalAdapter::Pi | LocalAdapter::Omp | LocalAdapter::Aider => None,
+        // Hermes reads no configuration of the user's with `--ignore-user-config`; the cloud keys
+        // its worker still has are kept idle by the fixed tool list of the catalog entry.
+        LocalAdapter::Opencode
+        | LocalAdapter::Pi
+        | LocalAdapter::Omp
+        | LocalAdapter::Aider
+        | LocalAdapter::Hermes => None,
     }
 }
 
