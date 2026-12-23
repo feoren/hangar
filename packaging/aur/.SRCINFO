@@ -14,7 +14,7 @@ pkgbase = hangar-desktop-bin
 	conflicts = hangar
 	options = !strip
 	options = !debug
-	source = https://github.com/feoren/hangar/releases/download/v0.23.0/Hangar_0.23.0-0_amd64.deb
-	sha256sums = 0000000000000000000000000000000000000000000000000000000000000000
+	source = https://github.com/feoren/hangar/releases/download/v0.23.0/Hangar_0.23.0-1085_amd64.deb
+	sha256sums = 6da1bb9ad47d2e6bc2fd64a0b722777f87b06681e3769eaa479750b8ee2fd468
 
 pkgname = hangar-desktop-bin
