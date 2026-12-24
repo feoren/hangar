@@ -10,7 +10,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { SessionModel } from "./api";
 import { createTranslator, getCurrentLanguage, setCurrentLanguage } from "./i18n";
-import { modelSections, parseLocalLlmState, type LocalLlmState } from "./localLlm";
+import {
+  modelSections,
+  parseLocalLlmState,
+  type CloudMenuState,
+  type LocalLlmState,
+} from "./localLlm";
 import { flyoutPlace, modelMenuItems } from "./ModelMenu";
 import { openedLights } from "./modelMenuRows";
 import { PopupMenu, type PopupItem } from "./PopupMenu";
@@ -278,6 +283,31 @@ describe("a program whose local starts have a limit", () => {
 
   it("says nothing for any other program", () => {
     expect(notes(plain)).toEqual([]);
+  });
+});
+
+describe("a program that answers with its own key", () => {
+  const cloud: CloudMenuState = { keys: { openrouter: true }, recent: { openrouter: [] } };
+  const items = (remoteNote: "own_key" | null) => {
+    const profile = { name: "Hermes Agent", remoteSources: ["openrouter" as const], remoteNote };
+    return modelMenuItems(profile.name, modelSections(profile, null, cloud), vi.fn(), t, {
+      onSearch: vi.fn(),
+    });
+  };
+
+  it("offers the cloud models and says whose key pays, also before the first pick", () => {
+    const [heading, note, search] = items("own_key");
+    expect(heading).toMatchObject({ type: "heading", label: "OpenRouter" });
+    expect(note).toEqual({
+      type: "note",
+      key: "openrouter:note",
+      label: t("model.ownKey", { program: "Hermes Agent", provider: "OpenRouter" }),
+    });
+    expect(search).toBeDefined();
+  });
+
+  it("says nothing where Hangar's key is used", () => {
+    expect(items(null).filter((item) => item.type === "note")).toEqual([]);
   });
 });
 

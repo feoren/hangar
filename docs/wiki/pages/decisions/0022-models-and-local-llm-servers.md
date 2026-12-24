@@ -6,7 +6,7 @@ superseded_by:
 tags: [agents, catalog, models, ollama, lm-studio, local-llm, sidebar, top-bar, settings]
 sources: ["[[claude-address-measurement]]", "[[memory-split-measurement]]"]
 created: 2026-11-27
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # ADR 0022: Model choice per start, local LLM servers (Ollama, LM Studio), Hermes and OpenClaw
@@ -782,7 +782,8 @@ Evidence: [[hermes-session-route-measurement]].
   generation, speech): the worker keeps the gateway's cloud keys, and image analysis was measured
   to fall back to OpenRouter.
   OpenRouter, Unsloth and a server that answers only with its key stay out: the key would be visible
-  in every process list ([[0038-cloud-model-providers]]).
+  in every process list ([[0038-cloud-model-providers]]). (OpenRouter is back since 2026-12-24 with
+  the key stored in Hermes; amendment there.)
 - **Consequences.** A local Hermes session runs with Hermes' default settings and without image and
   browser tools; the start menu says so (`note = "isolated_start"` of a local entry). A typed
   `/model <name>` is the user's own switch and can lead to the provider configured in Hermes. A new

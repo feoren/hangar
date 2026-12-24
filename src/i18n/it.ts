@@ -1556,6 +1556,8 @@ export const it: Dictionary = {
   "model.filterNone": "Nessun modello corrisponde a «{query}».",
   "model.isolatedStart":
     "Qui {program} si avvia senza le tue impostazioni e senza strumenti per immagini e browser. /model può passare al tuo provider cloud.",
+  "model.ownKey":
+    "Qui {program} usa la chiave {provider} salvata in {program} stesso, non quella di Hangar. Se lì manca: hermes auth add openrouter oppure OPENROUTER_API_KEY nel .env di {program}",
   "hf.addModel": "Aggiungi modello …",
   "hf.addModelHint": "Cerca modelli GGUF su Hugging Face e li installa in {server}",
   "hf.title": "Aggiungi un modello a {server}",

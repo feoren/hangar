@@ -640,7 +640,7 @@ export interface ModelSection {
    */
   hint?: { server: LocalServerId; state: LocalServer };
   /** A limit of the program's starts with this section's models; the menu says it once. */
-  note?: "isolated_start";
+  note?: "isolated_start" | "own_key";
   /** A cloud provider with a key: "Search model …" follows the models picked last. */
   search?: boolean;
   /**
@@ -700,6 +700,7 @@ export function modelSections(
     | "localKeyless"
     | "localNote"
     | "remoteSources"
+    | "remoteNote"
     | "remoteEfforts"
   >,
   local: LocalLlmState | null,
@@ -785,6 +786,7 @@ export function modelSections(
         };
       }),
       search: true,
+      ...(profile.remoteNote === "own_key" ? { note: profile.remoteNote } : {}),
       ...topOf(cloud.top?.[id] ?? null, id, remoteEfforts),
     });
   }

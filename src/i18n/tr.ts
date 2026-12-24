@@ -1528,6 +1528,8 @@ export const tr: Dictionary = {
   "model.filterNone": "“{query}” ile eşleşen model yok.",
   "model.isolatedStart":
     "Burada {program}, kendi ayarların ve görsel ile tarayıcı araçları olmadan başlar. /model, bulut sağlayıcına geçiş yapabilir.",
+  "model.ownKey":
+    "Burada {program}, Hangar'daki anahtarı değil, {program} içinde kayıtlı {provider} anahtarını kullanır. Orada yoksa: hermes auth add openrouter veya {program} .env dosyasında OPENROUTER_API_KEY",
   "hf.addModel": "Model ekle …",
   "hf.addModelHint": "Hugging Face'te GGUF modellerini arar ve {server} içine kurar",
   "hf.title": "{server} için model ekle",

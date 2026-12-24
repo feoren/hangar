@@ -4,7 +4,7 @@ type: agent
 tags: [agents, catalog, installation]
 sources: ["[[agent-clis-research]]", "[[agent-icons]]", "[[agent-commands-measurement]]", "[[agent-vendors-licenses]]", "[[0022-models-and-local-llm-servers]]", "[[local-models-per-agent]]"]
 created: 2026-11-07
-updated: 2026-12-09
+updated: 2026-12-24
 ---
 
 # Agent catalog
@@ -75,7 +75,9 @@ default.
 ## Hermes Agent and OpenClaw
 - `hermes` (Nous Research): starts with `hermes`; with a model of a local server as
   `hermes chat --cli --ignore-user-config --provider custom --base-url <address>/v1 -m <model>`
-  (not OpenRouter or Unsloth, which need a key; [[local-models-per-agent]]).
+  (not Unsloth, which needs a key; [[local-models-per-agent]]), with an OpenRouter model as
+  `hermes chat --cli --provider openrouter -m <model>` with the key stored in Hermes
+  ([[cloud-models-per-agent]]).
 - `openclaw`: starts as `openclaw tui --local`, which needs no gateway. It has no model flag at the
   start (models change with `/model` inside the session), so it offers no models.
 

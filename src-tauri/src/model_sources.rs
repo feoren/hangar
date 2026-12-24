@@ -309,6 +309,7 @@ mod tests {
                 args: Vec::new(),
                 env: Default::default(),
                 adapter: None,
+                note: None,
             }),
         };
         let cloud = SourceNots {

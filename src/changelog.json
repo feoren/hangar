@@ -156,6 +156,20 @@
         "ru": "Строка показывает твою последнюю задачу вместо сообщений других агентов, а заголовки и уведомления называют сессию как боковая панель.",
         "tr": "Satır, diğer ajanların mesajları yerine son görevini gösterir; başlıklar ve bildirimler oturumu kenar çubuğundaki gibi adlandırır.",
         "zh": "该行显示你最近的任务，而不是其他代理的消息；标题和通知中的会话名称也与侧边栏一致。"
+      },
+      {
+        "de": "Hermes Agent startet wieder mit OpenRouter-Modellen, mit deinen eigenen Hermes-Einstellungen und dem Schlüssel, der in Hermes gespeichert ist.",
+        "en": "Hermes Agent starts with OpenRouter models again, with your own Hermes settings and the key stored in Hermes.",
+        "el": "Το Hermes Agent ξεκινά ξανά με μοντέλα OpenRouter, με τις δικές σου ρυθμίσεις Hermes και το κλειδί που είναι αποθηκευμένο στο Hermes.",
+        "es": "Hermes Agent vuelve a iniciarse con modelos de OpenRouter, con tus propios ajustes de Hermes y la clave guardada en Hermes.",
+        "fr": "Hermes Agent démarre à nouveau avec des modèles OpenRouter, avec tes propres réglages Hermes et la clé enregistrée dans Hermes.",
+        "it": "Hermes Agent si avvia di nuovo con i modelli OpenRouter, con le tue impostazioni di Hermes e la chiave salvata in Hermes.",
+        "ja": "Hermes Agent が再び OpenRouter のモデルで起動できます。あなたの Hermes の設定と、Hermes に保存されたキーを使います。",
+        "pl": "Hermes Agent znów startuje z modelami OpenRouter, z twoimi ustawieniami Hermes i kluczem zapisanym w Hermes.",
+        "pt": "O Hermes Agent volta a iniciar com modelos do OpenRouter, com as suas configurações do Hermes e a chave guardada no Hermes.",
+        "ru": "Hermes Agent снова запускается с моделями OpenRouter, с твоими настройками Hermes и ключом, сохранённым в Hermes.",
+        "tr": "Hermes Agent yeniden OpenRouter modelleriyle başlıyor; kendi Hermes ayarların ve Hermes'te kayıtlı anahtarla.",
+        "zh": "Hermes Agent 可以再次使用 OpenRouter 模型启动，使用你自己的 Hermes 设置和保存在 Hermes 中的密钥。"
       }
     ]
   },

@@ -6,7 +6,7 @@ superseded_by:
 tags: [agents, catalog, models, openrouter, cloud, keychain, secrets, settings, start-menu]
 sources: []
 created: 2026-11-30
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # ADR 0038: Cloud providers as a model source (OpenRouter)
@@ -242,3 +242,14 @@ backend and only toward `openrouter.ai`.
 The fixed base URL above holds only if the program takes it from the start. For Claude Code the
 start now says so ([[0022-models-and-local-llm-servers]], amendment of the same day;
 [[claude-address-measurement]]).
+
+## Amendment 2026-12-24: Hermes Agent answers with its own key
+Hermes was left out on 2026-12-22 because no variable reaches a session and an argument would show
+the key. Provider and model do reach it, and Hermes has a key store of its own
+([[hermes-openrouter-measurement]]). So `remote.openrouter` of Hermes hands over no key and carries
+`note = "own_key"`: the start asks for none of Hangar's and reads none, and the start menu says whose
+key is used and how to store one. Rejected: writing Hangar's key into Hermes' files (the user's
+folder, a second copy of a secret), and checking Hermes' files for a key before the start (they hold
+secrets and their format is Hermes' own). The menu still shows OpenRouter only while Hangar
+stores a key too, as for every program. A key from `hermes auth add` is ignored while Hermes' config
+names a custom provider with a `base_url`, so the menu also names `.env`. A chosen model still starts a new conversation, never a resume.

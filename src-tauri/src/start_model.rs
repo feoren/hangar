@@ -404,6 +404,18 @@ pub struct RemoteLaunch {
     /// What Hangar checks before the start, as for a local model.
     #[serde(default)]
     pub adapter: Option<LocalAdapter>,
+    /// What the start menu says about this start.
+    #[serde(default)]
+    pub note: Option<RemoteNote>,
+}
+
+/// What the user has to know before picking a cloud model of a program (ADR 0038).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteNote {
+    /// The program answers with the key stored in itself; Hangar hands none over and needs none
+    /// for the start (Hermes Agent, whose gateway never sees a session's variables).
+    OwnKey,
 }
 
 /// `remote = { openrouter = {...} }` of a catalog entry or profile.
@@ -427,6 +439,13 @@ impl RemoteSpecs {
             .into_iter()
             .filter(|provider| self.get(*provider).is_some())
             .collect()
+    }
+
+    /// The first note among the entries, in menu order.
+    pub fn note(&self) -> Option<RemoteNote> {
+        CloudProvider::ALL
+            .into_iter()
+            .find_map(|provider| self.get(provider)?.note)
     }
 }
 
@@ -910,6 +929,11 @@ fn check_remote(launch: &RemoteLaunch) -> Result<(), &'static str> {
     if launch.adapter.is_some_and(|adapter| !adapter.only_checks()) {
         return Err("remote: this adapter only serves local models");
     }
+    if launch.note == Some(RemoteNote::OwnKey)
+        && launch.env.values().any(|value| value.contains(KEY))
+    {
+        return Err("remote: an entry with note own_key must not use the placeholder {key}");
+    }
     Ok(())
 }
 
@@ -1116,7 +1140,7 @@ fn remote_launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch
             .iter()
             .map(|(name, value)| (name.clone(), expand(value, &choice.id, base)))
             .collect(),
-        key: Some(KeyOwner::Cloud(provider)),
+        key: (remote.note != Some(RemoteNote::OwnKey)).then_some(KeyOwner::Cloud(provider)),
         key_base: None,
         must_list: None,
         adapter: remote.adapter,
@@ -2045,8 +2069,21 @@ mod tests {
                     .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
                     .collect(),
                 adapter: None,
+                note: None,
             }),
         }
+    }
+
+    #[test]
+    fn a_program_with_its_own_key_gets_none_from_hangar() {
+        let mut specs = remote(Protocol::Openai, &["-m", "{model}"], &[]);
+        specs.openrouter.as_mut().unwrap().note = Some(RemoteNote::OwnKey);
+        assert_eq!(check_remote_only(&specs), Ok(()));
+        assert_eq!(specs.note(), Some(RemoteNote::OwnKey));
+        let mut both = remote(Protocol::Openai, &["{model}"], &[("X", "{key}")]);
+        assert_eq!(check_remote_only(&both), Ok(()));
+        both.openrouter.as_mut().unwrap().note = Some(RemoteNote::OwnKey);
+        assert!(check_remote_only(&both).is_err());
     }
 
     fn check_remote_only(remote: &RemoteSpecs) -> Result<(), &'static str> {

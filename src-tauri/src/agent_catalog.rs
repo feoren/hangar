@@ -18,7 +18,7 @@ use crate::profile::Profile;
 use crate::resolve::resolve_all;
 use crate::resolve::resolve_program;
 use crate::start_model::{
-    CloudProvider, LocalNote, LocalServer, LocalSpecs, ModelOption, RemoteSpecs,
+    CloudProvider, LocalNote, LocalServer, LocalSpecs, ModelOption, RemoteNote, RemoteSpecs,
 };
 use crate::updates::{builtin_for_command, Latest, NpmVariant, PlatformHint};
 
@@ -953,6 +953,7 @@ impl Agent {
                 .map(LocalSpecs::keyless)
                 .unwrap_or_default(),
             local_note: self.profile.local.as_ref().and_then(LocalSpecs::note),
+            remote_note: self.profile.remote.as_ref().and_then(RemoteSpecs::note),
             remote_sources: self
                 .profile
                 .remote
@@ -1040,6 +1041,8 @@ pub struct ProfileView {
     pub local_keyless: Vec<LocalServer>,
     /// A limit of the program's local starts the start menu states ([`LocalSpecs::note`]).
     pub local_note: Option<LocalNote>,
+    /// What the start menu says about the program's cloud models ([`RemoteNote`]).
+    pub remote_note: Option<RemoteNote>,
     /// The cloud providers the program can run against (ADR 0038), in menu order. The window
     /// offers one only while its key is stored.
     pub remote_sources: Vec<CloudProvider>,
@@ -2612,7 +2615,6 @@ commands=['x']
                 LocalServer::Magnitude,
             ]
         );
-        assert!(hermes.remote.is_none());
         // No key at all: not offered while a server answers only with one.
         assert_eq!(local.keyless(), local.servers());
         for server in local.servers() {
@@ -2673,11 +2675,18 @@ commands=['x']
         sorted.sort_unstable();
         assert_eq!(
             sorted,
-            ["aider", "claude", "codex", "copilot", "goose", "kimi", "omp", "pi", "qwen"]
+            [
+                "aider", "claude", "codex", "copilot", "goose", "hermes", "kimi", "omp", "pi",
+                "qwen"
+            ]
         );
         // Every entry starts with an OpenRouter id, passes a cmd.exe launcher, keeps the key out
         // of its arguments and hands it over in a variable.
-        for agent in agents.iter().filter(|agent| agent.remote.is_some()) {
+        // Hermes Agent answers with its own key instead, below.
+        for agent in agents
+            .iter()
+            .filter(|agent| agent.remote.is_some() && agent.id != "hermes")
+        {
             let spec = ModelSpec {
                 program: &agent.name,
                 models: &[],
@@ -2800,6 +2809,24 @@ commands=['x']
             "OPENROUTER_API_BASE".into(),
             "https://openrouter.ai/api/v1".into()
         )));
+        // Hermes Agent: provider and model for the session, no key and no variable from Hangar.
+        let hermes = started("hermes");
+        assert_eq!(
+            hermes.args,
+            ["chat", "--cli", "--provider", "openrouter", "-m", "a/b"]
+        );
+        assert!(hermes.env.is_empty());
+        assert_eq!(hermes.key, None);
+        assert_eq!(
+            hermes.adapter,
+            Some(crate::start_model::LocalAdapter::Hermes)
+        );
+        let view = |id: &str| {
+            let agent = agents.iter().find(|a| a.id == id).unwrap();
+            serde_json::to_value(Agent::from_catalog(agent.clone()).view(None, None)).unwrap()
+        };
+        assert_eq!(view("hermes")["remoteNote"], "own_key");
+        assert_eq!(view("aider")["remoteNote"], serde_json::Value::Null);
         let goose = started("goose");
         assert!(goose
             .env
@@ -2892,11 +2919,11 @@ commands=['x']
         for found in [hermes.ollama, hermes.lmstudio, hermes.magnitude] {
             assert_eq!(found, SourceSupport::Yes);
         }
-        // A key could only be an argument, which every process list shows.
-        for found in [hermes.openrouter, hermes.unsloth] {
-            let reason = NoReason::KeepsFirstSettings;
-            assert_eq!(found, SourceSupport::No { reason });
-        }
+        // Its own key answers for OpenRouter; Unsloth's could only be an argument, which every
+        // process list shows.
+        assert_eq!(hermes.openrouter, SourceSupport::Yes);
+        let reason = NoReason::KeepsFirstSettings;
+        assert_eq!(hermes.unsloth, SourceSupport::No { reason });
         let goose = support("goose");
         assert_eq!(goose.openrouter, SourceSupport::Yes);
         assert_eq!(goose.strata, SourceSupport::Yes);

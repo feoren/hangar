@@ -1559,6 +1559,8 @@ export const ja: Dictionary = {
   "model.filterNone": "「{query}」に一致するモデルはありません。",
   "model.isolatedStart":
     "ここでは {program} はあなた自身の設定と、画像・ブラウザーのツールなしで起動します。/model でクラウドのプロバイダーに切り替わることがあります。",
+  "model.ownKey":
+    "ここでは {program} は Hangar のキーではなく、{program} 自身に保存された {provider} のキーを使います。そこにない場合: hermes auth add openrouter、または {program} の .env に OPENROUTER_API_KEY",
   "hf.addModel": "モデルを追加 …",
   "hf.addModelHint": "Hugging Face で GGUF モデルを検索し、{server} にインストールします",
   "hf.title": "{server} にモデルを追加",

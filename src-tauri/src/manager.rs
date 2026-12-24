@@ -5432,7 +5432,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         use crate::start_model::{ModelSource, StartModel};
         for (id, source) in [
             ("hermes", ModelSource::Unsloth),
-            ("hermes", ModelSource::Openrouter),
+            ("amp", ModelSource::Openrouter),
             ("goose", ModelSource::Magnitude),
         ] {
             let agent = Agent::from_catalog(
@@ -5459,6 +5459,41 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
                     .is_err(),
                     "{id} {source:?} {resume}"
                 );
+            }
+        }
+    }
+
+    /// Hermes Agent answers for OpenRouter with its own key: a start asks for none of Hangar's, and
+    /// the other programs still do.
+    #[test]
+    fn only_a_program_with_its_own_key_starts_without_hangars() {
+        use crate::start_model::{ModelSource, StartModel};
+        for (id, starts) in [("hermes", true), ("aider", false)] {
+            let agent = Agent::from_catalog(
+                crate::agent_catalog::builtin()
+                    .unwrap()
+                    .into_iter()
+                    .find(|entry| entry.id == id)
+                    .unwrap(),
+            );
+            let choice = StartModel {
+                source: ModelSource::Openrouter,
+                id: "a/b".into(),
+                effort: None,
+            };
+            let start = model_for_start(
+                &agent.profile,
+                Some(choice),
+                false,
+                &|_| false,
+                &Default::default(),
+            );
+            match start {
+                Ok(_) => assert!(starts, "{id}"),
+                Err(error) => assert!(
+                    !starts && matches!(error, ModelError::NoKey(_)),
+                    "{id}: {error}"
+                ),
             }
         }
     }

@@ -479,7 +479,7 @@ export function modelMenuItems(
 ): PopupItem[] {
   // Once, above the first models it is about.
   const noted = sections.find(
-    (section) => section.note !== undefined && section.entries.length > 0,
+    (section) => section.note === "isolated_start" && section.entries.length > 0,
   );
   const rows = sections.flatMap((section): PopupItem[] => {
     const extra = [
@@ -503,6 +503,15 @@ export function modelMenuItems(
               type: "note",
               key: "local:note",
               label: t("model.isolatedStart", { program }),
+            } satisfies PopupItem,
+          ]
+        : []),
+      ...(section.note === "own_key"
+        ? [
+            {
+              type: "note",
+              key: `${section.source}:note`,
+              label: t("model.ownKey", { program, provider: section.heading }),
             } satisfies PopupItem,
           ]
         : []),

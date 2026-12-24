@@ -4,7 +4,7 @@ type: synthesis
 tags: [agents, catalog, models, ollama, lm-studio, llama-app, strata, unsloth, magnitude, local-llm]
 sources: ["[[0022-models-and-local-llm-servers]]", "[[provider-probe-measurement]]", "[[magnitude-measurement]]", "[[local-adapter-measurement]]", "[[local-leak-measurement]]", "[[hermes-session-route-measurement]]"]
 created: 2026-11-27
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Local models per agent (Ollama, LM Studio, Llama, Strata, Unsloth, Magnitude)
@@ -58,7 +58,7 @@ offered starts nothing and says so; it never falls back to the program's own mod
 | Agent | Reason | Why |
 | --- | --- | --- |
 | Goose with Magnitude | `sub_agents_switch_model` | an agent file can name a model, and Magnitude answers an unknown name with another one |
-| Hermes Agent with OpenRouter and Unsloth | `keeps_first_settings` | the gateway keeps the keys of its first start; per session a key only goes as an argument |
+| Hermes Agent with Unsloth | `keeps_first_settings` | the gateway keeps the keys of its first start; per session a key only goes as an argument |
 | Mistral Vibe | `resume_keeps_model` | a resumed conversation keeps its model |
 | Crush, ForgeCode, Kode, Droid, OpenClaw | `config_file_only` | a per-session configuration would replace the user's |
 | Cline | `writes_user_settings` | `-P` and `-m` are saved as the default |

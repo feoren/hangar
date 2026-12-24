@@ -132,6 +132,8 @@ export interface Profile {
    * `profileRemoteSources` (cloudModels.ts). The menu offers one only while its key is stored.
    */
   remoteSources?: CloudProviderId[];
+  /** Rust `RemoteNote`: what the start menu states about the program's cloud models. */
+  remoteNote?: "own_key" | null;
   /**
    * The reasoning efforts a cloud model that takes reasoning can start with (ADR 0038); missing or
    * empty: none, the program has no way to pass one. Read them with `profileRemoteEfforts`.

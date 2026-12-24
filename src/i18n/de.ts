@@ -1547,6 +1547,8 @@ export const de = {
   "model.filterNone": "Kein Modell passt zu „{query}“.",
   "model.isolatedStart":
     "{program} startet hier ohne deine eigenen Einstellungen und ohne Bild- und Browser-Werkzeuge. /model kann zu deinem Cloud-Anbieter wechseln.",
+  "model.ownKey":
+    "{program} nutzt hier den {provider}-Schlüssel, der in {program} selbst gespeichert ist, nicht den aus Hangar. Fehlt er dort: hermes auth add openrouter oder OPENROUTER_API_KEY in der .env von {program}",
   "hf.addModel": "Modell hinzufügen …",
   "hf.addModelHint": "Sucht GGUF-Modelle auf Hugging Face und installiert sie in {server}",
   "hf.title": "Modell zu {server} hinzufügen",

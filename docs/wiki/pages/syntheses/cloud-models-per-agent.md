@@ -2,9 +2,9 @@
 title: Cloud models per agent (OpenRouter)
 type: synthesis
 tags: [agents, catalog, models, openrouter, cloud]
-sources: ["[[0038-cloud-model-providers]]", "[[provider-probe-measurement]]"]
+sources: ["[[hermes-openrouter-measurement]]", "[[0038-cloud-model-providers]]", "[[provider-probe-measurement]]"]
 created: 2026-11-30
-updated: 2026-12-05
+updated: 2026-12-24
 ---
 
 # Cloud models per agent (OpenRouter)
@@ -20,14 +20,14 @@ official docs, README or source show that the interactive session starts against
 a chosen model from command line arguments and environment variables alone: no edit of the
 user's config files, no prior interactive setup, no file written by Hangar. Partial evidence
 means not offered. In addition the key must reach the program through a variable, never an
-argument.
+argument. One exception: Hermes Agent gets no key and answers with its own.
 
 All sources were read on 2026-11-30.
 
 > [!warning] Contradiction
-> Hermes Agent is listed below as offered. Since 2026-12-22 it is not for OpenRouter: its gateway
-> keeps the key of its first start, and per session a key only goes as an argument. Local servers
-> without a key work ([[hermes-session-route-measurement]]).
+> Hermes Agent was offered with Hangar's key and left out on 2026-12-22: its gateway keeps the key of
+> its first start ([[hermes-session-route-measurement]]). Since 2026-12-24 it is offered again and
+> answers with the key stored in Hermes itself ([[hermes-openrouter-measurement]]).
 > Qwen Code, Goose and Kimi Code are offered with a check before the start
 > ([[local-guard-measurement]], [[local-models-per-agent]]).
 
@@ -41,7 +41,7 @@ All sources were read on 2026-11-30.
 | Qwen Code (`qwen`) | `--auth-type openai --model {model}` | `OPENAI_BASE_URL={base}` (openai), `OPENAI_API_KEY={key}`, `OPENAI_MODEL={model}` | 6 |
 | Goose (`goose session`) | none | `GOOSE_PROVIDER=openrouter`, `GOOSE_MODEL={model}`, `OPENROUTER_API_KEY={key}`, `OPENROUTER_HOST={base}` (origin: `https://openrouter.ai`) | 7, 20 |
 | GitHub Copilot CLI (`copilot`) | `--model {model}` | `COPILOT_PROVIDER_BASE_URL={base}` (openai), `COPILOT_PROVIDER_API_KEY={key}` | 13, [[provider-probe-measurement]] |
-| Hermes Agent (`hermes`) | `chat --cli --provider openrouter -m {model}` | `OPENROUTER_API_KEY={key}`, `OPENROUTER_BASE_URL={base}` (openai) | 15, [[provider-probe-measurement]] |
+| Hermes Agent (`hermes`) | `chat --cli --provider openrouter -m {model}` | none; the key stored in Hermes answers | 15, [[hermes-openrouter-measurement]] |
 | Oh My Pi (`omp`) | `--model openrouter/{model}` | `OPENROUTER_API_KEY={key}`, `OMP_SKIP_SETUP=1` (openai) | 30 |
 | Kimi Code CLI (`kimi`) | none | `KIMI_MODEL_NAME={model}`, `KIMI_MODEL_API_KEY={key}`, `KIMI_MODEL_PROVIDER_TYPE=openai`, `KIMI_MODEL_BASE_URL={base}` (openai) | 14 |
 
@@ -94,10 +94,12 @@ token, no login and no setup question.
   `providers.json` (the help text: only `COPILOT_PROVIDERS_CONFIG` beats them), which settles the
   contradiction below. The wire API stays unset (chat completions, which OpenRouter serves). An id
   outside Copilot's catalog warns and uses default token limits.
-- **Hermes Agent 0.22.2:** measured headless and interactive; `OPENROUTER_BASE_URL` takes the
-  address and the setup question does not appear. A key in `~/.hermes/.env` wins over the
-  environment (measured), so a user with their own key there uses that one; the same file can
-  also name another address.
+- **Hermes Agent 0.22.2:** uses and bills the OpenRouter key stored in Hermes, never Hangar's; the
+  start menu says so. Without one the start fails with a vague message. A key stored with
+  `hermes auth add` is ignored while the user's config names `provider: custom` with a `base_url`; one
+  in `.env` works, so the menu names both ways. `~/.hermes/.env` can also
+  name another address, and the user's `fallback_providers` may apply when OpenRouter fails (not
+  measured).
 - **Pi 1.8.0:** measured headless and interactive. The address is Pi's own (no variable); the user's
   `models.json` can change it. Only suffixes Pi reads as thinking levels (`:high`) are cut from an
   id; `:free` is kept. Ollama and LM Studio stay out ([[local-models-per-agent]]).

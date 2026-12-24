@@ -1534,6 +1534,8 @@ export const ru: Dictionary = {
   "model.filterNone": "Нет моделей, подходящих под «{query}».",
   "model.isolatedStart":
     "Здесь {program} запускается без твоих настроек и без инструментов для изображений и браузера. Команда /model может переключить на твоего облачного провайдера.",
+  "model.ownKey":
+    "Здесь {program} использует ключ {provider}, сохранённый в самом {program}, а не ключ из Hangar. Если его там нет: hermes auth add openrouter или OPENROUTER_API_KEY в .env {program}",
   "hf.addModel": "Добавить модель …",
   "hf.addModelHint": "Ищет модели GGUF на Hugging Face и устанавливает их в {server}",
   "hf.title": "Добавить модель в {server}",

@@ -213,7 +213,10 @@
 #                    args = [...], env = { NAME = "value" } } }. Like `local`, plus {key}: the
 #                    provider key, only in env values, filled from the keychain at each start.
 #                    {base} is the provider's address for the protocol. Offered only while the
-#                    key is stored. Evidence: docs/wiki/pages/syntheses/cloud-models-per-agent.md.
+#                    key is stored. `adapter` as in `local`, only one that checks. With
+#                    note = "own_key" the program answers with the key stored in itself: no {key},
+#                    and the menu says so.
+#                    Evidence: docs/wiki/pages/syntheses/cloud-models-per-agent.md.
 #   note_chat        Optional, only for claude: { model = "haiku", min_version = "2.1.357" }. The
 #                    program may answer in a note of Hangar Note, with exactly this model (its
 #                    smallest) and no tool, from this version on. Evidence: ADR 0052.
@@ -873,10 +876,14 @@ job_breakaway = true
 # (image analysis falls back to OpenRouter), so the tools are a fixed list without vision,
 # browser, computer use and delegation, and without the ones that start work elsewhere (cron,
 # connections, image generation, speech). `note` tells the user. A key would have to be an
-# argument, so no server that demands one, and no OpenRouter (measured with 0.22.2,
+# argument, so no server that demands one (measured with 0.22.2,
 # docs/wiki/pages/sources/hermes-session-route-measurement.md).
+# OpenRouter needs no key from Hangar: provider and model reach the session, and Hermes answers
+# with the OpenRouter key stored in itself (`own_key`). The user's settings and tools stay
+# (docs/wiki/pages/sources/hermes-openrouter-measurement.md).
 local = { ollama = { args = ["chat", "--cli", "--ignore-user-config", "--provider", "custom", "--base-url", "{base}/v1", "-m", "{model}", "--toolsets", "web,terminal,file,code_execution,skills,todo,memory,session_search,clarify"], adapter = "hermes", note = "isolated_start" }, lmstudio = { args = ["chat", "--cli", "--ignore-user-config", "--provider", "custom", "--base-url", "{base}/v1", "-m", "{model}", "--toolsets", "web,terminal,file,code_execution,skills,todo,memory,session_search,clarify"], adapter = "hermes", note = "isolated_start" }, llamaapp = { args = ["chat", "--cli", "--ignore-user-config", "--provider", "custom", "--base-url", "{base}/v1", "-m", "{model}", "--toolsets", "web,terminal,file,code_execution,skills,todo,memory,session_search,clarify"], adapter = "hermes", note = "isolated_start" }, strata = { args = ["chat", "--cli", "--ignore-user-config", "--provider", "custom", "--base-url", "{base}/v1", "-m", "{model}", "--toolsets", "web,terminal,file,code_execution,skills,todo,memory,session_search,clarify"], adapter = "hermes", note = "isolated_start" }, magnitude = { args = ["chat", "--cli", "--ignore-user-config", "--provider", "custom", "--base-url", "{base}/inference/v1", "-m", "{model}", "--toolsets", "web,terminal,file,code_execution,skills,todo,memory,session_search,clarify"], adapter = "hermes", note = "isolated_start" } }
-model_sources_not = { openrouter = "keeps_first_settings", unsloth = "keeps_first_settings" }
+remote = { openrouter = { protocol = "openai", adapter = "hermes", note = "own_key", args = ["chat", "--cli", "--provider", "openrouter", "-m", "{model}"] } }
+model_sources_not = { unsloth = "keeps_first_settings" }
 icon = "He"
 homepage = "https://github.com/NousResearch/hermes-agent"
 install_windows = "iex (irm https://hermes-agent.nousresearch.com/install.ps1)"

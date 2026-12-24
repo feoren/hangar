@@ -2917,3 +2917,10 @@ Pages changed: [[0040-second-brain]].
 The owner wanted the rotation of a galaxy without dark matter. Its two arms became a density wave, so
 they never wind up; a folder is now a ring instead of an arm.
 Pages changed: [[0040-second-brain]].
+
+## [2026-12-24] ingest | Hermes Agent runs OpenRouter models with its own key
+Provider and model reach a session of the running gateway; only a key did not. Hermes is offered for
+OpenRouter again and answers with the key stored in itself.
+Pages changed: [[hermes-openrouter-measurement]], [[0038-cloud-model-providers]],
+[[0022-models-and-local-llm-servers]], [[cloud-models-per-agent]], [[local-models-per-agent]],
+[[catalog]].
