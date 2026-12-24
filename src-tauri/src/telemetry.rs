@@ -983,7 +983,8 @@ mod tests {
         assert_eq!(program_key("/bin/zsh", None, true), "shell:zsh");
         assert_eq!(program_key("claude", Some("claude"), false), "claude");
         assert_eq!(program_key("claude.cmd", Some("claude"), true), "claude");
-        assert_eq!(program_key("goose", Some("goose"), false), "other");
+        assert_eq!(program_key("goose", Some("goose"), false), "goose");
+        assert_eq!(program_key("mine", Some("my-agent"), false), "other");
         assert_eq!(
             program_key("/opt/secret-project/run.sh", None, true),
             "custom"

@@ -83,8 +83,8 @@ pub const VIEWER_THEMES: &[(&str, &str)] = &[
     ("ember", "monokai"),
 ];
 
-/// Agents of the catalog the schema names by their catalog id. Other catalog agents count as
-/// [`OTHER`].
+/// Agents of the catalog the schema names by their catalog id, all of them (a test compares the
+/// two). An agent the person added to the catalog counts as [`OTHER`].
 pub const AGENTS: &[&str] = &[
     "claude",
     "codex",
@@ -98,6 +98,17 @@ pub const AGENTS: &[&str] = &[
     "opencode",
     "aider",
     "pi",
+    "goose",
+    "crush",
+    "omp",
+    "forge",
+    "kode",
+    "cline",
+    "vibe",
+    "droid",
+    "amp",
+    "hermes",
+    "openclaw",
 ];
 
 /// Shells by the file name of their program (without extension, lower case) and their key.
@@ -208,9 +219,19 @@ mod tests {
         for key in ["claude", "pi", "shell:pwsh", "shell:wsl", "custom", "other"] {
             assert!(is_program(key), "{key}");
         }
-        for key in ["goose", "pwsh", "shell:sh", "Claude", ""] {
+        for key in ["my-agent", "pwsh", "shell:sh", "Claude", ""] {
             assert!(!is_program(key), "{key}");
         }
+    }
+
+    #[test]
+    fn every_agent_of_the_built_in_catalog_has_its_own_key() {
+        let missing: Vec<&str> = include_str!("agent_catalog.toml")
+            .lines()
+            .filter_map(|line| line.strip_prefix("id = \"")?.strip_suffix('"'))
+            .filter(|id| !AGENTS.contains(id))
+            .collect();
+        assert!(missing.is_empty(), "reported as other: {missing:?}");
     }
 
     #[test]

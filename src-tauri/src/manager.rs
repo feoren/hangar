@@ -4352,7 +4352,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         assert_eq!(manager.usage_program("mine"), "claude");
         assert_eq!(manager.usage_program("script"), "custom");
         assert_eq!(manager.usage_program("claude"), "claude");
-        assert_eq!(manager.usage_program("goose"), "other");
+        assert_eq!(manager.usage_program("goose"), "goose");
         assert_eq!(manager.usage_program("unknown"), "other");
     }
 
