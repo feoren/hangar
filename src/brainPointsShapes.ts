@@ -5,7 +5,8 @@
 // tested in brainPointsShapes.test.ts.
 
 import type { Neuron, Synapse } from "./brain";
-import { dustOf, keepInside } from "./brainFormParts";
+import { bonsaiSpecks, growBonsai, treeCores, treeDust } from "./brainBonsai";
+import { dustArray, dustOf, keepInside } from "./brainFormParts";
 import {
   galaxyCores,
   galaxyDust,
@@ -14,8 +15,10 @@ import {
   nebulaCores,
   nebulaDust,
   sphereDust,
+  DUST_COUNT,
   type Dust,
 } from "./brainForms";
+import { helixCores, helixDust, layoutHelix } from "./brainHelix";
 import { dustPoints, layoutBrain, type BrainLayout, type Vec3 } from "./brainLayout";
 import {
   atomCores,
@@ -28,18 +31,7 @@ import {
   layoutCity,
   layoutCrystal,
 } from "./brainPointsBuilt";
-import {
-  brainCores,
-  helixCores,
-  helixDust,
-  layoutHelix,
-  layoutSphere,
-  layoutTree,
-  POINTS_BRAIN,
-  sphereCores,
-  treeCores,
-  treeDust,
-} from "./brainPointsForms";
+import { brainCores, layoutSphere, POINTS_BRAIN, sphereCores } from "./brainPointsForms";
 import {
   coralCores,
   coralDust,
@@ -114,9 +106,14 @@ type Layouter = (
 
 const LAYOUTS: Record<Exclude<BrainShape, "brain">, Layouter> = {
   galaxy: layoutGalaxy,
-  tree: layoutTree,
+  // Without a body the dust draws the tree the files hang on.
+  tree: (neurons, _synapses, seed) => {
+    const bonsai = growBonsai(neurons, seed);
+    const dust = dustArray(bonsaiSpecks(bonsai, DUST_COUNT, `${seed}\ntree-dust`));
+    return { ...bonsai.layout, dust };
+  },
   sphere: (neurons) => layoutSphere(neurons),
-  helix: layoutHelix,
+  helix: (neurons, _synapses, seed) => layoutHelix(neurons, seed),
   nebula: layoutNebula,
   city: layoutCity,
   solar: layoutSolar,

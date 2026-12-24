@@ -39,6 +39,8 @@ export interface BrainDockSectionProps {
   shape: BrainShape;
   design: BrainDesign;
   drawing: BrainDrawing;
+  spin: boolean;
+  spinSpeed: number;
 }
 
 export function BrainDockSection(props: BrainDockSectionProps) {
@@ -92,6 +94,8 @@ export function BrainDockSection(props: BrainDockSectionProps) {
                 shape={props.shape}
                 design={props.design}
                 drawing={props.drawing}
+                spin={props.spin}
+                spinSpeed={props.spinSpeed}
                 onOpen={props.onOpen}
               />
             </Suspense>

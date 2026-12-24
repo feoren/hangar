@@ -671,14 +671,14 @@ export const fr: Dictionary = {
   "brain.shape": "Forme",
   "brain.shape.brain": "Cerveau",
   "brain.shape.galaxy": "Galaxie",
-  "brain.shape.tree": "Arbre",
+  "brain.shape.tree": "Bonsaï",
   "brain.shape.sphere": "Sphère",
   "brain.shape.helix": "Double hélice",
   "brain.shape.nebula": "Nébuleuse",
   "brain.shows.brain": "Les dossiers comme régions d'un cerveau, les fichiers dans le cortex.",
   "brain.shows.galaxy": "Les dossiers comme bras spiraux, les sessions dans le noyau lumineux.",
   "brain.shows.tree":
-    "La structure des dossiers en branches et racines, la plus claire pour les grands projets.",
+    "Les dossiers en branches aux plateaux de feuilles, les fichiers dans le feuillage, ceux du projet sur la mousse.",
   "brain.shows.sphere": "Tous les fichiers sur une coque, les sessions à l'intérieur.",
   "brain.shows.helix":
     "Axe du temps : fichiers selon leur dernière modification, les anciens en bas, les récents en haut.",
@@ -703,6 +703,9 @@ export const fr: Dictionary = {
   "brain.shows.atom":
     "Les fichiers du projet dans le noyau, le reste sur des couches selon la profondeur.",
   "brain.shows.swarm": "Les fichiers volent en essaim et s'écartent là où un agent travaille.",
+  "brain.spinStop": "Arrêter la rotation",
+  "brain.spinStart": "Lancer la rotation",
+  "brain.spinSpeed": "Vitesse de rotation",
   "brain.design": "Design",
   "brain.drawing.bodies": "Hologramme",
   "brain.drawing.points": "Points de lumière",
@@ -729,6 +732,9 @@ export const fr: Dictionary = {
   "settings.brainDrawing": "Rendu du second cerveau",
   "settings.brainDrawingHelp":
     "Hologramme montre chaque forme comme un modèle numérique. Points de lumière ne dessine que des points lumineux et des lignes fines.",
+  "settings.brainSpin": "Le second cerveau tourne",
+  "settings.brainSpinHelp":
+    "Il tourne tout seul, la galaxie autour de son noyau. Désactivé : il reste immobile jusqu'à ce que tu le tournes à la souris.",
   "settings.brainShape": "Forme du second cerveau",
   "settings.brainShapeHelp":
     "Comment ton projet est disposé dans le second cerveau. Neurones, synapses et impulsions restent les mêmes.",

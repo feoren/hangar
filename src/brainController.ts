@@ -32,10 +32,12 @@ import {
   dropPulsesFrom,
   fire,
   frameInterval,
-  IDLE_SPIN,
+  idleSpin,
   send,
   step,
   tintIndex,
+  turnsItself,
+  type BrainSpin,
   type PulseState,
   type Tint,
   type Wiring,
@@ -194,7 +196,10 @@ export class BrainController {
   private kept: KeptView | null;
   /** The last wheel event's intent, so one touchpad gesture keeps shifting or zooming. */
   private lastWheel: { intent: WheelIntent; at: number } | null = null;
-  private spin = IDLE_SPIN;
+  /** The camera's turn now, in radians per second. */
+  private spin = 0;
+  /** Whether the brain turns on its own, and how fast. */
+  private turning: BrainSpin = { on: true, pace: 1 };
   /** The person turned the brain (or the search did): their side of it is kept. */
   private turned = false;
   /** The person zoomed: a resize keeps their distance. */
@@ -532,7 +537,8 @@ export class BrainController {
   ): void {
     const same = this.graph === graph;
     const first = this.graph === null;
-    const fresh = first || (this.shape !== shape && this.kit.camera.turnsToShape);
+    const reshaped = !first && this.shape !== shape;
+    const fresh = first || (reshaped && this.kit.camera.turnsToShape);
     this.graph = graph;
     if (!same && this.named()) this.folders = labelFolders(graph.neurons);
     this.shape = shape;
@@ -551,6 +557,7 @@ export class BrainController {
     const home = this.measure();
     if (kept !== null) this.camera = this.takeUp(kept, home);
     else if (fresh && !this.zoomed) this.camera = home;
+    else if (reshaped && turnsItself(shape)) this.camera = { ...this.camera, yaw: home.yaw };
     this.scene.setBody(drawn.body ?? null, 1);
     this.scene.setGraph(graph, this.layout.positions, palette, this.look());
     if (!same) {
@@ -606,6 +613,8 @@ export class BrainController {
       // Measuring fits the camera at once; the flight to that fit starts from what was seen.
       this.camera = seen;
       this.reframe(home, turn);
+    } else if (reshaped && turnsItself(shape)) {
+      this.headFor({ ...(this.flight?.to ?? this.camera), yaw: home.yaw });
     }
     if (!this.moving || from.positions.length !== layout.positions.length) {
       this.morph = null;
@@ -635,14 +644,23 @@ export class BrainController {
 
   /**
    * The view of another shape: its own first view, unless the person chose theirs. `turn` is how
-   * far its first side lies from the last shape's, so a flat shape never shows up edge on.
+   * far its first side lies from the last shape's, so a flat shape never shows up edge on. A shape
+   * that turns itself always shows its first side: the camera went on turning round the last one
+   * and would now stay where that left it.
    */
   private reframe(home: Camera, turn: number): void {
     const lowest = this.lowestPitch();
+    const itself = turnsItself(this.shape);
+    const { yaw, pitch } = this.camera;
     const to = this.zoomed
-      ? { ...this.camera, pitch: Math.max(lowest, this.camera.pitch) }
-      : { ...home, yaw: this.camera.yaw + turn };
+      ? { ...this.camera, yaw: itself ? home.yaw : yaw, pitch: Math.max(lowest, pitch) }
+      : { ...home, yaw: itself ? home.yaw : yaw + turn };
     this.turned = this.turned && this.zoomed;
+    this.headFor(to);
+  }
+
+  /** The camera flies to `to`, or jumps there while the brain stands still. */
+  private headFor(to: Camera): void {
     if (this.moving) {
       this.flight = { from: { ...this.camera }, to, t: 0 };
     } else {
@@ -735,7 +753,7 @@ export class BrainController {
     this.turned = false;
     this.zoomed = false;
     this.shifted = false;
-    this.spin = this.moving && !this.steady() ? IDLE_SPIN : 0;
+    this.spin = this.moving ? this.restSpin() : 0;
     if (!this.moving) {
       this.flight = null;
       this.camera = to;
@@ -803,6 +821,11 @@ export class BrainController {
   setRecent(neurons: readonly number[]): void {
     this.recent = neurons;
     this.requestDraw();
+  }
+
+  /** Whether it turns on its own, and how fast; it eases there. Impulses run on either way. */
+  setSpin(spin: BrainSpin): void {
+    this.turning = spin;
   }
 
   /** Whether the brain may move (brainPulse.ts `brainMayMove`); still it draws one frame. */
@@ -935,17 +958,22 @@ export class BrainController {
     return this.selected !== null || this.current !== null;
   }
 
+  /** The turn the camera comes to rest at. */
+  private restSpin(): number {
+    return this.steady() ? 0 : idleSpin(this.shape, this.turning);
+  }
+
   /** Moves time on; returns whether something moves faster than the idle breath. */
   private advance(dt: number): boolean {
     this.time += dt;
     const flying = this.flight !== null;
-    const rest = this.steady() ? 0 : IDLE_SPIN;
+    const rest = this.restSpin();
     if (this.flight !== null) {
       this.flight.t += dt / FLY_SECONDS;
       this.camera = flyCamera(this.flight.from, this.flight.to, this.flight.t);
       if (this.flight.t >= 1) this.flight = null;
     } else if (this.drag === null) {
-      this.spin = rest === 0 ? settle(this.spin, dt) : coast(this.spin, dt);
+      this.spin = coast(this.spin, dt, rest);
       this.camera = { ...this.camera, yaw: this.camera.yaw + this.spin * dt };
     }
     this.think(dt);
@@ -1017,16 +1045,17 @@ export class BrainController {
   /**
    * The shape's own motion runs on (brainOrbits.ts), at the breath's pace; it eases to rest while a
    * card is open, the search shows a match or the pointer rests on a neuron or core, so what the
-   * person looks at holds still, and eases on again after, from where it stopped. Returns whether
-   * the neurons moved. Slow on purpose: it never asks for more than the breath's frames.
+   * person looks at holds still, and eases on again after, from where it stopped; the same when the
+   * person switches the turning off and on. Returns whether the neurons moved. Slow on purpose: it
+   * never asks for more than the breath's frames.
    */
   private moveOn(dt: number): boolean {
     if (this.target?.motion === undefined) return false;
-    const want = this.steady() || this.hovered !== null ? 0 : 1;
+    const want = !this.turning.on || this.steady() || this.hovered !== null ? 0 : 1;
     this.motionPace += (want - this.motionPace) * (1 - Math.exp(-dt * MOTION_EASE));
     if (want === 0 && this.motionPace < 0.01) this.motionPace = 0;
     if (this.motionPace === 0) return false;
-    this.motionTime += dt * this.motionPace;
+    this.motionTime += dt * this.motionPace * this.turning.pace;
     this.scene.setSpinTime(this.motionTime);
     this.placeGoal();
     return true;
@@ -1437,8 +1466,7 @@ export class BrainController {
     // A flick keeps turning and slows to the idle turn; a drag that stopped before release does not.
     const resting = performance.now() - drag.at > 120;
     if (this.moving) {
-      const calm = this.steady() ? 0 : IDLE_SPIN;
-      this.spin = resting ? calm : Math.max(-3, Math.min(3, drag.velocity));
+      this.spin = resting ? this.restSpin() : Math.max(-3, Math.min(3, drag.velocity));
     }
     this.setHovered(this.pick(x, y));
   }
@@ -1544,10 +1572,4 @@ export function readPalette(
   };
   probe.remove();
   return palette;
-}
-
-/** The spin left after a drag while the brain holds still for a card or a match: it comes to rest. */
-function settle(velocity: number, dt: number): number {
-  const slowed = velocity * Math.exp(-dt * 2.4);
-  return Math.abs(slowed) < 0.002 ? 0 : slowed;
 }

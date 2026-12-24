@@ -665,14 +665,14 @@ export const it: Dictionary = {
   "brain.shape": "Forma",
   "brain.shape.brain": "Cervello",
   "brain.shape.galaxy": "Galassia",
-  "brain.shape.tree": "Albero",
+  "brain.shape.tree": "Bonsai",
   "brain.shape.sphere": "Sfera",
   "brain.shape.helix": "Doppia elica",
   "brain.shape.nebula": "Nebulosa",
   "brain.shows.brain": "Le cartelle come regioni di un cervello, i file nella corteccia.",
   "brain.shows.galaxy": "Le cartelle come bracci a spirale, le sessioni nel nucleo luminoso.",
   "brain.shows.tree":
-    "La struttura delle cartelle come rami e radici, la più chiara per i grandi progetti.",
+    "Cartelle come rami con chiome piatte, file tra le foglie, quelli del progetto sul muschio.",
   "brain.shows.sphere": "Tutti i file su un guscio, le sessioni all'interno.",
   "brain.shows.helix":
     "Linea del tempo: file per ultima modifica, i vecchi in basso, i nuovi in alto.",
@@ -695,6 +695,9 @@ export const it: Dictionary = {
     "Ogni cartella è una costellazione, i suoi file stelle unite da linee.",
   "brain.shows.atom": "I file del progetto nel nucleo, il resto su gusci per profondità.",
   "brain.shows.swarm": "I file volano in sciame e si scostano dove lavora un agente.",
+  "brain.spinStop": "Ferma la rotazione",
+  "brain.spinStart": "Avvia la rotazione",
+  "brain.spinSpeed": "Velocità di rotazione",
   "brain.design": "Design",
   "brain.drawing.bodies": "Ologramma",
   "brain.drawing.points": "Punti di luce",
@@ -720,6 +723,9 @@ export const it: Dictionary = {
   "settings.brainDrawing": "Resa del secondo cervello",
   "settings.brainDrawingHelp":
     "Ologramma mostra ogni forma come un modello digitale. Punti di luce disegna solo punti luminosi e linee sottili.",
+  "settings.brainSpin": "Il secondo cervello ruota",
+  "settings.brainSpinHelp":
+    "Ruota da solo, la galassia attorno al suo nucleo. Disattivato: resta fermo finché non lo giri con il mouse.",
   "settings.brainShape": "Forma del secondo cervello",
   "settings.brainShapeHelp":
     "Come il tuo progetto è disposto nel secondo cervello. Neuroni, sinapsi e impulsi restano uguali.",

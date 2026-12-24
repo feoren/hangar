@@ -4,17 +4,8 @@
 // bases. Pure and deterministic; tested in brainShapes.test.ts.
 
 import type { Neuron } from "./brain";
-import {
-  HELIX_RUNGS,
-  HELIX_TUBE,
-  HELIX_TURNS,
-  RING_TILT,
-  SPHERE_ORBIT,
-  SPHERE_RADIUS,
-  strandPoint,
-  TAU,
-  turnZ,
-} from "./brainForms";
+import { RING_TILT, SPHERE_ORBIT, SPHERE_RADIUS, TAU, turnZ } from "./brainForms";
+import { HELIX_RUNGS, HELIX_TUBE, HELIX_TURNS, onRung, strandPoint } from "./brainHelix";
 import type { Vec3 } from "./brainLayout";
 import { MeshBuilder, type BrainBody, type Material } from "./brainMesh";
 import { ball, lumps } from "./brainBodySolar";
@@ -151,17 +142,19 @@ export function globeBody(
 
 /** Steps along a strand where its round end is drawn. */
 const CAP = [0, 0.04, 0.12, 0.25, 0.45, 0.7, 1] as const;
+/** The bases that pair up on a rung, and how thick a rung is, half its width. */
 const PAIRS: readonly (readonly [Material, Material])[] = [
   ["bloom", "leaf"],
   ["pale", "sea"],
   ["leaf", "bloom"],
   ["sea", "pale"],
 ];
+const RUNG = 0.0175;
 
 /** The molecule, the same for every project; its files sit on the strands. */
 export function helixBody(): BrainBody {
   const mesh = new MeshBuilder();
-  const steps = Math.round(HELIX_TURNS * 40);
+  const steps = Math.round(HELIX_TURNS * 48);
   for (const strand of [0, 1]) {
     mesh.use(strand === 0 ? "warm" : "gem");
     const points: Vec3[] = [];
@@ -177,25 +170,13 @@ export function helixBody(): BrainBody {
     for (const step of [...CAP].reverse()) add(steps - step);
     mesh.tube(points, radii, 18);
   }
-  const rungs = Math.round(HELIX_TURNS * HELIX_RUNGS);
-  for (let rung = 0; rung < rungs; rung += 1) {
-    const u = (rung + 0.5) / rungs;
-    const a = strandPoint(0, u);
-    const b = strandPoint(1, u);
-    const at = (t: number): Vec3 => [
-      a[0] + (b[0] - a[0]) * t,
-      a[1] + (b[1] - a[1]) * t,
-      a[2] + (b[2] - a[2]) * t,
-    ];
+  for (let rung = 0; rung < HELIX_RUNGS; rung += 1) {
     // Two bases that meet in the middle, each with a rounded end.
     const [first, second] = PAIRS[(rung * 7 + (rung >> 2)) % PAIRS.length] ?? ["pale", "sea"];
-    const size = HELIX_TUBE * 0.5;
-    mesh
-      .use(first)
-      .tube([at(0.04), at(0.46), at(0.488), at(0.492)], [size, size, size * 0.7, 0], 10);
-    mesh
-      .use(second)
-      .tube([at(0.96), at(0.54), at(0.512), at(0.508)], [size, size, size * 0.7, 0], 10);
+    const widths = [RUNG, RUNG, RUNG * 0.7, 0];
+    const base = (...places: number[]) => places.map((t) => onRung(rung, t));
+    mesh.use(first).tube(base(0.04, 0.47, 0.49, 0.494), widths, 12);
+    mesh.use(second).tube(base(0.96, 0.53, 0.51, 0.506), widths, 12);
   }
   return mesh.build({ solid: true, ties: 0, links: 0.5 });
 }

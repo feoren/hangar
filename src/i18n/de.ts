@@ -663,13 +663,14 @@ export const de = {
   "brain.shape": "Form",
   "brain.shape.brain": "Gehirn",
   "brain.shape.galaxy": "Galaxie",
-  "brain.shape.tree": "Baum",
+  "brain.shape.tree": "Bonsai",
   "brain.shape.sphere": "Kugel",
   "brain.shape.helix": "Doppelhelix",
   "brain.shape.nebula": "Nebel",
   "brain.shows.brain": "Ordner als Regionen eines Gehirns, Dateien in der Rinde.",
   "brain.shows.galaxy": "Ordner als Spiralarme, Sessions im hellen Kern.",
-  "brain.shows.tree": "Ordnerstruktur als Äste und Wurzeln, am klarsten für große Projekte.",
+  "brain.shows.tree":
+    "Ordner als Äste mit flachen Blattpolstern, Dateien im Laub, Projektdateien im Moos.",
   "brain.shows.sphere": "Alle Dateien auf einer Hülle, Sessions im Inneren.",
   "brain.shows.helix": "Zeitachse: Dateien nach letzter Änderung, alt unten, neu oben.",
   "brain.shows.nebula": "Dateien, die zusammen geändert werden, ziehen sich an.",
@@ -689,6 +690,9 @@ export const de = {
   "brain.shows.constellations": "Jeder Ordner ein Sternbild, seine Dateien als Sterne mit Linien.",
   "brain.shows.atom": "Projektdateien im Kern, alles andere auf Schalen nach Ordnertiefe.",
   "brain.shows.swarm": "Dateien fliegen als Schwarm und weichen aus, wo ein Agent arbeitet.",
+  "brain.spinStop": "Drehung anhalten",
+  "brain.spinStart": "Drehung starten",
+  "brain.spinSpeed": "Geschwindigkeit der Drehung",
   "brain.design": "Design",
   "brain.drawing.bodies": "Hologramm",
   "brain.drawing.points": "Lichtpunkte",
@@ -713,6 +717,9 @@ export const de = {
   "settings.brainDrawing": "Darstellung des Second Brain",
   "settings.brainDrawingHelp":
     "Hologramm zeigt jede Form als digitales Modell. Lichtpunkte zeichnet nur leuchtende Punkte und feine Linien.",
+  "settings.brainSpin": "Second Brain dreht sich",
+  "settings.brainSpinHelp":
+    "Es dreht sich von selbst, die Galaxie um ihren Kern. Aus: Es steht still, bis du es mit der Maus drehst.",
   "settings.brainShape": "Form des Second Brain",
   "settings.brainShapeHelp":
     "Wie dein Projekt im Second Brain angeordnet wird. Neuronen, Synapsen und Impulse bleiben gleich.",

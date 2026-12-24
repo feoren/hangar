@@ -2906,3 +2906,9 @@ Twenty-nine starts against a fake provider: the state file's `env` block and a p
 move the request without any variable, and the block can move the profile's folder. All of it now closes
 Claude for notes, checked again before each run.
 Pages changed: [[claude-redirect-measurement]] (new), [[0052-ai-in-a-note]], index.
+
+## [2026-12-24] decision | A bonsai, a true double helix, and a switch for the turning
+The tree of the second brain became a bonsai and the helix took the measures of DNA, both one plan
+for both drawings; the galaxy's spiral turns in about 40 s and the camera stays in front of it. The
+turning can be switched off and has a speed.
+Pages changed: [[0040-second-brain]].

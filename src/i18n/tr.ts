@@ -657,13 +657,14 @@ export const tr: Dictionary = {
   "brain.shape": "Biçim",
   "brain.shape.brain": "Beyin",
   "brain.shape.galaxy": "Galaksi",
-  "brain.shape.tree": "Ağaç",
+  "brain.shape.tree": "Bonsai",
   "brain.shape.sphere": "Küre",
   "brain.shape.helix": "Çift sarmal",
   "brain.shape.nebula": "Bulutsu",
   "brain.shows.brain": "Klasörler beynin bölgeleri olarak, dosyalar korteksin içinde.",
   "brain.shows.galaxy": "Klasörler sarmal kollar olarak, oturumlar parlak çekirdekte.",
-  "brain.shows.tree": "Klasör yapısı dallar ve kökler olarak, büyük projelerde en net görünüm.",
+  "brain.shows.tree":
+    "Klasörler düz yaprak kümeli dallar, dosyalar yaprakların arasında, proje dosyaları yosunun üstünde.",
   "brain.shows.sphere": "Tüm dosyalar tek bir kabuk üzerinde, oturumlar içeride.",
   "brain.shows.helix": "Zaman ekseni: dosyalar son değişikliğe göre, eskiler altta, yeniler üstte.",
   "brain.shows.nebula": "Birlikte değişen dosyalar birbirini çeker.",
@@ -683,6 +684,9 @@ export const tr: Dictionary = {
   "brain.shows.constellations": "Her klasör bir takımyıldız, dosyaları çizgilerle bağlı yıldızlar.",
   "brain.shows.atom": "Proje dosyaları çekirdekte, gerisi klasör derinliğine göre kabuklarda.",
   "brain.shows.swarm": "Dosyalar sürü hâlinde uçar ve bir agent'ın çalıştığı yerde yol açar.",
+  "brain.spinStop": "Dönüşü durdur",
+  "brain.spinStart": "Dönüşü başlat",
+  "brain.spinSpeed": "Dönüş hızı",
   "brain.design": "Tasarım",
   "brain.drawing.bodies": "Hologram",
   "brain.drawing.points": "Işık noktaları",
@@ -707,6 +711,9 @@ export const tr: Dictionary = {
   "settings.brainDrawing": "İkinci beynin çizimi",
   "settings.brainDrawingHelp":
     "Hologram her şekli dijital bir model olarak gösterir. Işık noktaları yalnızca parlayan noktalar ve ince çizgiler çizer.",
+  "settings.brainSpin": "İkinci beyin döner",
+  "settings.brainSpinHelp":
+    "Kendiliğinden döner, galaksi de çekirdeğinin etrafında. Kapalı: sen fareyle döndürene kadar durur.",
   "settings.brainShape": "İkinci beynin biçimi",
   "settings.brainShapeHelp":
     "Projenin ikinci beyinde nasıl düzenleneceği. Nöronlar, sinapslar ve darbeler aynı kalır.",

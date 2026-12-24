@@ -673,13 +673,14 @@ export const ja: Dictionary = {
   "brain.shape": "形",
   "brain.shape.brain": "脳",
   "brain.shape.galaxy": "銀河",
-  "brain.shape.tree": "木",
+  "brain.shape.tree": "盆栽",
   "brain.shape.sphere": "球体",
   "brain.shape.helix": "二重らせん",
   "brain.shape.nebula": "星雲",
   "brain.shows.brain": "フォルダーを脳の領域に、ファイルを皮質に配置します。",
   "brain.shows.galaxy": "フォルダーを渦巻きの腕に、セッションを明るい中心核に置きます。",
-  "brain.shows.tree": "フォルダー構造を枝と根で表します。大きなプロジェクトで最も見やすい形です。",
+  "brain.shows.tree":
+    "フォルダーは平らな葉の棚を持つ枝、ファイルは葉の中、プロジェクト直下のファイルは苔の上に置きます。",
   "brain.shows.sphere": "すべてのファイルを1つの殻の上に、セッションを内側に置きます。",
   "brain.shows.helix":
     "時間軸です。ファイルを最終更新順に並べ、古いものを下、新しいものを上に置きます。",
@@ -700,6 +701,9 @@ export const ja: Dictionary = {
   "brain.shows.constellations": "フォルダーごとに星座を作り、ファイルを線で結んだ星にします。",
   "brain.shows.atom": "直下のファイルを原子核に、残りをフォルダーの深さごとの殻に置きます。",
   "brain.shows.swarm": "ファイルが群れで飛び、エージェントが作業している所を避けます。",
+  "brain.spinStop": "回転を止める",
+  "brain.spinStart": "回転を始める",
+  "brain.spinSpeed": "回転の速さ",
   "brain.design": "デザイン",
   "brain.drawing.bodies": "ホログラム",
   "brain.drawing.points": "光の点",
@@ -724,6 +728,9 @@ export const ja: Dictionary = {
   "settings.brainDrawing": "セカンドブレインの描き方",
   "settings.brainDrawingHelp":
     "「ホログラム」はどの形もデジタルモデルとして表示します。「光の点」は光る点と細い線だけで描きます。",
+  "settings.brainSpin": "セカンドブレインを回転させる",
+  "settings.brainSpinHelp":
+    "自動でゆっくり回転し、銀河は中心のまわりを回ります。オフの場合、マウスで回すまで静止します。",
   "settings.brainShape": "セカンドブレインの形",
   "settings.brainShapeHelp":
     "プロジェクトをセカンドブレインの中でどう配置するかを選びます。ニューロン、シナプス、インパルスは変わりません。",

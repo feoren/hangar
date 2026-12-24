@@ -11,6 +11,7 @@ import {
   fire,
   frameInterval,
   IDLE_SPIN,
+  idleSpin,
   MAX_PULSES,
   send,
   step,
@@ -142,8 +143,19 @@ describe("when the brain may move", () => {
 
   it("lets a flick coast back to the idle turn", () => {
     let spin = 2;
-    for (let frame = 0; frame < 300; frame += 1) spin = coast(spin, 1 / 60);
+    for (let frame = 0; frame < 300; frame += 1) spin = coast(spin, 1 / 60, IDLE_SPIN);
     expect(spin).toBe(IDLE_SPIN);
-    expect(coast(2, 1 / 60)).toBeLessThan(2);
+    expect(coast(2, 1 / 60, IDLE_SPIN)).toBeLessThan(2);
+    // To a stop where the brain does not turn on its own.
+    for (let frame = 0; frame < 300; frame += 1) spin = coast(spin, 1 / 60, 0);
+    expect(spin).toBe(0);
+  });
+
+  it("turns at the person's pace, and not at all once they switched it off", () => {
+    expect(idleSpin("helix", { on: true, pace: 1 })).toBe(IDLE_SPIN);
+    expect(idleSpin("helix", { on: true, pace: 2.5 })).toBeCloseTo(IDLE_SPIN * 2.5);
+    expect(idleSpin("helix", { on: false, pace: 2.5 })).toBe(0);
+    // The galaxy's disc turns itself; the camera would only show it from its edge.
+    expect(idleSpin("galaxy", { on: true, pace: 1 })).toBe(0);
   });
 });

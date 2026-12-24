@@ -72,6 +72,7 @@ import { brainMayMove, brainStillReason, MINI_FRAME_MS, type BrainMotion } from 
 import { BRAIN_SHAPES, SHAPE_NAMES, type BrainShape } from "./brainShape";
 import { msUntilNextDay, todayNeurons } from "./brainToday";
 import { BrainNeuronCard } from "./BrainNeuronCard";
+import { BrainSpinControl } from "./BrainSpinControl";
 import { useCalm } from "./calm";
 import { watchPixelRatio } from "./devicePixel";
 import { Pacer } from "./pacer";
@@ -111,6 +112,9 @@ interface Shared {
   design: BrainDesign;
   /** How the shapes are drawn (brainDrawing.ts); only this one's code is loaded. */
   drawing: BrainDrawing;
+  /** The brain turns on its own (settings.ts `brainSpin`), this fast in percent. */
+  spin: boolean;
+  spinSpeed: number;
 }
 
 type Loaded =
@@ -317,7 +321,8 @@ function useBrainScene(
   refs: { host: RefObject<HTMLElement | null>; canvas: RefObject<HTMLCanvasElement | null> },
   options: { mini: boolean; events: SceneEvents },
 ): Scene {
-  const { place, sessions, claims, finished, theme, shape, design, drawing } = shared;
+  const { place, sessions, claims, finished, theme, shape, design, drawing, spin, spinSpeed } =
+    shared;
   const kit = useDrawing(drawing);
   const controllerRef = useRef<BrainController | null>(null);
   const eventsRef = useRef(options.events);
@@ -515,6 +520,10 @@ function useBrainScene(
     stampsRef.current = { graph: readyGraph, stamps };
   }, [readyGraph, keys, working, cores, claims, built]);
 
+  // Before the brain moves: it starts at the person's pace.
+  useEffect(() => {
+    controllerRef.current?.setSpin({ on: spin, pace: spinSpeed / 100 });
+  }, [spin, spinSpeed, built]);
   const motion: BrainMotion = { reducedMotion, powerSaving, calm, windowVisible, onScreen };
   const moving = brainMayMove(motion);
   useEffect(() => {
@@ -547,6 +556,9 @@ export interface BrainPageProps extends Shared {
   onShape: (shape: BrainShape) => void;
   /** The quick switch of the design, beside the shape's. */
   onDesign: (design: BrainDesign) => void;
+  /** Stops the turning or lets it go on, and how fast; both live in the settings. */
+  onSpin: (on: boolean) => void;
+  onSpinSpeed: (percent: number) => void;
   docked: boolean;
   /** Docks the minimap in the sidebar, or takes it out again. */
   onDock: () => void;
@@ -845,6 +857,14 @@ export function BrainPage(props: BrainPageProps) {
             </option>
           ))}
         </select>
+        {scene.still === null && !scene.unavailable && (
+          <BrainSpinControl
+            on={props.spin}
+            speed={props.spinSpeed}
+            onToggle={props.onSpin}
+            onSpeed={props.onSpinSpeed}
+          />
+        )}
         <div className="brain-tools">
           {current !== null && currentNeuron !== undefined && (
             <button

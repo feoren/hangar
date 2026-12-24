@@ -53,7 +53,7 @@ import { HangarNoteLogo } from "./NoteMark";
 import { DRIVE_PLACES, parseDrivePlace, type DrivePlace } from "./hangarDrive";
 import { treeFlowSupported } from "./treeFlow";
 import { TreeFlowField } from "./TreeFlowSettings";
-import type { Settings } from "./settings";
+import { BRAIN_SPIN, clampBrainSpin, type Settings } from "./settings";
 import { SecuritySettings } from "./SecuritySettings";
 import { DictationSettings } from "./DictationSettings";
 import { SnippetsSettings } from "./SnippetsSettings";
@@ -725,6 +725,30 @@ function AppearanceSection(props: Props) {
                 onChange({ brainDesign });
               }}
             />
+            <SwitchRow
+              setting="brainSpin"
+              label={t("settings.brainSpin")}
+              help={t("settings.brainSpinHelp")}
+              checked={settings.brainSpin}
+              onChange={(brainSpin) => {
+                onChange({ brainSpin });
+              }}
+            >
+              <SettingBox setting="brainSpinSpeed">
+                <RangeField
+                  id="brain-spin-speed"
+                  label={t("brain.spinSpeed")}
+                  value={settings.brainSpinSpeed}
+                  min={BRAIN_SPIN.min}
+                  max={BRAIN_SPIN.max}
+                  step={BRAIN_SPIN.step}
+                  display={t("settings.percent", { count: settings.brainSpinSpeed })}
+                  onChange={(value) => {
+                    onChange({ brainSpinSpeed: clampBrainSpin(value) });
+                  }}
+                />
+              </SettingBox>
+            </SwitchRow>
           </>
         )}
       </SettingsGroup>

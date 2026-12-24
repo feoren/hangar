@@ -661,14 +661,14 @@ export const pl: Dictionary = {
   "brain.shape": "Kształt",
   "brain.shape.brain": "Mózg",
   "brain.shape.galaxy": "Galaktyka",
-  "brain.shape.tree": "Drzewo",
+  "brain.shape.tree": "Bonsai",
   "brain.shape.sphere": "Kula",
   "brain.shape.helix": "Podwójna helisa",
   "brain.shape.nebula": "Mgławica",
   "brain.shows.brain": "Foldery jako obszary mózgu, pliki w korze.",
   "brain.shows.galaxy": "Foldery jako ramiona spiralne, sesje w jasnym jądrze.",
   "brain.shows.tree":
-    "Struktura folderów jako gałęzie i korzenie, najczytelniejsza dla dużych projektów.",
+    "Foldery jako gałęzie z płaskimi kępami liści, pliki w liściach, pliki projektu na mchu.",
   "brain.shows.sphere": "Wszystkie pliki na jednej powłoce, sesje wewnątrz.",
   "brain.shows.helix": "Oś czasu: pliki według ostatniej zmiany, stare na dole, nowe na górze.",
   "brain.shows.nebula": "Pliki zmieniane razem przyciągają się nawzajem.",
@@ -689,6 +689,9 @@ export const pl: Dictionary = {
     "Każdy folder to gwiazdozbiór, jego pliki to gwiazdy połączone liniami.",
   "brain.shows.atom": "Pliki projektu w jądrze, reszta na powłokach według głębokości folderu.",
   "brain.shows.swarm": "Pliki lecą jak rój i ustępują miejsca tam, gdzie pracuje agent.",
+  "brain.spinStop": "Zatrzymaj obrót",
+  "brain.spinStart": "Uruchom obrót",
+  "brain.spinSpeed": "Prędkość obrotu",
   "brain.design": "Wygląd",
   "brain.drawing.bodies": "Hologram",
   "brain.drawing.points": "Punkty światła",
@@ -715,6 +718,9 @@ export const pl: Dictionary = {
   "settings.brainDrawing": "Sposób rysowania drugiego mózgu",
   "settings.brainDrawingHelp":
     "Hologram pokazuje każdy kształt jako cyfrowy model. Punkty światła to tylko świecące punkty i cienkie linie.",
+  "settings.brainSpin": "Drugi mózg się obraca",
+  "settings.brainSpinHelp":
+    "Obraca się sam, a galaktyka wokół swojego jądra. Wyłączone: stoi w miejscu, dopóki nie obrócisz go myszą.",
   "settings.brainShape": "Kształt drugiego mózgu",
   "settings.brainShapeHelp":
     "Jak twój projekt jest ułożony w drugim mózgu. Neurony, synapsy i impulsy pozostają takie same.",

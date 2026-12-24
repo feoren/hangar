@@ -142,6 +142,9 @@ export const QUIET_SECONDS = { min: 1, max: 30, default: 3 } as const;
  */
 export const SCROLLBACK_LINES = { min: 500, max: 10_000, step: 500, default: 5000 } as const;
 
+/** How fast the second brain turns, in percent of the pace it was made for. */
+export const BRAIN_SPIN = { min: 25, max: 300, step: 25, default: 100 } as const;
+
 /** Chime volume in percent; quiet by default, a hint and not an alarm. */
 export const CHIME_VOLUME = { min: 5, max: 100, step: 5, default: 40 } as const;
 
@@ -210,6 +213,10 @@ export interface Settings {
   brainDesign: BrainDesign;
   /** How the shapes are drawn (brainDrawing.ts); an unknown value is the one with bodies. */
   brainDrawing: BrainDrawing;
+  /** The second brain turns on its own; off, it stands still until the person turns it. */
+  brainSpin: boolean;
+  /** How fast it turns, in percent (BRAIN_SPIN). */
+  brainSpinSpeed: number;
   /**
    * A session whose estimated cost reaches this many dollars gets a quiet mark on its row and a
    * line in its peek; the agent is never interrupted (costs.ts `overCostLimit`). `null`: off, as
@@ -381,6 +388,7 @@ type Flag =
   | "chime"
   | "showResources"
   | "secondBrain"
+  | "brainSpin"
   | "powerSaving"
   | "keepInTray"
   | "showVersions"
@@ -429,6 +437,8 @@ export function defaultSettings(language: Language): Settings {
     brainShape: DEFAULT_SHAPE,
     brainDesign: DEFAULT_DESIGN,
     brainDrawing: DEFAULT_DRAWING,
+    brainSpin: true,
+    brainSpinSpeed: BRAIN_SPIN.default,
     sessionCostLimit: null,
     powerSaving: true,
     keepInTray: false,
@@ -478,6 +488,12 @@ export function defaultSettings(language: Language): Settings {
 }
 
 /** Rounded to the step size and clamped. */
+export function clampBrainSpin(value: number): number {
+  const stepped = Math.round(value / BRAIN_SPIN.step) * BRAIN_SPIN.step;
+  return clamp(stepped, BRAIN_SPIN.min, BRAIN_SPIN.max);
+}
+
+/** Rounded to the step size and clamped. */
 export function clampChimeVolume(value: number): number {
   const stepped = Math.round(value / CHIME_VOLUME.step) * CHIME_VOLUME.step;
   return clamp(stepped, CHIME_VOLUME.min, CHIME_VOLUME.max);
@@ -523,6 +539,7 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
   });
   const lines = get("scrollbackLines");
   const volume = get("chimeVolume");
+  const spinSpeed = get("brainSpinSpeed");
   const scheme = get("terminalScheme");
   const font = get("terminalFont");
   const cursorStyle = get("cursorStyle");
@@ -570,6 +587,11 @@ export function parseSettings(text: string | null, fallbackLanguage: Language): 
     brainShape: parseBrainShape(get("brainShape")),
     brainDesign: parseBrainDesign(get("brainDesign")),
     brainDrawing: parseBrainDrawing(get("brainDrawing")),
+    brainSpin: flag("brainSpin"),
+    brainSpinSpeed:
+      typeof spinSpeed === "number" && Number.isFinite(spinSpeed)
+        ? clampBrainSpin(spinSpeed)
+        : defaults.brainSpinSpeed,
     sessionCostLimit: parseBudget(get("sessionCostLimit")),
     powerSaving: flag("powerSaving"),
     keepInTray: flag("keepInTray"),

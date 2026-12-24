@@ -3,6 +3,8 @@
 // brain may move at all. Pure (time and randomness come in from outside), tested in
 // brainPulse.test.ts.
 
+import type { BrainShape } from "./brainShape";
+
 /** How long a fired neuron takes to fade to a third of its glow, in seconds. */
 export const DECAY_SECONDS = 1.6;
 /** Impulses alive at most; a busy agent never floods the brain. */
@@ -265,11 +267,30 @@ export const MINI_FRAME_MS = 100;
 /** The slow turn at rest, in radians per second: a full turn in about two minutes. */
 export const IDLE_SPIN = 0.05;
 
+/** Whether the second brain turns on its own, and how fast (1: the pace it was made for). */
+export interface BrainSpin {
+  on: boolean;
+  pace: number;
+}
+
 /**
- * The spin left after a drag, slowing to the idle turn: `velocity` in radians per second after
+ * The galaxy turns itself, about the axis of its leaning disc. The camera stays before it: going
+ * round, it would see the disc from its edge and the spiral would be gone.
+ */
+export function turnsItself(shape: BrainShape): boolean {
+  return shape === "galaxy";
+}
+
+/** The camera's turn at rest round `shape`. */
+export function idleSpin(shape: BrainShape, spin: BrainSpin): number {
+  return spin.on && !turnsItself(shape) ? IDLE_SPIN * spin.pace : 0;
+}
+
+/**
+ * The spin left after a drag, slowing to the turn at `rest`: `velocity` in radians per second after
  * `dt` seconds, with a soft friction.
  */
-export function coast(velocity: number, dt: number): number {
-  const slowed = IDLE_SPIN + (velocity - IDLE_SPIN) * Math.exp(-dt * 2.4);
-  return Math.abs(slowed - IDLE_SPIN) < 0.002 ? IDLE_SPIN : slowed;
+export function coast(velocity: number, dt: number, rest: number): number {
+  const slowed = rest + (velocity - rest) * Math.exp(-dt * 2.4);
+  return Math.abs(slowed - rest) < 0.002 ? rest : slowed;
 }

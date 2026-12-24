@@ -9175,6 +9175,14 @@ export function App() {
           updateSettings({ brainDesign });
         }}
         drawing={settings.brainDrawing}
+        spin={settings.brainSpin}
+        spinSpeed={settings.brainSpinSpeed}
+        onSpin={(brainSpin) => {
+          updateSettings({ brainSpin });
+        }}
+        onSpinSpeed={(brainSpinSpeed) => {
+          updateSettings({ brainSpinSpeed });
+        }}
         docked={layout.brain.docked}
         onDock={() => {
           setLayout((current) => ({
@@ -9340,6 +9348,8 @@ export function App() {
                     shape={settings.brainShape}
                     design={settings.brainDesign}
                     drawing={settings.brainDrawing}
+                    spin={settings.brainSpin}
+                    spinSpeed={settings.brainSpinSpeed}
                   />
                 )
               : null

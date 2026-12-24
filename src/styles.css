@@ -15697,6 +15697,17 @@ body.session-dragging .session-actions {
   font-size: 12px;
 }
 
+/* Stop or go on turning, and how fast (BrainSpinControl.tsx). */
+.brain-spin {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.brain-spin input {
+  width: 84px;
+}
+
 .brain-dock[aria-pressed="true"],
 .main-bar-brain[aria-pressed="true"] {
   color: var(--accent);
@@ -16129,6 +16140,7 @@ body.session-dragging .session-actions {
 @container (max-width: 560px) {
   .brain-page.in-pane .brain-shape,
   .brain-page.in-pane .brain-design,
+  .brain-page.in-pane .brain-spin input,
   .brain-page.in-pane .brain-hint {
     display: none;
   }

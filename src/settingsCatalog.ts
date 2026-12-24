@@ -181,6 +181,13 @@ const CATALOG = {
     help: "settings.brainDesignHelp",
     parent: "secondBrain",
   },
+  brainSpin: {
+    section: "appearance",
+    label: "settings.brainSpin",
+    help: "settings.brainSpinHelp",
+    parent: "secondBrain",
+  },
+  brainSpinSpeed: { section: "appearance", label: "brain.spinSpeed", parent: "brainSpin" },
   terminalScheme: {
     section: "appearance",
     label: "settings.colorScheme",

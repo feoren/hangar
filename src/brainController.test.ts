@@ -4,7 +4,7 @@
 // the person's view on the same canvas, and the old scene frees what it holds. The scenes are
 // stand-ins, as there is no WebGL here.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseBrainGraph } from "./brain";
 import { BODIES } from "./brainBodies";
@@ -164,5 +164,85 @@ describe("switching the drawing", () => {
     expect(points.events.onLabels).not.toHaveBeenCalled();
     expect(bodies.seen().focus).toBeUndefined();
     expect(points.seen().focus).toBeCloseTo(points.seen().distance);
+  });
+});
+
+describe("turning on its own", () => {
+  /** Seconds of the loop, at 20 frames each. */
+  function run(seconds: number): void {
+    for (let step = 0; step < seconds * 20; step += 1) {
+      vi.advanceTimersByTime(50);
+      frame();
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("goes round the shape at the chosen pace and stops when switched off", () => {
+    const { controller, seen } = open(BODIES, null, "helix");
+    controller.setMoving(true);
+    run(5);
+    const turned = (seconds: number) => {
+      const before = seen().yaw;
+      run(seconds);
+      return seen().yaw - before;
+    };
+    const normal = turned(10);
+    expect(normal).toBeGreaterThan(0.4);
+    controller.setSpin({ on: true, pace: 3 });
+    run(5);
+    expect(turned(10) / normal).toBeCloseTo(3, 1);
+    controller.setSpin({ on: false, pace: 3 });
+    run(5);
+    expect(turned(10)).toBe(0);
+    controller.dispose();
+  });
+
+  it.each([
+    ["bodies", BODIES],
+    ["points", POINTS],
+  ])("shows the galaxy (%s) from its first side after the camera went round a helix", (_, kit) => {
+    if (graph === null) throw new Error("no graph");
+    const galaxy = kit.layoutShape("galaxy", graph.neurons, graph.synapses, "/p");
+    for (const zoomed of [false, true]) {
+      for (const moving of [true, false]) {
+        const { controller, canvas, seen } = open(kit, null, "helix");
+        controller.setMoving(true);
+        run(40);
+        if (zoomed) canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 }));
+        controller.setMoving(moving);
+        controller.setShape("galaxy", galaxy);
+        run(5);
+        const off = (seen().yaw - kit.camera.homeYaw("galaxy")) / (Math.PI * 2);
+        // The last of the turn round the helix runs out: about one degree.
+        expect(Math.abs(off - Math.round(off))).toBeLessThan(0.005);
+        controller.dispose();
+      }
+    }
+  });
+
+  it("turns the galaxy's disc, not the camera, and stops it too", () => {
+    const { controller, seen, scene } = open(BODIES, null, "galaxy");
+    const times: number[] = [];
+    scene.setSpinTime = (time) => times.push(time);
+    const last = () => times[times.length - 1] ?? 0;
+    controller.setMoving(true);
+    const yaw = seen().yaw;
+    run(5);
+    const from = last();
+    run(10);
+    expect(last() - from).toBeGreaterThan(9);
+    expect(seen().yaw).toBe(yaw);
+    controller.setSpin({ on: false, pace: 1 });
+    run(5);
+    const stopped = last();
+    run(5);
+    expect(last()).toBe(stopped);
+    controller.dispose();
   });
 });

@@ -1,232 +1,206 @@
-// The tree's body (ADR 0040, "Bodies"): one trunk that flares into the roots, a branch per folder
-// as thick as the files it carries, a twig and a tuft of leaves per file, and a clod of earth with
-// grass on it. It follows the neurons the layout placed (brainForms.ts `layoutTree`), so every
-// branch leads to its folder and every fruit is a file.
+// The bonsai's body (ADR 0040, "Bodies"): a stout trunk that bends and flares into its roots, a
+// branch into every pad with twigs that carry it, pads of small leaves over a lumpy cushion, moss,
+// and a glazed tray on four feet. It follows the plan the neurons were laid out by
+// (brainBonsai.ts), so the files lie on the leaves and a root runs to each of the project's own.
 
-import type { Neuron } from "./brain";
 import {
-  fileCounts,
-  frameOf,
-  pointAt,
-  TAU,
+  bough,
+  mossAt,
+  padSkin,
+  TRAY,
+  trayEdge,
   TREE_FOOT,
-  TREE_FORK,
-  treeOrder,
-  unit,
-} from "./brainForms";
+  trunkAt,
+  trunkWidth,
+  type Bonsai,
+  type Pad,
+} from "./brainBonsai";
+import { frameOf, GOLDEN, pointAt, TAU, unit } from "./brainForms";
 import { hashText, seededRandom, type Vec3 } from "./brainLayout";
 import { MeshBuilder, type BrainBody } from "./brainMesh";
 
-/** Leaves of the whole crown at most and per file; a small project gets the dense tufts. */
-const LEAVES = 36_000;
-const LEAVES_PER_FILE = 130;
-/** Half the trunk's width, and a twig's. */
-const TRUNK = 0.05;
-const TWIG = 0.0028;
-/** Of more folders than this, each branch is one of hundreds and is built of fewer faces. */
-const CROWDED = 200;
-/** Bare roots that hang out of the clod, beside those that carry the project's own files. */
-const ROOTS = 13;
-
-/** A curve from `a` to `b` that leaves along `lead` (a direction) and eases into its end. */
-function bough(a: Vec3, b: Vec3, lead: Vec3, steps: number): Vec3[] {
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 0.45;
-  const mid: Vec3 = [a[0] + lead[0] * length, a[1] + lead[1] * length, a[2] + lead[2] * length];
-  return Array.from({ length: steps + 1 }, (_, step): Vec3 => {
-    const t = step / steps;
-    const u = 1 - t;
-    return [
-      u * u * a[0] + 2 * u * t * mid[0] + t * t * b[0],
-      u * u * a[1] + 2 * u * t * mid[1] + t * t * b[1],
-      u * u * a[2] + 2 * u * t * mid[2] + t * t * b[2],
-    ];
-  });
-}
+/** Leaves of the whole bonsai, handed to the pads by their area. */
+const LEAVES = 28_000;
+const LEAF = 0.02;
+/** Steps along the trunk. */
+const TRUNK_STEPS = 40;
+/** Twigs that spread below a pad. */
+const TWIGS = 6;
+/** The strong roots round the foot, and the thin ones to files at most. */
+const STRONG_ROOTS = 7;
+const FILE_ROOTS = 60;
 
 function taper(from: number, to: number, steps: number): number[] {
   return Array.from({ length: steps + 1 }, (_, step) => from + (to - from) * (step / steps));
 }
 
-export function treeBody(
-  neurons: readonly Neuron[],
-  positions: Float32Array,
-  seed: string,
-): BrainBody {
-  const foot = TREE_FOOT;
-  const fork = TREE_FORK;
-  const sizes = fileCounts(neurons, treeOrder(neurons));
+export function treeBody({ layout, pads, roots }: Bonsai, seed: string): BrainBody {
   const random = seededRandom(hashText(`${seed}\ntree-body`));
   const mesh = new MeshBuilder();
-  const all = Math.max(1, sizes[0] ?? 1);
-  const thick = (index: number) =>
-    Math.max(0.005, TRUNK * 0.78 * Math.min(1, ((sizes[index] ?? 0) / all) ** 0.42));
-
-  // The trunk: a little bent, wide at the foot.
-  const rise = fork[1] - foot[1];
-  mesh
-    .use("wood")
-    .tube(
-      [
-        [foot[0], foot[1] - 0.03, foot[2]],
-        [foot[0], foot[1] + rise * 0.06, foot[2]],
-        [foot[0] + 0.006, foot[1] + rise * 0.22, foot[2] + 0.004],
-        [foot[0] + 0.012, foot[1] + rise * 0.55, foot[2] - 0.006],
-        fork,
-        [fork[0], fork[1] + 0.05, fork[2]],
-      ],
-      [TRUNK * 2.1, TRUNK * 1.55, TRUNK * 1.12, TRUNK * 0.95, TRUNK * 0.85, TRUNK * 0.3],
-      14,
-    );
-
-  const folders = neurons.reduce((sum, { kind }) => sum + (kind === "dir" ? 1 : 0), 0);
-  const [steps, sides] = folders > CROWDED ? [4, 5] : [7, 7];
-  const files: number[] = [];
-  const leads: Vec3[] = new Array<Vec3>(neurons.length).fill([0, 1, 0]);
-  const start: Vec3 = [foot[0], foot[1] - 0.01, foot[2]];
-  for (const [index, neuron] of neurons.entries()) {
-    if (index === 0) continue;
-    const at = pointAt(positions, index);
-    const top = neuron.parent === 0;
-    if (neuron.kind !== "dir" && top) {
-      // The project's own files hang on the roots.
-      const out = unit(at[0] - foot[0], 0.02, at[2] - foot[2]);
-      mesh.tube(bough(start, at, out, 7), taper(TRUNK * 0.5, 0.004, 7), 7);
-      continue;
-    }
-    const from = top ? fork : pointAt(positions, neuron.parent);
-    if (neuron.kind === "dir") {
-      const way = unit(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
-      const before = leads[neuron.parent] ?? way;
-      const lead = top
-        ? unit(way[0], way[1] + 0.55, way[2])
-        : unit(way[0] + before[0] * 0.8, way[1] + before[1] * 0.8, way[2] + before[2] * 0.8);
-      leads[index] = way;
-      const wide = thick(index);
-      const base = top ? wide : Math.min(thick(neuron.parent), wide * 1.15);
-      const round = top && folders <= CROWDED ? 9 : sides;
-      mesh.tube(bough(from, at, lead, steps), taper(base, wide * 0.72, steps), round);
-      continue;
-    }
-    const lead = leads[neuron.parent] ?? [0, 1, 0];
-    mesh.tube(bough(from, at, lead, 3), taper(TWIG * 1.5, TWIG * 0.6, 3), 4);
-    files.push(index);
+  trunk(mesh);
+  const area = pads.reduce((sum, pad) => sum + pad.radius ** 2, 0);
+  for (const pad of pads) {
+    limb(mesh, pad);
+    cushion(mesh, pad);
+    leaves(mesh, pad, Math.round((LEAVES * pad.radius ** 2) / area), random);
   }
-  for (let root = 0; root < ROOTS; root += 1) {
-    const turn = root * 2.39996 + 0.5;
-    const ring = 0.04 + 0.2 * Math.sqrt((root + 0.5) / ROOTS);
-    const x = foot[0] + Math.cos(turn) * ring;
-    const z = foot[2] + Math.sin(turn) * ring;
-    const long = 0.13 + 0.13 * random();
-    const sway = 0.02 + 0.02 * random();
-    // Out of the earth, down and a little outward, in a slow wave.
-    const line = Array.from({ length: 9 }, (_, step): Vec3 => {
-      const t = step / 8;
-      const bend = Math.sin(t * 7 + root) * sway * t;
-      return [
-        x + Math.cos(turn) * 0.07 * t - Math.sin(turn) * bend,
-        foot[1] - 0.1 - long * t,
-        z + Math.sin(turn) * 0.07 * t + Math.cos(turn) * bend,
-      ];
-    });
-    mesh.tube(line, taper(0.014 + 0.008 * random(), 0.0015, 8), 6);
+  ground(mesh);
+  mesh.use("wood");
+  for (let root = 0; root < STRONG_ROOTS; root += 1) {
+    const turn = (root * TAU) / STRONG_ROOTS + 0.5 * random();
+    crawl(mesh, trayEdge(turn, 0.42 + 0.26 * random()), 0.034, 0.004, random);
   }
-  clod(mesh, foot);
-  leaves(mesh, files, positions, fork, random);
+  for (const file of roots.slice(0, FILE_ROOTS)) {
+    const [x, , z] = pointAt(layout.positions, file);
+    crawl(mesh, [x, z], 0.014, 0.003, random);
+  }
+  tray(mesh);
   return mesh.build({ solid: true, ties: 0, links: 0.35 });
 }
 
-/** The clod of earth the tree stands on: grass on top, soil below, the roots hang out of it. */
-function clod(mesh: MeshBuilder, foot: Vec3): void {
-  const columns = 64;
-  const rim = (turn: number) =>
-    0.33 *
-    (1 + 0.07 * Math.sin(turn * 3 + 1) + 0.035 * Math.sin(turn * 7) + 0.02 * Math.sin(turn * 13));
-  const center: Vec3 = [foot[0], foot[1] - 0.05, foot[2]];
-  mesh.use("leaf").surface(14, columns, center, (row, column, out) => {
-    const turn = (column / columns) * TAU;
-    const ring = row / 13;
-    const bump = 0.006 * Math.sin(turn * 5 + ring * 9) * Math.sin(ring * 11);
-    out[0] = foot[0] + Math.cos(turn) * rim(turn) * ring;
-    // Over the edge the grass hangs down a little, in uneven tufts.
-    out[1] =
-      foot[1] +
-      0.028 * (1 - ring ** 2) -
-      0.012 +
-      bump * (1 - ring) -
-      (row === 13 ? 0.028 + 0.012 * Math.sin(turn * 17) : 0);
-    out[2] = foot[2] + Math.sin(turn) * rim(turn) * ring;
-    out[3] = 0.6 * (1 - ring) ** 3 + (row === 13 ? 0.5 : 0);
+function trunk(mesh: MeshBuilder): void {
+  const line = Array.from({ length: TRUNK_STEPS + 1 }, (_, step) => trunkAt(step / TRUNK_STEPS));
+  const foot: Vec3 = [TREE_FOOT[0], TREE_FOOT[1] - 0.03, TREE_FOOT[2]];
+  // Old wood is not a pipe: it swells and narrows a little on its way.
+  const widths = line.map((_, step) => {
+    const t = step / TRUNK_STEPS;
+    return trunkWidth(t) * (1 + 0.07 * Math.sin(t * 31) * (1 - t));
   });
-  mesh.use("soil").surface(16, columns, center, (row, column, out) => {
+  mesh.use("wood").tube([foot, ...line], [trunkWidth(0) * 1.12, ...widths], 16);
+}
+
+/** The branch into a pad, and the twigs that spread below its leaves. */
+function limb(mesh: MeshBuilder, pad: Pad): void {
+  mesh.use("wood");
+  const thick = trunkWidth(pad.at) * 0.62;
+  const steps = pad.branch.length - 1;
+  if (steps > 0) mesh.tube(pad.branch, taper(thick, thick * 0.4, steps), 9);
+  const from = pad.branch[Math.max(0, steps - 2)] ?? trunkAt(0.94);
+  for (let twig = 0; twig < TWIGS; twig += 1) {
+    const turn = (twig * TAU) / TWIGS + pad.turn;
+    const out: Vec3 = [Math.cos(turn), -0.1, Math.sin(turn)];
+    const line = bough(from, padSkin(pad, unit(...out), 0.72), unit(out[0], 0.1, out[2]), 5);
+    mesh.tube(line, taper(thick * 0.4, 0.003, 5), 5);
+  }
+}
+
+/** The dense inside of a pad, so nobody looks through its leaves. */
+function cushion(mesh: MeshBuilder, pad: Pad): void {
+  const [rows, columns] = [16, 36];
+  mesh.use("leaf").surface(rows, columns, pad.center, (row, column, out) => {
+    const down = (row / (rows - 1)) * Math.PI;
     const turn = (column / columns) * TAU;
-    const down = row / 15;
-    const rough = 1 + 0.06 * Math.sin(turn * 9 + row * 1.7) + 0.05 * Math.sin(turn * 4 - row);
-    const wide = rim(turn) * 0.97 * Math.sqrt(1 - down ** 1.7) * (down < 0.99 ? rough : 1);
-    out[0] = foot[0] + Math.cos(turn) * wide;
-    out[1] = foot[1] - 0.02 - 0.2 * down;
-    out[2] = foot[2] + Math.sin(turn) * wide;
-    out[3] = 0.25 + 0.3 * (0.5 + 0.5 * Math.sin(row * 2.4 + turn * 3));
+    const d: Vec3 = [
+      Math.cos(turn) * Math.sin(down),
+      Math.cos(down),
+      Math.sin(turn) * Math.sin(down),
+    ];
+    const [x, y, z] = padSkin(pad, d, 0.9);
+    out.set([x, y, z, d[1] < 0 ? 0.75 : 0.45]);
   });
 }
 
-/** Tufts of leaves behind the files, seen from outside: the files stay in front like fruit. */
-function leaves(
+/** Small pointed leaves over the top of a pad and round its edge, lit as one soft cloud. */
+function leaves(mesh: MeshBuilder, pad: Pad, count: number, random: () => number): void {
+  mesh.use("leaf");
+  for (let leaf = 0; leaf < count; leaf += 1) {
+    const y = 1 - 1.4 * ((leaf + random()) / count);
+    const ring = Math.sqrt(Math.max(0, 1 - y * y));
+    const around = leaf * GOLDEN + random() * 0.4;
+    const d: Vec3 = [Math.cos(around) * ring, y, Math.sin(around) * ring];
+    const deep = random();
+    const at = padSkin(pad, d, 0.9 + 0.13 * deep);
+    // The skin is flat, so its normal leans up more than the direction does.
+    const n = unit(d[0] + (random() - 0.5) * 0.5, d[1] * 2.1 + 0.1, d[2] + (random() - 0.5) * 0.5);
+    const [a, b] = frameOf(unit(n[0] + random() - 0.5, n[1], n[2] + random() - 0.5));
+    const turn = random() * TAU;
+    const long = LEAF * (0.7 + random() * 0.6);
+    const [c, s] = [Math.cos(turn) * long, Math.sin(turn) * long];
+    const shade = Math.min(1, Math.max(0, 0.42 - 0.34 * deep - 0.2 * y));
+    const corner = (p: number, q: number) =>
+      mesh.vertex(
+        at[0] + a[0] * p + b[0] * q,
+        at[1] + a[1] * p + b[1] * q,
+        at[2] + a[2] * p + b[2] * q,
+        n[0],
+        n[1],
+        n[2],
+        shade,
+      );
+    // Long along its middle, less than half as wide across.
+    const first = corner(-c, -s);
+    const left = corner(s * 0.42, -c * 0.42);
+    const last = corner(c, s);
+    const right = corner(-s * 0.42, c * 0.42);
+    mesh.triangle(first, left, last);
+    mesh.triangle(first, last, right);
+  }
+}
+
+/** A root that crawls from the foot over the moss to (x, z) and sinks in at its end. */
+function crawl(
   mesh: MeshBuilder,
-  files: readonly number[],
-  positions: Float32Array,
-  fork: Vec3,
+  [x, z]: readonly [number, number],
+  from: number,
+  to: number,
   random: () => number,
 ): void {
-  if (files.length === 0) return;
-  let y = 0;
-  for (const file of files) y += pointAt(positions, file)[1];
-  const heart: Vec3 = [fork[0], (y / files.length + fork[1]) / 2, fork[2]];
-  const each = Math.min(LEAVES_PER_FILE, Math.max(3, Math.floor(LEAVES / files.length)));
-  const crowd = Math.min(1, 90 / files.length);
-  const spread = 0.115 * crowd ** 0.25;
-  const size = 0.023 * crowd ** 0.2;
-  mesh.use("leaf");
-  for (const file of files) {
-    const at = pointAt(positions, file);
-    const out = unit(at[0] - heart[0], at[1] - heart[1] + 0.05, at[2] - heart[2]);
-    for (let leaf = 0; leaf < each; leaf += 1) {
-      const d = unit(random() - 0.5, random() - 0.5, random() - 0.5);
-      const far = spread * Math.cbrt(random());
-      const sink = spread * 0.85;
-      const x = at[0] + d[0] * far - out[0] * sink;
-      const h = at[1] + d[1] * far * 0.8 - out[1] * sink;
-      const z = at[2] + d[2] * far - out[2] * sink;
-      // Lit as one round crown, a little ruffled: the normals lean away from the crown's heart.
-      const n = unit(
-        out[0] * 0.8 + d[0] * 0.75,
-        out[1] * 0.8 + d[1] * 0.75 + 0.15,
-        out[2] * 0.8 + d[2] * 0.75,
-      );
-      const [a, b] = frameOf(unit(n[0] + random() - 0.5, n[1], n[2] + random() - 0.5));
-      const turn = random() * TAU;
-      const long = size * (0.7 + random() * 0.6);
-      const c = Math.cos(turn) * long;
-      const s = Math.sin(turn) * long;
-      // Deep in the tuft it is darker.
-      const depth = d[0] * out[0] + d[1] * out[1] + d[2] * out[2];
-      const shade = Math.min(1, Math.max(0, 0.36 - depth * 0.5));
-      const corner = (p: number, q: number) =>
-        mesh.vertex(
-          x + a[0] * p + b[0] * q,
-          h + a[1] * p + b[1] * q,
-          z + a[2] * p + b[2] * q,
-          n[0],
-          n[1],
-          n[2],
-          shade,
-        );
-      // A pointed leaf: long along its middle, less than half as wide across.
-      const first = corner(-c, -s);
-      const left = corner(s * 0.42, -c * 0.42);
-      const last = corner(c, s);
-      const right = corner(-s * 0.42, c * 0.42);
-      mesh.triangle(first, left, last);
-      mesh.triangle(first, last, right);
-    }
+  const steps = 9;
+  const sway = (random() - 0.5) * 0.09;
+  const line = Array.from({ length: steps + 1 }, (_, step): Vec3 => {
+    const t = step / steps;
+    const off = Math.sin(t * Math.PI * 1.5) * sway * t;
+    const [px, pz] = [x * (0.08 + 0.92 * t) - z * off, z * (0.08 + 0.92 * t) + x * off];
+    return [px, mossAt(px, pz) + from * (0.75 * (1 - t) ** 1.5 + 0.12), pz];
+  });
+  mesh.tube(line, taper(from, to, steps), 7);
+}
+
+/** The mound of moss in the tray. */
+function ground(mesh: MeshBuilder): void {
+  const [rows, columns] = [12, 72];
+  const middle: Vec3 = [0, TRAY.floor, 0];
+  mesh.use("soil").surface(rows, columns, middle, (row, column, out) => {
+    const turn = (column / columns) * TAU;
+    const ring = row / (rows - 1);
+    const [x, z] = trayEdge(turn, ring * 0.95);
+    const bump = 0.005 * Math.sin(turn * 5 + ring * 9) * Math.sin(ring * 11);
+    out.set([x, mossAt(x, z) + bump, z, 0.5 * (1 - ring) ** 3 + (row === rows - 1 ? 0.5 : 0)]);
+  });
+}
+
+/** The tray's outline from the middle of its floor over the rim and down inside: share, height. */
+const PROFILE: readonly (readonly [number, number, number])[] = [
+  [0, 0, 0.6],
+  [0.8, 0, 0.6],
+  [0.86, 0.06, 0.3],
+  [0.9, 0.35, 0.1],
+  [0.94, 0.78, 0.2],
+  [0.95, 0.8, 0.35],
+  [1.02, 0.82, 0],
+  [1.03, 0.9, 0],
+  [1.02, 1, 0],
+  [0.97, 1, 0],
+  [0.95, 0.9, 0.4],
+  [0.94, 0.6, 0.7],
+];
+
+function tray(mesh: MeshBuilder): void {
+  const columns = 96;
+  const high = TRAY.rim - TRAY.floor;
+  const middle: Vec3 = [0, (TRAY.rim + TRAY.floor) / 2, 0];
+  mesh.use("gem").surface(PROFILE.length, columns, middle, (row, column, out) => {
+    const [share, up, crease] = PROFILE[row] ?? [0, 0, 0];
+    const [x, z] = trayEdge((column / columns) * TAU, share);
+    out.set([x, TRAY.floor + high * up, z, crease]);
+  });
+  for (const [x, z] of [
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ] as const) {
+    const [w, d] = [TRAY.width, TRAY.depth];
+    mesh.box(x * w * 0.62, z * d * 0.6, 0.055, 0.035, TRAY.floor - 0.035, TRAY.floor + 0.01, 0.3);
   }
 }

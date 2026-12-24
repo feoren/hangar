@@ -657,13 +657,14 @@ export const en: Dictionary = {
   "brain.shape": "Shape",
   "brain.shape.brain": "Brain",
   "brain.shape.galaxy": "Galaxy",
-  "brain.shape.tree": "Tree",
+  "brain.shape.tree": "Bonsai",
   "brain.shape.sphere": "Sphere",
   "brain.shape.helix": "Double helix",
   "brain.shape.nebula": "Nebula",
   "brain.shows.brain": "Folders as regions of a brain, files in the cortex.",
   "brain.shows.galaxy": "Folders as spiral arms, sessions in the bright core.",
-  "brain.shows.tree": "Folder structure as branches and roots, clearest for large projects.",
+  "brain.shows.tree":
+    "Folders as branches with flat pads of leaves, files in the leaves, project files on the moss.",
   "brain.shows.sphere": "All files on one shell, sessions inside.",
   "brain.shows.helix": "Time line: files by last change, old at the bottom, new on top.",
   "brain.shows.nebula": "Files that change together pull each other in.",
@@ -683,6 +684,9 @@ export const en: Dictionary = {
   "brain.shows.constellations": "Each folder a constellation, its files stars joined by lines.",
   "brain.shows.atom": "Project files in the nucleus, the rest on shells by folder depth.",
   "brain.shows.swarm": "Files fly as a swarm and make room where an agent works.",
+  "brain.spinStop": "Stop turning",
+  "brain.spinStart": "Start turning",
+  "brain.spinSpeed": "Speed of the turning",
   "brain.design": "Design",
   "brain.drawing.bodies": "Hologram",
   "brain.drawing.points": "Points of light",
@@ -708,6 +712,9 @@ export const en: Dictionary = {
   "settings.brainDrawing": "Drawing of the Second Brain",
   "settings.brainDrawingHelp":
     "Hologram shows every shape as a digital model. Points of light draws only glowing points and fine lines.",
+  "settings.brainSpin": "Second Brain turns",
+  "settings.brainSpinHelp":
+    "It turns on its own, the galaxy round its core. Off: it stands still until you turn it with the mouse.",
   "settings.brainShape": "Shape of the Second Brain",
   "settings.brainShapeHelp":
     "How your project is arranged in the Second Brain. Neurons, synapses and impulses stay the same.",

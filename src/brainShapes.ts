@@ -12,25 +12,21 @@ import { brainBody } from "./brainBodyBrain";
 import { galaxyBody, nebulaBody } from "./brainBodyGas";
 import { globeBody, helixBody } from "./brainBodyGlobe";
 import { treeBody } from "./brainBodyTree";
+import { growBonsai, treeCores, treeDust } from "./brainBonsai";
+import { helixCores, helixDust, layoutHelix } from "./brainHelix";
 import { bodyReach, scaleBody } from "./brainMesh";
 import { corePositions, dustPoints, layoutBrain, type BrainLayout, type Vec3 } from "./brainLayout";
 import { arcOf, dustOf, keepInside } from "./brainFormParts";
 import {
   galaxyCores,
   galaxyDust,
-  helixCores,
-  helixDust,
   layoutGalaxy,
-  layoutHelix,
   layoutNebula,
   layoutSphere,
-  layoutTree,
   nebulaCores,
   nebulaDust,
   sphereCores,
   sphereDust,
-  treeCores,
-  treeDust,
   treeOrder,
   type Dust,
 } from "./brainForms";
@@ -78,16 +74,16 @@ const LAYOUTS: Record<Exclude<BrainShape, "brain">, Layouter> = {
     ...layoutGalaxy(neurons, synapses, seed),
     body: galaxyBody(),
   }),
-  tree: (neurons, synapses, seed) => {
-    const layout = layoutTree(neurons, synapses, seed);
-    return { ...layout, body: treeBody(neurons, layout.positions, seed) };
+  tree: (neurons, _synapses, seed) => {
+    const bonsai = growBonsai(neurons, seed);
+    return { ...bonsai.layout, body: treeBody(bonsai, seed) };
   },
   sphere: (neurons) => {
     const layout = layoutSphere(neurons);
     return { ...layout, body: globeBody(neurons, treeOrder(neurons).files, layout.positions) };
   },
-  helix: (neurons, synapses, seed) => ({
-    ...layoutHelix(neurons, synapses, seed),
+  helix: (neurons, _synapses, seed) => ({
+    ...layoutHelix(neurons, seed),
     body: helixBody(),
   }),
   nebula: (neurons, synapses, seed) => {

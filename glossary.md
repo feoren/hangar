@@ -267,6 +267,9 @@ UI texts in `src/i18n/` are translated per language and are not bound by this li
 | Hologramm (Darstellung)                         | hologram                          | the default drawing: a digital model of glass with traced edges (`brainBodies.ts`, value `bodies`)    |
 | Lichtpunkte (Darstellung)                       | points of light                   | the drawing of glowing points and fine lines only (`brainPoints.ts`, value `points`)                  |
 | Ordnername (Second Brain)                       | folder name                       | `brainLabels.ts`; the quiet name of a top level folder at its place in the big view                   |
+| Bonsai (Form)                                   | bonsai                            | `brainBonsai.ts`, value `tree`; folders as branches with flat pads of leaves in a shallow tray        |
+| Blattpolster (Bonsai)                           | pad                               | one flat cloud of leaves at the end of a branch; a folder's files lie on it                           |
+| Drehung (Second Brain)                          | turning                           | the slow turn on its own, on or off and its speed (`brainSpin`, `brainSpinSpeed`, `BrainSpinControl`) |
 | Doppelhelix (Form)                              | double helix                      | the shape that orders files by their last change, old below, new above                                |
 | Karte (am Neuron)                               | card                              | `BrainNeuronCard.tsx`, ADR 0040; opens at a clicked neuron or core, with what to do with it           |
 | als Kontext weitergeben                         | pass on as context                | type a file's path into a running agent session (`@path`), without Enter                              |

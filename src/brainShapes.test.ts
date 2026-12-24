@@ -14,7 +14,8 @@ import {
 } from "./brainMesh";
 import { DOME } from "./brainBodySky";
 import { dodgeSwarm, moveInto, SWARM_CLEARING } from "./brainOrbits";
-import { DUST_COUNT, TREE_FOOT, TREE_FORK } from "./brainForms";
+import { growBonsai, padSkin, TREE_FOOT } from "./brainBonsai";
+import { DUST_COUNT } from "./brainForms";
 import { cutLots } from "./brainFormsBuilt";
 import { figureOf } from "./brainFormsSky";
 import { FLOOR_RADIUS, floorAt } from "./brainBodyMycelium";
@@ -550,7 +551,7 @@ describe("what each shape shows", () => {
     expect(mean(crowd)).toBeLessThan(mean(apart) * 0.8);
   });
 
-  it("puts a tree's root files below its foot and its folders above", () => {
+  it("puts a bonsai's root files on the moss below its foot and its folders above", () => {
     const graph = project(300);
     const { positions } = layout("tree", graph);
     const foot = positionOf(positions, 0);
@@ -788,11 +789,13 @@ describe("what the later shapes show", () => {
     expect(covered.length / seen.length).toBeLessThan(0.35);
   });
 
-  it("keeps the tree's cores beside the trunk, near the crown their thoughts go to", () => {
+  it("keeps the bonsai's cores beside the trunk, over the moss and below the lowest pad", () => {
+    const { pads } = growBonsai(project(300).neurons, "C:\\p");
+    const lowest = Math.min(...pads.map((pad) => padSkin(pad, [0, -1, 0])[1]));
     for (const [x, y, z] of shapeCores("tree", 5)) {
       expect(Math.hypot(x, z)).toBeGreaterThan(0.2);
-      expect(y).toBeGreaterThan((TREE_FOOT[1] + TREE_FORK[1]) / 2);
-      expect(y).toBeLessThan(TREE_FORK[1]);
+      expect(y).toBeGreaterThan(TREE_FOOT[1] + 0.1);
+      expect(y).toBeLessThan(lowest);
     }
   });
 

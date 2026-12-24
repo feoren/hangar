@@ -31,7 +31,7 @@ export const FIT_MAX = 12;
 /** The share of the stage a shape fills at most, so names and cards keep some room at the edge. */
 export const FILL = 0.94;
 /** Even a project of one neuron counts as this big, so the camera stays outside it. */
-const SMALLEST = { radius: 0.4, half: 0.25 } as const;
+const SMALLEST = { radius: 0.28, half: 0.25 } as const;
 /** Heights told apart; enough that a tree's crown does not count at its foot. */
 const BANDS = 32;
 

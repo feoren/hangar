@@ -665,14 +665,14 @@ export const es: Dictionary = {
   "brain.shape": "Forma",
   "brain.shape.brain": "Cerebro",
   "brain.shape.galaxy": "Galaxia",
-  "brain.shape.tree": "Árbol",
+  "brain.shape.tree": "Bonsái",
   "brain.shape.sphere": "Esfera",
   "brain.shape.helix": "Doble hélice",
   "brain.shape.nebula": "Nebulosa",
   "brain.shows.brain": "Carpetas como regiones de un cerebro, archivos en la corteza.",
   "brain.shows.galaxy": "Carpetas como brazos espirales, sesiones en el núcleo brillante.",
   "brain.shows.tree":
-    "Estructura de carpetas como ramas y raíces, la más clara en proyectos grandes.",
+    "Carpetas como ramas con copas planas, archivos entre las hojas, los del proyecto en el musgo.",
   "brain.shows.sphere": "Todos los archivos en una cáscara, sesiones en el interior.",
   "brain.shows.helix":
     "Línea de tiempo: archivos por su último cambio, los viejos abajo, los nuevos arriba.",
@@ -696,6 +696,9 @@ export const es: Dictionary = {
   "brain.shows.atom": "Archivos del proyecto en el núcleo, el resto en capas según la profundidad.",
   "brain.shows.swarm":
     "Los archivos vuelan como un enjambre y dejan sitio donde trabaja un agente.",
+  "brain.spinStop": "Detener el giro",
+  "brain.spinStart": "Iniciar el giro",
+  "brain.spinSpeed": "Velocidad del giro",
   "brain.design": "Diseño",
   "brain.drawing.bodies": "Holograma",
   "brain.drawing.points": "Puntos de luz",
@@ -721,6 +724,9 @@ export const es: Dictionary = {
   "settings.brainDrawing": "Representación del segundo cerebro",
   "settings.brainDrawingHelp":
     "Holograma muestra cada forma como un modelo digital. Puntos de luz dibuja solo puntos luminosos y líneas finas.",
+  "settings.brainSpin": "El segundo cerebro gira",
+  "settings.brainSpinHelp":
+    "Gira solo, y la galaxia alrededor de su núcleo. Desactivado: se queda quieto hasta que lo gires con el ratón.",
   "settings.brainShape": "Forma del segundo cerebro",
   "settings.brainShapeHelp":
     "Cómo se organiza tu proyecto en el segundo cerebro. Las neuronas, sinapsis e impulsos siguen igual.",

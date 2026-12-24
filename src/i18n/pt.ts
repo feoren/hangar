@@ -661,14 +661,14 @@ export const pt: Dictionary = {
   "brain.shape": "Forma",
   "brain.shape.brain": "Cérebro",
   "brain.shape.galaxy": "Galáxia",
-  "brain.shape.tree": "Árvore",
+  "brain.shape.tree": "Bonsai",
   "brain.shape.sphere": "Esfera",
   "brain.shape.helix": "Dupla hélice",
   "brain.shape.nebula": "Nebulosa",
   "brain.shows.brain": "Pastas como regiões de um cérebro, arquivos no córtex.",
   "brain.shows.galaxy": "Pastas como braços espirais, sessões no núcleo brilhante.",
   "brain.shows.tree":
-    "Estrutura de pastas como galhos e raízes, a mais clara para projetos grandes.",
+    "Pastas como galhos com copas planas, arquivos entre as folhas, os do projeto no musgo.",
   "brain.shows.sphere": "Todos os arquivos em uma casca, sessões no interior.",
   "brain.shows.helix":
     "Linha do tempo: arquivos pela última alteração, os antigos embaixo, os novos em cima.",
@@ -690,6 +690,9 @@ export const pt: Dictionary = {
     "Cada pasta é uma constelação, seus arquivos estrelas ligadas por linhas.",
   "brain.shows.atom": "Arquivos do projeto no núcleo, o resto em camadas pela profundidade.",
   "brain.shows.swarm": "Os arquivos voam como um enxame e abrem espaço onde um agente trabalha.",
+  "brain.spinStop": "Parar a rotação",
+  "brain.spinStart": "Iniciar a rotação",
+  "brain.spinSpeed": "Velocidade da rotação",
   "brain.design": "Design",
   "brain.drawing.bodies": "Holograma",
   "brain.drawing.points": "Pontos de luz",
@@ -714,6 +717,9 @@ export const pt: Dictionary = {
   "settings.brainDrawing": "Representação do segundo cérebro",
   "settings.brainDrawingHelp":
     "Holograma mostra cada forma como um modelo digital. Pontos de luz desenha apenas pontos luminosos e linhas finas.",
+  "settings.brainSpin": "O segundo cérebro gira",
+  "settings.brainSpinHelp":
+    "Ele gira sozinho, e a galáxia em torno do seu núcleo. Desligado: fica parado até você girá-lo com o mouse.",
   "settings.brainShape": "Forma do segundo cérebro",
   "settings.brainShapeHelp":
     "Como seu projeto é organizado no segundo cérebro. Neurônios, sinapses e impulsos continuam iguais.",

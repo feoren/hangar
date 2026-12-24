@@ -102,6 +102,8 @@ describe("parseSettings", () => {
       brainShape: "nebula",
       brainDesign: "thermal",
       brainDrawing: "points",
+      brainSpin: false,
+      brainSpinSpeed: 175,
       sessionCostLimit: 12.5,
       powerSaving: false,
       keepInTray: true,
@@ -526,6 +528,21 @@ describe("parseSettings", () => {
     }
     for (const value of ["cube", "", 4, null, ["galaxy"]]) {
       expect(parseSettings(JSON.stringify({ brainShape: value }), "de").brainShape).toBe("brain");
+    }
+  });
+
+  it("turns the second brain by default, at a speed within its limits", () => {
+    const read = (stored: object) => parseSettings(JSON.stringify(stored), "de");
+    expect(read({ language: "en" }).brainSpin).toBe(true);
+    expect(read({ brainSpin: false }).brainSpin).toBe(false);
+    expect(read({ language: "en" }).brainSpinSpeed).toBe(100);
+    for (const [stored, speed] of [
+      [160, 150],
+      [0, 25],
+      [9000, 300],
+      ["fast", 100],
+    ]) {
+      expect(read({ brainSpinSpeed: stored }).brainSpinSpeed).toBe(speed);
     }
   });
 

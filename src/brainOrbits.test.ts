@@ -360,6 +360,12 @@ describe("the galaxy", () => {
   const disc = motion.disc;
   if (disc === null) throw new Error("no disc");
 
+  it("turns its spiral fast enough to be seen: about once in 40 seconds", () => {
+    const turn = (Math.PI * 2) / discRate(disc, 0.5);
+    expect(turn).toBeGreaterThan(30);
+    expect(turn).toBeLessThan(50);
+  });
+
   it("turns its core faster than its arms", () => {
     expect(discRate(disc, 0.02)).toBeGreaterThan(discRate(disc, 0.3) * 2);
     expect(discRate(disc, 0.3)).toBeCloseTo(discRate(disc, 0.7), 9);
