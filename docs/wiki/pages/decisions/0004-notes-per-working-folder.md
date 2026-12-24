@@ -84,6 +84,12 @@ system's data folder (`~/.local/share`) is never changed. No failure stops the s
 unchanged. Tests: `src-tauri/src/private_dir.rs` (new folders under `umask 002` in a child process,
 0775 pulled to 0700, a link and a file left alone, the owner rule with a given uid).
 
+## Addendum (2026-12-23): the settings folder is owner-only too
+`profiles.toml` and `HANGAR.md` were created with `std::fs::write`, so the umask decided (usually
+0755 and 0644). Both now go through `persist::create_private_dir` and `write_atomic` (0700, 0600),
+and the same plugin pulls an existing settings folder to 0700 at start (`secure_config_dir`), which
+also closes files of earlier versions to other users. Windows is unchanged.
+
 ## Evidence
 - Our own tests in `src-tauri/src/notes.rs` (normalization, file names, reconciliation, trash).
 - Tauri `app_local_data_dir` = `dirs::data_local_dir()/<identifier>`, checked in tauri 2.12.5
