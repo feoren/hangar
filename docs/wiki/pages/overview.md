@@ -4,7 +4,7 @@ type: overview
 tags: []
 sources: []
 created: 2026-11-07
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Overview
@@ -66,6 +66,12 @@ the keychain and in a code slot under the notes recovery code, conflicts resolve
 versions ([[0006-encrypted-project-notes]], [[notes]]). The `.gitattributes` behaviour is measured
 on Windows ([[note-gitattributes-measurement]]). Open: the same measurement on macOS and Linux,
 team mode (phase 2), and the external crypto review covering the notes formats.
+
+## A model answers in a note (ADR 0052)
+Hangar passes a note of Hangar Note to a local server, OpenRouter or a locked Claude Code and streams the
+answer back ([[0052-ai-in-a-note]], [[claude-locked-print-measurement]],
+[[claude-broken-stream-measurement]]). Open: whether LM Studio, Strata, Unsloth and Magnitude cut a
+long prompt silently, a run on macOS and Linux, OpenRouter accounts that lock a plugin.
 
 ## Local dictation
 Built on whisper.cpp through whisper-rs with cpal capture ([[local-dictation]]); speed and accuracy

@@ -35,6 +35,12 @@
 //!   [`MAX_TEAM_BODY_BYTES`]) is read; every route has a rate; an answer must be written within
 //!   15 s in all.
 //!
+//! - Chat routes (ADR 0052, `note_chat.rs`), `token`: `chat/models`, `chat/start`, `chat/next` (a
+//!   long poll) and `chat/cancel` let a model answer in a note. Wiped like the team routes.
+//!   `chat/start` takes a slot of its own ([`MAX_CHAT_STARTS`]) before its body (up to
+//!   [`MAX_CHAT_BODY_BYTES`]) is read. Hangar Note learns neither a model's real id nor an
+//!   address, a key or a provider's error text.
+//!
 //! Neither a text nor a token is ever logged; requests are never logged at all.
 
 use std::collections::hash_map::DefaultHasher;
@@ -68,6 +74,7 @@ use crate::channel_slots::{
 };
 use crate::gate::token_eq;
 use crate::hangar_note_channel::{hex, is_hex64, proof, proof_key_with, HELLO_PATH};
+use crate::note_chat::{self, Message, NoteChat, Refusal as ChatRefusal};
 use crate::note_sends::{NoteSends, Refusal as SendRefusal, SessionView, Since};
 use crate::session::{SessionId, SessionInfo, SessionKind, Status as Life};
 use crate::team_share::SessionState;
@@ -85,7 +92,23 @@ pub const TEAM_PREFIX: &str = "/team/";
 pub const TEAM_STATUS_PATH: &str = "/team/status";
 pub const TEAM_OPEN_PATH: &str = "/team/open";
 pub const TEAM_SEAL_PATH: &str = "/team/seal";
-/// Body limit of every route but the hello, whose body is empty, and the two below.
+/// The prefix of the routes for an AI in a note (ADR 0052), which take `token`.
+pub const CHAT_PREFIX: &str = "/chat/";
+pub const CHAT_MODELS_PATH: &str = "/chat/models";
+pub const CHAT_START_PATH: &str = "/chat/start";
+pub const CHAT_NEXT_PATH: &str = "/chat/next";
+pub const CHAT_CANCEL_PATH: &str = "/chat/cancel";
+/// Body limit of exactly `/chat/start`: a whole note (`notes::MAX_NOTE_BYTES`, 1 MiB) with its JSON
+/// escapes (a line break, a quote and a backslash double) and the instructions around it.
+pub const MAX_CHAT_BODY_BYTES: u64 = 4 * 1024 * 1024;
+/// `chat/start` in progress at once; each holds a slot of its own, taken before its body is read.
+pub const MAX_CHAT_STARTS: usize = 2;
+/// `chat/next` waits at the same time, beside [`MAX_POLLS`].
+pub const MAX_CHAT_POLLS: usize = 4;
+/// `chat/start` per [`crate::note_sends::RATE_WINDOW`]: a loop on the other side must not use up
+/// the person's credit.
+pub const CHAT_STARTS_PER_MINUTE: usize = 20;
+/// Body limit of every route but the hello, whose body is empty, and the three with their own.
 pub const MAX_BODY_BYTES: u64 = 64 * 1024;
 /// Body limit of exactly `/team/open` and `/team/seal`, and the most their answers hold: 2 MiB of
 /// `.note` bytes are 2 796 203 base64url characters, plus JSON framing.
@@ -108,8 +131,9 @@ pub const MAX_SESSIONS: usize = 200;
 /// The longest wait of `events`.
 pub const MAX_WAIT_MS: u64 = 25_000;
 /// `events` waits at the same time; one more is `busy`. A waiting poll holds one of the
-/// [`MAX_AUTHENTICATED`] request slots for up to [`MAX_WAIT_MS`]; this leaves the other twelve to
-/// `sessions` and `send`, however many clients poll. Hangar Note polls once at a time and waits at
+/// [`MAX_AUTHENTICATED`] request slots for up to [`MAX_WAIT_MS`]; with the
+/// [`MAX_CHAT_POLLS`] of `chat/next` this leaves eight to the routes that answer at once, however
+/// many clients poll. Hangar Note polls once at a time and waits at
 /// least 5 s after a failed poll.
 pub const MAX_POLLS: usize = 4;
 /// A debug build serves the channel only with this variable set to `1` (and should then run with
@@ -182,6 +206,9 @@ pub enum ErrorCode {
     OldKey,
     NotSeen,
     NotOld,
+    // The chat routes (ADR 0052).
+    UnknownModel,
+    UnknownRun,
 }
 
 impl ErrorCode {
@@ -221,6 +248,8 @@ impl ErrorCode {
             Self::OldKey => "old-key",
             Self::NotSeen => "not-seen",
             Self::NotOld => "not-old",
+            Self::UnknownModel => "unknown-model",
+            Self::UnknownRun => "unknown-run",
         }
     }
 
@@ -232,7 +261,9 @@ impl ErrorCode {
             Self::UnknownRoute
             | Self::UnknownSession
             | Self::UnknownFolder
-            | Self::UnknownVault => Status::NotFound,
+            | Self::UnknownVault
+            | Self::UnknownModel
+            | Self::UnknownRun => Status::NotFound,
             Self::MethodNotAllowed => Status::MethodNotAllowed,
             Self::Ended
             | Self::VaultChanged
@@ -668,7 +699,7 @@ fn endpoint_bytes(port: u16, pid: u32, token: &str, team_token: &str) -> Zeroizi
 /// `value` as JSON in a buffer of its final size that is wiped when dropped: measured first, so
 /// the buffer never grows and leaves a copy of a secret behind. `None` when it does not
 /// serialize.
-fn json_wiped<T: Serialize>(value: &T) -> Option<Zeroizing<Vec<u8>>> {
+pub(crate) fn json_wiped<T: Serialize>(value: &T) -> Option<Zeroizing<Vec<u8>>> {
     let mut count = ByteCount(0);
     serde_json::to_writer(&mut count, value).ok()?;
     let mut bytes = Zeroizing::new(Vec::with_capacity(count.0));
@@ -751,6 +782,7 @@ impl HangarChannel {
         host: Arc<dyn Host>,
         team: Arc<dyn TeamHost>,
         sends: NoteSends,
+        chat: NoteChat,
         instance: String,
     ) -> io::Result<Self> {
         let listener = bind_loopback()?;
@@ -766,11 +798,15 @@ impl HangarChannel {
             host,
             team,
             sends,
+            chat,
             heads: Arc::default(),
             authenticated: Arc::default(),
             lingering: Arc::default(),
             polls: Arc::default(),
             team_calls: Arc::default(),
+            chat_starts: Arc::default(),
+            chat_polls: Arc::default(),
+            chat_rate: Mutex::default(),
             rates: Mutex::default(),
             stopped: AtomicBool::new(false),
         });
@@ -810,6 +846,8 @@ impl HangarChannel {
             Duration::from_millis(500),
         );
         self.server.sends.stop();
+        // Running answers end with their connections and processes; their polls answer.
+        self.server.chat.stop();
         if let Some(dir) = crate::lock(&self.published).take() {
             remove_if_ours(&dir, &self.server.token);
         }
@@ -851,6 +889,7 @@ pub fn start_at_launch(
     host: Arc<dyn Host>,
     team: Arc<dyn TeamHost>,
     sends: NoteSends,
+    chat: NoteChat,
     instance: String,
 ) -> Option<HangarChannel> {
     if !serves {
@@ -874,7 +913,7 @@ pub fn start_at_launch(
         );
         return None;
     }
-    let channel = match HangarChannel::start(host, team, sends, instance) {
+    let channel = match HangarChannel::start(host, team, sends, chat, instance) {
         Ok(channel) => channel,
         Err(error) => {
             eprintln!("hangar: local channel not started: {error}");
@@ -898,6 +937,7 @@ struct Server {
     host: Arc<dyn Host>,
     team: Arc<dyn TeamHost>,
     sends: NoteSends,
+    chat: NoteChat,
     heads: Arc<HeadSlots>,
     authenticated: Arc<AtomicUsize>,
     /// Answers without a valid token waiting for their client to finish.
@@ -906,6 +946,11 @@ struct Server {
     polls: Arc<AtomicUsize>,
     /// `team/open` and `team/seal` in progress ([`MAX_TEAM_CALLS`]).
     team_calls: Arc<AtomicUsize>,
+    /// `chat/start` in progress ([`MAX_CHAT_STARTS`]).
+    chat_starts: Arc<AtomicUsize>,
+    /// `chat/next` waiting right now ([`MAX_CHAT_POLLS`]).
+    chat_polls: Arc<AtomicUsize>,
+    chat_rate: Mutex<Rate>,
     rates: Mutex<TeamRates>,
     /// [`HangarChannel::stop`] was called: the accept thread takes no more connections.
     stopped: AtomicBool,
@@ -914,7 +959,7 @@ struct Server {
 /// Which token a route takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Scope {
-    /// `sessions`, `send`, `events`: `token`.
+    /// `sessions`, `send`, `events`, `/chat/...`: `token`.
     Channel,
     /// `/team/...`: `teamToken`.
     Team,
@@ -1068,10 +1113,13 @@ impl Server {
         // Byte for byte `/team/open` or `/team/seal`: every other spelling (a query, a trailing
         // slash, another case) gets the common limit and then `unknown-route`.
         let team_call = !head.query && (head.path == TEAM_OPEN_PATH || head.path == TEAM_SEAL_PATH);
+        let chat_start = !head.query && head.path == CHAT_START_PATH;
         let limit = if head.path == HELLO_PATH {
             0
         } else if team_call {
             MAX_TEAM_BODY_BYTES
+        } else if chat_start {
+            MAX_CHAT_BODY_BYTES
         } else {
             MAX_BODY_BYTES
         };
@@ -1105,9 +1153,16 @@ impl Server {
                     self.answer_quickly(stream, &respond(error_body(ErrorCode::Busy), false));
                     return After::Closed;
                 };
-                // A team slot before a byte of the large body is read.
-                let _team_call = if team_call {
-                    let Some(slot) = Slot::take(&self.team_calls, MAX_TEAM_CALLS) else {
+                // A slot of its own before a byte of a large body is read.
+                let large = if team_call {
+                    Some((&self.team_calls, MAX_TEAM_CALLS))
+                } else if chat_start {
+                    Some((&self.chat_starts, MAX_CHAT_STARTS))
+                } else {
+                    None
+                };
+                let _large = if let Some((count, max)) = large {
+                    let Some(slot) = Slot::take(count, max) else {
                         self.answer_quickly(stream, &respond(error_body(ErrorCode::Busy), false));
                         return After::Closed;
                     };
@@ -1120,8 +1175,18 @@ impl Server {
                 let Ok(bytes) = http::read_body(reader, head.content_length, limit) else {
                     return After::Closed;
                 };
-                if head.path.starts_with(TEAM_PREFIX) {
-                    let (status, body) = self.route_wiped(&head.path, !head.query, &bytes);
+                let wiped = if head.path.starts_with(TEAM_PREFIX) {
+                    Some(self.route_wiped(&head.path, !head.query, &bytes))
+                } else if head.path.starts_with(CHAT_PREFIX) {
+                    match self.route_chat(&head.path, !head.query, &bytes, stream) {
+                        Some(answer) => Some(answer),
+                        // A long poll whose client left; nobody to answer.
+                        None => return After::Closed,
+                    }
+                } else {
+                    None
+                };
+                if let Some((status, body)) = wiped {
                     let proof = nonce
                         .as_deref()
                         .map(|nonce| proof(&self.key, nonce, &head.path, status.code(), &body));
@@ -1874,6 +1939,243 @@ impl Server {
             note: &sealed.note,
             file: &file,
             by: &sealed.by,
+        }))
+    }
+}
+
+// ---- AI in a note (ADR 0052) --------------------------------------------------------------------
+
+impl From<ChatRefusal> for TeamFail {
+    fn from(refusal: ChatRefusal) -> Self {
+        match refusal {
+            ChatRefusal::Later(retry_ms) => {
+                return Self {
+                    code: ErrorCode::Busy,
+                    from: false,
+                    retry_ms: Some(retry_ms),
+                }
+            }
+            ChatRefusal::UnknownModel => ErrorCode::UnknownModel,
+            ChatRefusal::UnknownRun => ErrorCode::UnknownRun,
+            ChatRefusal::Busy => ErrorCode::Busy,
+            ChatRefusal::Cursor => ErrorCode::Invalid,
+            ChatRefusal::Internal => ErrorCode::Internal,
+        }
+        .into()
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatMessageIn {
+    role: note_chat::Role,
+    #[serde(deserialize_with = "zeroizing_string")]
+    content: Zeroizing<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatStartBody {
+    #[allow(dead_code)]
+    version: u64,
+    model: String,
+    messages: Vec<ChatMessageIn>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ChatNextBody {
+    #[allow(dead_code)]
+    version: u64,
+    run: String,
+    cursor: Option<String>,
+    wait_ms: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatCancelBody {
+    #[allow(dead_code)]
+    version: u64,
+    run: String,
+}
+
+/// One model for the other side: never its real id, address or key.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChatModelOut<'a> {
+    id: &'a str,
+    name: &'a str,
+    source: &'static str,
+    place: note_chat::Place,
+    network: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fit: Option<note_chat::Fit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    loaded: Option<bool>,
+    length_checked: bool,
+}
+
+impl<'a> From<&'a note_chat::Offer> for ChatModelOut<'a> {
+    fn from(offer: &'a note_chat::Offer) -> Self {
+        Self {
+            id: &offer.id,
+            name: &offer.name,
+            source: offer.source,
+            place: offer.place,
+            network: offer.network,
+            fit: offer.fit,
+            loaded: offer.loaded,
+            length_checked: offer.length_checked,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ChatModelsOut<'a> {
+    version: u64,
+    models: Vec<ChatModelOut<'a>>,
+    complete: bool,
+    truncated: bool,
+}
+
+#[derive(Serialize)]
+struct ChatStartOut<'a> {
+    version: u64,
+    run: &'a str,
+}
+
+#[derive(Serialize)]
+struct ChatNextOut<'a> {
+    version: u64,
+    cursor: String,
+    text: &'a str,
+    done: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<note_chat::Failure>,
+}
+
+#[derive(Serialize)]
+struct ChatCancelOut {
+    version: u64,
+    ok: bool,
+}
+
+/// A cursor of `chat/next`: a decimal number of this module's own making.
+fn chat_cursor(text: &str) -> Option<u64> {
+    let digits = is_cursor(text) && text.bytes().all(|b| b.is_ascii_digit());
+    digits.then(|| text.parse().ok()).flatten()
+}
+
+impl Server {
+    /// The answer to a `/chat/` route, as wiped bytes; `None`: the client of a long poll left.
+    fn route_chat(
+        &self,
+        path: &str,
+        exact: bool,
+        bytes: &[u8],
+        stream: &TcpStream,
+    ) -> Option<(Status, Zeroizing<Vec<u8>>)> {
+        let result = match (path, exact) {
+            (CHAT_MODELS_PATH, true) => self.chat_models(bytes),
+            (CHAT_START_PATH, true) => self.chat_start(bytes),
+            (CHAT_NEXT_PATH, true) => self.chat_next(bytes, stream).transpose()?,
+            (CHAT_CANCEL_PATH, true) => self.chat_cancel(bytes),
+            _ => Err(ErrorCode::UnknownRoute.into()),
+        };
+        Some(match result {
+            Ok(body) => (Status::Ok, body),
+            Err(fail) => fail.answer(),
+        })
+    }
+
+    fn chat_models(&self, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>, TeamFail> {
+        team_version(bytes)?;
+        let _: VersionBody = team_parse(bytes)?;
+        let offers = self.chat.offers();
+        Ok(team_json(&ChatModelsOut {
+            version: MESSAGE_VERSION,
+            models: offers.models.iter().map(ChatModelOut::from).collect(),
+            complete: offers.complete,
+            truncated: offers.truncated,
+        }))
+    }
+
+    fn chat_start(&self, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>, TeamFail> {
+        team_version(bytes)?;
+        let body: ChatStartBody = team_parse(bytes)?;
+        let messages: Vec<Message> = body
+            .messages
+            .into_iter()
+            .map(|message| Message {
+                role: message.role,
+                content: message.content,
+            })
+            .collect();
+        if !note_chat::valid_prompt(&messages) {
+            return Err(ErrorCode::Invalid.into());
+        }
+        {
+            let mut rate = crate::lock(&self.chat_rate);
+            let now = Instant::now();
+            if let Some(retry_ms) = rate.wait(now, CHAT_STARTS_PER_MINUTE) {
+                return Err(TeamFail {
+                    code: ErrorCode::Busy,
+                    from: false,
+                    retry_ms: Some(retry_ms),
+                });
+            }
+            rate.recent.push_back(now);
+        }
+        let run = self.chat.start(&body.model, messages)?;
+        Ok(team_json(&ChatStartOut {
+            version: MESSAGE_VERSION,
+            run: &run,
+        }))
+    }
+
+    fn chat_next(
+        &self,
+        bytes: &[u8],
+        stream: &TcpStream,
+    ) -> Result<Option<Zeroizing<Vec<u8>>>, TeamFail> {
+        team_version(bytes)?;
+        let body: ChatNextBody = team_parse(bytes)?;
+        let cursor = match body.cursor.as_deref() {
+            None => 0,
+            Some(text) => chat_cursor(text).ok_or(ErrorCode::Invalid)?,
+        };
+        if body.wait_ms > MAX_WAIT_MS {
+            return Err(ErrorCode::Invalid.into());
+        }
+        let Some(_poll) = Slot::take(&self.chat_polls, MAX_CHAT_POLLS) else {
+            return Err(ErrorCode::Busy.into());
+        };
+        let until = Instant::now() + Duration::from_millis(body.wait_ms);
+        let piece = self
+            .chat
+            .next(&body.run, cursor, until, &mut || !client_gone(stream))?;
+        Ok(piece.map(|piece| {
+            team_json(&ChatNextOut {
+                version: MESSAGE_VERSION,
+                cursor: piece.cursor.to_string(),
+                text: &piece.text,
+                done: piece.end.is_some(),
+                reason: piece.end.map(note_chat::End::reason),
+                code: piece.end.and_then(note_chat::End::failure),
+            })
+        }))
+    }
+
+    fn chat_cancel(&self, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>, TeamFail> {
+        team_version(bytes)?;
+        let body: ChatCancelBody = team_parse(bytes)?;
+        self.chat.cancel(&body.run)?;
+        Ok(team_json(&ChatCancelOut {
+            version: MESSAGE_VERSION,
+            ok: true,
         }))
     }
 }

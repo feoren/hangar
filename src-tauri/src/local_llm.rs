@@ -90,6 +90,10 @@ pub struct LocalModel {
     /// it. The removal asks Magnitude again ([`crate::magnitude_cli::remove`]).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub removable: bool,
+    /// Writes text on the server's own computer: no embedding model and no cloud model behind
+    /// Ollama, as far as the server says. Only for a note's answers ([`crate::note_chat`]).
+    #[serde(skip)]
+    pub chats: bool,
 }
 
 impl LocalModel {
@@ -102,6 +106,7 @@ impl LocalModel {
             fit: Fit::default(),
             memory: None,
             removable: false,
+            chats: true,
         }
     }
 }
@@ -333,13 +338,24 @@ pub fn parse_ollama_tags(body: &[u8]) -> Option<Vec<LocalModel>> {
     let models = array(body, "models", &mut keep)?;
     Some(collect(models.iter().filter_map(|entry| {
         let name = entry.get("name")?.as_str()?;
-        Some(LocalModel::new(
-            name,
-            clean_label(name),
-            false,
-            size_of(entry.get("size")).filter(|_| !runs_elsewhere(entry)),
-        ))
+        Some(LocalModel {
+            chats: !runs_elsewhere(entry) && completes(entry),
+            ..LocalModel::new(
+                name,
+                clean_label(name),
+                false,
+                size_of(entry.get("size")).filter(|_| !runs_elsewhere(entry)),
+            )
+        })
     })))
+}
+
+/// `capabilities` names `completion`; an Ollama that lists none may mean any model.
+fn completes(entry: &Value) -> bool {
+    entry
+        .get("capabilities")
+        .and_then(Value::as_array)
+        .is_none_or(|all| all.iter().any(|one| one.as_str() == Some("completion")))
 }
 
 /// A cloud model of Ollama (`remote_model`, `remote_host`): it runs on another computer, and its

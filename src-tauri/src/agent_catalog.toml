@@ -214,6 +214,9 @@
 #                    provider key, only in env values, filled from the keychain at each start.
 #                    {base} is the provider's address for the protocol. Offered only while the
 #                    key is stored. Evidence: docs/wiki/pages/syntheses/cloud-models-per-agent.md.
+#   note_chat        Optional, only for claude: { model = "haiku", min_version = "2.1.357" }. The
+#                    program may answer in a note of Hangar Note, with exactly this model (its
+#                    smallest) and no tool, from this version on. Evidence: ADR 0052.
 #   model_sources_not  Optional. Why the program cannot use a model source it has no `local` or
 #                    `remote` launch for: { openrouter = "login_required", ollama = "...",
 #                    lmstudio = "...", llamaapp = "...", strata = "...", unsloth = "..." }, each one of own_models_only, config_file_only,
@@ -287,6 +290,8 @@ models = [
 ]
 model_args = ["--model", "{model}"]
 effort_args = ["--effort", "{effort}"]
+# docs/wiki/pages/sources/claude-locked-print-measurement.md.
+note_chat = { model = "haiku", min_version = "2.1.357" }
 # Llama (llama.app) and Strata: Anthropic Messages at POST /v1/messages (llama.app/docs/api; Strata
 # docs/AI_REFERENCE.md, base URL without /v1), so the variables are LM Studio's. Measured 2026-12-07
 # with Claude Code 2.1.339 against a local probe server: POST /v1/messages at the base, the token as

@@ -121,6 +121,31 @@ pub struct CatalogAgent {
     /// Why the program cannot use a model source it has no launch for (see [`SourceNots`]).
     #[serde(default)]
     pub model_sources_not: SourceNots,
+    /// The program answers in a note of Hangar Note (see [`NoteChat`]).
+    #[serde(default)]
+    pub note_chat: Option<NoteChat>,
+}
+
+/// The one model a program offers for a note, its smallest, and the first version whose switches
+/// against tools, hooks and files were measured ([`crate::note_chat::claude`], ADR 0052).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NoteChat {
+    pub model: String,
+    pub min_version: MinVersion,
+}
+
+impl NoteChat {
+    /// Only Claude Code has a measured way (`note_chat/claude.rs` knows its switches).
+    fn validate(&self, agent: &str) -> Result<(), &'static str> {
+        if agent != "claude" {
+            return Err("note_chat is only measured for claude");
+        }
+        if !crate::start_model::valid_id(&self.model) {
+            return Err("note_chat.model is no model id");
+        }
+        Ok(())
+    }
 }
 
 /// How Hangar hands a program its global instructions and a first prompt
@@ -646,6 +671,9 @@ pub fn parse(source: &str) -> Result<Vec<CatalogAgent>, CatalogError> {
             agent.session_id_args.as_deref(),
             agent.resume_id_args.as_deref(),
         ) {
+            return Err(invalid(problem));
+        }
+        if let Some(Err(problem)) = agent.note_chat.as_ref().map(|c| c.validate(&agent.id)) {
             return Err(invalid(problem));
         }
         if let Err(problem) = crate::agent_commands::check(&agent.agent_commands) {
@@ -1242,6 +1270,7 @@ mod tests {
             local: None,
             remote: None,
             model_sources_not: SourceNots::default(),
+            note_chat: None,
         }
     }
 
@@ -2264,6 +2293,34 @@ packages={ winget='x y' }
         assert_eq!(v("2.1.319 (Claude Code)"), v("2.1.319"));
         for bad in ["", "x", "1..2", "1.2.3.4.5", "a.b", "-1"] {
             assert_eq!(MinVersion::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_claude_answers_in_a_note_with_one_model_and_a_floor() {
+        let offering: Vec<_> = builtin()
+            .unwrap()
+            .into_iter()
+            .filter_map(|agent| Some((agent.id, agent.note_chat?.model)))
+            .collect();
+        assert_eq!(offering, [("claude".to_owned(), "haiku".to_owned())]);
+        let entry = |id: &str, chat: &str| {
+            parse(&format!(
+                "[[agent]]\nid='{id}'\nname='X'\ncommands=['x']\nnote_chat = {chat}\n"
+            ))
+        };
+        assert!(entry("claude", "{ model = 'm', min_version = '1.0' }").is_ok());
+        for (id, chat) in [
+            ("gemini", "{ model = 'm', min_version = '1.0' }"),
+            ("claude", "{ model = '-m x', min_version = '1.0' }"),
+            ("claude", "{ model = 'm', min_version = 'soon' }"),
+            ("claude", "{ model = 'm' }"),
+            (
+                "claude",
+                "{ model = 'm', min_version = '1.0', tools = true }",
+            ),
+        ] {
+            assert!(entry(id, chat).is_err(), "{id} {chat}");
         }
     }
 

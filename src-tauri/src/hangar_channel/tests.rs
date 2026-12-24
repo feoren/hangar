@@ -265,7 +265,15 @@ impl Served {
     }
 }
 
+fn no_chat() -> NoteChat {
+    NoteChat::new(Arc::new(crate::note_chat::NoBackend))
+}
+
 fn start(sessions: Vec<HostSession>) -> Served {
+    start_with(sessions, no_chat())
+}
+
+fn start_with(sessions: Vec<HostSession>, chat: NoteChat) -> Served {
     let host = Arc::new(TestHost(Mutex::new(sessions)));
     let team = Arc::new(FakeTeam::default());
     let sends = NoteSends::new(INSTANCE.to_owned(), || {});
@@ -273,6 +281,7 @@ fn start(sessions: Vec<HostSession>) -> Served {
         Arc::clone(&host) as Arc<dyn Host>,
         Arc::clone(&team) as Arc<dyn TeamHost>,
         sends.clone(),
+        chat,
         INSTANCE.to_owned(),
     )
     .unwrap();
@@ -1029,6 +1038,7 @@ fn nothing_is_served_or_written_without_serving_or_in_a_sync_root() {
             Arc::new(TestHost::default()),
             Arc::new(FakeTeam::default()),
             NoteSends::new(INSTANCE.to_owned(), || {}),
+            no_chat(),
             INSTANCE.to_owned(),
         )
     };
@@ -1059,6 +1069,7 @@ fn a_program_in_a_sync_root_starts_no_channel() {
         Arc::new(TestHost::default()),
         Arc::new(FakeTeam::default()),
         NoteSends::new(INSTANCE.to_owned(), || {}),
+        no_chat(),
         INSTANCE.to_owned(),
     );
     assert!(channel.is_none());
@@ -1257,6 +1268,7 @@ fn vector_answer(dir: &TempDir, path: &str, body: &str) -> (u16, String) {
             known: dir.path().to_path_buf(),
         }),
         NoteSends::new(INSTANCE.to_owned(), || {}),
+        no_chat(),
         INSTANCE.to_owned(),
     )
     .unwrap();
@@ -2204,3 +2216,6 @@ fn no_other_socket_binds_the_channels_address() {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, served.port()));
     assert!(socket.bind(&address.into()).is_err());
 }
+
+#[path = "chat_tests.rs"]
+mod chat_tests;

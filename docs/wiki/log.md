@@ -2865,3 +2865,13 @@ Pages changed: [[linux-update-notices-measurement]] (new), [[linux-packages-meas
 ## [2026-12-22] update | README scenes for 0.23.0
 Seven scenes beside the overview: model menu, model search, server menu, crew, Second Brain as a city, gallery and "What did the agent see?". The headless mock has to report a graphics card, or the crew's figures stand still to save power.
 Pages changed: [[release-rollout]].
+
+## [2026-12-24] ingest | A model answers in a note of Hangar Note
+Four additive routes on the local channel, with local servers, OpenRouter and a locked Claude Code. Measured
+which agent programs can answer a foreign text without starting anything; Gemini CLI and Codex CLI cannot.
+Pages changed: [[0052-ai-in-a-note]] (new), [[claude-locked-print-measurement]] (new), index.
+
+## [2026-12-24] ingest | Broken answers in Claude Code's stream
+Seventeen answers against a fake provider: a broken answer is reported as a success. Read how llama.cpp and
+OpenRouter treat a prompt that is too long. The contract names every refusal, `truncated` and `lengthChecked`.
+Pages changed: [[claude-broken-stream-measurement]] (new), [[0052-ai-in-a-note]], [[overview]], index, glossary.

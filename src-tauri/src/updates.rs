@@ -1330,6 +1330,7 @@ mod tests {
             local: None,
             remote: None,
             model_sources_not: Default::default(),
+            note_chat: None,
         });
         agent
             .profile

@@ -108,6 +108,7 @@ pub mod model_install;
 pub mod model_prices;
 pub mod model_sources;
 pub mod no_links;
+pub mod note_chat;
 pub mod note_sends;
 pub mod notes;
 pub mod notes_lock;
@@ -917,6 +918,46 @@ pub fn run() -> tauri::Result<()> {
                     notes: app.state::<project_notes::ProjectNotes>().inner().clone(),
                     known: Box::new(move || commands::channel_known_folders(&known)),
                 });
+            // A model's answer in a note (ADR 0052): the ways Hangar already knows, nothing kept.
+            let probe = app.handle().clone();
+            let cloud = app.handle().clone();
+            let chat = note_chat::NoteChat::new(std::sync::Arc::new(
+                note_chat::providers::Providers::new(
+                    Box::new(move |fresh| {
+                        let monitor = probe.state::<local_llm::LocalLlmMonitor>();
+                        if fresh {
+                            monitor.refresh().0
+                        } else {
+                            monitor.current()
+                        }
+                    }),
+                    app.state::<std::sync::Arc<local_address::LocalAddressBook>>()
+                        .inner()
+                        .clone(),
+                    app.state::<std::sync::Arc<local_keys::LocalKeys>>()
+                        .inner()
+                        .clone(),
+                    app.state::<SessionManager>().secret_store(),
+                    std::sync::Arc::new(move || {
+                        let models = cloud.state::<cloud_models::CloudModels>();
+                        models
+                            .cache
+                            .listed(
+                                start_model::CloudProvider::Openrouter,
+                                true,
+                                &models.fetch,
+                                std::time::Instant::now(),
+                            )
+                            .ok()
+                    }),
+                    app.path().app_local_data_dir().ok().and_then(|data| {
+                        note_chat::claude::Claude::from_catalog(
+                            &agent_catalog::builtin().ok()?,
+                            &data,
+                        )
+                    }),
+                ),
+            ));
             let channel = hangar_channel::start_at_launch(
                 hangar_channel::serves(
                     cfg!(debug_assertions),
@@ -928,6 +969,7 @@ pub fn run() -> tauri::Result<()> {
                 host,
                 team,
                 sends.clone(),
+                chat,
                 instance,
             );
             app.manage(sends);

@@ -465,7 +465,8 @@ UI texts in `src/i18n/` are translated per language and are not bound by this li
 | Hangar Backup                                   | Hangar Backup                     | the separate backup app (agent plus own server); a product name, never translated; ADR 0026           |
 | Installationsdatei                              | install file                      | an app's `install.json`, information only; Hangar Note's read, Hangar's written (ADR 0028)            |
 | Lokaler Kanal (Hangar Note)                     | local channel                     | loopback HTTP to Hangar Note, contract 1; `hangar_note_channel.rs`                                    |
-| Hangars Kanal                                   | Hangar's channel                  | Hangar's own loopback server for Hangar Note (`sessions`, `send`, `events`); ADR 0035                 |
+| Hangars Kanal                                   | Hangar's channel                  | Hangar's loopback server for Hangar Note (`sessions`, `send`, `events`, `chat/...`); ADR 0035, 0052   |
+| KI-Antwort in einer Notiz (Hangar Note)         | AI answer in a note               | one run of `chat/start`: a model writes in a note, without tools; `note_chat.rs`, ADR 0052            |
 | Text von Hangar Note (wartende Karte)           | text from Hangar Note             | a `send` waiting below its session; pasted with one click, never with Enter; `note_sends.rs`          |
 | Erfassung (Terminalauswahl)                     | capture                           | "Add selection to note": terminal output into a note; ADR 0027                                        |
 | Weiterleitung an Hangar Note                    | routing to Hangar Note            | capture and daily review written by Hangar Note; `hangar_note_routing.rs`, ADR 0027                   |

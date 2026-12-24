@@ -414,6 +414,19 @@ mod unix {
             self.reaped.store(true, Ordering::SeqCst);
         }
 
+        /// Whether the child ended, without reaping it: its id, and so its group's, is given to
+        /// nobody else before somebody waits for it.
+        pub fn leader_ended(&self) -> bool {
+            // SAFETY: siginfo_t is plain data for which all zeros is valid.
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            let options = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
+            // SAFETY: `info` is valid for the write and outlives the call.
+            let result =
+                unsafe { libc::waitid(libc::P_PID, self.group as libc::id_t, &mut info, options) };
+            // An error: no such child any more. Nothing is filled in while it runs.
+            result != 0 || info.si_signo != 0
+        }
+
         /// SIGHUP to the group, like a terminal that hangs up. Nothing once the child was
         /// reaped ([`Self::mark_reaped`]).
         pub fn terminate(&self) -> io::Result<()> {
@@ -535,6 +548,40 @@ mod unix {
             assert!(tree.terminate().is_ok());
             assert!(!tree.alive());
             assert!(Arc::new(tree).terminate_tree().is_ok());
+        }
+
+        #[test]
+        fn an_ended_leader_keeps_its_group_until_it_is_reaped() {
+            use std::io::Read;
+            let mut child = Command::new("sh")
+                .args(["-c", "trap '' HUP; sleep 1000 & echo $!; read _; exit 0"])
+                .process_group(0)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let tree = ProcTree::attach(child.id()).unwrap();
+            assert!(!tree.leader_ended());
+            drop(child.stdin.take());
+            let until = Instant::now() + Duration::from_secs(5);
+            while !tree.leader_ended() {
+                assert!(Instant::now() < until);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            // Asked twice: the first time took nothing away.
+            assert!(tree.leader_ended() && tree.alive());
+            tree.kill_rest();
+            // The sleep held the pipe open: its end is the pipe's.
+            let mut text = String::new();
+            child
+                .stdout
+                .take()
+                .unwrap()
+                .read_to_string(&mut text)
+                .unwrap();
+            assert!(child.wait().unwrap().success());
+            tree.mark_reaped();
+            assert!(tree.leader_ended() && !tree.alive());
         }
 
         #[test]
