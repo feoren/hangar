@@ -79,6 +79,12 @@ const PREFIXES: &[(&str, usize)] = &[
     ("sk_live_", 16),
     ("sk_test_", 16),
     ("rk_live_", 16),
+    ("rk_test_", 16),
+    // Docker Hub access tokens, Google OAuth client secrets, Groq keys, GitLab trigger tokens.
+    ("dckr_pat_", 20),
+    ("GOCSPX-", 20),
+    ("gsk_", 20),
+    ("glptt-", 20),
     ("npm_", 24),
     ("hf_", 24),
     // SendGrid, DigitalOcean, Shopify, Google OAuth access tokens.
@@ -676,7 +682,11 @@ fn redact_assignments(text: &str) -> String {
         // A `.env` line (`NAME=value`, also after `export` or a list's `- `): the value runs to
         // the next whitespace, `&`, `;`, `)`, `}` and quotes included; a `;` or `,` at its end
         // ends a shell command or list instead.
-        if separator == b'=' && separator_len <= 2 && !quoted_value && env_line_start(text, start) {
+        if separator == b'='
+            && separator_len <= 2
+            && !quoted_value
+            && env_line_start(text, start, i)
+        {
             let end = text[value_start..]
                 .find(char::is_whitespace)
                 .map_or(text.len(), |e| value_start + e);
@@ -759,16 +769,69 @@ fn redact_assignments(text: &str) -> String {
     mask_ranges(text, &ranges)
 }
 
-/// Whether the name at `start` begins a `.env` style line: nothing before it on its line but
-/// spaces, `export ` or a list's `- `. Looks back over those few bytes only, so the pass stays
+/// How far back the path and line number in front of a `.env` line may reach (a Windows path
+/// has up to 260 characters).
+const MAX_LINE_PREFIX: usize = 300;
+
+/// Whether the name in `start..end` begins a `.env` style line: nothing before it on its line but
+/// spaces, `export ` or a list's `- `, possibly after the line number of a search or a file
+/// viewer ([`line_number_prefix`]). Looks back over a bounded number of bytes, so the pass stays
 /// linear.
-fn env_line_start(text: &str, start: usize) -> bool {
+fn env_line_start(text: &str, start: usize, end: usize) -> bool {
     let head = text[..start].trim_end_matches([' ', '\t']);
     let head = head
         .strip_suffix("export")
         .or_else(|| head.strip_suffix('-'))
         .map_or(head, |rest| rest.trim_end_matches([' ', '\t']));
-    head.is_empty() || head.ends_with('\n')
+    if head.is_empty() || head.ends_with('\n') {
+        return true;
+    }
+    // `.env-3-NAME` (`grep -C`): the dashes are name bytes, so the number is part of the name.
+    // A variable of a `.env` file has no dash.
+    let variable = start + text[start..end].rfind('-').map_or(0, |at| at + 1);
+    line_number_prefix(&text[..start]) || line_number_prefix(&text[..variable])
+}
+
+/// Whether `head` ends in `[path:]<digits>` and a separator, as `grep -n`, `grep -C`, `rg`,
+/// `cat -n` and file viewers put it in front of a line (`:`, `-`, tab or an arrow), with
+/// `export ` or a list's `- ` possibly after it.
+fn line_number_prefix(head: &str) -> bool {
+    let body = head.trim_end_matches(' ');
+    let body = body
+        .strip_suffix("export")
+        .or_else(|| {
+            head.ends_with(' ')
+                .then(|| body.strip_suffix('-'))
+                .flatten()
+        })
+        .unwrap_or(body);
+    let unindented = body.trim_end_matches([' ', '\t']);
+    let tabbed = body[unindented.len()..].contains('\t')
+        && unindented.ends_with(|c: char| c.is_ascii_digit());
+    let numbered = if tabbed {
+        unindented
+    } else {
+        match unindented.strip_suffix([':', '-', '\u{2192}']) {
+            Some(numbered) => numbered,
+            None => return false,
+        }
+    };
+    let path = numbered.trim_end_matches(|c: char| c.is_ascii_digit());
+    if path.len() == numbered.len() {
+        return false;
+    }
+    let from = floor_boundary(path, path.len().saturating_sub(MAX_LINE_PREFIX));
+    let line = match path[from..].rfind('\n') {
+        Some(at) => &path[from + at + 1..],
+        None if from == 0 => path,
+        None => return false,
+    };
+    let line = line.trim_start();
+    // A path with spaces needs a directory separator, so that a sentence is none.
+    line.is_empty()
+        || line.strip_suffix([':', '-']).is_some_and(|path| {
+            !path.is_empty() && (!path.contains(char::is_whitespace) || path.contains(['/', '\\']))
+        })
 }
 
 /// Whether the quoted name at `start` is the first argument of a call that sets an environment
@@ -884,10 +947,14 @@ fn redact_webhooks(text: &str) -> String {
     mask_ranges(text, &ranges)
 }
 
+const CDATA_BEGIN: &str = "<![CDATA[";
+const CDATA_END: &str = "]]>";
+
 /// `<password>value</password>`, `<apiKey>...</apiKey>`, `<ns:Secret attr="x">...</ns:Secret>`:
 /// the text of an element with a secret-looking name, or one whose `key` or `name` attribute
 /// names a secret (`<string name="api_key">...</string>`), when a closing tag follows it. Loose
-/// names stay (a plist names every entry in `<key>`).
+/// names stay (a plist names every entry in `<key>`). A CDATA section is masked inside its
+/// markers.
 fn redact_xml(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut ranges = Vec::new();
@@ -928,6 +995,19 @@ fn redact_xml(text: &str) -> String {
             continue;
         }
         let value_start = close + 1;
+        // `<![CDATA[...]]>` holds any characters; a cut one runs to the end of the text.
+        let content = text[value_start..].trim_start();
+        if content.starts_with(CDATA_BEGIN) {
+            let inner = text.len() - content.len() + CDATA_BEGIN.len();
+            let inner_end = text[inner..]
+                .find(CDATA_END)
+                .map_or(text.len(), |e| inner + e);
+            if !text[inner..inner_end].trim().is_empty() {
+                ranges.push((inner, inner_end));
+            }
+            from = inner_end;
+            continue;
+        }
         let Some(value_end) = text[value_start..].find('<').map(|e| value_start + e) else {
             continue;
         };
@@ -1754,6 +1834,8 @@ fn redact_bearer(text: &str) -> String {
 /// PowerShell `ConvertTo-SecureString "value" -AsPlainText` (also with `-String`): the value.
 fn redact_secure_string(text: &str) -> String {
     const NAME: &str = "convertto-securestring";
+    // Longer than any switch of the command; looking no further keeps the pass linear.
+    const MAX_SWITCH: usize = 64;
     let lower = text.to_ascii_lowercase();
     let mut ranges = Vec::new();
     let mut from = 0;
@@ -1774,19 +1856,25 @@ fn redact_secure_string(text: &str) -> String {
             if lower.as_bytes().get(at) != Some(&b'-') {
                 // A word after a switch is the value only if quoted or not a plain word
                 // (`-AsPlainText needs a value` is prose).
-                let word = text[at..]
-                    .split(|c: char| c.is_whitespace())
-                    .next()
-                    .unwrap_or_default();
-                let plain = !word.is_empty() && word.chars().all(char::is_alphabetic);
-                if round == 0 || !plain {
+                // `all` stops at the first other character, so a long word is not read through.
+                let plain = || {
+                    let mut word = text[at..]
+                        .chars()
+                        .take_while(|c| !c.is_whitespace())
+                        .peekable();
+                    word.peek().is_some() && word.all(char::is_alphabetic)
+                };
+                if round == 0 || !plain() {
                     value = Some(at);
                 }
                 break;
             }
-            let word_end = lower[at..]
-                .find(|c: char| c.is_whitespace() || c == ':')
-                .map_or(lower.len(), |e| at + e);
+            let near = &lower[at..at + floor_boundary(&lower[at..], MAX_SWITCH)];
+            let word_end = match near.find(|c: char| c.is_whitespace() || c == ':') {
+                Some(end) => at + end,
+                None if at + near.len() == lower.len() => lower.len(),
+                None => break,
+            };
             let named = &lower[at..word_end] == "-string";
             at = skip_spaces(word_end + usize::from(lower.as_bytes().get(word_end) == Some(&b':')));
             if named {
@@ -2141,6 +2229,12 @@ mod tests {
             "net use \\\\h\\s ",
             "openssl -pass pass:",
             "123456789:AA",
+            "ConvertTo-SecureString-",
+            "ConvertTo-SecureString&",
+            "ConvertTo-SecureString-a:&",
+            "<secret><![CDATA[",
+            "\n1:TOKEN=&",
+            "x:1:TOKEN=&",
         ] {
             let small = time(&unit.repeat(125_000 / unit.len()));
             let large = time(&unit.repeat(1_000_000 / unit.len()));
@@ -2408,6 +2502,29 @@ AAAA
     }
 
     #[test]
+    fn xml_cdata_sections() {
+        masks(&[
+            (
+                format!("<password><![CDATA[{FAKE}]]></password>"),
+                "<password><![CDATA[[redacted]]]></password>",
+            ),
+            (
+                format!("<secret>\n  <![CDATA[{FAKE} <x> ]] two]]>\n</secret>\nafter"),
+                "<secret>\n  <![CDATA[[redacted]]]>\n</secret>\nafter",
+            ),
+            // Cut off: everything after the opening goes.
+            (
+                format!("<password><![CDATA[{FAKE}\nmore"),
+                "<password><![CDATA[[redacted]",
+            ),
+        ]);
+        keeps(&[
+            "<title><![CDATA[Settings]]></title>",
+            "<password><![CDATA[]]></password>",
+        ]);
+    }
+
+    #[test]
     fn unquoted_values_with_spaces_run_to_the_line_end() {
         masks(&[
             (
@@ -2622,6 +2739,35 @@ AAAA
         ]);
         // Inside a line the old stops still hold.
         keeps(&["TOKEN=5", "let api_key = load_key(path);"]);
+    }
+
+    /// `grep -n`, `grep -C`, `rg`, `cat -n` and file viewers put a line number, often with a path,
+    /// in front of a `.env` line.
+    #[test]
+    fn numbered_env_lines_keep_their_whole_value() {
+        for prefix in [
+            "3:",
+            "3-",
+            "     3\t",
+            "     3\u{2192}",
+            ".env:3:",
+            ".env-3-",
+            "src/app/.env:12:",
+            "C:\\work\\app\\.env:3:",
+            "C:\\Program Files\\app\\.env:3:",
+            "3:export ",
+            "3:  - ",
+        ] {
+            let input = format!("x\n{prefix}DB_PASSWORD={FAKE};REST&m)o\"re\nnext");
+            let expected = format!("x\n{prefix}DB_PASSWORD=[redacted]\nnext");
+            assert_eq!(redact(&input), expected, "{prefix:?}");
+        }
+        keeps(&[
+            "let api_key = load_key(path);",
+            "3:let api_key = load_key(path);",
+            "src/main.rs:12:    let api_key = load_key(path);",
+            "3:api_key = load_key(path);",
+        ]);
     }
 
     #[test]
@@ -2981,6 +3127,11 @@ AAAA
             format!("glsa_{FAKE}{FAKE}"),
             format!("HRKU-{FAKE}"),
             format!("123456789:AA{FAKE}{FAKE}"),
+            format!("dckr_pat_{FAKE}"),
+            format!("GOCSPX-{FAKE}"),
+            format!("rk_test_{FAKE}"),
+            format!("gsk_{FAKE}"),
+            format!("glptt-{FAKE}"),
         ] {
             let input = format!("use {token} now");
             assert_eq!(redact(&input), "use [redacted] now", "{token}");
@@ -2990,6 +3141,7 @@ AAAA
             "whsec_short",
             "AGE-SECRET-KEY-1 is the age prefix",
             "glsa_x and HRKU-x",
+            "dckr_pat_x, GOCSPX-x, rk_test_x, gsk_x and glptt-x",
             "at 123456789:AAA and 12:AA",
             "id 12345678901:AAFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE",
         ]);
