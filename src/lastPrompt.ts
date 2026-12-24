@@ -16,11 +16,23 @@ export function needsLastPromptBar(profileId: string): boolean {
 }
 
 /**
- * A submitted line worth showing as "your last prompt": not empty, not a slash command and not a
- * one-character answer to a menu or a yes/no question ("1", "y").
+ * The header line Hangar puts above every message it delivers for another agent, a partner project
+ * or itself (links.rs `compose`, partners.rs `compose`).
+ */
+const DELIVERED = /^\s*\[Message from (?:Hangar |agent "|project ")/;
+
+/** Whether a submitted text is a message Hangar delivered, not something the person asked for. */
+export function isDeliveredMessage(text: string): boolean {
+  return DELIVERED.test(text);
+}
+
+/**
+ * A submitted line worth showing as "your last prompt": not empty, not a slash command, not a
+ * one-character answer to a menu or a yes/no question ("1", "y") and not a message Hangar
+ * delivered (`isDeliveredMessage`).
  */
 export function promptWorthShowing(line: string): string | null {
   const text = line.replace(/\s+/g, " ").trim();
-  if (text.length < 2 || text.startsWith("/")) return null;
+  if (text.length < 2 || text.startsWith("/") || isDeliveredMessage(text)) return null;
   return text.length > LAST_PROMPT_MAX ? `${text.slice(0, LAST_PROMPT_MAX - 1)}…` : text;
 }

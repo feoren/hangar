@@ -10,6 +10,7 @@
 import type { AttentionReason, AttentionState } from "./attention";
 import { formatShortTime } from "./format";
 import type { Translate } from "./i18n";
+import { isDeliveredMessage } from "./lastPrompt";
 import { scanSecrets } from "./secretScan";
 import {
   isTestTool,
@@ -73,20 +74,25 @@ function cutText(text: string, max: number): string {
 
 /**
  * The task kept from a prompt: without control characters and cut, or hidden when the whole
- * prompt looks like it holds a secret. `null` for a blank prompt.
+ * prompt looks like it holds a secret. `null` for a blank prompt and for a message Hangar delivered
+ * (lastPrompt.ts), also one an older version stored.
  */
 export function recapTask(prompt: string): RecapTask | null {
   const text = prompt.replace(CONTROL, " ").replace(/\s+/g, " ").trim();
-  if (text === "") return null;
+  if (text === "" || isDeliveredMessage(text)) return null;
   if (scanSecrets(text).length > 0) return { kind: "hidden" };
   return { kind: "shown", text: cutText(text, RECAP_TASK_MAX) };
 }
 
-/** A new task replaces the last one; whatever was asked before it is answered by it. */
+/**
+ * A new task replaces the last one; whatever was asked before it is answered by it. The test run
+ * goes with it: it says how the work before stood, and agents fold up the output of later runs, so
+ * an old result could otherwise stand on the row for days.
+ */
 export function withTask(recap: SessionRecap, prompt: string): SessionRecap {
   const task = recapTask(prompt);
   if (task === null) return recap;
-  return { ...recap, task, question: null, restored: false };
+  return { ...recap, task, question: null, tests: null, restored: false };
 }
 
 export function withTests(recap: SessionRecap, run: TestRun): SessionRecap {

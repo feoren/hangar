@@ -6,6 +6,7 @@
 import type { Profile, SessionMode, Worktree } from "./api";
 import type { AttentionState } from "./attention";
 import type { Translate } from "./i18n";
+import { isDeliveredMessage } from "./lastPrompt";
 import { shellKind, visiblePath } from "./pathQuote";
 import { teamCapable } from "./startMode";
 
@@ -61,13 +62,14 @@ function cut(text: string, max: number): string {
 }
 
 /**
- * A submitted line that counts as the user's last request: not empty, not a slash command and
- * not a one-character answer to a menu or a yes/no question ("1", "y"). Capped at
+ * A submitted line that counts as the user's last request: not empty, not a slash command, not a
+ * one-character answer to a menu or a yes/no question ("1", "y") and not a message Hangar
+ * delivered from another agent (lastPrompt.ts `isDeliveredMessage`). Capped at
  * PROMPT_MAX_CHARS, which is all the handover quotes.
  */
 export function handoverRequest(line: string): string | null {
   const text = oneLine(line);
-  if (text.length < 2 || text.startsWith("/")) return null;
+  if (text.length < 2 || text.startsWith("/") || isDeliveredMessage(text)) return null;
   return cut(text, PROMPT_MAX_CHARS);
 }
 

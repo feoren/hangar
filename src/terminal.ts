@@ -362,13 +362,13 @@ export class SessionTerminal {
     this.term.onData((data) => {
       // Ctrl+C or a lone Escape interrupts an agent's turn; its end is then no finished task.
       if (data === "\x03" || data === "\x1b") this.attention.interrupted();
-      // Enter on its own; a paste arrives as one chunk and only becomes a task with its Enter.
-      if (data === "\r") this.attention.submitted();
       const key = data === this.keyData;
       this.keyData = null;
       if (!this.submitting) this.draft.feed(data, key);
       this.send(data);
-      this.trackTyped(data);
+      const lines = this.trackTyped(data);
+      // Enter on its own; a paste arrives as one chunk and only becomes a task with its Enter.
+      if (data === "\r") this.attention.submitted(this.blankEnter(lines));
     });
     // Real key presses only, not xterm's automatic replies (cursor position, focus).
     this.term.onKey(({ key }) => {
@@ -410,12 +410,18 @@ export class SessionTerminal {
     return channel;
   }
 
-  /** Times for the status line, sampled by the sidebar on its clock tick. */
-  activity(now: number = Date.now()): Activity {
+  /**
+   * Times for the status line, sampled by the sidebar on its clock tick, and when the program
+   * last printed anything at all, redraws included (`lastOutput`).
+   */
+  activity(now: number = Date.now()): Activity & { lastOutput: number | null } {
+    // The tracker and lastOutputAt are on the performance clock; the readers use wall clock times.
+    const wall = (at: number) => now - (performance.now() - at);
+    const resting = this.attention.restingSince;
     return {
       workingSince: this.workingSince,
-      // lastOutputAt is on the performance clock; the status line works with wall clock times.
-      lastOutput: this.lastOutputAt > 0 ? now - (performance.now() - this.lastOutputAt) : null,
+      restingSince: resting === null ? null : wall(resting),
+      lastOutput: this.lastOutputAt > 0 ? wall(this.lastOutputAt) : null,
     };
   }
 
@@ -1015,11 +1021,10 @@ export class SessionTerminal {
   /** Enter, as if typed: runs what was pasted before. */
   submit(): void {
     this.attention.typed();
-    this.attention.submitted();
     this.typedSinceTaken = true;
     this.draft.feed("\r");
     this.send("\r");
-    this.trackTyped("\r");
+    this.attention.submitted(this.blankEnter(this.trackTyped("\r")));
   }
 
   /**
@@ -1062,8 +1067,16 @@ export class SessionTerminal {
    * timeline, the title and the last prompt bar never disagree on a line. Runs for the whole
    * session; typed input is small, so this costs nothing measurable.
    */
-  private trackTyped(data: string): void {
-    this.typedInput.feed(data, this.shellKind() === "agent");
+  private trackTyped(data: string): readonly string[] {
+    return this.typedInput.feed(data, this.shellKind() === "agent");
+  }
+
+  /**
+   * Whether an Enter sent an agent nothing that Hangar saw typed. In a shell it may still run a
+   * command from the history that prints nothing for long, so there it always counts as a task.
+   */
+  private blankEnter(lines: readonly string[]): boolean {
+    return this.shellKind() === "agent" && lines.every((line) => line.trim() === "");
   }
 
   /** The user's last request in this agent session (handover.ts), `null` before one. */

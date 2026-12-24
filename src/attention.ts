@@ -5,7 +5,10 @@
 // A quiet end only counts as done after a task: something was submitted (Enter, "Send to
 // several", an agent command) or the output ran for `sustainedWorkMs`. Agent CLIs redraw their
 // prompt or status line without working, and such a redraw easily passes `minBurstBytes`; without
-// this rule every background tab with a ticking status line turned "done".
+// this rule every background tab with a ticking status line turned "done". For the same reason
+// output nobody asked for only counts as work once it keeps coming for `unaskedWorkMs`: a redraw is
+// over within milliseconds (measured 2026-12-24: at most 15 ms, every 30 s), while an agent that
+// goes on by itself redraws its progress all the time.
 //
 // Performance: `output` runs for every chunk and is therefore cheap. There is at most one timer per
 // session; instead of resetting it on every chunk, it recomputes the remaining time when it fires.
@@ -36,6 +39,12 @@ export const ATTENTION_TIMING = {
   echoGraceMs: 400,
   /** Output this long counts as work without a submitted task (an agent going on by itself). */
   sustainedWorkMs: 10_000,
+  /** An Enter without text (a dialog's answer, or nothing at all) starts work within this time. */
+  blankTaskMs: 5000,
+  /** Output without a submitted task shows as work once it ran this long; see `steadyGapMs`. */
+  unaskedWorkMs: 2500,
+  /** A longer pause ends such a run; agents redraw their elapsed time every second. */
+  steadyGapMs: 1500,
 } as const;
 
 /** What a tracker knows about the program itself, also while the notices are off. */
@@ -68,12 +77,19 @@ export class AttentionTracker {
   private interrupting = false;
   private burstBytes = 0;
   private lastOutput = 0;
+  /** Start of the run of output without a pause longer than `steadyGapMs`; `null` without one. */
+  private runSince: number | null = null;
+  /** See `restingSince`. */
+  private rested: number | null = null;
   private ignoreUntil = Number.NEGATIVE_INFINITY;
   private timer: number | null = null;
   /** The user ended the process themselves: the exit that follows is no news to them. */
   private stopping = false;
-  /** Something was submitted since the last working phase ended; see `submitted`. */
-  private task = false;
+  /**
+   * Until when the next working phase is a task somebody submitted; `null` without one. Without
+   * end once work began or text was submitted; see `submitted`.
+   */
+  private taskUntil: number | null = null;
   /** When the current working phase started. */
   private workingSince = 0;
   /** A working phase of this process ended quiet once; see `finishedTask`. */
@@ -133,17 +149,34 @@ export class AttentionTracker {
     return !this.finished && !this.disturbed;
   }
 
+  /**
+   * Since when the program rests: the last output of its last working phase, or its first output
+   * when it has not worked yet; its newest output while it works. A redraw of a resting program
+   * does not count. On the tracker's clock; `null` before the first output.
+   */
+  get restingSince(): number | null {
+    return this.current === "working" ? this.lastOutput : this.rested;
+  }
+
   output(bytes: number): void {
     // An open notice stays until the user looks.
     if (this.current === "attention" || this.stopping) return;
     const now = this.clock.now();
     if (now < this.ignoreUntil) return;
     this.burstBytes += bytes;
+    if (this.runSince === null || now - this.lastOutput > ATTENTION_TIMING.steadyGapMs) {
+      this.runSince = now;
+    }
     this.lastOutput = now;
-    if (this.burstBytes >= ATTENTION_TIMING.minBurstBytes) {
-      if (this.current !== "working") {
+    this.rested ??= now;
+    const working = this.current === "working";
+    const task = this.taskUntil !== null && now <= this.taskUntil;
+    const counts = working || task || now - this.runSince >= ATTENTION_TIMING.unaskedWorkMs;
+    if (counts && this.burstBytes >= ATTENTION_TIMING.minBurstBytes) {
+      if (!working) {
         this.interrupting = false;
-        this.workingSince = now;
+        this.workingSince = task ? now : this.runSince;
+        this.taskUntil = task ? Number.POSITIVE_INFINITY : null;
       }
       this.ending = null;
       this.set("working");
@@ -178,10 +211,16 @@ export class AttentionTracker {
 
   /**
    * Something was submitted to the program (Enter, a paste followed by Enter): the next working
-   * phase is a task, and its quiet end counts as done.
+   * phase is a task, and its quiet end counts as done, however late a slow program begins.
+   * `blank`: an Enter without text. It may answer a dialog, but in an empty input line nothing
+   * follows, and a redraw much later must not pass for the finished task.
    */
-  submitted(): void {
-    this.task = true;
+  submitted(blank = false): void {
+    const until =
+      blank && this.current !== "working"
+        ? this.clock.now() + ATTENTION_TIMING.blankTaskMs
+        : Number.POSITIVE_INFINITY;
+    this.taskUntil = Math.max(this.taskUntil ?? until, until);
   }
 
   /** The session was shown. */
@@ -211,7 +250,7 @@ export class AttentionTracker {
    */
   stopRequested(): void {
     this.stopping = true;
-    this.task = false;
+    this.taskUntil = null;
     this.cancel();
     this.ending = null;
     this.set("idle");
@@ -229,10 +268,11 @@ export class AttentionTracker {
     this.ignoreUntil = Number.NEGATIVE_INFINITY;
     this.ending = null;
     this.interrupting = false;
-    this.task = false;
+    this.taskUntil = null;
     this.finished = false;
     this.disturbed = false;
     this.set("idle");
+    this.rested = null;
   }
 
   setConfig(config: AttentionConfig): void {
@@ -252,7 +292,7 @@ export class AttentionTracker {
 
   private alert(reason: AttentionReason): void {
     this.cancel();
-    this.task = false;
+    this.taskUntil = null;
     this.disturbed = true;
     this.ending = reason;
     if (this.unnoticed()) this.set("idle");
@@ -277,11 +317,13 @@ export class AttentionTracker {
       this.arm(remaining);
       return;
     }
+    // `runSince` ends by its own gap (`output`): the quiet time can be set shorter than that.
     this.burstBytes = 0;
     if (this.current !== "working") return;
     const task =
-      this.task || this.lastOutput - this.workingSince >= ATTENTION_TIMING.sustainedWorkMs;
-    this.task = false;
+      this.taskUntil !== null ||
+      this.lastOutput - this.workingSince >= ATTENTION_TIMING.sustainedWorkMs;
+    this.taskUntil = null;
     // A redraw without a task ends like an interruption: resting, nothing finished.
     this.ending = this.interrupting || !task ? null : "quiet";
     if (this.ending === "quiet") this.finished = true;
@@ -299,11 +341,13 @@ export class AttentionTracker {
     if (this.timer !== null) this.clock.clearTimeout(this.timer);
     this.timer = null;
     this.burstBytes = 0;
+    this.runSince = null;
   }
 
   private set(state: AttentionState, reason: AttentionReason | null = null): void {
     const why = state === "attention" ? reason : null;
     if (state === this.current && why === this.why) return;
+    if (this.current === "working") this.rested = this.lastOutput;
     this.current = state;
     this.why = why;
     if (this.config.enabled) this.onChange(state, why);

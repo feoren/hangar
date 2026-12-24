@@ -7,7 +7,7 @@ raw: raw/2026-11-11-context-window-measurement.md
 url: ""
 retrieved: 2026-11-11
 created: 2026-11-11
-updated: 2026-11-27
+updated: 2026-12-24
 ---
 
 # Context use and window size of a Claude Code session
@@ -49,6 +49,11 @@ in one folder, so the meter shows for Claude Code sessions only.
   read, then what was appended) and emits a snapshot only when a number changed. Every 2 s until
   2026-11-27; since then every second while the transcript grew in the last 30 s and every 2 s
   otherwise, for the output rate in the same snapshot ([[output-rate-measurement]]).
+- A compaction writes a `system` record with `subtype: "compact_boundary"` and
+  `compactMetadata` (`trigger`, `preTokens`, `postTokens`). `postTokens` counts the messages
+  without system prompt and tools: in 40 automatic compactions the next response was 49k to 90k
+  above it (measured 2026-12-24). The meter therefore shows no use from the boundary until the next
+  response; the model and the output rate stay.
 - After `/clear` Claude Code continues in a new transcript under a new id; the meter keeps the
   last numbers of the old one until the session restarts.
 > [!question] Unverified

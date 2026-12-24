@@ -21,14 +21,18 @@ export class TypedInput {
 
   constructor(private readonly consumers: TypedLineConsumers) {}
 
-  /** Input as it reached the program: typed keys, pasted text, keys the app sent for the user. */
-  feed(data: string, agent: boolean): void {
+  /**
+   * Input as it reached the program: typed keys, pasted text, keys the app sent for the user.
+   * Returns the lines it submitted.
+   */
+  feed(data: string, agent: boolean): readonly string[] {
     const lines = this.tracker.feed(data);
-    if (lines.length === 0) return;
+    if (lines.length === 0) return lines;
     for (const line of lines) this.consumers.line(line, agent);
     // A shell's command line is no prompt to come back to.
-    if (!agent) return;
+    if (!agent) return lines;
     const texts = lines.map(promptWorthShowing).filter((text) => text !== null);
     if (texts.length > 0) this.consumers.lastPrompts(texts);
+    return lines;
   }
 }

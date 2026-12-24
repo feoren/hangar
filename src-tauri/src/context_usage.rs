@@ -70,8 +70,9 @@ pub(crate) const INITIAL_TAIL: u64 = 4 * 1024 * 1024;
 #[serde(rename_all = "camelCase")]
 pub struct SessionContext {
     pub session_id: SessionId,
-    /// Tokens in the context after the newest response.
-    pub used: u64,
+    /// Tokens in the context after the newest response; `None` once the conversation was compacted
+    /// after it, until the next response tells the new size.
+    pub used: Option<u64>,
     /// Size of the model's context window.
     pub window: u64,
     /// The model that wrote the newest response, as the transcript names it (for the "Recently
@@ -137,6 +138,7 @@ pub fn context_window(model: Option<&str>, used: u64) -> u64 {
 struct Head {
     #[serde(rename = "type")]
     kind: Option<String>,
+    subtype: Option<String>,
     #[serde(rename = "isSidechain")]
     sidechain: Option<bool>,
     timestamp: Option<String>,
@@ -173,6 +175,10 @@ pub struct MainLine {
     pub at: Option<i64>,
     /// A `user` record: a prompt or a tool result, what the next response answers.
     pub user: bool,
+    /// Claude Code compacted the conversation here: what was in the context before is gone. The
+    /// record's own `postTokens` counts the messages only, without system prompt and tools (the
+    /// next response was 49k to 90k above it in 40 measured compactions), so it is not shown.
+    pub compacted: bool,
     pub response: Option<ResponseLine>,
 }
 
@@ -193,6 +199,8 @@ pub fn main_line(line: &[u8]) -> Option<MainLine> {
         return Some(MainLine {
             at,
             user,
+            compacted: head.kind.as_deref() == Some("system")
+                && head.subtype.as_deref() == Some("compact_boundary"),
             response: None,
         });
     }
@@ -213,6 +221,7 @@ pub fn main_line(line: &[u8]) -> Option<MainLine> {
     Some(MainLine {
         at,
         user: false,
+        compacted: false,
         response,
     })
 }
@@ -352,7 +361,8 @@ struct Tracker {
     /// Size and time of the transcript at the last successful read: an unchanged file is not
     /// opened again, so an idle session costs one `stat` per poll.
     stamp: Option<Stamp>,
-    latest: Option<(u64, u64)>,
+    /// Context use ([`SessionContext::used`]) and window; `None` before the first response.
+    latest: Option<(Option<u64>, u64)>,
     /// The model of the newest response, when it is a valid id.
     model: Option<String>,
     rate: OutputRate,
@@ -392,7 +402,7 @@ impl Tracker {
         growing || tick.is_multiple_of(IDLE_EVERY)
     }
 
-    fn poll(&mut self, now: i64) -> Option<(u64, u64)> {
+    fn poll(&mut self, now: i64) -> Option<(Option<u64>, u64)> {
         if self.path.is_none() {
             self.path = self.locator.main_transcript();
         }
@@ -419,6 +429,7 @@ impl Tracker {
                     self.grew = Some(now);
                 }
                 let mut newest = None;
+                let mut compacted = false;
                 for record in lines.iter().filter_map(|line| main_line(line)) {
                     let response = record.response.as_ref();
                     if record.user || response.is_some() {
@@ -427,11 +438,17 @@ impl Tracker {
                     }
                     if record.response.is_some() {
                         newest = record.response;
+                        compacted = false;
+                    } else if record.compacted {
+                        compacted = true;
                     }
                 }
                 if let Some(ResponseLine { used, model, .. }) = newest {
-                    self.latest = Some((used, context_window(model.as_deref(), used)));
+                    self.latest = Some((Some(used), context_window(model.as_deref(), used)));
                     self.model = model.filter(|id| crate::start_model::valid_id(id));
+                }
+                if compacted {
+                    self.latest = self.latest.map(|(_, window)| (None, window));
                 }
             }
         }
@@ -701,7 +718,7 @@ mod tests {
             first.sessions,
             [SessionContext {
                 session_id: 4,
-                used: 101_000,
+                used: Some(101_000),
                 window: LARGE_WINDOW,
                 model: Some("claude-opus-5-5".into()),
                 output_rate: None,
@@ -727,7 +744,7 @@ mod tests {
             poller.poll(&targets, NOW).sessions[0],
             SessionContext {
                 session_id: 4,
-                used: 20_020,
+                used: Some(20_020),
                 window: DEFAULT_WINDOW,
                 model: Some("claude-haiku-4-5".into()),
                 output_rate: None,
@@ -738,11 +755,37 @@ mod tests {
         assert_eq!(poller.poll(&targets, NOW).sessions.len(), 1);
         assert_eq!(poller.trackers[&4].reads, reads);
         append(&transcript, &response("claude-haiku-4-5", 10, 30_000, 10));
-        assert_eq!(poller.poll(&targets, NOW).sessions[0].used, 30_020);
+        assert_eq!(poller.poll(&targets, NOW).sessions[0].used, Some(30_020));
         assert_eq!(poller.trackers[&4].reads, reads + 1);
         // A closed session is forgotten.
         assert_eq!(poller.poll(&[], NOW), ContextSnapshot::default());
         assert!(poller.trackers.is_empty());
+    }
+
+    #[test]
+    fn a_compaction_makes_the_use_unknown_until_the_next_response() {
+        let dir = TempDir::new("context-compact");
+        let target = target(&dir, SESSION);
+        let project = dir.path().join("config").join("projects").join("p");
+        fs::create_dir_all(&project).unwrap();
+        let transcript = project.join(format!("{SESSION}.jsonl"));
+        let boundary = "{\"parentUuid\":null,\"isSidechain\":false,\"type\":\"system\",\"subtype\":\"compact_boundary\",\"compactMetadata\":{\"preTokens\":101000,\"postTokens\":16273}}\n";
+        append(
+            &transcript,
+            &response("claude-opus-5-5", 1_000, 99_000, 1_000),
+        );
+        let targets = [(4, target)];
+        let mut poller = Poller::default();
+        assert_eq!(poller.poll(&targets, NOW).sessions[0].used, Some(101_000));
+        append(&transcript, boundary);
+        let after = poller.poll(&targets, NOW).sessions[0].clone();
+        assert_eq!((after.used, after.window), (None, LARGE_WINDOW));
+        assert_eq!(after.model.as_deref(), Some("claude-opus-5-5"));
+        // The same when Hangar starts after the compaction and reads both at once.
+        let fresh = Poller::default().poll(&targets, NOW);
+        assert_eq!(fresh.sessions[0].used, None);
+        append(&transcript, &response("claude-opus-5-5", 10, 60_000, 90));
+        assert_eq!(poller.poll(&targets, NOW).sessions[0].used, Some(60_100));
     }
 
     #[test]
@@ -911,7 +954,7 @@ mod tests {
         // Without new responses it stays, no longer live, and the context use with it.
         let settled_rate = poller.poll(&targets, NOW + 5_101 + RATE_WINDOW_MS);
         assert_eq!(settled_rate.sessions[0].output_rate, settled(90));
-        assert_eq!(settled_rate.sessions[0].used, 50_303);
+        assert_eq!(settled_rate.sessions[0].used, Some(50_303));
         assert_eq!(
             serde_json::to_value(&settled_rate).unwrap()["sessions"][0]["outputRate"],
             serde_json::json!({ "value": 90, "live": false })

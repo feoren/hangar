@@ -44,6 +44,19 @@ describe("the last task", () => {
     expect(recapTask(`${"word ".repeat(60)}${FAKE_KEY}`)).toEqual({ kind: "hidden" });
   });
 
+  it("ignores a message Hangar delivered, also one an older version stored", () => {
+    const own = "[Message from Hangar (link group)] You are linked with other agents";
+    const before = withTask(EMPTY_RECAP, "commit the pages");
+    expect(withTask(before, own)).toBe(before);
+    expect(parseStoredRecap({ task: { kind: "shown", text: own } })).toBeNull();
+  });
+
+  it("drops the test run of the work before", () => {
+    const tested = withTests(withTask(EMPTY_RECAP, "fix the marker"), RUN);
+    expect(tested.tests).toEqual(RUN);
+    expect(withTask(tested, "now the next one").tests).toBeNull();
+  });
+
   it("replaces the last task and answers an open question", () => {
     const asked = withAttention(EMPTY_RECAP, "attention", "bell");
     const next = withTask(asked, "run the tests");
