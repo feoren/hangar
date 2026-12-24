@@ -171,12 +171,26 @@ jobs:
             "$py" "crates/$crate/test_vectors.py"
           done
 
-  # The Linux bundles (ADR 0013): an AppImage, a .deb and a .rpm, unsigned. Built on the oldest Ubuntu
-  # Hangar supports, because a binary only runs where glibc is at least as new as on the build
-  # machine. Updater signatures are made by tools/release.py on the owner's machine; no signing
-  # key ever reaches CI, so updater artifacts are turned off here as release.py does.
-  linux-bundle:
-    runs-on: ubuntu-22.04
+  # The Linux bundles (ADR 0013): an AppImage, a .deb and a .rpm, unsigned. A binary only runs where
+  # glibc is at least as new as on the build machine. The packages use the system's WebKitGTK, so
+  # they are built on the oldest Ubuntu Hangar supports. The AppImage carries the build machine's
+  # WebKitGTK with it, so it is built where that still gets security updates; 22.04 stopped at 2.50.
+  # Updater signatures are made by tools/release.py on the owner's machine; no signing key ever
+  # reaches CI, so updater artifacts are turned off here as release.py does.
+  linux-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: packages
+            runner: ubuntu-22.04
+            bundles: deb,rpm
+            glibc: "2.35"
+          - kind: appimage
+            runner: ubuntu-24.04
+            bundles: appimage
+            glibc: "2.39"
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -207,20 +221,61 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Build
-        run: >-
-          pnpm tauri build --bundles appimage,deb,rpm
-          --config '{"bundle":{"createUpdaterArtifacts":false}}'
-          -- --locked
+      # Tauri downloads these tools without checking them, one from a moving "continuous" release,
+      # and they and the runtime end up in or build the AppImage. It uses files that are already in
+      # its folder, so they are put there in fixed versions with their checksums. The names are
+      # those of prepare_tools in tauri-bundler (linuxdeploy.rs), the build step below fails when a
+      # new Tauri version looks for others.
+      - name: AppImage tools
+        if: matrix.kind == 'appimage'
+        run: |
+          set -euo pipefail
+          tools="$HOME/.cache/tauri"
+          mkdir -p "$tools"
+          cd "$tools"
+          tauri=https://github.com/tauri-apps/binary-releases/releases/download
+          curl -fsSL --retry 3 -o AppRun-x86_64 "$tauri/apprun-old/AppRun-x86_64"
+          curl -fsSL --retry 3 -o linuxdeploy-07333c6-x86_64.AppImage \
+            "$tauri/linuxdeploy-07333c6/linuxdeploy-x86_64.AppImage"
+          curl -fsSL --retry 3 -o linuxdeploy-plugin-appimage.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-x86_64.AppImage
+          curl -fsSL --retry 3 -o runtime-x86_64 \
+            https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          sha256sum -c --strict - <<'EOF'
+          f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f  AppRun-x86_64
+          36a2d7e274d12e1050d0e9ecfe11d339ed54720b2bec464c286d53f8b07f5c62  linuxdeploy-07333c6-x86_64.AppImage
+          992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3  linuxdeploy-plugin-appimage.AppImage
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64
+          EOF
+          chmod +x AppRun-x86_64 ./*.AppImage
+          echo "LDAI_RUNTIME_FILE=$tools/runtime-x86_64" >> "$GITHUB_ENV"
 
-      # hangar-send (ADR 0012) has to be in every bundle, next to the app. The highest glibc
-      # symbol version is the oldest glibc the bundles run on. The AppRun hooks show which
-      # variables the image sets for Hangar (child_env.rs undoes them for child processes).
-      - name: Check bundles
+      - name: Build
+        env:
+          BUNDLES: ${{ matrix.bundles }}
+        run: |
+          set -euo pipefail
+          pnpm tauri build --bundles "$BUNDLES" \
+            --config '{"bundle":{"createUpdaterArtifacts":false}}' \
+            -- --locked 2>&1 | tee "$RUNNER_TEMP/build.log"
+          if grep -E 'Downloading.* https?://' "$RUNNER_TEMP/build.log"; then
+            echo "::error::Tauri downloaded a tool that is not pinned in the step AppImage tools"
+            exit 1
+          fi
+
+      # hangar-send (ADR 0012) has to be in every bundle, next to the app. The app picks its entry in
+      # latest.json by the bundle type the bundler patches into the binary (LINUX_PLATFORMS in
+      # tools/release.py); unpatched, that format gets no update. Not the _APP string alone:
+      # tauri-utils keeps it as a match arm in every binary. The bundler overwrites the placeholder
+      # _UNK, so that one must be gone. The highest glibc symbol version is the oldest glibc a
+      # bundle runs on; README and website promise the one in the matrix.
+      - name: Check packages
+        if: matrix.kind == 'packages'
+        env:
+          GLIBC: ${{ matrix.glibc }}
         run: |
           set -euo pipefail
           bundle="$PWD/src-tauri/target/release/bundle"
-          image=$(ls "$bundle"/appimage/*.AppImage)
           deb=$(ls "$bundle"/deb/*.deb)
           rpm=$(ls "$bundle"/rpm/*.rpm)
           cd "$RUNNER_TEMP"
@@ -231,21 +286,6 @@ jobs:
           rpm -K --nosignature "$rpm"
           rpm2cpio "$rpm" >rpm.cpio || true
           (cd unpacked-rpm && cpio -id --quiet) <rpm.cpio
-          "$image" --appimage-extract >/dev/null
-          root="$RUNNER_TEMP/squashfs-root"
-          if [ ! -x "$root/usr/bin/hangar-send" ]; then
-            echo "::error::hangar-send is missing from the AppImage"
-            exit 1
-          fi
-          # The app picks its entry in latest.json by the bundle type the bundler patches into the
-          # binary (LINUX_PLATFORMS in tools/release.py); unpatched, that format gets no update. Not the _APP string alone: tauri-utils keeps it as a match arm in every
-          # binary. The bundler overwrites the placeholder _UNK, so that one must be gone.
-          for tree in "$root" unpacked-deb unpacked-rpm; do
-            if grep -q __TAURI_BUNDLE_TYPE_VAR_UNK "$tree/usr/bin/hangar"; then
-              echo "::error::the hangar binary in $tree carries no bundle type"
-              exit 1
-            fi
-          done
           # Packages keep the file modes of the build machine and install them as root: nothing in
           # them may be writable for the group or others. Read from the package, not from the
           # unpacked files, whose modes the umask here changes. Links always show rwxrwxrwx.
@@ -272,10 +312,8 @@ jobs:
                 exit 1
               fi
             done
-          done
-          for file in LICENSE THIRD_PARTY_NOTICES.md licenses/fonts/hack/LICENSE.md; do
-            if [ -z "$(find "$root/usr/lib" -path "*/$file" -print -quit)" ]; then
-              echo "::error::$file is missing from the AppImage"
+            if grep -q __TAURI_BUNDLE_TYPE_VAR_UNK "$tree/usr/bin/hangar"; then
+              echo "::error::the hangar binary in $tree carries no bundle type"
               exit 1
             fi
           done
@@ -288,16 +326,59 @@ jobs:
             fi
           done
           # objdump fails on files that are not ELF; the ELF ones still print their symbols.
-          symbols=$(objdump -T "$root"/usr/bin/* 2>/dev/null || true)
+          symbols=$(objdump -T unpacked-deb/usr/bin/* unpacked-rpm/usr/bin/* 2>/dev/null || true)
           glibc=$(grep -o 'GLIBC_[0-9.]*' <<<"$symbols" | sort -uV | tail -n 1)
-          echo "Highest glibc symbol version: $glibc"
-          echo "Depends of the .deb: $(dpkg-deb -f "$deb" Depends)"
           {
-            echo "### Linux bundles"
+            echo "### Linux packages"
             echo "- Highest glibc symbol version: \`$glibc\`"
             echo "- .deb Depends: \`$(dpkg-deb -f "$deb" Depends)\`"
             echo "- .rpm Requires: \`$(tr '\n' ' ' <<<"$requires")\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$(printf '%s\n' "$glibc" "GLIBC_$GLIBC" | sort -V | tail -n 1)" != "GLIBC_$GLIBC" ]; then
+            echo "::error::the packages need $glibc, newer than the promised $GLIBC"
+            exit 1
+          fi
+
+      # The AppRun hooks show which variables the image sets for Hangar (child_env.rs undoes them for
+      # child processes). The glibc check covers the bundled libraries too: the image runs only
+      # where all of them load.
+      - name: Check AppImage
+        if: matrix.kind == 'appimage'
+        env:
+          GLIBC: ${{ matrix.glibc }}
+        run: |
+          set -euo pipefail
+          image=$(ls "$PWD"/src-tauri/target/release/bundle/appimage/*.AppImage)
+          cd "$RUNNER_TEMP"
+          "$image" --appimage-extract >/dev/null
+          root="$RUNNER_TEMP/squashfs-root"
+          if [ ! -x "$root/usr/bin/hangar-send" ]; then
+            echo "::error::hangar-send is missing from the AppImage"
+            exit 1
+          fi
+          if grep -q __TAURI_BUNDLE_TYPE_VAR_UNK "$root/usr/bin/hangar"; then
+            echo "::error::the hangar binary in the AppImage carries no bundle type"
+            exit 1
+          fi
+          for file in LICENSE THIRD_PARTY_NOTICES.md licenses/fonts/hack/LICENSE.md; do
+            if [ -z "$(find "$root/usr/lib" -path "*/$file" -print -quit)" ]; then
+              echo "::error::$file is missing from the AppImage"
+              exit 1
+            fi
+          done
+          # objdump fails on files that are not ELF; the ELF ones still print their symbols.
+          symbols=$(find "$root/usr" -type f \( -path '*/bin/*' -o -name '*.so*' \) \
+            -exec objdump -T {} + 2>/dev/null || true)
+          glibc=$(grep -o 'GLIBC_[0-9.]*' <<<"$symbols" | sort -uV | tail -n 1)
+          {
+            echo "### Linux AppImage"
+            echo "- Highest glibc symbol version: \`$glibc\`"
+            echo "- Bundled WebKitGTK: \`$(dpkg-query -W -f '${Version}' libwebkit2gtk-4.1-0)\`"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$(printf '%s\n' "$glibc" "GLIBC_$GLIBC" | sort -V | tail -n 1)" != "GLIBC_$GLIBC" ]; then
+            echo "::error::the AppImage needs $glibc, newer than the promised $GLIBC"
+            exit 1
+          fi
           ls -la "$root/usr/bin"
           for hook in "$root"/apprun-hooks/*; do
             [ -f "$hook" ] || continue
@@ -310,6 +391,7 @@ jobs:
       # for 30 s. The screenshot shows how WebKitGTK draws the first start. Its artifact has its own
       # name; tools/release.py downloads "linux-bundles" by exact name.
       - name: Start test
+        if: matrix.kind == 'appimage'
         run: |
           set -euo pipefail
           sudo apt-get install -y xvfb imagemagick dbus
@@ -349,7 +431,7 @@ jobs:
           fi
 
       - name: Upload start test
-        if: always()
+        if: always() && matrix.kind == 'appimage'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-start-x64
@@ -359,12 +441,25 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-bundles
+          name: linux-bundles-${{ matrix.kind }}
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm
           if-no-files-found: error
+          retention-days: 14
+
+  # One artifact "linux-bundles" with all three formats, the one tools/release.py --linux downloads.
+  # The two parts stay (deleting them would need write access to Actions).
+  linux-bundle:
+    needs: linux-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-bundles
+          pattern: linux-bundles-*
           retention-days: 14
 
   # The macOS bundles (ADR 0017): per architecture the .app, signed ad hoc unless an Apple

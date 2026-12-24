@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml"
-BUNDLE_JOBS = ("linux-bundle", "macos-bundle")
+BUNDLE_JOBS = ("linux-build", "macos-bundle")
 
 
 def jobs() -> dict[str, str]:
@@ -31,6 +31,23 @@ class BundleJobsTest(unittest.TestCase):
                 for line in steps:
                     self.assertNotIn("actions/cache", line)
                     self.assertIsNone(re.match(r"\s*cache:", line), line)
+
+    def test_every_downloaded_tool_of_the_appimage_has_a_checksum(self) -> None:
+        job = jobs()["linux-build"]
+        self.assertNotIn("/download/continuous/", job)
+        downloaded = re.findall(r"curl -fsSL --retry 3 -o (\S+)", job)
+        self.assertEqual(len(downloaded), job.count("curl -"))
+        pinned = re.findall(r"(?m)^\s*[0-9a-f]{64}  (\S+)$", job)
+        self.assertTrue(downloaded)
+        self.assertEqual(sorted(downloaded), sorted(pinned))
+        self.assertLess(job.index("sha256sum -c"), job.index("pnpm tauri build"))
+
+    def test_the_appimage_is_not_built_where_its_webkit_gets_no_updates(self) -> None:
+        # The packages take WebKitGTK from the system and need the oldest glibc instead.
+        job = jobs()["linux-build"]
+        runners = dict(re.findall(r"- kind: (\w+)\n\s+runner: (\S+)", job))
+        self.assertEqual(runners, {"packages": "ubuntu-22.04", "appimage": "ubuntu-24.04"})
+        self.assertIn("name: linux-bundles\n", jobs()["linux-bundle"])
 
 
 if __name__ == "__main__":
