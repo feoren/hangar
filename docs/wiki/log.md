@@ -2900,3 +2900,9 @@ Pages changed: [[claude-broken-stream-measurement]] (new), [[0052-ai-in-a-note]]
 `chat/models` names a `target` per model and `chat/start` must repeat it; an address changed in between is
 refused as `target-changed`, or ends the run as `unreachable` right before sending.
 Pages changed: [[0052-ai-in-a-note]].
+
+## [2026-12-24] ingest | What sends Claude Code to another address
+Twenty-nine starts against a fake provider: the state file's `env` block and a profile with a `base_url`
+move the request without any variable, and the block can move the profile's folder. All of it now closes
+Claude for notes, checked again before each run.
+Pages changed: [[claude-redirect-measurement]] (new), [[0052-ai-in-a-note]], index.

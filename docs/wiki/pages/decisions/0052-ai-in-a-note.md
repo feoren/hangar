@@ -3,7 +3,7 @@ title: "0052: A model answers in a note of Hangar Note"
 type: decision
 status: accepted
 tags: [hangar-note, channel, models, local-llm, openrouter, claude-code, security, privacy]
-sources: [claude-locked-print-measurement, claude-broken-stream-measurement, magnitude-measurement]
+sources: [claude-locked-print-measurement, claude-broken-stream-measurement, claude-redirect-measurement, magnitude-measurement]
 created: 2026-12-24
 updated: 2026-12-24
 ---
@@ -118,14 +118,21 @@ hook, a tool or `compacting` ends the run, so a later version that behaves other
 This is a second lock: with `--include-hook-events` a hook is reported once it has started, so the run
 ends only after that, and a hook on SessionEnd is never seen. Telemetry, debug and recording
 variables are taken out of its environment, since they would send or write the text to a second place.
-A variable that moves the model itself elsewhere (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK` and
-their like) closes this way, since the list would still say Claude. Streamed text counts once the program repeats it in its `assistant` line, one per
-block: it reports an answer that broke off as a success, with its second try behind the broken text
+What moves the model itself elsewhere closes this way, since the list would still say Claude
+(`note_chat/claude/redirect.rs`, [[claude-redirect-measurement]]): a variable such as
+`ANTHROPIC_BASE_URL` or `CLAUDE_CODE_USE_BEDROCK`, `NODE_TLS_REJECT_UNAUTHORIZED=0` (anybody could
+answer in Anthropic's place), the same in the `env` block of `.claude.json`, or a profile of Anthropic's
+tools with a `base_url` of its own. In that `env` block a telemetry, debug or recording variable and one
+that moves a folder (`ANTHROPIC_CONFIG_DIR`, `APPDATA` and their like) close it too: Hangar can neither
+take them out nor look where they point. The files are read again before each run. One that cannot be
+read, a link in place of `.claude.json` and a folder variable that is not absolute close the way; so
+Claude is missing for a person who links that file from elsewhere. Streamed text counts once the
+program repeats it in its `assistant` line, one per block: it reports an answer that broke off as a success, with its second try behind the broken text
 ([[claude-broken-stream-measurement]]). Text left over, a different repetition or no text at all is
 `provider`; an answer that came without a stream is passed on whole; going on after `max_tokens` is
-left alone; a refusal ends as `rejected` at once. Not
-offered below 2.1.357, with such a variable, through a `.cmd` launcher, without a sign-in, or while administrator settings
-for Claude Code lie on the computer or cannot be ruled out (checked again before each run).
+left alone; a refusal ends as `rejected` at once. Not offered below 2.1.357, with such a redirect,
+through a `.cmd` launcher, without a sign-in, or while administrator settings for Claude Code lie on
+the computer or cannot be ruled out (checked again before each run).
 
 **HTTP:** no redirects; local servers only at the address in Settings and without a proxy, their
 key only where it was entered and only after a refusal; OpenRouter over HTTPS only.
@@ -158,6 +165,6 @@ wiped.
 
 ## Evidence
 
-- [[claude-locked-print-measurement]], [[claude-broken-stream-measurement]], [[magnitude-measurement]], [[local-leak-measurement]].
+- [[claude-locked-print-measurement]], [[claude-broken-stream-measurement]], [[claude-redirect-measurement]], [[magnitude-measurement]], [[local-leak-measurement]].
 - Tests: `note_chat/tests.rs`, `note_chat/providers/tests.rs`, `note_chat/claude/tests.rs`,
   `hangar_channel/chat_tests.rs`, each against servers and programs on this computer.

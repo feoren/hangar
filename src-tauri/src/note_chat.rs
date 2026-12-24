@@ -113,7 +113,7 @@ pub fn valid_prompt(messages: &[Message]) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
-    /// A server of the person's own: this computer, or another one in their network
+    /// A server of the person's own: this computer, or another one
     /// ([`Offer::network`]).
     Local,
     /// The text goes to a provider on the internet.
@@ -138,7 +138,7 @@ pub struct Offer {
     pub name: String,
     pub source: &'static str,
     pub place: Place,
-    /// A local server on another computer in the network.
+    /// A local server on another computer, which may also be one on the internet.
     pub network: bool,
     /// Local models only.
     pub fit: Option<Fit>,
