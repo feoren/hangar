@@ -17,9 +17,10 @@ pub const MAX_CALLS: usize = 512;
 const MAX_ENCODED: usize = 256 * 1024;
 /// Start folders of one `find` that its `-exec` command is read for.
 const MAX_FIND_STARTS: usize = 8;
-/// Offsets a launcher's inner command is read at, so an option the guard does not know cannot
-/// hide the command behind it.
-const MAX_LAUNCH_OFFSETS: usize = 8;
+/// Bytes of words and script text one command may be read as, all readings together. Launchers
+/// are read at every offset and nest (`npx eval npx eval ...`), which would otherwise grow
+/// exponentially; a spent budget counts as not followed.
+const MAX_WORK: usize = 1024 * 1024;
 
 /// The shell language a script is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -37,7 +38,7 @@ pub struct Analysis {
     pub calls: Vec<Vec<String>>,
     /// Where each call of [`Analysis::calls`] stands and what it reads, at the same index.
     pub info: Vec<CallInfo>,
-    /// Something was not followed: nested too deep or too many calls.
+    /// Something was not followed: nested too deep, too many calls or too much to read.
     pub truncated: bool,
     /// A quote, substitution or here-document was left open: the shell would read more than the
     /// lexer could place.
@@ -80,6 +81,9 @@ pub struct CallInfo {
     /// A cmd call in a script run with delayed expansion (`cmd /v:on /c ...`): only there is
     /// `!name!` a variable; plain cmd prints it as written.
     pub delayed: bool,
+    /// A wrapper runs the call in a folder of its own choosing (`env -C`, `pnpm -C ... exec`,
+    /// `start /d`), so its relative paths cannot be placed.
+    pub folder_changed: bool,
 }
 
 /// A word whose value Hangar cannot know (a substitution); it reads as a variable, so a path
@@ -210,7 +214,10 @@ impl Words {
         } else {
             None
         };
-        self.piped = false;
+        // A line break, `(` or `{` right after a `|` ends no command: the pipe still waits.
+        if owner.is_some() {
+            self.piped = false;
+        }
         self.braces = false;
         self.titled = false;
         if self.params > 0 || self.brackets > 0 {
@@ -1075,8 +1082,10 @@ fn lex_powershell(text: &str) -> Words {
         let c = chars[i];
         let next = chars.get(i + 1).copied();
         match c {
-            ' ' | '\t' | '\r' => w.end_word(),
-            '\n' | ';' => w.end_command(),
+            // A lone carriage return is a line break to PowerShell too.
+            '\n' | '\r' | ';' => w.end_command(),
+            // Any other blank parts words, a no-break space among them.
+            c if c.is_whitespace() => w.end_word(),
             // The call operator at a command's start is a word of its own, so what it calls
             // (`& (Get-Command git) push`) is read as a value; elsewhere `&` ends a command.
             '&' if next != Some('&') && !w.in_word && w.words.is_empty() => {
@@ -1185,7 +1194,7 @@ fn lex_powershell(text: &str) -> Words {
                 // `2>&1`: the target is a stream number.
             }
             '#' if !w.in_word => {
-                while i + 1 < chars.len() && chars[i + 1] != '\n' {
+                while i + 1 < chars.len() && !matches!(chars[i + 1], '\n' | '\r') {
                     i += 1;
                 }
             }
@@ -1196,7 +1205,7 @@ fn lex_powershell(text: &str) -> Words {
                 i += 3;
                 let start = i;
                 let mut quoted = false;
-                while i < chars.len() && chars[i] != '\n' {
+                while i < chars.len() && !matches!(chars[i], '\n' | '\r') {
                     let ends =
                         chars[i] == '|' || (chars[i] == '&' && chars.get(i + 1) == Some(&'&'));
                     if !quoted && ends {
@@ -1270,8 +1279,13 @@ fn lex_powershell(text: &str) -> Words {
             '$' if next == Some('(') => i = ps_subexpression(&mut w, &chars, i + 2),
             '`' => {
                 match next {
-                    // A line continuation.
+                    // A line continuation: LF, CR LF or a lone CR.
                     Some('\n') => {}
+                    Some('\r') => {
+                        if chars.get(i + 2) == Some(&'\n') {
+                            i += 1;
+                        }
+                    }
                     Some(escaped) => w.push(escaped),
                     None => {}
                 }
@@ -1572,10 +1586,12 @@ fn here_string_body(chars: &[char], start: usize) -> Option<usize> {
     while matches!(chars.get(i), Some(' ' | '\t')) {
         i += 1;
     }
-    if chars.get(i) == Some(&'\r') {
-        i += 1;
+    match chars.get(i) {
+        Some('\n') => Some(i + 1),
+        Some('\r') if chars.get(i + 1) == Some(&'\n') => Some(i + 2),
+        Some('\r') => Some(i + 1),
+        _ => None,
     }
-    (chars.get(i) == Some(&'\n')).then_some(i + 1)
 }
 
 /// The text of a here-string from `start` up to the line that begins with its closing quote and
@@ -1591,13 +1607,13 @@ fn ps_here_string(w: &mut Words, chars: &[char], start: usize, double: bool) -> 
             // The line break before the closing line is not part of the text.
             if w.word.ends_with('\n') {
                 w.word.pop();
-                if w.word.ends_with('\r') {
-                    w.word.pop();
-                }
+            }
+            if w.word.ends_with('\r') {
+                w.word.pop();
             }
             return i + 2;
         }
-        line_start = c == '\n';
+        line_start = matches!(c, '\n' | '\r');
         match c {
             '`' if double => {
                 let (text, taken) = ps_escape(chars, i + 1);
@@ -1877,11 +1893,26 @@ struct Splitter {
     analysis: Analysis,
     /// The cmd script being split runs with delayed expansion.
     delayed: bool,
+    /// The calls being read run in a folder a wrapper chose.
+    folder_changed: bool,
+    /// What has been read so far, against [`MAX_WORK`].
+    work: usize,
 }
 
 impl Splitter {
+    /// Charges `bytes` to the work budget; false, and the command counts as not followed, once
+    /// it is spent.
+    fn spend(&mut self, bytes: usize) -> bool {
+        self.work = self.work.saturating_add(bytes);
+        let left = self.work <= MAX_WORK;
+        if !left {
+            self.analysis.truncated = true;
+        }
+        left
+    }
+
     fn script(&mut self, text: &str, dialect: Dialect, depth: usize) {
-        if depth > MAX_DEPTH {
+        if depth > MAX_DEPTH || !self.spend(text.len()) {
             self.analysis.truncated = true;
             return;
         }
@@ -1895,7 +1926,7 @@ impl Splitter {
 
     /// The inside of a POSIX arithmetic context, read as commands without here-documents.
     fn arithmetic(&mut self, text: &str, depth: usize) {
-        if depth > MAX_DEPTH {
+        if depth > MAX_DEPTH || !self.spend(text.len()) {
             self.analysis.truncated = true;
             return;
         }
@@ -1908,6 +1939,15 @@ impl Splitter {
     fn inline_script(&mut self, text: &str, dialect: Dialect, depth: usize) {
         self.analysis.has_inline_script = true;
         self.script(text, dialect, depth);
+    }
+
+    /// The line of `npx -c` or `npm exec --call`: npm hands it to cmd on Windows and to a POSIX
+    /// shell elsewhere, so it is read as both.
+    fn call_line(&mut self, line: &str, dialect: Dialect, depth: usize) {
+        if dialect != Dialect::Cmd {
+            self.inline_script(line, Dialect::Posix, depth);
+        }
+        self.inline_script(line, Dialect::Cmd, depth);
     }
 
     fn inline_scripts(&mut self, texts: &[String], dialect: Dialect, depth: usize) {
@@ -1945,6 +1985,7 @@ impl Splitter {
                             .and_then(|call| self.analysis.info.get(call))
                             .and_then(|info| info.upstream),
                         delayed: dialect == Dialect::Cmd && self.delayed,
+                        folder_changed: false,
                     };
                     let words = if dialect == Dialect::PowerShell {
                         simple.words.iter().map(|word| ps_named_pwd(word)).collect()
@@ -1974,18 +2015,20 @@ impl Splitter {
             return;
         }
         self.analysis.calls.push(words.to_vec());
-        self.analysis.info.push(meta.clone());
+        self.analysis.info.push(CallInfo {
+            folder_changed: self.folder_changed,
+            ..meta.clone()
+        });
     }
 
     /// A launcher's inner command, read at every plausible start: option parsing for the many
     /// launcher flags cannot be known in full, so the command is read starting at each word that is
-    /// no option, bounded by [`MAX_LAUNCH_OFFSETS`]. A lone interactive shell (`docker run -it img
+    /// no option, bounded by [`MAX_WORK`] and [`MAX_CALLS`], both reported when reached. A lone interactive shell (`docker run -it img
     /// sh`) reads the container's terminal, not a hidden script, unless the launcher is fed by a
     /// pipe (`echo ... | docker exec -i c sh`), which it then reads as a script from stdin.
     fn launch(&mut self, tail: &[String], dialect: Dialect, depth: usize, meta: &CallInfo) {
-        let mut read = 0;
         for (index, word) in tail.iter().enumerate() {
-            if read >= MAX_LAUNCH_OFFSETS {
+            if self.work > MAX_WORK {
                 break;
             }
             // A command starts with a program name, never with an option or a `--` separator.
@@ -1993,15 +2036,22 @@ impl Splitter {
                 continue;
             }
             let candidate = &tail[index..];
+            // `npm run format`, `ruff format .`: a script or subcommand of that name, not the
+            // disk tool, which needs a drive (`D:`), a volume path or a variable naming one.
+            if crate::command_guard::program_name(word) == "format"
+                && !candidate[1..]
+                    .iter()
+                    .any(|arg| arg.contains([':', '\\', '$', '%', '!']))
+            {
+                continue;
+            }
             if bare_interactive_shell(candidate) {
                 if meta.piped {
                     self.analysis.stdin_script = true;
                 }
-                read += 1;
                 continue;
             }
             self.command(candidate, dialect, depth + 1, meta);
-            read += 1;
         }
     }
 
@@ -2073,6 +2123,17 @@ impl Splitter {
             self.analysis.truncated = true;
             return;
         }
+        if !self.spend(words.iter().map(|word| word.len() + 1).sum()) {
+            return;
+        }
+        // A folder change found in front of this call holds for what it runs, not beyond.
+        let outer = self.folder_changed;
+        self.unwrapped(words, dialect, depth, meta);
+        self.folder_changed = outer;
+    }
+
+    /// [`Splitter::command`] within its limits.
+    fn unwrapped(&mut self, words: &[String], dialect: Dialect, depth: usize, meta: &CallInfo) {
         let mut rest: &[String] = words;
         loop {
             // Only POSIX shells take `NAME=value` in front of a program; cmd reads `cd=x` as
@@ -2231,6 +2292,9 @@ impl Splitter {
                     return;
                 }
                 "sudo" | "doas" => {
+                    // `sudo -D <folder>` (`--chdir`); doas has no such option.
+                    self.folder_changed |= program == "sudo"
+                        && option_given(args, 'D', "ugCDhprtUTac", "--chdir", &[]);
                     rest = skip_options_with(
                         args,
                         "ugCDhprtUTac",
@@ -2249,6 +2313,13 @@ impl Splitter {
                             "--login-class",
                         ],
                     )
+                }
+                // `npx -c <line>`: a shell runs the line; without it npx is read as below.
+                "npx" if call_script(args).is_some() => {
+                    if let Some(line) = call_script(args) {
+                        self.call_line(line, dialect, depth + 1);
+                    }
+                    return;
                 }
                 // Privilege and sandbox wrappers that run a command after their own options
                 // (`gsudo -u x git ...`, `strace -o log git ...`, `xvfb-run git ...`, `npx git ...`,
@@ -2291,7 +2362,19 @@ impl Splitter {
                 "uv" | "poetry" | "pipenv" | "pdm" | "rye" | "hatch" | "pnpm" | "yarn" | "npm"
                 | "bun" | "conda" | "micromamba" | "mamba" | "direnv" | "mise" | "rtx" | "op"
                 | "doppler" | "infisical" | "aws-vault" | "devbox" => {
-                    match runner_tail(&program, args) {
+                    let tail = runner_tail(&program, args);
+                    self.folder_changed |= tail.is_some() && runner_changes_folder(&program, args);
+                    // `npm exec -c <line>`: a shell runs the line.
+                    let globals = skip_runner_globals(&program, args);
+                    if program == "npm"
+                        && matches!(globals.first().map(String::as_str), Some("exec" | "x"))
+                    {
+                        if let Some(line) = call_script(&globals[1..]) {
+                            self.call_line(line, dialect, depth + 1);
+                            return;
+                        }
+                    }
+                    match tail {
                         Some(tail) => self.launch(tail, dialect, depth, meta),
                         None => self.push(rest, meta),
                     }
@@ -2328,6 +2411,7 @@ impl Splitter {
                     return;
                 }
                 "env" => {
+                    self.folder_changed |= option_given(args, 'C', "uC", "--chdir", &["--unset"]);
                     if let Some(script) = env_split_string(args) {
                         match script {
                             Some(script) => self.script(&script, Dialect::Posix, depth + 1),
@@ -2379,12 +2463,36 @@ impl Splitter {
                 // values are read as the command's arguments too.
                 "parallel" => {
                     let after = skip_options(args, &["-j", "--jobs", "-S", "--sshlogin"]);
-                    let call: Vec<String> = after
-                        .iter()
-                        .filter(|word| !word.starts_with(":::"))
-                        .cloned()
-                        .collect();
-                    self.command(&call, dialect, depth + 1, meta);
+                    let is_marker = |word: &&String| word.starts_with(":::");
+                    let template = after.iter().take_while(|word| !is_marker(word)).count();
+                    match &after[..template] {
+                        // One word with blanks is a whole command line, which parallel hands to
+                        // a shell with the values in place of `{}` or at its end.
+                        [line] if line.contains(char::is_whitespace) => {
+                            let values: Vec<String> = after[template..]
+                                .iter()
+                                .filter(|word| !is_marker(word))
+                                .cloned()
+                                .collect();
+                            let values = join(&values);
+                            let line = if values.is_empty() {
+                                line.clone()
+                            } else if line.contains("{}") {
+                                line.replace("{}", &values)
+                            } else {
+                                format!("{line} {values}")
+                            };
+                            self.script(&line, Dialect::Posix, depth + 1);
+                        }
+                        _ => {
+                            let call: Vec<String> = after
+                                .iter()
+                                .filter(|word| !is_marker(word))
+                                .cloned()
+                                .collect();
+                            self.command(&call, dialect, depth + 1, meta);
+                        }
+                    }
                     return;
                 }
                 // `script -c <command line>` runs it in a new shell.
@@ -2398,8 +2506,12 @@ impl Splitter {
                 // `ssh host <command...>`: the remote shell runs the words joined.
                 "ssh" => {
                     let after = skip_options_with(args, "BbcDEeFIiJLlmOoPpQRSWw", &[]);
-                    if after.len() >= 2 {
-                        let scripts = scripts_of(&after[1..], Dialect::Posix);
+                    // ssh takes options after the host as well.
+                    let remote = after.get(1..).map_or(after, |tail| {
+                        skip_options_with(tail, "BbcDEeFIiJLlmOoPpQRSWw", &[])
+                    });
+                    if after.len() >= 2 && !remote.is_empty() {
+                        let scripts = scripts_of(remote, Dialect::Posix);
                         self.scripts(&scripts, Dialect::Posix, depth + 1);
                     } else {
                         self.push(rest, meta);
@@ -2435,6 +2547,11 @@ impl Splitter {
                     return;
                 }
                 "pwsh" | "powershell" => {
+                    self.folder_changed |= args.iter().any(|arg| {
+                        is_ps_param(arg, "workingdirectory", 2)
+                            || ps_param_rest(arg)
+                                .is_some_and(|name| name.eq_ignore_ascii_case("wd"))
+                    });
                     match powershell_script(args, program == "powershell") {
                         ShellScriptOwned::Inline(scripts) => {
                             self.inline_scripts(&scripts, Dialect::PowerShell, depth + 1)
@@ -2495,7 +2612,10 @@ impl Splitter {
                 "wsl" => {
                     // `wsl ~` starts in the home folder; what follows is read as before.
                     let args = match args.first() {
-                        Some(home) if home == "~" => &args[1..],
+                        Some(home) if home == "~" => {
+                            self.folder_changed = true;
+                            &args[1..]
+                        }
                         _ => args,
                     };
                     let after = skip_options(
@@ -2509,6 +2629,9 @@ impl Splitter {
                             "--shell-type",
                         ],
                     );
+                    self.folder_changed |= args[..args.len() - after.len()]
+                        .iter()
+                        .any(|arg| arg == "--cd" || arg.starts_with("--cd="));
                     match after.first().map(String::as_str) {
                         // `-e` runs the program without a shell: its words are the call.
                         Some("-e" | "--exec") => rest = &after[1..],
@@ -2536,7 +2659,8 @@ impl Splitter {
                     return;
                 }
                 "start" | "start-process" | "saps" => {
-                    let call = started_program(args);
+                    let (call, changes_folder) = started_program(args);
+                    self.folder_changed |= changes_folder;
                     if call.is_empty() {
                         self.push(rest, meta);
                     } else {
@@ -2842,13 +2966,16 @@ fn bare_interactive_shell(call: &[String]) -> bool {
 }
 
 /// Global options of a program runner before its subcommand that take the next word as a value
-/// (`uv --directory x run`, `pnpm -C x exec`, `poetry -C x run`, `conda --name x run`).
-fn skip_runner_globals(args: &[String]) -> &[String] {
+/// (`uv --directory x run`, `pnpm -C x exec`, `poetry -C x run`, `conda --name x run`), and
+/// yarn's `workspace <name>` in front of it. `-w` takes a value for npm only; pnpm's is a switch.
+fn skip_runner_globals<'a>(program: &str, args: &'a [String]) -> &'a [String] {
     let mut i = 0;
     while let Some(arg) = args.get(i) {
         match arg.as_str() {
             "-C" | "--directory" | "--project" | "--cwd" | "--config" | "-c" | "--name" | "-n"
-            | "--prefix" | "-p" => i += 2,
+            | "--prefix" | "-p" | "--dir" | "--filter" | "-F" | "--workspace" => i += 2,
+            "-w" if program == "npm" => i += 2,
+            "workspace" if program == "yarn" => i += 2,
             _ if arg.starts_with('-') => i += 1,
             _ => break,
         }
@@ -2860,7 +2987,7 @@ fn skip_runner_globals(args: &[String]) -> &[String] {
 /// (read at every offset by [`Splitter::launch`]); global options before the subcommand are
 /// skipped. `None` when the subcommand runs no arbitrary command (`npm install`, `uv sync`).
 fn runner_tail<'a>(program: &str, args: &'a [String]) -> Option<&'a [String]> {
-    let args = skip_runner_globals(args);
+    let args = skip_runner_globals(program, args);
     let sub = args.first().map(String::as_str);
     let runs = matches!((program, sub), (_, Some("run" | "exec" | "dlx" | "x")))
         || matches!(
@@ -2880,6 +3007,53 @@ fn runner_tail<'a>(program: &str, args: &'a [String]) -> Option<&'a [String]> {
         args.get(1..)
     };
     after.filter(|rest| !rest.is_empty())
+}
+
+/// Options of program runners that name the folder their command runs in.
+const RUNNER_FOLDER_OPTIONS: &[&str] = &["-C", "--directory", "--cwd", "--dir", "--chdir", "--cd"];
+
+/// Whether a program runner's own options, before its command starts, send that command into
+/// another folder (`pnpm -C <folder> exec`, `uv run --directory <folder>`).
+fn runner_changes_folder(program: &str, args: &[String]) -> bool {
+    let mut running = false;
+    for arg in args {
+        if arg == "--" {
+            break;
+        }
+        let name = arg.split_once('=').map_or(arg.as_str(), |(name, _)| name);
+        // `--prefix` is a folder to npm, an environment to conda.
+        if RUNNER_FOLDER_OPTIONS.contains(&name) || (program == "npm" && name == "--prefix") {
+            return true;
+        }
+        if matches!(arg.as_str(), "run" | "exec" | "dlx" | "x" | "tool") {
+            running = true;
+        } else if running && !arg.starts_with('-') {
+            break;
+        }
+    }
+    false
+}
+
+/// The line of `npx -c <line>` or `npm exec --call <line>`, looked for before the package name.
+fn call_script(args: &[String]) -> Option<&str> {
+    let mut i = 0;
+    while let Some(arg) = args.get(i) {
+        match arg.as_str() {
+            "-c" | "--call" => return args.get(i + 1).map(String::as_str),
+            "-p" | "--package" | "-w" | "--workspace" => i += 2,
+            "--" => return None,
+            _ => {
+                if let Some(line) = arg.strip_prefix("--call=") {
+                    return Some(line);
+                }
+                if !arg.starts_with('-') {
+                    return None;
+                }
+                i += 1;
+            }
+        }
+    }
+    None
 }
 
 /// The command of `su`/`runuser`.
@@ -2903,7 +3077,7 @@ fn su_command(args: &[String]) -> SuCommand<'_> {
     }
     let mut i = 0;
     while let Some(arg) = args.get(i) {
-        if arg == "-c" || arg == "--command" {
+        if arg == "--command" {
             return match args.get(i + 1) {
                 Some(script) => SuCommand::Script(script.clone()),
                 None => SuCommand::None,
@@ -2912,8 +3086,17 @@ fn su_command(args: &[String]) -> SuCommand<'_> {
         if let Some(script) = arg.strip_prefix("--command=") {
             return SuCommand::Script(script.to_owned());
         }
-        if let Some(script) = arg.strip_prefix("-c").filter(|s| !s.is_empty()) {
-            return SuCommand::Script(script.to_owned());
+        // `-c`, `-c<script>`, and `c` after switches that take no value (`-lc`).
+        if let Some(group) = arg.strip_prefix('-').filter(|g| !g.starts_with('-')) {
+            if let Some((switches, script)) = group.split_once('c') {
+                if switches.chars().all(|c| "flmpP".contains(c)) {
+                    let script = match script {
+                        "" => args.get(i + 1).cloned(),
+                        glued => Some(glued.to_owned()),
+                    };
+                    return script.map_or(SuCommand::None, SuCommand::Script);
+                }
+            }
         }
         // Options that take the next word as their value and so do not start the command.
         if matches!(
@@ -3505,6 +3688,47 @@ fn skip_options_with<'a>(
     args.get(i..).unwrap_or_default()
 }
 
+/// Whether a wrapper's options, read as [`skip_options_with`] reads them, hold `-<short>` or
+/// `long` (also `long=value`).
+fn option_given(
+    args: &[String],
+    short: char,
+    short_values: &str,
+    long: &str,
+    long_values: &[&str],
+) -> bool {
+    let mut i = 0;
+    while let Some(arg) = args.get(i) {
+        if arg == "--" || arg == "-" || !arg.starts_with('-') {
+            return false;
+        }
+        let mut skip = 1;
+        if arg.starts_with("--") {
+            if arg.split_once('=').map_or(arg.as_str(), |(name, _)| name) == long {
+                return true;
+            }
+            if long_values.contains(&arg.as_str()) {
+                skip = 2;
+            }
+        } else {
+            let group = &arg[1..];
+            for (at, c) in group.char_indices() {
+                if c == short {
+                    return true;
+                }
+                if short_values.contains(c) {
+                    if at + c.len_utf8() == group.len() {
+                        skip = 2;
+                    }
+                    break;
+                }
+            }
+        }
+        i += skip;
+    }
+    false
+}
+
 /// `env -S <text>` (also `-S<text>`, `--split-string[=]<text>`, in a group `-iS<text>`): the
 /// command line it splits, with the arguments after it; `Some(None)` when the text is missing,
 /// `None` without `-S`.
@@ -3694,7 +3918,9 @@ const START_PROCESS_VALUES: &[(&str, usize)] = &[
 /// first two positional values) or cmd's `start` (`/b` and other switches, an empty title)
 /// starts; empty when there is none. After the program, a word that is none of
 /// `Start-Process`'s own parameters is the program's argument (cmd's `start git push --force`).
-fn started_program(args: &[String]) -> Vec<String> {
+/// The flag says `-WorkingDirectory` or `/d` names the folder it starts in.
+fn started_program(args: &[String]) -> (Vec<String>, bool) {
+    let mut changes_folder = false;
     let mut program: Option<String> = None;
     let mut list: Option<String> = None;
     let mut positional: Vec<&String> = Vec::new();
@@ -3707,7 +3933,17 @@ fn started_program(args: &[String]) -> Vec<String> {
         let own_switch = START_PROCESS_SWITCHES
             .iter()
             .any(|(full, min)| is_ps_param(arg, full, *min));
-        if found
+        changes_folder |= !arg.starts_with('/') && is_ps_param(arg, "workingdirectory", 2);
+        // cmd's `/d<folder>` with the folder glued on.
+        let glued_folder = !found
+            && arg.get(..2).is_some_and(|s| s.eq_ignore_ascii_case("/d"))
+            && arg.get(2..).is_some_and(|folder| {
+                folder.starts_with(['.', '\\']) || folder.get(1..2) == Some(":")
+            });
+        if glued_folder {
+            changes_folder = true;
+            i += 1;
+        } else if found
             && !arg.starts_with('/')
             && !own_value
             && !own_switch
@@ -3743,6 +3979,7 @@ fn started_program(args: &[String]) -> Vec<String> {
         } else if !found && arg.starts_with('/') && arg.len() <= 12 && !arg[1..].contains('/') {
             // cmd's `start /d <folder>`, `/affinity <mask>` and `/node <n>` take a value; its
             // other switches do not.
+            changes_folder |= arg.eq_ignore_ascii_case("/d");
             let valued = ["/d", "/affinity", "/node"]
                 .iter()
                 .any(|switch| arg.eq_ignore_ascii_case(switch));
@@ -3756,7 +3993,7 @@ fn started_program(args: &[String]) -> Vec<String> {
     }
     let mut positional = positional.into_iter();
     let Some(program) = program.or_else(|| positional.next().cloned()) else {
-        return Vec::new();
+        return (Vec::new(), changes_folder);
     };
     let mut call = vec![program];
     let extra: Vec<String> = match list {
@@ -3768,7 +4005,7 @@ fn started_program(args: &[String]) -> Vec<String> {
             call.extend(part.split_whitespace().map(str::to_owned));
         }
     }
-    call
+    (call, changes_folder)
 }
 
 enum ShellScriptOwned {
