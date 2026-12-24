@@ -395,3 +395,12 @@ PASS	P	$json = @{ name = "x"; list = @(1,2) } | ConvertTo-Json; $json
 PASS	P	Invoke-RestMethod https://api.example.invalid/health
 PASS	P	Get-Service | Where-Object Status -eq Running
 PASS	P	Get-ChildItem -Path . -Include *.bak -Recurse | Remove-Item
+PASS	B	npm run format
+PASS	B	pnpm run format
+PASS	B	yarn run format
+PASS	B	bun run format
+PASS	B	pnpm --filter web run format
+PASS	B	uv run ruff format .
+PASS	B	npx prisma format
+PASS	B	npx biome format --write src
+PASS	B	npx turbo run format

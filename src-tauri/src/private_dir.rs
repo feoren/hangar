@@ -9,6 +9,9 @@
 //! window exists, both folders are created with 0700, and existing ones of this user are pulled
 //! to 0700. A link, anything but a folder or a folder of another user is left as it is and only
 //! logged. Nothing here ever stops the start.
+//!
+//! The settings folder gets the same treatment: `profiles.toml` names the commands Hangar starts,
+//! its `env` may hold private values, and versions up to 0.23.0 created it as the umask said.
 
 use std::fs;
 use std::io;
@@ -127,17 +130,24 @@ pub fn secure_dir(dir: &Path, uid: u32) -> io::Result<Outcome> {
 /// (`create_dir_all`, the umask decides). A level that is skipped or fails ends the walk: what
 /// lies below it is not this function's to judge. Every result is logged, nothing is returned.
 pub fn secure_app_dirs(app_dir: &Path, uid: u32) {
-    if let Some(base) = app_dir.parent() {
+    secure_levels(&[app_dir, &app_dir.join(NOTES_DIR)], uid);
+}
+
+/// Secures the settings folder for `uid`, by the rules of [`secure_app_dirs`]. On macOS it is the
+/// app data folder, which is private by then.
+pub fn secure_config_dir(config_dir: &Path, uid: u32) {
+    secure_levels(&[config_dir], uid);
+}
+
+/// [`secure_dir`] for every level of `dirs`, outermost first.
+fn secure_levels(dirs: &[&Path], uid: u32) {
+    if let Some(base) = dirs.first().and_then(|dir| dir.parent()) {
         if let Err(error) = fs::create_dir_all(base) {
-            eprintln!(
-                "hangar: data folder {} not created: {error}",
-                base.display()
-            );
+            eprintln!("hangar: folder {} not created: {error}", base.display());
             return;
         }
     }
-    let notes = app_dir.join(NOTES_DIR);
-    for dir in [app_dir, notes.as_path()] {
+    for dir in dirs {
         match secure_dir(dir, uid) {
             Ok(Outcome::Created | Outcome::AlreadyPrivate) => {}
             Ok(Outcome::Tightened) => {
@@ -164,13 +174,15 @@ pub fn secure_app_dirs(app_dir: &Path, uid: u32) {
 pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("private-dirs")
         .setup(|app, _api| {
+            // SAFETY: getuid has no preconditions and cannot fail.
+            let uid = unsafe { libc::getuid() };
             match app.path().app_local_data_dir() {
-                Ok(dir) => {
-                    // SAFETY: getuid has no preconditions and cannot fail.
-                    let uid = unsafe { libc::getuid() };
-                    secure_app_dirs(&dir, uid);
-                }
+                Ok(dir) => secure_app_dirs(&dir, uid),
                 Err(error) => eprintln!("hangar: data folder not made private: {error}"),
+            }
+            match app.path().app_config_dir() {
+                Ok(dir) => secure_config_dir(&dir, uid),
+                Err(error) => eprintln!("hangar: settings folder not made private: {error}"),
             }
             Ok(())
         })
@@ -221,6 +233,19 @@ mod tests {
         secure_app_dirs(&app, uid());
         assert_eq!(mode(&app), 0o700);
         assert_eq!(mode(&app.join(NOTES_DIR)), 0o700);
+    }
+
+    #[test]
+    fn an_open_settings_folder_is_pulled_to_owner_only_and_keeps_its_files() {
+        let tmp = TempDir::new("private-config");
+        let config = tmp.path().join("com.example.app");
+        fs::create_dir(&config).unwrap();
+        fs::set_permissions(&config, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(config.join("profiles.toml"), "# own\n").unwrap();
+        secure_config_dir(&config, uid());
+        assert_eq!(mode(&config), 0o700);
+        assert_eq!(fs::read(config.join("profiles.toml")).unwrap(), b"# own\n");
+        assert!(!config.join(NOTES_DIR).exists());
     }
 
     #[test]

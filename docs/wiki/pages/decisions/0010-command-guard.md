@@ -6,7 +6,7 @@ superseded_by:
 tags: [gate, hooks, team, shell, security, claude-code, pi, opencode, codex]
 sources: ["[[shell-tool-input-shapes]]", "[[opencode-gate-live-measurement]]", "[[agent-hooks-per-session-research]]", "[[codex-gate-live-measurement]]", "[[claude-http-hook-measurement]]", "[[opencode-pi-project-plugins-measurement]]"]
 created: 2026-11-14
-updated: 2026-12-06
+updated: 2026-12-23
 ---
 
 # ADR 0010: Command guard in the agent gate
@@ -175,6 +175,31 @@ Option 2 with reach A.
   subshell, a pipeline or one that fails changes nothing); a path counts as outside when it is
   outside from any of them, at most 16 folders, then unknown. `cd -`, a bare `cd` and `popd` add
   an unknown folder.
+- **Gaps closed (amended 2026-12-23).**
+  - A line break, `(` or `{` after a `|` keeps the pipe for the next command.
+  - PowerShell: a lone CR ends a command, a comment and a here-string line; backtick before CR LF
+    or CR continues the line; every other Unicode blank (U+00A0) parts words (checked with
+    PowerShell 7's parser).
+  - A wrapper that chooses the folder (`env -C`, `sudo -D`, `wsl --cd` and `wsl ~`, a program
+    runner's `-C`, `--dir`, `--cwd`, `--directory`, `pwsh -WorkingDirectory`, `start /d`,
+    `Start-Process -WorkingDirectory`) adds an unknown folder for what it runs: relative paths
+    there ask, absolute ones are placed as before. The named folder is not resolved, so
+    `pnpm -C sub exec rm -rf dist` asks too.
+  - Launchers are read at every offset without a fixed count. All readings of one command share a
+    budget (`MAX_WORK`, 1 MiB of words and script text per dialect) besides `MAX_CALLS`; spending
+    either is `hangar-too-complex`, never a silent stop. It bounds nested launchers
+    (`npx eval npx eval ...`), and a launcher line with several hundred file arguments asks.
+  - A short group with a capital (`git clean -Xdff`, `rm -Rfvv`) is no PowerShell word when it
+    holds only short option letters of git and rm; `-4` and `-6` may stand in a group.
+  - Script text in `npx -c`/`--call`, `npm exec -c`/`--call`, `su -lc`, a quoted `parallel`
+    command line (values in place of `{}` or appended) and `ssh host <options> <command>` is read.
+    An `npx -c` or `npm exec -c` line is read as POSIX and as cmd (npm's shell on Windows).
+  - A launcher word `format` counts as the disk tool only when a later argument holds `:`, `\`,
+    `$`, `%` or `!`, so `npm run format` or `uv run ruff format .` pass.
+  - A runner's `--dir`, `--filter`, `-F`, `--workspace`, npm's `-w` and yarn's `workspace <name>`
+    are skipped with their value; `npm --prefix` counts as a folder change.
+  - Not followed: `sudo -i`/`su -` moving to another home, `find -execdir`'s folder, `{.}`-style
+    replacements of `parallel`, `pnpm exec -c` (shell mode).
 - **Every hit counts.** All rules that match any call are collected, each once. A remembered deny
   for any of them blocks the command; rules with a remembered allow drop out; the rest go on one
   card. "Always allow" remembers each rule shown (the card repeats them next to the button).
@@ -401,7 +426,8 @@ Option 2 with reach A.
     `gtimeout`. The launcher option sets are open, so after the global options (`docker -H`/
     `--context`, `compose -f`/`-p`, `kubectl -n`/`--context`, `uv --directory`, `pnpm -C`,
     `poetry -C`, `gsudo -u`, `strace -o`) and the subcommand, the inner command is read starting at
-    every word that is no option (bounded by `MAX_LAUNCH_OFFSETS`), so an option Hangar does not
+    every word that is no option (amended 2026-12-23: no fixed number of offsets, see "Gaps closed"
+    above), so an option Hangar does not
     know cannot hide the command behind it (`docker run --platform x img git push --force` asks). A
     lone interactive shell in a container (`docker run -it app sh`, `docker exec -it db bash -l`) is
     not read as a stdin script, unless the launcher is fed by a pipe (`echo ... | docker exec -i db

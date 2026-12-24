@@ -173,6 +173,7 @@ import {
   CLAIM_TIMEOUT_MS,
   deliverAutomatically,
   deliveryPatience,
+  emptyInputCounts,
   EMPTY_LINKS,
   groupOf,
   groupsWithRoom,
@@ -406,7 +407,7 @@ import {
   type MessageQueue,
   type QueuedMessage,
 } from "./messageQueue";
-import { looksLikeQuestion } from "./promptGuard";
+import { looksLikeQuestion, showsEmptyInput } from "./promptGuard";
 import { QueueDialog } from "./QueueDialog";
 import { StallMonitor, stallThresholdMs, wallClock } from "./stall";
 import { WaitMonitor, waitingIds, waitThresholdMs } from "./waitHint";
@@ -426,7 +427,7 @@ import { ROW_LINE_COUNTS, type RowLineCount } from "./rowLayout";
 import { activeRowLayout, ROW_LINE_NAMES, setRowLines } from "./rowLines";
 import type { SearchHit } from "./notes";
 import { setSystemUsageEnabled } from "./useSystemUsage";
-import { projectFolder, sessionLabels } from "./sessionLabel";
+import { projectFolder, sessionNameIn } from "./sessionLabel";
 import {
   doneFileCount,
   DONE_NOTICE_MS,
@@ -1695,6 +1696,16 @@ export function App() {
     setFigureMotion(settings.figureMotion);
   }, [settings.figureMotion]);
   const profilesRef = useRef(profiles);
+  /** A session's name as its sidebar row says it (sessionLabel.ts), for texts away from the row. */
+  const nameOf = useCallback(
+    (id: number) =>
+      sessionNameIn(
+        stateRef.current.sessions,
+        id,
+        (profileId) => profilesRef.current.find((p) => p.id === profileId)?.name,
+      ),
+    [],
+  );
   /**
    * The stall hint (stall.ts): samples the screens of working agent sessions outside React and
    * reports only when a hint comes or goes. Plain shells and sessions without attention never get
@@ -2418,9 +2429,16 @@ export function App() {
   const activeTerminal = () =>
     state.activeId === null ? undefined : terminals.get(state.activeId);
   const activeSession = state.sessions.find((s) => s.id === state.activeId);
-  /** Session name for the claims texts; a closed session keeps its number. */
-  const sessionName = (id: number) =>
-    state.sessions.find((s) => s.id === id)?.title ?? `#${String(id)}`;
+  /** Session name as its row says it, for what this render shows; a closed one keeps its number. */
+  const sessionName = useCallback(
+    (id: number) =>
+      sessionNameIn(
+        state.sessions,
+        id,
+        (profileId) => profiles.find((p) => p.id === profileId)?.name,
+      ) ?? `#${String(id)}`,
+    [state.sessions, profiles],
+  );
   // Local claims: a calm notice in the window for each new collision, and a desktop notification
   // while Hangar is in the background, under the same settings as for waiting sessions.
   const claims = useClaims(settings.claimsEnabled, (fresh) => {
@@ -2429,8 +2447,7 @@ export function App() {
     setClaimNotice({ overlap: first, key: Date.now() });
     const current = noticesAt(settingsRef.current, new Date());
     if (!current.notifyDesktop || !current.attentionEnabled || document.hasFocus()) return;
-    const name = (id: number) =>
-      stateRef.current.sessions.find((s) => s.id === id)?.title ?? `#${String(id)}`;
+    const name = (id: number) => nameOf(id) ?? `#${String(id)}`;
     const text = overlapNotice(first, name, createTranslator(current.language));
     api.notifySession(first.sessionId, text.title, text.body).catch(() => undefined);
   });
@@ -2452,8 +2469,7 @@ export function App() {
     });
     const first = fresh[0];
     if (first === undefined || !current.notifyDesktop || document.hasFocus()) return;
-    const name = (id: number) =>
-      stateRef.current.sessions.find((s) => s.id === id)?.title ?? `#${String(id)}`;
+    const name = (id: number) => nameOf(id) ?? `#${String(id)}`;
     const text = decisionText(first, name, createTranslator(current.language));
     api.notifySession(first.sessionId, text.title, text.detail).catch(() => undefined);
   });
@@ -2552,18 +2568,22 @@ export function App() {
     () => teammateOverlapsBySession(teamStore.activities),
     [teamStore.activities],
   );
+  /** The session under the name its row says, for lists that only show it. */
+  const asNamed = (session: SessionView): SessionView => ({
+    ...session,
+    title: sessionName(session.id),
+  });
   /** Sidebar marker text per session that collides with another one (or a teammate) on a file. */
   const overlapMarkers = useMemo(() => {
-    const name = (id: number) => state.sessions.find((s) => s.id === id)?.title ?? `#${String(id)}`;
     const markers = new Map<number, string>();
     for (const session of state.sessions) {
       const text =
-        markerText(overlapsById.get(session.id) ?? NO_OVERLAPS, name, t) ??
+        markerText(overlapsById.get(session.id) ?? NO_OVERLAPS, sessionName, t) ??
         teammateMarkerText(teammatesById.get(session.id) ?? NO_TEAMMATES, t);
       if (text !== null) markers.set(session.id, text);
     }
     return markers;
-  }, [overlapsById, teammatesById, state.sessions, t]);
+  }, [overlapsById, teammatesById, state.sessions, t, sessionName]);
   /** Teammate collisions already announced in this app run. */
   const seenTeammates = useRef(new Set<string>());
   /** When the last desktop notification about a teammate went out. */
@@ -2580,12 +2600,10 @@ export function App() {
     // Teammates' devices decide how many collisions arrive: the desktop hears of a few at most.
     if (!teammateNoticeDue(teammateNotifiedAt.current, now)) return;
     teammateNotifiedAt.current = now;
-    const session =
-      stateRef.current.sessions.find((s) => s.id === first.sessionId)?.title ??
-      `#${String(first.sessionId)}`;
+    const session = nameOf(first.sessionId) ?? `#${String(first.sessionId)}`;
     const text = teammateNotice(first, session, createTranslator(current.language));
     api.notifySession(first.sessionId, text.title, text.body).catch(() => undefined);
-  }, [teamStore.activities]);
+  }, [teamStore.activities, nameOf]);
   // Reservations: each notice once in the window, and a release request for a task this device
   // holds or a warning as a desktop notification while Hangar is in the background, at most once
   // per TEAMMATE_NOTICE_GAP_MS like the teammates' overlaps.
@@ -2693,8 +2711,8 @@ export function App() {
     (): SendTarget[] =>
       state.sessions
         .filter((session) => session.status !== "exited")
-        .map((session) => ({ id: session.id, title: session.title })),
-    [state.sessions],
+        .map((session) => ({ id: session.id, title: sessionName(session.id) })),
+    [state.sessions, sessionName],
   );
   // Detached: the buttons and menu bring the panel window to the front, they hide nothing.
   const sideShown = layout.sideOpen && !panelWindow.detached;
@@ -2892,7 +2910,7 @@ export function App() {
     (id: number, text: string) => {
       const terminal = terminals.get(id);
       if (!terminal) return;
-      const name = stateRef.current.sessions.find((s) => s.id === id)?.title ?? "";
+      const name = nameOf(id) ?? "";
       // The session may close while the question is open: then nothing is sent.
       const session = {
         bracketedPaste: () => terminal.bracketedPaste(),
@@ -2904,7 +2922,7 @@ export function App() {
         if (pasted) focusTerminal();
       });
     },
-    [confirmPaste, focusTerminal],
+    [confirmPaste, focusTerminal, nameOf],
   );
 
   /**
@@ -3039,7 +3057,9 @@ export function App() {
     subAgentNoticeKind === "error"
       ? t("subAgents.error", { error: subAgentWatch.error ?? "" })
       : subAgentNoticeKind === "noneForSession"
-        ? t("subAgents.noneForSession", { title: subAgentViewSession?.title ?? "" })
+        ? t("subAgents.noneForSession", {
+            title: subAgentViewSession === undefined ? "" : sessionName(subAgentViewSession.id),
+          })
         : t(`subAgents.${subAgentNoticeKind}`);
   const subAgentShowsNotice = subAgentNoticeKind !== "none";
   /**
@@ -3269,7 +3289,7 @@ export function App() {
           .filter((session) => !isPlaceholder(session.id))
           .map((session) => ({
             id: session.id,
-            title: session.title,
+            title: sessionName(session.id),
             icon: <SessionLook look={badgeFor(session.profileId)} session={session} crop="full" />,
           }))}
         currentSession={sessionId}
@@ -3347,7 +3367,7 @@ export function App() {
       grouping,
     );
     if (session && place) {
-      setMoveAnnouncement(t("session.moved", { title: session.title, ...place }));
+      setMoveAnnouncement(t("session.moved", { title: sessionName(id), ...place }));
     }
   };
 
@@ -3381,34 +3401,32 @@ export function App() {
    * An agent session stopped working: counts the changed files in its folder and offers them,
    * unless they are on screen already or the session works again by the time git answers.
    */
-  const offerDone = useCallback((id: number) => {
-    setFinishedRuns((current) => new Map(current).set(id, (current.get(id) ?? 0) + 1));
-    const session = stateRef.current.sessions.find((s) => s.id === id);
-    if (session === undefined || isPlaceholder(id) || session.kind === "update") return;
-    const profile = profilesRef.current.find((p) => p.id === session.profileId);
-    if (profile === undefined || shellKind(profile.command) !== "agent") return;
-    doneFileCount(id, api.gitChangedCount)
-      .then((count) => {
-        const terminal = terminals.get(id);
-        const current = stateRef.current.sessions.find((s) => s.id === id);
-        if (terminal === undefined || current === undefined) return;
-        const offer = offersDoneNotice({
-          count,
-          sessionId: id,
-          state: terminal.attention.state,
-          activeId: activeIdRef.current,
-          changesShown: changesShownRef.current,
-        });
-        if (!offer) return;
-        // The name the sidebar shows: the folder for a session still named after its program.
-        const label = sessionLabels(
-          [current],
-          (profileId) => profilesRef.current.find((p) => p.id === profileId)?.name,
-        ).get(id);
-        setDoneNotice({ sessionId: id, title: label?.primary ?? current.title, count });
-      })
-      .catch(() => undefined);
-  }, []);
+  const offerDone = useCallback(
+    (id: number) => {
+      setFinishedRuns((current) => new Map(current).set(id, (current.get(id) ?? 0) + 1));
+      const session = stateRef.current.sessions.find((s) => s.id === id);
+      if (session === undefined || isPlaceholder(id) || session.kind === "update") return;
+      const profile = profilesRef.current.find((p) => p.id === session.profileId);
+      if (profile === undefined || shellKind(profile.command) !== "agent") return;
+      doneFileCount(id, api.gitChangedCount)
+        .then((count) => {
+          const terminal = terminals.get(id);
+          const current = stateRef.current.sessions.find((s) => s.id === id);
+          if (terminal === undefined || current === undefined) return;
+          const offer = offersDoneNotice({
+            count,
+            sessionId: id,
+            state: terminal.attention.state,
+            activeId: activeIdRef.current,
+            changesShown: changesShownRef.current,
+          });
+          if (!offer) return;
+          setDoneNotice({ sessionId: id, title: nameOf(id) ?? current.title, count });
+        })
+        .catch(() => undefined);
+    },
+    [nameOf],
+  );
 
   /**
    * Saves the work tree of an agent session that just finished a step, silently, for its
@@ -3474,8 +3492,7 @@ export function App() {
       };
       // Ctrl+V and Shift+Insert ask like "Send to" when the text would run lines or hides some.
       terminal.warnsBeforePaste = () => settingsRef.current.warnMultilinePaste;
-      terminal.confirmPaste = (warning) =>
-        confirmPaste(stateRef.current.sessions.find((s) => s.id === id)?.title ?? "")(warning);
+      terminal.confirmPaste = (warning) => confirmPaste(nameOf(id) ?? "")(warning);
       terminal.onImagePasteFailed = () => {
         setStartHint(createTranslator(settingsRef.current.language)("paste.imageFailed"));
       };
@@ -3593,7 +3610,7 @@ export function App() {
         });
         if (notify && session && !isPlaceholder(id)) {
           const text = notificationText(
-            session,
+            { title: nameOf(id) ?? session.title, cwd: session.cwd },
             terminal.exitCode !== undefined,
             createTranslator(settingsRef.current.language),
           );
@@ -3619,7 +3636,17 @@ export function App() {
           .catch(() => undefined);
       }
     },
-    [flasher, chimes, offerDone, takeSnapshot, changeQueue, stallMonitor, confirmPaste, keepClosed],
+    [
+      flasher,
+      chimes,
+      offerDone,
+      takeSnapshot,
+      changeQueue,
+      stallMonitor,
+      confirmPaste,
+      keepClosed,
+      nameOf,
+    ],
   );
 
   /**
@@ -4923,7 +4950,7 @@ export function App() {
     () =>
       state.sessions.map((session, index) => ({
         id: session.id,
-        title: session.title,
+        title: sessionName(session.id),
         running: session.status !== "exited",
         program: localSessions[index]?.program ?? "",
         repo: localSessions[index]?.repo ?? null,
@@ -4935,7 +4962,7 @@ export function App() {
           profiles.find((profile) => profile.id === session.profileId)?.command ?? "",
         ),
       })),
-    [state.sessions, localSessions, profiles],
+    [state.sessions, localSessions, profiles, sessionName],
   );
   /** The last payload sent, as JSON: an unchanged context is not sent again. */
   const panelSent = useRef("");
@@ -7985,8 +8012,7 @@ export function App() {
     setPartnerId(null);
     focusActive();
   };
-  const titleOf = (id: number) =>
-    stateRef.current.sessions.find((s) => s.id === id)?.title ?? `#${String(id)}`;
+  const titleOf = (id: number) => nameOf(id) ?? `#${String(id)}`;
 
   /** Where a message from session `from` to `partner` would go now (partnerMessage.ts). */
   const resolvePartner = async (from: number, partner: string): Promise<TargetView> => {
@@ -8285,8 +8311,9 @@ export function App() {
    * Delivers a link message on its own, with Enter, once its target went quiet after working and
    * nobody types there (links.ts `autoReadiness`, `deliverAutomatically`). Whatever stops it turns
    * it into a message that waits for a click, so nothing is lost or retried without end. The
-   * introduction to a session that never finished a task waits only a few seconds: it may show a
-   * trust dialog, which an Enter would answer (links.ts `deliveryPatience`). A draft of the
+   * introduction to a session that started new and never finished a task waits only a few seconds:
+   * it may show a trust dialog, which an Enter would answer (links.ts `deliveryPatience`). A
+   * resumed one gets it as soon as its empty input line shows (`showsEmptyInput`). A draft of the
    * person's in the target holds it as a card that says so, for as long as the draft stands; its
    * "Send" stops this delivery and sends it by hand (`pasteHeldLink`).
    */
@@ -8297,6 +8324,8 @@ export function App() {
     linkDeliveringIds.current.add(message.id);
     setDeliveringIds(new Set(linkDeliveringIds.current));
     const gone = () => terminals.get(message.to) !== terminal;
+    const resumed = () =>
+      stateRef.current.sessions.find((s) => s.id === message.to)?.resumed === true;
     let stopped = false;
     let ended: () => void = () => undefined;
     const done = new Promise<void>((resolve) => {
@@ -8329,6 +8358,11 @@ export function App() {
               atPromptRef.current,
               takenPromptsRef.current,
             ),
+            emptyInput:
+              emptyInputCounts(message, {
+                resumed: resumed(),
+                undisturbed: terminal.attention.undisturbed,
+              }) && showsEmptyInput(terminal.programLines()),
             ...terminal.personInput(),
           }),
           gone,
@@ -8365,7 +8399,7 @@ export function App() {
           cancelled: () =>
             stopped || !linkStateRef.current.messages.some((entry) => entry.id === message.id),
         },
-        deliveryPatience(message, terminal.attention.finishedTask),
+        deliveryPatience(message, terminal.attention.finishedTask, resumed()),
         BROADCAST_ENTER_DELAY_MS,
       );
       takenPromptsRef.current = afterDelivery(
@@ -8546,7 +8580,7 @@ export function App() {
 
   /** What a session is called in the sidebar, its member name where the window does not know it. */
   const memberTitle = (session: number, name: string) =>
-    state.sessions.find((s) => s.id === session)?.title ?? name;
+    state.sessions.some((s) => s.id === session) ? sessionName(session) : name;
 
   /** The menu behind a link group's label: brake, lead, then the session menu's group entries. */
   const groupMenuGroup =
@@ -8608,7 +8642,7 @@ export function App() {
                 label:
                   member === undefined
                     ? t("links.noLead")
-                    : (state.sessions.find((s) => s.id === member.session)?.title ?? member.name),
+                    : memberTitle(member.session, member.name),
                 ...(member === undefined ? {} : { detail: member.name }),
                 current: entry.current,
                 run: () => {
@@ -8858,7 +8892,7 @@ export function App() {
       ? []
       : commandMenuEntries(
           sessionCommands(commandMenuSession, profiles),
-          commandMenuSession.title,
+          sessionName(commandMenuSession.id),
           t,
         ).map((entry): PopupItem => {
           if (entry.type === "heading") return entry;
@@ -8898,7 +8932,7 @@ export function App() {
     const id = activeSession.id;
     return {
       commands,
-      sessionTitle: activeSession.title,
+      sessionTitle: sessionName(activeSession.id),
       programName: profileById.get(activeSession.profileId)?.name ?? "",
       run: (command: AgentCommand) => {
         runAgentCommand(id, command);
@@ -9034,7 +9068,7 @@ export function App() {
       );
       return {
         id: session.id,
-        title: [session.marker?.emoji, session.title].filter(Boolean).join(" "),
+        title: [session.marker?.emoji, sessionName(session.id)].filter(Boolean).join(" "),
         badge: (
           <SessionLook
             look={badgeFor(session.profileId)}
@@ -9175,6 +9209,7 @@ export function App() {
   const paneLook = (session: SessionView) => () => {
     const paneState = attention.get(session.id) ?? "idle";
     return {
+      name: sessionName(session.id),
       look: badgeFor(session.profileId),
       state: paneState,
       status: statusText(session, t, paneState, reasons.get(session.id) ?? null),
@@ -9483,9 +9518,8 @@ export function App() {
             shownRelink === null
               ? null
               : {
-                  names: offerMemberNames(
-                    shownRelink,
-                    (session) => state.sessions.find((s) => s.id === session)?.title,
+                  names: offerMemberNames(shownRelink, (session) =>
+                    state.sessions.some((s) => s.id === session) ? sessionName(session) : undefined,
                   ),
                   missing: shownRelink.missing,
                 }
@@ -9664,7 +9698,7 @@ export function App() {
                       crewWatching && active && subAgentKey !== null && session.id === watchedId
                         ? {
                             sessionId: session.id,
-                            sessionTitle: session.title,
+                            sessionTitle: sessionName(session.id),
                             cwd: session.cwd,
                             watchKey: subAgentKey,
                             hidden: subAgentHidden,
@@ -9731,7 +9765,7 @@ export function App() {
               })}
               {subAgentPlan !== null && subAgentSession !== undefined && (
                 <SubAgentPane
-                  title={subAgentSession.title}
+                  title={sessionName(subAgentSession.id)}
                   watchKey={subAgentKey}
                   showNotice={subAgentShowsNotice}
                   notice={subAgentNoticeText}
@@ -9779,7 +9813,7 @@ export function App() {
                 activeSession !== undefined &&
                 splitView.layout !== "single" && (
                   <SubAgentPane
-                    title={activeSession.title}
+                    title={sessionName(activeSession.id)}
                     watchKey={subAgentKey}
                     showNotice={subAgentShowsNotice}
                     notice={subAgentNoticeText}
@@ -9881,7 +9915,7 @@ export function App() {
                     current={splitView.layout}
                     ratios={layout.paneRatios}
                     initial={{ layout: splitView.layout, zone: splitView.split.focus }}
-                    title={activeSession.title}
+                    title={sessionName(activeSession.id)}
                     onActive={(target) => {
                       setSnapPicker({ preview: target });
                     }}
@@ -10553,7 +10587,7 @@ export function App() {
         {queueEditor !== null && editorSession !== undefined && editorKey !== undefined && (
           <QueueDialog
             key={queueEditor.id}
-            title={editorSession.title}
+            title={sessionName(editorSession.id)}
             initial={queue.get(editorKey)?.text ?? ""}
             anchor={queueEditor.anchor}
             startsAt={queueEditor.startLabel ?? null}
@@ -10575,7 +10609,7 @@ export function App() {
           <PopupMenu
             items={[...commandItems, ...ownItems]}
             className="command-menu"
-            label={t("agentCommand.menuFor", { session: commandMenuSession.title })}
+            label={t("agentCommand.menuFor", { session: sessionName(commandMenuSession.id) })}
             position={commandMenu}
             onClose={() => {
               setCommandMenu(null);
@@ -10586,7 +10620,7 @@ export function App() {
         {commandAsk !== null && commandAskSession !== undefined && (
           <AgentCommandConfirm
             command={commandAsk.command}
-            sessionTitle={commandAskSession.title}
+            sessionTitle={sessionName(commandAskSession.id)}
             onCancel={() => {
               setCommandAsk(null);
               focusActive();
@@ -10627,7 +10661,7 @@ export function App() {
         {seenSession !== undefined && (
           <AgentSeenDialog
             sessionId={seenSession.id}
-            title={seenSession.title}
+            title={sessionName(seenSession.id)}
             onOpenFile={(path) => {
               api.openFileViewer(seenSession.id, path).catch(showError);
             }}
@@ -10639,7 +10673,7 @@ export function App() {
         )}
         {handoverSession !== undefined && (
           <HandoverDialog
-            title={handoverSession.title}
+            title={sessionName(handoverSession.id)}
             targets={handoverTargets(startable, handoverSession.profileId)}
             preferred={handoverPreferred}
             badgeFor={badgeFor}
@@ -10655,7 +10689,7 @@ export function App() {
         )}
         {linkDialog?.kind === "link" && (
           <LinkDialog
-            candidates={linkCandidates(linkState, state.sessions)}
+            candidates={linkCandidates(linkState, state.sessions).map(asNamed)}
             groups={
               growingGroup === undefined
                 ? groupsWithRoom(linkState)
@@ -10677,7 +10711,7 @@ export function App() {
             group={editedGroup}
             language={settings.language}
             titleOf={titleOf}
-            candidates={linkCandidates(linkState, state.sessions)}
+            candidates={linkCandidates(linkState, state.sessions).map(asNamed)}
             defaultName={(session, others) => joinAliases([session], others)[0] ?? ""}
             badgeFor={badgeFor}
             onSave={saveLinkGroup}
@@ -10696,7 +10730,7 @@ export function App() {
         )}
         {partnerSession !== undefined && (
           <PartnerMessageDialog
-            title={partnerSession.title}
+            title={sessionName(partnerSession.id)}
             partners={partnersOfSession(partnerSession)}
             resolve={(partner) => resolvePartner(partnerSession.id, partner)}
             onSend={(send) => {
@@ -10714,7 +10748,7 @@ export function App() {
         )}
         {markerSession && (
           <MarkerDialog
-            title={markerSession.title}
+            title={sessionName(markerSession.id)}
             marker={markerSession.marker}
             onChange={(marker) => {
               setMarker(markerSession.id, marker);
@@ -10879,7 +10913,7 @@ export function App() {
         )}
         {dialog === "broadcast" && (
           <BroadcastDialog
-            candidates={broadcastable}
+            candidates={broadcastable.map(asNamed)}
             initial={defaultTargets(
               broadcastable,
               (profileId) => profileById.get(profileId)?.command,
@@ -10910,7 +10944,7 @@ export function App() {
         {prSession !== undefined && prWorktree !== undefined && (
           <PullRequestDialog
             key={prSession.id}
-            sessionTitle={prSession.title}
+            sessionTitle={sessionName(prSession.id)}
             loadDraft={() => api.githubPrDraft(prWorktree)}
             create={(title, body) => api.githubCreatePr(prWorktree, title, body)}
             onOpenLink={(url) => {
@@ -11005,7 +11039,7 @@ export function App() {
         {draggedSession && (
           <div ref={attachDragGhost} className="drag-ghost" aria-hidden="true">
             <SessionLook look={badgeFor(draggedSession.profileId)} session={draggedSession} />
-            <span className="drag-ghost-title">{draggedSession.title}</span>
+            <span className="drag-ghost-title">{sessionName(draggedSession.id)}</span>
           </div>
         )}
         {/* For screen readers: waiting sessions are announced without moving focus. */}
@@ -11013,14 +11047,14 @@ export function App() {
           {waiting
             .map((s) =>
               t(reasons.get(s.id) === "gate" ? "gate.announce" : "attention.announce", {
-                title: s.title,
+                title: sessionName(s.id),
               }),
             )
             .join(". ")}
         </div>
         {closingSession && (
           <Dialog labelledBy="close-title" onClose={cancelClose}>
-            <h2 id="close-title">{t("close.confirm", { name: closingSession.title })}</h2>
+            <h2 id="close-title">{t("close.confirm", { name: sessionName(closingSession.id) })}</h2>
             <p className="muted">{t("close.confirmBody")}</p>
             {closingSession.worktree && (
               <p className="muted">
@@ -11091,7 +11125,10 @@ export function App() {
         )}
         {teamOpen && (
           <TeamWindow
-            sessions={state.sessions.map((session) => ({ id: session.id, title: session.title }))}
+            sessions={state.sessions.map((session) => ({
+              id: session.id,
+              title: sessionName(session.id),
+            }))}
             decisionTarget={
               activeSession !== undefined &&
               activeSession.status === "running" &&
@@ -11099,7 +11136,7 @@ export function App() {
                 activeSession,
                 profiles.find((profile) => profile.id === activeSession.profileId),
               )
-                ? { id: activeSession.id, title: activeSession.title }
+                ? { id: activeSession.id, title: sessionName(activeSession.id) }
                 : null
             }
             onSendDecision={sendFromNotes}

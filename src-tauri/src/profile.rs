@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::install_source::{Packages, SelfUpdate};
+use crate::persist::{create_private_dir, write_atomic};
 use crate::start_model::{LocalSpecs, ModelOption, ModelSpec, RemoteSpecs};
 use crate::updates::{Latest, PlatformHint};
 
@@ -304,7 +305,8 @@ fn check_environment(profile: &Profile) -> Result<(), &'static str> {
 }
 
 /// Path of `profiles.toml` in `dir`. If it is missing, it is created from the commented template
-/// ([`DEFAULT_PROFILES`]); an existing file stays untouched.
+/// ([`DEFAULT_PROFILES`]); an existing file stays untouched. Folder and file are the user's alone:
+/// a profile names the commands Hangar starts, and its `env` may hold private values.
 pub fn ensure_file(dir: &Path) -> Result<PathBuf, ProfileError> {
     let path = dir.join(FILE_NAME);
     if !path.exists() {
@@ -312,8 +314,8 @@ pub fn ensure_file(dir: &Path) -> Result<PathBuf, ProfileError> {
             path: path.clone(),
             source,
         };
-        std::fs::create_dir_all(dir).map_err(io_error)?;
-        std::fs::write(&path, DEFAULT_PROFILES).map_err(io_error)?;
+        create_private_dir(dir).map_err(io_error)?;
+        write_atomic(&path, DEFAULT_PROFILES.as_bytes()).map_err(io_error)?;
     }
     Ok(path)
 }
@@ -725,6 +727,19 @@ agent_commands=[{ label_key='effort', text='/effort' }, { label_key='memory', te
         std::fs::write(dir.0.join(FILE_NAME), "# own\n").unwrap();
         let path = ensure_file(&dir.0).unwrap();
         assert_eq!(std::fs::read_to_string(path).unwrap(), "# own\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ensure_file_creates_folder_and_file_for_the_user_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new("ensure-private");
+        std::fs::create_dir_all(&tmp.0).unwrap();
+        let dir = tmp.0.join("config");
+        let path = ensure_file(&dir).unwrap();
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(mode(&path), 0o600);
     }
 
     #[test]

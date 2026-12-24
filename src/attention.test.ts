@@ -465,11 +465,80 @@ describe("only a task ends as done", () => {
   it("a redraw without a submitted task rests instead of waiting", () => {
     // A status line or prompt redraw in a background tab: output, then quiet, but no task.
     tracker.output(BIG);
-    expect(tracker.state).toBe("working");
     clock.advance(QUIET);
     expect(tracker.state).toBe("idle");
     expect(tracker.endedBy).toBeNull();
-    expect(changes).toEqual(["working", "idle"]);
+    expect(changes).toEqual([]);
+  });
+
+  it("a status line redrawn every 30 s never shows as work and leaves the rest time alone", () => {
+    task();
+    watched = true;
+    clock.advance(QUIET);
+    changes = [];
+    const rested = tracker.restingSince;
+    for (let i = 0; i < 5; i++) {
+      clock.advance(30_000);
+      tracker.output(BIG * 4);
+      clock.advance(15);
+      tracker.output(BIG * 4);
+    }
+    clock.advance(QUIET);
+    expect(changes).toEqual([]);
+    expect(tracker.restingSince).toBe(rested);
+  });
+
+  it("an Enter in an empty input line does not turn a later redraw into finished work", () => {
+    tracker.submitted(true);
+    clock.advance(30_000);
+    tracker.output(BIG * 4);
+    clock.advance(QUIET);
+    expect(changes).toEqual([]);
+    expect(tracker.finishedTask).toBe(false);
+  });
+
+  it("an Enter that answers a dialog starts a task, and text sent to a slow program stays one", () => {
+    tracker.submitted(true);
+    clock.advance(1000);
+    tracker.output(BIG);
+    clock.advance(QUIET);
+    expect(changes).toEqual(["working", "attention"]);
+    tracker.seen();
+    changes = [];
+    tracker.submitted();
+    tracker.submitted(true);
+    clock.advance(60_000);
+    tracker.output(BIG);
+    clock.advance(QUIET);
+    expect(changes).toEqual(["working", "attention"]);
+  });
+
+  it("shows steady work also with a quiet time shorter than the redraw's pause", () => {
+    tracker.setConfig({ enabled: true, quietMs: 1000 });
+    for (let i = 0; i < 4; i++) {
+      tracker.output(BIG);
+      clock.advance(1100);
+    }
+    expect(changes[0]).toBe("working");
+  });
+
+  it("two redraws within the quiet time are no work in between", () => {
+    tracker.output(BIG);
+    clock.advance(ATTENTION_TIMING.steadyGapMs + 1);
+    tracker.output(BIG);
+    clock.advance(ATTENTION_TIMING.steadyGapMs + 1);
+    tracker.output(BIG);
+    expect(tracker.state).toBe("idle");
+  });
+
+  it("an agent going on by itself shows as working once its output keeps coming", () => {
+    for (let at = 0; at < ATTENTION_TIMING.unaskedWorkMs; at += 100) {
+      tracker.output(BIG);
+      expect(tracker.state).toBe("idle");
+      clock.advance(100);
+    }
+    tracker.output(BIG);
+    expect(tracker.state).toBe("working");
   });
 
   it("a submitted task ends as done after the quiet period", () => {
@@ -518,6 +587,25 @@ describe("only a task ends as done", () => {
   });
 });
 
+describe("restingSince", () => {
+  it("is the first output, the newest one while working, then the last one of the work", () => {
+    expect(tracker.restingSince).toBeNull();
+    clock.advance(1000);
+    tracker.output(BIG);
+    expect(tracker.restingSince).toBe(1000);
+    clock.advance(QUIET);
+    task();
+    clock.advance(2000);
+    tracker.output(10);
+    expect(tracker.restingSince).toBe(6000);
+    clock.advance(QUIET);
+    expect(tracker.state).toBe("attention");
+    expect(tracker.restingSince).toBe(6000);
+    tracker.reset();
+    expect(tracker.restingSince).toBeNull();
+  });
+});
+
 describe("finishedTask", () => {
   it("stays false while the program only drew its start screen", () => {
     tracker.output(BIG);
@@ -547,5 +635,36 @@ describe("finishedTask", () => {
     clock.advance(QUIET);
     tracker.reset();
     expect(tracker.finishedTask).toBe(false);
+  });
+});
+
+describe("undisturbed", () => {
+  it("holds for a program that only drew its screen", () => {
+    expect(tracker.undisturbed).toBe(true);
+    tracker.output(BIG);
+    clock.advance(QUIET);
+    expect(tracker.undisturbed).toBe(true);
+  });
+
+  it("ends with an interruption, a bell or a finished task, until a restart", () => {
+    const disturb = [
+      () => {
+        tracker.interrupted();
+      },
+      () => {
+        tracker.bell();
+      },
+      () => {
+        tracker.submitted();
+        tracker.output(BIG);
+        clock.advance(QUIET);
+      },
+    ];
+    for (const act of disturb) {
+      act();
+      expect(tracker.undisturbed).toBe(false);
+      tracker.reset();
+      expect(tracker.undisturbed).toBe(true);
+    }
   });
 });

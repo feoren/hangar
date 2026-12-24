@@ -80,7 +80,8 @@ Option 3.
   backend counts itself (`window_may_count`).
 - **Program keys** (`program_key`): a shell by its program file name (`pwsh`, `powershell`, `cmd`,
   `bash`, `zsh`, `fish`, `wsl`), an agent by its catalog id, also when a profile of the person's own
-  starts the same program, a catalog agent the schema does not list as `other`, any other own
+  starts the same program (every agent of the built-in catalog since 0.24.0, before that twelve; one
+  the person added to the catalog as `other`), any other own
   program as `custom`. Never the command.
 - **Settings** are a snapshot the main window sends (`telemetry_settings`) while the statistics are
   on: theme, terminal color scheme, font, font size, cursor, viewer theme, dot animation, attention,
@@ -108,7 +109,8 @@ Option 3.
 - Active installations per day and new installations can be counted without any id; unique users
   across days cannot, on purpose.
 - Every new agent of the catalog, color scheme, viewer theme or font needs a row in
-  `telemetry_catalog.rs` and in the website's catalog, or it is reported as `other`.
+  `telemetry_catalog.rs` and in the website's catalog, or it is reported as `other`. A test fails
+  when an agent of the built-in catalog has none.
 - Minutes count only while Hangar runs and the machine is awake; a day with Hangar open but idle
   still sends a report, which is what "active installation" means.
 - A day whose report could not be sent by the end of the next day is lost. Accepted: the

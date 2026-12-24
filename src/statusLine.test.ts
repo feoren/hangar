@@ -53,7 +53,7 @@ describe("statusLine", () => {
       "Claude Code",
       session(),
       "working",
-      { workingSince: NOW - 3 * MINUTE, lastOutput: NOW },
+      { workingSince: NOW - 3 * MINUTE, restingSince: NOW },
       NOW,
       t,
       "en",
@@ -67,7 +67,7 @@ describe("statusLine", () => {
       "Claude Code",
       session(),
       "idle",
-      { workingSince: null, lastOutput: NOW - 5 * MINUTE },
+      { workingSince: null, restingSince: NOW - 5 * MINUTE },
       NOW,
       t,
       "en",
@@ -81,7 +81,7 @@ describe("statusLine", () => {
       "Claude Code",
       session(),
       "working",
-      { workingSince: NOW - 10_000, lastOutput: NOW },
+      { workingSince: NOW - 10_000, restingSince: NOW },
       NOW,
       t,
       "en",
@@ -94,7 +94,7 @@ describe("statusLine", () => {
       "Claude Code",
       session(),
       "attention",
-      { workingSince: NOW - 9 * MINUTE, lastOutput: NOW - 9 * MINUTE },
+      { workingSince: NOW - 9 * MINUTE, restingSince: NOW - 9 * MINUTE },
       NOW,
       t,
       "en",
@@ -104,26 +104,26 @@ describe("statusLine", () => {
   });
 
   it("names the program and how long it has been working", () => {
-    expect(line("working", { workingSince: NOW - 3 * MINUTE, lastOutput: NOW })).toBe(
+    expect(line("working", { workingSince: NOW - 3 * MINUTE, restingSince: NOW })).toBe(
       "Claude Code has been working for 3 min",
     );
   });
 
   it("keeps the plain phrase for the first minute of work", () => {
-    expect(line("working", { workingSince: NOW - 10_000, lastOutput: NOW })).toBe(
+    expect(line("working", { workingSince: NOW - 10_000, restingSince: NOW })).toBe(
       "Claude Code is working",
     );
   });
 
   it("says how long a resting session has been quiet", () => {
-    expect(line("idle", { workingSince: null, lastOutput: NOW - 5 * MINUTE })).toBe(
+    expect(line("idle", { workingSince: null, restingSince: NOW - 5 * MINUTE })).toBe(
       "Claude Code has been on a break for 5 min",
     );
     expect(line("idle")).toBe("Claude Code is taking a break");
   });
 
   it("names the program in every waiting and ended state", () => {
-    const activity = { workingSince: NOW - 9 * MINUTE, lastOutput: NOW - 9 * MINUTE };
+    const activity = { workingSince: NOW - 9 * MINUTE, restingSince: NOW - 9 * MINUTE };
     expect(line("attention", activity)).toBe("Claude Code is waiting for you");
     expect(line("attention", activity, {}, "bell")).toBe("Claude Code has a question");
     expect(line("attention", activity, {}, "gate")).toBe("Claude Code needs your decision");
@@ -144,7 +144,7 @@ describe("statusLine", () => {
 
   it("builds a sentence in German with the program as its subject", () => {
     const de = createTranslator("de");
-    const pause = { workingSince: null, lastOutput: NOW - 5 * MINUTE };
+    const pause = { workingSince: null, restingSince: NOW - 5 * MINUTE };
     expect(statusLine("Codex CLI", session(), "idle", pause, NOW, de, "de").full).toBe(
       "Codex CLI macht seit 5 Min. Pause",
     );
@@ -158,7 +158,7 @@ describe("statusLine", () => {
 });
 
 describe("stall hint in the status line", () => {
-  const working = { workingSince: NOW - 20 * MINUTE, lastOutput: NOW };
+  const working = { workingSince: NOW - 20 * MINUTE, restingSince: NOW };
   const line = (
     state: Parameters<typeof statusLine>[2],
     stalledSince: number | null,

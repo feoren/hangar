@@ -35,7 +35,8 @@ function count(value: unknown): number | null {
 
 /**
  * Checks a `context-usage-changed` payload or the answer of `context_usage`: session id to its
- * use. Broken entries (and a window of zero) are dropped; anything else yields `null`.
+ * use. Broken entries (and a window of zero) are dropped, as is a session whose `used` is `null`:
+ * its conversation was compacted and no response told the new size yet. Anything else yields `null`.
  */
 export function parseContextSnapshot(value: unknown): Map<number, SessionContext> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -53,6 +54,24 @@ export function parseContextSnapshot(value: unknown): Map<number, SessionContext
     sessions.set(id, validModelId(model) ? { used, window, model } : { used, window });
   }
   return sessions;
+}
+
+/**
+ * The model of each session's newest response in the same payload, also while its context use is
+ * not known (after a compaction); anything else yields `null`.
+ */
+export function parseSessionModels(value: unknown): Map<number, string> | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const list: unknown = Reflect.get(value, "sessions");
+  if (!Array.isArray(list)) return null;
+  const models = new Map<number, string>();
+  for (const item of list) {
+    if (typeof item !== "object" || item === null) continue;
+    const id = count(Reflect.get(item, "sessionId"));
+    const model: unknown = Reflect.get(item, "model");
+    if (id !== null && validModelId(model)) models.set(id, model);
+  }
+  return models;
 }
 
 /** Share of the window in use, 0 to 1 (a context beyond its window counts as full). */

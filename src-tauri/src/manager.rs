@@ -530,7 +530,7 @@ impl Runtime {
     }
 }
 
-/// How the conversation of a session's process came about, for a restart after a failure.
+/// How the conversation of a session's process came about, for a restart ([`SessionManager::restart`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Resuming {
     /// A new conversation: a restart starts another one.
@@ -561,7 +561,7 @@ struct Entry {
     /// The user ended the running process. Its exit code is then no sign of a
     /// failed resume.
     kill_requested: bool,
-    /// Whether a restart after a failure tries the session's conversation again.
+    /// Whether a restart tries the session's conversation again.
     resuming: Resuming,
     /// Whether the process of that generation runs without asking before tools, once read
     /// ([`SessionManager::unattended_known`]).
@@ -2227,9 +2227,10 @@ impl SessionManager {
     }
 
     /// Starts the session's program again. Normally that is a new conversation. When the session
-    /// was resuming one and ended with an error, it resumes that conversation again instead:
-    /// Claude Code asks before it continues a conversation of another account, and its preselected
-    /// answer ends the program with code 1, which must not cost the user the conversation.
+    /// was resuming one and did not end by itself with code 0, it resumes that conversation again
+    /// instead: Claude Code asks before it continues a conversation of another account, and its
+    /// preselected answer ends the program with code 1, and stopping the process in Hangar ends
+    /// the program, not the conversation. Neither must cost the user the conversation.
     pub fn restart(
         &self,
         id: SessionId,
@@ -2259,10 +2260,10 @@ impl SessionManager {
             if entry.info.status != Status::Exited {
                 return Err(ManagerError::StillRunning(id));
             }
-            let failed = entry.info.exit_code != Some(0) && !entry.kill_requested;
+            let unfinished = entry.info.exit_code != Some(0) || entry.kill_requested;
             // Without `resume_id_args`, `--continue` could pick another conversation.
             let by_id = entry.agent.profile.resume_id_args().is_some();
-            let retry = free.filter(|_| entry.resuming != Resuming::No && failed && by_id);
+            let retry = free.filter(|_| entry.resuming != Resuming::No && unfinished && by_id);
             entry.info.mark_restarting()?;
             entry.generation += 1;
             entry.size = size.clamped();
@@ -4351,7 +4352,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
         assert_eq!(manager.usage_program("mine"), "claude");
         assert_eq!(manager.usage_program("script"), "custom");
         assert_eq!(manager.usage_program("claude"), "claude");
-        assert_eq!(manager.usage_program("goose"), "other");
+        assert_eq!(manager.usage_program("goose"), "goose");
         assert_eq!(manager.usage_program("unknown"), "other");
     }
 

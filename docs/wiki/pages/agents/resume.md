@@ -4,7 +4,7 @@ type: agent
 tags: [agents, resume, catalog]
 sources: ["[[resume-measurement]]", "[[resume-id-measurement]]", "[[agent-clis-research]]", "[[subagent-transcripts]]"]
 created: 2026-11-07
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 # Resuming a conversation (resume_args)
@@ -40,7 +40,7 @@ Since 0.3.0 Hangar gives every session of an agent that accepts one a conversati
   `resume_id_args` only if its own `args` contain none of `--session-id`, `--resume`,
   `--continue`, `-c`, `-r` (also as `--option=value`); `session_id_args = []` turns the ids off.
 - Restart (`restart_session`) starts a fresh conversation with a new id, since the old id may already
-  name one; the exception after a failed resume is described below.
+  name one; the exception for a resumed conversation is described below.
 - `{id}` must appear in every non-empty list (checked when the catalog and profiles.toml load).
 - Only claude has the fields so far (`claude --help` 2.1.319 lists `--session-id <uuid>` and
   `--resume [id]`, [[subagent-transcripts]]). pi supports `--session-id` too, without evidence for
@@ -57,8 +57,13 @@ Since 0.3.0 Hangar gives every session of an agent that accepts one a conversati
   more (next point) and, if that fails at once too, the next Restart starts fresh under a new id.
   The same rule is why a restart never reuses the id with `--session-id`.
 - Exception since 0.23.0: when a session was resuming a conversation by its stored id and ended
-  with an error (not with code 0 and not stopped by the user), Restart resumes the same
-  conversation, unless another session runs it. Reason: after a change of the signed-in account,
+  with an error, Restart resumes the same conversation, unless another session runs it. Since
+  0.24.0 this also holds when the user stopped the process in Hangar (which ends it with code 1):
+  stopping ends the program, not the conversation, and before that, stopping and restarting a
+  restored session silently replaced its conversation with an empty one. Only a program that quit
+  by itself with code 0 (`/exit`) starts fresh. Known limit: a resume that hangs instead of
+  failing is resumed again by every stop and Restart; the way out is a new session in the folder.
+  Reason for the original exception: after a change of the signed-in account,
   Claude Code (2.1.35x, seen in a session on 2026-12-18) asks "This session belongs to another
   account" before it resumes. "Exit Claude Code" is preselected, so Enter ends it with code 1, long
   after the 5 s window; Restart then used to open an empty conversation. Hangar does not answer the

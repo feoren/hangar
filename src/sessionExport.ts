@@ -61,13 +61,33 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** One declaration as xterm's serialization writes it: output must not position or cover anything. */
+const DECLARATION =
+  "(?:color|background-color|font-family|font-size|font-weight|font-style|text-decoration|visibility|opacity): [^'<>();:]*;";
+
+/**
+ * Every "<" that does not begin one of the tags xterm's serialization writes itself. It escapes a
+ * cell only when the cell is exactly "<"; with the grapheme rules (terminalUnicode.ts) a character
+ * such as U+0600 shares its cell with the "<" after it, and output could smuggle in markup.
+ */
+const FOREIGN_TAG = new RegExp(
+  `<(?!(?:/?(?:div|span|pre)|(?:div|span) style='${DECLARATION}(?: ${DECLARATION})*'|!--(?:Start|End)Fragment--)>)`,
+  "g",
+);
+
+/** Second line of defense: an exported file never runs scripts or loads anything. */
+const EXPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'";
+
 /**
  * xterm's HTML serialization is made for the clipboard (`<html><body><!--StartFragment-->`).
  * As a file it needs a charset, otherwise umlauts and emoji break, and a title.
  */
 export function htmlDocument(fragment: string, title: string, background: string): string {
-  const head = `<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>${escapeHtml(title)}</title>\n</head>\n<body style="margin:0;padding:16px;background:${escapeHtml(background)}">`;
-  const body = fragment.replace(/^\s*<html>\s*<body>/i, "").replace(/<\/body>\s*<\/html>\s*$/i, "");
+  const head = `<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${EXPORT_CSP}">\n<title>${escapeHtml(title)}</title>\n</head>\n<body style="margin:0;padding:16px;background:${escapeHtml(background)}">`;
+  const body = fragment
+    .replace(/^\s*<html>\s*<body>/i, "")
+    .replace(/<\/body>\s*<\/html>\s*$/i, "")
+    .replace(FOREIGN_TAG, "&lt;");
   return `${head}${body}</body>\n</html>\n`;
 }
 

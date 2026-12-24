@@ -6,7 +6,7 @@ superseded_by:
 tags: [linux, release, appimage, deb, rpm, aur, polkit, updater, environment, platform]
 sources: ["[[linux-bundling-reading]]", "[[tauri-updater-and-nsis]]", "[[freedesktop-notifications]]", "[[platform-parity-reading]]", "[[launcher-entry-and-macos-usage-reading]]", "[[linux-packages-measurement]]", "[[linux-distributions-measurement]]", "[[linux-update-notices-measurement]]"]
 created: 2026-11-18
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # ADR 0013: Linux x64 release
@@ -42,7 +42,14 @@ job on ubuntu-latest), but nothing is bundled, and three things would hurt a fir
   targets the platform cannot build, so Windows keeps building NSIS alone and the Windows release
   does not change.
 - **Built on ubuntu-22.04** (glibc 2.35): a binary runs only where glibc is at least as new as on
-  the build machine. The CI job `linux-bundle` prints the highest glibc symbol version.
+  the build machine. (Changed on 2026-12-23: the AppImage is built on 24.04; see the addendum.)
+- **Pinned AppImage tools (2026-12-23).** Tauri's bundler (cli 2.12.4, `prepare_tools` in
+  `linuxdeploy.rs`) downloads AppRun, linuxdeploy and its AppImage plugin without a checksum, the
+  plugin from a moving `continuous` release, and the plugin fetches the AppImage runtime. It takes
+  files that already lie in `~/.cache/tauri`, so CI puts fixed versions with SHA-256 there and names
+  the runtime in `LDAI_RUNTIME_FILE`. The build fails when Tauri downloads a tool after all, for
+  example under a new name after an update. Tried in WSL: the plugin takes the given runtime byte
+  for byte and the image starts. Not yet run in CI.
 - **Signed locally, no key in CI.** CI builds both bundles with updater artifacts off (the same
   `--config` override `tools/release.py` uses) and uploads them as a workflow artifact. Updater
   signatures come from the owner's machine, as for Windows ([[release-rollout]]).
@@ -206,6 +213,25 @@ script could already start programs through the terminal sessions, so nothing ne
 
 The password dialog and the whole update ran on real desktops:
 [[linux-distributions-measurement]].
+
+## Addendum 2026-12-23: the AppImage is built on Ubuntu 24.04
+The AppImage carries the WebKitGTK of its build machine. Ubuntu 22.04 stopped at 2.50.4, so every
+AppImage shipped a browser engine without security updates. The .deb and the .rpm use the
+system's and are not affected.
+
+- **Two builds:** the CI job `linux-build` makes the packages on ubuntu-22.04 (glibc 2.35) and the
+  AppImage on ubuntu-24.04 (glibc 2.39, WebKitGTK 2.52.6). `linux-bundle` merges both into the
+  artifact `linux-bundles`, so `tools/release.py` did not change. Building the packages on 24.04
+  too would have locked out Ubuntu 22.04 and Debian 12 for nothing.
+- **The promise is checked:** each build fails when a binary, or a library inside the AppImage,
+  needs a newer glibc than the matrix names.
+- **Cost:** the AppImage no longer starts on Ubuntu 22.04, Linux Mint 21, Pop!_OS 22.04 and
+  Debian 12; the .deb does. An AppImage of 0.23.0 or older on such a system would still update
+  itself to one that cannot start. The updater has no field for a glibc version and the installed
+  versions cannot be changed, so "What's New" and the website say it: switch to the .deb first.
+- **Tried in containers** (2026-12-23, the steps of the CI job): both builds pass, the AppImage
+  starts on Ubuntu 24.04 and Debian 13 and ends on Ubuntu 22.04 and Debian 12 with
+  `GLIBC_2.38 not found`. Not yet run in CI.
 
 ## Evidence
 - `raw/2026-11-18-linux-appimage-wsl-run.md`: first CI build (glibc 2.34, .deb Depends, `hangar-send` in both bundles) and a first run of the AppImage in WSLg.

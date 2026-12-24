@@ -10,6 +10,7 @@ import {
   outputRateHint,
   parseContextSnapshot,
   parseOutputRates,
+  parseSessionModels,
 } from "./contextUsage";
 import { createTranslator } from "./i18n";
 
@@ -44,6 +45,15 @@ describe("parseContextSnapshot", () => {
         [6, { used: 1, window: 2 }],
       ]),
     );
+  });
+
+  it("knows no use after a compaction, but still the model", () => {
+    const payload = {
+      sessions: [{ sessionId: 4, used: null, window: 1_000_000, model: "claude-opus-5-5" }],
+    };
+    expect(parseContextSnapshot(payload)).toEqual(new Map());
+    expect(parseSessionModels(payload)).toEqual(new Map([[4, "claude-opus-5-5"]]));
+    expect(parseSessionModels(null)).toBeNull();
   });
 
   it("drops broken entries and ignores other payloads", () => {

@@ -20,6 +20,8 @@ export interface PaneSplit {
   /** Splitter positions of the layout (paneRatios.ts). */
   ratios: Ratios;
   session: SessionView;
+  /** The session's name as its sidebar row says it (sessionLabel.ts). */
+  name: string;
   look: BadgeLook;
   state: AttentionState;
   /** Status text for the header tooltip and screen readers ("waiting for you"). */
@@ -181,7 +183,7 @@ export function TerminalPane(props: Props) {
       data-session={sessionId}
       aria-hidden={!visible}
       role={split !== null && visible ? "group" : undefined}
-      aria-label={split !== null && visible ? split.session.title : undefined}
+      aria-label={split !== null && visible ? split.name : undefined}
       style={
         split !== null && visible ? paneStyle(split.layout, split.slot, split.ratios) : undefined
       }
@@ -192,7 +194,7 @@ export function TerminalPane(props: Props) {
       {split !== null && visible && (
         <div
           className="pane-header"
-          title={`${split.session.title} · ${split.status}\n${t("split.maximize")}`}
+          title={`${split.name} · ${split.status}\n${t("split.maximize")}`}
           // A click on the header must not take the focus from the terminal: every key, Ctrl+C
           // included, keeps going to the program. The session menu is reached by keyboard from
           // the sidebar row (context menu key, Shift+F10).
@@ -209,7 +211,7 @@ export function TerminalPane(props: Props) {
         >
           <SessionLook look={split.look} session={split.session} />
           <SessionMarker marker={split.session.marker} />
-          <span className="pane-title">{split.session.title}</span>
+          <span className="pane-title">{split.name}</span>
           <span
             className={`dot ${split.state === "attention" ? "attention" : split.session.status}`}
             aria-hidden="true"

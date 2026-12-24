@@ -54,3 +54,51 @@ export function looksLikeQuestion(lines: readonly string[]): boolean {
   const choices = recent.filter((line) => CHOICE.test(line)).length;
   return pointed && choices >= 2;
 }
+
+/** The index of the last row that matches, or -1. */
+function lastRow(lines: readonly string[], matches: (line: string) => boolean): number {
+  let at = lines.length - 1;
+  while (at >= 0 && !matches(lines[at] ?? "")) at -= 1;
+  return at;
+}
+
+/** Claude Code's input line without any text. */
+const EMPTY_INPUT = /^❯\s*$/u;
+/** The horizontal rule above and below Claude Code's input block. */
+const RULE = /^─{3}/u;
+
+/**
+ * The screen ends in Claude Code's empty input block: the mark alone between two rules, and no
+ * later row with the mark, indented or not (a choice list below an old block). A resumed
+ * conversation rests like this before its first task, when neither its output nor its hooks say
+ * that it waits for input. The caller passes only rows of the running process (`belowNotice`): the
+ * block of an earlier one may still stand above. A miss only means that the caller keeps waiting.
+ */
+export function showsEmptyInput(lines: readonly string[]): boolean {
+  const at = lastRow(lines, (line) => line.trimStart().startsWith("❯"));
+  return (
+    at > 0 &&
+    EMPTY_INPUT.test(lines[at] ?? "") &&
+    RULE.test(lines[at - 1] ?? "") &&
+    RULE.test(lines[at + 1] ?? "")
+  );
+}
+
+/**
+ * The screen rows below the newest row that shows Hangar's `notice` ("restored", "restarted"), so
+ * without what an earlier process left there; every row when the notice is not on screen, because
+ * whatever cleared it cleared the older rows above it, too. A narrow terminal wraps the notice, so
+ * a row also matches when it holds only its beginning, at least `MIN_NOTICE` characters.
+ */
+export function belowNotice(lines: readonly string[], notice: string | null): readonly string[] {
+  const text = notice?.trim() ?? "";
+  if (text === "") return lines;
+  const at = lastRow(lines, (line) => {
+    const row = line.trim();
+    return row.length >= Math.min(MIN_NOTICE, text.length) && text.startsWith(row);
+  });
+  return lines.slice(at + 1);
+}
+
+/** Shorter rows are no sign of the notice: a program may print them itself. */
+const MIN_NOTICE = 6;

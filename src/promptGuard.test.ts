@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { GUARD_LINES, looksLikeQuestion } from "./promptGuard";
+import { belowNotice, GUARD_LINES, looksLikeQuestion, showsEmptyInput } from "./promptGuard";
 
 // Synthetic screens in the shape of each CLI; texts are harmless markers, not real transcripts.
 
@@ -140,6 +140,55 @@ describe("looksLikeQuestion: classic prompts and limits", () => {
   it("ignores empty rows when counting the newest lines", () => {
     expect(looksLikeQuestion(["Do you want to proceed?", ...Array<string>(40).fill("")])).toBe(
       true,
+    );
+  });
+});
+
+describe("showsEmptyInput", () => {
+  const rule = "─".repeat(40);
+  // Shape measured with Claude Code 2.1.357 after `--resume`, status line included.
+  const resumed = ["● Done.", "", rule, "❯ ", rule, "  [Model] medium", "  auto mode on"];
+
+  it("sees Claude Code's empty input block, also after a resume", () => {
+    expect(showsEmptyInput(resumed)).toBe(true);
+    expect(showsEmptyInput(resumed.map((line) => line.replace("❯ ", "❯\u00a0")))).toBe(true);
+    expect(showsEmptyInput([...resumed, "", ""])).toBe(true);
+  });
+
+  it("is false while the input line holds text", () => {
+    expect(showsEmptyInput([rule, "❯ half a thought", rule])).toBe(false);
+    expect(showsEmptyInput([rule, "❯ ", "  second line", rule])).toBe(false);
+  });
+
+  it("is false for dialogs, a loading screen and other programs", () => {
+    expect(showsEmptyInput([])).toBe(false);
+    expect(showsEmptyInput([rule, "Continue here?", "❯ 1. Exit", "  2. Continue", rule])).toBe(
+      false,
+    );
+    expect(showsEmptyInput(["PS C:\\work> "])).toBe(false);
+    expect(showsEmptyInput(["❯ "])).toBe(false);
+  });
+
+  it("sees an indented choice without numbers below an old block", () => {
+    expect(showsEmptyInput([...resumed, " ❯ Exit", "   Continue here"])).toBe(false);
+  });
+
+  it("ignores the block an earlier process left above Hangar's notice", () => {
+    const notice = "[Restarted at some time]";
+    const old = [...resumed, "", notice];
+    expect(showsEmptyInput(belowNotice(old, notice))).toBe(false);
+    expect(showsEmptyInput(belowNotice([...old, "Loading"], notice))).toBe(false);
+    expect(showsEmptyInput(belowNotice([...old, ...resumed], notice))).toBe(true);
+    // Wrapped in a narrow terminal, and gone once the program cleared the screen.
+    const wrapped = [...resumed, notice.slice(0, 12), notice.slice(12)];
+    expect(showsEmptyInput(belowNotice(wrapped, notice))).toBe(false);
+    expect(showsEmptyInput(belowNotice(resumed, notice))).toBe(true);
+    expect(belowNotice(resumed, null)).toEqual(resumed);
+  });
+
+  it("does not take an old input block for the current one", () => {
+    expect(showsEmptyInput([...resumed, "Continue here?", "❯ 1. Exit", "  2. Continue"])).toBe(
+      false,
     );
   });
 });

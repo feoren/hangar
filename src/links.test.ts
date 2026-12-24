@@ -10,6 +10,7 @@ import {
   releasePrompt,
   takePrompt,
   deliveryPatience,
+  emptyInputCounts,
   EMPTY_LINKS,
   INTRO_PATIENCE_MS,
   MESSAGE_PATIENCE_MS,
@@ -554,6 +555,22 @@ describe("autoReadiness", () => {
     ).toBe("wait");
   });
 
+  it("is ready at an empty input line although the session has not worked yet", () => {
+    const resumed = { ...QUIET, state: "idle" as const, reason: null, endedBy: null };
+    expect(autoReadiness(resumed)).toBe("wait");
+    expect(autoReadiness({ ...resumed, emptyInput: true })).toBe("ready");
+    // Whatever would take the Enter still wins, and so does work under way.
+    expect(autoReadiness({ ...resumed, emptyInput: true, state: "working" })).toBe("wait");
+    expect(autoReadiness({ ...resumed, emptyInput: true, draft: true })).toBe("draft");
+    expect(autoReadiness({ ...resumed, emptyInput: true, typedAgoMs: 0 })).toBe("typing");
+    expect(autoReadiness({ ...resumed, emptyInput: true, asks: true })).toBe("wait");
+    expect(autoReadiness({ ...resumed, emptyInput: true, gatePending: true })).toBe("wait");
+    expect(autoReadiness({ ...resumed, emptyInput: true, permissionPending: true })).toBe("wait");
+    expect(
+      autoReadiness({ ...resumed, emptyInput: true, state: "attention", reason: "bell" }),
+    ).toBe("wait");
+  });
+
   it("waits while the person types", () => {
     expect(autoReadiness({ ...QUIET, typedAgoMs: TYPING_PAUSE_MS - 1 })).toBe("typing");
     expect(autoReadiness({ ...QUIET, typedAgoMs: TYPING_PAUSE_MS })).toBe("ready");
@@ -957,6 +974,20 @@ describe("ownLineKey", () => {
   });
 });
 
+describe("emptyInputCounts", () => {
+  const untouched = { resumed: true, undisturbed: true };
+
+  it("counts for the introduction to a resumed session nobody used yet", () => {
+    expect(emptyInputCounts({ fromName: null }, untouched)).toBe(true);
+  });
+
+  it("never counts for a member's message, an interrupted or a new session", () => {
+    expect(emptyInputCounts({ fromName: "app" }, untouched)).toBe(false);
+    expect(emptyInputCounts({ fromName: null }, { ...untouched, undisturbed: false })).toBe(false);
+    expect(emptyInputCounts({ fromName: null }, { ...untouched, resumed: false })).toBe(false);
+  });
+});
+
 describe("deliveryPatience", () => {
   it("lets a member's message wait for a working target", () => {
     for (const worked of [false, true]) {
@@ -980,6 +1011,31 @@ describe("deliveryPatience", () => {
     expect(deliveryPatience({ fromName: null }, true)).toEqual(
       deliveryPatience({ fromName: "app" }, true),
     );
+  });
+
+  it("gives a resumed session time to load its conversation", async () => {
+    const patience = deliveryPatience({ fromName: null }, false, true);
+    expect(patience).toEqual({
+      waitWhileWorking: false,
+      patienceMs: MESSAGE_PATIENCE_MS,
+      typingPatienceMs: TYPING_PATIENCE_MS,
+    });
+    // Linked again right after the restart: nothing on screen yet, then the empty input line.
+    const loading = { ...QUIET, state: "idle" as const, reason: null, endedBy: null };
+    const box = fake({}, loading);
+    let polls = 0;
+    box.deps.wait = () => {
+      polls += 1;
+      if (polls === (INTRO_PATIENCE_MS * 2) / AUTO_POLL_MS)
+        box.facts.current = { ...loading, emptyInput: true };
+      return Promise.resolve();
+    };
+    expect(await deliverAutomatically(box.deps, patience, 10)).toBe("pasted");
+    expect(box.log).toEqual(["take", "paste:[Message]\n| hi", "enter", "close"]);
+    // A dialog instead of the input line gets no Enter; the message becomes a card.
+    const dialog = fake({}, { ...loading, asks: true });
+    expect(await deliverAutomatically(dialog.deps, patience, 10)).toBe("timeout");
+    expect(dialog.log).toEqual([]);
   });
 
   it("delivers a follow-up introduction after the target's work instead of a card", async () => {

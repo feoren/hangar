@@ -6,7 +6,7 @@ superseded_by:
 tags: [sidebar, session-row, terminal, output, workspace, secret-guard, tests]
 sources: []
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-12-24
 ---
 
 # ADR 0030: Session recap ("Where was I?") and the test light
@@ -74,7 +74,10 @@ anyway (dev server), so the test light costs one more pass there, guarded the sa
 3. **The recap** (`src/sessionRecap.ts`) is an explicit type: `task` (`shown` with its text, or
    `hidden`), `question` (`question`, `permission` or `decision`, and whether it was read back from
    the workspace), `tests`, and `restored` (read back from the workspace, no new task since). A
-   prompt worth showing becomes the task, answers an open question and clears `restored`. Waiting with `bell`, `permission` or `gate` opens a question; working again or done
+   prompt worth showing becomes the task, answers an open question, drops the test run of the work
+   before and clears `restored`. A message Hangar delivered (its header `[Message from ...`,
+   `isDeliveredMessage` in `src/lastPrompt.ts`) is no task of the person's: it changes nothing, and
+   one an older version stored is left out when read back. Waiting with `bell`, `permission` or `gate` opens a question; working again or done
    closes one asked in this run. A question read back after a restart stays until the user sends
    a new task: the program that started again works for a moment without having been answered.
 4. **Secrets.** The whole prompt is checked by the secret guard before anything of it is kept; one
@@ -118,6 +121,9 @@ anyway (dev server), so the test light costs one more pass there, guarded the sa
   the user gave it) shows only after a restart and once the process has ended, where the row
   changes height once. Shown at every pause, it would make the row grow and shrink with every
   response, and the list would jump under the pointer; the peek still says it.
+- The test light says how the current task stands, not how some earlier one ended: agents fold up
+  tool output, so later runs often go unseen, and results two days old stood on the row (seen
+  2026-12-24). A short answer such as "yes, commit" also counts as a task and clears the light.
 - The recap is not synced to teammates and not part of the daily review.
 - `workspace.json` grows by at most about 3.4 KiB per session (`MAX_RECAP_BYTES`).
 

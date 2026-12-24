@@ -472,7 +472,7 @@ the others are in beta.
      | Ubuntu 22.04+, Debian 12+, Linux Mint 21+, Pop!_OS 22.04+ | **`.deb`**      | `sudo apt install ./Hangar_*.deb`                         | in Hangar, with the administrator password |
      | Fedora                                                    | **`.rpm`**      | `sudo dnf install ./Hangar_*.rpm`                         | in Hangar, with the administrator password |
      | openSUSE                                                  | **`.rpm`**      | `sudo zypper install --allow-unsigned-rpm ./Hangar_*.rpm` | in Hangar, with the administrator password |
-     | Arch, Manjaro and everything else                         | **`.AppImage`** | `chmod +x Hangar_*.AppImage`, then start it               | in Hangar, without a password              |
+     | Arch, Manjaro and everything else with glibc 2.39+        | **`.AppImage`** | `chmod +x Hangar_*.AppImage`, then start it               | in Hangar, without a password              |
 
      The `.rpm` carries no signature of its own; `SHA256SUMS.txt` in the release lists the
      checksums of every file.

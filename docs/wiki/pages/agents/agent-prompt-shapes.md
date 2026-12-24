@@ -4,7 +4,7 @@ type: agent
 tags: [agents, attention, queue]
 sources: ["[[agent-prompt-strings-reading]]"]
 created: 2026-11-14
-updated: 2026-11-20
+updated: 2026-12-23
 ---
 
 # Agent prompt shapes (questions vs. idle input)
@@ -47,11 +47,19 @@ list) keep the message until the next finished task; that is the safe direction.
 
 ## Idle input prompt (positive check)
 
-Not used yet. Candidate markers exist as strings ("? for shortcuts" in Claude Code, "Ask Codex to
+**Claude Code.** `showsEmptyInput` (`src/promptGuard.ts`) recognizes the empty input block: the
+mark `❯` alone in its row between two horizontal rules, with no later row that starts with the
+mark, indented or not. Measured on 2026-12-23 with Claude Code 2.1.357 on Windows (ConPTY, 130 x 40): three
+conversations opened with `--resume` all rested like this, status line below. Link introductions
+use it for a resumed session ([[0014-session-links]]). While Claude Code works the block looks the
+same, so it counts only for a session at rest. Rows above Hangar's newest "restored" or
+"restarted" line belong to an earlier process and are left out (`belowNotice`).
+
+**Other programs.** Not used yet. Candidate markers exist as strings ("? for shortcuts" in Claude Code, "Ask Codex to
 do anything" and "context left" in Codex), but footers change with modes and typing, and Codex
 appears to rotate placeholders. Without a live measurement of the idle screen per CLI, requiring
 one of them would either be wrong or keep every message forever.
 
 > [!question] Unverified
-> Measurement needed: screen rows of Claude Code, Codex and Gemini at their idle prompt and in each
-> dialog, in Hangar's terminal, to add a positive check per program.
+> Measurement needed: screen rows of Codex and Gemini at their idle prompt, and of all three in each
+> dialog, also on Linux and for Claude Code's question about a conversation of another account, in Hangar's terminal, to add a positive check per program.

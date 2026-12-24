@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::persist::{create_private_dir, write_atomic};
+
 pub const FILE_NAME: &str = "HANGAR.md";
 
 /// Written when the file is opened for the first time. Everything inside `<!-- -->` stays out of
@@ -211,8 +213,8 @@ pub enum Skipped {
 pub fn ensure_file(dir: &Path) -> io::Result<PathBuf> {
     let path = dir.join(FILE_NAME);
     if !path.exists() {
-        std::fs::create_dir_all(dir)?;
-        std::fs::write(&path, DEFAULT_TEXT)?;
+        create_private_dir(dir)?;
+        write_atomic(&path, DEFAULT_TEXT.as_bytes())?;
     }
     Ok(path)
 }

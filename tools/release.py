@@ -91,8 +91,8 @@ Authenticode code signing of the installer (against the SmartScreen warning), op
   build Get-AuthenticodeSignature checks the installer and the program: without a valid, timestamped
   signature the script aborts. Process and vendors: docs/wiki/pages/syntheses/release-rollout.md.
 
-Linux (ADR 0013): the CI job linux-bundle (ubuntu-22.04) builds the AppImage, the .deb and the .rpm,
-unsigned, as the workflow artifact "linux-bundles"; the updater key never goes to CI. --version
+Linux (ADR 0013): the CI job linux-build builds the .deb and the .rpm (ubuntu-22.04) and the AppImage
+(ubuntu-24.04), unsigned, and linux-bundle merges them into the workflow artifact "linux-bundles"; the updater key never goes to CI. --version
 builds Windows only and says "without Linux". Its commit ("chore: Version ...") carries X.Y.Z+Build,
 so the CI run of that commit builds the Linux bundles of exactly this release. After pushing it and
 waiting for the job, `--linux X.Y.Z` (before --next):

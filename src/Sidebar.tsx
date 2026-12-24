@@ -110,6 +110,7 @@ import { useContentHeight, useGroupRoom } from "./useGroupRoom";
 import {
   detailPlace,
   projectRowName,
+  fullSessionName,
   sessionLabels,
   statusSubject,
   type SessionLabel,
@@ -167,7 +168,7 @@ import {
   SubAgentCountMark,
   useRunningSubAgents,
 } from "./SubAgentCount";
-import { useSessionContext, useSessionOutputRate } from "./useContextUsage";
+import { useSessionContext, useSessionModel, useSessionOutputRate } from "./useContextUsage";
 import { calmRowLayout, useCalm } from "./calm";
 import { CompactAction } from "./CompactAction";
 import { DriveMarkView } from "./DriveMark";
@@ -702,6 +703,7 @@ export function Sidebar(props: Props) {
   /** The peeked session's numbers, for its outlier note; the row itself shows CPU, RAM and GPU. */
   const peekResources = useSessionResources(peekSession?.id ?? -1);
   const peekContext = useSessionContext(peekSession?.id ?? -1);
+  const peekModel = useSessionModel(peekSession?.id ?? -1);
   // Once per layout, not per row and render.
   const calm = useCalm();
   const plan = useMemo(
@@ -976,12 +978,8 @@ export function Sidebar(props: Props) {
           devServer: props.devServers.get(peekSession.id),
           program: programLine(profileById.get(peekSession.profileId), versions),
           model:
-            shownModel(
-              peekSession.model,
-              peekContext?.model,
-              profileById.get(peekSession.profileId),
-              t,
-            )?.title ?? null,
+            shownModel(peekSession.model, peekModel, profileById.get(peekSession.profileId), t)
+              ?.title ?? null,
           cwd: peekSession.cwd,
         })}
         badge={
@@ -1470,6 +1468,8 @@ export function Sidebar(props: Props) {
     flow: { live: readonly number[]; end: number | null },
   ) => {
     const tree = subAgentTree?.sessionId === session.id ? subAgentTree : null;
+    const label = folderLabels.get(session.id);
+    const treeTitle = label === undefined ? session.title : fullSessionName(label);
     // With a tree below the row, "drop after" draws its line below the tree.
     const drag = dragClass(session.id);
     const rowDrag = tree !== null && drag === "drop-after" ? "" : drag;
@@ -1571,7 +1571,7 @@ export function Sidebar(props: Props) {
           >
             <SubAgentTree
               sessionId={session.id}
-              sessionTitle={session.title}
+              sessionTitle={treeTitle}
               cwd={session.cwd}
               watchKey={tree.watchKey}
               picked={props.subAgentsOpen === session.id ? props.subAgentPick : null}
@@ -2510,6 +2510,8 @@ function SessionItem({
   // Read here rather than in the context line: the ring and the small bars show it too. Only this
   // row re-renders when this session's numbers change.
   const context = useSessionContext(session.id);
+  // Stays known after a compaction, while the context use is not.
+  const seenModel = useSessionModel(session.id);
   const exited = session.status === "exited";
   const subAgents = useRunningSubAgents(session.id, session.cliSessionId ?? null, exited);
   const waiting = state === "attention";
@@ -2608,7 +2610,7 @@ function SessionItem({
       (rowNotePlace === "besideCard" && noteFolders.size > 0 ? 1 : 0),
   );
   // The chosen model, else the one the transcript showed (already read for the meter).
-  const modelFact = shownModel(session.model, context?.model, profile, t);
+  const modelFact = shownModel(session.model, seenModel, profile, t);
   const className = [
     "session",
     active ? "active" : "",

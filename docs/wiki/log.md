@@ -2866,6 +2866,26 @@ Pages changed: [[linux-update-notices-measurement]] (new), [[linux-packages-meas
 Seven scenes beside the overview: model menu, model search, server menu, crew, Second Brain as a city, gallery and "What did the agent see?". The headless mock has to report a graphics card, or the crew's figures stand still to save power.
 Pages changed: [[release-rollout]].
 
+## [2026-12-23] update | Restart and introductions of resumed sessions
+Restart keeps a resumed conversation also after the process was stopped in Hangar. A group linked again after a restart introduces itself to resumed Claude Code sessions without a click, by their empty input line (measured with 2.1.357).
+Pages changed: [[resume]], [[agent-prompt-shapes]], [[0014-session-links]].
+
+## [2026-12-23] update | Security review
+The HTML export escapes markup that shares a cell with a joining character and forbids scripts by CSP. The settings folder is owner-only on Unix. The AppImage tools of the CI build are pinned by checksum.
+Pages changed: [[0004-notes-per-working-folder]], [[0013-linux-release]].
+
+## [2026-12-23] update | Command guard and redaction, second review round
+The guard now follows pipes across line breaks, wrappers that change the folder, late launcher words, PowerShell separators, short option groups and script text in wrappers; a work budget replaces the fixed limit. The redaction covers numbered `.env` lines, CDATA and five more token prefixes and stays linear.
+Pages changed: [[0010-command-guard]].
+
+## [2026-12-23] update | AppImage on Ubuntu 24.04, statistics name every agent
+The AppImage is built on 24.04, because 22.04 no longer updates the WebKitGTK it carries; the packages stay on 22.04. Tried in containers, not yet in CI. The usage statistics list all 23 agents of the catalog.
+Pages changed: [[0013-linux-release]], [[0019-anonymous-usage-statistics]], [[linux-distributions]], [[release-rollout]].
+
+## [2026-12-24] update | Session rows show the current state
+Claude Code's status line redraw every 30 s (at most 15 ms of output) no longer counts as work: output nobody asked for has to keep coming for 2.5 s. The context use is unknown after a compaction until the next response. Messages Hangar delivers are no task, and a new task clears the test light.
+Pages changed: [[0030-session-recap-and-test-light]], [[context-window-measurement]].
+
 ## [2026-12-24] ingest | A model answers in a note of Hangar Note
 Four additive routes on the local channel, with local servers, OpenRouter and a locked Claude Code. Measured
 which agent programs can answer a foreign text without starting anything; Gemini CLI and Codex CLI cannot.

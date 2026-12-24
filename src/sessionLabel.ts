@@ -120,6 +120,34 @@ export function sessionLabels(
 }
 
 /**
+ * The session's name where it stands alone (pane header, notification, question before a paste):
+ * both places of its row in one line, "hangar-note · Claude Code (4)", so the person finds the
+ * row it means.
+ */
+export function fullSessionName(label: SessionLabel): string {
+  return label.byFolder ? `${label.primary} · ${label.secondary}` : label.primary;
+}
+
+/**
+ * `fullSessionName` of session `id` among all open ones, labelled as the sidebar does it: a
+ * worktree session keeps its own branch-named title. `undefined` for a session that is gone.
+ */
+export function sessionNameIn(
+  sessions: readonly (LabelInput & { worktree?: unknown })[],
+  id: number,
+  programName: (profileId: string) => string | undefined,
+): string | undefined {
+  const session = sessions.find((s) => s.id === id);
+  if (session === undefined) return undefined;
+  if (session.worktree !== undefined) return session.title;
+  const label = sessionLabels(
+    sessions.filter((s) => s.worktree === undefined),
+    programName,
+  ).get(id);
+  return label === undefined ? session.title : fullSessionName(label);
+}
+
+/**
  * Title of a row inside a project group: its header already names the folder, so the row leads
  * with the program (or the session's own name) instead of repeating the folder.
  */

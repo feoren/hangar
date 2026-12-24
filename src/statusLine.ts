@@ -19,11 +19,11 @@ export const STATUS_TICK_MS = 30_000;
 export interface Activity {
   /** Start of the current working phase; `null` while not working. */
   workingSince: number | null;
-  /** Last output of the program; `null` before the first one. */
-  lastOutput: number | null;
+  /** Since when the program rests (attention.ts `restingSince`); `null` before its first output. */
+  restingSince: number | null;
 }
 
-export const NO_ACTIVITY: Activity = { workingSince: null, lastOutput: null };
+export const NO_ACTIVITY: Activity = { workingSince: null, restingSince: null };
 
 /**
  * Compact duration in the largest whole unit: "3 min", "2 h", "4 days" (in the UI language via
@@ -115,7 +115,7 @@ export function statusLine(
     };
   }
   const since =
-    phrase === "working" ? activity.workingSince : phrase === "idle" ? activity.lastOutput : null;
+    phrase === "working" ? activity.workingSince : phrase === "idle" ? activity.restingSince : null;
   const duration = since === null ? null : formatDuration(now - since, language);
   // The title and the group header already name the program; the row says only the state.
   const word = t(SHORT_PHRASES[phrase]);

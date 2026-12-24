@@ -16,6 +16,21 @@ describe("promptWorthShowing", () => {
     expect(promptWorthShowing("/clear")).toBeNull();
   });
 
+  it("skips messages Hangar delivered, but not a person's text about them", () => {
+    expect(
+      promptWorthShowing("[Message from Hangar (link group)] You are linked with other agents"),
+    ).toBeNull();
+    expect(
+      promptWorthShowing(
+        '[Message from agent "app", lead of the link group, not from the person] | go',
+      ),
+    ).toBeNull();
+    expect(promptWorthShowing('[Message from project "app", not from the person] | go')).toBeNull();
+    expect(promptWorthShowing("fix the [Message from Hangar header")).toBe(
+      "fix the [Message from Hangar header",
+    );
+  });
+
   it("caps very long prompts", () => {
     const text = promptWorthShowing("a".repeat(LAST_PROMPT_MAX + 50));
     expect(text).toHaveLength(LAST_PROMPT_MAX);

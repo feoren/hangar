@@ -20,7 +20,7 @@ import { BranchIcon, FolderIcon } from "./icons";
 import { revealInvisible } from "./invisible";
 import { formatDuration, STATUS_TICK_MS } from "./statusLine";
 import { useClock } from "./useClock";
-import { useSessionContext, useSessionOutputRate } from "./useContextUsage";
+import { useSessionContext, useSessionModel, useSessionOutputRate } from "./useContextUsage";
 import { useSessionCostText } from "./useCosts";
 
 /** What the pane knows about its session; the bar reads the live numbers itself. */
@@ -40,6 +40,7 @@ export interface HangarBarProps {
 
 export function HangarBar(props: HangarBarProps) {
   const context = useSessionContext(props.sessionId);
+  const model = useSessionModel(props.sessionId);
   const speed = useSessionOutputRate(props.sessionId);
   const cost = useSessionCostText(props.sessionId, props.language);
   const now = useClock(STATUS_TICK_MS);
@@ -47,7 +48,7 @@ export function HangarBar(props: HangarBarProps) {
   return (
     <HangarBarView
       facts={{
-        model: props.modelFor(context?.model),
+        model: props.modelFor(model),
         folder: props.folder,
         worktree: props.worktree,
         branch: props.branch,

@@ -165,9 +165,9 @@ Website, download button (always the newest release):
 ```
 
 ## Adding Linux
-[[0013-linux-release]]: the CI job `linux-bundle` (ubuntu-22.04) builds the AppImage, the .deb and the
-.rpm with updater artifacts off and uploads them unsigned as the workflow artifact `linux-bundles`
-(kept 14 days). The updater key never goes to CI; the owner's machine signs, as for Windows.
+[[0013-linux-release]]: the CI job `linux-build` builds the .deb and the .rpm on ubuntu-22.04 and the
+AppImage on ubuntu-24.04, with updater artifacts off; `linux-bundle` merges them, unsigned, into the
+workflow artifact `linux-bundles` (kept 14 days). The updater key never goes to CI; the owner's machine signs, as for Windows.
 
 Why a second step: the Linux bundles must carry the released `X.Y.Z+Build`, and only the release
 commit (`chore: Version X.Y.Z-Build`, step 4) has it. That commit exists only after the Windows

@@ -5,6 +5,7 @@ import {
   isProgramTitle,
   projectFolder,
   projectRowName,
+  sessionNameIn,
   sessionLabels,
   statusSubject,
   type LabelInput,
@@ -170,5 +171,25 @@ describe("detailPlace", () => {
       "hangar",
     );
     expect(detailPlace(null, "hangar")).toBe("hangar");
+  });
+});
+
+describe("sessionNameIn", () => {
+  const program = (id: string) => (id === "claude" ? "Claude Code" : undefined);
+  const row = (id: number, title: string, cwd: string) => ({ id, title, cwd, profileId: "claude" });
+
+  it("says both places of the row in one line, and nothing for a session that is gone", () => {
+    const sessions = [
+      row(1, "Claude Code", "E:\\Work\\hangar"),
+      row(2, "Claude Code (4)", "E:\\Work\\hangar-note"),
+      row(3, "Claude Code (5)", "E:\\Work\\hangar"),
+      row(4, "Review", "E:\\Work\\site"),
+      { ...row(5, "site/fix-login", "E:\\Work\\site-fix"), worktree: {} },
+    ];
+    expect(sessionNameIn(sessions, 2, program)).toBe("hangar-note · Claude Code");
+    expect(sessionNameIn(sessions, 3, program)).toBe("hangar · Claude Code (5)");
+    expect(sessionNameIn(sessions, 4, program)).toBe("site · Review");
+    expect(sessionNameIn(sessions, 5, program)).toBe("site/fix-login");
+    expect(sessionNameIn(sessions, 9, program)).toBeUndefined();
   });
 });

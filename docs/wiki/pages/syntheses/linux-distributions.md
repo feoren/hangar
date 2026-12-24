@@ -15,15 +15,17 @@ Which distribution takes which bundle, and how to check it again. State: the 0.2
 ## Which bundle where
 | Distribution | Package | AppImage | Seen on a desktop |
 | --- | --- | --- | --- |
-| Ubuntu 22.04, 24.04, 26.04, 26.10 | .deb | yes | 22.04 (GNOME), 24.04 (GNOME, Plasma) |
-| Debian 12, 13 | .deb | yes | container only |
-| Linux Mint 21.3, 22.3, 27 | .deb | yes | 22.3 (Cinnamon) |
-| Pop!_OS 22.04 | .deb | yes | container only |
+| Ubuntu 22.04, 24.04, 26.04, 26.10 | .deb | from 24.04 | 22.04 (GNOME), 24.04 (GNOME, Plasma) |
+| Debian 12, 13 | .deb | from 13 | container only |
+| Linux Mint 21.3, 22.3, 27 | .deb | from 22 | 22.3 (Cinnamon) |
+| Pop!_OS 22.04 | .deb | no | container only |
 | Fedora 44, 45 | .rpm | yes | 45 (GNOME) |
 | openSUSE Leap 16.1, Tumbleweed | .rpm, one more option | yes | container only |
 | Arch | .pkg.tar.zst | yes | Plasma |
 | Manjaro | .pkg.tar.zst | yes | container only |
 
+- **The AppImage needs glibc 2.39** from 0.24.0 on ([[0013-linux-release]], addendum of 2026-12-23);
+  up to 0.23.0 it ran wherever the .deb does.
 - **The AppImage needs no libfuse2.** Its runtime is static and calls `fusermount3` or
   `fusermount`, which every desktop tried or simulated has. Without either,
   `--appimage-extract-and-run` starts it.
