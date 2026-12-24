@@ -330,7 +330,7 @@ describe("siblingSlots", () => {
 });
 
 describe("what each shape shows", () => {
-  it("puts the root files of a galaxy in the core and keeps folders on their arms", () => {
+  it("puts the root files of a galaxy in the core", () => {
     const graph = project(300);
     const { positions } = layout("galaxy", graph);
     for (const [index, neuron] of graph.neurons.entries()) {

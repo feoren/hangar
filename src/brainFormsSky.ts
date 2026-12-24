@@ -69,9 +69,7 @@ const SUN_DISC: DiscSpin = {
   // The whole glow (out to 1.5 suns) turns as one; the first orbit starts well beyond.
   coreIn: SUN * 1.65,
   coreOut: ORBIT_INNER * 0.8,
-  sway: 0,
-  swayRate: 0,
-  reach: 1,
+  wave: null,
 };
 
 export function layoutSolar(

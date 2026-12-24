@@ -670,7 +670,8 @@ export const it: Dictionary = {
   "brain.shape.helix": "Doppia elica",
   "brain.shape.nebula": "Nebulosa",
   "brain.shows.brain": "Le cartelle come regioni di un cervello, i file nella corteccia.",
-  "brain.shows.galaxy": "Le cartelle come bracci a spirale, le sessioni nel nucleo luminoso.",
+  "brain.shows.galaxy":
+    "Le cartelle come anelli di stelle, più veloci verso l'interno, le sessioni nel nucleo luminoso.",
   "brain.shows.tree":
     "Cartelle come rami con chiome piatte, file tra le foglie, quelli del progetto sul muschio.",
   "brain.shows.sphere": "Tutti i file su un guscio, le sessioni all'interno.",

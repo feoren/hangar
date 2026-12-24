@@ -163,7 +163,7 @@ power saving, a hidden window or an off screen canvas it jumps (`setShape` in
 | Shape | Neurons | Cores (sessions) | Arcs of links |
 | --- | --- | --- | --- |
 | Brain | as above | the middle between the hemispheres | toward the middle |
-| Galaxy | top level folders are four spiral arms, balanced by file count, a folder's files along its stretch of the arm; the project's own files in the bulge; the disc leans toward the camera | a small ring in the bright core | through the bulge, like lanes |
+| Galaxy | every top level folder is a ring of stars, the biggest innermost, a folder's files side by side in distance; the stars crowd in two spiral arms; the project's own files in the bulge; the disc leans toward the camera | a small ring in the bright core | almost straight across the disc |
 | Bonsai (value `tree`) | seven to twelve flat pads of leaves on the branches of a bent trunk (`src/brainBonsai.ts`): each top folder has a pad, big ones are halved between two of their folders, small ones share one, a folder's files side by side; the project's own files on the moss of the tray | round the trunk, below the lowest pad | straight along branches, moderate for links |
 | Sphere | every file on one shell (a kd-halving of a golden spiral hands compact patches to depth first runs of files), a folder inside, below the mean of its files | on an orbit round the ball | over the surface, computed from the chord length |
 | Double helix | time line: files by last change, strands alternate, a folder on the rung at the median of its files' times, the root at the bottom; the measures of DNA (a turn about 1.6 times as high as the helix is wide, about ten rungs in it; `src/brainHelix.ts`) | a ring above the top, the present | across the axis, like rungs |
@@ -192,42 +192,47 @@ power saving or a hidden window, and its clearing changes by a glide when the se
 sessions changes, not per frame. Calm mode is now a still reason of its own (`calm` in
 `src/brainPulse.ts`), named in the caption.
 
-**Motion inside a shape (2026-12-10).** Three shapes move where physics says they should, beyond
-the camera's idle turn. A layout may carry `motion` (`src/brainOrbits.ts`): per neuron an axis
-through the middle, a rate, a sway and, for a moon, the neuron it also circles; `moveInto` turns
-the laid out positions to a time without allocating, and time 0 is the layout bit for bit. The
-solar system's planets circle the sun by Kepler's third law (rate by radius to the power -1.5, the
-innermost about 75 s per orbit, the outermost about 7 min), their moons travel along and circle
-them as one slow disc (about 50 s), the sun turns about itself (about 2 min, its files and glow
-alike), the dotted orbits stay. The atom's electrons circle on their orbits, each plane at its own
-pace and every second one the other way, the outer shells slower; the nucleus and the orbits'
-dust hold still (a tremble would read as noise, and a dotted ring turning along itself shows
-nothing). The galaxy turns with a faster bulge (about 18 s against about 40 s for the arms; until
-2026-12-24 about 70 s and 3 min, too slow to be seen); the arms turn as one pattern and only sway a
-little tighter and looser, because truly faster inner arms would wind up into rings within minutes
-(the winding problem; density waves are the physical answer). The dust turns with a disc in the
-vertex shader by the same formula (`discAngle`), so the neurons stay on their arms. The other shapes
-stay as they are: a turning sphere, helix or sky of constellations is only the camera's turn again,
-and a brain, a tree, a city, coral, mycelium, a crystal or a nebula has no motion of its own that
-would help reading it; the swarm keeps its drift. The motion's time runs only while the brain moves
-(so it stands still with the breath) and eases to rest while a card is open, the search shows a
-match or the pointer rests on a neuron or core, then eases on from where it stopped. Picking, hover,
-the arcs, impulses, thoughts, the card's anchor and a glide's goal all use the moved positions; a
-glide blends the dust already turned and hands the turn back to the shader at its end. Each frame of
-motion rewrites the neurons' and arcs' buffers in place and stays at the breath's 30 frames (10 in
-the minimap, which runs its own time). Tests: `src/brainOrbits.test.ts`.
+**Motion inside a shape (2026-12-10).** Three shapes move where physics says they should, beyond the
+camera's idle turn. A layout may carry `motion` (`src/brainOrbits.ts`): per neuron an axis through
+the middle, a rate and, for a moon, the neuron it also circles; `moveInto` turns the laid out
+positions to a time without allocating, and time 0 is the layout bit for bit. The solar system's
+planets circle the sun by Kepler's third law (rate by radius to the power -1.5, the innermost about
+75 s per orbit, the outermost about 7 min), their moons travel along and circle them as one slow
+disc (about 50 s), the sun turns about itself (about 2 min, its files and glow alike), the dotted
+orbits stay. The atom's electrons circle on their orbits, each plane at its own pace and every
+second one the other way, the outer shells slower; the nucleus and the orbits' dust hold still (a
+tremble would read as noise, and a dotted ring turning along itself shows nothing). The galaxy turns
+as one of visible matter alone would: the middle in about 7 s, half way out in about 40 s, the edge
+in two minutes (the owner's wish of 2026-12-24, after a video of a galaxy without dark matter). A
+plainly faster middle winds arms up into rings within minutes, so the two arms are a density wave
+(`DensityWave` in `src/brainOrbits.ts`): each star keeps its distance and its mean speed, but
+lingers in an arm and hurries between them (Kepler's anomalies, a closed form both ways), and the
+arms themselves turn slower than every star. They look the same after a day. The price: stars at
+different distances never stay side by side, so a folder can no longer be an arm; it is a ring. An
+angle comes from the path alone, and a project read again lets each star go on from where it is
+(`rideOn`), so a new file does not throw the others round the disc. Dust and gas turn by the same
+formula in the vertex shader (`src/brainSpin.ts`; measured against the TypeScript on an RTX 4070 on
+2026-12-24: 0.0015 rad apart after an hour, 0.03 after a day), and gas lights up while it passes an
+arm. The other shapes stay as they are: a turning sphere, helix or sky of constellations is only the
+camera's turn again, and a brain, a tree, a city, coral, mycelium, a crystal or a nebula has no
+motion of its own that would help reading it; the swarm keeps its drift. The motion's time runs only
+while the brain moves (so it stands still with the breath) and eases to rest while a card is open,
+the search shows a match or the pointer rests on a neuron or core, then eases on from where it
+stopped. Picking, hover, the arcs, impulses, thoughts, the card's anchor and a glide's goal all use
+the moved positions; a glide blends the dust already turned and hands the turn back to the shader at
+its end. Each frame of motion rewrites the neurons' and arcs' buffers in place and stays at the
+breath's 30 frames (10 in the minimap, which runs its own time). Tests: `src/brainOrbits.test.ts`.
 
 **Turning on and off, and how fast (2026-12-24).** The owner asked for a switch and a speed for all
 turning. Two settings, `brainSpin` (on) and `brainSpinSpeed` (25 to 300 percent, 100), reach the
 controller as one `BrainSpin` (`setSpin`): it scales the camera's idle turn and the time of the
 shape's own motion, and off brings both to rest softly; impulses, thoughts and the breath go on.
-Both stand in the settings and as a pause button with a slider in the big view's head, which is
-left out while the brain stands still for another reason (reduced motion, saving power, calm mode),
+Both stand in the settings and as a pause button with a slider in the big view's head, which is left
+out while the brain stands still for another reason (reduced motion, saving power, calm mode),
 because it could do nothing then. The camera no longer goes round the galaxy (`idleSpin`): its disc
-leans to one side, so after about 40 s the camera saw it from its edge and the spiral was gone;
-now the disc alone turns, about its own axis, and switching to the galaxy always brings its first
-side, however far the camera
-had gone round the shape before, also when the person had turned it by hand.
+leans to one side, so after about 40 s the camera saw it from its edge and the spiral was gone; now
+the disc alone turns, about its own axis, and switching to the galaxy always brings its first side,
+however far the camera had gone round the shape before, also when the person had turned it by hand.
 
 ## Bodies
 On 2026-12-20 the owner found none of the fourteen shapes and none of the designs pleasing: every
@@ -248,7 +253,7 @@ only while the neurons glide.
 | Body | What it is | Follows |
 | --- | --- | --- |
 | Brain (`brainBodyBrain.ts`) | two folded, half see-through halves with a cleft and the fissure above the temporal lobe, a cerebellum with level leaves, the stem; the folds are the zero lines of a sum of waves of one length | the surface the neurons are laid out on; the same for every project, built once |
-| Galaxy (`brainBodyGas.ts`) | soft gas instead of a mesh: a bright bulge, spiral arms with knots of new stars and dark lanes along their inner edges, turning as one disc | the arms the neurons lie on; the same for every project |
+| Galaxy (`brainBodyGas.ts`) | soft gas instead of a mesh: a bright bulge and puffs with knots of new stars that each run on their own orbit and light up in the arms | the same wave the neurons ride; the same for every project |
 | Bonsai (`brainBodyTree.ts`) | a stout bent trunk that flares into roots, a branch with twigs under every pad, small leaves over a lumpy cushion, moss in a glazed tray on four feet | the plan of the layout (`growBonsai`): pads, branches, a root to each of the project's own files |
 | Sphere (`brainBodyGlobe.ts`) | a globe whose surface falls into one raised, colored field per folder, parted by grooves that wander like coasts, and the sessions' orbit round it | the files: each place belongs to the folder of its nearest file |
 | Double helix (`brainBodyGlobe.ts`) | two slender strands with round ends, joined by thin rungs of two paired bases each | the strands the files sit on; the same for every project |

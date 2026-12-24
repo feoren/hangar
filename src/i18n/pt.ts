@@ -666,7 +666,8 @@ export const pt: Dictionary = {
   "brain.shape.helix": "Dupla hélice",
   "brain.shape.nebula": "Nebulosa",
   "brain.shows.brain": "Pastas como regiões de um cérebro, arquivos no córtex.",
-  "brain.shows.galaxy": "Pastas como braços espirais, sessões no núcleo brilhante.",
+  "brain.shows.galaxy":
+    "Pastas como anéis de estrelas, mais rápidos para dentro, sessões no núcleo brilhante.",
   "brain.shows.tree":
     "Pastas como galhos com copas planas, arquivos entre as folhas, os do projeto no musgo.",
   "brain.shows.sphere": "Todos os arquivos em uma casca, sessões no interior.",

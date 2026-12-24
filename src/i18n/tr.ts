@@ -662,7 +662,8 @@ export const tr: Dictionary = {
   "brain.shape.helix": "Çift sarmal",
   "brain.shape.nebula": "Bulutsu",
   "brain.shows.brain": "Klasörler beynin bölgeleri olarak, dosyalar korteksin içinde.",
-  "brain.shows.galaxy": "Klasörler sarmal kollar olarak, oturumlar parlak çekirdekte.",
+  "brain.shows.galaxy":
+    "Klasörler, içeride daha hızlı dönen yıldız halkaları olarak, oturumlar parlak çekirdekte.",
   "brain.shows.tree":
     "Klasörler düz yaprak kümeli dallar, dosyalar yaprakların arasında, proje dosyaları yosunun üstünde.",
   "brain.shows.sphere": "Tüm dosyalar tek bir kabuk üzerinde, oturumlar içeride.",

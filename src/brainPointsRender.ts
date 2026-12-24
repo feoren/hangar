@@ -11,6 +11,7 @@ import { rampColor } from "./brainDesigns";
 import type { BendRule } from "./brainGlide";
 import { bendOf, positionOf, type Vec3 } from "./brainLayout";
 import type { PulseState } from "./brainPulse";
+import { SPIN, sendDisc } from "./brainSpin";
 import {
   FOV,
   multiply,
@@ -64,29 +65,14 @@ uniform float uDrift;
 uniform int uAvoidCount;
 uniform vec3 uAvoid[${String(MAX_AVOID)}];
 uniform float uAvoidRadius;
-// A turning disc (brainOrbits.ts discAngle): axis, rates (inner, outer, sway, sway rate), band
-// (core in, core out, reach) and the motion time; uSpinOn 0 holds the dust still.
-uniform float uSpinOn;
-uniform vec3 uSpinAxis;
-uniform vec4 uSpinRates;
-uniform vec3 uSpinBand;
-uniform float uSpinTime;
+${SPIN}
 out vec3 vColor;
 out float vAlpha;
 out float vSoft;
 void main() {
   float seed = fract(sin(dot(aPos, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
   vec3 p = aPos;
-  if (uSpinOn > 0.5) {
-    vec3 radial = p - dot(p, uSpinAxis) * uSpinAxis;
-    float r = length(radial);
-    float core = 1.0 - smoothstep(uSpinBand.x, uSpinBand.y, r);
-    float angle = mix(uSpinRates.y, uSpinRates.x, core) * uSpinTime
-      + uSpinRates.z * (1.0 - min(1.0, r / max(uSpinBand.z, 0.000001))) * sin(uSpinRates.w * uSpinTime);
-    float c = cos(angle);
-    float s = sin(angle);
-    p = p * c + cross(uSpinAxis, p) * s + uSpinAxis * dot(uSpinAxis, p) * (1.0 - c);
-  }
+  if (uSpinOn > 0.5) p = spun(p, spinAt(p).x);
   if (uDrift > 0.0) {
     // Waves that run through the flock: neighbors move alike, so it flows instead of jittering.
     p += uDrift * vec3(
@@ -609,14 +595,7 @@ export class PointsScene implements BrainStage {
     const motion = this.dustMotion;
     const avoid = motion.avoid.slice(0, MAX_AVOID);
     gl.uniform1f(pointUniform("uDrift"), motion.drift * breath);
-    const spin = motion.spin;
-    gl.uniform1f(pointUniform("uSpinOn"), spin === null ? 0 : 1);
-    if (spin !== null) {
-      gl.uniform3f(pointUniform("uSpinAxis"), spin.axis[0], spin.axis[1], spin.axis[2]);
-      gl.uniform4f(pointUniform("uSpinRates"), spin.inner, spin.outer, spin.sway, spin.swayRate);
-      gl.uniform3f(pointUniform("uSpinBand"), spin.coreIn, spin.coreOut, spin.reach);
-      gl.uniform1f(pointUniform("uSpinTime"), this.spinTime);
-    }
+    sendDisc(gl, pointUniform, motion.spin, this.spinTime);
     gl.uniform1i(pointUniform("uAvoidCount"), avoid.length);
     gl.uniform1f(pointUniform("uAvoidRadius"), motion.radius);
     if (avoid.length > 0) {

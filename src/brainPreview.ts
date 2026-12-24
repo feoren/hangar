@@ -16,6 +16,7 @@ import {
   PUFF_REACH,
   type BrainBody,
 } from "./brainMesh";
+import { armLight, type DiscSpin } from "./brainOrbits";
 import { cloudNoise } from "./brainRender";
 import type { BrainSurface, Rgb } from "./brainStage";
 import { layoutShape } from "./brainShapes";
@@ -455,7 +456,7 @@ export function* previewSteps(
     const size = (scales?.[index + 1] ?? 1) * 0.017 * scale;
     canvas.ball(px(x), py(y), near + 0.02, Math.max(1.2, size), colors);
   }
-  yield* paintGas(canvas, gas, turn, scale, px, py, colors);
+  yield* paintGas(canvas, gas, body?.disc ?? null, turn, scale, px, py, colors);
   return canvas.shrink();
 }
 
@@ -502,6 +503,7 @@ function* paintBody(
 function* paintGas(
   canvas: Canvas,
   gas: Float32Array,
+  disc: DiscSpin | null,
   turn: Turn,
   scale: number,
   px: (x: number) => number,
@@ -522,7 +524,18 @@ function* paintGas(
       nz = 0,
       stretch = 1,
     ] = gas.subarray(index * PUFF_FLOATS);
-    return { at: turn(x, y, z), radius, material, density, spin, nx, ny, nz, stretch };
+    const light = disc === null ? 1 : armLight(disc, x, y, z);
+    return {
+      at: turn(x, y, z),
+      radius,
+      material,
+      density: density * light,
+      spin,
+      nx,
+      ny,
+      nz,
+      stretch,
+    };
   });
   // Puffs in a plane keep their order; those that face the eye are painted from far to near.
   if (puffs.every(({ nx, ny, nz }) => nx === 0 && ny === 0 && nz === 0)) {

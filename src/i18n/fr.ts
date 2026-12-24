@@ -676,7 +676,8 @@ export const fr: Dictionary = {
   "brain.shape.helix": "Double hélice",
   "brain.shape.nebula": "Nébuleuse",
   "brain.shows.brain": "Les dossiers comme régions d'un cerveau, les fichiers dans le cortex.",
-  "brain.shows.galaxy": "Les dossiers comme bras spiraux, les sessions dans le noyau lumineux.",
+  "brain.shows.galaxy":
+    "Les dossiers en anneaux d'étoiles, plus rapides vers le centre, les sessions dans le noyau lumineux.",
   "brain.shows.tree":
     "Les dossiers en branches aux plateaux de feuilles, les fichiers dans le feuillage, ceux du projet sur la mousse.",
   "brain.shows.sphere": "Tous les fichiers sur une coque, les sessions à l'intérieur.",

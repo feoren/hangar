@@ -22,7 +22,14 @@ import {
 } from "./brainCamera";
 import { standardSurface } from "./brainDesigns";
 import { labelAnchor, labelFolders, type FolderLabel } from "./brainLabels";
-import { dodgeSwarm, moveInto, spinDust, SWARM_CLEARING, type DiscSpin } from "./brainOrbits";
+import {
+  dodgeSwarm,
+  moveInto,
+  rideOn,
+  spinDust,
+  SWARM_CLEARING,
+  type DiscSpin,
+} from "./brainOrbits";
 import type { DrawingKit, Framing } from "./brainKit";
 import { hashText, positionOf, seededRandom, type BrainLayout, type Vec3 } from "./brainLayout";
 import type { BrainBody } from "./brainMesh";
@@ -482,6 +489,17 @@ export class BrainController {
     return { ...layout, positions: dodgeSwarm(layout.positions, avoid) };
   }
 
+  /** `layout` of a graph read again: its neurons go on from where they are (`rideOn`). */
+  private ridingOn(layout: BrainLayout, graph: BrainGraph, shape: BrainShape): BrainLayout {
+    const last = this.target?.motion;
+    const known = this.graph;
+    if (known === null || last === undefined || layout.motion === undefined) return layout;
+    if (shape !== this.shape || !last.rides.includes(1)) return layout;
+    const places = new Map(known.neurons.map((neuron, index) => [neuron.path, index]));
+    const before = (index: number) => places.get(graph.neurons[index]?.path ?? "") ?? -1;
+    return { ...layout, motion: rideOn(layout.motion, last, before, this.motionTime) };
+  }
+
   /** Where the cores of the agents at work float in `shape`. */
   private workingCores(shape: BrainShape): Vec3[] {
     const places = this.kit.shapeCores(shape, this.cores.length);
@@ -538,12 +556,12 @@ export class BrainController {
     const same = this.graph === graph;
     const first = this.graph === null;
     const reshaped = !first && this.shape !== shape;
+    const drawn = this.ridingOn(this.shaped(layout, shape), graph, shape);
     const fresh = first || (reshaped && this.kit.camera.turnsToShape);
     this.graph = graph;
     if (!same && this.named()) this.folders = labelFolders(graph.neurons);
     this.shape = shape;
     this.given = layout;
-    const drawn = this.shaped(layout, shape);
     this.target = drawn;
     this.morph = null;
     const kept = first ? this.kept : null;

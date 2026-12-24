@@ -678,7 +678,8 @@ export const ja: Dictionary = {
   "brain.shape.helix": "二重らせん",
   "brain.shape.nebula": "星雲",
   "brain.shows.brain": "フォルダーを脳の領域に、ファイルを皮質に配置します。",
-  "brain.shows.galaxy": "フォルダーを渦巻きの腕に、セッションを明るい中心核に置きます。",
+  "brain.shows.galaxy":
+    "フォルダーを星の輪に(内側ほど速く回ります)、セッションを明るい中心核に置きます。",
   "brain.shows.tree":
     "フォルダーは平らな葉の棚を持つ枝、ファイルは葉の中、プロジェクト直下のファイルは苔の上に置きます。",
   "brain.shows.sphere": "すべてのファイルを1つの殻の上に、セッションを内側に置きます。",

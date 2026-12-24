@@ -17,6 +17,7 @@ import {
   type BrainBody,
   type PartTurn,
 } from "./brainMesh";
+import type { DiscSpin } from "./brainOrbits";
 import type { PulseState } from "./brainPulse";
 import {
   BODY_FS,
@@ -35,6 +36,7 @@ import {
   RIBBON_VS,
   SHAPE_FS,
 } from "./brainShaders";
+import { sendDisc } from "./brainSpin";
 import {
   FOV,
   multiply,
@@ -971,7 +973,7 @@ export class BrainScene implements BrainStage {
     gl.depthMask(false);
     gl.uniformMatrix4fv(program.at("uView"), false, frame.view);
     this.useMaterials(program, palette);
-    this.useSpin(program);
+    this.useSpin(program, this.body?.disc ?? null);
     program.float("uMiddle", middle);
     program.float("uFront", front ? 1 : 0);
     program.float("uInk", palette.dark ? 0 : 1);
@@ -991,16 +993,9 @@ export class BrainScene implements BrainStage {
     );
   }
 
-  /** The disc the dust and the gas turn with, at the motion's time. */
-  private useSpin(program: Program): void {
-    const gl = this.gl;
-    const spin = this.dustMotion.spin;
-    program.float("uSpinOn", spin === null ? 0 : 1);
-    if (spin === null) return;
-    program.color("uSpinAxis", spin.axis);
-    gl.uniform4f(program.at("uSpinRates"), spin.inner, spin.outer, spin.sway, spin.swayRate);
-    gl.uniform3f(program.at("uSpinBand"), spin.coreIn, spin.coreOut, spin.reach);
-    program.float("uSpinTime", this.spinTime);
+  /** The disc the dust or the gas turns with, at the motion's time. */
+  private useSpin(program: Program, disc: DiscSpin | null): void {
+    sendDisc(this.gl, (name) => program.at(name), disc, this.spinTime);
   }
 
   /** The solid parts of the body, or its veils. */
@@ -1100,7 +1095,7 @@ export class BrainScene implements BrainStage {
     const motion = this.dustMotion;
     const avoid = motion.avoid.slice(0, MAX_AVOID);
     program.float("uDrift", motion.drift * frame.breath);
-    this.useSpin(program);
+    this.useSpin(program, this.dustMotion.spin);
     gl.uniform1i(program.at("uAvoidCount"), avoid.length);
     program.float("uAvoidRadius", motion.radius);
     if (avoid.length > 0) {

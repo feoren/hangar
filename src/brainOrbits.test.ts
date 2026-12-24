@@ -4,15 +4,18 @@ import { parseBrainGraph, type BrainGraph } from "./brain";
 import { GALAXY_DISC } from "./brainForms";
 import { positionOf, type BrainLayout, type Vec3 } from "./brainLayout";
 import {
+  armLight,
   axisDistance,
   circleMiddle,
   circleNeuron,
   discAngle,
   discRate,
   moveInto,
+  rideOn,
   scaleMotion,
   spinDust,
   stillMotion,
+  wavePoint,
   type DiscSpin,
 } from "./brainOrbits";
 import { BODY_FLOATS, partsOf } from "./brainMesh";
@@ -360,15 +363,80 @@ describe("the galaxy", () => {
   const disc = motion.disc;
   if (disc === null) throw new Error("no disc");
 
-  it("turns its spiral fast enough to be seen: about once in 40 seconds", () => {
-    const turn = (Math.PI * 2) / discRate(disc, 0.5);
-    expect(turn).toBeGreaterThan(30);
-    expect(turn).toBeLessThan(50);
+  const wave = disc.wave;
+  if (wave === null) throw new Error("no wave");
+  const period = (r: number) => (Math.PI * 2) / discRate(disc, r);
+  /** Where a star that starts at `turn` and `r` stands at `t`: its distance and its angle. */
+  const star = (r: number, turn: number, t: number) => {
+    const spun = spinDust(Float32Array.from([...wavePoint(disc, r, turn, 0), 1]), disc, t);
+    const [ax, ay] = disc.axis;
+    // The disc leans about the z axis: along its slope and across.
+    const [x = 0, y = 0, z = 0] = spun;
+    return { r: axisDistance(disc.axis, [x, y, z]), angle: Math.atan2(z, x * ay - y * ax) };
+  };
+
+  it("turns the fastest in the middle and ever slower outward", () => {
+    for (let r = 0.02; r < 0.8; r += 0.02) {
+      expect(discRate(disc, r)).toBeGreaterThan(discRate(disc, r + 0.02));
+    }
+    expect(period(0.02)).toBeLessThan(8);
+    expect(period(0.4)).toBeGreaterThan(25);
+    expect(period(0.8)).toBeGreaterThan(90);
+    // The arms are slower still, so every star overtakes them.
+    expect(wave.pattern).toBeLessThan(discRate(disc, 0.8));
   });
 
-  it("turns its core faster than its arms", () => {
-    expect(discRate(disc, 0.02)).toBeGreaterThan(discRate(disc, 0.3) * 2);
-    expect(discRate(disc, 0.3)).toBeCloseTo(discRate(disc, 0.7), 9);
+  it("keeps every star on its orbit, always forward, slower in an arm than between them", () => {
+    for (const r of [0.1, 0.3, 0.7]) {
+      const point = wavePoint(disc, r, 1, 0);
+      const steps: number[] = [];
+      let last = 0;
+      for (let t = 0.5; t < 300; t += 0.5) {
+        const now = discAngle(disc, ...point, t);
+        steps.push(now - last);
+        last = now;
+        expect(star(r, 1, t).r).toBeCloseTo(r, 5);
+      }
+      expect(Math.min(...steps)).toBeGreaterThan(0);
+      expect(Math.max(...steps)).toBeGreaterThan(Math.min(...steps) * 1.2);
+    }
+  });
+
+  it("never winds its arms up: after a day the stars are as crowded in two arms as at first", () => {
+    for (const t of [0, 40, 600, 86_400]) {
+      for (const r of [0.3, 0.5, 0.75]) {
+        // How strongly the stars of a ring gather on two opposite sides: 0 evenly, 1 all there.
+        let [x, y] = [0, 0];
+        for (let index = 0; index < 400; index += 1) {
+          const { angle } = star(r, (index / 400) * Math.PI * 2, t);
+          x += Math.cos(2 * angle) / 400;
+          y += Math.sin(2 * angle) / 400;
+        }
+        expect(Math.hypot(x, y)).toBeCloseTo(wave.crowd, 2);
+      }
+    }
+  });
+
+  it("keeps each top folder on a ring of its own, for good", () => {
+    const top = (index: number): number => {
+      const parent = graph.neurons[index]?.parent ?? -1;
+      return parent <= 0 ? index : top(parent);
+    };
+    for (const t of [0, 5000]) {
+      const positions = at("galaxy", t);
+      const rings = new Map<number, [number, number]>();
+      for (const [index, neuron] of graph.neurons.entries()) {
+        if (neuron.kind === "dir" || neuron.parent <= 0) continue;
+        const r = axisDistance(disc.axis, positionOf(positions, index));
+        const [least, most] = rings.get(top(index)) ?? [Infinity, 0];
+        rings.set(top(index), [Math.min(least, r), Math.max(most, r)]);
+      }
+      const sorted = [...rings.values()].sort((a, b) => a[0] - b[0]);
+      expect(sorted.length).toBeGreaterThan(4);
+      for (const [index, [least]] of sorted.entries()) {
+        if (index > 0) expect(least).toBeGreaterThan(sorted[index - 1]?.[1] ?? 1);
+      }
+    }
   });
 
   it("moves every neuron exactly as the dust round it, so they stay together", () => {
@@ -383,20 +451,49 @@ describe("the galaxy", () => {
     }
   });
 
-  it("never winds its arms up: inside and outside stay within a small angle of each other", () => {
-    for (const t of TIMES) {
-      const lag = discAngle(disc, 0.25, t) - discAngle(disc, 0.75, t);
-      expect(Math.abs(lag)).toBeLessThanOrEqual(disc.sway + 1e-9);
+  it("lets a new file move the others by a hair only, also after an hour", () => {
+    const more = project(241);
+    const next = layoutShape("galaxy", more.neurons, more.synapses, "C:\\p");
+    if (next.motion === undefined) throw new Error("no motion");
+    const places = new Map(graph.neurons.map((neuron, index) => [neuron.path, index]));
+    const before = (index: number) => places.get(more.neurons[index]?.path ?? "") ?? -1;
+    for (const t of [0, 600, 3600]) {
+      const old = at("galaxy", t);
+      const now = new Float32Array(next.positions.length);
+      moveInto(rideOn(next.motion, motion, before, t), next.positions, t, now);
+      const moved = more.neurons
+        .flatMap((_, index) => {
+          const was = before(index);
+          return was < 0 ? [] : [distance(positionOf(now, index), positionOf(old, was))];
+        })
+        .sort((a, b) => a - b);
+      expect(moved.length).toBe(graph.neurons.length);
+      expect(moved[Math.floor(moved.length * 0.9)]).toBeLessThan(0.03);
     }
   });
 
-  it("scales the disc's core with the layout", () => {
+  it("lights the gas up in the arms and dims it between them", () => {
+    const lit = Array.from({ length: 200 }, (_, index) =>
+      armLight(disc, ...wavePoint(disc, 0.5, (index / 200) * Math.PI * 2, 0)),
+    );
+    expect(Math.max(...lit)).toBeCloseTo(1.88, 1);
+    expect(Math.min(...lit)).toBeCloseTo(0.12, 1);
+    // Most of the evenly started puffs are in an arm.
+    expect(lit.filter((light) => light > 1).length).toBeGreaterThan(130);
+  });
+
+  it("scales the disc's distances with the layout, not its speeds", () => {
     const motion2 = stillMotion(0);
     motion2.disc = GALAXY_DISC;
     scaleMotion(motion2, 0.5);
-    expect(motion2.disc.coreOut).toBeCloseTo(GALAXY_DISC.coreOut / 2, 9);
-    expect(motion2.disc.reach).toBeCloseTo(GALAXY_DISC.reach / 2, 9);
-    expect(motion2.disc.inner).toBe(GALAXY_DISC.inner);
+    for (const r of [0.1, 0.4, 0.8]) {
+      expect(discRate(motion2.disc, r / 2)).toBeCloseTo(discRate(GALAXY_DISC, r), 9);
+      const [x, y, z] = wavePoint(GALAXY_DISC, r, 2, 0);
+      expect(discAngle(motion2.disc, x / 2, y / 2, z / 2, 50)).toBeCloseTo(
+        discAngle(GALAXY_DISC, x, y, z, 50),
+        6,
+      );
+    }
   });
 });
 
@@ -436,14 +533,12 @@ describe("a disc", () => {
     outer: 0,
     coreIn: 0.1,
     coreOut: 0.2,
-    sway: 0,
-    swayRate: 0,
-    reach: 1,
+    wave: null,
   };
   it("turns its core and leaves the rest when its outer rate is 0", () => {
-    expect(discAngle(disc, 0.05, 2)).toBeCloseTo(2, 9);
-    expect(discAngle(disc, 0.5, 2)).toBe(0);
-    const between = discAngle(disc, 0.15, 2);
+    expect(discAngle(disc, 0.05, 0, 0, 2)).toBeCloseTo(2, 9);
+    expect(discAngle(disc, 0.5, 0, 0, 2)).toBe(0);
+    const between = discAngle(disc, 0.15, 0, 0, 2);
     expect(between).toBeGreaterThan(0);
     expect(between).toBeLessThan(2);
   });

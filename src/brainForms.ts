@@ -5,15 +5,8 @@
 // picking and the minimap need to know nothing about the shape.
 
 import type { Neuron, Synapse } from "./brain";
-import {
-  hashText,
-  relax,
-  seededRandom,
-  type BrainLayout,
-  type Region,
-  type Vec3,
-} from "./brainLayout";
-import { stillMotion, turnWithDisc, type DiscSpin } from "./brainOrbits";
+import { hashText, seededRandom, type BrainLayout, type Region, type Vec3 } from "./brainLayout";
+import { stillMotion, turnWithDisc, wavePoint, type DiscSpin } from "./brainOrbits";
 
 export const TAU = Math.PI * 2;
 export const GOLDEN = Math.PI * (3 - Math.sqrt(5));
@@ -170,47 +163,47 @@ export function specksOf(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Galaxy: the top level folders are spiral arms, the sessions sit in the bright core
+// Galaxy: every top level folder a ring of stars, the sessions sit in the bright core
 
-export const ARMS = 4;
-/** How far the arms turn from the core to their tips. */
-const SWEEP = 4.6;
-const CORE_RADIUS = 0.12;
-const GALAXY_RADIUS = 0.78;
+const CORE_RADIUS = 0.13;
+const GALAXY_RADIUS = 0.8;
 /** The disc leans toward the camera, so the default view looks onto it, not along it. */
 export const GALAXY_TILT = 0.62;
 
 /**
- * The galaxy turns with a faster core: the bulge in about 18 seconds, the arms in about 40, so the
- * spiral is seen to turn. The arms turn as one pattern (as density waves do) and only sway a little
- * tighter and looser, because a truly faster inside would wind them up into rings within minutes.
+ * The galaxy turns as a real one of visible matter would: the middle in about 7 seconds, half way
+ * out in about 40, the edge in two minutes. Its two arms are a density wave (brainOrbits.ts), so
+ * they stay while the stars pass through them, and turn slowly, slower than every star.
  */
 export const GALAXY_DISC: DiscSpin = {
   axis: turnZ([0, 1, 0], GALAXY_TILT),
-  inner: 0.35,
-  outer: 0.155,
-  coreIn: 0.06,
-  coreOut: 0.16,
-  sway: 0.16,
-  swayRate: TAU / 150,
-  reach: GALAXY_RADIUS,
+  inner: 0.9,
+  outer: 0,
+  coreIn: 0,
+  coreOut: 1,
+  wave: {
+    core: 0.12,
+    arms: 2,
+    pattern: 0.045,
+    winding: 2.5,
+    crowd: 0.7,
+    from: 0.05,
+    full: 0.24,
+  },
 };
 
-/** A point of arm `arm` at `t` (0 at the core, 1 at the tip) in the flat disc. */
-export function armPoint(arm: number, t: number, lateral: number, lift: number): Vec3 {
-  const turn = (arm * TAU) / ARMS + SWEEP * t;
-  const radius = CORE_RADIUS + (GALAXY_RADIUS - CORE_RADIUS) * t ** 0.85 + lateral;
-  return [Math.cos(turn) * radius, lift, Math.sin(turn) * radius];
+/** The distance from the middle at the share `u` of the disc's stars: denser inside. */
+export function galaxyReach(u: number): number {
+  return CORE_RADIUS + (GALAXY_RADIUS - CORE_RADIUS) * u ** 0.85;
 }
 
-/** How wide an arm is at `t`: narrow at the core, loose at the tips. */
-function armWidth(t: number): number {
-  return 0.014 + 0.055 * t;
-}
-
+/**
+ * A star's distance decides its speed, so stars at different distances never stay side by side:
+ * what a folder keeps for good is its ring. The biggest folder is the innermost.
+ */
 export function layoutGalaxy(
   neurons: readonly Neuron[],
-  synapses: readonly Synapse[],
+  _synapses: readonly Synapse[],
   seed: string,
 ): BrainLayout {
   const count = neurons.length;
@@ -222,106 +215,43 @@ export function layoutGalaxy(
   const topFolders = (order.children[0] ?? [])
     .filter((index) => neurons[index]?.kind === "dir")
     .sort((a, b) => (sizes[b] ?? 0) - (sizes[a] ?? 0) || a - b);
-  // The biggest folders first, each to the arm with the fewest files so far; on an arm they
-  // follow one another outward from the core.
-  const arms: number[][] = Array.from({ length: ARMS }, () => []);
-  const armWeight: number[] = new Array<number>(ARMS).fill(0);
-  const armOf: number[] = new Array<number>(count).fill(0);
+  const weight = (folder: number) => Math.max(1, sizes[folder] ?? 0);
+  const total = topFolders.reduce((sum, folder) => sum + weight(folder), 0);
+  const startOf = new Map<number, number>();
+  let used = 0;
   for (const folder of topFolders) {
-    let arm = 0;
-    for (let k = 1; k < ARMS; k += 1) if ((armWeight[k] ?? 0) < (armWeight[arm] ?? 0)) arm = k;
-    arms[arm]?.push(folder);
-    armOf[folder] = arm;
-    armWeight[arm] = (armWeight[arm] ?? 0) + Math.max(1, sizes[folder] ?? 0);
+    startOf.set(folder, used);
+    used += weight(folder);
   }
-  const span: { lo: number; hi: number }[] = new Array<{ lo: number; hi: number }>(count);
-  const START = 0.1;
-  for (const [arm, list] of arms.entries()) {
-    let used = 0;
-    const total = Math.max(1, armWeight[arm] ?? 1);
-    for (const folder of list) {
-      const share = Math.max(1, sizes[folder] ?? 0) / total;
-      span[folder] = {
-        lo: START + (1 - START) * used,
-        hi: START + (1 - START) * (used + share) - 0.012,
-      };
-      used += share;
-    }
-  }
-  const t: number[] = new Array<number>(count).fill(START);
-  const walkRank: number[] = new Array<number>(count).fill(0);
-  for (const [rank, file] of order.files.entries()) walkRank[file] = rank;
-  for (let index = 1; index < count; index += 1) {
-    const neuron = neurons[index];
-    if (neuron === undefined) continue;
-    const top = ancestorBelowRoot(neurons, index);
-    if (neuron.kind !== "dir") {
-      const rand = randomOf(seed, neurons, index);
-      if (top === index) {
-        // A file in the project's own folder: part of the bulge, like the root's near neighbors.
-        const d = unit(bell(rand), bell(rand) * 0.6, bell(rand));
-        const radius = 0.05 + rand() * 0.16;
-        setPoint(positions, index, [d[0] * radius, d[1] * radius * 0.7, d[2] * radius]);
-        continue;
-      }
-      const own = span[top];
-      const folderFirst = order.first[top] ?? 0;
-      const folderCount = Math.max(1, (order.last[top] ?? 0) - folderFirst);
-      const rank = (walkRank[index] ?? 0) - folderFirst;
-      const u = (rank + 0.5) / folderCount;
-      const along = (own?.lo ?? START) + u * ((own?.hi ?? 1) - (own?.lo ?? START));
-      t[index] = along;
-      const width = armWidth(along);
-      setPoint(
-        positions,
-        index,
-        armPoint(
-          armOf[top] ?? 0,
-          along,
-          bell(rand) * width * 1.2,
-          bell(rand) * 0.07 * (1 - 0.6 * along),
-        ),
-      );
-    }
-  }
-  // Folders sit on the arm's center line where their files lie; a folder without files follows
-  // its parent. Children come after parents in the index order, files first below.
-  const sum: number[] = new Array<number>(count).fill(0);
-  const filesBelow: number[] = new Array<number>(count).fill(0);
-  for (let index = count - 1; index > 0; index -= 1) {
-    const parent = neurons[index]?.parent ?? -1;
-    if (parent < 0) continue;
-    if (neurons[index]?.kind === "dir") {
-      sum[parent] = (sum[parent] ?? 0) + (sum[index] ?? 0);
-      filesBelow[parent] = (filesBelow[parent] ?? 0) + (filesBelow[index] ?? 0);
-    } else if (parent !== 0) {
-      sum[parent] = (sum[parent] ?? 0) + (t[index] ?? START);
-      filesBelow[parent] = (filesBelow[parent] ?? 0) + 1;
-    }
-  }
-  for (let index = 1; index < count; index += 1) {
-    const neuron = neurons[index];
-    if (neuron?.kind !== "dir") continue;
-    const top = ancestorBelowRoot(neurons, index);
-    const own = filesBelow[index] ?? 0;
-    const parentT = t[neuron.parent] ?? START;
-    t[index] = own > 0 ? (sum[index] ?? 0) / own : parentT;
-    const rand = randomOf(seed, neurons, index);
-    setPoint(
-      positions,
-      index,
-      armPoint(armOf[top] ?? 0, t[index] ?? START, bell(rand) * 0.012, bell(rand) * 0.02),
-    );
-  }
-  relax(neurons, synapses, positions, layout.regions, 0.03);
-  // The disc leans toward the camera; the dust leans the same way.
+  const rankOf = new Map(order.files.map((file, rank) => [file, rank]));
   const motion = stillMotion(count);
   motion.disc = GALAXY_DISC;
-  motion.swayRate = GALAXY_DISC.swayRate;
-  for (let index = 0; index < count; index += 1) {
-    const point = tiltGalaxy(pointAt(positions, index));
+  const put = (index: number, point: Vec3) => {
     setPoint(positions, index, point);
     turnWithDisc(motion, index, GALAXY_DISC, point);
+  };
+  for (let index = 1; index < count; index += 1) {
+    const rand = randomOf(seed, neurons, index);
+    const top = ancestorBelowRoot(neurons, index);
+    if (neurons[index]?.kind !== "dir" && top === index) {
+      // A file in the project's own folder: part of the bulge, like the root's near neighbors.
+      const d = unit(bell(rand), bell(rand) * 0.6, bell(rand));
+      const radius = 0.05 + rand() * 0.16;
+      put(index, tiltGalaxy([d[0] * radius, d[1] * radius * 0.7, d[2] * radius]));
+      continue;
+    }
+    // Files one after another through the ring; a folder in the middle of its own files.
+    const first = order.first[top] ?? 0;
+    const isFolder = neurons[index]?.kind === "dir";
+    const own = isFolder
+      ? ((order.first[index] ?? first) + (order.last[index] ?? first)) / 2
+      : (rankOf.get(index) ?? first) + 0.5;
+    const place = (startOf.get(top) ?? 0) + Math.min(weight(top) - 0.5, Math.max(0.5, own - first));
+    const share = place / total;
+    const lift = bell(rand) * (isFolder ? 0.02 : 0.05 * (1 - 0.6 * share));
+    // By its path alone, so a file that comes or goes moves the others by a hair, not round the disc.
+    const turn = rand() * TAU;
+    put(index, wavePoint(GALAXY_DISC, galaxyReach(share), turn, lift));
   }
   layout.motion = motion;
   return layout;
@@ -338,12 +268,6 @@ export function ancestorBelowRoot(neurons: readonly Neuron[], index: number): nu
   return at;
 }
 
-/** Pulls a point in toward the vertical axis when it lies further out than `limit`. */
-function withinWidth(point: Vec3, limit: number): Vec3 {
-  const wide = Math.hypot(point[0], point[2]);
-  return wide <= limit ? point : [(point[0] * limit) / wide, point[1], (point[2] * limit) / wide];
-}
-
 /** Leans a point of the flat galaxy toward the camera. */
 export function tiltGalaxy(point: Vec3): Vec3 {
   return turnZ(point, GALAXY_TILT);
@@ -356,22 +280,17 @@ export const galaxyDust: Dust = (count) =>
       const pick = random();
       let point: Vec3;
       let scale = 0.5 + random() * 0.9;
-      if (pick < 0.68) {
-        const t = random() ** 0.75;
-        const arm = Math.floor(random() * ARMS);
-        point = armPoint(arm, t, bell(random) * armWidth(t) * 1.3, bell(random) * 0.05 * (1 - t));
-      } else if (pick < 0.88) {
+      if (pick < 0.8) {
+        const u = random();
+        const turn = random() * TAU;
+        point = wavePoint(GALAXY_DISC, galaxyReach(u), turn, bell(random) * 0.05 * (1 - 0.6 * u));
+      } else {
         const d = unit(bell(random), bell(random) * 0.55, bell(random));
         const radius = random() ** 1.6 * 0.2;
-        point = [d[0] * radius, d[1] * radius, d[2] * radius];
+        point = tiltGalaxy([d[0] * radius, d[1] * radius, d[2] * radius]);
         scale *= 1.2;
-      } else {
-        const turn = random() * TAU;
-        const radius = Math.sqrt(random()) * GALAXY_RADIUS;
-        point = [Math.cos(turn) * radius, bell(random) * 0.04, Math.sin(turn) * radius];
-        scale *= 0.7;
       }
-      return { point: withinWidth(tiltGalaxy(point), 0.86), scale };
+      return { point, scale };
     },
     "hangar-galaxy-dust",
   );

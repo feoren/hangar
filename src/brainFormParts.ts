@@ -242,8 +242,8 @@ export function keepInside(
 }
 
 /**
- * The arc of a synapse for `shape`: through the brain like fibres, along the arms and through the
- * bulge of a galaxy, straight along the branches of a tree, over the surface of a sphere, across
+ * The arc of a synapse for `shape`: through the brain like fibres, almost straight across
+ * the disc of a galaxy, straight along the branches of a tree, over the surface of a sphere, across
  * the axis like the rungs of a helix, loosely in a nebula, over the roofs of a city, straight in a
  * sky of constellations.
  */
@@ -252,8 +252,7 @@ export function arcOf(shape: BrainShape): BendRule {
     case "brain":
       return bendOf;
     case "galaxy":
-      return (kind, length) =>
-        kind === "tree" ? 0.03 : kind === "thought" ? -0.1 : Math.min(0.6, 0.22 + length * 0.35);
+      return (kind) => (kind === "tree" ? 0.03 : kind === "thought" ? -0.1 : 0.12);
     case "tree":
       return (kind, length) =>
         kind === "tree" ? 0 : kind === "thought" ? -0.08 : Math.min(0.45, 0.12 + length * 0.25);

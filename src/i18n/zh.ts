@@ -636,7 +636,7 @@ export const zh: Dictionary = {
   "brain.shape.helix": "双螺旋",
   "brain.shape.nebula": "星云",
   "brain.shows.brain": "文件夹作为大脑的区域，文件位于皮层。",
-  "brain.shows.galaxy": "文件夹作为旋臂，会话位于明亮的核心。",
+  "brain.shows.galaxy": "文件夹作为恒星环，越靠内转得越快，会话位于明亮的核心。",
   "brain.shows.tree": "文件夹是托着平展叶片的枝条，文件在叶间，项目根目录的文件在苔藓上。",
   "brain.shows.sphere": "所有文件位于同一层外壳，会话在内部。",
   "brain.shows.helix": "时间轴：文件按最近修改排列，旧的在下，新的在上。",

@@ -5,6 +5,7 @@
 // out to white. brainRender.ts compiles them and feeds their uniforms.
 
 import { MATERIALS } from "./brainMesh";
+import { SPIN } from "./brainSpin";
 
 /** Places the dust keeps away from at most (the shader's array). */
 export const MAX_AVOID = 8;
@@ -29,29 +30,6 @@ uniform float uNear;
 uniform float uFar;
 float fogAt(float depth) {
   return clamp((depth - uNear) / (uFar - uNear), 0.0, 1.0);
-}`;
-
-/**
- * A turning disc (brainOrbits.ts discAngle): axis, rates (inner, outer, sway, sway rate), band
- * (core in, core out, reach) and the motion time; uSpinOn 0 holds everything still.
- */
-const SPIN = `
-uniform float uSpinOn;
-uniform vec3 uSpinAxis;
-uniform vec4 uSpinRates;
-uniform vec3 uSpinBand;
-uniform float uSpinTime;
-float spinAt(vec3 p) {
-  if (uSpinOn < 0.5) return 0.0;
-  float r = length(p - dot(p, uSpinAxis) * uSpinAxis);
-  float core = 1.0 - smoothstep(uSpinBand.x, uSpinBand.y, r);
-  return mix(uSpinRates.y, uSpinRates.x, core) * uSpinTime
-    + uSpinRates.z * (1.0 - min(1.0, r / max(uSpinBand.z, 0.000001))) * sin(uSpinRates.w * uSpinTime);
-}
-vec3 spun(vec3 p, float angle) {
-  float c = cos(angle);
-  float s = sin(angle);
-  return p * c + cross(uSpinAxis, p) * s + uSpinAxis * dot(uSpinAxis, p) * (1.0 - c);
 }`;
 
 export const BODY_VS = `#version 300 es
@@ -310,20 +288,22 @@ void main() {
   vec2 spread = mat2(c, s, -s, c) * (corner * vec2(aStretch, 1.0)) * aPuff.w;
   vec3 right = vec3(uView[0][0], uView[1][0], uView[2][0]);
   vec3 up = vec3(uView[0][1], uView[1][1], uView[2][1]);
-  float turned = 0.0;
+  vec2 turned = vec2(0.0, 0.5);
   if (dot(aNormal, aNormal) > 0.25) {
     right = normalize(cross(aNormal, vec3(0.0, 0.0, 1.0)));
     up = cross(aNormal, right);
     turned = spinAt(aPuff.xyz);
   }
-  vec3 world = spun(aPuff.xyz + right * spread.x + up * spread.y, turned);
+  vec3 world = spun(aPuff.xyz + right * spread.x + up * spread.y, turned.x);
   vec4 clip = uMvp * vec4(world, 1.0);
   gl_Position = clip;
   vColor = uMaterials[int(aLook.x + 0.5)];
   vFog = fogAt(clip.w);
   // What lies before the middle is drawn once more as a thin veil over the neurons.
   float before = 1.0 - smoothstep(-0.25, 0.1, (uMvp * vec4(aPuff.xyz, 1.0)).w - uMiddle);
-  vDensity = aLook.y * (uFront > 0.5 ? before * 0.35 : 1.0);
+  // Gas lights up while it passes through an arm (brainOrbits.ts armLight).
+  float light = uSpinOn > 0.5 ? mix(0.12, 1.88, smoothstep(0.0, 1.0, turned.y)) : 1.0;
+  vDensity = aLook.y * light * (uFront > 0.5 ? before * 0.35 : 1.0);
 }`;
 
 export const GAS_FS = `#version 300 es
@@ -543,7 +523,7 @@ void main() {
   vec3 aPos = aSpeck.xyz;
   float seed = fract(sin(dot(aPos, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
   vec3 p = aPos;
-  if (uSpinOn > 0.5) p = spun(p, spinAt(p));
+  if (uSpinOn > 0.5) p = spun(p, spinAt(p).x);
   if (uDrift > 0.0) {
     // Waves that run through the flock: neighbors move alike, so it flows instead of jittering.
     p += uDrift * vec3(

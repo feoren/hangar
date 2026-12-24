@@ -668,7 +668,8 @@ export const de = {
   "brain.shape.helix": "Doppelhelix",
   "brain.shape.nebula": "Nebel",
   "brain.shows.brain": "Ordner als Regionen eines Gehirns, Dateien in der Rinde.",
-  "brain.shows.galaxy": "Ordner als Spiralarme, Sessions im hellen Kern.",
+  "brain.shows.galaxy":
+    "Ordner als Sternringe, die innen schneller kreisen, Sessions im hellen Kern.",
   "brain.shows.tree":
     "Ordner als Äste mit flachen Blattpolstern, Dateien im Laub, Projektdateien im Moos.",
   "brain.shows.sphere": "Alle Dateien auf einer Hülle, Sessions im Inneren.",

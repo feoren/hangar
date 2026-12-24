@@ -18,18 +18,18 @@
         "zh": "从 0.11.0 起，Hangar Note 可以让 AI 在你的笔记中书写：Hangar 为此提供你的本地模型、OpenRouter 和 Claude。"
       },
       {
-        "de": "Second Brain: Der Baum ist jetzt ein Bonsai, die Doppelhelix sieht aus wie echte DNA, und die Spirale der Galaxie dreht sich sichtbar.",
-        "en": "Second Brain: the tree is now a bonsai, the double helix looks like real DNA, and the galaxy's spiral visibly turns.",
-        "el": "Second Brain: το δέντρο είναι πλέον μπονσάι, η διπλή έλικα μοιάζει με πραγματικό DNA και η σπείρα του γαλαξία γυρίζει ορατά.",
-        "es": "Second Brain: el árbol es ahora un bonsái, la doble hélice parece ADN de verdad y la espiral de la galaxia gira a la vista.",
-        "fr": "Second Brain : l'arbre devient un bonsaï, la double hélice ressemble à du vrai ADN et la spirale de la galaxie tourne visiblement.",
-        "it": "Second Brain: l'albero ora è un bonsai, la doppia elica sembra vero DNA e la spirale della galassia ruota visibilmente.",
-        "ja": "セカンドブレイン: 木は盆栽になり、二重らせんは本物の DNA らしくなり、銀河の渦は目に見えて回ります。",
-        "pl": "Second Brain: drzewo jest teraz bonsai, podwójna helisa wygląda jak prawdziwe DNA, a spirala galaktyki widocznie się obraca.",
-        "pt": "Second Brain: a árvore agora é um bonsai, a dupla hélice parece ADN de verdade e a espiral da galáxia gira visivelmente.",
-        "ru": "Second Brain: дерево стало бонсаем, двойная спираль похожа на настоящую ДНК, а спираль галактики заметно вращается.",
-        "tr": "Second Brain: ağaç artık bir bonsai, çift sarmal gerçek DNA'ya benziyor ve galaksinin sarmalı gözle görülür biçimde dönüyor.",
-        "zh": "第二大脑：树变成了盆景，双螺旋看起来像真正的 DNA，星系的旋臂明显转动。"
+        "de": "Second Brain: Der Baum ist jetzt ein Bonsai, die Helix echte DNA, und die Galaxie dreht sich innen schnell und nach außen immer langsamer.",
+        "en": "Second Brain: the tree is now a bonsai, the helix real DNA, and the galaxy turns fast in the middle and ever slower outward.",
+        "el": "Second Brain: το δέντρο είναι μπονσάι, η έλικα αληθινό DNA και ο γαλαξίας γυρίζει γρήγορα στο κέντρο και όλο πιο αργά προς τα έξω.",
+        "es": "Second Brain: el árbol es un bonsái, la hélice ADN de verdad, y la galaxia gira rápido en el centro y cada vez más lento hacia fuera.",
+        "fr": "Second Brain : l'arbre est un bonsaï, l'hélice du vrai ADN, et la galaxie tourne vite au centre et de plus en plus lentement vers le bord.",
+        "it": "Second Brain: l'albero è un bonsai, l'elica vero DNA, e la galassia ruota veloce al centro e sempre più lenta verso l'esterno.",
+        "ja": "セカンドブレイン: 木は盆栽に、らせんは本物の DNA らしくなり、銀河は中心ほど速く、外側ほどゆっくり回ります。",
+        "pl": "Second Brain: drzewo to teraz bonsai, helisa prawdziwe DNA, a galaktyka obraca się szybko w środku i coraz wolniej ku brzegom.",
+        "pt": "Second Brain: a árvore é um bonsai, a hélice ADN de verdade, e a galáxia gira depressa no centro e cada vez mais devagar para fora.",
+        "ru": "Second Brain: дерево стало бонсаем, спираль настоящей ДНК, а галактика вращается быстро в центре и всё медленнее к краю.",
+        "tr": "Second Brain: ağaç artık bir bonsai, sarmal gerçek DNA, galaksi de ortada hızlı, dışarı doğru giderek daha yavaş dönüyor.",
+        "zh": "第二大脑：树变成了盆景，双螺旋像真正的 DNA，星系中心转得快，越往外越慢。"
       },
       {
         "de": "Die Drehung des Second Brain lässt sich anhalten und im Tempo regeln, oben in der großen Ansicht oder in den Einstellungen.",

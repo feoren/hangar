@@ -666,7 +666,8 @@ export const pl: Dictionary = {
   "brain.shape.helix": "Podwójna helisa",
   "brain.shape.nebula": "Mgławica",
   "brain.shows.brain": "Foldery jako obszary mózgu, pliki w korze.",
-  "brain.shows.galaxy": "Foldery jako ramiona spiralne, sesje w jasnym jądrze.",
+  "brain.shows.galaxy":
+    "Foldery jako pierścienie gwiazd, szybsze bliżej środka, sesje w jasnym jądrze.",
   "brain.shows.tree":
     "Foldery jako gałęzie z płaskimi kępami liści, pliki w liściach, pliki projektu na mchu.",
   "brain.shows.sphere": "Wszystkie pliki na jednej powłoce, sesje wewnątrz.",

@@ -6,7 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { parseBrainGraph } from "./brain";
+import { parseBrainGraph, type BrainGraph } from "./brain";
 import { BODIES } from "./brainBodies";
 import { BrainController, readPalette, type KeptView } from "./brainController";
 import type { DrawingKit } from "./brainKit";
@@ -224,6 +224,40 @@ describe("turning on its own", () => {
         controller.dispose();
       }
     }
+  });
+
+  it("leaves the stars of the galaxy where they are when the project is read again", () => {
+    if (graph === null) throw new Error("no graph");
+    const paths = [...graph.neurons.map(({ path, kind }) => ({ path, kind }))];
+    const more = parseBrainGraph({
+      root: "/p",
+      repoRoot: null,
+      nodes: [...paths, { path: "src/new.ts", kind: "file" }],
+      synapses: [],
+    });
+    if (more === null) throw new Error("no graph");
+    const { controller, scene } = open(BODIES, null, "galaxy");
+    const drawn = vi.spyOn(scene, "setGraph");
+    const palette = readPalette(document.body, true, BODIES.halo, () => null);
+    const positions = () => Float32Array.from(drawn.mock.lastCall?.[1] ?? []);
+    const layout = (of: BrainGraph) => BODIES.layoutShape("galaxy", of.neurons, of.synapses, "/p");
+    controller.setMoving(true);
+    run(60);
+    controller.setGraph(graph, layout(graph), palette, "galaxy");
+    const before = positions();
+    controller.setGraph(more, layout(more), palette, "galaxy");
+    const after = positions();
+    const moved = graph.neurons
+      .map((neuron, index) => {
+        const now = more.neurons.findIndex(({ path }) => path === neuron.path);
+        const off = [0, 1, 2].map(
+          (axis) => (after[now * 3 + axis] ?? 9) - (before[index * 3 + axis] ?? 0),
+        );
+        return Math.hypot(...off);
+      })
+      .sort((a, b) => a - b);
+    expect(moved[Math.floor(moved.length / 2)]).toBeLessThan(0.05);
+    controller.dispose();
   });
 
   it("turns the galaxy's disc, not the camera, and stops it too", () => {

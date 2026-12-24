@@ -2912,3 +2912,8 @@ The tree of the second brain became a bonsai and the helix took the measures of 
 for both drawings; the galaxy's spiral turns in about 40 s and the camera stays in front of it. The
 turning can be switched off and has a speed.
 Pages changed: [[0040-second-brain]].
+
+## [2026-12-24] decision | The galaxy turns fast inside and ever slower outward
+The owner wanted the rotation of a galaxy without dark matter. Its two arms became a density wave, so
+they never wind up; a folder is now a ring instead of an arm.
+Pages changed: [[0040-second-brain]].

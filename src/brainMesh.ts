@@ -6,6 +6,7 @@
 // surfaces over a grid, single faces. Tested in brainMesh.test.ts.
 
 import type { Vec3 } from "./brainLayout";
+import { scaleDisc, type DiscSpin } from "./brainOrbits";
 
 /**
  * What a part of a body is made of. The palette gives each material its color (brainRender.ts
@@ -85,10 +86,12 @@ export interface BrainBody {
   parts?: readonly BodyPart[];
   /**
    * Soft gas, `PUFF_FLOATS` per puff (a nebula, a galaxy's arms, a corona). A puff with a normal
-   * lies in that plane and turns with the motion's disc, in the order given; one without (0, 0, 0)
+   * lies in that plane and turns with `disc`, in the order given; one without (0, 0, 0)
    * faces the eye, the far ones first. A density below 0 darkens like dust before the light.
    */
   gas?: Float32Array;
+  /** The disc the gas turns with, also while a glide has the dust's own held; left out, none. */
+  disc?: DiscSpin;
   /**
    * One copy of the mesh per neuron at the neuron's drawn place (a swarm): `FLOCK_FLOATS` per
    * neuron, yaw and pitch in radians, size, and the phase of its stroke; size 0 draws none. The
@@ -412,6 +415,7 @@ export function scaleBody(body: BrainBody, scale: number): void {
   for (let at = 0; gas !== undefined && at < gas.length; at += PUFF_FLOATS) {
     for (let part = at; part < at + 4; part += 1) gas[part] = (gas[part] ?? 0) * scale;
   }
+  if (body.disc !== undefined) body.disc = scaleDisc(body.disc, scale);
   for (const { turn } of parts ?? []) {
     if (turn === null) continue;
     turn.pivot = [turn.pivot[0] * scale, turn.pivot[1] * scale, turn.pivot[2] * scale];
