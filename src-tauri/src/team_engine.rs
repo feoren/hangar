@@ -4335,7 +4335,7 @@ impl Engine {
     fn plain_name(name: &str) -> bool {
         !name
             .chars()
-            .any(|c| c.is_control() || crate::text::is_invisible(c))
+            .any(|c| crate::text::is_title_control(c) || crate::text::is_invisible(c))
     }
 
     /// Opens the holder's reservation note of `task`: signed by the holder for this task, not
@@ -9935,7 +9935,10 @@ mod tests {
         let other = forged_note(&mut a1, &task, &note("Something else", "Alice"));
         // The right title with a name that reorders text.
         let bidi = forged_note(&mut a1, &task, &note("Fix login", "Al\u{202E}ice"));
-        for sealed in [other, bidi] {
+        // The right title with a name that breaks the line.
+        let line = forged_note(&mut a1, &task, &note("Fix login", "Al\u{2028}ice"));
+        let paragraph = forged_note(&mut a1, &task, &note("Fix login", "Al\u{2029}ice"));
+        for sealed in [other, bidi, line, paragraph] {
             relay.seq += 1;
             let text = relay.text(
                 None,
