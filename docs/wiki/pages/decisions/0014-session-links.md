@@ -138,7 +138,8 @@ Sending needs the agent to run a command.
     went quiet after a working phase (state "waiting for you" with reason quiet, or on screen
     "idle" whose last phase ended quiet), never while it works or rests without having worked,
     after a bell, while it waits for a gate decision or may show a question (`asksQuestion`),
-    and never while the person types there. A target on screen goes "idle" instead of "waiting
+    and never while the person types there (exception for resumed sessions: "Introductions to
+    resumed sessions" below). A target on screen goes "idle" instead of "waiting
     for you" when it falls quiet; reading only the state would mean no message ever reaches a
     session the person watches, so its quiet end counts too. Since [[0016-permission-notices]]
     a Claude Code session's own hooks report a permission or input dialog (`permissionPending`),
@@ -498,6 +499,15 @@ backend is unchanged. Each rule is built with a test.
   turns true when a working phase ends quiet and false on a restart. An introduction to a session
   that finished a task (after sessions joined, the roles changed or a merge) waits for a working
   target without a limit and then has the 30 seconds of a member's message, like any message.
+- **Introductions to resumed sessions (2026-12-23).** After a restart of Hangar every member rests
+  with its resumed conversation and has neither finished a task nor sent a `Stop`, so linking the
+  group again used to leave one card per member. For an introduction, a resumed target at rest
+  whose screen ends in Claude Code's empty input line now counts as ready (`emptyInput` in
+  `autoReadiness`, [[agent-prompt-shapes]]), and it has 30 seconds instead of 5, because it may
+  still load. This ends once the person interrupted the session, it rang the bell or it finished
+  a task (`emptyInputCounts`), and it never applies to a member's message: that must not set an
+  interrupted agent to work again. A question, a dialog, a draft, typing and "ask before pasting" hold the introduction as
+  before. Members of other programs still get a card.
 - **On the way.** The group's label shows "2 on the way" in quiet text while messages go on their
   own: every message marked to go on its own, whether its paste has claimed it yet or not, and
   one this window still pastes after its claim ran out (`pendingByGroup` in `src/linkCards.ts`).

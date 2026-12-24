@@ -58,6 +58,7 @@ import {
   type WrappedLine,
 } from "./terminalClick";
 import { claudeInputBlock, isRuleRow } from "./promptBlock";
+import { belowNotice } from "./promptGuard";
 import type { DictationKey } from "./shortcuts";
 import { dictationTail, terminalKeyAction } from "./terminalKeys";
 import { TerminalLinks, type LinkRequest } from "./terminalLinkProvider";
@@ -219,6 +220,8 @@ export class SessionTerminal {
   private readonly submitted = new SubmittedLines();
   /** The step's prompt for its snapshot (timeline.ts): never a line typed while it works. */
   private readonly stepPrompt = new StepPrompt();
+  /** Hangar's newest line above the running process's output; see `programLines`. */
+  private startNotice: string | null = null;
   /** The user's last prompt and a marker on the line it was sent from (lastPrompt.ts). */
   private lastPromptEntry: { text: string; marker: IMarker | undefined } | null = null;
   private lastPromptSnapshot: { text: string; reachable: boolean } | null = null;
@@ -1190,6 +1193,11 @@ export class SessionTerminal {
     return bufferText(rows, eol);
   }
 
+  /** `screenLines` without the rows an earlier process or the saved scrollback left on screen. */
+  programLines(): readonly string[] {
+    return belowNotice(this.screenLines(), this.startNotice);
+  }
+
   /** Whole scrollback with colors as a standalone HTML file. */
   exportHtml(title: string): string {
     const fragment = this.serializeAddon.serializeAsHTML({ includeGlobalBackground: true });
@@ -1203,6 +1211,7 @@ export class SessionTerminal {
    */
   restore(data: string, banner: string): Promise<void> {
     this.restoreGrace = "waiting";
+    this.startNotice = banner;
     this.term.options.scrollOnEraseInDisplay = true;
     return new Promise((resolve) => {
       this.term.write(`${data}\x1b[0m`, () => {
@@ -1240,7 +1249,8 @@ export class SessionTerminal {
     this.programSelection.reset();
     // The new process starts with the default input modes, not with the old one's.
     this.term.write(RESET_INPUT_MODES);
-    this.term.write(`\r\n\x1b[2m${t("terminal.restarted")}\x1b[0m\r\n`);
+    this.startNotice = t("terminal.restarted");
+    this.term.write(`\r\n\x1b[2m${this.startNotice}\x1b[0m\r\n`);
   }
 
   dispose(): void {
@@ -1269,7 +1279,8 @@ export class SessionTerminal {
       this.attention.reset();
       // The failed process is gone and a new one starts on this channel: like a restart.
       this.term.write(RESET_INPUT_MODES);
-      this.term.write(`\r\n\x1b[2m${t("terminal.resumeFallback")}\x1b[0m\r\n`);
+      this.startNotice = t("terminal.resumeFallback");
+      this.term.write(`\r\n\x1b[2m${this.startNotice}\x1b[0m\r\n`);
       // Older backends send neither field: nothing changes then.
       if (event.cliSessionId !== undefined || event.subAgents !== undefined) {
         this.fallback = {

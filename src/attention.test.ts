@@ -549,3 +549,34 @@ describe("finishedTask", () => {
     expect(tracker.finishedTask).toBe(false);
   });
 });
+
+describe("undisturbed", () => {
+  it("holds for a program that only drew its screen", () => {
+    expect(tracker.undisturbed).toBe(true);
+    tracker.output(BIG);
+    clock.advance(QUIET);
+    expect(tracker.undisturbed).toBe(true);
+  });
+
+  it("ends with an interruption, a bell or a finished task, until a restart", () => {
+    const disturb = [
+      () => {
+        tracker.interrupted();
+      },
+      () => {
+        tracker.bell();
+      },
+      () => {
+        tracker.submitted();
+        tracker.output(BIG);
+        clock.advance(QUIET);
+      },
+    ];
+    for (const act of disturb) {
+      act();
+      expect(tracker.undisturbed).toBe(false);
+      tracker.reset();
+      expect(tracker.undisturbed).toBe(true);
+    }
+  });
+});

@@ -78,6 +78,8 @@ export class AttentionTracker {
   private workingSince = 0;
   /** A working phase of this process ended quiet once; see `finishedTask`. */
   private finished = false;
+  /** The user interrupted this process or it rang the bell; see `undisturbed`. */
+  private disturbed = false;
 
   constructor(
     private readonly clock: Clock,
@@ -123,6 +125,14 @@ export class AttentionTracker {
     return this.finished;
   }
 
+  /**
+   * Since its start the program neither finished a task nor was interrupted nor rang the bell: it
+   * rests because nobody gave it anything to do yet, not because the user stopped it.
+   */
+  get undisturbed(): boolean {
+    return !this.finished && !this.disturbed;
+  }
+
   output(bytes: number): void {
     // An open notice stays until the user looks.
     if (this.current === "attention" || this.stopping) return;
@@ -162,6 +172,7 @@ export class AttentionTracker {
    * with `endedBy` null, so nothing takes the interruption for finished work (messageQueue.ts).
    */
   interrupted(): void {
+    this.disturbed = true;
     if (this.current === "working") this.interrupting = true;
   }
 
@@ -220,6 +231,7 @@ export class AttentionTracker {
     this.interrupting = false;
     this.task = false;
     this.finished = false;
+    this.disturbed = false;
     this.set("idle");
   }
 
@@ -241,6 +253,7 @@ export class AttentionTracker {
   private alert(reason: AttentionReason): void {
     this.cancel();
     this.task = false;
+    this.disturbed = true;
     this.ending = reason;
     if (this.unnoticed()) this.set("idle");
     else this.set("attention", reason);

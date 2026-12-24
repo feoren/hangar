@@ -173,6 +173,7 @@ import {
   CLAIM_TIMEOUT_MS,
   deliverAutomatically,
   deliveryPatience,
+  emptyInputCounts,
   EMPTY_LINKS,
   groupOf,
   groupsWithRoom,
@@ -406,7 +407,7 @@ import {
   type MessageQueue,
   type QueuedMessage,
 } from "./messageQueue";
-import { looksLikeQuestion } from "./promptGuard";
+import { looksLikeQuestion, showsEmptyInput } from "./promptGuard";
 import { QueueDialog } from "./QueueDialog";
 import { StallMonitor, stallThresholdMs, wallClock } from "./stall";
 import { WaitMonitor, waitingIds, waitThresholdMs } from "./waitHint";
@@ -8285,8 +8286,9 @@ export function App() {
    * Delivers a link message on its own, with Enter, once its target went quiet after working and
    * nobody types there (links.ts `autoReadiness`, `deliverAutomatically`). Whatever stops it turns
    * it into a message that waits for a click, so nothing is lost or retried without end. The
-   * introduction to a session that never finished a task waits only a few seconds: it may show a
-   * trust dialog, which an Enter would answer (links.ts `deliveryPatience`). A draft of the
+   * introduction to a session that started new and never finished a task waits only a few seconds:
+   * it may show a trust dialog, which an Enter would answer (links.ts `deliveryPatience`). A
+   * resumed one gets it as soon as its empty input line shows (`showsEmptyInput`). A draft of the
    * person's in the target holds it as a card that says so, for as long as the draft stands; its
    * "Send" stops this delivery and sends it by hand (`pasteHeldLink`).
    */
@@ -8297,6 +8299,8 @@ export function App() {
     linkDeliveringIds.current.add(message.id);
     setDeliveringIds(new Set(linkDeliveringIds.current));
     const gone = () => terminals.get(message.to) !== terminal;
+    const resumed = () =>
+      stateRef.current.sessions.find((s) => s.id === message.to)?.resumed === true;
     let stopped = false;
     let ended: () => void = () => undefined;
     const done = new Promise<void>((resolve) => {
@@ -8329,6 +8333,11 @@ export function App() {
               atPromptRef.current,
               takenPromptsRef.current,
             ),
+            emptyInput:
+              emptyInputCounts(message, {
+                resumed: resumed(),
+                undisturbed: terminal.attention.undisturbed,
+              }) && showsEmptyInput(terminal.programLines()),
             ...terminal.personInput(),
           }),
           gone,
@@ -8365,7 +8374,7 @@ export function App() {
           cancelled: () =>
             stopped || !linkStateRef.current.messages.some((entry) => entry.id === message.id),
         },
-        deliveryPatience(message, terminal.attention.finishedTask),
+        deliveryPatience(message, terminal.attention.finishedTask, resumed()),
         BROADCAST_ENTER_DELAY_MS,
       );
       takenPromptsRef.current = afterDelivery(

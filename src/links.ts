@@ -666,8 +666,8 @@ export const TYPING_PAUSE_MS = 4000;
 /** How often an automatic delivery looks at its target again. */
 export const AUTO_POLL_MS = 250;
 /**
- * The introduction to a target that never finished a task waits this long for it to be ready,
- * then becomes a card (`deliveryPatience`).
+ * The introduction to a target that started new and never finished a task waits this long for it
+ * to be ready, then becomes a card (`deliveryPatience`).
  */
 export const INTRO_PATIENCE_MS = 5000;
 /**
@@ -704,6 +704,12 @@ export interface TargetFacts {
    * Claude Code): the attention state decides as before.
    */
   atPrompt?: boolean;
+  /**
+   * The screen ends in the agent's empty input line (promptGuard.ts `showsEmptyInput`). Set only
+   * for the introduction to a resumed session (`emptyInputCounts`), and counts only while the
+   * target rests: the line is empty during its work, too.
+   */
+  emptyInput?: boolean;
   /** Milliseconds since the person last typed there, `null` before any key. */
   typedAgoMs: number | null;
   /**
@@ -722,14 +728,17 @@ export interface TargetFacts {
  * delivery's Enter would send along. A target on screen turns "idle" instead of "attention" when
  * it goes quiet; its `endedBy` still says "quiet". When the agent's hooks report that its turn
  * ended (`atPrompt`), it is ready whatever its output does: a background sub-agent's progress
- * line keeps the state "working" while the prompt waits. Draft, typing, a question, a gate
- * decision and a reported dialog still win over that.
+ * line keeps the state "working" while the prompt waits. A target that rests without having
+ * worked is ready only when its screen shows the empty input line (`emptyInput`): a conversation
+ * resumed after a restart of Hangar. Draft, typing, a question, a gate decision and a reported
+ * dialog still win over both.
  */
 export function autoReadiness(facts: TargetFacts): "ready" | "wait" | "typing" | "draft" {
   if (facts.draft) return "draft";
   if (facts.typedAgoMs !== null && facts.typedAgoMs < TYPING_PAUSE_MS) return "typing";
   if (asksTheEnter(facts)) return "wait";
   if (facts.atPrompt === true) return "ready";
+  if (facts.state === "idle" && facts.emptyInput === true) return "ready";
   const quietAfterWork =
     facts.state === "attention"
       ? facts.reason === "quiet"
@@ -831,18 +840,34 @@ export interface AutoPatience {
  * target. So does an introduction to a target that finished a task already: the follow-up after
  * sessions joined or the roles changed must not interrupt its work and then turn into a card.
  * Only an introduction to a target that never finished a task waits a few seconds and then
- * becomes a card: such a session may show a trust dialog, which an Enter would answer.
+ * becomes a card: such a session may show a trust dialog, which an Enter would answer. One that
+ * resumed its conversation (`targetResumed`) gets the longer patience, because a group linked
+ * again right after a restart meets members that still load theirs.
  */
 export function deliveryPatience(
   message: Pick<LinkMessage, "fromName">,
   targetFinishedTask: boolean,
+  targetResumed = false,
 ): AutoPatience {
   const first = message.fromName === null && !targetFinishedTask;
   return {
     waitWhileWorking: !first,
-    patienceMs: first ? INTRO_PATIENCE_MS : MESSAGE_PATIENCE_MS,
+    patienceMs: first && !targetResumed ? INTRO_PATIENCE_MS : MESSAGE_PATIENCE_MS,
     typingPatienceMs: TYPING_PATIENCE_MS,
   };
+}
+
+/**
+ * Whether the empty input line may tell that the target is ready for `message`: only for an
+ * introduction to a session that resumed its conversation and that nobody used since
+ * (`AttentionTracker.undisturbed`). A session the person interrupted shows the same line, and a
+ * member's message must not set it to work again.
+ */
+export function emptyInputCounts(
+  message: Pick<LinkMessage, "fromName">,
+  target: { resumed: boolean; undisturbed: boolean },
+): boolean {
+  return message.fromName === null && target.resumed && target.undisturbed;
 }
 
 /** What an automatic delivery needs from the window and the backend (faked in tests). */
