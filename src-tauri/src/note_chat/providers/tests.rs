@@ -122,7 +122,12 @@ fn local(server: LocalServer, model: &str) -> Target {
     Target::Local {
         server,
         model: model.to_owned(),
+        base: String::new(),
     }
+}
+
+fn at(here: bool) -> impl Fn(LocalServer) -> (bool, String) {
+    move |_| (here, "http://server".to_owned())
 }
 
 /// Runs `target` to its end: the text and the end.
@@ -136,7 +141,13 @@ fn run(setup: &Setup, target: &Target, limits: Limits) -> (String, End) {
             content: Zeroizing::new("the prompt".to_owned()),
         },
     );
-    let end = setup.providers.answer(target, messages, &run);
+    let mut target = target.clone();
+    if let Target::Local { server, base, .. } = &mut target {
+        if base.is_empty() {
+            *base = setup.book.current().base(*server).to_owned();
+        }
+    }
+    let end = setup.providers.answer(&target, messages, &run);
     run.finish(end);
     let piece = run.next(0, Instant::now(), &mut || true).unwrap().unwrap();
     (piece.text.to_string(), piece.end.unwrap())
@@ -178,7 +189,7 @@ fn running_servers_offer_their_chat_models_only() {
     state.ollama.models[0].fit.level = FitLevel::Yellow;
     // Known from before, but not answering now.
     state.strata.models = state.ollama.models.clone();
-    let offers = local_offers(&state, |_| true);
+    let offers = local_offers(&state, at(true));
     let names: Vec<_> = offers.iter().map(|offer| offer.name.as_str()).collect();
     assert_eq!(names, ["qwen3:8b", "gemma"]);
     let first = &offers[0];
@@ -186,7 +197,7 @@ fn running_servers_offer_their_chat_models_only() {
     assert_eq!((first.fit, first.loaded), (Some(Fit::Slower), Some(true)));
     assert!(!first.network);
     // On another computer the light says nothing.
-    let far = local_offers(&state, |_| false);
+    let far = local_offers(&state, at(false));
     assert_eq!((far[0].network, far[0].fit), (true, Some(Fit::Unknown)));
 }
 
@@ -200,7 +211,7 @@ fn every_light_has_its_word() {
     ] {
         let mut state = state_of(LocalServer::Lmstudio, "m");
         state.lmstudio.models[0].fit.level = level;
-        assert_eq!(local_offers(&state, |_| true)[0].fit, Some(fit));
+        assert_eq!(local_offers(&state, at(true))[0].fit, Some(fit));
     }
 }
 
@@ -528,8 +539,10 @@ fn a_cancel_closes_the_connection() {
         .set(LocalServer::Lmstudio, Some(&server.base))
         .unwrap();
     let chat = crate::note_chat::NoteChat::new(Arc::new(setup.providers));
-    let model = chat.offers().models[0].id.clone();
-    let run = chat.start(&model, user("hi")).unwrap();
+    let offer = chat.offers().models.remove(0);
+    let run = chat
+        .start(&offer.id, &offer.destination, user("hi"))
+        .unwrap();
     wait_until("the request arrives", || !server.requests().is_empty());
     assert_eq!(server.hung_up.load(Ordering::SeqCst), 0);
     let from = Instant::now();
@@ -640,7 +653,7 @@ fn only_servers_known_to_refuse_a_long_text_say_so() {
         (LocalServer::Unsloth, false),
         (LocalServer::Magnitude, false),
     ] {
-        let offers = local_offers(&state_of(server, "m"), |_| true);
+        let offers = local_offers(&state_of(server, "m"), at(true));
         assert_eq!(offers[0].length_checked, checked, "{server:?}");
     }
 }
@@ -661,4 +674,66 @@ fn the_apps_cloud_client_refuses_plain_http() {
     let (_, end) = run(&setup, &target, patient());
     assert_eq!(end, End::Failed(Failure::Unreachable));
     assert!(server.requests().is_empty());
+}
+
+#[test]
+fn an_address_changed_after_the_start_gets_nothing() {
+    let server = ollama(|_, _| panic!("nothing may be sent"));
+    let setup = setup(state_of(LocalServer::Ollama, "m"), None);
+    setup
+        .book
+        .set(LocalServer::Ollama, Some(&server.base))
+        .unwrap();
+    let target = Target::Local {
+        server: LocalServer::Ollama,
+        model: "m".to_owned(),
+        base: "http://192.0.2.1:11434".to_owned(),
+    };
+    let (_, end) = run(&setup, &target, patient());
+    assert_eq!(end, End::Failed(Failure::Unreachable));
+    // A panic in the server's thread alone would look the same from here.
+    assert!(server.requests().is_empty());
+    let before = setup.providers.offers().models[0].destination.clone();
+    setup.book.set(LocalServer::Ollama, None).unwrap();
+    assert_ne!(setup.providers.offers().models[0].destination, before);
+}
+
+#[test]
+fn an_ollama_model_that_moved_to_the_cloud_gets_nothing() {
+    let server = ollama(|_, stream| reply(stream, 200, ""));
+    let mut setup = setup(state_of(LocalServer::Ollama, "m"), None);
+    setup
+        .book
+        .set(LocalServer::Ollama, Some(&server.base))
+        .unwrap();
+    let shown = state_of(LocalServer::Ollama, "m");
+    let mut now = shown.clone();
+    now.ollama.models = crate::local_llm::parse_ollama_tags(
+        br#"{"models":[{"name":"m","remote_host":"https://ollama.com"}]}"#,
+    )
+    .unwrap();
+    setup.providers.local = Box::new(move |fresh| if fresh { now.clone() } else { shown.clone() });
+    assert_eq!(setup.providers.offers().models.len(), 1);
+    let (_, end) = run(&setup, &local(LocalServer::Ollama, "m"), patient());
+    assert_eq!(end, End::Failed(Failure::Unreachable));
+    assert!(server.requests().is_empty());
+}
+
+#[test]
+fn a_key_ollama_refused_is_not_sent_again() {
+    let server = Server::fixed(401, "");
+    let kind = LocalServer::Ollama;
+    let setup = setup(state_of(kind, "m"), None);
+    setup.book.set(kind, Some(&server.base)).unwrap();
+    setup.providers.keys.set(kind, "secret").unwrap();
+    setup.book.bind_key(kind).unwrap();
+    for _ in 0..2 {
+        let (_, end) = run(&setup, &local(kind, "m"), patient());
+        assert_eq!(end, End::Failed(Failure::SignIn));
+    }
+    let requests = server.requests();
+    let keyed = requests
+        .iter()
+        .filter(|got| got.head.contains("authorization"));
+    assert_eq!(keyed.count(), 1);
 }

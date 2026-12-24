@@ -180,19 +180,26 @@ impl Providers {
         &self,
         server: LocalServer,
         model: &str,
+        named: &str,
         messages: &[Message],
         run: &Run,
     ) -> End {
         let Some(client) = &self.local_client else {
             return End::Failed(Failure::Unreachable);
         };
-        // Magnitude answers a name it does not know with another model, so its list is read anew.
-        if server.substitutes_unknown() && !offered(&(self.local)(true), server, model) {
+        // The list is read anew where a name may mean something else by now: Magnitude answers one
+        // it does not know with another model, and Ollama passes some on to its cloud.
+        let recheck = server.substitutes_unknown() || server == LocalServer::Ollama;
+        if recheck && !offered(&(self.local)(true), server, model) {
             return End::Failed(Failure::Unreachable);
         }
         // One snapshot for the address and for the key bound to it.
         let addresses = self.addresses.current();
         let base = addresses.base(server);
+        // Changed since the start: the text goes nowhere the other side has not seen.
+        if base != named {
+            return End::Failed(Failure::Unreachable);
+        }
         let key = self
             .keys
             .for_address(server, &addresses, base)
@@ -200,6 +207,9 @@ impl Providers {
         let (path, wire) = route(server);
         if wire == Wire::Ollama {
             if let Err(end) = ollama_refuses(client, base, key.as_ref().map(|k| k.as_str()), run) {
+                if key.is_some() && end == End::Failed(Failure::SignIn) {
+                    self.addresses.note_key_refused(server, base);
+                }
                 return end;
             }
         }
@@ -262,6 +272,7 @@ impl Backend for Providers {
                 "Claude",
                 &format!("Claude {}", capitalized(claude.model())),
                 claude.model(),
+                "claude",
                 Target::Claude,
             ));
         }
@@ -270,11 +281,17 @@ impl Backend for Providers {
                 CloudProvider::Openrouter.name(),
                 &label,
                 &id,
+                &self.openrouter_base,
                 Target::Openrouter { model: id.clone() },
             ));
         }
         let addresses = self.addresses.current();
-        let mut models = local_offers(&(self.local)(false), |server| addresses.is_local(server));
+        let mut models = local_offers(&(self.local)(false), |server| {
+            (
+                addresses.is_local(server),
+                addresses.base(server).to_owned(),
+            )
+        });
         let room = MAX_OFFERS - cloud.len();
         let truncated = models.len() > room;
         models.truncate(room);
@@ -288,7 +305,11 @@ impl Backend for Providers {
 
     fn answer(&self, target: &Target, messages: Vec<Message>, run: &Run) -> End {
         match target {
-            Target::Local { server, model } => self.answer_locally(*server, model, &messages, run),
+            Target::Local {
+                server,
+                model,
+                base,
+            } => self.answer_locally(*server, model, base, &messages, run),
             Target::Openrouter { model } => self.answer_by_openrouter(model, &messages, run),
             Target::Claude => match (&self.claude, self.claude_program(CHECK_WAIT)) {
                 (Some(claude), Ok(Some(program))) => claude.answer(&program, &messages, run),
@@ -361,22 +382,29 @@ fn new_enough(body: &[u8]) -> bool {
 
 fn offered(state: &LocalLlmState, server: LocalServer, model: &str) -> bool {
     let state = state.server(server);
-    state.running && state.models.iter().any(|entry| entry.id == model)
+    state.running
+        && state
+            .models
+            .iter()
+            .any(|entry| entry.id == model && chats(entry))
 }
 
 /// Every chat model of every server that answers, in the servers' order.
-fn local_offers(state: &LocalLlmState, here: impl Fn(LocalServer) -> bool) -> Vec<Offer> {
+fn local_offers(
+    state: &LocalLlmState,
+    address: impl Fn(LocalServer) -> (bool, String),
+) -> Vec<Offer> {
     LocalServer::ALL
         .into_iter()
         .filter(|server| state.server(*server).running)
         .flat_map(|server| {
-            let network = !here(server);
+            let (here, base) = address(server);
             state
                 .server(server)
                 .models
                 .iter()
                 .filter(|model| chats(model))
-                .map(move |model| local_offer(server, model, network))
+                .map(move |model| local_offer(server, model, !here, &base))
         })
         .collect()
 }
@@ -387,7 +415,7 @@ fn chats(model: &LocalModel) -> bool {
     model.chats && !model.id.to_ascii_lowercase().contains("embed")
 }
 
-fn local_offer(server: LocalServer, model: &LocalModel, network: bool) -> Offer {
+fn local_offer(server: LocalServer, model: &LocalModel, network: bool, base: &str) -> Offer {
     Offer {
         id: offer_id(server.name(), &model.id),
         name: shown_name(&model.label, &model.id),
@@ -404,14 +432,22 @@ fn local_offer(server: LocalServer, model: &LocalModel, network: bool) -> Offer 
         }),
         loaded: Some(model.loaded),
         length_checked: refuses_long(server),
+        destination: destination_id(server.name(), network, base),
         target: Target::Local {
             server,
             model: model.id.clone(),
+            base: base.to_owned(),
         },
     }
 }
 
-fn cloud_offer(source: &'static str, label: &str, model: &str, target: Target) -> Offer {
+fn cloud_offer(
+    source: &'static str,
+    label: &str,
+    model: &str,
+    base: &str,
+    target: Target,
+) -> Offer {
     Offer {
         id: offer_id(source, model),
         name: shown_name(label, model),
@@ -422,6 +458,7 @@ fn cloud_offer(source: &'static str, label: &str, model: &str, target: Target) -
         loaded: None,
         // OpenRouter with its compression off, Claude Code by its own report (`http`, `claude`).
         length_checked: true,
+        destination: destination_id(source, true, base),
         target,
     }
 }
@@ -443,6 +480,16 @@ pub fn offer_id(source: &str, model: &str) -> String {
     hasher.update(source.as_bytes());
     hasher.update([0]);
     hasher.update(model.as_bytes());
+    crate::hangar_note_channel::hex(&hasher.finalize()[..16])
+}
+
+/// Where a text goes, for the other side to compare and nothing else: it names no address. A
+/// plain digest, so whoever can try addresses could still find it.
+pub fn destination_id(source: &str, away: bool, base: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(source.as_bytes());
+    hasher.update([0, u8::from(away), 0]);
+    hasher.update(base.as_bytes());
     crate::hangar_note_channel::hex(&hasher.finalize()[..16])
 }
 

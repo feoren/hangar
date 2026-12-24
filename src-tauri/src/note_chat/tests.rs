@@ -36,9 +36,11 @@ pub(crate) fn offer(id: &str) -> Offer {
         fit: Some(Fit::Good),
         loaded: Some(true),
         length_checked: true,
+        destination: "here".to_owned(),
         target: Target::Local {
             server: crate::start_model::LocalServer::Ollama,
             model: id.to_owned(),
+            base: String::new(),
         },
     }
 }
@@ -262,7 +264,7 @@ fn the_text_arrives_in_order_and_an_old_cursor_reads_it_again() {
         }
         End::Finished
     }));
-    let run = chat.start("b", user("hi")).unwrap();
+    let run = chat.start("b", "here", user("hi")).unwrap();
     assert_eq!(run.len(), 32);
     tell.send("Grüße ").unwrap();
     let first = next(&chat, &run, 0);
@@ -292,7 +294,7 @@ fn the_text_arrives_in_order_and_an_old_cursor_reads_it_again() {
 #[test]
 fn a_poll_waits_only_as_long_as_asked_and_ends_with_its_client() {
     let chat = NoteChat::new(Fake::new(|_, _, run| hang(run)));
-    let run = chat.start("a", user("hi")).unwrap();
+    let run = chat.start("a", "here", user("hi")).unwrap();
     let from = Instant::now();
     let until = from + Duration::from_millis(150);
     let piece = chat.next(&run, 0, until, &mut || true).unwrap().unwrap();
@@ -317,7 +319,7 @@ fn a_full_buffer_holds_the_provider_back_and_nothing_is_lost() {
         }
         End::Finished
     }));
-    let run = chat.start("a", user("hi")).unwrap();
+    let run = chat.start("a", "here", user("hi")).unwrap();
     wait_until("the buffer fills", || {
         pushed.load(Ordering::SeqCst) == MAX_BUFFER_BYTES / 1000
     });
@@ -341,7 +343,7 @@ fn an_answer_longer_than_a_note_ends_as_length() {
             }
         }
     }));
-    let run = chat.start("a", user("hi")).unwrap();
+    let run = chat.start("a", "here", user("hi")).unwrap();
     let (text, end) = read_all(&chat, &run);
     assert_eq!(end, End::Length);
     let total = text.len() as u64;
@@ -355,7 +357,7 @@ fn a_cancel_ends_the_run_and_can_be_repeated() {
         hang(run)
     });
     let chat = NoteChat::new(Arc::clone(&fake) as Arc<dyn Backend>);
-    let run = chat.start("a", user("hi")).unwrap();
+    let run = chat.start("a", "here", user("hi")).unwrap();
     assert_eq!(next(&chat, &run, 0).text.as_str(), "half");
     chat.cancel(&run).unwrap();
     chat.cancel(&run).unwrap();
@@ -364,7 +366,7 @@ fn a_cancel_ends_the_run_and_can_be_repeated() {
     assert_eq!(chat.cancel("0"), Err(Refusal::UnknownRun));
     // One that finished stays finished.
     let done = NoteChat::new(Fake::new(|_, _, _| End::Finished));
-    let run = done.start("a", user("hi")).unwrap();
+    let run = done.start("a", "here", user("hi")).unwrap();
     assert_eq!(next(&done, &run, 0).end, Some(End::Finished));
     done.cancel(&run).unwrap();
     assert_eq!(next(&done, &run, 0).end, Some(End::Finished));
@@ -381,7 +383,7 @@ fn a_cancel_frees_a_provider_that_waits_for_a_full_buffer() {
         }
     });
     let chat = NoteChat::new(Arc::clone(&fake) as Arc<dyn Backend>);
-    let run = chat.start("a", user("hi")).unwrap();
+    let run = chat.start("a", "here", user("hi")).unwrap();
     thread::sleep(Duration::from_millis(100));
     chat.cancel(&run).unwrap();
     wait_until("the run ends", || fake.active.load(Ordering::SeqCst) == 0);
@@ -391,7 +393,7 @@ fn a_cancel_frees_a_provider_that_waits_for_a_full_buffer() {
 fn a_run_nobody_asks_for_ends_and_is_forgotten() {
     let fake = Fake::new(|_, _, run| hang(run));
     let chat = NoteChat::with_limits(Arc::clone(&fake) as Arc<dyn Backend>, quick());
-    let run = chat.start("a", user("hi")).unwrap();
+    let run = chat.start("a", "here", user("hi")).unwrap();
     // A waiting poll is somebody asking, however long it takes.
     let until = Instant::now() + Duration::from_millis(700);
     assert!(chat.next(&run, 0, until, &mut || true).unwrap().is_some());
@@ -408,7 +410,7 @@ fn a_run_ends_after_its_whole_time() {
         ..Limits::default()
     };
     let chat = NoteChat::with_limits(Fake::new(|_, _, run| hang(run)), limits);
-    let run = chat.start("a", user("hi")).unwrap();
+    let run = chat.start("a", "here", user("hi")).unwrap();
     assert_eq!(
         next(&chat, &run, 0).end,
         Some(End::Failed(Failure::TimedOut))
@@ -420,23 +422,26 @@ fn only_a_few_runs_at_once_and_only_known_models() {
     let fake = Fake::new(|_, _, run| hang(run));
     let chat = NoteChat::new(Arc::clone(&fake) as Arc<dyn Backend>);
     assert_eq!(
-        chat.start("c", user("hi")).err(),
+        chat.start("c", "here", user("hi")).err(),
         Some(Refusal::UnknownModel)
     );
     fake.complete.store(false, Ordering::SeqCst);
     assert_eq!(
-        chat.start("c", user("hi")).err(),
+        chat.start("c", "here", user("hi")).err(),
         Some(Refusal::Busy),
         "its check may still run"
     );
     let runs: Vec<String> = (0..MAX_RUNS)
-        .map(|_| chat.start("a", user("hi")).unwrap())
+        .map(|_| chat.start("a", "here", user("hi")).unwrap())
         .collect();
-    assert_eq!(chat.start("a", user("hi")).err(), Some(Refusal::Busy));
+    assert_eq!(
+        chat.start("a", "here", user("hi")).err(),
+        Some(Refusal::Busy)
+    );
     chat.cancel(&runs[0]).unwrap();
     assert_eq!(next(&chat, &runs[0], 0).end, Some(End::Cancelled));
     // An ended run holds no place, also while its end can still be read.
-    chat.start("a", user("hi")).unwrap();
+    chat.start("a", "here", user("hi")).unwrap();
 }
 
 #[test]
@@ -447,12 +452,15 @@ fn only_so_many_runs_are_remembered() {
     };
     let chat = NoteChat::with_limits(Fake::new(|_, _, _| End::Finished), limits);
     for _ in 0..MAX_REMEMBERED {
-        let run = chat.start("a", user("hi")).unwrap();
+        let run = chat.start("a", "here", user("hi")).unwrap();
         assert_eq!(next(&chat, &run, 0).end, Some(End::Finished));
     }
-    assert_eq!(chat.start("a", user("hi")).err(), Some(Refusal::Busy));
+    assert_eq!(
+        chat.start("a", "here", user("hi")).err(),
+        Some(Refusal::Busy)
+    );
     wait_until("they are forgotten", || lock(&chat.runs).is_empty());
-    chat.start("a", user("hi")).unwrap();
+    chat.start("a", "here", user("hi")).unwrap();
 }
 
 #[test]
@@ -475,20 +483,23 @@ fn cloud_starts_are_bounded_per_hour() {
 #[test]
 fn a_panic_in_a_way_ends_its_run() {
     let chat = NoteChat::new(Fake::new(|_, _, _| panic!("a test's panic")));
-    let run = chat.start("a", user("hi")).unwrap();
+    let run = chat.start("a", "here", user("hi")).unwrap();
     wait_until("the run is gone", || lock(&chat.runs).is_empty());
     assert_eq!(chat.cancel(&run), Err(Refusal::UnknownRun));
-    chat.start("a", user("hi")).unwrap();
+    chat.start("a", "here", user("hi")).unwrap();
 }
 
 #[test]
 fn stop_ends_every_run_and_takes_no_more() {
     let fake = Fake::new(|_, _, run| hang(run));
     let chat = NoteChat::new(Arc::clone(&fake) as Arc<dyn Backend>);
-    chat.start("a", user("hi")).unwrap();
-    chat.start("b", user("hi")).unwrap();
+    chat.start("a", "here", user("hi")).unwrap();
+    chat.start("b", "here", user("hi")).unwrap();
     wait_until("both run", || fake.active.load(Ordering::SeqCst) == 2);
     chat.stop();
     assert_eq!(fake.active.load(Ordering::SeqCst), 0);
-    assert_eq!(chat.start("a", user("hi")).err(), Some(Refusal::Busy));
+    assert_eq!(
+        chat.start("a", "here", user("hi")).err(),
+        Some(Refusal::Busy)
+    );
 }

@@ -25,7 +25,7 @@ fn begin(served: &Served) -> String {
     let reply = ask(
         served,
         CHAT_START_PATH,
-        &json!({"version":1,"model":"a","messages":prompt()}),
+        &json!({"version":1,"model":"a","target":"here","messages":prompt()}),
     );
     assert_eq!(reply.status, 200, "{reply:?}");
     let body = reply.json();
@@ -68,6 +68,7 @@ impl Backend for Shown {
             fit: Some(Fit::TooLarge),
             loaded: Some(false),
             length_checked: false,
+            destination: "aa".to_owned(),
             target: Target::Openrouter {
                 model: "C:/secret/path.gguf".to_owned(),
             },
@@ -105,9 +106,9 @@ fn models_show_what_the_contract_names_and_nothing_else() {
             200,
             json!({"version":1,"complete":false,"truncated":true,"models":[
                 {"id":"1f","name":"qwen3:8b","source":"Ollama","place":"local","network":false,
-                 "fit":"tooLarge","loaded":false,"lengthChecked":false},
+                 "fit":"tooLarge","loaded":false,"lengthChecked":false,"target":"aa"},
                 {"id":"2f","name":"Claude Haiku","source":"Claude","place":"cloud",
-                 "network":false,"lengthChecked":true}]})
+                 "network":false,"lengthChecked":true,"target":"aa"}]})
         )
     );
 }
@@ -232,8 +233,7 @@ fn a_run_nobody_fetches_is_unknown_afterwards() {
 fn every_wrong_request_has_its_code() {
     let served = chat(|_, _, run| hang(run));
     let run = begin(&served);
-    let start =
-        |model: &str, messages: Value| json!({"version":1,"model":model,"messages":messages});
+    let start = |model: &str, messages: Value| json!({"version":1,"model":model,"target":"here","messages":messages});
     let one = |role: &str, content: Value| json!([{"role":role,"content":content}]);
     let next =
         |cursor: Value, wait: u64| json!({"version":1,"run":run,"cursor":cursor,"waitMs":wait});
@@ -263,6 +263,12 @@ fn every_wrong_request_has_its_code() {
         (
             CHAT_START_PATH,
             json!({"version":1,"model":"a"}),
+            400,
+            "bad-request",
+        ),
+        (
+            CHAT_START_PATH,
+            json!({"version":1,"model":"a","messages":prompt()}),
             400,
             "bad-request",
         ),
@@ -336,7 +342,7 @@ fn a_whole_note_fits_and_more_is_refused_unread() {
         End::Finished
     });
     let body = |length: usize| {
-        json!({"version":1,"model":"a","messages":[
+        json!({"version":1,"model":"a","target":"here","messages":[
             {"role":"user","content":"\n".repeat(length - 1) + "x"}]})
         .to_string()
     };
@@ -378,7 +384,7 @@ fn chat_takes_the_channels_token_only() {
 fn a_third_run_is_busy_until_one_ends() {
     let served = chat(|_, _, run| hang(run));
     let (first, _) = (begin(&served), begin(&served));
-    let body = json!({"version":1,"model":"a","messages":prompt()});
+    let body = json!({"version":1,"model":"a","target":"here","messages":prompt()});
     let reply = ask(&served, CHAT_START_PATH, &body);
     assert_eq!(reply.refused(), (503, "busy".to_owned()));
     assert!(reply.json().get("retryMs").is_none());
@@ -394,7 +400,7 @@ fn too_many_starts_in_a_minute_say_when_to_come_back() {
         let run = begin(&served);
         last(&served, &run);
     }
-    let body = json!({"version":1,"model":"a","messages":prompt()});
+    let body = json!({"version":1,"model":"a","target":"here","messages":prompt()});
     let reply = ask(&served, CHAT_START_PATH, &body);
     assert_eq!(reply.refused(), (503, "busy".to_owned()));
     let wait = reply.json()["retryMs"].as_u64().unwrap();
@@ -416,12 +422,12 @@ fn cloud_models_have_a_limit_per_hour_and_local_ones_do_not() {
     // Past the channel's own limit per minute, which is not the one tested here.
     for _ in 0..crate::note_chat::CLOUD_STARTS {
         wait_until("a place is free", || {
-            chat.start("cloud", crate::note_chat::tests::user("hi"))
+            chat.start("cloud", "here", crate::note_chat::tests::user("hi"))
                 .is_ok()
         });
     }
     thread::sleep(Duration::from_millis(300));
-    let body = |model: &str| json!({"version":1,"model":model,"messages":prompt()});
+    let body = |model: &str| json!({"version":1,"model":model,"target":"here","messages":prompt()});
     let reply = ask(&served, CHAT_START_PATH, &body("cloud"));
     assert_eq!(reply.refused(), (503, "busy".to_owned()));
     assert_eq!(reply.json()["retryMs"], crate::note_chat::MAX_RETRY_MS);
@@ -514,4 +520,15 @@ fn an_older_side_sees_the_channel_it_knows() {
         models.json(),
         json!({"version":1,"models":[],"complete":true,"truncated":false})
     );
+}
+
+#[test]
+fn a_start_for_another_destination_sends_nothing() {
+    let served = chat(|_, _, _| panic!("nothing may be sent"));
+    let reply = ask(
+        &served,
+        CHAT_START_PATH,
+        &json!({"version":1,"model":"a","target":"0000","messages":prompt()}),
+    );
+    assert_eq!(reply.refused(), (409, "target-changed".to_owned()));
 }

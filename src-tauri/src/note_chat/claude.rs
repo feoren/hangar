@@ -14,7 +14,8 @@
 //!   hook is reported once it has started, so the run ends after that, and one on SessionEnd is
 //!   never seen.
 //! - Not offered below the measured version, through a `.cmd` launcher (cmd.exe would read the
-//!   arguments), without a sign-in, or while an administrator's settings for Claude Code lie on this
+//!   arguments), without a sign-in, while a variable sends its requests elsewhere ([`redirects`]:
+//!   the list would still say Claude), or while an administrator's settings for Claude Code lie on this
 //!   computer: their hooks and servers cannot be switched off. Such settings sent by the
 //!   organization's server are not seen here.
 //! - One process per answer in a Job Object (a process group elsewhere), in Hangar's own empty
@@ -129,7 +130,7 @@ impl Claude {
     /// The program, if it may answer notes right now. Starts it twice for a moment (version,
     /// sign-in) and sends nothing to a model.
     pub fn ready(&self) -> Option<PathBuf> {
-        if (self.administrated)() {
+        if (self.administrated)() || redirected() {
             return None;
         }
         let path = std::env::var_os("PATH");
@@ -179,8 +180,8 @@ fn empty_folder(folder: &Path) -> Option<PathBuf> {
 }
 
 /// Variables with which Claude Code sends or writes the conversation to a second place: its
-/// telemetry, debug logs and recordings (names from the 2.1.357 program). Where the model itself is
-/// reached (`ANTHROPIC_...`) stays the person's choice.
+/// telemetry, debug logs and recordings (names from the 2.1.357 program). Variables that move the
+/// model itself elsewhere are not removed but close this way ([`redirects`]).
 fn copies_the_text(name: &str) -> bool {
     const NAMES: [&str; 13] = [
         "CLAUDE_CODE_ENABLE_TELEMETRY",
@@ -200,6 +201,31 @@ fn copies_the_text(name: &str) -> bool {
     // Windows takes a name in any case.
     let name = name.to_ascii_uppercase();
     NAMES.contains(&name.as_str()) || name.starts_with("OTEL_LOG_")
+}
+
+/// Whether Hangar's own environment, which the program inherits, sends its requests elsewhere.
+fn redirected() -> bool {
+    std::env::vars_os()
+        .any(|(name, value)| redirects(&name.to_string_lossy(), &value.to_string_lossy()))
+}
+
+/// Whether the variable makes Claude Code ask another address or provider than Anthropic's own.
+/// By pattern, so that a new provider's variable closes the way too.
+fn redirects(name: &str, value: &str) -> bool {
+    const OFFICIAL: &str = "https://api.anthropic.com";
+    // Windows takes a name in any case.
+    let name = name.to_ascii_uppercase();
+    let value = value.trim().trim_end_matches('/');
+    if value.is_empty() || value.eq_ignore_ascii_case(OFFICIAL) {
+        return false;
+    }
+    if let Some(what) = name.strip_prefix("CLAUDE_CODE_USE_") {
+        let switched_off = value == "0" || value.eq_ignore_ascii_case("false");
+        return !switched_off && !matches!(what, "POWERSHELL_TOOL" | "COWORK_PLUGINS");
+    }
+    let ends = |ends: &[&str]| ends.iter().any(|end| name.ends_with(end));
+    (name.starts_with("ANTHROPIC_") && ends(&["_BASE_URL", "_SOCKET", "_API_HOST"]))
+        || (name.starts_with("CLAUDE_CODE_") && ends(&["_GATEWAY", "_CODE_API_BASE_URL"]))
 }
 
 /// The program with a session's environment ([`crate::child_env`]) and no window.

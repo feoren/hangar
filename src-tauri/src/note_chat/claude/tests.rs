@@ -551,6 +551,7 @@ fn builds_the_command() {
     assert!(removed("CLAUDE_CODE_ENABLE_TELEMETRY"));
     assert!(removed("OTEL_LOG_USER_PROMPTS"));
     assert!(!removed("ANTHROPIC_BASE_URL"));
+    assert!(redirected());
 }
 
 #[test]
@@ -585,6 +586,38 @@ fn no_variable_sends_the_text_to_a_second_place() {
         .unwrap();
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+}
+
+#[test]
+fn a_variable_that_moves_the_model_elsewhere_closes_the_way() {
+    for (name, value) in [
+        ("ANTHROPIC_BASE_URL", "http://127.0.0.1:9"),
+        ("anthropic_base_url", "https://proxy.example"),
+        ("ANTHROPIC_BASE_URL", "https://api.anthropic.com.example"),
+        ("ANTHROPIC_VERTEX_BASE_URL", "https://proxy.example"),
+        ("ANTHROPIC_UNIX_SOCKET", "/run/model.sock"),
+        ("CLAUDE_CODE_USE_BEDROCK", "1"),
+        ("CLAUDE_CODE_USE_VERTEX", "true"),
+        ("CLAUDE_CODE_USE_SOMETHING_NEW", "1"),
+        ("CLAUDE_CODE_USE_GATEWAY", "1"),
+        ("CLAUDE_CODE_HOST_GATEWAY", "https://proxy.example"),
+        ("CLAUDE_CODE_API_BASE_URL", "https://proxy.example"),
+    ] {
+        assert!(redirects(name, value), "{name}={value}");
+    }
+    for (name, value) in [
+        ("ANTHROPIC_BASE_URL", ""),
+        ("ANTHROPIC_BASE_URL", "https://api.anthropic.com/"),
+        ("ANTHROPIC_API_KEY", "key"),
+        ("ANTHROPIC_MODEL", "x"),
+        ("CLAUDE_CODE_USE_BEDROCK", "0"),
+        ("CLAUDE_CODE_USE_VERTEX", "False"),
+        ("CLAUDE_CODE_USE_POWERSHELL_TOOL", "1"),
+        ("HTTPS_PROXY", "http://proxy.example"),
+        ("PATH", "x"),
+    ] {
+        assert!(!redirects(name, value), "{name}={value}");
+    }
 }
 
 #[test]

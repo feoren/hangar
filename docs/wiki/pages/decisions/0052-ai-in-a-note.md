@@ -36,8 +36,8 @@ A note is text from outside. Whatever it says must not start anything.
 
 | Route | Request | Answer |
 | --- | --- | --- |
-| `chat/models` | `version` | `models` (`id`, `name`, `source`, `place`, `network`, `fit`, `loaded`, `lengthChecked`), `complete`, `truncated` |
-| `chat/start` | `version`, `model`, `messages` (`role`, `content`) | `run` |
+| `chat/models` | `version` | `models` (`id`, `name`, `source`, `place`, `network`, `fit`, `loaded`, `lengthChecked`, `target`), `complete`, `truncated` |
+| `chat/start` | `version`, `model`, `target`, `messages` (`role`, `content`) | `run` |
 | `chat/next` | `version`, `run`, `cursor` or `null`, `waitMs` | `cursor`, `text`, `done`, then `reason`, `code` |
 | `chat/cancel` | `version`, `run` | `ok` |
 
@@ -51,6 +51,7 @@ these routes, beside the channel's own:
 | `invalid` | 400 | more than 64 messages or none, an empty message, a `system` message that is not the first, a last message that is not the user's, a `cursor` this run cannot be read from, `waitMs` above the limit |
 | `unknown-model` | 404 | `chat/start`: no such model in a complete list |
 | `unknown-run` | 404 | `chat/next`, `chat/cancel`: never started, or forgotten 30 s after the last poll |
+| `target-changed` | 409 | `chat/start`: the model now goes elsewhere than `target` names; nothing was sent |
 | `busy` with `retryMs` | 503 | `chat/start`: 20 starts in a minute, or 60 with a cloud model in an hour |
 | `busy` without `retryMs` | 503 | `chat/start`: two answers running, 32 runs remembered, a model that is not in a list with `complete: false`, or both body slots taken; `chat/next`: four polls waiting |
 
@@ -60,9 +61,16 @@ these routes, beside the channel's own:
   (`network: true`). `fit` and `loaded` are absent for cloud models.
 - `id` stays the same when a server's address in Settings moves to another computer. Hangar Note must
   therefore read `chat/models` anew before each start and show `network` from that answer.
+- `network: true` means another computer, which may also be one on the internet, and the way there may
+  be plain HTTP. Hangar Note must not promise that the text stays in the person's own network.
 - `complete: false`: a cloud way is still being checked (at most 3 s are waited for it).
 - `truncated: true`: there are more than 100 models (`MAX_OFFERS`). The local ones at the end are left
   out, never a cloud one.
+- `target`: an opaque name of where a text for this model goes (source, place and the address
+  used). `chat/start` must name it as the list showed it. A local run also checks the address
+  again right before it sends; if it changed, the run ends as `failed` with `unreachable` and nothing
+  was sent. For Claude Code it is fixed, because it is offered only while it asks Anthropic itself. It is a truncated digest: it shows no address, but it is no secret
+  from someone who can try addresses.
 - `lengthChecked: true`: a prompt that does not fit ends as `too-long`. `false`: the server may cut it
   without a word, as far as is known (Llama, LM Studio, Strata, Unsloth, Magnitude); Hangar Note should warn
   before it sends a long note there.
@@ -93,7 +101,7 @@ from b6800 on, but older ones may cut silently (up to b6100 by default, b6300 to
 
 | Source | Models | Way |
 | --- | --- | --- |
-| Ollama | all that answer text on this server | `/api/chat` |
+| Ollama | all that answer text on this server, asked again before each run | `/api/chat` |
 | LM Studio, Llama, Strata, Unsloth | all of a running server | `/v1/chat/completions` |
 | Magnitude | the same | `/inference/v1/chat/completions`, only a model its fresh list names |
 | OpenRouter | one, the first listed of `OPENROUTER_MODELS` | with the stored key, `max_tokens` 16384 |
@@ -109,13 +117,14 @@ group per run. The start report must name no tool and no MCP server before a wor
 hook, a tool or `compacting` ends the run, so a later version that behaves otherwise fails closed.
 This is a second lock: with `--include-hook-events` a hook is reported once it has started, so the run
 ends only after that, and a hook on SessionEnd is never seen. Telemetry, debug and recording
-variables are taken out of its environment, since they would send or write the text to a second place;
-`ANTHROPIC_...` stays. Streamed text counts once the program repeats it in its `assistant` line, one per
+variables are taken out of its environment, since they would send or write the text to a second place.
+A variable that moves the model itself elsewhere (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK` and
+their like) closes this way, since the list would still say Claude. Streamed text counts once the program repeats it in its `assistant` line, one per
 block: it reports an answer that broke off as a success, with its second try behind the broken text
 ([[claude-broken-stream-measurement]]). Text left over, a different repetition or no text at all is
 `provider`; an answer that came without a stream is passed on whole; going on after `max_tokens` is
 left alone; a refusal ends as `rejected` at once. Not
-offered below 2.1.357, through a `.cmd` launcher, without a sign-in, or while administrator settings
+offered below 2.1.357, with such a variable, through a `.cmd` launcher, without a sign-in, or while administrator settings
 for Claude Code lie on the computer or cannot be ruled out (checked again before each run).
 
 **HTTP:** no redirects; local servers only at the address in Settings and without a proxy, their

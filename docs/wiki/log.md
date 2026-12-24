@@ -2875,3 +2875,8 @@ Pages changed: [[0052-ai-in-a-note]] (new), [[claude-locked-print-measurement]] 
 Seventeen answers against a fake provider: a broken answer is reported as a success. Read how llama.cpp and
 OpenRouter treat a prompt that is too long. The contract names every refusal, `truncated` and `lengthChecked`.
 Pages changed: [[claude-broken-stream-measurement]] (new), [[0052-ai-in-a-note]], [[overview]], index, glossary.
+
+## [2026-12-24] update | A note's text goes only where the list said
+`chat/models` names a `target` per model and `chat/start` must repeat it; an address changed in between is
+refused as `target-changed`, or ends the run as `unreachable` right before sending.
+Pages changed: [[0052-ai-in-a-note]].

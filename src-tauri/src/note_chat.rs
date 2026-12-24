@@ -147,6 +147,9 @@ pub struct Offer {
     /// A prompt that does not fit ends as [`Failure::TooLong`]. `false`: this server may cut it
     /// without a word, as far as is known.
     pub length_checked: bool,
+    /// Where a text sent to this model goes, as an opaque name ([`providers::destination_id`]):
+    /// it changes with the place and the address.
+    pub destination: String,
     pub target: Target,
 }
 
@@ -156,6 +159,8 @@ pub enum Target {
     Local {
         server: crate::start_model::LocalServer,
         model: String,
+        /// The address the destination was named for; nothing is sent to another.
+        base: String,
     },
     Openrouter {
         model: String,
@@ -458,6 +463,8 @@ impl Backend for NoBackend {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
     UnknownModel,
+    /// The model goes elsewhere than the start named.
+    TargetChanged,
     UnknownRun,
     Busy,
     /// [`CLOUD_STARTS`] are used up: ask again after this many milliseconds.
@@ -498,7 +505,12 @@ impl NoteChat {
     }
 
     /// Starts an answer on a thread of its own and returns the run's id.
-    pub fn start(&self, model: &str, messages: Vec<Message>) -> Result<String, Refusal> {
+    pub fn start(
+        &self,
+        model: &str,
+        destination: &str,
+        messages: Vec<Message>,
+    ) -> Result<String, Refusal> {
         let offers = self.backend.offers();
         let unknown = if offers.complete {
             Refusal::UnknownModel
@@ -511,6 +523,9 @@ impl NoteChat {
             .into_iter()
             .find(|offer| offer.id == model)
             .ok_or(unknown)?;
+        if offer.destination != destination {
+            return Err(Refusal::TargetChanged);
+        }
         let id = new_run_id().ok_or(Refusal::Internal)?;
         let run = Arc::new(Run::new(self.limits));
         {

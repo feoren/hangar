@@ -209,6 +209,7 @@ pub enum ErrorCode {
     // The chat routes (ADR 0052).
     UnknownModel,
     UnknownRun,
+    TargetChanged,
 }
 
 impl ErrorCode {
@@ -250,6 +251,7 @@ impl ErrorCode {
             Self::NotOld => "not-old",
             Self::UnknownModel => "unknown-model",
             Self::UnknownRun => "unknown-run",
+            Self::TargetChanged => "target-changed",
         }
     }
 
@@ -280,7 +282,8 @@ impl ErrorCode {
             | Self::UnknownKey
             | Self::OldKey
             | Self::NotSeen
-            | Self::NotOld => Status::Conflict,
+            | Self::NotOld
+            | Self::TargetChanged => Status::Conflict,
             Self::LengthRequired => Status::LengthRequired,
             Self::TooLarge => Status::PayloadTooLarge,
             Self::UnsupportedMediaType => Status::UnsupportedMediaType,
@@ -1957,6 +1960,7 @@ impl From<ChatRefusal> for TeamFail {
             }
             ChatRefusal::UnknownModel => ErrorCode::UnknownModel,
             ChatRefusal::UnknownRun => ErrorCode::UnknownRun,
+            ChatRefusal::TargetChanged => ErrorCode::TargetChanged,
             ChatRefusal::Busy => ErrorCode::Busy,
             ChatRefusal::Cursor => ErrorCode::Invalid,
             ChatRefusal::Internal => ErrorCode::Internal,
@@ -1979,6 +1983,8 @@ struct ChatStartBody {
     #[allow(dead_code)]
     version: u64,
     model: String,
+    /// `target` of the model as the list showed it.
+    target: String,
     messages: Vec<ChatMessageIn>,
 }
 
@@ -2014,6 +2020,7 @@ struct ChatModelOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     loaded: Option<bool>,
     length_checked: bool,
+    target: &'a str,
 }
 
 impl<'a> From<&'a note_chat::Offer> for ChatModelOut<'a> {
@@ -2027,6 +2034,7 @@ impl<'a> From<&'a note_chat::Offer> for ChatModelOut<'a> {
             fit: offer.fit,
             loaded: offer.loaded,
             length_checked: offer.length_checked,
+            target: &offer.destination,
         }
     }
 }
@@ -2129,7 +2137,7 @@ impl Server {
             }
             rate.recent.push_back(now);
         }
-        let run = self.chat.start(&body.model, messages)?;
+        let run = self.chat.start(&body.model, &body.target, messages)?;
         Ok(team_json(&ChatStartOut {
             version: MESSAGE_VERSION,
             run: &run,
