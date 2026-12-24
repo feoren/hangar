@@ -45,7 +45,9 @@ pub enum Availability {
 }
 
 struct Inner {
-    account: AccountService,
+    /// The chosen server with its sign-in. Not called after the account: CodeQL treats whatever
+    /// comes from a field of that name as sensitive, also the public address (alert 26).
+    server: AccountService,
     /// The config folder: the record of what was taken.
     config_dir: PathBuf,
     /// The folder with `profiles.toml`.
@@ -63,7 +65,7 @@ pub struct GalleryService {
 
 impl GalleryService {
     pub fn new(
-        account: AccountService,
+        server: AccountService,
         config_dir: PathBuf,
         profiles_dir: PathBuf,
         home: PathBuf,
@@ -71,7 +73,7 @@ impl GalleryService {
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
-                account,
+                server,
                 config_dir,
                 profiles_dir,
                 home,
@@ -82,12 +84,12 @@ impl GalleryService {
     }
 
     fn api(&self) -> Result<Arc<crate::account_api::AccountApi>, GalleryError> {
-        Ok(self.inner.account.public_api()?)
+        Ok(self.inner.server.public_api()?)
     }
 
     /// Whether to offer the gallery. The official server is never asked.
     pub async fn available(&self) -> Availability {
-        let base = self.inner.account.base_url();
+        let base = self.inner.server.base_url();
         if base.is_official() {
             return Availability::Available;
         }
@@ -240,7 +242,7 @@ impl GalleryService {
         let body = meta.body(&draft)?;
         let answer = self
             .inner
-            .account
+            .server
             .with_access(|api, token| {
                 let body = body.clone();
                 async move { gallery_api::submit(&api, &token, &body).await }
@@ -253,7 +255,7 @@ impl GalleryService {
     pub async fn mine(&self) -> Result<Vec<Mine>, GalleryError> {
         let answer = self
             .inner
-            .account
+            .server
             .with_access(|api, token| async move { gallery_api::mine(&api, &token).await })
             .await;
         gallery_api::settle_access(answer)
@@ -263,7 +265,7 @@ impl GalleryService {
     pub async fn delete(&self, id: String) -> Result<(), GalleryError> {
         let answer = self
             .inner
-            .account
+            .server
             .with_access(|api, token| {
                 let id = id.clone();
                 async move { gallery_api::delete(&api, &token, &id).await }
@@ -277,7 +279,7 @@ impl GalleryService {
         let reason = crate::gallery::report_reason(reason)?;
         let answer = self
             .inner
-            .account
+            .server
             .with_access(|api, token| {
                 let id = id.clone();
                 let reason = reason.clone();

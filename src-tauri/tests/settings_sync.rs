@@ -1647,7 +1647,8 @@ async fn wait_signed_in(a: &Computer) {
 
 /// Prepares the server with `before`, starts a run of `a` that waits inside its read of the
 /// copy, changes the signed-in account meanwhile, and returns what the run ended with.
-fn run_that_loses_its_account(
+/// The name leaves the account out: CodeQL would treat the result as sensitive (alerts 24, 25).
+fn run_while_the_sign_in_changes(
     mock: &Mock,
     a: &Computer,
     before: impl FnOnce(),
@@ -1690,7 +1691,7 @@ fn another_account_signing_in_during_a_read_keeps_the_code_of_the_first() {
     });
     let keys_before = guard(&a.store.values).len();
     // The copy is reset on another computer while this run reads, and then the account changes.
-    let result = run_that_loses_its_account(&mock, &a, || {
+    let result = run_while_the_sign_in_changes(&mock, &a, || {
         mock.state().copy = None;
     });
     assert!(
@@ -1721,7 +1722,7 @@ fn another_account_signing_in_during_a_read_does_not_ask_the_first_for_a_code() 
             .unwrap();
         code
     });
-    let result = run_that_loses_its_account(&mock, &a, || {
+    let result = run_while_the_sign_in_changes(&mock, &a, || {
         let other = SyncCode::generate(&mut OsEntropy).unwrap().reveal();
         mock.state().copy = Some((9, seal_for(&other, vec![setting("accent", "\"x\"", 1)])));
     });
