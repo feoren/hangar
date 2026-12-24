@@ -1770,14 +1770,16 @@ fn a_restart_after_a_resumed_session_was_quit_starts_a_new_conversation() {
 }
 
 #[test]
-fn a_restart_after_the_user_ended_a_resumed_session_starts_a_new_conversation() {
+fn a_restart_after_the_user_ended_a_resumed_session_resumes_the_same_conversation() {
     let profile = declining_profile(true, 1);
     let manager = SessionManager::new(vec![profile], Vec::new(), common::home());
     let (id, rx) = restore_stored(&manager);
     manager.kill(id).unwrap();
     collect_until_exit(&manager, id, &rx);
     wait_for_status(&manager, id, Status::Exited);
-    assert_starts_new(&restart_to_end(&manager, id));
+    let restarted = restart_to_end(&manager, id);
+    assert!(restarted.0.resumed);
+    assert_resumes_stored(&restarted);
 }
 
 #[test]
