@@ -1549,10 +1549,7 @@ impl NotesStore {
             if !create {
                 return Ok(None);
             }
-            if entry_exists(&dir) {
-                return Err(NotesError::InvalidFolder("not a plain folder"));
-            }
-            create_private_dir(&dir).map_err(io_error(&dir))?;
+            Self::ensure_scope_dir(&dir)?;
         }
         let lock = ScopeLock::acquire(&dir, LOCK_TIMEOUT)
             .map_err(|error| NotesError::of_lock(&dir.join(crate::notes_lock::LOCK_FILE), error))?;
@@ -1934,6 +1931,16 @@ impl NotesStore {
             }
         }
         Ok(NoteDelete::Deleted)
+    }
+
+    /// The scope's folder, created if needed; a link or a file in its place is refused. Existence
+    /// comes first: asked the other way round, a folder another app creates in between counted as
+    /// "exists, but was no folder a moment ago" and was refused.
+    fn ensure_scope_dir(dir: &Path) -> Result<(), NotesError> {
+        if entry_exists(dir) && !is_real_dir(dir) {
+            return Err(NotesError::InvalidFolder("not a plain folder"));
+        }
+        create_private_dir(dir).map_err(io_error(dir))
     }
 
     /// The scope's trash folder, created if needed; a link in its place is refused.
@@ -3602,6 +3609,27 @@ mod tests {
         // Every entry kept the ID its creator handed out, so no file was adopted anew.
         let meta = json_of(&scope_dir(&t, &folder).join(META_FILE));
         assert_eq!(meta["notes"].as_array().unwrap().len(), 2 * EACH);
+    }
+
+    /// Two apps that write the first note of a scope at the same moment both create its folder.
+    /// The one that comes second must use it, not report "not a plain folder".
+    #[test]
+    fn a_scope_folder_created_meanwhile_is_used() {
+        const ROUNDS: usize = 2000;
+        let t = TempNotes::new("first-note");
+        let start = Arc::new(std::sync::Barrier::new(2));
+        let writers = [(); 2].map(|()| {
+            let (root, start) = (t.1.clone(), Arc::clone(&start));
+            std::thread::spawn(move || {
+                (0..ROUNDS)
+                    .filter(|round| {
+                        start.wait();
+                        NotesStore::ensure_scope_dir(&root.join(round.to_string())).is_err()
+                    })
+                    .count()
+            })
+        });
+        assert_eq!(writers.map(|writer| writer.join().unwrap()), [0, 0]);
     }
 
     const CHILD_ROOT: &str = "HANGAR_TEST_NOTES_CHILD_ROOT";
