@@ -483,6 +483,18 @@ describe("conversation id", () => {
     ).toBe(state);
   });
 
+  it("follows the program into another conversation and stays resumed", () => {
+    const state: SessionsState = { sessions: [claude(1), session(2)], activeId: 1 };
+    const next = sessionsReducer(state, {
+      type: "conversationChanged",
+      id: 1,
+      cliSessionId: Y,
+      subAgents: true,
+    });
+    expect(next.sessions[0]).toEqual({ ...claude(1), cliSessionId: Y });
+    expect(next.sessions[1]).toBe(state.sessions[1]);
+  });
+
   it("takes the new id of a restart and keeps the marker", () => {
     const state = sessionsReducer(
       { sessions: [claude(1)], activeId: 1 },

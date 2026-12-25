@@ -123,6 +123,14 @@ pub enum SessionEvent {
         cli_session_id: Option<String>,
         sub_agents: bool,
     },
+    /// The program went on to another conversation in the same process (Claude Code's `/clear` or
+    /// `/resume`, [`SessionManager::adopt_conversation`]). The frontend stores both values like
+    /// those from `SessionInfo`; nothing else about the session changes.
+    #[serde(rename_all = "camelCase")]
+    Conversation {
+        cli_session_id: String,
+        sub_agents: bool,
+    },
 }
 
 /// What the agent gate (`gate_service.rs`) adds to one process start of an agent session.
@@ -517,6 +525,8 @@ struct Runtime {
     gate: GateStatus,
     /// Hangar's status line runs inside this process's program, copied like `gate`.
     status_line: bool,
+    /// Where this process's events go, for those that do not come from its output.
+    sink: Arc<dyn EventSink>,
 }
 
 impl Runtime {
@@ -2404,6 +2414,38 @@ impl SessionManager {
         Ok(())
     }
 
+    /// The program of session `id` now runs the conversation `cli_session_id`, as its own prompt
+    /// hook says: `/clear` starts a new one in the same process, `/resume` takes up another.
+    /// Everything that follows the conversation (context, costs, sub-agents, resuming) goes on
+    /// with it. Ignored: anything but a UUID, a program that resumes no conversation by its id, a
+    /// session without a running process, and an id another session runs under.
+    pub fn adopt_conversation(&self, id: SessionId, cli_session_id: &str) {
+        let Ok(cli_session_id) = cli_session::validate(cli_session_id) else {
+            return;
+        };
+        let mut sessions = lock(&self.shared.sessions);
+        if cli_session_in_use(&sessions, &cli_session_id) {
+            return;
+        }
+        let Some(entry) = sessions.get_mut(&id) else {
+            return;
+        };
+        let Some(runtime) = &entry.runtime else {
+            return;
+        };
+        if entry.agent.profile.resume_id_args().is_none() {
+            return;
+        }
+        let sink = Arc::clone(&runtime.sink);
+        set_cli_session(&mut entry.info, &entry.agent, Some(cli_session_id.clone()));
+        let sub_agents = entry.info.sub_agents;
+        drop(sessions);
+        sink.emit(SessionEvent::Conversation {
+            cli_session_id,
+            sub_agents,
+        });
+    }
+
     pub fn rename(&self, id: SessionId, title: &str) -> Result<SessionInfo, ManagerError> {
         let title = session_title(title)?;
         let mut sessions = lock(&self.shared.sessions);
@@ -3035,6 +3077,7 @@ fn spawn(
     let shared_batch = Arc::clone(shared);
     let flow_batch = Arc::clone(&flow);
     let resume = launch.resume;
+    let events = Arc::clone(&sink);
     spawn_thread(format!("pty-batch-{id}"), move || {
         let (code, exited_at) = batch_loop(&rx, &flow_batch, sink.as_ref());
         let failed_fast = exited_at.is_some_and(|at| at.duration_since(started) < RESUME_WINDOW)
@@ -3054,6 +3097,7 @@ fn spawn(
         flow,
         gate: gate_status,
         status_line,
+        sink: events,
     })
 }
 
@@ -5208,6 +5252,7 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
             flow: Arc::clone(&flow),
             gate,
             status_line: false,
+            sink: Arc::new(|_| {}),
         };
         (runtime, flow, kills, input_rx)
     }
@@ -5332,6 +5377,14 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
             }),
             serde_json::json!({ "type": "resumeFallback", "code": null, "cliSessionId": null,
                 "subAgents": false })
+        );
+        assert_eq!(
+            json(SessionEvent::Conversation {
+                cli_session_id: "0f8fad5b-d9cb-469f-a165-70867728950e".into(),
+                sub_agents: true,
+            }),
+            serde_json::json!({ "type": "conversation",
+                "cliSessionId": "0f8fad5b-d9cb-469f-a165-70867728950e", "subAgents": true })
         );
         assert_eq!(
             json(SessionEvent::Exit { code: Some(0) }),

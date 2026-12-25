@@ -189,6 +189,8 @@ export class SessionTerminal {
    */
   fallback: SessionFallback | undefined = undefined;
   onFallback: ((fallback: SessionFallback) => void) | null = null;
+  /** The program went on to another conversation (`/clear`, `/resume`). */
+  onConversation: ((conversation: SessionFallback) => void) | null = null;
   /**
    * Click on a link (OSC 8) with an allowed address; only http and https get this far. `shown`
    * holds the link's own visible text and the word around it in the terminal, either of which
@@ -1270,6 +1272,7 @@ export class SessionTerminal {
     this.disposed = true;
     this.onExit = null;
     this.onFallback = null;
+    this.onConversation = null;
     this.onLink = null;
     this.hideLinkTip();
     this.onOpenLink = null;
@@ -1302,6 +1305,10 @@ export class SessionTerminal {
         };
         this.onFallback?.(this.fallback);
       }
+      return;
+    }
+    if (event.type === "conversation") {
+      this.onConversation?.({ cliSessionId: event.cliSessionId, subAgents: event.subAgents });
       return;
     }
     if (event.type === "output") {

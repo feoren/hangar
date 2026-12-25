@@ -56,6 +56,8 @@ export type SessionsAction =
    * conversation id and the sub-agent flag it sent replace the old ones.
    */
   | { type: "fellBack"; id: number; cliSessionId: string | null; subAgents: boolean }
+  /** The program went on to another conversation in the same process (`/clear`, `/resume`). */
+  | { type: "conversationChanged"; id: number; cliSessionId: string | null; subAgents: boolean }
   | { type: "removed"; id: number }
   | { type: "activated"; id: number }
   /** New marker; no color and no emoji removes it. */
@@ -170,6 +172,15 @@ export function sessionsReducer(state: SessionsState, action: SessionsAction): S
         ),
       };
     }
+    case "conversationChanged":
+      return {
+        ...state,
+        sessions: state.sessions.map((s) =>
+          s.id === action.id
+            ? { ...s, cliSessionId: action.cliSessionId, subAgents: action.subAgents }
+            : s,
+        ),
+      };
     case "removed": {
       const index = state.sessions.findIndex((s) => s.id === action.id);
       if (index < 0) return state;

@@ -769,6 +769,12 @@ pub fn run() -> tauri::Result<()> {
                 let _ =
                     events.emit_to(panel_window::MAIN_LABEL, gate_service::PERMISSION_EVENT, ());
             });
+            let sessions = app.handle().clone();
+            gate.set_conversation_signal(move |id, conversation| {
+                sessions
+                    .state::<SessionManager>()
+                    .adopt_conversation(id, conversation);
+            });
             // Hangar's status line in Claude Code, Qwen Code and Codex CLI (ADR 0023): the stored
             // setting, on by default; its cache sits in the local data folder.
             gate.set_status_line(

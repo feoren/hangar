@@ -188,6 +188,7 @@ type Members = Arc<dyn Fn(SessionId) -> (Status, String) + Send + Sync>;
 const MAX_MEMBERS_BODY_BYTES: u64 = 64;
 /// Tells the window that the dialog signals changed.
 type Signal = Arc<dyn Fn() + Send + Sync>;
+type ConversationSignal = Arc<dyn Fn(SessionId, &str) + Send + Sync>;
 
 struct Inner {
     gate: Mutex<Gate<Waiter>>,
@@ -248,6 +249,8 @@ struct Inner {
     /// Announces a change of [`Inner::permission`], [`Inner::turns`] or [`Inner::failures`], once
     /// the app set it.
     permission_signal: Mutex<Option<Signal>>,
+    /// Hears which conversation a session's prompt went to, once the app set it.
+    conversation_signal: Mutex<Option<ConversationSignal>>,
     /// Hangar's status line inside the agents' own (ADR 0023): off until the app reads the
     /// person's setting ([`GateService::set_status_line`]).
     status_line: AtomicBool,
@@ -375,6 +378,7 @@ impl GateService {
                 turns: Mutex::new(AgentTurns::default()),
                 failures: Mutex::new(TurnFailures::default()),
                 permission_signal: Mutex::new(None),
+                conversation_signal: Mutex::new(None),
                 status_line: AtomicBool::new(false),
                 status_dir: Mutex::new(None),
                 #[cfg(test)]
@@ -504,6 +508,15 @@ impl GateService {
     /// How the window hears that the sessions waiting for a dialog changed ([`PERMISSION_EVENT`]).
     pub fn set_permission_signal(&self, signal: impl Fn() + Send + Sync + 'static) {
         *lock(&self.inner.permission_signal) = Some(Arc::new(signal));
+    }
+
+    /// Who hears, with every prompt of a Claude Code session, which conversation it went to
+    /// (`SessionManager::adopt_conversation`). Called without any of the service's locks.
+    pub fn set_conversation_signal(
+        &self,
+        signal: impl Fn(SessionId, &str) + Send + Sync + 'static,
+    ) {
+        *lock(&self.inner.conversation_signal) = Some(Arc::new(signal));
     }
 
     /// The sessions whose agent shows a permission or input dialog right now (ADR 0016).
@@ -2715,7 +2728,7 @@ impl Inner {
     /// A notice hook of `session`: on the asks route a dialog appeared, on the clear route it is
     /// gone; `Stop` and the start of a turn also say whether the prompt waits (`agent_turns.rs`),
     /// and `StopFailure` sets the session's failure notice, which the next prompt clears
-    /// (`turn_failures.rs`).
+    /// (`turn_failures.rs`). A prompt also names its conversation, which `/clear` changes.
     /// Answers an empty 200 always, so no notice ever decides or blocks anything.
     fn notice(&self, session: SessionId, head: &Head, body: &mut impl Read) -> (Status, String) {
         let asks = head.path == ROUTE_NOTIFY_ASKS;
@@ -2748,6 +2761,12 @@ impl Inner {
             };
             if changed {
                 self.permission_changed();
+            }
+            if let Some(conversation) = notice.conversation.as_deref().filter(|_| !asks) {
+                let signal = lock(&self.conversation_signal).clone();
+                if let Some(signal) = signal {
+                    signal(session, conversation);
+                }
             }
         }
         (Status::Ok, String::new())
@@ -4076,6 +4095,32 @@ mod tests {
         assert_eq!(signals.load(Ordering::SeqCst), 6);
         // And its token is gone.
         assert_eq!(ask(&token, prompt), 401);
+    }
+
+    #[test]
+    fn a_prompt_tells_which_conversation_the_session_runs() {
+        let fixture = fixture(DECISION_TIMEOUT);
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&heard);
+        fixture
+            .service
+            .set_conversation_signal(move |id, conversation| {
+                lock(&kept).push((id, conversation.to_owned()));
+            });
+        let (port, token, _) = notice_launch(&fixture, 4);
+        let prompt = |id: &str| {
+            format!(r#"{{"session_id":"{id}","hook_event_name":"UserPromptSubmit","prompt":"x"}}"#)
+        };
+        let send = |route: &str, body: &str| post(port, route, Some(&token), body).0;
+        assert_eq!(send(ROUTE_NOTIFY_CLEAR, &prompt("a")), 200);
+        // Another event, or a prompt on the route for dialogs, says nothing about it.
+        let stop = r#"{"session_id":"b","hook_event_name":"Stop"}"#;
+        assert_eq!(send(ROUTE_NOTIFY_CLEAR, stop), 200);
+        assert_eq!(send(ROUTE_NOTIFY_ASKS, &prompt("c")), 200);
+        assert_eq!(*lock(&heard), [(4, "a".to_owned())]);
+        fixture.service.ended(4);
+        assert_eq!(send(ROUTE_NOTIFY_CLEAR, &prompt("d")), 401);
+        assert_eq!(lock(&heard).len(), 1);
     }
 
     #[test]

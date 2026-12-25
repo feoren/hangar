@@ -3452,6 +3452,9 @@ export function App() {
       terminal.onFallback = (fallback) => {
         dispatch({ type: "fellBack", id, ...fallback });
       };
+      terminal.onConversation = (conversation) => {
+        dispatch({ type: "conversationChanged", id, ...conversation });
+      };
       terminal.isWatched = () => activeIdRef.current === id && windowWatched();
       // An OSC 8 link opens like a printed address; the notice shows it to copy if that fails.
       // When its visible text claims another host or a path, the notice shows the real address

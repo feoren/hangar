@@ -652,6 +652,9 @@ pub struct NoticeBody {
     pub sub_agent: bool,
     /// The turn ended on an API error (`StopFailure`); `None` for every other event.
     pub failure: Option<TurnFailure>,
+    /// The conversation the main agent's prompt went to (`session_id` of `UserPromptSubmit`);
+    /// `None` for every other event. After `/clear` it is a new one.
+    pub conversation: Option<String>,
 }
 
 /// What a notice body's scan collects before [`parse_notice`] keeps what it needs.
@@ -662,6 +665,7 @@ struct NoticeFields {
     error: Option<String>,
     error_details: Option<String>,
     last_message: Option<String>,
+    session_id: Option<String>,
 }
 
 impl NoticeFields {
@@ -699,6 +703,7 @@ impl<'de> serde::de::Visitor<'de> for NoticeScan<'_> {
                 "agent_id" => {
                     fields.body.sub_agent = map.next_value::<Option<IgnoredAny>>()?.is_some();
                 }
+                "session_id" => fields.session_id = map.next_value::<TextField>()?.text(),
                 "error" if fields.may_fail() => {
                     fields.error = map.next_value::<TextField>()?.text();
                 }
@@ -758,11 +763,13 @@ pub fn parse_notice(mut reader: impl Read, length: u64) -> NoticeBody {
             fields.error_details.as_deref(),
         )
     });
+    let prompted = event.as_deref() == Some("UserPromptSubmit") && !fields.body.sub_agent;
     NoticeBody {
         event,
         notification_type: short(fields.body.notification_type),
         sub_agent: fields.body.sub_agent,
         failure,
+        conversation: short(fields.session_id).filter(|_| prompted),
     }
 }
 
@@ -2734,6 +2741,7 @@ mod tests {
                 notification_type: Some("permission_prompt".into()),
                 sub_agent: false,
                 failure: None,
+                conversation: None,
             }
         );
         assert!(!format!("{notice:?}").contains("needs your permission"));
@@ -2744,6 +2752,7 @@ mod tests {
             notification_type: Some("idle_prompt".into()),
             sub_agent: false,
             failure: None,
+            conversation: None,
         };
         assert!(!notice_counts(&idle, true));
         assert!(!notice_counts(&idle, false));
@@ -2752,6 +2761,7 @@ mod tests {
             notification_type: Some("elicitation_response".into()),
             sub_agent: false,
             failure: None,
+            conversation: None,
         };
         assert!(notice_counts(&answered, false));
         // Other events and bodies Hangar does not read: the route decides.
@@ -2775,6 +2785,34 @@ mod tests {
     }
 
     #[test]
+    fn only_the_main_agents_prompt_names_its_conversation() {
+        let read = |body: &str| parse_notice(body.as_bytes(), body.len() as u64);
+        let of = |body: &str| read(body).conversation;
+        let prompt = r#"{"session_id":"s-1","hook_event_name":"UserPromptSubmit","prompt":"x"}"#;
+        assert_eq!(of(prompt).as_deref(), Some("s-1"));
+        assert_eq!(of(r#"{"session_id":"s-1","hook_event_name":"Stop"}"#), None);
+        assert_eq!(
+            of(r#"{"session_id":"s-1","agent_id":"a","hook_event_name":"UserPromptSubmit"}"#),
+            None
+        );
+        // An id of another kind or length is none; the event still counts.
+        let odd = read(r#"{"session_id":7,"hook_event_name":"UserPromptSubmit"}"#);
+        assert_eq!(odd.conversation, None);
+        assert_eq!(odd.event.as_deref(), Some("UserPromptSubmit"));
+        let long = format!(
+            r#"{{"session_id":"{}","hook_event_name":"UserPromptSubmit"}}"#,
+            "s".repeat(65)
+        );
+        assert_eq!(of(&long), None);
+        // A long prompt behind it, cut off, does not hide it.
+        let cut = format!(
+            r#"{{"session_id":"s-1","hook_event_name":"UserPromptSubmit","prompt":"{}"}}"#,
+            "x".repeat(MAX_NOTIFY_BODY_BYTES as usize)
+        );
+        assert_eq!(of(&cut).as_deref(), Some("s-1"));
+    }
+
+    #[test]
     fn a_sub_agents_notice_is_marked_and_clears_nothing() {
         // As measured for PreToolUse: `agent_id` and `agent_type` before the event's name.
         let body = br#"{"session_id":"s","agent_id":"aaafc28bb29131913","agent_type":"general-purpose","hook_event_name":"PostToolUse","tool_name":"Write"}"#;
@@ -2786,6 +2824,7 @@ mod tests {
                 notification_type: None,
                 sub_agent: true,
                 failure: None,
+                conversation: None,
             }
         );
         // The id itself is not kept.

@@ -497,44 +497,26 @@ impl Poller {
             if target.target.kind != SubAgentKind::Claude {
                 continue;
             }
+            let repriced = repriced.contains(&target.id);
+            if let Some(old) = self.trackers.get_mut(&target.id) {
+                if old.conversation != target.target.session {
+                    // An answer right before `/clear` may have come since the last round.
+                    changed |= old
+                        .record(target, &self.prices, self.local_day, repriced, ledger)
+                        .unwrap_or(false);
+                    *old = Tracker::new(target);
+                }
+            }
             let tracker = self
                 .trackers
                 .entry(target.id)
-                .and_modify(|tracker| {
-                    if tracker.conversation != target.target.session {
-                        *tracker = Tracker::new(target);
-                    }
-                })
                 .or_insert_with(|| Tracker::new(target));
-            let Some(main) = tracker.locator.main_transcript() else {
+            let Some(recorded) =
+                tracker.record(target, &self.prices, self.local_day, repriced, ledger)
+            else {
                 continue;
             };
-            let files = transcript_files(&main, &tracker.conversation);
-            let read = tracker.tally.poll(&files, &self.prices, self.local_day);
-            let renamed = tracker.title != target.title || tracker.program != target.program;
-            if renamed {
-                tracker.title.clone_from(&target.title);
-                tracker.program.clone_from(&target.program);
-            }
-            if read || renamed || repriced.contains(&target.id) {
-                let days: BTreeMap<String, Bucket> = tracker
-                    .tally
-                    .days()
-                    .into_iter()
-                    .map(|(day, bucket)| (day.to_string(), bucket))
-                    .collect();
-                let entry = LedgerSession {
-                    title: short(&tracker.title),
-                    program: short(&tracker.program),
-                    days,
-                };
-                let slot = ledger.sessions.entry(tracker.conversation.clone());
-                let slot = slot.or_default();
-                if *slot != entry && !entry.days.is_empty() {
-                    *slot = entry;
-                    changed = true;
-                }
-            }
+            changed |= recorded;
             totals.insert(target.id, tracker.tally.total());
         }
         ledger
@@ -553,6 +535,50 @@ impl Tracker {
             title: String::new(),
             program: String::new(),
         }
+    }
+
+    /// Reads what is new in the transcripts of this tracker's conversation and writes it into
+    /// `ledger`, under the title and program of `target`. Returns whether the ledger changed;
+    /// `None` while there is no transcript.
+    fn record(
+        &mut self,
+        target: &CostTarget,
+        prices: &PriceTable,
+        local_day: LocalDay,
+        repriced: bool,
+        ledger: &mut Ledger,
+    ) -> Option<bool> {
+        let main = self.locator.main_transcript()?;
+        let files = transcript_files(&main, &self.conversation);
+        let read = self.tally.poll(&files, prices, local_day);
+        let renamed = self.title != target.title || self.program != target.program;
+        if renamed {
+            self.title.clone_from(&target.title);
+            self.program.clone_from(&target.program);
+        }
+        if !(read || renamed || repriced) {
+            return Some(false);
+        }
+        let days: BTreeMap<String, Bucket> = self
+            .tally
+            .days()
+            .into_iter()
+            .map(|(day, bucket)| (day.to_string(), bucket))
+            .collect();
+        let entry = LedgerSession {
+            title: short(&self.title),
+            program: short(&self.program),
+            days,
+        };
+        let slot = ledger
+            .sessions
+            .entry(self.conversation.clone())
+            .or_default();
+        if *slot == entry || entry.days.is_empty() {
+            return Some(false);
+        }
+        *slot = entry;
+        Some(true)
     }
 }
 
@@ -789,6 +815,35 @@ mod tests {
         assert!(report.sessions.is_empty());
         assert_eq!(report.days[0].sessions[0].session_id, None);
         assert_eq!(report.days[0].sessions[0].title, "Review");
+    }
+
+    /// Claude Code's `/clear` between two rounds: the last answer before it still counts.
+    #[test]
+    fn a_new_conversation_leaves_nothing_of_the_old_one_behind() {
+        const NEXT: &str = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+        let dir = TempDir::new("cost-clear");
+        let project = dir.path().join("config").join("projects").join("p");
+        fs::create_dir_all(&project).unwrap();
+        let line = |id: &str, input: u64| {
+            format!(
+                "{{\"type\":\"assistant\",\"timestamp\":\"2026-03-30T08:00:00Z\",\"message\":{{\"id\":\"{id}\",\"model\":\"claude-haiku-4-5\",\"usage\":{{\"input_tokens\":{input},\"output_tokens\":0}}}}}}\n"
+            )
+        };
+        let old = project.join(format!("{SESSION}.jsonl"));
+        append(&old, &line("msg_1", 100));
+        let mut poller = Poller::new(PriceTable::built_in(), berlin);
+        let mut ledger = Ledger::default();
+        let mut targets = [target(&dir, 3, "Claude Code")];
+        assert!(poller.poll(&targets, &mut ledger).1);
+
+        append(&old, &line("msg_2", 20));
+        append(&project.join(format!("{NEXT}.jsonl")), &line("msg_3", 3));
+        targets[0].target.session = NEXT.into();
+        let (totals, changed) = poller.poll(&targets, &mut ledger);
+        assert!(changed);
+        let input = |session: &str| ledger.sessions[session].days["2026-03-30"].tokens.input;
+        assert_eq!((input(SESSION), input(NEXT)), (120, 3));
+        assert_eq!(totals[&3].tokens.input, 3);
     }
 
     #[test]

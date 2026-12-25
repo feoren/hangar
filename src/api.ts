@@ -356,9 +356,11 @@ export type SessionEvent =
       code: number | null;
       cliSessionId?: string | null;
       subAgents?: boolean;
-    };
+    }
+  /** The program went on to another conversation in the same process (`/clear`, `/resume`). */
+  | { type: "conversation"; cliSessionId: string; subAgents: boolean };
 
-/** What a `resumeFallback` changes about the session. */
+/** What a `resumeFallback` or a `conversation` changes about the session. */
 export interface SessionFallback {
   cliSessionId: string | null;
   subAgents: boolean;

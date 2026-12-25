@@ -146,6 +146,7 @@ fn collect_until_exit(
             Some(SessionEvent::ResumeFallback { code, .. }) => {
                 output.push_str(&fallback_marker(code));
             }
+            Some(SessionEvent::Conversation { .. }) => {}
             Some(SessionEvent::Exit { code }) => return (output, code),
             None => {
                 panic!("no exit event within {TIMEOUT:?}; output so far: {output:?}")
@@ -168,6 +169,7 @@ fn wait_for_output(
             Some(SessionEvent::ResumeFallback { code, .. }) => {
                 output.push_str(&fallback_marker(code));
             }
+            Some(SessionEvent::Conversation { .. }) => {}
             Some(SessionEvent::Exit { code }) => {
                 panic!("exited early ({code:?}): {output:?}")
             }
@@ -1648,6 +1650,7 @@ fn restore_resumes_the_stored_id_and_falls_back_under_the_same_id() {
                 output.push_str("[[fallback]]");
                 fallback_id = cli_session_id;
             }
+            Some(SessionEvent::Conversation { .. }) => {}
             Some(SessionEvent::Exit { .. }) => break,
             None => panic!("no exit; output so far: {output:?}"),
         }
@@ -1665,6 +1668,72 @@ fn restore_resumes_the_stored_id_and_falls_back_under_the_same_id() {
     let listed = manager.list();
     assert_eq!(listed[0].cli_session_id.as_deref(), Some(STORED_ID));
     assert!(!listed[0].resumed);
+}
+
+/// Like Claude Code's `/clear`: the same process goes on under another conversation id.
+#[test]
+fn a_running_session_goes_on_with_the_conversation_its_program_names() {
+    let mut ids = id_profile();
+    ids.args = if cfg!(windows) {
+        vec!["/d".into(), "/k".into(), "echo hangar-normal".into()]
+    } else {
+        vec!["-c".into(), "echo hangar-normal; sleep 60".into()]
+    };
+    let mut plain = ids.clone();
+    plain.id = "plain".into();
+    plain.session_id_args = None;
+    plain.resume_id_args = None;
+    let manager = SessionManager::new(vec![ids, plain], Vec::new(), common::home());
+    let start = |profile: &str| {
+        let (tx, rx) = channel();
+        let info = manager
+            .create(profile, None, SIZE, move |e| tx.send(e).unwrap_or(()))
+            .unwrap();
+        wait_for_output(&manager, info.id, &rx, "hangar-normal");
+        (info, rx)
+    };
+    let id_of = |id: u64| {
+        let listed = manager.list();
+        let info = listed.iter().find(|s| s.id == id).unwrap();
+        info.cli_session_id.clone()
+    };
+    let (first, rx) = start("ids");
+    let (second, _rx) = start("ids");
+    let (other, _rx) = start("plain");
+
+    // No UUID, the other session's conversation, a program without ids: nothing changes.
+    manager.adopt_conversation(first.id, "../elsewhere");
+    manager.adopt_conversation(first.id, second.cli_session_id.as_deref().unwrap());
+    manager.adopt_conversation(other.id, STORED_ID);
+    assert_eq!(id_of(first.id), first.cli_session_id);
+    assert_eq!(id_of(other.id), None);
+
+    manager.adopt_conversation(first.id, &STORED_ID.to_uppercase());
+    assert_eq!(id_of(first.id).as_deref(), Some(STORED_ID));
+    let target = manager.sub_agent_target(first.id).unwrap();
+    assert_eq!(target.session, STORED_ID);
+    // The window hears it once, also when the next prompt names the same conversation.
+    manager.adopt_conversation(first.id, STORED_ID);
+    manager.kill(first.id).unwrap();
+    let deadline = Instant::now() + TIMEOUT;
+    let mut told = Vec::new();
+    loop {
+        match next_event(&manager, first.id, &rx, deadline) {
+            Some(SessionEvent::Conversation {
+                cli_session_id,
+                sub_agents,
+            }) => told.push((cli_session_id, sub_agents)),
+            Some(SessionEvent::Exit { .. }) => break,
+            Some(_) => {}
+            None => panic!("no exit"),
+        }
+    }
+    assert_eq!(told, [(STORED_ID.to_owned(), true)]);
+    // An ended session keeps the conversation it had.
+    wait_for_status(&manager, first.id, Status::Exited);
+    manager.adopt_conversation(first.id, "e3a1c2b4-5d6f-4a7b-9c8d-0e1f2a3b4c5d");
+    assert_eq!(id_of(first.id).as_deref(), Some(STORED_ID));
+    manager.shutdown();
 }
 
 /// A program whose `--resume` prints the id and, after `wait`, ends with `code`; its normal start

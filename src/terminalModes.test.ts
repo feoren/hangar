@@ -111,6 +111,17 @@ describe("input modes after the program ends", () => {
     terminal.dispose();
   });
 
+  it("keeps them when the running program goes on to another conversation", async () => {
+    const terminal = session("agent");
+    const heard = vi.fn();
+    terminal.onConversation = heard;
+    await feed(terminal, output(CHILD_MODES));
+    await feed(terminal, { type: "conversation", cliSessionId: "id", subAgents: true });
+    expect(terminal.term.modes.bracketedPasteMode).toBe(true);
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ cliSessionId: "id", subAgents: true });
+    terminal.dispose();
+  });
+
   it("clears them on restart before the new process starts", async () => {
     const terminal = session("agent");
     await feed(terminal, output(CHILD_MODES));
