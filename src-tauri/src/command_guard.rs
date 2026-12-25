@@ -2412,7 +2412,6 @@ fn folders_after_cd(
     }
     let mut out: Vec<Option<String>> = Vec::new();
     if let [target] = targets
-        .as_slice()
         .iter()
         .filter(|t| **t != "-")
         .collect::<Vec<_>>()

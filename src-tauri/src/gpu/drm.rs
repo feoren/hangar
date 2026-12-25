@@ -166,7 +166,7 @@ pub fn busy_percent(before: Busy, after: Busy, elapsed: Duration, capacity: u32)
         (Busy::Nanos(before), Busy::Nanos(after)) => {
             let busy = after.checked_sub(before)?;
             let elapsed = elapsed.as_nanos() as f64;
-            (elapsed > 0.0).then(|| busy as f64 / elapsed / capacity * 100.0)
+            (elapsed > 0.0).then_some(busy as f64 / elapsed / capacity * 100.0)
         }
         (
             Busy::Cycles {
@@ -177,7 +177,7 @@ pub fn busy_percent(before: Busy, after: Busy, elapsed: Duration, capacity: u32)
         ) => {
             let busy = busy.checked_sub(busy_before)?;
             let total = total.checked_sub(total_before)?;
-            (total > 0).then(|| busy as f64 / total as f64 / capacity * 100.0)
+            (total > 0).then_some(busy as f64 / total as f64 / capacity * 100.0)
         }
         _ => None,
     }
