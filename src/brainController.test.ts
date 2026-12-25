@@ -68,8 +68,13 @@ function stage(): BrainStage & {
   };
 }
 
-function open(kit: DrawingKit, view: KeptView | null = null, shape: BrainShape = "city") {
-  if (graph === null) throw new Error("no graph");
+function open(
+  kit: DrawingKit,
+  view: KeptView | null = null,
+  shape: BrainShape = "city",
+  shown: BrainGraph | null = graph,
+) {
+  if (shown === null) throw new Error("no graph");
   const canvas = document.createElement("canvas");
   canvas.setPointerCapture = () => undefined;
   canvas.hasPointerCapture = () => false;
@@ -90,8 +95,10 @@ function open(kit: DrawingKit, view: KeptView | null = null, shape: BrainShape =
   );
   if (controller === null) throw new Error("no controller");
   const palette = readPalette(document.body, true, kit.halo, () => null);
-  const layout = kit.layoutShape(shape, graph.neurons, graph.synapses, "/p");
-  controller.setGraph(graph, layout, palette, shape);
+  const layout = kit.layoutShape(shape, shown.neurons, shown.synapses, "/p");
+  const drawn = vi.spyOn(scene, "setGraph");
+  controller.setGraph(shown, layout, palette, shape);
+  const first = Array.from(drawn.mock.lastCall?.[1] ?? []);
   frame();
   const seen = (): Camera => {
     const camera = scene.cameras[scene.cameras.length - 1];
@@ -108,7 +115,7 @@ function open(kit: DrawingKit, view: KeptView | null = null, shape: BrainShape =
     at("pointerup", 100 + dx, 100 + dy);
     frame();
   };
-  return { controller, scene, canvas, events, seen, drag };
+  return { controller, scene, canvas, events, seen, drag, first };
 }
 
 describe("switching the drawing", () => {
@@ -258,6 +265,36 @@ describe("turning on its own", () => {
       .sort((a, b) => a - b);
     expect(moved[Math.floor(moved.length / 2)]).toBeLessThan(0.05);
     controller.dispose();
+  });
+
+  it("leaves them there too when the drawing changes after that", () => {
+    if (graph === null) throw new Error("no graph");
+    const more = parseBrainGraph({
+      root: "/p",
+      repoRoot: null,
+      nodes: [
+        ...graph.neurons.map(({ path, kind }) => ({ path, kind })),
+        ...Array.from({ length: 12 }, (_, index) => ({
+          path: `src/new${String(index)}.ts`,
+          kind: "file",
+        })),
+      ],
+      synapses: [],
+    });
+    if (more === null) throw new Error("no graph");
+    const { controller, scene } = open(BODIES, null, "galaxy");
+    const drawn = vi.spyOn(scene, "setGraph");
+    const palette = readPalette(document.body, true, BODIES.halo, () => null);
+    controller.setMoving(true);
+    run(60);
+    const laid = BODIES.layoutShape("galaxy", more.neurons, more.synapses, "/p");
+    controller.setGraph(more, laid, palette, "galaxy");
+    const before = Array.from(drawn.mock.lastCall?.[1] ?? []);
+    const next = open(BODIES, controller.view(), "galaxy", more);
+    expect(before.length).toBe(more.neurons.length * 3);
+    expect(next.first).toEqual(before);
+    controller.dispose();
+    next.controller.dispose();
   });
 
   it("turns the galaxy's disc, not the camera, and stops it too", () => {
