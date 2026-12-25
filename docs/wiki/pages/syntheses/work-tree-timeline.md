@@ -4,7 +4,7 @@ type: synthesis
 tags: [git, changes-panel, contract, security]
 sources: ["[[timeline-restore-measurement]]"]
 created: 2026-11-13
-updated: 2026-12-06
+updated: 2026-12-25
 ---
 
 # Work tree timeline (contract)
@@ -109,7 +109,11 @@ and a jump back the user's git folder holds the same files with the same sizes, 
    even when ignored. The copy keeps the stat cache, so only changed files are hashed. Before
    `add`, the assume-unchanged bit of every entry in the copy is cleared (`ls-files -v -z`, then
    `update-index --no-assume-unchanged -z --stdin`): `add` would keep such a file's old blob and a
-   jump back would lose its newer content ([[timeline-restore-measurement]]). The user's index
+   jump back would lose its newer content ([[timeline-restore-measurement]]). The copy keeps the
+   index's modification time, which a plain copy does only on Windows: git compares the content of
+   a file that is not older than the index, so under a newer copy a change of equal size from the
+   moment the index was written passed as unchanged (measured on Linux, 2026-12-25; test
+   `a_change_of_equal_size_right_after_the_index_was_written_is_seen`). The user's index
    keeps its bits. The sizes are then checked again on the stored blobs (`diff-tree --raw`
    against HEAD's tree, `cat-file --batch-check=%(objectsize)`): a file that grew between the
    check on disk and `add` skips the step as `tooLarge`; its blobs stay unreferenced until the

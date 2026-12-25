@@ -766,8 +766,8 @@ fn work_tree_tree(env: &SnapshotEnv<'_>, repo: &Repo) -> Result<String, Snapshot
     let real = repo
         .root
         .join(git::native_path(&String::from_utf8_lossy(&real.stdout)));
-    match fs::copy(&real, &index.0) {
-        Ok(_) => {}
+    match copy_index(&real, &index.0) {
+        Ok(()) => {}
         // A repository whose index was never written starts from an empty one.
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(data_error(error)),
@@ -782,6 +782,19 @@ fn work_tree_tree(env: &SnapshotEnv<'_>, repo: &Repo) -> Result<String, Snapshot
         git::MAX_LIST_BYTES,
     )?;
     repo.id(env, &["write-tree"], Some(&index), None)
+}
+
+/// Copies an index with its time, which a plain copy keeps only on Windows. Git compares a file's
+/// content when the file is not older than the index; under a newer index a change of equal size
+/// from the moment the index was written would pass as unchanged and miss the snapshot.
+fn copy_index(from: &Path, to: &Path) -> io::Result<()> {
+    // Read before the copy: an index written meanwhile only makes git compare more.
+    let written = fs::metadata(from)?.modified()?;
+    fs::copy(from, to)?;
+    fs::File::options()
+        .write(true)
+        .open(to)?
+        .set_modified(written)
 }
 
 /// Clears the assume-unchanged bit (`update-index --assume-unchanged`, `core.ignoreStat`) of every
@@ -2623,6 +2636,35 @@ mod tests {
             fx.take("change it"),
             TakeOutcome::Created { number: 1, .. }
         ));
+    }
+
+    /// Git tells a file changed in the very moment the index was written only by the index's own
+    /// time, so the temporary copy must keep it.
+    #[test]
+    fn a_change_of_equal_size_right_after_the_index_was_written_is_seen() {
+        let Some(fx) = Fixture::new("snapshots-racy") else {
+            return;
+        };
+        // The test can set the content's time, not the inode's.
+        git_ok(&fx.git, &fx.repo, &["config", "core.trustctime", "false"]);
+        let moment = SystemTime::now() - Duration::from_secs(60);
+        let stamp = |path: &Path| {
+            let file = fs::File::options().write(true).open(path).unwrap();
+            file.set_modified(moment).unwrap();
+        };
+        let file = fx.repo.join("a.txt");
+        stamp(&file);
+        git_ok(&fx.git, &fx.repo, &["add", "-A"]);
+        write(&file, "two\n");
+        stamp(&file);
+        stamp(&fx.repo.join(".git").join("index"));
+        assert_eq!(
+            fx.take("change it"),
+            TakeOutcome::Created {
+                number: 1,
+                files: 1
+            }
+        );
     }
 
     #[test]
