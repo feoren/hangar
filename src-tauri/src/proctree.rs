@@ -6,6 +6,9 @@
 //! `BREAKAWAY_OK`: a daemon started with `CREATE_BREAKAWAY_FROM_JOB` on purpose runs outside the
 //! job instead of a refused start; children started without that flag stay in the job as before.
 //! Every other job refuses a breakaway, so nothing of such a session outlives it.
+//! The job of every session lies inside one shared [`LimitGroup`] (Windows), which can cap the CPU
+//! of all sessions together (`resource_limits.rs`); it kills nothing itself. A program that starts
+//! in a job of its own, as Store apps do, gets the cap on its session's job instead.
 //! Unix: portable-pty starts the child as session leader; its PID is the process group.
 //!
 //! [`usages`] reads what a whole tree uses right now (CPU time, resident memory and the ids of its
@@ -23,10 +26,10 @@ use std::time::Duration;
 pub const KILL_GRACE: Duration = Duration::from_secs(2);
 
 #[cfg(windows)]
-pub use windows::ProcTree;
+pub use windows::{LimitGroup, ProcTree};
 
 #[cfg(unix)]
-pub use unix::ProcTree;
+pub use unix::{LimitGroup, ProcTree};
 
 /// CPU time, resident memory and processes of one process tree at one moment.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -90,89 +93,251 @@ mod windows {
     use std::ffi::c_void;
     use std::io;
     use std::ptr;
-
+    use std::sync::{Arc, Mutex, Weak};
     use std::time::Duration;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_MORE_DATA, HANDLE};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_INSUFFICIENT_BUFFER, ERROR_MORE_DATA, HANDLE,
+    };
+    use windows_sys::Win32::Storage::Packaging::Appx::GetPackageFullName;
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
         JobObjectBasicAccountingInformation, JobObjectBasicProcessIdList,
-        JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
-        TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
-        JOBOBJECT_BASIC_PROCESS_ID_LIST, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JobObjectCpuRateControlInformation, JobObjectExtendedLimitInformation,
+        QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
+        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_BASIC_PROCESS_ID_LIST,
+        JOBOBJECT_CPU_RATE_CONTROL_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_CPU_RATE_CONTROL_ENABLE, JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP,
         JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
     use windows_sys::Win32::System::ProcessStatus::{
         K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
     };
     use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+        GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
+        PROCESS_TERMINATE,
     };
 
     use super::TreeUsage;
+    use crate::lock;
 
     /// Process ids read from the job at most; a larger tree is summed partially.
     const MAX_PROCESSES: usize = 4096;
 
+    /// One Job Object, closed with its last owner.
     #[derive(Debug)]
-    pub struct ProcTree {
-        job: HANDLE,
-    }
+    struct Job(HANDLE);
 
     // SAFETY: A job handle is a process-wide kernel handle not bound to any thread. All functions
-    // used here (TerminateJobObject, CloseHandle) are thread-safe per the Win32 docs.
-    unsafe impl Send for ProcTree {}
+    // used here (TerminateJobObject, SetInformationJobObject, CloseHandle) are thread-safe per
+    // the Win32 docs.
+    unsafe impl Send for Job {}
     // SAFETY: see Send; &self methods only change kernel state through the handle.
-    unsafe impl Sync for ProcTree {}
+    unsafe impl Sync for Job {}
 
-    impl ProcTree {
-        pub fn attach(pid: u32) -> io::Result<Self> {
-            Self::attach_with(pid, false)
-        }
-
-        /// [`Self::attach`]; `breakaway`: the job allows a child to leave it on purpose.
-        pub fn attach_with(pid: u32, breakaway: bool) -> io::Result<Self> {
+    impl Job {
+        fn new(flags: u32) -> io::Result<Self> {
             // SAFETY: Null pointers are allowed for attributes and name (anonymous job, default ACL).
             let job = unsafe { CreateJobObjectW(ptr::null(), ptr::null()) };
             if job.is_null() {
                 return Err(io::Error::last_os_error());
             }
-            let tree = Self { job };
+            let job = Self(job);
+            set_limit_flags(job.0, flags)?;
+            Ok(job)
+        }
 
-            // SAFETY: The struct is POD; an all-zero bit pattern is a valid initial value.
-            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-            info.BasicLimitInformation.LimitFlags = if breakaway {
-                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK
-            } else {
-                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            };
+        /// Caps the CPU of the job at `percent` of the whole machine, at once and for running
+        /// processes too; `None` lifts the cap.
+        fn set_cpu(&self, percent: Option<u8>) -> io::Result<()> {
+            let mut info = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION::default();
+            if let Some(percent) = percent {
+                info.ControlFlags =
+                    JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP;
+                // In hundredths of a percent of all processors together.
+                info.Anonymous.CpuRate = u32::from(percent.clamp(1, 100)) * 100;
+            }
             // SAFETY: Pointer and size describe exactly `info`, which lives for the whole call.
             let ok = unsafe {
                 SetInformationJobObject(
-                    tree.job,
-                    JobObjectExtendedLimitInformation,
-                    (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast::<c_void>(),
-                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                    self.0,
+                    JobObjectCpuRateControlInformation,
+                    (&info as *const JOBOBJECT_CPU_RATE_CONTROL_INFORMATION).cast::<c_void>(),
+                    std::mem::size_of::<JOBOBJECT_CPU_RATE_CONTROL_INFORMATION>() as u32,
                 )
             };
             if ok == 0 {
                 return Err(io::Error::last_os_error());
             }
+            Ok(())
+        }
+    }
 
+    impl Drop for Job {
+        fn drop(&mut self) {
+            // SAFETY: The handle comes from CreateJobObjectW and is closed only here.
+            // With KILL_ON_JOB_CLOSE, Windows terminates every process still running in the job.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    #[derive(Debug)]
+    pub struct ProcTree {
+        job: Arc<Job>,
+    }
+
+    /// The job around the jobs of all sessions, for a CPU limit they share. Closing it ends
+    /// nothing, and it allows a breakaway, so a daemon that may leave its session's job
+    /// (`job_breakaway`) leaves this one too and is not throttled after Hangar has gone.
+    ///
+    /// A program that starts inside a job of somebody else (Windows puts Microsoft Store apps
+    /// into one) stays out: Windows would nest the whole group into that foreign job, or refuse.
+    /// Its session's own job carries the same cap instead.
+    #[derive(Debug)]
+    pub struct LimitGroup {
+        job: Job,
+        caps: Mutex<Caps>,
+    }
+
+    #[derive(Debug, Default)]
+    struct Caps {
+        percent: Option<u8>,
+        /// Jobs of the sessions outside the group; gone with their session.
+        alone: Vec<Weak<Job>>,
+    }
+
+    impl LimitGroup {
+        pub fn new() -> io::Result<Self> {
+            Ok(Self {
+                job: Job::new(JOB_OBJECT_LIMIT_BREAKAWAY_OK)?,
+                caps: Mutex::default(),
+            })
+        }
+
+        /// Caps the CPU of everything in the group at `percent` of the whole machine, and each
+        /// session outside it at the same; `None` lifts the cap. A failure keeps the old cap.
+        pub fn set_cpu(&self, percent: Option<u8>) -> io::Result<()> {
+            let mut caps = lock(&self.caps);
+            caps.alone.retain(|job| job.strong_count() > 0);
+            let set = |percent| {
+                self.job.set_cpu(percent)?;
+                caps.alone
+                    .iter()
+                    .filter_map(Weak::upgrade)
+                    .try_for_each(|job| job.set_cpu(percent))
+            };
+            if let Err(error) = set(percent) {
+                if let Err(error) = set(caps.percent) {
+                    eprintln!("hangar: the previous CPU limit is not back: {error}");
+                }
+                return Err(error);
+            }
+            caps.percent = percent;
+            Ok(())
+        }
+
+        /// Caps a session outside the group on its own, now and with every later change.
+        fn cap_alone(&self, job: &Arc<Job>) {
+            let mut caps = lock(&self.caps);
+            if caps.percent.is_some() {
+                if let Err(error) = job.set_cpu(caps.percent) {
+                    eprintln!("hangar: a session runs without the CPU limit: {error}");
+                }
+            }
+            caps.alone.push(Arc::downgrade(job));
+        }
+    }
+
+    /// Whether `process` started inside a job that is not Hangar's: a packaged app, or any job
+    /// while Hangar itself is in none (a child inherits only Hangar's).
+    fn in_foreign_job(process: HANDLE) -> bool {
+        let in_a_job = |process: HANDLE| {
+            let mut result = 0;
+            // SAFETY: `process` is valid for the call; `result` is a valid out pointer.
+            let asked = unsafe { IsProcessInJob(process, ptr::null_mut(), &mut result) };
+            asked != 0 && result != 0
+        };
+        // SAFETY: Returns a pseudo handle that needs no closing.
+        let own = unsafe { GetCurrentProcess() };
+        is_packaged(process) || (in_a_job(process) && !in_a_job(own))
+    }
+
+    fn is_packaged(process: HANDLE) -> bool {
+        let mut length = 0;
+        // SAFETY: `process` is valid; a zero length with a null buffer only asks for the length.
+        let answer = unsafe { GetPackageFullName(process, &mut length, ptr::null_mut()) };
+        answer == ERROR_INSUFFICIENT_BUFFER
+    }
+
+    fn set_limit_flags(job: HANDLE, flags: u32) -> io::Result<()> {
+        // SAFETY: The struct is POD; an all-zero bit pattern is a valid initial value.
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+        info.BasicLimitInformation.LimitFlags = flags;
+        // SAFETY: Pointer and size describe exactly `info`, which lives for the whole call.
+        let ok = unsafe {
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast::<c_void>(),
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    impl ProcTree {
+        pub fn attach(pid: u32) -> io::Result<Self> {
+            Self::attach_with(pid, false, None)
+        }
+
+        /// [`Self::attach`]; `breakaway`: the job allows a child to leave it on purpose; `group`:
+        /// the shared job this tree's job lies in.
+        pub fn attach_with(
+            pid: u32,
+            breakaway: bool,
+            group: Option<&LimitGroup>,
+        ) -> io::Result<Self> {
+            Self::attach_as(pid, breakaway, group, in_foreign_job)
+        }
+
+        fn attach_as(
+            pid: u32,
+            breakaway: bool,
+            group: Option<&LimitGroup>,
+            foreign: impl Fn(HANDLE) -> bool,
+        ) -> io::Result<Self> {
+            let job = Arc::new(Job::new(if breakaway {
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK
+            } else {
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            })?);
+            let access = PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
             // SAFETY: Plain system call; an invalid result is checked below.
-            let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid) };
+            let process = unsafe { OpenProcess(access, 0, pid) };
             if process.is_null() {
                 return Err(io::Error::last_os_error());
             }
+            // First the group, then the still empty session job: Windows nests the second inside
+            // the first.
+            let grouped = group.is_some_and(|group| {
+                // SAFETY: Both handles are valid; `process` is closed below.
+                !foreign(process) && unsafe { AssignProcessToJobObject(group.job.0, process) } != 0
+            });
             // SAFETY: Both handles are valid; `process` is closed right afterwards.
-            let assigned = unsafe { AssignProcessToJobObject(tree.job, process) };
+            let assigned = unsafe { AssignProcessToJobObject(job.0, process) };
             let error = (assigned == 0).then(io::Error::last_os_error);
             // SAFETY: `process` comes from OpenProcess and is closed exactly once.
             unsafe { CloseHandle(process) };
-            match error {
-                Some(error) => Err(error),
-                None => Ok(tree),
+            if let Some(error) = error {
+                return Err(error);
             }
+            if let (Some(group), false) = (group, grouped) {
+                group.cap_alone(&job);
+            }
+            Ok(Self { job })
         }
 
         /// CPU time from the job's accounting (it counts ended processes too), memory as the
@@ -182,7 +347,7 @@ mod windows {
             // SAFETY: Pointer and size describe exactly `accounting`, which outlives the call.
             let ok = unsafe {
                 QueryInformationJobObject(
-                    self.job,
+                    self.job.0,
                     JobObjectBasicAccountingInformation,
                     (&mut accounting as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION)
                         .cast::<c_void>(),
@@ -202,7 +367,7 @@ mod windows {
             let (processes, sets): (Vec<u32>, Vec<u64>) = self
                 .process_ids()?
                 .into_iter()
-                .filter_map(|pid| Some((pid, working_set(pid, self.job)?)))
+                .filter_map(|pid| Some((pid, working_set(pid, self.job.0)?)))
                 .unzip();
             Ok(TreeUsage {
                 cpu: Duration::from_nanos(ticks.saturating_mul(100)),
@@ -225,7 +390,7 @@ mod windows {
                 // whole call; the call writes at most that many bytes.
                 let ok = unsafe {
                     QueryInformationJobObject(
-                        self.job,
+                        self.job.0,
                         JobObjectBasicProcessIdList,
                         buffer.as_mut_ptr().cast::<c_void>(),
                         u32::try_from(bytes).unwrap_or(u32::MAX),
@@ -268,19 +433,11 @@ mod windows {
         }
 
         pub fn terminate(&self) -> io::Result<()> {
-            // SAFETY: `self.job` is valid until Drop.
-            if unsafe { TerminateJobObject(self.job, 1) } == 0 {
+            // SAFETY: `self.job.0` is valid until Drop.
+            if unsafe { TerminateJobObject(self.job.0, 1) } == 0 {
                 return Err(io::Error::last_os_error());
             }
             Ok(())
-        }
-    }
-
-    impl Drop for ProcTree {
-        fn drop(&mut self) {
-            // SAFETY: `self.job` comes from CreateJobObjectW and is closed only here.
-            // Because of KILL_ON_JOB_CLOSE, Windows terminates every process still running in the job.
-            unsafe { CloseHandle(self.job) };
         }
     }
 
@@ -313,13 +470,15 @@ mod windows {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
 
         fn limit_flags(tree: &ProcTree) -> u32 {
             let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
             // SAFETY: Pointer and size describe exactly `info`, which outlives the call.
             let ok = unsafe {
                 QueryInformationJobObject(
-                    tree.job,
+                    tree.job.0,
                     JobObjectExtendedLimitInformation,
                     (&mut info as *mut JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast::<c_void>(),
                     std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
@@ -341,7 +500,7 @@ mod windows {
                     .stdout(std::process::Stdio::null())
                     .spawn()
                     .expect("start cmd");
-                let tree = ProcTree::attach_with(child.id(), breakaway).expect("attach job");
+                let tree = ProcTree::attach_with(child.id(), breakaway, None).expect("attach job");
                 let flags = limit_flags(&tree);
                 drop(tree);
                 let _ = child.kill();
@@ -354,6 +513,222 @@ mod windows {
                 );
             }
         }
+
+        /// Keeps one processor busy until it is killed.
+        fn spinner() -> std::process::Child {
+            std::process::Command::new("cmd")
+                .args(["/d", "/c", "for /l %i in (0,0,1) do @rem"])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .expect("start cmd")
+        }
+
+        /// CPU time both trees use together over `wall`, in processors.
+        fn cores(trees: &[ProcTree], wall: Duration) -> f64 {
+            let total = || -> Duration { trees.iter().map(|tree| tree.usage().unwrap().cpu).sum() };
+            let (start, before) = (std::time::Instant::now(), total());
+            std::thread::sleep(wall);
+            (total() - before).as_secs_f64() / start.elapsed().as_secs_f64()
+        }
+
+        /// Two sessions share one cap, it applies while they run, and lifting it frees them.
+        #[test]
+        fn a_cpu_limit_holds_for_all_sessions_together() {
+            let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+            if cpus < 4 {
+                return; // Two loops cannot exceed the smallest useful cap clearly.
+            }
+            let group = LimitGroup::new().expect("group");
+            let mut children = [spinner(), spinner()];
+            let trees: Vec<ProcTree> = children
+                .iter()
+                .map(|child| ProcTree::attach_with(child.id(), false, Some(&group)).unwrap())
+                .collect();
+            let percent = u8::try_from((50 / cpus).max(1)).unwrap();
+            let cap = cpus as f64 * f64::from(percent) / 100.0;
+            group.set_cpu(Some(percent)).expect("cap");
+            std::thread::sleep(Duration::from_millis(500));
+            let capped = cores(&trees, Duration::from_secs(2));
+            group.set_cpu(None).expect("lift");
+            let mut free = 0.0;
+            // On a busy computer the loops may wait for a processor: give them several tries.
+            for _ in 0..10 {
+                free = cores(&trees, Duration::from_secs(1));
+                if free > cap * 1.5 {
+                    break;
+                }
+            }
+            drop(trees);
+            for child in &mut children {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            assert!(capped < cap * 1.4, "{capped} of {cap} processors");
+            assert!(free > cap * 1.5, "{free} after the cap of {cap}");
+        }
+
+        /// A program that starts in somebody else's job never pulls other sessions into it, in
+        /// either order, and is capped on its own, also when only the refused join tells.
+        #[test]
+        fn a_program_in_a_foreign_job_stays_out_of_the_group_but_is_capped() {
+            let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+            let percent = u8::try_from((50 / cpus).max(1)).unwrap();
+            for (foreign_first, detected) in [(true, true), (false, true), (false, false)] {
+                let group = LimitGroup::new().expect("group");
+                let other = Job::new(0).expect("foreign job");
+                let mut stranger = spinner();
+                let mut normal = spinner();
+                // SAFETY: Both handles are valid while `other` and `stranger` live.
+                let joined =
+                    unsafe { AssignProcessToJobObject(other.0, stranger.as_raw_handle().cast()) };
+                assert_ne!(joined, 0, "{}", io::Error::last_os_error());
+                let attach_stranger = || {
+                    ProcTree::attach_as(stranger.id(), false, Some(&group), |_| detected).unwrap()
+                };
+                let attach_normal =
+                    || ProcTree::attach_as(normal.id(), false, Some(&group), |_| false).unwrap();
+                // One limit set before the sessions start, one while they run.
+                group.set_cpu(Some(50)).expect("cap");
+                let (strange_tree, normal_tree) = if foreign_first {
+                    let strange = attach_stranger();
+                    (strange, attach_normal())
+                } else {
+                    let normal = attach_normal();
+                    (attach_stranger(), normal)
+                };
+                let mut inside = 0;
+                // SAFETY: Both handles are valid; `inside` is a valid out pointer.
+                let asked =
+                    unsafe { IsProcessInJob(normal.as_raw_handle().cast(), other.0, &mut inside) };
+                group.set_cpu(Some(percent)).expect("cap");
+                std::thread::sleep(Duration::from_millis(500));
+                let strange_tree = [strange_tree];
+                let used = cores(&strange_tree, Duration::from_secs(2));
+                drop((strange_tree, normal_tree));
+                for child in [&mut stranger, &mut normal] {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+                assert!(
+                    asked != 0 && inside == 0,
+                    "a session fell into the foreign job"
+                );
+                let cap = cpus as f64 * f64::from(percent) / 100.0;
+                if cpus >= 4 {
+                    assert!(used < cap * 1.6, "{used} of {cap} processors");
+                }
+            }
+        }
+
+        #[test]
+        fn a_store_app_is_told_from_an_ordinary_program() {
+            let mut child = spinner();
+            assert!(!is_packaged(child.as_raw_handle().cast()));
+            let _ = child.kill();
+            let _ = child.wait();
+            let alias = std::env::var_os("LOCALAPPDATA")
+                .map(|dir| std::path::Path::new(&dir).join("Microsoft/WindowsApps/pwsh.exe"));
+            // Only where PowerShell comes from the Store.
+            let Some(alias) = alias.filter(|path| path.symlink_metadata().is_ok()) else {
+                return;
+            };
+            let mut child = std::process::Command::new(alias)
+                .args(["-NoProfile", "-Command", "Start-Sleep 30"])
+                .spawn()
+                .expect("start pwsh");
+            let packaged = in_foreign_job(child.as_raw_handle().cast());
+            let _ = child.kill();
+            let _ = child.wait();
+            assert!(packaged);
+        }
+
+        /// The group must not end a session's programs, and a session's job still does.
+        #[test]
+        fn closing_the_group_ends_nothing_and_closing_the_tree_does() {
+            let group = LimitGroup::new().expect("group");
+            let mut child = spinner();
+            let tree = ProcTree::attach_with(child.id(), false, Some(&group)).unwrap();
+            drop(group);
+            std::thread::sleep(Duration::from_millis(200));
+            let alive = child.try_wait().unwrap().is_none();
+            drop(tree);
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            while child.try_wait().unwrap().is_none() && std::time::Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let ended = child.try_wait().unwrap().is_some();
+            let _ = child.kill();
+            let _ = child.wait();
+            assert!(alive, "the group ended the program");
+            assert!(ended, "the session's job did not end the program");
+        }
+
+        /// A marked program's daemon leaves the session's job and the group; any other program's
+        /// start with the breakaway flag is refused, as without a group.
+        #[test]
+        fn a_breakaway_leaves_the_group_too() {
+            for breakaway in [false, true] {
+                let group = LimitGroup::new().expect("group");
+                // PowerShell waits for a line, so the job is attached before it starts the child.
+                let script = "$null=[Console]::In.ReadLine();\
+                    Add-Type -Namespace H -Name N -MemberDefinition '\
+                    [StructLayout(LayoutKind.Sequential)] public struct S { public int cb; \
+                    public IntPtr a,b,c; public int d,e,f,g,h,i,j,k; public short l,m; \
+                    public IntPtr n,o,p,q; }\
+                    [StructLayout(LayoutKind.Sequential)] public struct P { public IntPtr h,t; \
+                    public int pid,tid; }\
+                    [DllImport(\"kernel32\", CharSet=CharSet.Unicode, SetLastError=true)] \
+                    public static extern bool CreateProcessW(string a, System.Text.StringBuilder b, \
+                    IntPtr c, IntPtr d, bool e, uint f, IntPtr g, string h, ref S s, out P p);';\
+                    $s=New-Object H.N+S; $s.cb=[Runtime.InteropServices.Marshal]::SizeOf($s);\
+                    $p=New-Object H.N+P; $n=[NullString]::Value;\
+                    $c=New-Object Text.StringBuilder 'ping -n 30 127.0.0.1';\
+                    $ok=[H.N]::CreateProcessW($n,$c,0,0,$false,0x09000000,0,$n,[ref]$s,[ref]$p);\
+                    if($ok){$p.pid}else{-[Runtime.InteropServices.Marshal]::GetLastWin32Error()}";
+                let mut child = std::process::Command::new("powershell")
+                    .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                    .stdin(std::process::Stdio::piped())
+                    .stdout(std::process::Stdio::piped())
+                    .spawn()
+                    .expect("start powershell");
+                let tree = ProcTree::attach_with(child.id(), breakaway, Some(&group)).unwrap();
+                use std::io::Write;
+                child.stdin.take().unwrap().write_all(b"go\n").unwrap();
+                let output = child.wait_with_output().unwrap();
+                // The daemon's id, or the negated error code of the refused start.
+                let answer: i64 = String::from_utf8_lossy(&output.stdout)
+                    .trim()
+                    .parse()
+                    .expect("an id or an error code");
+                if !breakaway {
+                    assert_eq!(answer, -i64::from(ERROR_ACCESS_DENIED));
+                    continue;
+                }
+                let pid = u32::try_from(answer).expect("the daemon starts");
+                // SAFETY: Plain system call; the handle is checked and closed once.
+                let daemon = unsafe {
+                    OpenProcess(
+                        PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+                        0,
+                        pid,
+                    )
+                };
+                assert!(!daemon.is_null(), "{}", io::Error::last_os_error());
+                let inside = |job: HANDLE| {
+                    let mut result = 0;
+                    // SAFETY: Both handles are valid; `result` is a valid out pointer.
+                    assert_ne!(unsafe { IsProcessInJob(daemon, job, &mut result) }, 0);
+                    result != 0
+                };
+                let (in_tree, in_group) = (inside(tree.job.0), inside(group.job.0));
+                // SAFETY: `daemon` is valid and ours, ended and closed exactly once.
+                unsafe {
+                    windows_sys::Win32::System::Threading::TerminateProcess(daemon, 0);
+                    CloseHandle(daemon);
+                }
+                assert!(!in_tree && !in_group, "tree {in_tree}, group {in_group}");
+            }
+        }
     }
 }
 
@@ -364,6 +739,20 @@ mod unix {
     use std::sync::Arc;
 
     use super::KILL_GRACE;
+
+    /// Unix has no shared CPU cap for the sessions yet (ADR 0053): there is never a group.
+    #[derive(Debug)]
+    pub struct LimitGroup;
+
+    impl LimitGroup {
+        pub fn new() -> io::Result<Self> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+
+        pub fn set_cpu(&self, _percent: Option<u8>) -> io::Result<()> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+    }
 
     #[derive(Debug)]
     pub struct ProcTree {
@@ -384,8 +773,12 @@ mod unix {
             self.group
         }
 
-        /// [`Self::attach`]; a breakaway is a Job Object matter, Unix has nothing to allow.
-        pub fn attach_with(pid: u32, _breakaway: bool) -> io::Result<Self> {
+        /// [`Self::attach`]; breakaway and group are Job Object matters, Unix has neither.
+        pub fn attach_with(
+            pid: u32,
+            _breakaway: bool,
+            _group: Option<&LimitGroup>,
+        ) -> io::Result<Self> {
             Self::attach(pid)
         }
 

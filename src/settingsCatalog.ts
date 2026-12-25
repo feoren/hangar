@@ -48,6 +48,8 @@ const CATALOG = {
     label: "settings.showResources",
     help: "settings.showResourcesHelp",
   },
+  cpuLimit: { section: "general", label: "limits.cpu", help: "limits.cpuHelp" },
+  memoryLimit: { section: "general", label: "limits.memory", help: "limits.memoryHelp" },
   powerSaving: {
     section: "general",
     label: "settings.powerSaving",
@@ -603,9 +605,14 @@ export function wordMatch(
 /**
  * Sections and settings for the query: a section by its name, a setting by its name, or else by
  * its help and keywords. Every word of the query has to appear; a name match ranks first, the
- * start of a word above its middle. Best first; an empty query finds nothing.
+ * start of a word above its middle. Best first; an empty query finds nothing. `absent`: settings
+ * this computer does not offer, never found.
  */
-export function searchSettings(query: string, t: Translate): SettingsHit[] {
+export function searchSettings(
+  query: string,
+  t: Translate,
+  absent: ReadonlySet<SettingId> = new Set(),
+): SettingsHit[] {
   const words = fold(query.trim())
     .split(/\s+/)
     .filter((word) => word !== "");
@@ -623,6 +630,7 @@ export function searchSettings(query: string, t: Translate): SettingsHit[] {
     }
   });
   SETTINGS_CATALOG.forEach((entry, position) => {
+    if (absent.has(entry.id)) return;
     const label = plainText(t(entry.label));
     const rawHelp = entry.help === undefined ? "" : t(entry.help);
     // A help that names a key or a program through a placeholder reads oddly without it: it is

@@ -198,6 +198,20 @@
         "ru": "Если у Hermes Agent нет своего ключа OpenRouter, Hangar сообщает об этом до запуска и показывает команду для сохранения.",
         "tr": "Hermes Agent'ın kendi OpenRouter anahtarı yoksa Hangar bunu başlatmadan önce söyler ve kaydetme komutunu gösterir.",
         "zh": "如果 Hermes Agent 缺少自己的 OpenRouter 密钥，Hangar 会在启动前提示，并给出保存密钥的命令。"
+      },
+      {
+        "de": "Du kannst begrenzen, wie viel CPU alle Sessions zusammen nutzen (Windows), und dich warnen lassen, wenn sie zu viel Arbeitsspeicher belegen.",
+        "en": "You can limit how much CPU all sessions use together (Windows) and get a warning when they hold too much memory.",
+        "el": "Μπορείς να περιορίσεις πόση CPU χρησιμοποιούν μαζί όλες οι συνεδρίες (Windows) και να ειδοποιείσαι όταν καταλαμβάνουν πολλή μνήμη.",
+        "es": "Puedes limitar cuánta CPU usan todas las sesiones juntas (Windows) y recibir un aviso cuando ocupen demasiada memoria.",
+        "fr": "Tu peux limiter la part de CPU utilisée par toutes les sessions ensemble (Windows) et être prévenu quand elles occupent trop de mémoire.",
+        "it": "Puoi limitare quanta CPU usano tutte le sessioni insieme (Windows) e ricevere un avviso quando occupano troppa memoria.",
+        "ja": "すべてのセッションが合計で使う CPU を制限でき (Windows)、メモリを使いすぎたときに警告を受け取れます。",
+        "pl": "Możesz ograniczyć, ile CPU zużywają razem wszystkie sesje (Windows), i dostać ostrzeżenie, gdy zajmują za dużo pamięci.",
+        "pt": "Podes limitar quanta CPU todas as sessões usam juntas (Windows) e receber um aviso quando ocupam demasiada memória.",
+        "ru": "Можно ограничить, сколько ЦП используют все сессии вместе (Windows), и получать предупреждение, когда они занимают слишком много памяти.",
+        "tr": "Tüm oturumların birlikte ne kadar CPU kullanacağını sınırlayabilir (Windows) ve çok fazla bellek kullandıklarında uyarı alabilirsin.",
+        "zh": "可以限制所有会话合计使用的 CPU（Windows），并在它们占用过多内存时收到提醒。"
       }
     ]
   },

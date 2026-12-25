@@ -142,6 +142,7 @@ pub mod quit_signal;
 pub mod repo_hooks;
 pub mod report;
 pub mod resolve;
+pub mod resource_limits;
 pub mod resources;
 pub mod secret_scan;
 pub mod secrets;
@@ -690,6 +691,28 @@ pub fn run() -> tauri::Result<()> {
                     &bundled,
                 );
             });
+            // The limits of all sessions together (ADR 0053), before the window restores any.
+            let limits = resource_limits::LimitsService::load(main_store.dir());
+            if let Some(percent) = limits.current().cpu_percent {
+                if let Err(error) = app.state::<SessionManager>().set_cpu_limit(Some(percent)) {
+                    eprintln!("hangar: the CPU limit does not apply: {error}");
+                }
+            }
+            let sessions = app.handle().clone();
+            let events = app.handle().clone();
+            let watched = limits.watch(
+                move || {
+                    let usages = sessions.state::<SessionManager>().tree_usages();
+                    usages.iter().map(|(_, usage)| usage.memory).sum()
+                },
+                move |state| {
+                    let _ = events.emit_to(panel_window::MAIN_LABEL, resource_limits::EVENT, state);
+                },
+            );
+            if let Err(error) = watched {
+                eprintln!("hangar: the sessions' memory is not watched: {error}");
+            }
+            app.manage(limits);
             app.manage(main_store);
             // Snapshots of sessions that will not come back, side repositories of repositories
             // that are gone, leftover temporary indexes (git_snapshots.rs). Other snapshot calls
@@ -1114,6 +1137,8 @@ pub fn run() -> tauri::Result<()> {
             commands::create_install_session,
             commands::notify_session,
             commands::session_resources,
+            commands::resource_limits,
+            commands::save_resource_limits,
             commands::system_usage,
             commands::power_state,
             commands::software_rendering,
@@ -1387,6 +1412,7 @@ pub fn run() -> tauri::Result<()> {
             handle.state::<subagent_counts::SubAgentCounts>().stop();
             handle.state::<cost_service::CostService>().stop();
             handle.state::<power::PowerMonitor>().stop();
+            handle.state::<resource_limits::LimitsService>().stop();
             handle.state::<local_llm::LocalLlmMonitor>().stop();
             handle.state::<telemetry_service::TelemetryService>().stop();
             // Team connections close with a close frame.

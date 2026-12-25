@@ -1340,6 +1340,19 @@ export const fr: Dictionary = {
   "settings.showResources": "Afficher CPU, mémoire et GPU",
   "settings.showResourcesHelp":
     "Une ligne au-dessus de Nouvelle session montre la charge de toute la machine. En laissant la souris sur une session, l’aperçu montre sa part, pour le programme et tout ce qu’il lance. Un signe marque les valeurs aberrantes : un cœur entier pendant 30 secondes ou plus de 4 Go de mémoire.",
+  "limits.cpu": "Limite de CPU pour toutes les sessions",
+  "limits.cpuHelp":
+    "Toutes les sessions ensemble utilisent au plus cette part du processeur, pour que ton ordinateur reste réactif. Les builds durent alors plus longtemps. Les programmes dans WSL et Docker n'en font pas partie. Les programmes du Microsoft Store ont chacun leur propre limite.",
+  "limits.unlimited": "Illimité",
+  "limits.memory": "Alerte mémoire pour toutes les sessions",
+  "limits.memoryHelp":
+    "Hangar te prévient quand toutes les sessions ensemble occupent plus de mémoire que cette valeur. Rien n'est arrêté, donc aucun build n'échoue. Les programmes dans WSL et Docker ne comptent pas.",
+  "limits.noWarning": "Aucune alerte",
+  "limits.own": "Valeur personnalisée",
+  "limits.memoryOver":
+    "Tes sessions occupent ensemble {used} de mémoire, plus que ta limite de {limit}. Rien n'a été arrêté.",
+  "limits.range": "Saisis une valeur de {min} à {max}.",
+  "limits.change": "Modifier la limite",
   "settings.powerSaving": "Économiser l’énergie sur batterie",
   "settings.powerSavingHelp":
     "Quand ton ordinateur fonctionne sur batterie, Hangar lit CPU, mémoire et GPU seulement toutes les 5 secondes et les branches chaque minute, et les sessions qui pulsent restent immobiles. Sur secteur, rien ne change.",

@@ -89,6 +89,7 @@ use crate::project_notes::{self, ProjectNotes, ProjectNotesError, SharedStatus};
 use crate::project_setup;
 use crate::push::{self, PushError, PushEvent, PushInput, PushService, PushView};
 use crate::report::{self, ReportError};
+use crate::resource_limits::{LimitsError, LimitsService, LimitsView, ResourceLimits};
 use crate::resources::{ResourceMonitor, SessionResources};
 use crate::secrets::{self, SecretError, SecretStatus};
 use crate::server_check::ServerCheck;
@@ -2872,6 +2873,38 @@ pub async fn session_resources(app: tauri::AppHandle) -> Vec<SessionResources> {
     })
     .await
     .unwrap_or_default()
+}
+
+/// The limits of all sessions together (resource_limits.rs) and what this computer can offer.
+#[tauri::command]
+pub async fn resource_limits(
+    window: tauri::Window,
+    limits: State<'_, LimitsService>,
+    manager: State<'_, SessionManager>,
+) -> Result<LimitsView, LimitsError> {
+    main_store::check_main(window.label())?;
+    Ok(LimitsView {
+        limits: limits.current(),
+        cpu_supported: manager.cpu_limit_supported(),
+        memory_total: crate::system_usage::total_memory(),
+    })
+}
+
+/// Applies the limits to every running and future session and stores them.
+#[tauri::command]
+pub async fn save_resource_limits(
+    window: tauri::Window,
+    app: tauri::AppHandle,
+    limits: ResourceLimits,
+) -> Result<(), LimitsError> {
+    main_store::check_main(window.label())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<LimitsService>().save(limits, |percent| {
+            app.state::<SessionManager>().set_cpu_limit(percent)
+        })
+    })
+    .await
+    .map_err(|error| MainStoreError::Task(error.to_string()))?
 }
 
 /// Load of the whole machine (CPU, memory, GPU) for the sidebar's system bar. Asked like

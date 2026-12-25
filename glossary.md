@@ -314,6 +314,8 @@ UI texts in `src/i18n/` are translated per language and are not bound by this li
 | Wartende anzeigen (Knopf)                       | waiting jump                      | `waitingTour.ts`; visits the sessions that wait for an answer, oldest first                           |
 | Desktop-Benachrichtigung                        | desktop notification              | `desktopNotify.ts`; `notify_session`                                                                  |
 | Ressourcen (Session)                            | resources                         | `resources.rs`; CPU share and resident memory of a session's process tree                             |
+| CPU-Grenze (alle Sessions)                      | CPU limit                         | `resource_limits.rs`, `LimitRows.tsx`; hard cap all sessions share, Windows only                      |
+| Speicherwarnung (alle Sessions)                 | memory warning                    | `resource_limits.rs`, `MemoryNotice.tsx`; notice above a chosen sum of memory, stops nothing          |
 | Ausreißer                                       | outlier                           | a session that keeps 0.9 cores busy for 30 s or holds more than 4 GiB of memory                       |
 | Systemleiste                                    | system bar                        | `SystemBar.tsx`, `system_usage.rs`; machine CPU, RAM and GPU above New session                        |
 | Energiesparen                                   | power saving                      | `power.ts`, `power.rs`; slower polls and still pulses on battery or with software rendering           |

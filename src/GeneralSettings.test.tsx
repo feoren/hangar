@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GeneralSettings, type ClosedHistory } from "./GeneralSettings";
 import { createTranslator, I18nContext } from "./i18n";
 import { defaultSettings, type Settings } from "./settings";
+import type { LimitsView } from "./resourceLimits";
 import type { UsageConsent } from "./usageStats";
 
 // A machine on battery, so the power saving switch shows as well.
@@ -47,6 +48,7 @@ function render(
   usage: Usage = {},
   closed: Partial<ClosedHistory> = {},
   noteInstalled = false,
+  limits?: LimitsView,
 ) {
   act(() => {
     root.render(
@@ -63,6 +65,8 @@ function render(
             onEnabled: closed.onEnabled ?? (() => undefined),
             onClear: closed.onClear ?? (() => Promise.resolve()),
           }}
+          resourceLimits={limits}
+          onResourceLimits={() => undefined}
           noteInstalled={noteInstalled}
         />
       </I18nContext.Provider>,
@@ -92,6 +96,26 @@ describe("GeneralSettings", () => {
       t("settings.groupPrivacy"),
     ]);
     expect(host.querySelector("#settings-language")).not.toBeNull();
+  });
+
+  it("offers the CPU limit only where the computer has one, the memory limit always", () => {
+    const view: LimitsView = {
+      limits: { cpuPercent: null, memoryMb: null },
+      cpuSupported: true,
+      memoryTotal: null,
+    };
+    const shown = () =>
+      [...host.querySelectorAll<HTMLElement>("[data-setting]")].map((row) => row.dataset.setting);
+    render({}, undefined, undefined, undefined, undefined, undefined, view);
+    expect(shown()).toEqual(expect.arrayContaining(["cpuLimit", "memoryLimit"]));
+    render({}, undefined, undefined, undefined, undefined, undefined, {
+      ...view,
+      cpuSupported: false,
+    });
+    expect(shown()).toContain("memoryLimit");
+    expect(shown()).not.toContain("cpuLimit");
+    render();
+    expect(shown()).not.toContain("memoryLimit");
   });
 
   it("shows the history length and its delete button only while sessions are restored", () => {

@@ -101,6 +101,12 @@ function render({ settings = {}, section = "general", setting = null, onChange }
             onEnabled: () => undefined,
             onClear: () => Promise.resolve(),
           }}
+          resourceLimits={{
+            limits: { cpuPercent: null, memoryMb: null },
+            cpuSupported: true,
+            memoryTotal: 32 * 1024 ** 3,
+          }}
+          onResourceLimits={() => undefined}
           onSkillTask={() => undefined}
           onClose={() => undefined}
         />

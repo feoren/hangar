@@ -2933,3 +2933,9 @@ Pages created: [[claude-clear-measurement]], [[hermes-key-and-fallback-measureme
 Pages changed: [[0038-cloud-model-providers]], [[cloud-models-per-agent]], [[resume]],
 [[hermes-openrouter-measurement]], [[context-window-measurement]], [[output-rate-measurement]],
 [[session-report-transcripts]], [[team-service-v1]], [[session-restore]], [[agent-workflow-features]].
+
+## [2026-12-25] ingest | One CPU limit for all sessions
+A hard CPU rate on an outer Job Object holds for all session jobs inside it. Memory gets a warning
+instead of a limit, so no build aborts.
+Pages created: [[0053-resource-limits]], [[shared-cpu-limit-measurement]].
+Pages changed: [[session-resources-and-phone-push]].

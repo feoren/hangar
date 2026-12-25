@@ -4,6 +4,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 import { t } from "./i18n";
+import type { ResourceLimits } from "./resourceLimits";
 import type { AccountPage } from "./account";
 import { parseImagePaste, type ImagePaste } from "./clipboardPaste";
 import type { GalleryKind, GalleryMeta, GalleryQuery } from "./gallery";
@@ -956,6 +957,10 @@ export const api = {
     invoke<unknown>("notify_session", { id, title, body }),
   /** CPU and memory of every running session's process tree (resources.ts parses it). */
   sessionResources: () => invoke<unknown>("session_resources"),
+  /** The limits all sessions share and what this computer offers; check with `parseLimitsView`. */
+  resourceLimits: () => invoke<unknown>("resource_limits"),
+  /** Applies to running sessions at once; rejects when the limit cannot be set or stored. */
+  saveResourceLimits: (limits: ResourceLimits) => invoke<null>("save_resource_limits", { limits }),
   /** CPU, memory and GPU of the whole machine in percent (systemUsage.ts parses it). */
   systemUsage: () => invoke<unknown>("system_usage"),
   /** Battery or AC, read afresh (power.ts parses it). */
@@ -1595,6 +1600,8 @@ export const CONTEXT_USAGE_CHANGED = "context-usage-changed";
 export const SUB_AGENT_COUNTS_CHANGED = "sub-agent-counts-changed";
 /** Signal without payload: the cost report changed; read it with `costReport` (costs.ts). */
 export const COST_USAGE_CHANGED = "cost-usage-changed";
+/** Event when the sessions' memory crosses its limit (`parseMemoryState` in resourceLimits.ts). */
+export const SESSION_MEMORY_CHANGED = "session-memory-changed";
 /** Event with the new power state, sent only on a change (`parsePowerState` in power.ts). */
 export const POWER_CHANGED = "power-changed";
 /** Event with the local servers' state, sent only on a change (`parseLocalLlmState`). */

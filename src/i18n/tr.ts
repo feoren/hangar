@@ -1305,6 +1305,19 @@ export const tr: Dictionary = {
   "settings.showResources": "CPU, bellek ve GPU göster",
   "settings.showResourcesHelp":
     "Yeni oturum’un üstündeki satır tüm makinenin yükünü gösterir. Fareyi bir oturumun üzerinde tutunca önizleme, program ve başlattığı her şey için onun payını gösterir. Bir işaret aykırı değerleri gösterir: 30 saniye boyunca tam bir çekirdek veya 4 GB üzeri bellek.",
+  "limits.cpu": "Tüm oturumlar için CPU sınırı",
+  "limits.cpuHelp":
+    "Tüm oturumlar birlikte işlemcinin en fazla bu kadarını kullanır, böylece bilgisayarın akıcı kalır. Derlemeler o zaman daha uzun sürer. WSL ve Docker içindeki programlar bunun dışındadır. Microsoft Store programlarının her biri için sınır ayrı ayrı geçerlidir.",
+  "limits.unlimited": "Sınırsız",
+  "limits.memory": "Tüm oturumlar için bellek uyarısı",
+  "limits.memoryHelp":
+    "Tüm oturumlar birlikte bundan fazla bellek kullandığında Hangar sana haber verir. Hiçbir şeyi durdurmaz, böylece derlemeler yarıda kalmaz. WSL ve Docker içindeki programlar sayılmaz.",
+  "limits.noWarning": "Uyarı yok",
+  "limits.own": "Kendi değerin",
+  "limits.memoryOver":
+    "Oturumların birlikte {used} bellek kullanıyor, bu {limit} sınırından fazla. Hiçbir şey durdurulmadı.",
+  "limits.range": "{min} ile {max} arasında bir değer gir.",
+  "limits.change": "Sınırı değiştir",
   "settings.powerSaving": "Pilde enerji tasarrufu",
   "settings.powerSavingHelp":
     "Bilgisayarın pilde çalışırken Hangar CPU, bellek ve GPU’yu yalnızca 5 saniyede bir, dalları dakikada bir okur ve atan oturumlar durgun kalır. Prizdeyken hiçbir şey değişmez.",

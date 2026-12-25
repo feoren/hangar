@@ -135,6 +135,8 @@ import { LinkAddress } from "./LinkAddress";
 import type { Marker } from "./marker";
 import { MarkerDialog } from "./MarkerDialog";
 import { BudgetNotice } from "./BudgetNotice";
+import { MemoryNotice } from "./MemoryNotice";
+import { useResourceLimits } from "./useResourceLimits";
 import type { BudgetWarned } from "./costs";
 import { MorningNotice } from "./MorningNotice";
 import { UsageStatsNotice } from "./UsageStatsNotice";
@@ -4458,6 +4460,9 @@ export function App() {
     api.saveWorkspace(EMPTY_WORKSPACE).catch(() => undefined);
     api.clearScrollbacks().catch(() => undefined);
   }, []);
+
+  /** The limits all sessions share and the memory warning (ADR 0053). */
+  const resourceLimits = useResourceLimits(showError);
 
   /** Off deletes every kept history of closed sessions. */
   const switchClosed = useCallback(
@@ -10272,6 +10277,17 @@ export function App() {
                 onClose={closeCrashNotice}
               />
             )}
+            {resourceLimits.warning !== null && (
+              <MemoryNotice
+                state={resourceLimits.warning}
+                language={settings.language}
+                onOpenLimit={() => {
+                  resourceLimits.dismiss();
+                  openSetting("memoryLimit");
+                }}
+                onClose={resourceLimits.dismiss}
+              />
+            )}
             <BudgetNotice
               language={settings.language}
               budget={prefsReady ? settings.dailyBudget : null}
@@ -11218,6 +11234,8 @@ export function App() {
               onEnabled: switchClosed,
               onClear: clearClosed,
             }}
+            resourceLimits={resourceLimits.view}
+            onResourceLimits={resourceLimits.save}
             onSkillTask={startSkillTask}
             onOpenUsageInfo={openUsageInfo}
             onOpenProfileFile={openProfileFile}

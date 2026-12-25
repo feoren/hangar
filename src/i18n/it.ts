@@ -1324,6 +1324,19 @@ export const it: Dictionary = {
   "settings.showResources": "Mostra CPU, memoria e GPU",
   "settings.showResourcesHelp":
     "Una riga sopra Nuova sessione mostra il carico dell'intera macchina. Lasciando il mouse su una sessione, l'anteprima ne mostra la quota, per il programma e tutto ciò che avvia. Un segno indica le anomalie: un intero core per 30 secondi o più di 4 GB di memoria.",
+  "limits.cpu": "Limite CPU per tutte le sessioni",
+  "limits.cpuHelp":
+    "Tutte le sessioni insieme usano al massimo questa quota del processore, così il tuo computer resta reattivo. Le build durano di più. I programmi in WSL e Docker ne restano fuori. I programmi del Microsoft Store hanno il limite ciascuno per sé.",
+  "limits.unlimited": "Illimitato",
+  "limits.memory": "Avviso memoria per tutte le sessioni",
+  "limits.memoryHelp":
+    "Hangar ti avvisa quando tutte le sessioni insieme occupano più memoria di così. Non ferma nulla, quindi nessuna build si interrompe. I programmi in WSL e Docker non contano.",
+  "limits.noWarning": "Nessun avviso",
+  "limits.own": "Valore personalizzato",
+  "limits.memoryOver":
+    "Le tue sessioni occupano insieme {used} di memoria, più del tuo limite di {limit}. Non è stato fermato nulla.",
+  "limits.range": "Inserisci un valore da {min} a {max}.",
+  "limits.change": "Cambia limite",
   "settings.powerSaving": "Risparmia energia a batteria",
   "settings.powerSavingHelp":
     "Quando il computer funziona a batteria, Hangar legge CPU, memoria e GPU solo ogni 5 secondi e i branch ogni minuto, e le sessioni che pulsano restano ferme. Con l'alimentatore non cambia nulla.",

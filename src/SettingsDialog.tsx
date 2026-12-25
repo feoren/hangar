@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { AccountSettings } from "./AccountSettings";
+import type { LimitsView, ResourceLimits } from "./resourceLimits";
 import type { Appearance } from "./appearance";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { ModelGroupsSetting } from "./ModelGroupsSetting";
@@ -154,6 +155,9 @@ interface Props {
   onOpenUsageInfo: () => void;
   /** Keeping the text of closed sessions for the search (ADR 0034). */
   closedHistory: ClosedHistory;
+  /** The limits all sessions share; `undefined` until the backend told them. */
+  resourceLimits: LimitsView | undefined;
+  onResourceLimits: (change: Partial<ResourceLimits>) => void;
   /** Starts an agent session for a skill task (Settings > Skills, ADR 0039). */
   onSkillTask: (task: SkillTask) => void;
   onClose: () => void;
@@ -310,7 +314,13 @@ export function SettingsDialog(props: Props) {
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow);
   const showAll = props.settings.showAllSettings;
   const sections = listedSections(showAll, section);
-  const hits = useMemo(() => searchSettings(query, t), [query, t]);
+  const limits = props.resourceLimits;
+  const hits = useMemo(() => {
+    const absent = new Set<SettingId>();
+    if (limits === undefined) absent.add("memoryLimit");
+    if (limits?.cpuSupported !== true) absent.add("cpuLimit");
+    return searchSettings(query, t, absent);
+  }, [query, t, limits]);
   const searching = query.trim() !== "";
 
   useEffect(() => {
@@ -627,6 +637,8 @@ function SectionContent(props: Props & { section: SettingsSection }) {
           onUsageConsent={props.onUsageConsent}
           onOpenUsageInfo={props.onOpenUsageInfo}
           closedHistory={props.closedHistory}
+          resourceLimits={props.resourceLimits}
+          onResourceLimits={props.onResourceLimits}
           noteInstalled={props.noteInstalled}
         />
       );

@@ -1245,6 +1245,18 @@ export const zh: Dictionary = {
   "settings.showResources": "显示 CPU、内存和 GPU",
   "settings.showResourcesHelp":
     "“新建会话”上方的一行显示整台机器的负载。鼠标停在会话上时，预览会显示它的占用，包括程序及其启动的所有进程。异常会带有标记: 30 秒内占满一个完整核心，或内存超过 4 GB。",
+  "limits.cpu": "所有会话的 CPU 上限",
+  "limits.cpuHelp":
+    "所有会话合计最多使用处理器的这一比例，让电脑保持流畅。构建会因此变慢。WSL 和 Docker 中的程序不受限制。来自 Microsoft Store 的程序各自单独适用此上限。",
+  "limits.unlimited": "不限制",
+  "limits.memory": "所有会话的内存提醒",
+  "limits.memoryHelp":
+    "当所有会话合计占用的内存超过此值时，Hangar 会提醒你。它不会停止任何程序，因此构建不会中断。WSL 和 Docker 中的程序不计入。",
+  "limits.noWarning": "不提醒",
+  "limits.own": "自定义",
+  "limits.memoryOver": "你的会话合计占用 {used} 内存，超过了你设置的 {limit}。没有停止任何程序。",
+  "limits.range": "请输入 {min} 到 {max} 之间的值。",
+  "limits.change": "更改上限",
   "settings.powerSaving": "使用电池时节能",
   "settings.powerSavingHelp":
     "电脑使用电池时，Hangar 每 5 秒才读取一次 CPU、内存和 GPU，每分钟读取一次分支，闪动的会话保持静止。接通电源时一切照常。",

@@ -351,6 +351,30 @@ fn tree_usage_of_a_running_session() {
     assert!(manager.tree_usages().is_empty());
 }
 
+/// The CPU limit all sessions share can be set and lifted around a running session, which keeps
+/// answering; a platform without one refuses it.
+#[test]
+fn a_cpu_limit_applies_to_a_running_session() {
+    let manager = manager();
+    assert_eq!(manager.cpu_limit_supported(), cfg!(windows));
+    assert_eq!(manager.set_cpu_limit(Some(50)).is_ok(), cfg!(windows));
+    let (tx, rx) = channel();
+    let info = manager
+        .create("cat", None, SIZE, move |e| tx.send(e).unwrap_or(()))
+        .unwrap();
+    let line = if cfg!(windows) {
+        "echo hangar-limit-ok\r"
+    } else {
+        "hangar-limit-ok\n"
+    };
+    manager.write(info.id, line).unwrap();
+    wait_for_output(&manager, info.id, &rx, "hangar-limit-ok");
+    assert_eq!(manager.tree_usages().len(), 1);
+    manager.set_cpu_limit(None).unwrap();
+    manager.close(info.id).unwrap();
+    assert!(manager.tree_usages().is_empty());
+}
+
 #[test]
 fn kill_and_restart() {
     let manager = manager();

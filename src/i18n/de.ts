@@ -1322,6 +1322,19 @@ export const de = {
   "settings.showResources": "CPU, Speicher und GPU zeigen",
   "settings.showResourcesHelp":
     "Eine Zeile über Neue Session zeigt die Last der ganzen Maschine. Ruht die Maus auf einer Session, nennt die Vorschau ihren Anteil, für das Programm und alles, was es startet. Ein Zeichen markiert Ausreißer: 30 Sekunden lang ein ganzer Kern oder mehr als 4 GB Speicher.",
+  "limits.cpu": "CPU-Grenze für alle Sessions",
+  "limits.cpuHelp":
+    "Alle Sessions zusammen nutzen höchstens diesen Anteil des Prozessors, damit dein Computer flüssig bleibt. Builds dauern dann länger. Programme in WSL und Docker laufen außerhalb davon. Programme aus dem Microsoft Store bekommen die Grenze jeweils für sich.",
+  "limits.unlimited": "Unbegrenzt",
+  "limits.memory": "Speicherwarnung für alle Sessions",
+  "limits.memoryHelp":
+    "Hangar sagt dir Bescheid, wenn alle Sessions zusammen mehr Arbeitsspeicher belegen als hier gewählt. Beendet wird nichts, damit kein Build abbricht. Programme in WSL und Docker zählen nicht mit.",
+  "limits.noWarning": "Keine Warnung",
+  "limits.own": "Eigener Wert",
+  "limits.memoryOver":
+    "Deine Sessions belegen zusammen {used} Arbeitsspeicher, mehr als deine Grenze von {limit}. Es wurde nichts beendet.",
+  "limits.range": "Gib einen Wert von {min} bis {max} ein.",
+  "limits.change": "Grenze ändern",
   "settings.powerSaving": "Energiesparen im Akkubetrieb",
   "settings.powerSavingHelp":
     "Läuft dein Computer mit Akku, fragt Hangar CPU, Speicher und GPU nur alle 5 Sekunden ab und die Branches jede Minute, und pulsierende Sessions halten still. Am Netzteil ändert sich nichts.",

@@ -2093,6 +2093,12 @@ const handlers: Record<string, (args: Args) => unknown> = {
   }),
   team_snapshot: () => teamSnapshot,
   power_state: () => "ac",
+  resource_limits: () => ({
+    limits: { cpuPercent: 75, memoryMb: null },
+    cpuSupported: true,
+    memoryTotal: 32 * 1024 ** 3,
+  }),
+  save_resource_limits: () => null,
   // Settings kept by the backend.
   security_switches: () => null,
   save_security_switches: () => null,

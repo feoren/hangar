@@ -87,6 +87,8 @@
     "allow-create-install-session",
     "allow-notify-session",
     "allow-session-resources",
+    "allow-resource-limits",
+    "allow-save-resource-limits",
     "allow-system-usage",
     "allow-power-state",
     "allow-software-rendering",

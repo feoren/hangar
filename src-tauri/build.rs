@@ -75,6 +75,8 @@ const COMMANDS: &[&str] = &[
     "create_install_session",
     "notify_session",
     "session_resources",
+    "resource_limits",
+    "save_resource_limits",
     "system_usage",
     "power_state",
     "software_rendering",

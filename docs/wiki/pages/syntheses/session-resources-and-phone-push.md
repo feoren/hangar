@@ -2,9 +2,9 @@
 title: Session resources and push to the phone
 type: synthesis
 tags: [sessions, resources, system-bar, process-tree, notifications, push, keychain, contract]
-sources: ["[[system-usage-measurement]]", "[[launcher-entry-and-macos-usage-reading]]"]
+sources: ["[[system-usage-measurement]]", "[[shared-cpu-limit-measurement]]", "[[launcher-entry-and-macos-usage-reading]]"]
 created: 2026-11-12
-updated: 2026-12-06
+updated: 2026-12-25
 ---
 
 # Session resources and push to the phone
@@ -107,6 +107,20 @@ the handle.
 **No new dependency.** `sysinfo` would cover all platforms but is not in the tree and pulls a
 large Windows API surface; the Job Object Hangar already holds per session answers both questions
 on Windows with one more `windows-sys` feature.
+
+## Limits for all sessions
+
+Decision and reasons: [[0053-resource-limits]]. Settings > General > Performance and costs.
+
+| Layer | Name | Shape |
+| ----- | ---- | ----- |
+| Command (main window only) | `resource_limits` | `() -> { limits: { cpuPercent, memoryMb: number \| null }, cpuSupported: boolean, memoryTotal: number \| null }` |
+| Command (main window only) | `save_resource_limits` | `({ limits }) -> null`; rejects with a text when the limit is out of bounds, cannot be set or cannot be stored, and then keeps the old one |
+| Event to the main window | `session-memory-changed` | `{ over: boolean, used: number, limit: number }` in bytes, only when the sum crosses the limit |
+| TS | `resourceLimits.ts` | `parseLimitsView`, `parseMemoryState` |
+
+`cpuPercent` is 10 to 99 percent of the whole machine, `memoryMb` 512 MiB to 16 TiB in MiB; `null` is
+no limit.
 
 ## System bar
 

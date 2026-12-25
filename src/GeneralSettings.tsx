@@ -3,9 +3,11 @@ import { useRef, useState, type ReactNode } from "react";
 import { errorText } from "./api";
 import { budgetFromInput, EARLY_PERCENTS, parseEarlyPercent } from "./costs";
 import { isLanguage, LANGUAGE_NAMES, LANGUAGES, useT, type MessageKey } from "./i18n";
+import { LimitRows } from "./LimitRows";
 import { NOTES_OPEN_IN, type NotesOpenIn } from "./notesMode";
 import { powerKnown } from "./power";
 import { RangeField } from "./RangeField";
+import type { LimitsView, ResourceLimits } from "./resourceLimits";
 import { clampScrollbackLines, SCROLLBACK_LINES, type Settings } from "./settings";
 import type { SettingId } from "./settingsCatalog";
 import {
@@ -34,6 +36,9 @@ interface Props {
   /** "What is sent": the public list of every field, in the browser. */
   onOpenUsageInfo: () => void;
   closedHistory: ClosedHistory;
+  /** The limits all sessions share; `undefined` until the backend told them. */
+  resourceLimits: LimitsView | undefined;
+  onResourceLimits: (change: Partial<ResourceLimits>) => void;
   /** Whether Hangar Note is installed: only then the notes settings show (ADR 0037). */
   noteInstalled: boolean;
 }
@@ -60,6 +65,8 @@ export function GeneralSettings({
   onUsageConsent,
   onOpenUsageInfo,
   closedHistory,
+  resourceLimits,
+  onResourceLimits,
   noteInstalled,
 }: Props) {
   const t = useT();
@@ -154,6 +161,13 @@ export function GeneralSettings({
             onChange({ showResources });
           }}
         />
+        {resourceLimits !== undefined && (
+          <LimitRows
+            view={resourceLimits}
+            language={settings.language}
+            onChange={onResourceLimits}
+          />
+        )}
         {/* Only where the backend can tell battery from AC (only offer what works). */}
         {powerKnown(power) && (
           <SwitchRow

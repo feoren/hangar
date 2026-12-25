@@ -1425,6 +1425,12 @@
           "markdownDescription": "Enables the resize_session command without any pre-configured scope."
         },
         {
+          "description": "Enables the resource_limits command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-resource-limits",
+          "markdownDescription": "Enables the resource_limits command without any pre-configured scope."
+        },
+        {
           "description": "Enables the restart_session command without any pre-configured scope.",
           "type": "string",
           "const": "allow-restart-session",
@@ -1489,6 +1495,12 @@
           "type": "string",
           "const": "allow-save-recently-closed",
           "markdownDescription": "Enables the save_recently_closed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_resource_limits command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-resource-limits",
+          "markdownDescription": "Enables the save_resource_limits command without any pre-configured scope."
         },
         {
           "description": "Enables the save_scrollback command without any pre-configured scope.",
@@ -3315,6 +3327,12 @@
           "markdownDescription": "Denies the resize_session command without any pre-configured scope."
         },
         {
+          "description": "Denies the resource_limits command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-resource-limits",
+          "markdownDescription": "Denies the resource_limits command without any pre-configured scope."
+        },
+        {
           "description": "Denies the restart_session command without any pre-configured scope.",
           "type": "string",
           "const": "deny-restart-session",
@@ -3379,6 +3397,12 @@
           "type": "string",
           "const": "deny-save-recently-closed",
           "markdownDescription": "Denies the save_recently_closed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_resource_limits command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-resource-limits",
+          "markdownDescription": "Denies the save_resource_limits command without any pre-configured scope."
         },
         {
           "description": "Denies the save_scrollback command without any pre-configured scope.",

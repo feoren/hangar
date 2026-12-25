@@ -34,7 +34,7 @@ use crate::local_adapter::{BASE_ENV, MODEL_ENV};
 use crate::lock;
 use crate::no_links::{self, FolderPlace};
 use crate::output::{Batcher, Flow, Utf8Carry};
-use crate::proctree::{self, ProcTree, TreeUsage};
+use crate::proctree::{self, LimitGroup, ProcTree, TreeUsage};
 use crate::profile::Profile;
 use crate::secrets::{self, KeyringStore, SecretStore};
 use crate::session::{
@@ -599,6 +599,9 @@ struct Shared {
     /// The local servers' addresses, for the binding of a key at a process start
     /// ([`SessionManager::with_local_addresses`]); without them no local key is filled in.
     local_addresses: Mutex<Option<Arc<crate::local_address::LocalAddressBook>>>,
+    /// Holds the process trees of all sessions, for the CPU limit they share
+    /// ([`SessionManager::set_cpu_limit`]); `None` where the platform has none.
+    limit_group: Option<LimitGroup>,
 }
 
 impl Shared {
@@ -612,6 +615,7 @@ impl Shared {
             send: Mutex::new(None),
             local_addresses: Mutex::new(None),
             local_plugins: Mutex::new(None),
+            limit_group: LimitGroup::new().ok(),
         }
     }
 
@@ -2620,6 +2624,21 @@ impl SessionManager {
             .collect()
     }
 
+    /// Whether [`Self::set_cpu_limit`] can cap anything on this computer.
+    pub fn cpu_limit_supported(&self) -> bool {
+        self.shared.limit_group.is_some()
+    }
+
+    /// Caps the CPU of all sessions together, running and future ones, at `percent` of the whole
+    /// machine (a Microsoft Store program on its own, [`LimitGroup`]); `None` lifts the cap.
+    pub fn set_cpu_limit(&self, percent: Option<u8>) -> std::io::Result<()> {
+        match (&self.shared.limit_group, percent) {
+            (Some(group), percent) => group.set_cpu(percent),
+            (None, None) => Ok(()),
+            (None, Some(_)) => Err(std::io::ErrorKind::Unsupported.into()),
+        }
+    }
+
     /// Ends the process (if it is running) and removes the session.
     pub fn close(&self, id: SessionId) -> Result<(), ManagerError> {
         let entry = {
@@ -3021,7 +3040,7 @@ fn spawn(
     let breakaway = agent.job_breakaway;
     let tree = match child
         .process_id()
-        .map(|pid| ProcTree::attach_with(pid, breakaway))
+        .map(|pid| ProcTree::attach_with(pid, breakaway, shared.limit_group.as_ref()))
     {
         Some(Ok(tree)) => Some(Arc::new(tree)),
         // A program that ended before it could join the job has no tree left to watch; the

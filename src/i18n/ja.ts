@@ -1329,6 +1329,19 @@ export const ja: Dictionary = {
   "settings.showResources": "CPU、メモリ、GPU を表示",
   "settings.showResourcesHelp":
     "新しいセッションの上の 1 行に、マシン全体の負荷を表示します。セッションにマウスを置くと、プレビューにそのプログラムと起動したものすべての使用量が出ます。外れ値には印が付きます: 30 秒間コア 1 つ分を使い続けるか、メモリが 4 GB を超えた場合です。",
+  "limits.cpu": "全セッションの CPU 上限",
+  "limits.cpuHelp":
+    "すべてのセッションを合わせて、プロセッサのこの割合までしか使いません。パソコンは快適なままですが、ビルドには時間がかかります。WSL と Docker 内のプログラムは対象外です。Microsoft Store のプログラムには、それぞれ個別に上限が適用されます。",
+  "limits.unlimited": "無制限",
+  "limits.memory": "全セッションのメモリ警告",
+  "limits.memoryHelp":
+    "すべてのセッションの合計メモリがこの値を超えると Hangar がお知らせします。何も停止しないので、ビルドは中断しません。WSL と Docker 内のプログラムは含まれません。",
+  "limits.noWarning": "警告なし",
+  "limits.own": "任意の値",
+  "limits.memoryOver":
+    "セッションの合計メモリは {used} で、上限の {limit} を超えています。何も停止していません。",
+  "limits.range": "{min} から {max} の値を入力してください。",
+  "limits.change": "上限を変更",
   "settings.powerSaving": "バッテリー駆動時に省電力",
   "settings.powerSavingHelp":
     "バッテリーで動作しているとき、Hangar は CPU、メモリ、GPU を 5 秒ごと、ブランチを 1 分ごとにだけ読み取り、点滅するセッションを止めます。電源接続時は何も変わりません。",

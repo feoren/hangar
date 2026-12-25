@@ -13,6 +13,7 @@ import {
   listedSections,
   plainText,
   searchSettings,
+  type SettingId,
   SETTING_IDS,
   settingChain,
   settingEntry,
@@ -164,6 +165,15 @@ describe("settingShown", () => {
 });
 
 describe("searchSettings", () => {
+  it("never finds a setting this computer does not offer", () => {
+    const found = (absent?: ReadonlySet<SettingId>) =>
+      searchSettings("CPU limit", en, absent).some(
+        (hit) => hit.kind === "setting" && hit.id === "cpuLimit",
+      );
+    expect(found()).toBe(true);
+    expect(found(new Set<SettingId>(["cpuLimit"]))).toBe(false);
+  });
+
   const ids = (query: string, t = de) =>
     searchSettings(query, t).flatMap((hit) => (hit.kind === "setting" ? [hit.id] : []));
 

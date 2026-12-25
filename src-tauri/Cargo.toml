@@ -180,6 +180,9 @@ windows-sys = { version = "0.61", features = [
   # The SDDL conversions of the channel's owner-only endpoint.json (winsec.rs). Bindings only,
   # advapi32.dll ships with Windows.
   "Win32_Security_Authorization",
+  # GetPackageFullName: tells a Microsoft Store app, which runs in a job of its own (proctree.rs).
+  # Bindings only, kernel32.dll ships with Windows.
+  "Win32_Storage_Packaging_Appx",
   # GetDriveTypeW: the gate looks up teammates' paths only on fixed local drives (gate.rs).
   "Win32_Storage_FileSystem",
   # CreateEnvironmentBlock: Hangar Note and Hangar Drive start with the user's own environment,

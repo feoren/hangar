@@ -17545,6 +17545,41 @@ body.session-dragging .session-actions {
   min-width: 0;
 }
 
+/* The limits all sessions share (LimitRows.tsx): an own value stands before the choice. */
+.limit-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Its parts stand in the control's row, so its hint gets the line below the whole row. */
+.limit-own {
+  display: contents;
+}
+
+.limit-own > .text-input {
+  width: 5em;
+  min-width: 0;
+  text-align: right;
+}
+
+/* As wide as the row above it, and never the reason for a wider one. */
+.limit-hint {
+  order: 1;
+  width: 0;
+  min-width: 100%;
+  color: var(--error);
+  font-size: 12px;
+  text-align: right;
+}
+
+.limit-select {
+  width: auto;
+  max-width: 100%;
+}
+
 /* --- Cost on the row, group cost, morning summary (costs.ts, morningReview.ts) ---
    The row's cost reads like the tokens beside it: a quiet fact with tabular figures. The morning
    summary is a short dialog: one block of three lines per project, the newest commit's subject
