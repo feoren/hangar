@@ -132,6 +132,9 @@ describe("matchShortcut", () => {
     expect(matchShortcut(key("p", "KeyP"))).toBeNull(); // history back
     expect(matchShortcut(key("P", "KeyP", { shift: true, alt: true }))).toBeNull();
     expect(ignoresRepeat("launcher")).toBe(true);
+    expect(matchShortcut(key("E", "KeyE", { shift: true }))).toBe("snippets");
+    expect(matchShortcut(key("e", "KeyE"))).toBeNull(); // end of line
+    expect(ignoresRepeat("snippets")).toBe(true);
     expect(formatShortcut(SHORTCUT_LABELS.launcher, createTranslator("en"))).toBe("Ctrl+Shift+P");
   });
 

@@ -56,6 +56,7 @@ const ALL: AppMenuEntries = {
   fontReset: action("fontReset"),
   resetLayout: action("resetLayout"),
   launcher: action("launcher"),
+  snippets: action("snippets"),
   broadcast: action("broadcast"),
   quickNote: action("quickNote"),
   arena: action("arena"),
@@ -99,7 +100,8 @@ describe("appMenuGroups", () => {
       Session:
         "renameSession marker pin | nextSession prevSession nextWaiting | exportSession [As text] restartSession killProcess closeSession",
       View: "sidebar notes changes brain | overview projects home calm | appearance [Paper] Snap layouts [snapLayouts 1 snapLayouts 2 | chooseLayout paneViews] rowLines [4 lines] Text size [fontBigger fontSmaller fontReset] | resetLayout",
-      Tools: "launcher broadcast quickNote | arena gallery | costs review | worktreeCleanup",
+      Tools:
+        "launcher snippets broadcast quickNote | arena gallery | costs review | worktreeCleanup",
       Help: "checkUpdates | shortcuts whatsNew about",
     });
   });
@@ -129,7 +131,7 @@ describe("appMenuGroups", () => {
       t,
     );
     const shown = outlines(groups);
-    expect(shown.Tools).toBe("launcher broadcast quickNote | costs review");
+    expect(shown.Tools).toBe("launcher snippets broadcast quickNote | costs review");
     expect(shown.View).toContain("sidebar notes changes | overview");
     expect(shown.View).toContain("[snapLayouts 1 snapLayouts 2 | chooseLayout]");
     expect(shown.File).toContain("reopenRecent pickFolder |");

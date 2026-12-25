@@ -4,6 +4,20 @@
     "date": null,
     "items": [
       {
+        "de": "Textbausteine: Strg+Umschalt+E zeigt alle in einem Fenster mit Suche und Vorschau. Du kannst sie benennen und oben anheften.",
+        "en": "Snippets: Ctrl+Shift+E shows all of them in one window with search and preview. You can name them and pin them to the top.",
+        "el": "Αποσπάσματα: το Ctrl+Shift+E τα δείχνει όλα σε ένα παράθυρο με αναζήτηση και προεπισκόπηση. Μπορείς να τους δώσεις όνομα και να τα καρφιτσώσεις στην κορυφή.",
+        "es": "Fragmentos: Ctrl+Mayús+E los muestra todos en una ventana con búsqueda y vista previa. Puedes ponerles nombre y fijarlos arriba.",
+        "fr": "Extraits : Ctrl+Maj+E les affiche tous dans une fenêtre avec recherche et aperçu. Tu peux les nommer et les épingler en haut.",
+        "it": "Frammenti: Ctrl+Maiusc+E li mostra tutti in una finestra con ricerca e anteprima. Puoi dare loro un nome e fissarli in alto.",
+        "ja": "スニペット: Ctrl+Shift+E で、検索とプレビュー付きのウィンドウにすべて表示されます。名前を付けたり、上に固定したりできます。",
+        "pl": "Fragmenty: Ctrl+Shift+E pokazuje wszystkie w jednym oknie z wyszukiwaniem i podglądem. Możesz je nazwać i przypiąć na górze.",
+        "pt": "Trechos: Ctrl+Shift+E mostra todos em uma janela com busca e prévia. Você pode dar nomes a eles e fixá-los no topo.",
+        "ru": "Фрагменты: Ctrl+Shift+E показывает их все в одном окне с поиском и предпросмотром. Им можно дать название и закрепить сверху.",
+        "tr": "Parçalar: Ctrl+Shift+E hepsini arama ve önizlemeli tek pencerede gösterir. Onlara ad verebilir ve üste sabitleyebilirsin.",
+        "zh": "片段：Ctrl+Shift+E 在一个带搜索和预览的窗口中显示全部片段。你可以为它们命名并置顶。"
+      },
+      {
         "de": "Hangar Note kann ab 0.11.0 eine KI in deine Notiz schreiben lassen: Hangar stellt dafür deine lokalen Modelle, OpenRouter und Claude bereit.",
         "en": "From 0.11.0 on, Hangar Note can let an AI write in your note: Hangar provides your local models, OpenRouter and Claude for it.",
         "el": "Από την έκδοση 0.11.0 το Hangar Note αφήνει μια ΤΝ να γράφει στη σημείωσή σου: το Hangar παρέχει τα τοπικά σου μοντέλα, το OpenRouter και το Claude.",

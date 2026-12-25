@@ -296,6 +296,8 @@ import {
   type Snippet,
 } from "./snippets";
 import { SaveSnippetDialog } from "./SaveSnippetDialog";
+import { SnippetPicker } from "./SnippetPicker";
+import { countUse, loadUses, orderSnippets, saveUses, type SnippetUses } from "./snippetUse";
 import { dropLine } from "./sessionDrag";
 import { groupedOrder, groupPosition, sessionGroupKey } from "./sessionGroups";
 import { linkBoxKey, membersToGather, type LinkGroupSnapshot } from "./linkBoxes";
@@ -820,6 +822,7 @@ type OpenDialog =
   | "settings"
   | "whatsNew"
   | "launcher"
+  | "snippets"
   | "broadcast"
   | "searchAll"
   | "closedScrollback"
@@ -866,7 +869,7 @@ function arenaRun(setup: ArenaSetup, input: ArenaInput, contestants: Contestant[
     contestants,
   };
 }
-/** Snippets listed directly in the terminal context menu; more are in quick access. */
+/** Snippets listed directly in the terminal context menu; the picker has them all. */
 const MENU_SNIPPETS = 5;
 
 /** Why a snippet variable has no value, for the notice that stops sending. */
@@ -1164,6 +1167,8 @@ export function App() {
   const [terminalMenu, setTerminalMenu] = useState<{ x: number; y: number } | null>(null);
   /** "Save as snippet": the cleaned selection the dialog starts with; `null` while closed. */
   const [snippetDraft, setSnippetDraft] = useState<string | null>(null);
+  /** How often each snippet was inserted: the used ones come first (snippetUse.ts). */
+  const [snippetUses, setSnippetUses] = useState(loadUses);
   /** Most recently started program (Ctrl+Shift+T, empty state). */
   const [lastProgramId, setLastProgramId] = useState<string | null>(null);
   /** Clicked terminal link, for as long as its hint is shown. */
@@ -5571,8 +5576,14 @@ export function App() {
     );
   };
 
+  const keepUses = (uses: SnippetUses) => {
+    setSnippetUses(uses);
+    saveUses(uses);
+  };
+
   const updateSettings = (patch: Partial<Settings>) => {
     if (patch.restoreSessions === false && settings.restoreSessions) forgetWorkspace();
+    if (patch.snippets !== undefined) keepUses(countUse(snippetUses, null, patch.snippets));
     applySettings(patch);
   };
 
@@ -5727,6 +5738,7 @@ export function App() {
     const terminal = activeTerminal();
     if (!session || session.status === "exited" || !terminal) return;
     const id = session.id;
+    keepUses(countUse(snippetUses, snippet.id, settings.snippets));
     void fillVariables(id, snippet.text).then((filled) => {
       if (filled.ok) pasteIntoSession(id, filled.text);
       else setError(filled.notice(null));
@@ -6707,8 +6719,12 @@ export function App() {
   /** Running sessions that can receive text from "Send to several". */
   const broadcastable = broadcastCandidates(state.sessions);
   const snippets = usableSnippets(settings.snippets);
-  /** Snippets can go into the visible session while its process runs. */
-  const canInsert = activeSession !== undefined && activeSession.status !== "exited";
+  /**
+   * Snippets can go into the visible session while its process runs. Behind the home view or the
+   * second brain the active session is out of sight, and text must not land there unseen.
+   */
+  const canInsert =
+    activeSession !== undefined && activeSession.status !== "exited" && !homeShown && !brainShown;
 
   /** The next step of an empty list or pane: start a session, or `null` while no program can. */
   const newSessionHere = nextProgram
@@ -6792,6 +6808,9 @@ export function App() {
         break;
       case "launcher":
         setDialog("launcher");
+        break;
+      case "snippets":
+        setDialog("snippets");
         break;
       case "searchAll":
         if (state.sessions.length > 0) openSearchAll();
@@ -7129,6 +7148,15 @@ export function App() {
       shortcut: keys("launcher"),
       run: () => {
         perform("launcher");
+      },
+    },
+    snippets: {
+      type: "action",
+      label: t("snippets.insert"),
+      shortcut: keys("snippets"),
+      disabled: !canInsert,
+      run: () => {
+        perform("snippets");
       },
     },
     broadcast: {
@@ -7585,28 +7613,26 @@ export function App() {
       ? [
           { type: "separator", key: "sep-snippets" } as const,
           { type: "heading", key: "snippets", label: t("snippets.insert") } as const,
-          ...snippets.slice(0, MENU_SNIPPETS).map((snippet): PopupItem => ({
+          ...orderSnippets(snippets, snippetUses)
+            .slice(0, MENU_SNIPPETS)
+            .map((snippet): PopupItem => ({
+              type: "action",
+              key: `snippet:${snippet.id}`,
+              label: snippetLabel(snippet),
+              title: snippet.text,
+              run: () => {
+                insertSnippet(snippet);
+              },
+            })),
+          {
             type: "action",
-            key: `snippet:${snippet.id}`,
-            label: snippetLabel(snippet),
-            title: snippet.text,
+            key: "snippets-more",
+            label: t("snippets.more"),
+            shortcut: keys("snippets"),
             run: () => {
-              insertSnippet(snippet);
+              setDialog("snippets");
             },
-          })),
-          ...(snippets.length > MENU_SNIPPETS
-            ? [
-                {
-                  type: "action",
-                  key: "snippets-more",
-                  label: t("snippets.more"),
-                  shortcut: keys("launcher"),
-                  run: () => {
-                    setDialog("launcher");
-                  },
-                } as const,
-              ]
-            : []),
+          } as const,
         ]
       : []),
   ];
@@ -9609,6 +9635,13 @@ export function App() {
                   }
                 : null
             }
+            onSnippets={
+              canInsert
+                ? () => {
+                    perform("snippets");
+                  }
+                : null
+            }
             sideOpen={sideShown}
             support={showsSupportLink(accountStore.view)}
             onToggleSide={() => {
@@ -10664,9 +10697,10 @@ export function App() {
           <SaveSnippetDialog
             text={snippetDraft}
             snippets={settings.snippets}
-            onSave={(text) => {
+            onSave={(text, name) => {
+              const id = newSnippetId(settings.snippets);
               updateSettings({
-                snippets: [...settings.snippets, { id: newSnippetId(settings.snippets), text }],
+                snippets: [...settings.snippets, { id, ...(name === "" ? {} : { name }), text }],
               });
               setSnippetDraft(null);
               focusActive();
@@ -10783,6 +10817,28 @@ export function App() {
               setMarker(markerSession.id, marker);
             }}
             onClose={closeMarker}
+          />
+        )}
+        {dialog === "snippets" && (
+          <SnippetPicker
+            snippets={snippets}
+            uses={snippetUses}
+            canInsert={canInsert}
+            onInsert={(snippet) => {
+              closeDialog();
+              insertSnippet(snippet);
+            }}
+            onPin={(id, pinned) => {
+              updateSettings({
+                snippets: settings.snippets.map((snippet) =>
+                  snippet.id === id ? { ...snippet, pinned } : snippet,
+                ),
+              });
+            }}
+            onManage={() => {
+              openSettings("snippets");
+            }}
+            onClose={closeDialog}
           />
         )}
         {dialog === "launcher" && (

@@ -302,6 +302,7 @@ UI texts in `src/i18n/` are translated per language and are not bound by this li
 | Warte-Hinweis                                   | wait hint                         | `waitHint.ts`; a session waits for you past a threshold, its row says how long                        |
 | Ruhezeiten (Hinweise)                           | quiet hours                       | `quietHours.ts`; no flash, chime, desktop notification, push or budget warning                        |
 | Textbaustein                                    | snippet                           | `snippets.ts`                                                                                         |
+| Textbaustein einfügen (Fenster)                 | snippet picker                    | `SnippetPicker.tsx`, `snippetUse.ts`; all snippets with search and preview                            |
 | Variable (Textbaustein)                         | snippet variable                  | `snippetVariables.ts`; `{{file}}` and others, filled per session when sending                         |
 | Workspace-Vorlage                               | workspace template                | `templates.ts`; named set of sessions started together, stored per machine                            |
 | Modell-Vorlage (Schnellwahl)                    | model preset                      | `modelPresets.ts`, `modelPresets.json`; one-click model and effort in a program row's flyout          |

@@ -528,9 +528,17 @@ request). Right click opens the menu. No window capability is needed for hiding;
 9. **Snippets**: stored texts (Settings section, defaults "Review the changes", "Write tests",
    "Explain this"), inserted into the active session as bracketed paste via `term.paste` after
    `sanitizePaste`; from the launcher and the terminal context menu.
-   As built (`src/snippets.ts`): stored in the settings as `{ id, text }`, seeded in the UI
-   language of the first start; an empty list stays empty. The label is the first line. The
-   context menu lists up to five, more are in quick access. No Enter is appended.
+   As built (`src/snippets.ts`): stored in the settings as `{ id, name?, text, pinned? }`, seeded in
+   the UI language of the first start; an empty list stays empty. The label is the name, without one
+   the first line. No Enter is appended. `name` and `pinned` are written only when set, but the
+   backend refuses unknown fields: a Hangar before 0.24.0 reads a file that holds one of them as
+   damaged and falls back to the safe defaults (no snippets).
+   The snippet picker (Ctrl+Shift+E, the main bar's button, the Tools menu; `SnippetPicker.tsx`,
+   `snippetUse.ts`) lists every snippet with the whole text of the chosen one beside it. Order:
+   pinned, then most inserted, then the settings' order. A query puts names that contain its
+   words first, then texts that do, then names that only hold the letters in order. How often each was inserted stays in localStorage (`hangar.snippetUses`). The context
+   menu lists the first five of the same order and always offers the picker. Behind the home view and
+   the second brain nothing is inserted, because the session is out of sight.
 10. **Changes**: panel "Changes" (Ctrl+Shift+D) at the right like the notes panel: file list with
     status and +/-, unified diff with colors, refresh, auto refresh when the session's attention
     changes.

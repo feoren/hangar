@@ -2939,3 +2939,8 @@ A hard CPU rate on an outer Job Object holds for all session jobs inside it. Mem
 instead of a limit, so no build aborts.
 Pages created: [[0053-resource-limits]], [[shared-cpu-limit-measurement]].
 Pages changed: [[session-resources-and-phone-push]].
+
+## [2026-12-25] ingest | Snippet picker and the index copy of the timeline
+All snippets show in a window of their own with search, preview, names and pins. The timeline's copy of
+the index keeps its time, so a change of equal size is no longer missed on Linux and macOS.
+Pages changed: [[agent-workflow-features]], [[work-tree-timeline]].

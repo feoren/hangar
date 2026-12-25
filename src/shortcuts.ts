@@ -28,6 +28,7 @@ export type AppAction =
   | "reopenRecent"
   | "find"
   | "launcher"
+  | "snippets"
   | "searchAll"
   | "overview"
   | "home"
@@ -57,6 +58,9 @@ export function matchShortcut(event: KeyInfo): AppAction | null {
   // Quick access to sessions, programs, folders and snippets, as the command palette in VS Code
   // and Windows Terminal. Ctrl+P alone is history back in Readline and PSReadLine.
   if (event.shiftKey && event.code === "KeyP") return "launcher";
+  // The snippet picker (E for entering a stored text). Ctrl+E alone is end of
+  // line in Readline and stays with the shell.
+  if (event.shiftKey && event.code === "KeyE") return "snippets";
   // Search the output of every session (S for sessions). Ctrl+S alone is forward history search
   // in Readline and PSReadLine.
   if (event.shiftKey && event.code === "KeyS") return "searchAll";
@@ -193,6 +197,7 @@ export function ignoresRepeat(action: AppAction): boolean {
     action === "openSettings" ||
     action === "find" ||
     action === "launcher" ||
+    action === "snippets" ||
     action === "searchAll" ||
     action === "overview" ||
     action === "home"
@@ -455,6 +460,7 @@ export const SHORTCUT_LABELS: Record<AppAction, Shortcut> = {
   home: { mods: ["ctrl", "shift"], key: "H" },
   toggleCalm: { mods: ["ctrl", "shift"], key: "Q" },
   launcher: { mods: ["ctrl", "shift"], key: "P" },
+  snippets: { mods: ["ctrl", "shift"], key: "E" },
 };
 
 /** Held, not pressed: shown as "Hold Ctrl+Shift+Space". */
@@ -553,6 +559,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     title: "shortcuts.groupFind",
     lines: [
       actionLine("launcher", "launcher.title"),
+      actionLine("snippets", "snippets.insert"),
       actionLine("find", "menu.find"),
       actionLine("searchAll", "menu.searchAll"),
       { id: "help", label: "shortcuts.help", keys: [SHORTCUT_HELP] },

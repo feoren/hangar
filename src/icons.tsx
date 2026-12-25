@@ -397,6 +397,15 @@ export function PinIcon(props: IconProps) {
   );
 }
 
+/** Lines of text with a cursor: insert a snippet. */
+export function SnippetIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 4h6M2.5 8h5M2.5 12h6M12 3.5v9M10.5 3h3M10.5 13h3" />
+    </Svg>
+  );
+}
+
 /** Padlock: shared notes, encrypted in the repository. */
 export function LockIcon(props: IconProps) {
   return (

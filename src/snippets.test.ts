@@ -25,6 +25,21 @@ describe("defaultSnippets", () => {
 });
 
 describe("parseSnippets", () => {
+  it("keeps a name on one line and a pin, and leaves out what is not set", () => {
+    const parsed = parseSnippets(
+      [
+        { id: "a", name: "  Review\nall ", text: "x", pinned: true },
+        { id: "b", name: " ", text: "First line", pinned: "yes" },
+        { id: "c", name: "n".repeat(80), text: "x" },
+      ],
+      "en",
+    );
+    expect(parsed[0]).toEqual({ id: "a", name: "Review all", text: "x", pinned: true });
+    expect(parsed[1]).toEqual({ id: "b", text: "First line" });
+    expect(parsed[2]?.name).toHaveLength(60);
+    expect(parsed.map(snippetLabel).slice(0, 2)).toEqual(["Review all", "First line"]);
+  });
+
   it("never cuts a long text inside a surrogate pair", () => {
     const text = "x".repeat(SNIPPET_MAX_LENGTH - 1) + "\u{1F600}";
     const [snippet] = parseSnippets([{ id: "a", text }], "en");

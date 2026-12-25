@@ -10177,6 +10177,90 @@ label.setting-line:hover {
   text-transform: uppercase;
 }
 
+/* Snippet picker (Ctrl+Shift+E): the quick access frame, all snippets left, the whole text right. */
+.dialog.launcher.snippet-picker {
+  width: min(860px, calc(100vw - 32px));
+}
+
+.snippet-picker-body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px;
+  height: min(420px, 60vh);
+  min-height: 0;
+  margin-top: 6px;
+}
+
+.dialog-frame.sized > .dialog.snippet-picker > .snippet-picker-body {
+  height: auto;
+}
+
+.snippet-picker-body > .launcher-list {
+  max-height: none;
+  margin-top: 0;
+}
+
+.snippet-picker-row {
+  position: relative;
+}
+
+.snippet-picker-row > .launcher-option {
+  padding-right: 34px;
+}
+
+.snippet-picker-row .launcher-label {
+  max-width: 100%;
+}
+
+.snippet-picker-row > .snippet-pin {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.snippet-picker-row:hover > .snippet-pin,
+.snippet-picker-row > .snippet-pin.pinned {
+  opacity: 1;
+}
+
+.snippet-pin.pinned {
+  color: var(--accent);
+}
+
+.dialog .snippet-preview {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.snippet-picker-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 4px 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.dialog .snippet-picker-foot > .launcher-hint {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 /* Quick access (Ctrl+Shift+P): top centered, one field, a short list. */
 .overlay:has(> .dialog-frame > .dialog.launcher) {
   place-items: start center;
@@ -11480,14 +11564,6 @@ label.setting-line:hover {
 .snippet-save-text {
   min-height: 112px;
   max-height: 50vh;
-}
-
-.snippet-save-name {
-  margin: 6px 0 0;
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .snippet-actions {

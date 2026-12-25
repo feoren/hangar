@@ -88,6 +88,7 @@ const APP_MENU_LAYOUT = [
     label: "menu.tools",
     slots: [
       "launcher",
+      "snippets",
       "broadcast",
       "quickNote",
       DIVIDER,

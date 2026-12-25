@@ -79,6 +79,8 @@ pub const MAX_QUEUED_UNITS: usize = crate::persist::MAX_QUEUED_MESSAGE_UNITS;
 /// (`snippets.ts`: `SNIPPET_LIMIT`, `SNIPPET_MAX_LENGTH`).
 pub const MAX_SNIPPETS: usize = 50;
 pub const MAX_SNIPPET_UNITS: usize = 8000;
+/// Length of a snippet's own name in UTF-16 units (`SNIPPET_NAME_MAX`).
+pub const MAX_SNIPPET_NAME_UNITS: usize = 60;
 /// Workspace templates as the window bounds them (`templates.ts`).
 pub const MAX_TEMPLATES: usize = 30;
 pub const MAX_TEMPLATE_SESSIONS: usize = 16;
@@ -104,7 +106,8 @@ const MAX_SWITCHES_BYTES: usize = 4 * 1024;
 /// Every message at its longest in UTF-8, with room for the keys and the JSON around them.
 const MAX_QUEUE_BYTES: usize = MAX_QUEUED * (MAX_QUEUED_UNITS * 3 + 128);
 /// Every snippet at its longest in UTF-8 (JSON may escape a character to six bytes), with room.
-const MAX_SETTINGS_BYTES: usize = MAX_SNIPPETS * (MAX_SNIPPET_UNITS * 6 + 128) + 1024;
+const MAX_SETTINGS_BYTES: usize =
+    MAX_SNIPPETS * ((MAX_SNIPPET_UNITS + MAX_SNIPPET_NAME_UNITS) * 6 + 160) + 1024;
 /// Every template at its longest: sessions with long folders dominate.
 const MAX_TEMPLATES_BYTES: usize = MAX_TEMPLATES * MAX_TEMPLATE_SESSIONS * 32 * 1024;
 /// Every folder at its longest in escaped JSON, with room for the program and the flags.
@@ -205,7 +208,13 @@ pub fn validate_queue(entries: QueuedMessages) -> Result<QueuedMessages, MainSto
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Snippet {
     pub id: String,
+    /// The user's own name; without one the window shows the first line of the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub text: String,
+    /// Kept at the top of the snippet picker.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 /// Settings that decide what reaches an agent or the machine. A damaged file gives the safe
@@ -315,6 +324,14 @@ pub fn validate_settings(settings: &ProtectedSettings) -> Result<(), MainStoreEr
         }
         if snippet.text.encode_utf16().count() > MAX_SNIPPET_UNITS {
             return Err(MainStoreError::InvalidSetting("snippet too long"));
+        }
+        if let Some(name) = &snippet.name {
+            if name.trim().is_empty()
+                || has_control(name)
+                || name.encode_utf16().count() > MAX_SNIPPET_NAME_UNITS
+            {
+                return Err(MainStoreError::InvalidSetting("snippet name"));
+            }
         }
     }
     Ok(())
@@ -1076,7 +1093,39 @@ mod tests {
     fn snippet(id: &str, text: &str) -> Snippet {
         Snippet {
             id: id.to_owned(),
+            name: None,
             text: text.to_owned(),
+            pinned: false,
+        }
+    }
+
+    #[test]
+    fn a_snippet_keeps_its_name_and_its_pin() {
+        let tmp = TempDir::new("main-store-snippet-name");
+        let store = MainStore::new(tmp.path().to_owned());
+        let named = |name: &str| ProtectedSettings {
+            snippets: vec![Snippet {
+                name: Some(name.to_owned()),
+                pinned: true,
+                ..snippet("a", "Review the diff")
+            }],
+            ..ProtectedSettings::default()
+        };
+        store.save_settings(named("Review")).unwrap();
+        assert_eq!(store.load_settings(), Some(named("Review")));
+        assert_eq!(
+            serde_json::to_value(&named("Review").snippets).unwrap(),
+            serde_json::json!([{ "id": "a", "name": "Review", "text": "Review the diff",
+                "pinned": true }])
+        );
+        assert!(validate_settings(&named(&"n".repeat(MAX_SNIPPET_NAME_UNITS))).is_ok());
+        for bad in [
+            "",
+            "  ",
+            "two\nlines",
+            &"n".repeat(MAX_SNIPPET_NAME_UNITS + 1),
+        ] {
+            assert!(validate_settings(&named(bad)).is_err(), "{bad:?}");
         }
     }
 

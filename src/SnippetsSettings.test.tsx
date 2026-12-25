@@ -5,7 +5,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator, I18nContext } from "./i18n";
 import { formatShortcut, SHORTCUT_LABELS } from "./shortcuts";
@@ -48,7 +48,7 @@ describe("SnippetsSettings", () => {
   it("names the shortcut that opens the snippets", () => {
     render([]);
     expect(host.textContent).toContain(
-      t("snippets.help", { keys: formatShortcut(SHORTCUT_LABELS.launcher, t) }),
+      t("snippets.help", { keys: formatShortcut(SHORTCUT_LABELS.snippets, t) }),
     );
   });
 
@@ -86,5 +86,26 @@ describe("SnippetsSettings", () => {
         details !== null &&
         (list.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
     ).toBe(true);
+  });
+
+  it("names a snippet and pins it", () => {
+    const onChange = vi.fn<(snippets: Snippet[]) => void>();
+    render([{ id: "a", text: "Review the diff" }], onChange);
+    const name = host.querySelector<HTMLInputElement>(".snippet-field input");
+    expect(name?.placeholder).toBe("Review the diff");
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        name,
+        "Review",
+      );
+      name?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenLastCalledWith([
+      { id: "a", name: "Review", text: "Review the diff" },
+    ]);
+    act(() => {
+      host.querySelector<HTMLElement>(".snippet-pin")?.click();
+    });
+    expect(onChange).toHaveBeenLastCalledWith([{ id: "a", text: "Review the diff", pinned: true }]);
   });
 });

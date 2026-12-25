@@ -1,8 +1,9 @@
 import { api } from "./api";
 import { useT } from "./i18n";
-import { BrainIcon, CoffeeIcon, GlobeIcon, SidePanelIcon } from "./icons";
+import { BrainIcon, CoffeeIcon, GlobeIcon, SidePanelIcon, SnippetIcon } from "./icons";
 import { LocalLlmBadges } from "./LocalLlmBadges";
 import type { InstallServer, LocalLlmState } from "./localLlm";
+import { formatShortcut, SHORTCUT_LABELS } from "./shortcuts";
 import { useWebsiteStatus } from "./useWebsiteStatus";
 
 /**
@@ -30,6 +31,8 @@ export function MainBar(props: {
    * `null` or missing without a session or where it is not offered.
    */
   brain?: { shown: boolean; onToggle: () => void } | null;
+  /** Opens the snippet picker; `null` or missing while no session can take a text. */
+  onSnippets?: (() => void) | null;
 }) {
   const t = useT();
   const label = t("side.label");
@@ -81,6 +84,17 @@ export function MainBar(props: {
         >
           <CoffeeIcon size={14} />
           <span className="main-bar-coffee-text">{coffeeLabel}</span>
+        </button>
+      )}
+      {props.onSnippets != null && (
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t("snippets.insert")}
+          title={`${t("snippets.insert")} (${formatShortcut(SHORTCUT_LABELS.snippets, t)})`}
+          onClick={props.onSnippets}
+        >
+          <SnippetIcon size={15} />
         </button>
       )}
       {props.brain != null && (

@@ -7,12 +7,17 @@ import { EVERY_LANGUAGE } from "./i18n/everyLanguage";
 export interface Snippet {
   /** Stable within the list, for React keys and reordering. */
   id: string;
+  /** The user's own name; missing or blank: the first line of the text names it. */
+  name?: string;
   text: string;
+  /** Stays at the top of the picker and the terminal's menu. */
+  pinned?: boolean;
 }
 
 /** Protects storage and the menus against a broken or hand-edited value. */
 export const SNIPPET_LIMIT = 50;
 export const SNIPPET_MAX_LENGTH = 8000;
+export const SNIPPET_NAME_MAX = 60;
 /** Label length in menus and the launcher. */
 const LABEL_LENGTH = 60;
 
@@ -52,9 +57,22 @@ export function parseSnippets(value: unknown, language: Language): Snippet[] {
       if (!ids.has(candidate)) key = candidate;
     }
     ids.add(key);
-    result.push({ id: key, text: cutUnits(text, SNIPPET_MAX_LENGTH) });
+    const name = cleanName(Reflect.get(entry, "name"));
+    result.push({
+      id: key,
+      ...(name === "" ? {} : { name }),
+      text: cutUnits(text, SNIPPET_MAX_LENGTH),
+      ...(Reflect.get(entry, "pinned") === true ? { pinned: true } : {}),
+    });
   }
   return result;
+}
+
+/** A stored name on one line, without control characters; `""` for none. */
+export function cleanName(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const line = value.replace(/[\p{Cc}\s]+/gu, " ").trim();
+  return cutUnits(line, SNIPPET_NAME_MAX).trim();
 }
 
 /**
@@ -76,8 +94,13 @@ export function newSnippetId(existing: readonly Snippet[]): string {
   }
 }
 
-/** First non-empty line, shortened: the name of the snippet in menus and the launcher. */
-export function snippetLabel(snippet: Pick<Snippet, "text">): string {
+/**
+ * The name of the snippet in the picker, menus and the launcher: its own, otherwise its first
+ * non-empty line, shortened.
+ */
+export function snippetLabel(snippet: Pick<Snippet, "text" | "name">): string {
+  const name = cleanName(snippet.name);
+  if (name !== "") return name;
   const line =
     snippet.text
       .split(/\r?\n/)

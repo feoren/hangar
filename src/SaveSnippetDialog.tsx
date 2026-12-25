@@ -6,6 +6,8 @@ import { CloseIcon } from "./icons";
 import {
   SNIPPET_LIMIT,
   SNIPPET_MAX_LENGTH,
+  SNIPPET_NAME_MAX,
+  cleanName,
   snippetLabel,
   snippetTextFromSelection,
   snippetWithText,
@@ -16,27 +18,27 @@ interface Props {
   /** The selection, already cleaned (snippetTextFromSelection). */
   text: string;
   snippets: readonly Snippet[];
-  /** Gets the cleaned text; the caller stores it and closes. */
-  onSave: (text: string) => void;
+  /** Gets the cleaned text and name (`""` for none); the caller stores them and closes. */
+  onSave: (text: string, name: string) => void;
   /** Settings at the snippets, where an existing one can be found and edited. */
   onShowSnippets: () => void;
   onClose: () => void;
 }
 
 /**
- * "Save as snippet" from a terminal selection: the text to check and edit, the name it will carry
- * in menus (its first line, as for every snippet) and a hint instead of a second copy when the
+ * "Save as snippet" from a terminal selection: the text to check and edit, an optional name (the
+ * field shows the first line, which names it otherwise) and a hint instead of a second copy when the
  * same text is stored already.
  */
 export function SaveSnippetDialog({ text, snippets, onSave, onShowSnippets, onClose }: Props) {
   const t = useT();
   const id = useId();
   const [draft, setDraft] = useState(text);
+  const [name, setName] = useState("");
   const cleaned = snippetTextFromSelection(draft);
   const existing = snippetWithText(snippets, cleaned);
   const full = snippets.length >= SNIPPET_LIMIT;
   const ready = cleaned !== "" && existing === undefined && !full;
-  const name = snippetLabel({ text: cleaned });
   const hintId = `${id}-hint`;
   const hint =
     existing !== undefined
@@ -63,7 +65,7 @@ export function SaveSnippetDialog({ text, snippets, onSave, onShowSnippets, onCl
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (ready) onSave(cleaned);
+          if (ready) onSave(cleaned, cleanName(name));
         }}
       >
         <label className="template-name">
@@ -81,7 +83,19 @@ export function SaveSnippetDialog({ text, snippets, onSave, onShowSnippets, onCl
             }}
           />
         </label>
-        {name !== "" && <p className="muted snippet-save-name">{t("snippets.nameIn", { name })}</p>}
+        <label className="template-name">
+          <span>{t("snippets.name")}</span>
+          <input
+            type="text"
+            className="text-input"
+            maxLength={SNIPPET_NAME_MAX}
+            placeholder={snippetLabel({ text: cleaned })}
+            value={name}
+            onChange={(event) => {
+              setName(event.currentTarget.value);
+            }}
+          />
+        </label>
         {hint !== null && (
           <p id={hintId} className="hint" role="status">
             {hint}
