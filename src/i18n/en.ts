@@ -319,7 +319,7 @@ export const en: Dictionary = {
   "costs.providerPrices": "Prices of OpenRouter models: {source}, read {date}.",
   "costs.uncounted": "Not counted: {programs}. Their usage cannot be tied to a session reliably.",
   "costs.account":
-    "OpenRouter, everything spent with your key (all programs): {today} credits today (UTC day), {total} credits in total.",
+    "OpenRouter, everything spent with the key stored in Hangar (all programs): {today} credits today (UTC day), {total} credits in total.",
   "costs.budget": "Daily budget in US dollars",
   "costs.budgetNone": "No budget",
   "costs.budgetHelp":
@@ -1701,6 +1701,8 @@ export const en: Dictionary = {
   "picker.empty": "{provider} offers no model that works with tools right now.",
   "picker.effort": "Reasoning effort",
   "picker.reasoning": "with reasoning",
+  "terminal.ownKeyMissing":
+    "[{program} has no {provider} key of its own yet. Store one in a terminal with hermes auth add openrouter, then restart the session.]",
   "terminal.cloudKeyMissing":
     "[The {provider} key is missing. Enter it in Settings under Providers, then restart the session.]",
   "providers.openKeyPage": "Open page",

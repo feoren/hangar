@@ -327,7 +327,7 @@ export const el: Dictionary = {
   "costs.uncounted":
     "Δεν μετρήθηκαν: {programs}. Η χρήση τους δεν μπορεί να αντιστοιχιστεί αξιόπιστα σε μια συνεδρία.",
   "costs.account":
-    "OpenRouter, ό,τι ξοδεύτηκε με το κλειδί σου (όλα τα προγράμματα): σήμερα {today} credits (ημέρα UTC), συνολικά {total} credits.",
+    "OpenRouter, ό,τι ξοδεύτηκε με το κλειδί που είναι αποθηκευμένο στο Hangar (όλα τα προγράμματα): σήμερα {today} credits (ημέρα UTC), συνολικά {total} credits.",
   "costs.budget": "Ημερήσιος προϋπολογισμός σε δολάρια ΗΠΑ",
   "costs.budgetNone": "Χωρίς προϋπολογισμό",
   "costs.budgetHelp":
@@ -1762,6 +1762,8 @@ export const el: Dictionary = {
   "picker.empty": "Το {provider} δεν προσφέρει αυτή τη στιγμή μοντέλο που δουλεύει με εργαλεία.",
   "picker.effort": "Προσπάθεια σκέψης",
   "picker.reasoning": "με σκέψη",
+  "terminal.ownKeyMissing":
+    "[Το {program} δεν έχει ακόμη δικό του κλειδί {provider}. Αποθήκευσέ το σε ένα τερματικό με hermes auth add openrouter και ξεκίνα ξανά τη συνεδρία.]",
   "terminal.cloudKeyMissing":
     "[Λείπει το κλειδί του {provider}. Καταχώρισέ το στις Ρυθμίσεις, στους Παρόχους, και ξεκίνα ξανά τη συνεδρία.]",
   "providers.openKeyPage": "Άνοιγμα σελίδας",

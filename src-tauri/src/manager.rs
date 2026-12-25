@@ -911,7 +911,8 @@ fn adapt_local_model(
     }
 }
 
-/// Time limit of each question of [`opencode_stays_local`]; OpenCode took 1.4 s when measured.
+/// Time limit of each question to a program before its session starts ([`ask_program`]);
+/// OpenCode took 1.4 s and Hermes Agent up to 3 s when measured.
 const LIST_LIMIT: Duration = Duration::from_secs(20);
 
 /// Asks OpenCode itself, in the session's folder and with its environment, what the session
@@ -925,25 +926,54 @@ fn opencode_stays_local(
     model: &str,
     limit: Duration,
 ) -> bool {
-    let ask = |args: &[&str]| {
-        let mut query = std::process::Command::new(program);
-        query
-            .args(args)
-            .arg(crate::hook_recipes::OPENCODE_STANDALONE_FLAG)
-            .current_dir(cwd)
-            .env_clear()
-            .envs(command.iter_full_env_as_str());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            query.creation_flags(CREATE_NO_WINDOW);
-        }
-        crate::bounded_output::output_of(query, limit)
-            .map(|output| String::from_utf8_lossy(&output).into_owned())
-    };
-    ask(&["models"]).is_some_and(|out| crate::local_adapter::only_local(&out, model))
-        && ask(&["debug", "config"]).is_some_and(|out| crate::local_adapter::defined_once(&out))
+    let standalone = crate::hook_recipes::OPENCODE_STANDALONE_FLAG;
+    let ask = |args: &[&str]| ask_program(program, args, command, cwd, limit);
+    ask(&["models", standalone]).is_some_and(|out| crate::local_adapter::only_local(&out, model))
+        && ask(&["debug", "config", standalone])
+            .is_some_and(|out| crate::local_adapter::defined_once(&out))
+}
+
+/// Whether Hermes Agent itself says that it holds no key it could use for OpenRouter. Started
+/// without one, it only shows a failed request. OpenRouter's key may also sit in Hermes' entry for
+/// OpenAI, which it then uses, so both lists must be empty; a list without a key is an empty
+/// output (measured with 0.22.2, docs/wiki/raw/2026-12-25-hermes-key-and-fallback-measurement.md).
+/// An error or a timeout proves nothing: then Hermes starts and speaks for itself. So does a key
+/// in the session's environment, which Hermes uses even where `hermes auth remove` took it off the
+/// list.
+fn hermes_lacks_key(program: &Path, command: &CommandBuilder, cwd: &Path, limit: Duration) -> bool {
+    let in_environment = ["OPENROUTER_API_KEY", "OPENAI_API_KEY"]
+        .into_iter()
+        .any(|name| command.get_env(name).is_some_and(|key| !key.is_empty()));
+    !in_environment
+        && ["openrouter", "openai-api"].into_iter().all(|provider| {
+            ask_program(program, &["auth", "list", provider], command, cwd, limit)
+                .is_some_and(|out| out.trim().is_empty())
+        })
+}
+
+/// What `program` prints for `args` in the session's folder and with its environment; `None` when
+/// it fails or takes longer than `limit`.
+fn ask_program(
+    program: &Path,
+    args: &[&str],
+    command: &CommandBuilder,
+    cwd: &Path,
+    limit: Duration,
+) -> Option<String> {
+    let mut query = std::process::Command::new(program);
+    query
+        .args(args)
+        .current_dir(cwd)
+        .env_clear()
+        .envs(command.iter_full_env_as_str());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        query.creation_flags(CREATE_NO_WINDOW);
+    }
+    crate::bounded_output::output_of(query, limit)
+        .map(|output| String::from_utf8_lossy(&output).into_owned())
 }
 
 /// Why each of `agents` cannot be a team session on this machine, `None` when it can
@@ -2909,6 +2939,17 @@ fn spawn(
         if !opencode_stays_local(&program, &command, cwd, id, LIST_LIMIT) {
             return Err(ModelError::ProviderExcluded(profile.name.clone()).into());
         }
+    }
+    // Arguments of the profile's own can name another Hermes profile with keys of its own.
+    if profile.args.is_empty()
+        && model.is_some_and(|model| model.own_key && model.adapter == Some(LocalAdapter::Hermes))
+        && hermes_lacks_key(&program, &command, cwd, LIST_LIMIT)
+    {
+        return Err(ModelError::NoOwnKey {
+            program: profile.name.clone(),
+            provider: crate::start_model::CloudProvider::Openrouter.name(),
+        }
+        .into());
     }
     if let Some(adapter) = model.and_then(|model| model.adapter) {
         let variable = |name: &str| {
@@ -5780,6 +5821,141 @@ local = { ollama = { args = ["--model", "{model}"], env = { ANTHROPIC_BASE_URL =
             "redefined"
         );
         assert!(!check(listed, &once, 0, 5, 1), "time limit");
+    }
+
+    /// A stand-in for Hermes Agent in `dir`: `auth list <provider>` prints `<provider>.txt`, if it
+    /// is there, and ends with `code` after `wait` seconds.
+    fn fake_hermes(dir: &Path, code: u8, wait: u8) -> PathBuf {
+        if cfg!(windows) {
+            let path = dir.join("hermes.cmd");
+            let text = format!(
+                "@echo off\r\nif {wait} GTR 0 %SystemRoot%\\System32\\ping.exe -n {} 127.0.0.1 >nul\r\n\
+                 if exist %3.txt type %3.txt\r\nexit /b {code}\r\n",
+                wait + 1
+            );
+            std::fs::write(&path, text).unwrap();
+            path
+        } else {
+            let path = dir.join("hermes.sh");
+            let text = format!(
+                "#!/bin/sh\nsleep {wait}\nif [ -f \"$3.txt\" ]; then cat \"$3.txt\"; fi\nexit {code}\n"
+            );
+            std::fs::write(&path, text).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            path
+        }
+    }
+
+    /// A command without the keys that the computer running the tests may have set.
+    fn keyless(program: &Path) -> CommandBuilder {
+        let mut command = CommandBuilder::new(program);
+        command.env_remove("OPENROUTER_API_KEY");
+        command.env_remove("OPENAI_API_KEY");
+        command
+    }
+
+    #[test]
+    fn hermes_lacks_a_key_only_when_it_says_so_itself() {
+        let check = |listed: Option<&str>, code: u8, wait: u8, limit: u64| {
+            let dir = crate::test_support::TempDir::new("hermes-key");
+            if let Some(provider) = listed {
+                let file = dir.path().join(format!("{provider}.txt"));
+                std::fs::write(file, "one credential\n").unwrap();
+            }
+            let program = fake_hermes(dir.path(), code, wait);
+            hermes_lacks_key(
+                &program,
+                &keyless(&program),
+                dir.path(),
+                Duration::from_secs(limit),
+            )
+        };
+        assert!(check(None, 0, 0, 20));
+        assert!(!check(Some("openrouter"), 0, 0, 20), "a key");
+        assert!(
+            !check(Some("openai-api"), 0, 0, 20),
+            "a key kept for OpenAI"
+        );
+        assert!(!check(None, 1, 0, 20), "error code");
+        assert!(!check(None, 0, 5, 1), "time limit");
+
+        let dir = crate::test_support::TempDir::new("hermes-key-env");
+        let program = fake_hermes(dir.path(), 0, 0);
+        for name in ["OPENROUTER_API_KEY", "OPENAI_API_KEY"] {
+            let mut command = keyless(&program);
+            command.env(name, "placeholder");
+            let lacks = hermes_lacks_key(&program, &command, dir.path(), Duration::from_secs(20));
+            assert!(!lacks, "{name}");
+        }
+    }
+
+    #[test]
+    fn hermes_without_a_key_does_not_start_with_an_openrouter_model() {
+        if ["OPENROUTER_API_KEY", "OPENAI_API_KEY"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some())
+        {
+            eprintln!("this computer has a key in its environment, case skipped");
+            return;
+        }
+        let dir = crate::test_support::TempDir::new("hermes-spawn");
+        let program = fake_hermes(dir.path(), 0, 0);
+        let entry = |id: &str, args: &str| {
+            format!(
+                "[[agent]]\nid = '{id}'\nname = 'Hermes'\ncommands = ['hermes']\nargs = {args}\n\
+                 remote = {{ openrouter = {{ protocol = 'openai', adapter = 'hermes', \
+                 note = 'own_key', args = ['chat', '-m', '{{model}}'] }} }}\n"
+            )
+        };
+        let mut catalog = crate::agent_catalog::parse(&format!(
+            "{}{}",
+            entry("hermes", "[]"),
+            entry("work", "['--profile', 'work']")
+        ))
+        .unwrap();
+        // The catalog file takes bare names only; the stand-in is named by its path.
+        for agent in &mut catalog {
+            agent.commands = vec![program.to_string_lossy().into_owned()];
+        }
+        let manager = SessionManager::new(Vec::new(), catalog, dir.path().to_owned());
+        manager.set_version_source(Arc::new(Reports("0.22.2")));
+        let start = |id: &str, model: bool| {
+            manager.create_requested(
+                id,
+                Some(dir.path().to_owned()),
+                TermSize { cols: 80, rows: 24 },
+                false,
+                None,
+                SessionMode::Private,
+                StartRequest {
+                    model: model.then(|| crate::start_model::StartModel {
+                        source: crate::start_model::ModelSource::Openrouter,
+                        id: "a/b".into(),
+                        effort: None,
+                    }),
+                    ..StartRequest::default()
+                },
+                |_| {},
+            )
+        };
+        let refused = start("hermes", true);
+        assert!(
+            matches!(
+                refused,
+                Err(ManagerError::Model(ModelError::NoOwnKey { .. }))
+            ),
+            "{refused:?}"
+        );
+        // Its own model is Hermes' own business, and so is another Hermes profile's key.
+        assert!(start("hermes", false).is_ok());
+        assert!(start("work", true).is_ok());
+        std::fs::write(dir.path().join("openrouter.txt"), "one credential\n").unwrap();
+        assert!(start("hermes", true).is_ok());
+        manager.shutdown();
     }
 
     #[test]

@@ -152,6 +152,11 @@ describe("a start without the key", () => {
     expect(startProblem(error, t)).toBe(
       "[The OpenRouter key is missing. Enter it in Settings under Providers, then restart the session.]",
     );
+    expect(
+      startProblem("Hermes Agent has no OpenRouter key of its own; store one in Hermes Agent", t),
+    ).toBe(
+      "[Hermes Agent has no OpenRouter key of its own yet. Store one in a terminal with hermes auth add openrouter, then restart the session.]",
+    );
     expect(startProblem("boom", t)).toBe(t("terminal.startFailed", { error: "boom" }));
   });
 });

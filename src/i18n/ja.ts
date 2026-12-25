@@ -324,7 +324,7 @@ export const ja: Dictionary = {
   "costs.uncounted":
     "集計対象外: {programs}。使用量をセッションに確実に対応付けることはできません。",
   "costs.account":
-    "OpenRouter、あなたのキーで使われた全額 (すべてのプログラム): 本日 {today} クレジット (UTC の日付)、累計 {total} クレジット。",
+    "OpenRouter、Hangar に保存されたキーで使われた全額 (すべてのプログラム): 本日 {today} クレジット (UTC の日付)、累計 {total} クレジット。",
   "costs.budget": "1 日の予算 (米ドル)",
   "costs.budgetNone": "予算なし",
   "costs.budgetHelp":
@@ -1742,6 +1742,8 @@ export const ja: Dictionary = {
   "picker.empty": "{provider} には現在、ツールを使えるモデルがありません。",
   "picker.effort": "推論の深さ",
   "picker.reasoning": "推論対応",
+  "terminal.ownKeyMissing":
+    "[{program} 自身の {provider} キーがまだありません。ターミナルで hermes auth add openrouter を実行して保存してから、セッションを再起動してください。]",
   "terminal.cloudKeyMissing":
     "[{provider} のキーがありません。設定の「プロバイダー」で入力してから、セッションを再起動してください。]",
   "providers.openKeyPage": "ページを開く",

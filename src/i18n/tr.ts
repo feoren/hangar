@@ -318,7 +318,7 @@ export const tr: Dictionary = {
   "costs.uncounted":
     "Sayılmadı: {programs}. Kullanımları bir oturuma güvenilir şekilde bağlanamıyor.",
   "costs.account":
-    "OpenRouter, anahtarınla harcanan her şey (tüm programlar): bugün {today} kredi (UTC günü), toplam {total} kredi.",
+    "OpenRouter, Hangar'da kayıtlı anahtarla harcanan her şey (tüm programlar): bugün {today} kredi (UTC günü), toplam {total} kredi.",
   "costs.budget": "ABD doları cinsinden günlük bütçe",
   "costs.budgetNone": "Bütçe yok",
   "costs.budgetHelp":
@@ -1705,6 +1705,8 @@ export const tr: Dictionary = {
   "picker.empty": "{provider} şu anda araçlarla çalışan bir model sunmuyor.",
   "picker.effort": "Düşünme çabası",
   "picker.reasoning": "düşünmeli",
+  "terminal.ownKeyMissing":
+    "[{program} henüz kendi {provider} anahtarına sahip değil. Bir terminalde hermes auth add openrouter ile kaydet, ardından oturumu yeniden başlat.]",
   "terminal.cloudKeyMissing":
     "[{provider} anahtarı eksik. Ayarlar'da Sağlayıcılar altında gir, ardından oturumu yeniden başlat.]",
   "providers.openKeyPage": "Sayfayı aç",

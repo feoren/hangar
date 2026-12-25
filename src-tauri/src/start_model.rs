@@ -524,6 +524,8 @@ pub struct ModelLaunch {
     pub must_list: Option<MustList>,
     /// Set for a local model the program gets through Hangar's own plugin or configuration.
     pub adapter: Option<LocalAdapter>,
+    /// The program answers with the key stored in itself ([`RemoteNote::OwnKey`]).
+    pub own_key: bool,
 }
 
 /// The model a start must still find in the server's list, at the address the launch goes to.
@@ -573,6 +575,12 @@ pub enum ModelError {
     KeyNeeded {
         program: String,
         server: &'static str,
+    },
+    /// The program answers for the provider with a key of its own and has none.
+    #[error("{program} has no {provider} key of its own; store one in {program}")]
+    NoOwnKey {
+        program: String,
+        provider: &'static str,
     },
     /// The server would silently answer with another model instead.
     #[error("{server} no longer lists the model '{id}'; pick another model")]
@@ -1059,6 +1067,7 @@ pub fn launch(
                 env: Vec::new(),
                 key: None,
                 key_base: None,
+                own_key: false,
                 must_list: None,
                 adapter: None,
             }
@@ -1101,6 +1110,7 @@ pub fn launch(
                     .any(|value| value.contains(KEY) || value.contains(KEY_OPTIONAL))
                     .then_some(KeyOwner::Local(server)),
                 key_base: Some(base.to_owned()),
+                own_key: false,
                 must_list: server.substitutes_unknown().then(|| MustList {
                     server,
                     base: base.to_owned(),
@@ -1142,6 +1152,7 @@ fn remote_launch(spec: ModelSpec<'_>, choice: &StartModel) -> Result<ModelLaunch
             .collect(),
         key: (remote.note != Some(RemoteNote::OwnKey)).then_some(KeyOwner::Cloud(provider)),
         key_base: None,
+        own_key: remote.note == Some(RemoteNote::OwnKey),
         must_list: None,
         adapter: remote.adapter,
     })

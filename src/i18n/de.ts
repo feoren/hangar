@@ -322,7 +322,7 @@ export const de = {
   "costs.uncounted":
     "Nicht gezählt: {programs}. Ihre Nutzung lässt sich nicht verlässlich einer Session zuordnen.",
   "costs.account":
-    "OpenRouter, alles mit deinem Schlüssel Ausgegebene (alle Programme): heute {today} Credits (UTC-Tag), insgesamt {total} Credits.",
+    "OpenRouter, alles mit dem in Hangar gespeicherten Schlüssel Ausgegebene (alle Programme): heute {today} Credits (UTC-Tag), insgesamt {total} Credits.",
   "costs.budget": "Tagesbudget in US-Dollar",
   "costs.budgetNone": "Kein Budget",
   "costs.budgetHelp":
@@ -1731,6 +1731,8 @@ export const de = {
   "picker.empty": "{provider} bietet gerade kein Modell an, das mit Werkzeugen arbeitet.",
   "picker.effort": "Denkaufwand",
   "picker.reasoning": "mit Denkaufwand",
+  "terminal.ownKeyMissing":
+    "[{program} hat noch keinen eigenen {provider}-Schlüssel. Speichere ihn in einem Terminal mit hermes auth add openrouter und starte die Session dann neu.]",
   "terminal.cloudKeyMissing":
     "[Der {provider}-Schlüssel fehlt. Trag ihn in den Einstellungen unter Anbieter ein und starte die Session dann neu.]",
   "providers.openKeyPage": "Seite öffnen",

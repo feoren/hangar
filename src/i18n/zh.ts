@@ -311,7 +311,7 @@ export const zh: Dictionary = {
   "costs.providerPrices": "OpenRouter 模型价格：{source}，读取于 {date}。",
   "costs.uncounted": "未统计：{programs}。无法将它们的用量可靠地对应到某个会话。",
   "costs.account":
-    "OpenRouter，使用你的密钥产生的全部费用（所有程序）：今天 {today} 积分（UTC 日），累计 {total} 积分。",
+    "OpenRouter，使用保存在 Hangar 中的密钥产生的全部费用（所有程序）：今天 {today} 积分（UTC 日），累计 {total} 积分。",
   "costs.budget": "每日预算（美元）",
   "costs.budgetNone": "无预算",
   "costs.budgetHelp":
@@ -1604,6 +1604,8 @@ export const zh: Dictionary = {
   "picker.empty": "{provider} 目前没有支持工具的模型。",
   "picker.effort": "推理强度",
   "picker.reasoning": "支持推理",
+  "terminal.ownKeyMissing":
+    "[{program} 还没有自己的 {provider} 密钥。请在终端中用 hermes auth add openrouter 保存，然后重新启动会话。]",
   "terminal.cloudKeyMissing":
     "[缺少 {provider} 密钥。请在设置的“提供商”中填写，然后重新启动会话。]",
   "providers.openKeyPage": "打开页面",

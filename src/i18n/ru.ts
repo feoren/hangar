@@ -321,7 +321,7 @@ export const ru: Dictionary = {
   "costs.providerPrices": "Цены моделей OpenRouter: {source}, получены {date}.",
   "costs.uncounted": "Не учтено: {programs}. Их расход нельзя надёжно привязать к сессии.",
   "costs.account":
-    "OpenRouter, всё, что потрачено с твоим ключом (все программы): сегодня {today} (день по UTC), всего {total}, в кредитах.",
+    "OpenRouter, всё, что потрачено с ключом, сохранённым в Hangar (все программы): сегодня {today} (день по UTC), всего {total}, в кредитах.",
   "costs.budget": "Дневной бюджет в долларах США",
   "costs.budgetNone": "Без бюджета",
   "costs.budgetHelp":
@@ -1713,6 +1713,8 @@ export const ru: Dictionary = {
   "picker.empty": "{provider} сейчас не предлагает моделей, работающих с инструментами.",
   "picker.effort": "Глубина рассуждения",
   "picker.reasoning": "с рассуждением",
+  "terminal.ownKeyMissing":
+    "[У {program} ещё нет своего ключа {provider}. Сохрани его в терминале командой hermes auth add openrouter и перезапусти сессию.]",
   "terminal.cloudKeyMissing":
     "[Нет ключа {provider}. Введи его в настройках, в разделе «Провайдеры», и перезапусти сессию.]",
   "providers.openKeyPage": "Открыть страницу",

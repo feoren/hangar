@@ -366,7 +366,8 @@ export function missingKeyProvider(message: string): CloudProviderId | null {
 }
 
 /**
- * The notice a session shows when its start failed: for a missing cloud key, a local server the
+ * The notice a session shows when its start failed: for a missing cloud key (Hangar's or the
+ * program's own, start_model.rs `NoOwnKey`), a local server the
  * program cannot reach at its set address, one it no longer runs against or one that lost the chosen
  * model a sentence that says what to do, for anything else the backend's reason.
  */
@@ -374,6 +375,10 @@ export function startProblem(error: string, t: Translate): string {
   const provider = missingKeyProvider(error);
   if (provider !== null) {
     return t("terminal.cloudKeyMissing", { provider: PROVIDER_NAMES[provider] });
+  }
+  const own = / has no (\S+) key of its own; store one in (.+)$/.exec(error);
+  if (own?.[1] !== undefined && own[2] !== undefined) {
+    return t("terminal.ownKeyMissing", { provider: own[1], program: own[2] });
   }
   // Unsloth's key is a local server's (start_model.rs `KeyOwner::Local`), also named by `NoKey`.
   if (/^No Unsloth key is stored;/.test(error)) {

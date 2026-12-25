@@ -319,7 +319,7 @@ export const pl: Dictionary = {
   "costs.uncounted":
     "Nieuwzględnione: {programs}. Ich zużycia nie da się wiarygodnie przypisać do sesji.",
   "costs.account":
-    "OpenRouter, wszystko wydane z twoim kluczem (wszystkie programy), w kredytach: dziś {today} (dzień UTC), łącznie {total}.",
+    "OpenRouter, wszystko wydane z kluczem zapisanym w Hangar (wszystkie programy), w kredytach: dziś {today} (dzień UTC), łącznie {total}.",
   "costs.budget": "Dzienny budżet w dolarach USA",
   "costs.budgetNone": "Bez budżetu",
   "costs.budgetHelp":
@@ -1724,6 +1724,8 @@ export const pl: Dictionary = {
   "picker.empty": "{provider} nie oferuje teraz modelu, który pracuje z narzędziami.",
   "picker.effort": "Wysiłek rozumowania",
   "picker.reasoning": "z rozumowaniem",
+  "terminal.ownKeyMissing":
+    "[{program} nie ma jeszcze własnego klucza {provider}. Zapisz go w terminalu poleceniem hermes auth add openrouter i uruchom sesję ponownie.]",
   "terminal.cloudKeyMissing":
     "[Brakuje klucza {provider}. Wpisz go w Ustawieniach, w sekcji Dostawcy, i uruchom sesję ponownie.]",
   "providers.openKeyPage": "Otwórz stronę",
