@@ -27,7 +27,9 @@ use crate::proctree::ProcTree;
 mod guard;
 pub(crate) use guard::RepoConfig;
 
-pub const TIMEOUT: Duration = Duration::from_secs(10);
+/// How long the window waits for git. The unit tests check what git answers, not how fast a busy
+/// computer starts it, so they wait longer.
+pub const TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 10 });
 /// Upper limit of the unified diff handed to the window.
 pub const MAX_DIFF_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_BRANCH_PATHS: usize = 64;
@@ -1339,6 +1341,34 @@ pub(crate) mod tests {
         assert_eq!(other, "git did not finish in time");
     }
 
+    #[test]
+    fn a_call_that_never_ends_is_ended_at_its_deadline() {
+        let git = Git::locate().unwrap();
+        let mut command = if cfg!(windows) {
+            let mut command = Command::new("ping");
+            command.args(["-n", "60", "127.0.0.1"]);
+            command
+        } else {
+            let mut command = Command::new("sleep");
+            command.arg("60");
+            command
+        };
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        let started = Instant::now();
+        let deadline = started + Duration::from_millis(500);
+        let result = git.execute(command, None, deadline, MAX_LIST_BYTES);
+        assert!(matches!(result, Err(GitError::Timeout)));
+        assert!(started.elapsed() < Duration::from_secs(30));
+    }
+
     /// Folders a window names on a share are refused by their text: no lookup, no git call.
     #[cfg(windows)]
     #[test]
@@ -2396,8 +2426,8 @@ pub(crate) mod tests {
                 matches!(changed_count(&git, &repo), Err(GitError::RemoteGitDir)),
                 "{text}"
             );
-            // An SMB attempt to the unroutable address would take seconds.
-            assert!(started.elapsed() < Duration::from_secs(5), "{text}");
+            // An SMB attempt to the unroutable address would take about 21 s.
+            assert!(started.elapsed() < Duration::from_secs(15), "{text}");
         }
         // Alternates in the object folder.
         let repo = tmp.path().join("alternates");

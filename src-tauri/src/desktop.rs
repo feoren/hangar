@@ -977,7 +977,7 @@ mod tests {
     #[test]
     fn a_capture_that_became_the_app_is_running() {
         use crate::hangar_note_channel::test_server::{
-            endpoint_json, Behavior, TestServer, FAST, TEAM, TOKEN,
+            endpoint_json, Behavior, TestServer, PATIENT, TEAM, TOKEN,
         };
         use crate::hangar_note_channel::{Endpoint, ENDPOINT_FILE};
         let dir = crate::test_support::TempDir::new("note-capture-app");
@@ -996,7 +996,7 @@ mod tests {
             .env(FAKE_ENDPOINT, dir.path().join(ENDPOINT_FILE))
             .env(FAKE_ENDPOINT_JSON, endpoint_json(server.port, TOKEN, TEAM));
         let ready = || {
-            crate::hangar_note_routing::new_app_proves_itself(dir.path(), before.as_ref(), &FAST)
+            crate::hangar_note_routing::new_app_proves_itself(dir.path(), before.as_ref(), &PATIENT)
         };
         let watch = CaptureWatch {
             limit: Duration::from_secs(10),

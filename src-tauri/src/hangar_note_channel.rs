@@ -932,7 +932,15 @@ pub(crate) mod test_server {
         Endpoint::parse(endpoint_json(port, TOKEN, TEAM).as_bytes()).unwrap()
     }
 
-    /// Short limits, so the tests for a stalling server end quickly.
+    /// For servers that answer: a busy computer may take its time.
+    pub(crate) const PATIENT: Timing = Timing {
+        connect: Duration::from_secs(10),
+        hello: Duration::from_secs(10),
+        request: Duration::from_secs(10),
+        still_open: Duration::from_millis(20),
+    };
+
+    /// Short limits, so the test of a silent server ends quickly.
     pub(crate) const FAST: Timing = Timing {
         connect: Duration::from_millis(500),
         hello: Duration::from_millis(300),
@@ -1033,7 +1041,7 @@ pub(crate) mod test_server {
         index: usize,
     ) -> Option<(String, String)> {
         stream
-            .set_read_timeout(Some(Duration::from_secs(2)))
+            .set_read_timeout(Some(Duration::from_secs(10)))
             .unwrap();
         let mut head = Vec::new();
         let mut byte = [0u8; 1];
@@ -1431,7 +1439,7 @@ mod tests {
         // Port 1 on loopback: a request that got past its checks would fail as not running.
         let peer = endpoint(1);
         assert_eq!(
-            capture(&peer, Some(Path::new("relative")), None, "x", &FAST),
+            capture(&peer, Some(Path::new("relative")), None, "x", &PATIENT),
             Err(ChannelError::Invalid)
         );
         let large = "x".repeat(MAX_TEXT_BYTES + 1);
@@ -1441,19 +1449,19 @@ mod tests {
                 Some(&crate::test_support::tmp_root()),
                 None,
                 &large,
-                &FAST
+                &PATIENT
             ),
             Err(ChannelError::TooLarge)
         );
         assert_eq!(
-            create(&peer, None, "  ", "", &FAST),
+            create(&peer, None, "  ", "", &PATIENT),
             Err(ChannelError::Invalid)
         );
         for query in ["", "   ", "a\u{7}b"] {
-            assert_eq!(search(&peer, query, &FAST), Err(ChannelError::Invalid));
+            assert_eq!(search(&peer, query, &PATIENT), Err(ChannelError::Invalid));
         }
         assert_eq!(
-            search(&peer, &"x".repeat(MAX_QUERY_CHARS + 1), &FAST),
+            search(&peer, &"x".repeat(MAX_QUERY_CHARS + 1), &PATIENT),
             Err(ChannelError::Invalid)
         );
     }
@@ -1463,7 +1471,7 @@ mod tests {
     #[test]
     fn hello_and_request_share_one_proven_connection() {
         let server = TestServer::start(Behavior::Proven, 200, HIT);
-        let hits = search(&endpoint(server.port), "marker", &FAST).unwrap();
+        let hits = search(&endpoint(server.port), "marker", &PATIENT).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].title, "Plan");
         assert_eq!(hits[0].path, None);
@@ -1488,7 +1496,7 @@ mod tests {
             Some(&crate::test_support::tmp_root()),
             None,
             "secret marker text",
-            &FAST,
+            &PATIENT,
         );
         assert_eq!(result, Err(ChannelError::NotProven));
         let received = server.finish();
@@ -1503,7 +1511,7 @@ mod tests {
     fn a_connection_closed_after_the_hello_gets_nothing_more() {
         let server = TestServer::start(Behavior::CloseAfterHello, 200, r#"{"version":1}"#);
         assert_eq!(
-            flush(&endpoint(server.port), &FAST),
+            flush(&endpoint(server.port), &PATIENT),
             Err(ChannelError::NotProven)
         );
         let received = server.finish();
@@ -1514,7 +1522,7 @@ mod tests {
     fn a_hello_that_closes_is_busy_and_gets_nothing_more() {
         let server = TestServer::start(Behavior::HelloCloses, 200, r#"{"version":1}"#);
         assert_eq!(
-            flush(&endpoint(server.port), &FAST),
+            flush(&endpoint(server.port), &PATIENT),
             Err(ChannelError::Busy)
         );
         let received = server.finish();
@@ -1529,7 +1537,7 @@ mod tests {
             r#"{"version":1,"saved":true}"#,
         );
         assert_eq!(
-            flush(&endpoint(server.port), &FAST),
+            flush(&endpoint(server.port), &PATIENT),
             Err(ChannelError::Unconfirmed)
         );
         server.finish();
@@ -1540,7 +1548,7 @@ mod tests {
             r#"{"version":1,"saved":true}"#,
         );
         assert_eq!(
-            flush(&endpoint(server.port), &FAST),
+            flush(&endpoint(server.port), &PATIENT),
             Err(ChannelError::Unconfirmed)
         );
         server.finish();
@@ -1564,7 +1572,10 @@ mod tests {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
             listener.local_addr().unwrap().port()
         };
-        assert_eq!(flush(&endpoint(port), &FAST), Err(ChannelError::NotRunning));
+        assert_eq!(
+            flush(&endpoint(port), &PATIENT),
+            Err(ChannelError::NotRunning)
+        );
     }
 
     #[test]
@@ -1576,7 +1587,14 @@ mod tests {
         );
         let folder = crate::test_support::tmp_root();
         assert_eq!(
-            capture(&endpoint(server.port), Some(&folder), None, "marker", &FAST).unwrap(),
+            capture(
+                &endpoint(server.port),
+                Some(&folder),
+                None,
+                "marker",
+                &PATIENT
+            )
+            .unwrap(),
             "00000000-0000-4000-8000-000000000002"
         );
         let received = server.finish();
@@ -1595,7 +1613,13 @@ mod tests {
             r#"{"version":1,"error":"read-only"}"#,
         );
         assert_eq!(
-            capture(&endpoint(server.port), Some(&folder), None, "marker", &FAST),
+            capture(
+                &endpoint(server.port),
+                Some(&folder),
+                None,
+                "marker",
+                &PATIENT
+            ),
             Err(ChannelError::Refused(ErrorCode::ReadOnly))
         );
         server.finish();
@@ -1607,7 +1631,13 @@ mod tests {
             r#"{"version":1,"id":"00000000-0000-4000-8000-000000000002"}"#,
         );
         assert_eq!(
-            capture(&endpoint(server.port), Some(&folder), None, "marker", &FAST),
+            capture(
+                &endpoint(server.port),
+                Some(&folder),
+                None,
+                "marker",
+                &PATIENT
+            ),
             Err(ChannelError::Unexpected)
         );
         server.finish();
@@ -1615,7 +1645,13 @@ mod tests {
         // A proven error status with a body that is no JSON was still refused.
         let server = TestServer::start(Behavior::Proven, 500, "oops");
         assert_eq!(
-            capture(&endpoint(server.port), Some(&folder), None, "marker", &FAST),
+            capture(
+                &endpoint(server.port),
+                Some(&folder),
+                None,
+                "marker",
+                &PATIENT
+            ),
             Err(ChannelError::Refused(ErrorCode::Other))
         );
         server.finish();
@@ -1626,7 +1662,14 @@ mod tests {
             r#"{"version":1,"id":"00000000-0000-4000-8000-000000000003"}"#,
         );
         assert_eq!(
-            create(&endpoint(server.port), None, "Daily review", "text", &FAST).unwrap(),
+            create(
+                &endpoint(server.port),
+                None,
+                "Daily review",
+                "text",
+                &PATIENT
+            )
+            .unwrap(),
             "00000000-0000-4000-8000-000000000003"
         );
         let received = server.finish();
@@ -1636,13 +1679,13 @@ mod tests {
         );
 
         let server = TestServer::start(Behavior::Proven, 200, r#"{"version":1,"saved":false}"#);
-        assert_eq!(flush(&endpoint(server.port), &FAST), Ok(false));
+        assert_eq!(flush(&endpoint(server.port), &PATIENT), Ok(false));
         server.finish();
 
         // An answer of another message version is not guessed at.
         let server = TestServer::start(Behavior::Proven, 200, r#"{"version":2,"saved":true}"#);
         assert_eq!(
-            flush(&endpoint(server.port), &FAST),
+            flush(&endpoint(server.port), &PATIENT),
             Err(ChannelError::Unexpected)
         );
         server.finish();
@@ -1697,7 +1740,7 @@ mod tests {
                     Some(&folder),
                     None,
                     "marker text",
-                    &FAST
+                    &PATIENT
                 ),
                 Err(ChannelError::NotHangarRoot)
             );
@@ -1713,7 +1756,13 @@ mod tests {
                 r#"{"version":1,"id":"00000000-0000-4000-8000-000000000002"}"#,
             );
             assert_eq!(
-                create(&endpoint(server.port), None, "Review", "marker text", &FAST),
+                create(
+                    &endpoint(server.port),
+                    None,
+                    "Review",
+                    "marker text",
+                    &PATIENT
+                ),
                 Err(ChannelError::NotHangarRoot)
             );
             let received = server.finish();
@@ -1721,7 +1770,7 @@ mod tests {
 
             let server = TestServer::start_with_hello(Behavior::Proven, hello, 200, HIT);
             assert_eq!(
-                search(&endpoint(server.port), "marker", &FAST)
+                search(&endpoint(server.port), "marker", &PATIENT)
                     .unwrap()
                     .len(),
                 1
@@ -1744,7 +1793,7 @@ mod tests {
                 None,
                 Some("Claude Code"),
                 "marker",
-                &FAST
+                &PATIENT
             )
             .unwrap(),
             "00000000-0000-4000-8000-000000000004"

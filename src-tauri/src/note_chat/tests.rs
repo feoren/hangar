@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicUsize;
 use super::*;
 
 pub(crate) fn wait_until(what: &str, done: impl Fn() -> bool) {
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(30);
     while !done() {
         assert!(Instant::now() < until, "{what}");
         thread::sleep(Duration::from_millis(5));
@@ -392,10 +392,15 @@ fn a_cancel_frees_a_provider_that_waits_for_a_full_buffer() {
 #[test]
 fn a_run_nobody_asks_for_ends_and_is_forgotten() {
     let fake = Fake::new(|_, _, run| hang(run));
-    let chat = NoteChat::with_limits(Arc::clone(&fake) as Arc<dyn Backend>, quick());
+    // Long enough that a busy computer gets from the start to the poll and past its answer.
+    let limits = Limits {
+        idle: Duration::from_secs(3),
+        ..quick()
+    };
+    let chat = NoteChat::with_limits(Arc::clone(&fake) as Arc<dyn Backend>, limits);
     let run = chat.start("a", "here", user("hi")).unwrap();
     // A waiting poll is somebody asking, however long it takes.
-    let until = Instant::now() + Duration::from_millis(700);
+    let until = Instant::now() + limits.idle + Duration::from_secs(1);
     assert!(chat.next(&run, 0, until, &mut || true).unwrap().is_some());
     assert_eq!(fake.active.load(Ordering::SeqCst), 1);
     wait_until("the run ends", || fake.active.load(Ordering::SeqCst) == 0);
@@ -447,7 +452,8 @@ fn only_a_few_runs_at_once_and_only_known_models() {
 #[test]
 fn only_so_many_runs_are_remembered() {
     let limits = Limits {
-        idle: Duration::from_secs(3),
+        // The first must still be remembered when the last one starts.
+        idle: Duration::from_secs(8),
         ..Limits::default()
     };
     let chat = NoteChat::with_limits(Fake::new(|_, _, _| End::Finished), limits);

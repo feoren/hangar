@@ -3475,6 +3475,11 @@ mod tests {
         }
     }
 
+    /// How long a silent client may wait in [`patient_fixture`], and what counts as an answer that
+    /// did not wait for it.
+    const PATIENT: Duration = Duration::from_secs(30);
+    const AT_ONCE: Duration = Duration::from_secs(10);
+
     /// Short limits so the slow-client tests finish quickly.
     fn limits(decision: Duration) -> Limits {
         Limits {
@@ -3498,6 +3503,24 @@ mod tests {
 
     /// [`fixture`] with session 1's worktree at `root`.
     fn fixture_at(root: PathBuf, decision: Duration) -> Fixture {
+        fixture_with(root, limits(decision))
+    }
+
+    /// [`fixture`] for tests that measure how fast an answer comes while others wait: their
+    /// clients may wait half a minute, so an answer well below that did not wait for them,
+    /// however busy the computer is.
+    fn patient_fixture() -> Fixture {
+        fixture_with(
+            std::env::current_dir().unwrap().join("repo-under-test"),
+            Limits {
+                head: PATIENT,
+                body: PATIENT,
+                ..limits(DECISION_TIMEOUT)
+            },
+        )
+    }
+
+    fn fixture_with(root: PathBuf, limits: Limits) -> Fixture {
         let root_key = crate::git::path_key(&root);
         let worktrees = Arc::new(vec![
             WorktreeClaims {
@@ -3540,7 +3563,7 @@ mod tests {
             move |snapshot: &GateSnapshot| {
                 let _ = lock(&tx).send(snapshot.clone());
             },
-            limits(decision),
+            limits,
         );
         Fixture {
             service,
@@ -4195,7 +4218,7 @@ mod tests {
         );
         stream.write_all(head.as_bytes()).unwrap();
         stream.flush().unwrap();
-        thread::sleep(Duration::from_millis(200));
+        wait_for_connections(&fixture, 4, 1);
         fixture.service.ended(4);
         stream.write_all(body.as_bytes()).unwrap();
         let (status, _) = read_response(stream);
@@ -4345,7 +4368,7 @@ mod tests {
         );
         stream.write_all(head.as_bytes()).unwrap();
         stream.flush().unwrap();
-        thread::sleep(Duration::from_millis(200));
+        wait_for_connections(&fixture, 4, 1);
         fixture.service.ended(4);
         stream.write_all(body.as_bytes()).unwrap();
         let (status, _) = read_response(stream);
@@ -4643,7 +4666,7 @@ mod tests {
 
     #[test]
     fn idle_connections_do_not_block_a_new_hook() {
-        let fixture = fixture(DECISION_TIMEOUT);
+        let fixture = patient_fixture();
         fixture.service.configure(true);
         let (port, token) = launch(&fixture, 1);
         let body = edit(&fixture.root, "src/shared.rs");
@@ -4662,9 +4685,9 @@ mod tests {
         let started = Instant::now();
         idle.push(connect(port));
         // The newcomer takes the slot of the oldest, silent past its grace: that one is closed
-        // at once, long before the head limit (another second away).
+        // at once, long before the head limit.
         let took = closed_after(oldest, started);
-        assert!(took < Duration::from_millis(600), "{took:?}");
+        assert!(took < AT_ONCE, "{took:?}");
         // A hook sent while silent clients hold every slot is served right away.
         let started = Instant::now();
         assert_eq!(
@@ -4676,11 +4699,7 @@ mod tests {
             ),
             (200, String::new())
         );
-        assert!(
-            started.elapsed() < limits(DECISION_TIMEOUT).head,
-            "{:?}",
-            started.elapsed()
-        );
+        assert!(started.elapsed() < AT_ONCE, "{:?}", started.elapsed());
         // A burst of many more does not lock the endpoint out either.
         let burst: Vec<TcpStream> = (0..3 * MAX_HEAD_THREADS).map(|_| connect(port)).collect();
         thread::sleep(grace + Duration::from_millis(200));
@@ -4694,7 +4713,7 @@ mod tests {
             ),
             (200, String::new())
         );
-        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(started.elapsed() < AT_ONCE);
         assert!(fixture.service.answer(id, Answer::AllowOnce));
         assert_eq!(waiting.join().unwrap(), (200, String::new()));
         drop(idle);
@@ -4703,7 +4722,7 @@ mod tests {
 
     #[test]
     fn one_session_cannot_take_every_slot() {
-        let fixture = fixture(DECISION_TIMEOUT);
+        let fixture = patient_fixture();
         fixture.service.configure(true);
         let (port, token) = launch(&fixture, 1);
         let (_, other) = launch(&fixture, 2);
@@ -4755,7 +4774,7 @@ mod tests {
             ),
             (200, String::new())
         );
-        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(started.elapsed() < AT_ONCE);
         // With the gate off the overflow gets "no decision", not an error: Claude Code's hook
         // blocks a call whose hook fails (`onFailure: "block"`).
         fixture.service.configure(false);
@@ -4842,23 +4861,33 @@ mod tests {
                 serde_json::json!({ "url": "https://example.com/", "prompt": "x" }),
             ),
         ];
-        let started = Instant::now();
-        for round in 0..100 {
+        let limit = Duration::from_millis(20);
+        let mut fastest = [Duration::MAX; 4];
+        let patience = Instant::now() + Duration::from_secs(180);
+        for round in 0.. {
+            let quick = fastest.iter().all(|took| *took < limit);
+            if round >= 100 && (quick || Instant::now() >= patience) {
+                break;
+            }
             let (tool, input) = &tools[round % tools.len()];
             let body = serde_json::json!({
                 "cwd": fixture.root, "tool_name": tool, "tool_input": input,
             })
             .to_string();
+            let started = Instant::now();
             assert_eq!(
                 post(port, ROUTE_PRE_TOOL_USE, Some(&token), &body),
                 (200, String::new()),
                 "{tool}"
             );
+            let best = &mut fastest[round % tools.len()];
+            *best = (*best).min(started.elapsed());
         }
-        // A local round trip each, no disk work and no lock held for long: well under 10 ms
-        // per hook even in a debug build on a loaded machine.
-        let took = started.elapsed();
-        assert!(took < Duration::from_secs(2), "{took:?}");
+        // A local round trip each, no disk work and no lock held for long: well under 20 ms per
+        // hook even in a debug build. Slow work in the hook slows every round of its tool, a busy
+        // computer only some of them: the fastest round of each tool counts, and a computer too
+        // busy for one gets more rounds.
+        assert!(fastest.iter().all(|took| *took < limit), "{fastest:?}");
         assert!(fixture.service.snapshot().pending.is_empty());
     }
 

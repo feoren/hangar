@@ -323,7 +323,7 @@ mod tests {
     use super::*;
     use crate::hangar_note::NotesRoot;
     use crate::hangar_note_channel::test_server::{
-        endpoint, Behavior, TestServer, FAST, HANGAR_HELLO, OLD_HELLO,
+        endpoint, Behavior, TestServer, HANGAR_HELLO, OLD_HELLO, PATIENT,
     };
     use std::cell::{Cell, RefCell};
     use std::collections::VecDeque;
@@ -892,11 +892,11 @@ mod tests {
             source: Option<&str>,
             text: &str,
         ) -> Result<String, ChannelError> {
-            channel::capture(&endpoint(self.port), folder, source, text, &FAST)
+            channel::capture(&endpoint(self.port), folder, source, text, &PATIENT)
         }
 
         fn create(&self, title: &str, text: &str) -> Result<String, ChannelError> {
-            channel::create(&endpoint(self.port), None, title, text, &FAST)
+            channel::create(&endpoint(self.port), None, title, text, &PATIENT)
         }
 
         fn start_capture(&self, _: &LaunchCommand, _: String) -> io::Result<CaptureRun> {

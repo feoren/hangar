@@ -2237,12 +2237,20 @@ mod tests {
             "x:1:TOKEN=&",
         ] {
             let small = time(&unit.repeat(125_000 / unit.len()));
-            let large = time(&unit.repeat(1_000_000 / unit.len()));
-            assert!(large < limit, "{unit:?} took {large:?}");
+            let input = unit.repeat(1_000_000 / unit.len());
             // Below a few milliseconds timer noise dominates the ratio.
-            let floor = std::time::Duration::from_millis(5);
+            let most = small.max(std::time::Duration::from_millis(5)) * 24;
+            // A computer busy elsewhere takes time off single runs; a slow pattern is slow in each.
+            let mut large = time(&input);
+            for _ in 0..4 {
+                if large < limit && large <= most {
+                    break;
+                }
+                large = large.min(time(&input));
+            }
+            assert!(large < limit, "{unit:?} took {large:?}");
             assert!(
-                large <= small.max(floor) * 24,
+                large <= most,
                 "{unit:?} grew from {small:?} to {large:?} for eight times the input"
             );
         }

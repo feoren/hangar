@@ -1086,8 +1086,8 @@ mod tests {
         );
         let started = Instant::now();
         assert!(refused(&git, &repo));
-        // An SMB attempt to the unroutable address would take seconds.
-        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        // An SMB attempt to the unroutable address would take about 21 s.
+        assert!(started.elapsed() < std::time::Duration::from_secs(15));
     }
 
     /// More linked worktree entries than checked: refused rather than partly checked.
@@ -1139,8 +1139,8 @@ mod tests {
         put(&entry.join("gitdir"), b"../../../linked/x/.git\n");
         let started = Instant::now();
         assert!(refused(&git, &repo));
-        // An SMB attempt to the unroutable address would take seconds.
-        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        // An SMB attempt to the unroutable address would take about 21 s.
+        assert!(started.elapsed() < std::time::Duration::from_secs(15));
     }
 
     #[test]

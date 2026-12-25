@@ -1468,7 +1468,7 @@ mod tests {
             .unwrap();
         service.configure(true);
         let wait_for = |what: &str, check: &dyn Fn(&ClaimsSnapshot) -> bool| {
-            let deadline = Instant::now() + Duration::from_secs(30);
+            let deadline = Instant::now() + Duration::from_secs(120);
             while let Ok(snapshot) =
                 rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
             {

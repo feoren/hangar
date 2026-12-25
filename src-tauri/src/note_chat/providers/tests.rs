@@ -110,8 +110,18 @@ fn setup(state: LocalLlmState, listed: Option<Vec<&str>>) -> Setup {
     }
 }
 
-/// Nobody fetches while a way runs here, so only the silence of the server counts.
+/// Nobody fetches while a way runs here, so only the silence of the server counts; a busy
+/// computer may take its time to answer.
 fn patient() -> Limits {
+    Limits {
+        idle: Duration::from_secs(60),
+        stall: Duration::from_secs(60),
+        ..Limits::default()
+    }
+}
+
+/// For servers that never answer.
+fn hasty() -> Limits {
     Limits {
         stall: Duration::from_secs(2),
         ..Limits::default()
@@ -155,9 +165,13 @@ fn run(setup: &Setup, target: &Target, limits: Limits) -> (String, End) {
 
 /// A server of `kind` at a fake address answering `answer`, and one run against it.
 fn against(kind: LocalServer, server: &Server) -> (String, End) {
+    against_within(kind, server, patient())
+}
+
+fn against_within(kind: LocalServer, server: &Server, limits: Limits) -> (String, End) {
     let setup = setup(state_of(kind, "m"), None);
     setup.book.set(kind, Some(&server.base)).unwrap();
-    run(&setup, &local(kind, "m"), patient())
+    run(&setup, &local(kind, "m"), limits)
 }
 
 fn ollama(answer: impl Fn(&Got, &mut TcpStream) + Send + Sync + 'static) -> Server {
@@ -499,7 +513,7 @@ fn a_line_without_end_is_refused() {
 fn a_silent_or_missing_server_is_not_waited_for_forever() {
     let silent = Server::start(|_, _| thread::sleep(Duration::from_secs(6)));
     assert_eq!(
-        against(LocalServer::Lmstudio, &silent).1,
+        against_within(LocalServer::Lmstudio, &silent, hasty()).1,
         End::Failed(Failure::TimedOut)
     );
     let halfway = Server::start(|_, stream| {
@@ -507,7 +521,7 @@ fn a_silent_or_missing_server_is_not_waited_for_forever() {
         thread::sleep(Duration::from_secs(6));
     });
     assert_eq!(
-        against(LocalServer::Lmstudio, &halfway).1,
+        against_within(LocalServer::Lmstudio, &halfway, hasty()).1,
         End::Failed(Failure::TimedOut)
     );
     let port = std::net::TcpListener::bind("127.0.0.1:0")
