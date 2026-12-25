@@ -2451,6 +2451,11 @@ export const es: Dictionary = {
   "snippets.unpin": "Dejar de fijar",
   "snippets.edit": "Editar fragmentos",
   "snippets.pickerHint": "↑ ↓ elegir · Enter insertar sin enviar · Esc cerrar",
+  "snippets.insertButton": "Insertar",
+  "snippets.gapExample": "Tema",
+  "snippets.varGap": "un hueco: Hangar lo pregunta antes de que salga el texto",
+  "snippets.pickerSendHint":
+    "↑ ↓ elegir · Enter insertar · Ctrl+Enter insertar y enviar · Esc cerrar",
   "snippets.exists": "Este fragmento ya existe: {name}",
   "snippets.full": "No puede haber más de {count} fragmentos. Borra uno primero.",
   "snippets.show": "Abrir fragmentos",

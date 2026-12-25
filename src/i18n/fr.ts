@@ -2468,6 +2468,11 @@ export const fr: Dictionary = {
   "snippets.unpin": "Désépingler",
   "snippets.edit": "Modifier les extraits",
   "snippets.pickerHint": "↑ ↓ choisir · Entrée insérer sans envoyer · Échap fermer",
+  "snippets.insertButton": "Insérer",
+  "snippets.gapExample": "Sujet",
+  "snippets.varGap": "un champ à remplir : Hangar le demande avant l’envoi du texte",
+  "snippets.pickerSendHint":
+    "↑ ↓ choisir · Entrée insérer · Ctrl+Entrée insérer et envoyer · Échap fermer",
   "snippets.exists": "Cet extrait existe déjà : {name}",
   "snippets.full": "Il ne peut pas y avoir plus de {count} extraits. Supprimes-en un d'abord.",
   "snippets.show": "Ouvrir les extraits",

@@ -355,8 +355,8 @@ Team features need the Team plan; the free plan is for one person. See
 - **Snippets and broadcast.** Reusable text snippets with variables such as `{{file}}`,
   `{{branch}}`, `{{selection}}` and `{{diff}}`, saved from selected terminal text with a right click.
   Ctrl+Shift+E shows all of them with search and the whole text beside the list; name them, pin the
-  important ones, and the ones you use most come first. One message also goes to several sessions at
-  once.
+  important ones, and the ones you use most come first. A gap such as `{{?Topic}}` is asked for
+  first, and Ctrl+Enter sends right away. One message also goes to several sessions at once.
 - **Your look.** Twelve themes and five accent colors for the window, fourteen terminal color
   schemes, each in light and dark and readable in both, and seven bundled coding fonts. Switch
   between light and dark with one click.

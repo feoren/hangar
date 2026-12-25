@@ -2444,6 +2444,11 @@ export const de = {
   "snippets.unpin": "Nicht mehr anheften",
   "snippets.edit": "Textbausteine bearbeiten",
   "snippets.pickerHint": "↑ ↓ wählen · Enter einfügen, ohne abzuschicken · Esc schließen",
+  "snippets.insertButton": "Einfügen",
+  "snippets.gapExample": "Thema",
+  "snippets.varGap": "eine Lücke: Hangar fragt danach, bevor der Text rausgeht",
+  "snippets.pickerSendHint":
+    "↑ ↓ wählen · Enter einfügen · Strg+Enter einfügen und abschicken · Esc schließen",
   "snippets.exists": "Diesen Textbaustein gibt es schon: {name}",
   "snippets.full": "Mehr als {count} Textbausteine gehen nicht. Lösch zuerst einen.",
   "snippets.show": "Textbausteine öffnen",

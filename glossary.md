@@ -304,6 +304,7 @@ UI texts in `src/i18n/` are translated per language and are not bound by this li
 | Textbaustein                                    | snippet                           | `snippets.ts`                                                                                         |
 | Textbaustein einfügen (Fenster)                 | snippet picker                    | `SnippetPicker.tsx`, `snippetUse.ts`; all snippets with search and preview                            |
 | Variable (Textbaustein)                         | snippet variable                  | `snippetVariables.ts`; `{{file}}` and others, filled per session when sending                         |
+| Lücke (Textbaustein)                            | gap                               | `snippetVariables.ts`, `SnippetGapsDialog.tsx`; `{{?Topic}}`, filled by the person before inserting   |
 | Workspace-Vorlage                               | workspace template                | `templates.ts`; named set of sessions started together, stored per machine                            |
 | Modell-Vorlage (Schnellwahl)                    | model preset                      | `modelPresets.ts`, `modelPresets.json`; one-click model and effort in a program row's flyout          |
 | An mehrere senden                               | broadcast                         | `broadcast.ts`                                                                                        |

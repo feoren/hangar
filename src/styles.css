@@ -10986,7 +10986,7 @@ label.setting-line:hover {
   text-align: right;
 }
 
-/* Send to several: the snippet picker sits beside the help line; a refusal shows below. */
+/* Send to several: the button to the snippet picker sits beside the help line; a refusal shows below. */
 .broadcast-help-row {
   display: flex;
   align-items: center;
@@ -11000,7 +11000,6 @@ label.setting-line:hover {
 
 .broadcast-snippet {
   flex: none;
-  max-width: 45%;
 }
 
 .broadcast-problem {

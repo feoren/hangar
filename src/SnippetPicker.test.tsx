@@ -21,10 +21,12 @@ const list: Snippet[] = Array.from({ length: 12 }, (_, index) => ({
 let root: Root;
 let host: HTMLDivElement;
 const onInsert = vi.fn<(snippet: Snippet) => void>();
+const onSend = vi.fn<(snippet: Snippet) => void>();
 const onPin = vi.fn<(id: string, pinned: boolean) => void>();
 
 beforeEach(() => {
   onInsert.mockReset();
+  onSend.mockReset();
   onPin.mockReset();
   host = document.createElement("div");
   document.body.append(host);
@@ -47,6 +49,7 @@ function render(snippets: Snippet[] = list, canInsert = true) {
           uses={{}}
           canInsert={canInsert}
           onInsert={onInsert}
+          onSend={onSend}
           onPin={onPin}
           onManage={() => undefined}
           onClose={() => undefined}
@@ -56,11 +59,13 @@ function render(snippets: Snippet[] = list, canInsert = true) {
   });
 }
 
-function press(key: string) {
+function press(key: string, init: KeyboardEventInit = {}) {
   act(() => {
     document
       .querySelector(".launcher-input")
-      ?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      ?.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+      );
   });
 }
 
@@ -75,6 +80,18 @@ describe("SnippetPicker", () => {
     expect(preview()).toBe(list[1]?.text);
     press("Enter");
     expect(onInsert).toHaveBeenCalledExactlyOnceWith(list[1]);
+  });
+
+  it("sends on Ctrl+Enter, once per press and only with a session", () => {
+    render();
+    press("ArrowDown");
+    press("Enter", { ctrlKey: true });
+    press("Enter", { ctrlKey: true, repeat: true });
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(list[1]);
+    expect(onInsert).not.toHaveBeenCalled();
+    render(list, false);
+    press("Enter", { ctrlKey: true });
+    expect(onSend).toHaveBeenCalledOnce();
   });
 
   it("wraps around at both ends", () => {

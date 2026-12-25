@@ -2435,6 +2435,11 @@ export const pt: Dictionary = {
   "snippets.unpin": "Desafixar",
   "snippets.edit": "Editar trechos",
   "snippets.pickerHint": "↑ ↓ escolher · Enter inserir sem enviar · Esc fechar",
+  "snippets.insertButton": "Inserir",
+  "snippets.gapExample": "Tema",
+  "snippets.varGap": "uma lacuna: o Hangar pergunta antes de o texto sair",
+  "snippets.pickerSendHint":
+    "↑ ↓ escolher · Enter inserir · Ctrl+Enter inserir e enviar · Esc fechar",
   "snippets.exists": "Este trecho já existe: {name}",
   "snippets.full": "Não pode haver mais de {count} trechos. Apague um primeiro.",
   "snippets.show": "Abrir trechos",

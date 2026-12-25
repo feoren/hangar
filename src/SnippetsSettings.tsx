@@ -201,6 +201,10 @@ export function SnippetsSettings({ snippets, onChange }: Props) {
                 <dd className="muted">{t(VARIABLE_HELP[name])}</dd>
               </Fragment>
             ))}
+            <dt>
+              <code>{`{{?${t("snippets.gapExample")}}}`}</code>
+            </dt>
+            <dd className="muted">{t("snippets.varGap")}</dd>
           </dl>
         </div>
       </Advanced>

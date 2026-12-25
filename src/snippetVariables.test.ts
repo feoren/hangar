@@ -5,6 +5,8 @@ import {
   DIFF_MAX_CHARS,
   expandVariables,
   fileValue,
+  gapNames,
+  gapsFilled,
   hasVariables,
   missingSummary,
   type SnippetVariable,
@@ -284,6 +286,52 @@ describe("fileValue", () => {
     expect(fileValue("src/app.ts", "cmd")).toBe("src\\app.ts");
     expect(fileValue("src/app.ts", "powershell")).toBe("src\\app.ts");
     expect(fileValue("-rf.txt", "posix")).toBe("./-rf.txt");
+  });
+});
+
+describe("gaps", () => {
+  it("finds each gap once, in order, with any wording on one line", () => {
+    expect(gapNames("{{?Topic}} for {{? Zielgruppe & Ton }}, {{?Topic}} {{file}}")).toEqual([
+      "Topic",
+      "Zielgruppe & Ton",
+    ]);
+    const long = "x".repeat(200);
+    expect(gapNames(`{{ ?Topic }} {{?${long}}}`)).toEqual(["Topic", long]);
+    expect(gapNames("{{?}} {{? }} {{Topic?}} {{?a\nb}}")).toEqual([]);
+  });
+
+  it("is ready once every gap has more than blanks", () => {
+    expect(gapsFilled([], new Map())).toBe(true);
+    expect(gapsFilled(["a", "b"], new Map([["a", "x"]]))).toBe(false);
+    expect(gapsFilled(["a"], new Map([["a", "  "]]))).toBe(false);
+    expect(gapsFilled(["a"], new Map([["a", "x"]]))).toBe(true);
+  });
+
+  it("fills gaps and variables in one pass, so neither value is read again", () => {
+    expect(
+      expandVariables(
+        "{{?A}} on {{branch}}, {{? A }}",
+        { branch: "{{?A}}" },
+        "agent",
+        new Map([["A", "$& {{branch}}"]]),
+      ),
+    ).toEqual({ ok: true, text: "$& {{branch}} on {{?A}}, $& {{branch}}" });
+  });
+
+  it("leaves a gap nobody was asked about as written", () => {
+    expect(expandVariables("Look at {{?A}}", {})).toEqual({ ok: true, text: "Look at {{?A}}" });
+  });
+
+  it("quotes a gap for a shell as one word and refuses what would break out", () => {
+    const value = new Map([["Message", "fix; it's done"]]);
+    expect(expandVariables("git commit -m {{?Message}}", {}, "posix", value)).toEqual({
+      ok: true,
+      text: "git commit -m 'fix; it'\\''s done'",
+    });
+    expect(expandVariables("git commit -m '{{?Message}}'", {}, "posix", value)).toEqual({
+      ok: false,
+      unsafe: ["?Message"],
+    });
   });
 });
 

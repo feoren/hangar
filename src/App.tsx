@@ -67,7 +67,13 @@ import {
   type ChangelogEntry,
 } from "./changelog";
 import { loadChangelog } from "./changelogData";
-import { pasteFromApp, type PasteWarning } from "./appPaste";
+import {
+  askBeforePaste,
+  pasteFromApp,
+  pasteWarning,
+  secretWarning,
+  type PasteWarning,
+} from "./appPaste";
 import { agentIcon } from "./agentIcons";
 import { Badge } from "./Badge";
 import { AgentFigure } from "./AgentFigure";
@@ -296,6 +302,7 @@ import {
   type Snippet,
 } from "./snippets";
 import { SaveSnippetDialog } from "./SaveSnippetDialog";
+import { SnippetGapsDialog } from "./SnippetGapsDialog";
 import { SnippetPicker } from "./SnippetPicker";
 import { countUse, loadUses, orderSnippets, saveUses, type SnippetUses } from "./snippetUse";
 import { dropLine } from "./sessionDrag";
@@ -738,6 +745,8 @@ import {
   missingSummary,
   unsafeSummary,
   usedVariables,
+  gapNames,
+  type GapValues,
   type SnippetVariable,
   type VariableValues,
 } from "./snippetVariables";
@@ -1167,6 +1176,10 @@ export function App() {
   const [terminalMenu, setTerminalMenu] = useState<{ x: number; y: number } | null>(null);
   /** "Save as snippet": the cleaned selection the dialog starts with; `null` while closed. */
   const [snippetDraft, setSnippetDraft] = useState<string | null>(null);
+  /** A snippet with gaps on its way into session `id`; the window asks for them first. */
+  const [gapAsk, setGapAsk] = useState<{ id: number; snippet: Snippet; send: boolean } | null>(
+    null,
+  );
   /** How often each snippet was inserted: the used ones come first (snippetUse.ts). */
   const [snippetUses, setSnippetUses] = useState(loadUses);
   /** Most recently started program (Ctrl+Shift+T, empty state). */
@@ -2320,6 +2333,7 @@ export function App() {
       queueEditor !== null ||
       templateDialog !== null ||
       snippetDraft !== null ||
+      gapAsk !== null ||
       commandAsk !== null ||
       galleryRequest !== null ||
       modelSearch !== null;
@@ -2330,6 +2344,7 @@ export function App() {
     queueEditor,
     templateDialog,
     snippetDraft,
+    gapAsk,
     commandAsk,
     galleryRequest,
     modelSearch,
@@ -5702,12 +5717,12 @@ export function App() {
    * gets each value quoted as one word, and a value it would read as code stops the text
    * (`expandVariables`).
    */
-  const fillVariables = async (id: number, text: string): Promise<Filled> => {
+  const fillVariables = async (id: number, text: string, gaps?: GapValues): Promise<Filled> => {
     const used = usedVariables(text);
     // Unknown names stay as written (Jinja or Mustache examples in a prompt).
-    if (used.known.length === 0) return { ok: true, text };
+    if (used.known.length === 0 && gaps === undefined) return { ok: true, text };
     const kind = terminals.get(id)?.shellKind() ?? "agent";
-    const result = expandVariables(text, await variableValues(id, used.known, kind), kind);
+    const result = expandVariables(text, await variableValues(id, used.known, kind), kind, gaps);
     if (result.ok) return { ok: true, text: result.text };
     if ("unsafe" in result) {
       const details = unsafeSummary(result.unsafe);
@@ -5732,16 +5747,56 @@ export function App() {
   /**
    * Snippet into the visible session, like pasting: bracketed paste, no Enter. Its variables are
    * filled first; when one has no value, nothing is pasted and a notice names what is missing.
+   * With gaps in the text, a window asks for them before. `send` adds Enter (Ctrl+Enter in the
+   * picker).
    */
-  const insertSnippet = (snippet: Snippet) => {
+  const insertSnippet = (snippet: Snippet, send = false) => {
     const session = activeSession;
     const terminal = activeTerminal();
     if (!session || session.status === "exited" || !terminal) return;
-    const id = session.id;
+    if (gapNames(snippet.text).length > 0) setGapAsk({ id: session.id, snippet, send });
+    else putSnippet(session.id, snippet, send);
+  };
+
+  const putSnippet = (id: number, snippet: Snippet, send: boolean, gaps?: GapValues) => {
     keepUses(countUse(snippetUses, snippet.id, settings.snippets));
-    void fillVariables(id, snippet.text).then((filled) => {
-      if (filled.ok) pasteIntoSession(id, filled.text);
-      else setError(filled.notice(null));
+    void fillVariables(id, snippet.text, gaps).then(async (filled) => {
+      if (!filled.ok) {
+        setError(filled.notice(null));
+        return;
+      }
+      if (!send) {
+        pasteIntoSession(id, filled.text);
+        return;
+      }
+      // A key or token is asked about as when inserting; the rest `submitText` holds back.
+      const terminal = terminals.get(id);
+      if (terminal === undefined) return;
+      const secretsIn = (text: string, bracketed: boolean) =>
+        secretWarning(pasteWarning(text, bracketed));
+      const bracketed = () => terminal.bracketedPaste();
+      const warning = secretsIn(filled.text, bracketed());
+      const confirm = confirmPaste(sessionName(id));
+      if (
+        warning !== null &&
+        !(await askBeforePaste(filled.text, warning, bracketed, confirm, secretsIn))
+      ) {
+        return;
+      }
+      // Enter would answer an open question, such as an approval, instead of sending the text.
+      if (sessionAsksRef.current(id)) {
+        setError(
+          t("agentCommand.asksFirst", {
+            session: sessionName(id),
+            command: snippetLabel(snippet),
+          }),
+        );
+        return;
+      }
+      void submitText(id, filled.text).then((sent) => {
+        if (!sent) reportBlocked([id]);
+      });
+      focusTerminal();
     });
   };
 
@@ -5774,9 +5829,13 @@ export function App() {
    * then Enter as a separate write. Afterwards the split view shows up to four of them. When a
    * session lacks a value nothing is sent at all, and the answer names the session and the gap.
    */
-  const sendToSeveral = async (text: string, ids: number[]): Promise<string | null> => {
+  const sendToSeveral = async (
+    text: string,
+    ids: number[],
+    gaps: GapValues,
+  ): Promise<string | null> => {
     const filled = await Promise.all(
-      ids.map(async (id) => ({ id, result: await fillVariables(id, text) })),
+      ids.map(async (id) => ({ id, result: await fillVariables(id, text, gaps) })),
     );
     for (const { id, result } of filled) {
       if (!result.ok) {
@@ -6719,12 +6778,21 @@ export function App() {
   /** Running sessions that can receive text from "Send to several". */
   const broadcastable = broadcastCandidates(state.sessions);
   const snippets = usableSnippets(settings.snippets);
+  const pinSnippet = (id: string, pinned: boolean) => {
+    updateSettings({
+      snippets: settings.snippets.map((snippet) =>
+        snippet.id === id ? { ...snippet, pinned } : snippet,
+      ),
+    });
+  };
   /**
    * Snippets can go into the visible session while its process runs. Behind the home view or the
    * second brain the active session is out of sight, and text must not land there unseen.
    */
   const canInsert =
     activeSession !== undefined && activeSession.status !== "exited" && !homeShown && !brainShown;
+  // Another session came to the front (a click on its notification) or this one ended.
+  if (gapAsk !== null && (gapAsk.id !== state.activeId || !canInsert)) setGapAsk(null);
 
   /** The next step of an empty list or pane: start a session, or `null` while no program can. */
   const newSessionHere = nextProgram
@@ -9014,7 +9082,9 @@ export function App() {
       startTemplate: (id) => void startTemplate(id),
       toggleChanges,
       openNotes,
-      insertSnippet,
+      insertSnippet: (snippet) => {
+        insertSnippet(snippet);
+      },
       setSnapLayout: splitView.setSnapLayout,
       openSnapPicker,
       openBroadcast: () => {
@@ -10819,6 +10889,21 @@ export function App() {
             onClose={closeMarker}
           />
         )}
+        {gapAsk !== null && (
+          <SnippetGapsDialog
+            snippet={gapAsk.snippet}
+            send={gapAsk.send}
+            onConfirm={(gaps, send) => {
+              setGapAsk(null);
+              putSnippet(gapAsk.id, gapAsk.snippet, send, gaps);
+              focusActive();
+            }}
+            onClose={() => {
+              setGapAsk(null);
+              focusActive();
+            }}
+          />
+        )}
         {dialog === "snippets" && (
           <SnippetPicker
             snippets={snippets}
@@ -10828,13 +10913,11 @@ export function App() {
               closeDialog();
               insertSnippet(snippet);
             }}
-            onPin={(id, pinned) => {
-              updateSettings({
-                snippets: settings.snippets.map((snippet) =>
-                  snippet.id === id ? { ...snippet, pinned } : snippet,
-                ),
-              });
+            onSend={(snippet) => {
+              closeDialog();
+              insertSnippet(snippet, true);
             }}
+            onPin={pinSnippet}
             onManage={() => {
               openSettings("snippets");
             }}
@@ -11005,6 +11088,11 @@ export function App() {
             )}
             badgeFor={badgeFor}
             snippets={snippets}
+            uses={snippetUses}
+            onPin={pinSnippet}
+            onPicked={(snippet) => {
+              keepUses(countUse(snippetUses, snippet.id, settings.snippets));
+            }}
             onSend={sendToSeveral}
             onClose={closeDialog}
           />

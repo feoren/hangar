@@ -2477,6 +2477,11 @@ export const el: Dictionary = {
   "snippets.unpin": "Ξεκαρφίτσωμα",
   "snippets.edit": "Επεξεργασία αποσπασμάτων",
   "snippets.pickerHint": "↑ ↓ επιλογή · Enter εισαγωγή χωρίς αποστολή · Esc κλείσιμο",
+  "snippets.insertButton": "Εισαγωγή",
+  "snippets.gapExample": "Θέμα",
+  "snippets.varGap": "ένα κενό: το Hangar το ζητά πριν σταλεί το κείμενο",
+  "snippets.pickerSendHint":
+    "↑ ↓ επιλογή · Enter εισαγωγή · Ctrl+Enter εισαγωγή και αποστολή · Esc κλείσιμο",
   "snippets.exists": "Αυτό το απόσπασμα υπάρχει ήδη: {name}",
   "snippets.full":
     "Δεν μπορούν να υπάρχουν περισσότερα από {count} αποσπάσματα. Διάγραψε πρώτα ένα.",

@@ -83,7 +83,8 @@ Option 2, kept small.
 - **Paste:** the person's paste (Ctrl+V, Shift+Insert) and "Send to" from the app ask first with
   "The text probably contains a secret key (kind)", also when the line and character questions
   are switched off in Settings. Broadcasts, queued messages and agent commands stay as they were:
-  the person wrote or chose that text.
+  the person wrote or chose that text. A snippet sent from the picker (Ctrl+Enter) asks
+  like one that is only inserted.
 
 ## Consequences
 - New glossary terms: secret guard, secret kind.

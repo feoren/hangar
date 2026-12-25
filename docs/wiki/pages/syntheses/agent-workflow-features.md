@@ -536,9 +536,14 @@ request). Right click opens the menu. No window capability is needed for hiding;
    The snippet picker (Ctrl+Shift+E, the main bar's button, the Tools menu; `SnippetPicker.tsx`,
    `snippetUse.ts`) lists every snippet with the whole text of the chosen one beside it. Order:
    pinned, then most inserted, then the settings' order. A query puts names that contain its
-   words first, then texts that do, then names that only hold the letters in order. How often each was inserted stays in localStorage (`hangar.snippetUses`). The context
-   menu lists the first five of the same order and always offers the picker. Behind the home view and
-   the second brain nothing is inserted, because the session is out of sight.
+   words first, then texts that do, then names that only hold the letters in order. How often each
+   was inserted stays in localStorage (`hangar.snippetUses`). Ctrl+Enter inserts and sends, but not
+   while the session asks a question: Enter would answer it. A gap (`{{?Topic}}`) gets a field in
+   `SnippetGapsDialog.tsx`, or in "Send to several" one field for all sessions; its value goes in
+   with the variables in one pass and is quoted for shells like them. A queued message keeps gaps as
+   written, because nobody is there to fill them. "Send to several" uses the same picker. The
+   context menu lists the first five of the same order and always offers the picker. Behind the home
+   view and the second brain nothing is inserted, because the session is out of sight.
 10. **Changes**: panel "Changes" (Ctrl+Shift+D) at the right like the notes panel: file list with
     status and +/-, unified diff with colors, refresh, auto refresh when the session's attention
     changes.

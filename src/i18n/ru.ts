@@ -2421,6 +2421,11 @@ export const ru: Dictionary = {
   "snippets.unpin": "Открепить",
   "snippets.edit": "Изменить фрагменты",
   "snippets.pickerHint": "↑ ↓ выбрать · Enter вставить без отправки · Esc закрыть",
+  "snippets.insertButton": "Вставить",
+  "snippets.gapExample": "Тема",
+  "snippets.varGap": "пропуск: Hangar спросит о нём, прежде чем передать текст",
+  "snippets.pickerSendHint":
+    "↑ ↓ выбрать · Enter вставить · Ctrl+Enter вставить и отправить · Esc закрыть",
   "snippets.exists": "Такой фрагмент уже есть: {name}",
   "snippets.full": "Фрагментов не может быть больше {count}. Сначала удали один.",
   "snippets.show": "Открыть фрагменты",

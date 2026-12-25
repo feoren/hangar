@@ -13,15 +13,18 @@ interface Props {
   /** Whether a session can take the text right now; otherwise the footer says why not. */
   canInsert: boolean;
   onInsert: (snippet: Snippet) => void;
+  /** Ctrl+Enter: insert and send. Missing where picking only fills a field. */
+  onSend?: (snippet: Snippet) => void;
   onPin: (id: string, pinned: boolean) => void;
-  /** Settings at the snippets, to write, name and order them. */
-  onManage: () => void;
+  /** Settings at the snippets, to write, name and order them; missing: no such button. */
+  onManage?: () => void;
   onClose: () => void;
 }
 
 /**
  * Snippet picker (Ctrl+Shift+E): every snippet in a list that scrolls, the whole text of the
- * chosen one beside it. Typing filters names and texts, Enter or a click inserts, without sending.
+ * chosen one beside it. Typing filters names and texts, Enter or a click inserts without sending,
+ * Ctrl+Enter sends as well.
  * Combobox pattern as in quick access: the focus stays in the field.
  */
 export function SnippetPicker({
@@ -29,6 +32,7 @@ export function SnippetPicker({
   uses,
   canInsert,
   onInsert,
+  onSend,
   onPin,
   onManage,
   onClose,
@@ -68,7 +72,10 @@ export function SnippetPicker({
       if (next) setChosen(next.snippet.id);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      insert(current?.snippet);
+      if (event.ctrlKey && onSend !== undefined) {
+        // A held key repeats: one press sends once.
+        if (current !== undefined && canInsert && !event.repeat) onSend(current.snippet);
+      } else insert(current?.snippet);
     }
   };
 
@@ -80,7 +87,8 @@ export function SnippetPicker({
   });
   useEffect(() => {
     const onDocumentKey = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      const sends = event.key === "Enter" && event.ctrlKey;
+      if ((event.ctrlKey && !sends) || event.altKey || event.metaKey) return;
       if (event.key === "Escape" || event.key === "Tab" || event.key === "Shift") return;
       const { target } = event;
       // Only from where a click leaves the focus: the window's frame or nothing at all. The size
@@ -195,11 +203,19 @@ export function SnippetPicker({
       )}
       <div className="snippet-picker-foot">
         <p className="launcher-hint">
-          {t(canInsert ? "snippets.pickerHint" : "launcher.noSession")}
+          {t(
+            !canInsert
+              ? "launcher.noSession"
+              : onSend === undefined
+                ? "snippets.pickerHint"
+                : "snippets.pickerSendHint",
+          )}
         </p>
-        <button type="button" className="link-button" onClick={onManage}>
-          {t("snippets.edit")}
-        </button>
+        {onManage !== undefined && (
+          <button type="button" className="link-button" onClick={onManage}>
+            {t("snippets.edit")}
+          </button>
+        )}
       </div>
     </Dialog>
   );

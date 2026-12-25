@@ -2,7 +2,8 @@
 // snippet (or a text sent to several sessions) are filled per session right before sending. A
 // known variable without a value stops the whole text: half-filled prompts are never sent. Other
 // `{{names}}` stay as written, so Jinja or Mustache examples in a prompt keep working. Pure;
-// reading the values from git, the terminal and the file tree is the caller's job.
+// reading the values from git, the terminal and the file tree is the caller's job. A gap,
+// `{{?Topic}}`, is filled by the person: Hangar asks for it before the text goes out.
 
 import { mentionPath, quotePath, wslPath, type ShellKind } from "./pathQuote";
 import { cutUnits } from "./snippets";
@@ -16,6 +17,26 @@ export type VariableValues = Partial<Record<SnippetVariable, string>>;
 
 /** `{{ name }}` with optional inner spaces; names are word characters and dashes. */
 const TOKEN = /\{\{\s*([A-Za-z_][\w-]*)\s*\}\}/g;
+
+/** What the person wrote into each gap, by the gap's name. */
+export type GapValues = ReadonlyMap<string, string>;
+
+/** `{{?Topic}}`: a gap with any wording as its name, on one line. */
+const GAP = /\{\{\s*\?([^{}\r\n]+)\}\}/g;
+
+/** Characters one gap takes. */
+export const GAP_VALUE_MAX = 2_000;
+
+/** The gaps of a text in order of first use, each once. */
+export function gapNames(text: string): string[] {
+  const names = [...text.matchAll(GAP)].map((match) => (match[1] ?? "").trim());
+  return [...new Set(names.filter((name) => name !== ""))];
+}
+
+/** Whether every gap has a value; like a variable, a blank one stops the text. */
+export function gapsFilled(names: readonly string[], values: GapValues): boolean {
+  return names.every((name) => (values.get(name) ?? "").trim() !== "");
+}
 
 /** Characters of `{{diff}}`; a larger diff is cut at a line break and says so. */
 export const DIFF_MAX_CHARS = 12_000;
@@ -55,7 +76,8 @@ export function hasVariables(text: string): boolean {
 export type Expansion =
   | { ok: true; text: string }
   | { ok: false; missing: SnippetVariable[] }
-  | { ok: false; unsafe: SnippetVariable[] };
+  /** Names as they stand between the braces, a gap with its `?`. */
+  | { ok: false; unsafe: string[] };
 
 /**
  * The quoting the snippet's own text puts around a variable, as the shell reads it: none (Hangar
@@ -64,10 +86,14 @@ export type Expansion =
  */
 type Quoting = "none" | "single" | "double" | "unknown";
 
-/** Where a known variable's token sits in the snippet. */
+/** Where the token of a known variable or a gap sits in the snippet. */
 interface Span {
   start: number;
   end: number;
+}
+
+function spanOf(match: RegExpExecArray): Span {
+  return { start: match.index, end: match.index + match[0].length };
 }
 
 /** PowerShell reads the typographic quotes as quotes too. */
@@ -266,36 +292,42 @@ function nativeValue(name: SnippetVariable, value: string, kind: ShellKind): str
  * end or break open those quotes; where the snippet's quoting cannot be read safely, only plain
  * values pass (`PLAIN_VALUE`). A failing value fails with the names of all such variables, and
  * the text is not sent.
+ *
+ * `gaps` fills the gaps in the same pass under the same rules; one without an entry stays as
+ * written, for texts nobody was asked about (a queued message).
  */
 export function expandVariables(
   text: string,
   values: VariableValues,
   kind: ShellKind = "agent",
+  gaps: GapValues = new Map(),
 ): Expansion {
   const used = usedVariables(text);
   const missing = used.known.filter((name) => (values[name] ?? "").trim() === "");
   if (missing.length > 0) return { ok: false, missing };
-  if (kind === "agent") {
-    const filled = text.replace(TOKEN, (token, raw: string) => {
-      const name = raw.toLowerCase();
-      return isSnippetVariable(name) ? (values[name] ?? token) : token;
-    });
-    return { ok: true, text: filled };
-  }
-  const tokens = [...text.matchAll(TOKEN)].flatMap((match) => {
+  const variables = [...text.matchAll(TOKEN)].flatMap((match) => {
     const name = (match[1] ?? "").toLowerCase();
     if (!isSnippetVariable(name)) return [];
-    return [{ name, start: match.index, end: match.index + match[0].length }];
-  });
-  const quoting = shellQuoting(text, tokens, kind);
-  const unsafe = new Set<SnippetVariable>();
-  const words = tokens.map(({ name }, index) => {
     const value = nativeValue(name, values[name] ?? "", kind);
+    return [{ name, value, ...spanOf(match) }];
+  });
+  const asked = [...text.matchAll(GAP)].flatMap((match) => {
+    const name = (match[1] ?? "").trim();
+    const value = gaps.get(name);
+    return value === undefined ? [] : [{ name: `?${name}`, value, ...spanOf(match) }];
+  });
+  const tokens: (Span & { name: string; value: string })[] = [...variables, ...asked].sort(
+    (a, b) => a.start - b.start,
+  );
+  const quoting = kind === "agent" ? [] : shellQuoting(text, tokens, kind);
+  const unsafe = new Set<string>();
+  const words = tokens.map(({ name, value }, index) => {
+    if (kind === "agent") return value;
     const word = shellWord(value, kind, quoting[index] ?? "unknown");
     if (word === null) unsafe.add(name);
     return word ?? "";
   });
-  if (unsafe.size > 0) return { ok: false, unsafe: used.known.filter((name) => unsafe.has(name)) };
+  if (unsafe.size > 0) return { ok: false, unsafe: [...unsafe] };
   let filled = "";
   let from = 0;
   tokens.forEach((span, index) => {
@@ -318,7 +350,7 @@ export function fileValue(path: string, kind: ShellKind): string {
 }
 
 /** The variables a shell would read as code, for the notice: "{{branch}}, {{folder}}". */
-export function unsafeSummary(unsafe: readonly SnippetVariable[]): string {
+export function unsafeSummary(unsafe: readonly string[]): string {
   return unsafe.map((name) => `{{${name}}}`).join(", ");
 }
 

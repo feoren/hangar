@@ -2449,6 +2449,11 @@ export const it: Dictionary = {
   "snippets.unpin": "Non fissare più",
   "snippets.edit": "Modifica frammenti",
   "snippets.pickerHint": "↑ ↓ scegli · Invio inserisci senza inviare · Esc chiudi",
+  "snippets.insertButton": "Inserisci",
+  "snippets.gapExample": "Tema",
+  "snippets.varGap": "uno spazio da compilare: Hangar lo chiede prima che il testo parta",
+  "snippets.pickerSendHint":
+    "↑ ↓ scegli · Invio inserisci · Ctrl+Invio inserisci e invia · Esc chiudi",
   "snippets.exists": "Questo frammento esiste già: {name}",
   "snippets.full": "Non possono esserci più di {count} frammenti. Eliminane prima uno.",
   "snippets.show": "Apri frammenti",

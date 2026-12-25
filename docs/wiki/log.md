@@ -2944,3 +2944,8 @@ Pages changed: [[session-resources-and-phone-push]].
 All snippets show in a window of their own with search, preview, names and pins. The timeline's copy of
 the index keeps its time, so a change of equal size is no longer missed on Linux and macOS.
 Pages changed: [[agent-workflow-features]], [[work-tree-timeline]].
+
+## [2026-12-25] ingest | Gaps in snippets, sending from the picker
+Snippets can ask for a value (`{{?Topic}}`), Ctrl+Enter in the picker sends, and "Send to several" uses
+the same picker.
+Pages changed: [[agent-workflow-features]].
