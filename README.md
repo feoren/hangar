@@ -42,7 +42,7 @@ your own accounts, on your own machine. The desktop app is open source under the
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-light.png">
-  <img alt="Hangar with the session Webhooks: Claude Code leads three sub-agents, and the crew beside its terminal shows hangar-backend, hangar-frontend and hangar-tester with portraits, run time, current step and the files they touched. Hangar's status line stands under the prompt. The sidebar groups four sessions by project with their models, states and link groups: two work, hangar-security has waited for 12 minutes and Refund docs is done; below, Recently opened offers the work states Checkout release and Mobile beta. The top bar shows the local model servers Ollama, LM Studio, Llama, Unsloth and Magnitude running and Strata off" src="docs/images/hangar-dark.png">
+  <img alt="Hangar with the session Webhooks: Claude Code leads three sub-agents, and the crew beside its terminal shows hangar-backend, hangar-frontend and hangar-tester with portraits, run time, current step and the files they touched. Hangar's status line stands under the prompt. The sidebar groups four sessions by project with their models, states and link groups: two work, hangar-security has waited for 12 minutes and Refund docs is done; below, Recently opened offers the work state Checkout release and the session Invoice PDFs. The top bar shows the local model servers Ollama, LM Studio, Llama, Unsloth and Magnitude running and Strata off" src="docs/images/hangar-dark.png">
 </picture>
 
 ## Features
@@ -82,7 +82,8 @@ your own accounts, on your own machine. The desktop app is open source under the
   Code, Codex CLI, GitHub Copilot CLI, Aider, Qwen Code, Goose, Pi, Oh My Pi and
   Kimi Code CLI start with any OpenRouter model that can use tools. The start menu offers the
   week's top 20 from OpenRouter's ranking, refreshed by itself, and a search through all the
-  others. The key stays in your system's keychain. Settings > Providers lists which agent can use
+  others. The key stays in your system's keychain. Hermes Agent starts with them too, using the key
+  stored in Hermes Agent itself. Settings > Providers lists which agent can use
   OpenRouter, Ollama, LM Studio, Llama, Strata, Unsloth and Magnitude, and why not where it cannot.
 - **Sessions you recognize.** The sidebar groups sessions by program or by project folder. A session
   leads with its project folder instead of your first prompt, names you give stay, and a small
@@ -175,7 +176,8 @@ your own accounts, on your own machine. The desktop app is open source under the
   graphs with the memory in use, and every session row shows its own CPU, memory and, when it uses
   the GPU, GPU load and memory (per session on Windows and on Linux with AMD or Intel graphics,
   the machine's GPU only on macOS); a mark flags a session that keeps a whole core busy or holds
-  a lot of memory.
+  a lot of memory. On Windows you can limit how much CPU all sessions use together, and everywhere
+  Hangar can warn you when they hold too much memory.
 - **Hangar's status line.** Claude Code, Qwen Code and Codex CLI show Hangar's status line under their
   prompt: model and effort, folder, branch and pull request on the first line; context, cache,
   changed lines, cost, run time and the 5 hour and 7 day limits on the second. It drops the least
@@ -270,7 +272,7 @@ your own accounts, on your own machine. The desktop app is open source under the
 - **The Second Brain.** Your project as a living map of its files and notes: search it, see what
   changed today, follow what the agents edit and pass a file on to a session. Fourteen shapes, from
   galaxy to city, carry the names of your folders and move calmly, and nine designs, such as Neon or
-  Aurora, combine freely.
+  Aurora, combine freely. Stop the turning or set its speed at the top of the view.
 - **The project as a tree.** The Files tab shows the session's folder like an editor's explorer:
   filter it with ranked, highlighted matches, insert or drag a path into a terminal in the form its
   program reads (an @ mention for agents, a quoted path for PowerShell, cmd, Git Bash and WSL), see
@@ -389,58 +391,49 @@ Team features need the Team plan; the free plan is for one person. See
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-model-menu-light.png">
-        <img alt="New session with the model list of Claude Code open, grouped by provider in colors: quick picks, the cloud models Fable, Opus, Sonnet and Haiku, then the local models of Ollama, LM Studio and Magnitude. Each local model shows its size and speed on the left and a memory bar on the right: qwen3-coder:30b is loaded with 18.9 GB VRAM, Qwen3 Coder Next needs about 24 GB VRAM and 25.5 GB RAM, GLM 4.5 Air about 22.1 GB VRAM, 22.4 GB RAM and 28.9 GB SSD" src="docs/images/hangar-model-menu-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-snippets-light.png">
+        <img alt="The snippet window over the session Webhooks: a search field, eleven snippets by name or first line, two of them pinned with a star, and on the right the full text of Review before the commit with the variables branch and diff and a gap named Topic. The line below names the keys: Enter inserts, Ctrl+Enter inserts and sends" src="docs/images/hangar-snippets-dark.png">
       </picture>
-      <br><sub>Cloud and local models in one menu; the bar shows how much of a model goes to VRAM, RAM and SSD.</sub>
+      <br><sub>All your snippets in one window, with search and preview; Ctrl+Shift+E opens it.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-local-models-light.png">
-        <img alt="The dialog Add a model to Ollama with tabs for LM Studio and Magnitude: a table of popular models on Hugging Face with the columns Model, Speed, Memory and Download and an Install button per row, Running on the one being downloaded. Other sizes of Qwen3 Coder 30B A3B Instruct are unfolded, and below a download of Qwen3 Coder 8B Instruct stands at 62 % of 6.3 GB with 52 s left" src="docs/images/hangar-local-models-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-broadcast-light.png">
+        <img alt="The dialog Send to several: a text with two gaps, below it the fields Release day with Thursday at 4 pm and Allowed changes with bug fixes that come with a test, a button Insert snippet, and five sessions, three of them checked: Webhooks, Cart rounding and Refund docs" src="docs/images/hangar-broadcast-dark.png">
       </picture>
-      <br><sub>Find a model on Hugging Face, see whether your PC can run it, and install it in Ollama, LM Studio or Magnitude.</sub>
+      <br><sub>Tell several sessions the same thing at once; gaps in the text become fields to fill in.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-server-menu-light.png">
-        <img alt="The menu of the Ollama badge in the top bar: Ollama is running with 5 models, each with its memory bar, qwen3-coder:30b is loaded; below are Find and install models and Settings. The badges beside it belong to LM Studio, Llama, Strata, Unsloth and Magnitude" src="docs/images/hangar-server-menu-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-guard-light.png">
+        <img alt="The card Webhooks wants to run a dangerous command above the terminal: git push --force overwrites the branch on the remote, with the command git push --force origin HEAD:main and the choices Allow once, Block and Remember for this project. Without an answer the command is blocked after 10 minutes" src="docs/images/hangar-guard-dark.png">
       </picture>
-      <br><sub>Six local model servers at the top: see their models, start one that is off, find new models.</sub>
+      <br><sub>In team sessions Hangar holds back a dangerous command and asks you first; without an answer it stays blocked.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-crew-light.png">
-        <img alt="The crew beside the terminal of the session Webhooks, with a portrait for each sub-agent: hangar-backend stands first with a yellow frame, says I need your OK and offers View; hangar-frontend, hangar-tester and hangar-researcher work, with their current step and files; hangar-manager is done and reports that the plan holds. Above the terminal a question asks whether Webhooks may change src/cart/total.ts, which Cart rounding is changing too" src="docs/images/hangar-crew-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-limits-light.png">
+        <img alt="The settings page General at Performance and costs: CPU limit for all sessions is set to 75%, the memory warning for all sessions to 20 GB; below are saving energy on battery, a daily budget and a cost hint per session" src="docs/images/hangar-limits-dark.png">
       </picture>
-      <br><sub>Every sub-agent has a face; the frame shows its state, and whoever waits for you comes first.</sub>
+      <br><sub>On Windows, limit how much CPU all sessions use together; on every system, get a warning when they hold too much memory.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-second-brain-light.png">
-        <img alt="The Second Brain of acme-shop as a city: files and notes are buildings in districts named src, docs, notes, tests, scripts and .github, and green lines lead from the working session to its files. The footer counts 54 files, 17 notes and 44 connections, 5 of them changed today" src="docs/images/hangar-second-brain-dark.png">
+        <img alt="The Second Brain of acme-shop as a bonsai in its bowl: folders such as .github, notes, scripts and src are branches, files and notes are glowing dots and diamonds in the leaves, and green lines lead from a working session to its files. At the top are a pause button and a speed slider" src="docs/images/hangar-second-brain-dark.png">
       </picture>
-      <br><sub>The Second Brain shows your project as a living map; here as a city with its folders by name.</sub>
+      <br><sub>The Second Brain shows your project as a living map; here as a bonsai, turning at the speed you set.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-gallery-light.png">
-        <img alt="The community gallery on the tab Discover: a search, filters for programs, sub-agents and skills, and six entries with description, author and version; release-notes is marked Taken, sql-migration-checker Newer version" src="docs/images/hangar-gallery-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-hermes-light.png">
+        <img alt="New session with the model list of Hermes Agent open: two models of Ollama and two of LM Studio, each with its size, speed and a memory bar, and below them OpenRouter with GLM 5.3 Flash, Qwen3.6 Coder, Kimi K3, the Top 20 and a search" src="docs/images/hangar-hermes-dark.png">
       </picture>
-      <br><sub>Take over programs, sub-agents and skills from the community, or share your own.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="docs/images/hangar-agent-seen-light.png">
-        <img alt="The dialog What did the agent see? for the session Webhooks: under Needs a look it warns that a Stripe secret key from .env.local was sent; below are the files the agent changed, read or searched, the commands it ran, a web page and a web search" src="docs/images/hangar-agent-seen-dark.png">
-      </picture>
-      <br><sub>See what an agent read, ran and looked up, with a warning when a secret was sent.</sub>
+      <br><sub>Start Hermes Agent with a local model or one from OpenRouter; the bar shows what goes to VRAM and RAM.</sub>
     </td>
   </tr>
 </table>

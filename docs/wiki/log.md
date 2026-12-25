@@ -2953,3 +2953,7 @@ Pages changed: [[agent-workflow-features]].
 ## [2026-12-25] ingest | "Send to several" and open questions
 Sessions that show a question get no text, since its Enter would answer the question.
 Pages changed: [[agent-workflow-features]].
+
+## [2026-12-25] ingest | README screenshots for 0.24.0
+The scenes are now snippets, broadcast, guard, limits, second-brain and hermes beside the overview.
+Pages changed: [[release-rollout]].

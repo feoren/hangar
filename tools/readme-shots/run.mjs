@@ -1,6 +1,6 @@
 // Renders the README screenshots into docs/images from the real frontend with a mocked backend
 // (mock.ts) in a headless Chromium based browser: one image per scene and color scheme, e.g.
-// hangar-dark.png (the overview) and hangar-gallery-light.png.
+// hangar-dark.png (the overview) and hangar-snippets-light.png.
 //
 // Usage: pnpm readme:shots [--scene <name>]...   (default: every scene)
 //
@@ -84,26 +84,26 @@ const BLUR = `(() => {
   return true;
 })()`;
 
-/** The step that opens the menu of a local model server's badge in the top bar. */
-const serverMenu = (server) => [
-  {
-    run: click(`.local-llm-badge[data-server="${server}"]`),
-    ready: shows(".local-llm-menu", "Find and install"),
-  },
-];
+/**
+ * True once nothing has taken the focus for two seconds: the first row of the model menu can take it
+ * a moment after the menu opens, which would leave a focus ring in only some of the pictures.
+ */
+const STAYS_BLURRED = `(() => {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused !== document.body) {
+    focused.blur();
+    window.__blurredSince = undefined;
+  }
+  window.__blurredSince ??= performance.now();
+  return performance.now() - window.__blurredSince > 2000;
+})()`;
 
-/** Opens the context menu of the sidebar row whose session title is `title`. */
-const rowMenu = (title) => `(() => {
-  const row = [...document.querySelectorAll(".session .session-main")].find(
-    (el) => el.querySelector(".session-title")?.textContent.includes(${JSON.stringify(title)}),
-  );
-  if (!row) throw new Error("No session row " + ${JSON.stringify(title)});
-  const box = row.getBoundingClientRect();
-  row.dispatchEvent(
-    new MouseEvent("contextmenu", {
-      bubbles: true, cancelable: true, clientX: box.left + 120, clientY: box.top + 20,
-    }),
-  );
+/** Types `text` into the field `selector` finds at `index`, as React expects it. */
+const fill = (selector, text, index = 0) => `(() => {
+  const field = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
+  if (!field) throw new Error("Nothing to fill: " + ${JSON.stringify(`${selector} ${index}`)});
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, ${JSON.stringify(text)});
+  field.dispatchEvent(new Event("input", { bubbles: true }));
   return true;
 })()`;
 
@@ -151,7 +151,8 @@ const SINGLE = {
 
 /**
  * The scenes, in README order. `file`: the image name without scheme; `maxBytes`: the size limit
- * of one image; `layout` and `settings`: changes to the stored layout and settings; `settled`:
+ * of one image; `layout` and `settings`: changes to the stored layout and settings; `storage`:
+ * further entries of the window's storage; `settled`:
  * what the sidebar must show before the steps start (default: SETTLED); `boot`: what must show for the
  * app to count as started, given the version shown (default: BOOT); `steps`: what to run once the
  * app is up, each followed by what must show before the next; `colorStep`: how far png.mjs may
@@ -166,8 +167,8 @@ const SCENES = [
     // 84 tok/s, its last test run lit the green test light, the red dot after its title counts its
     // three running sub-agents, the link group's boxes and light flow to the working sessions, and
     // the asking session has waited for 12 minutes. Below them "Recently opened" with a work
-    // state. The top bar shows the six local model servers, five of them running, and the globe
-    // wears a green dot: Hangar's website answers.
+    // state. The top bar shows the six local model servers, five of them running, the globe wears a
+    // green dot (Hangar's website answers), and the snippets have their button beside the brain's.
     name: "overview",
     file: "hangar",
     maxBytes: 300 * KB,
@@ -189,6 +190,7 @@ const SCENES = [
           document.querySelector(".session-tests.passed") !== null &&
           document.querySelectorAll(".session .note-mark").length === 4 &&
           document.querySelector('.main-bar-website[data-status="up"]') !== null &&
+          document.querySelector('.main-bar [aria-label="Insert snippet"]') !== null &&
           ${shows(".session-model", "glm-5.3-flash")} &&
           ${shows(".work-state-row", "Checkout release")} &&
           ${shows(".session", "tok/s")})`,
@@ -196,95 +198,92 @@ const SCENES = [
     ],
   },
   {
-    // The models of "New session" for Claude Code: its own in the cloud, then those of
-    // Ollama, LM Studio and Magnitude on this computer. Each group wears its color, and every local
-    // model has its size and light on the left and where it lies (VRAM, RAM, SSD) on the right.
-    name: "model-menu",
-    file: "hangar-model-menu",
-    maxBytes: 300 * KB,
-    layout: { ...SINGLE, closedGroups: ["recentlyOpened"], sidebarWidth: 400 },
-    settings: { rowLines: 2 },
-    steps: [
-      { ready: shows('.profile-row[data-program="claude"]') },
-      {
-        run: modelFlyout("claude"),
-        ready: `(${shows(".model-menu", "Magnitude")} && document.querySelectorAll(".model-menu .mem-split").length === 5)`,
-      },
-      { run: BLUR, ready: "true" },
-    ],
-  },
-  {
-    // The model search for Ollama: what runs well here as one table, a download under way, and
-    // the first model's other sizes in the same columns.
-    name: "local-models",
-    file: "hangar-local-models",
-    maxBytes: 300 * KB,
-    layout: SINGLE,
-    steps: [
-      ...serverMenu("ollama"),
-      {
-        run: click(".local-llm-menu .menu-item", "Find and install"),
-        ready: `(${shows(".hf-dialog", "Qwen3 Coder 30B")} && document.querySelectorAll(".hf-card .mem-split").length >= 4 && document.querySelector(".hf-skeleton") === null)`,
-      },
-      { run: click(".hf-toggle"), ready: shows(".hf-sizes", "Q5_K_M") },
-      { run: BLUR, ready: "true" },
-    ],
-  },
-  {
-    // The menu of Ollama's badge in the top bar: its state, its models with their memory bars and
-    // the way to more. The badges beside it differ: LM Studio amber (its server is off), Strata
-    // gray, the others green with their number of models.
-    name: "server-menu",
-    file: "hangar-server-menu",
+    // The snippet picker (Ctrl+Shift+E), opened with its button in the top bar: the pinned ones
+    // first, beside the list the whole text of the chosen one with its gap and variables.
+    name: "snippets",
+    file: "hangar-snippets",
     maxBytes: 300 * KB,
     layout: SINGLE,
     settings: { rowLines: 3 },
-    steps: [...serverMenu("ollama"), { run: BLUR, ready: "true" }],
+    steps: [
+      {
+        run: click('.main-bar [aria-label="Insert snippet"]'),
+        ready: `(document.querySelectorAll(".snippet-picker-row").length === 11 &&
+          document.querySelectorAll(".snippet-pin.pinned").length === 2 &&
+          ${shows(".snippet-preview", "{{?Topic}}")})`,
+      },
+    ],
   },
   {
-    // The crew: five sub-agents as cards, the one that needs an approval on top with "View", the
-    // working ones with run time, what they do in words and the files they touched, the finished
-    // one last with its result and a check on its portrait. The approval it waits for stands above the terminal.
-    name: "crew",
-    file: "hangar-crew",
+    // "Send to several": a text with two gaps, their fields filled once for all, and the sessions
+    // that get it. The docs server is a shell and starts unchecked; the session with an open
+    // question is taken out.
+    name: "broadcast",
+    file: "hangar-broadcast",
     maxBytes: 300 * KB,
-    layout: { ...SINGLE, sidebarWidth: 340 },
+    layout: SINGLE,
+    settings: { rowLines: 3 },
+    steps: [
+      { run: click(".menu-button"), ready: shows('[role="menuitem"]', "Tools") },
+      {
+        run: click('[role="menuitem"]', "Tools"),
+        ready: shows('[role="menuitem"]', "Send to several"),
+      },
+      {
+        run: click('[role="menuitem"]', "Send to several"),
+        ready: `document.querySelectorAll(".broadcast-list li").length === 5`,
+      },
+      {
+        run: fill(
+          ".broadcast-text",
+          "We cut the release on {{?Release day}}. Until then only change {{?Allowed changes}}.\nCommit what you have and list what is still open.",
+        ),
+        ready: `document.querySelectorAll(".broadcast .template-name input").length === 2`,
+      },
+      { run: fill(".broadcast .template-name input", "Thursday at 4 pm"), ready: "true" },
+      {
+        run: fill(".broadcast .template-name input", "bug fixes that come with a test", 1),
+        ready: `document.querySelector(".broadcast .primary-button:not(:disabled)") !== null`,
+      },
+      {
+        run: click(".broadcast-list label", "hangar-security"),
+        ready: `document.querySelectorAll(".broadcast-list input:checked").length === 3`,
+      },
+      { run: BLUR, ready: "true" },
+    ],
+  },
+  {
+    // The command guard: Claude Code wants to force its push over main, and Hangar holds the
+    // command above the terminal until someone allows or blocks it.
+    name: "guard",
+    file: "hangar-guard",
+    maxBytes: 300 * KB,
+    layout: SINGLE,
     settings: { rowLines: 3 },
     boot: (version) => BOOT(version, 4),
-    settled: `(${working(1)} && ${shows(".session", "done")} && ${shows(".crew-item.state-waiting", "backend")})`,
+    settled: `(${working(1)} && ${shows(".session", "done")} && ${shows(".gate-command", "--force")})`,
     steps: [
-      {
-        ready: `(document.querySelectorAll(".crew-item").length === 5 &&
-          document.querySelectorAll(".crew-file").length >= 4 &&
-          document.querySelector(".crew-look") !== null &&
-          document.querySelector(".gate-card") !== null &&
-          ${shows(".crew-item.state-done", "The plan holds")})`,
-      },
+      { ready: `document.querySelector('.gate-actions button:not([aria-disabled])') !== null` },
     ],
   },
   {
-    // The Second Brain of acme-shop as a city, one wheel step closer: every folder is a named
-    // district, every building a file or a note, and beams lead from the working sessions to the
-    // files they change.
-    name: "second-brain",
-    file: "hangar-second-brain",
+    // Settings > General at "Performance and costs": the CPU limit all sessions share, set to a step, and
+    // the memory from which Hangar warns, set to an own value.
+    name: "limits",
+    file: "hangar-limits",
     maxBytes: 300 * KB,
-    colorStep: 4,
-    layout: { ...SINGLE, sidebarWidth: 340 },
-    settings: { brainShape: "city", brainDesign: "standard", rowLines: 3 },
+    layout: SINGLE,
+    settings: { rowLines: 3, showAllSettings: true },
     steps: [
+      { run: click('[aria-label="Settings"]'), ready: shows(".settings-tab", "General") },
       {
-        run: click(".sidebar-brain"),
-        ready: `document.querySelector(".brain-canvas") !== null && document.querySelector(".brain-search:not(:disabled)") !== null`,
+        run: click(".settings-tab", "General"),
+        ready: `document.querySelector('[data-setting="memoryLimit"] .limit-own') !== null`,
       },
       {
         run: `(() => {
-          const canvas = document.querySelector(".brain-canvas");
-          const box = canvas.getBoundingClientRect();
-          return canvas.dispatchEvent(new WheelEvent("wheel", {
-            deltaY: -120, bubbles: true, cancelable: true,
-            clientX: box.left + box.width / 2, clientY: box.top + box.height / 2,
-          })) || true;
+          document.querySelector('[data-setting="cpuLimit"]').closest("section").scrollIntoView();
+          return true;
         })()`,
         ready: "true",
       },
@@ -292,40 +291,51 @@ const SCENES = [
     ],
   },
   {
-    // The community gallery: programs, sub-agents and skills other people shared, one taken and
-    // one with a newer version.
-    name: "gallery",
-    file: "hangar-gallery",
+    // The Second Brain of acme-shop as a bonsai: folders are its branches, files its leaves, and
+    // beams lead from the working sessions to the files they change. In its head the button that
+    // stops the turning and the slider for its speed.
+    name: "second-brain",
+    file: "hangar-second-brain",
     maxBytes: 300 * KB,
+    colorStep: 4,
     layout: SINGLE,
+    settings: { brainShape: "tree", brainDesign: "standard", rowLines: 3 },
     steps: [
-      { run: click(".menu-button"), ready: shows('[role="menuitem"]', "Tools") },
-      { run: click('[role="menuitem"]', "Tools"), ready: shows('[role="menuitem"]', "gallery") },
       {
-        run: click('[role="menuitem"]', "gallery"),
-        ready: `document.querySelectorAll(".gallery-row").length >= 6`,
+        run: click(".sidebar-brain"),
+        ready: `document.querySelector(".brain-canvas") !== null &&
+          document.querySelector(".brain-search:not(:disabled)") !== null &&
+          document.querySelector('.brain-spin input[type="range"]') !== null`,
       },
       { run: BLUR, ready: "true" },
     ],
   },
   {
-    // "What did the agent see?" of the lead: the file with a secret first, then
-    // the files, commands and web pages its conversation sent to the provider.
-    name: "agent-seen",
-    file: "hangar-agent-seen",
+    // The models "New session" offers for Hermes Agent: those of Ollama and LM Studio on this
+    // computer with size, light and memory, then OpenRouter in the cloud with the models picked
+    // last, its search and its top list. Notes at Ollama and OpenRouter say how Hermes starts with them.
+    name: "hermes",
+    file: "hangar-hermes",
     maxBytes: 300 * KB,
-    layout: SINGLE,
+    layout: { ...SINGLE, closedGroups: ["recentlyOpened"], sidebarWidth: 400 },
+    // Without Aider the list of programs stands whole above the footer.
+    settings: { rowLines: 2, programs: { order: [], hidden: ["aider"], icons: {} } },
+    storage: {
+      "hangar.cloudModels.recent": {
+        openrouter: [
+          { id: "z-ai/glm-5.3-flash", label: "Z.ai: GLM 5.3 Flash", reasoning: true },
+          { id: "qwen/qwen3.6-coder", label: "Qwen: Qwen3.6 Coder", reasoning: false },
+          { id: "moonshotai/kimi-k3", label: "MoonshotAI: Kimi K3", reasoning: true },
+        ],
+      },
+    },
     steps: [
-      { run: rowMenu("Webhooks"), ready: shows('[role="menuitem"]', "Agent") },
+      { ready: shows('.profile-row[data-program="hermes"]') },
       {
-        run: click('[role="menuitem"]', "Agent"),
-        ready: shows('[role="menuitem"]', "What did the agent see?"),
+        run: modelFlyout("hermes"),
+        ready: `(${shows(".model-menu", "GLM 5.3 Flash")} && document.querySelectorAll(".model-menu .mem-split").length === 4)`,
       },
-      {
-        run: click('[role="menuitem"]', "What did the agent see?"),
-        ready: shows(".seen-dialog", ".env.local"),
-      },
-      { run: BLUR, ready: "true" },
+      { ready: STAYS_BLURRED },
     ],
   },
 ];
@@ -455,6 +465,7 @@ async function render(page, url, scene, scheme, version) {
     },
     "readmeShots.scene": scene.name,
     "hangar.settings": settings,
+    ...scene.storage,
   };
   await page.evaluate(`(() => {
     localStorage.clear();

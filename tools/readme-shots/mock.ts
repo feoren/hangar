@@ -7,9 +7,8 @@
 // agent started with a model of its own, five of the six local model servers run and an
 // OpenRouter key is stored. acme-shop lives on GitHub, Hangar Note is installed and Hangar Drive
 // is not, and Hangar's website answers.
-// Per scene it adds what that scene shows: a crew of five with one waiting for an approval, models
-// on Hugging Face, the local servers and what they hold, the community gallery and what an agent
-// sent to its provider.
+// Per scene it adds what that scene shows: fewer local servers for the model menu of Hermes Agent,
+// and a held force push of the lead for the command guard.
 // The driver (run.mjs) picks what each screenshot shows by clicking through the real frontend.
 // Nothing here talks to a real process, file or network, and every name in it is made up.
 
@@ -57,12 +56,16 @@ const SCENE = ((): string => {
 })();
 /** The scene whose sidebar rows send output fast enough for the flow to run busy. */
 const FAST_OUTPUT = SCENE === "overview";
-/** The crew scene: the lead runs as a team session in its own worktree, five sub-agents at work. */
-const CREW = SCENE === "crew";
+/**
+ * The guard scene: the lead runs as a team session in its own worktree, without sub-agents, and
+ * Hangar holds its force push (gate.ts).
+ */
+const GUARD = SCENE === "guard";
+/** The model menu of Hermes Agent: only some local servers run, so the whole menu fits the window. */
+const HERMES = SCENE === "hermes";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 
 // A fixed clock, so every time the app shows (run times, "since 09:12") is the same in each run:
 // it starts at FIXED_START and stands at SHOT_TIME once the driver freezes the scene. In the
@@ -121,15 +124,13 @@ const ROOT = "C:\\src\\acme-shop";
 const WORKTREE = "C:\\src\\acme-shop-cart-rounding";
 /** Codex CLI's worktree was made from issue #57, so its branch names the issue (github.ts). */
 const WORKTREE_BRANCH = "hangar/issue-57-cart-rounding";
-/** The lead's folder: the project, in the crew scene a worktree of its own (a team session). */
-const LEAD_FOLDER = CREW ? "acme-shop-webhooks" : "acme-shop";
-const LEAD_BRANCH = CREW ? "hangar/webhook-retries" : "main";
+/** The lead's folder: the project, in the guard scene a worktree of its own (a team session). */
+const LEAD_FOLDER = GUARD ? "acme-shop-webhooks" : "acme-shop";
+const LEAD_BRANCH = GUARD ? "hangar/webhook-retries" : "main";
 const LEAD = `C:\\src\\${LEAD_FOLDER}`;
 const DOCS = "C:\\src\\acme-docs";
 const BILLING = "C:\\src\\acme-billing";
 const WEB = "C:\\src\\acme-web";
-const MOBILE = "C:\\src\\acme-mobile";
-const INFRA = "C:\\src\\acme-infra";
 
 function catalogProfile(id: string, name: string, resumeArgs: string[] | null) {
   return {
@@ -225,6 +226,16 @@ const profiles = [
     ],
   },
   {
+    // Its local starts ignore the user's settings, and OpenRouter runs on the key stored in
+    // Hermes itself (agent_catalog.toml `local`, `remote`): the menu says both.
+    ...catalogProfile("hermes", "Hermes Agent", null),
+    icon: "He",
+    localSources: ["ollama", "lmstudio", "llamaapp", "strata", "magnitude"],
+    localNote: "isolated_start",
+    remoteSources: REMOTE,
+    remoteNote: "own_key",
+  },
+  {
     ...catalogProfile("aider", "Aider", null),
     localSources: LOCAL,
     remoteSources: REMOTE,
@@ -246,6 +257,7 @@ const versions = {
   claude: "2.1.319",
   codex: "0.167.0",
   gemini: "0.31.0",
+  hermes: "0.22.2",
   aider: "0.86.2",
   pwsh: "7.6.9",
 };
@@ -283,7 +295,7 @@ const baseSessions = [
     model: started("opus", "high"),
     // Pinned to the top of its group (ADR 0042): a small pin on its row.
     pinned: true,
-    worktree: CREW ? { path: LEAD, branch: LEAD_BRANCH, repoRoot: ROOT } : null,
+    worktree: GUARD ? { path: LEAD, branch: LEAD_BRANCH, repoRoot: ROOT } : null,
   },
   {
     // Renamed after its task, as people do with worktree sessions.
@@ -311,11 +323,11 @@ const baseSessions = [
 const [lead, cart, security, refundDocs] = baseSessions;
 /**
  * The sessions of the scene. Each keeps its number in the base list (and with it its script),
- * whatever the order (`sessionId`). The overview and the crew leave out the docs server, so every
+ * whatever the order (`sessionId`). The overview and the guard leave out the docs server, so every
  * row stands whole.
  */
 function sessionsOfScene() {
-  if (SCENE === "overview" || CREW) return [lead, cart, security, refundDocs];
+  if (SCENE === "overview" || GUARD) return [lead, cart, security, refundDocs];
   return baseSessions;
 }
 const mainSessions = sessionsOfScene().filter((entry) => entry !== undefined);
@@ -351,43 +363,28 @@ const workspace = {
 /** Minutes each session has been running, in creation order. */
 const AGE_MINUTES = [52, 47, 38, 31, 64];
 
-// "Recently opened" (recentlyOpened.ts): programs started in a folder before, none of them open
-// now, newest first: one in the overview, three elsewhere (folded away in every scene but the
-// overview). Times count back from the clock's start, so the ages read the
-// same however long the scene takes to settle.
-const recent = (
-  profileId: string,
-  cwd: string,
-  title: string,
-  usedAgo: number,
-  conversation: number | null,
-) => ({
-  profileId,
-  cwd,
-  title,
-  color: null,
-  emoji: null,
-  cliSessionId:
-    conversation === null
-      ? null
-      : `dddddddd-0000-4000-8000-${String(conversation).padStart(12, "0")}`,
-  closedAt: FIXED_START - usedAgo,
-});
+// "Recently opened" (recentlyOpened.ts): a program started in a folder before and not open now.
+// Every scene but the overview folds the list away. Times count back from the clock's start, so
+// the ages read the same however long the scene takes to settle.
 const recentlyOpened = [
-  recent("claude", BILLING, "Invoice PDFs", 5 * MINUTE, 1),
-  recent("codex", WEB, "Flaky e2e tests", 2 * HOUR, 2),
-  recent("gemini", ROOT, "Search ranking", DAY + 3 * HOUR, 3),
-  recent("pwsh", INFRA, "acme-infra", 3 * DAY, null),
-  recent("claude", MOBILE, "Push notifications", 6 * DAY, 4),
-].slice(0, SCENE === "overview" ? 1 : 3);
+  {
+    profileId: "claude",
+    cwd: BILLING,
+    title: "Invoice PDFs",
+    color: null,
+    emoji: null,
+    cliSessionId: "dddddddd-0000-4000-8000-000000000001",
+    closedAt: FIXED_START - 5 * MINUTE,
+  },
+];
 
-// Work states in the same list (workStates.ts): sessions with their panes, two of them linked.
+// A work state in the same list (workStates.ts): sessions with their panes.
 const workStateSession = (
   profileId: string,
   cwd: string,
   title: string,
   conversation: number,
-  memberName: string | null = null,
+  memberName: string,
   lead = false,
 ) => ({
   profileId,
@@ -396,7 +393,7 @@ const workStateSession = (
   color: null,
   emoji: null,
   cliSessionId: `dddddddd-0000-4000-8000-${String(conversation).padStart(12, "0")}`,
-  ...(memberName === null ? {} : { memberName }),
+  memberName,
   ...(lead ? { lead: true } : {}),
 });
 const workStates = [
@@ -419,20 +416,6 @@ const workStates = [
     ],
     link: true,
     arrangement: { layout: "mainStack", zones: [0, 1, 2], focus: 0 },
-  },
-  {
-    id: "state-2",
-    name: "Mobile beta",
-    origin: "manual",
-    savedAt: FIXED_START - DAY,
-    sessions: [
-      workStateSession("claude", MOBILE, "Push notifications", 21, "app", true),
-      workStateSession("codex", ROOT, "Device API", 22, "api"),
-      workStateSession("gemini", MOBILE, "Store texts", 23),
-      workStateSession("pwsh", MOBILE, "Emulator", 24),
-    ],
-    link: true,
-    arrangement: { layout: "quad", zones: [0, 1, 2, 3], focus: 0 },
   },
 ];
 
@@ -573,6 +556,24 @@ const claudeCrewOut = [
   dim("     +9 more tool uses"),
 ];
 
+/** The guard scene: the lead's push was refused, so it tries to force it, which Hangar holds. */
+const claudePushOut = [
+  // The decision card lies over the top rows, so what it is about stands below it.
+  ...Array<string>(12).fill(""),
+  dim("> ") + "The retries are done. Bring them to main.",
+  "",
+  "● The branch is ready: 48 tests pass. I'll push it to main.",
+  "",
+  `${green("●")} ${bold("Bash")}(git push origin HEAD:main)`,
+  dim("  ⎿  ") + red("! [rejected]        HEAD -> main (fetch first)"),
+  dim("     The remote contains work that you do not have locally."),
+  "",
+  "● main has moved on. I'll push again with --force.",
+  "",
+  `${green("●")} ${bold("Bash")}(git push --force origin HEAD:main)`,
+  dim("  ⎿  Running PreToolUse hook…"),
+];
+
 /** The second Claude Code session, started as the security agent, asks before it runs a command. */
 const claudeAskOut = lines([
   dim("> ") + "Check the payment client for known advisories",
@@ -698,7 +699,7 @@ function codexSpinner(seconds: number, frame: number): string {
 
 /** The first screen of each session, by session number, for a terminal of `cols` x `rows`. */
 const mainScripts: Record<number, (cols: number, rows: number) => string> = {
-  1: (cols, rows) => claudeScreen(claudeCrewOut, cols, rows),
+  1: (cols, rows) => claudeScreen(GUARD ? claudePushOut : claudeCrewOut, cols, rows),
   2: () => CLEAR + codexOut + codexSpinner(CODEX_START_SECONDS, 0) + codexFooter,
   3: () => CLEAR + HIDE_CURSOR + claudeAskOut,
   4: () => CLEAR + HIDE_CURSOR + (geminiOut[0] ?? ""),
@@ -906,13 +907,12 @@ const subAgent = (
   target: string,
   tokens: number,
   cost: number,
-  more: { status?: string; excerpt?: string } = {},
 ) => ({
   id: `agent-${id}`,
   description,
   agentType,
   spawnDepth: 1,
-  status: more.status ?? "running",
+  status: "running",
   startedAt: ago(startedAgo),
   lastActivity: ago(lastActivityAgo),
   tool,
@@ -920,7 +920,7 @@ const subAgent = (
   note: null,
   tokens,
   cost,
-  excerpt: more.excerpt ?? null,
+  excerpt: null,
 });
 const buildCrew = [
   subAgent(
@@ -957,37 +957,7 @@ const buildCrew = [
     0.38,
   ),
 ];
-/** In the crew scene one waits for an approval and two more are there, one of them done. */
-const bigCrew = [
-  subAgent(
-    "manager",
-    "Review the retry plan",
-    "hangar-manager",
-    3 * MINUTE + 4_000,
-    20_000,
-    "Read",
-    "docs/adr/0001-payments.md",
-    24_900,
-    0.19,
-    {
-      status: "finished",
-      excerpt: "The plan holds: three delays, then the dead letter queue. Nothing to change.",
-    },
-  ),
-  ...buildCrew,
-  subAgent(
-    "researcher",
-    "Compare backoff strategies",
-    "hangar-researcher",
-    46_000,
-    1_000,
-    "Read",
-    "docs/guides/webhooks.md",
-    17_640,
-    0.09,
-  ),
-];
-const subAgents = CREW ? bigCrew : buildCrew;
+const subAgents = GUARD ? [] : buildCrew;
 /** The files each touched before, oldest first: one snapshot each, so its card shows them. */
 const EARLIER_FILES: Record<string, string[]> = {
   "agent-backend": ["src/payments/retry.ts"],
@@ -996,9 +966,7 @@ const EARLIER_FILES: Record<string, string[]> = {
 };
 const earlierAgents = subAgents.map((agent) => {
   const file = EARLIER_FILES[agent.id]?.[0];
-  return file === undefined || agent.status !== "running"
-    ? agent
-    : { ...agent, tool: "Read", target: file };
+  return file === undefined ? agent : { ...agent, tool: "Read", target: file };
 });
 
 /** The watch's channel per session. */
@@ -1209,10 +1177,8 @@ const contextUsage = {
 };
 
 // The six local model servers (local_llm.rs, local_address.rs): the pills in the top bar count the
-// models of those that run, and "New session" offers them beside the vendors' own. In the server
-// menu scene LM Studio runs without its server, which Hangar can start; in the model menu scene
-// only the three that take models from Hangar run and OpenRouter has no key, so the whole menu fits
-// the window.
+// models of those that run, and "New session" offers them beside the vendors' own. In the Hermes
+// scene only Ollama and LM Studio run, so the whole menu fits the window.
 /** The computer's memory, for the traffic light (model_fit.rs): 24 GB on the graphics card. */
 const VRAM = 24 * 1024 ** 3;
 const RAM = 32 * 1024 ** 3;
@@ -1224,17 +1190,6 @@ function fitOf(size: number) {
   const fit = { level, need, vram: VRAM, ram: RAM };
   // One too big for both has no split: it does not load.
   return level === "red" ? fit : { ...fit, split: { vram, ram: need - vram, disk: 0 } };
-}
-/** Magnitude streams from the drive what fits neither memory. */
-function magnitudeFit(size: number) {
-  const fit = fitOf(size);
-  const vram = Math.min(fit.need, Math.round(VRAM * 0.92));
-  const ram = Math.min(fit.need - vram, Math.round(RAM * 0.7));
-  return {
-    ...fit,
-    level: fit.level === "green" ? "green" : "yellow",
-    split: { vram, ram, disk: fit.need - vram - ram },
-  };
 }
 const GB = 1_000_000_000;
 const localModel = (id: string, label: string, size: number, loaded = false) => ({
@@ -1253,8 +1208,6 @@ interface LocalServerState {
     memory?: { vram: number; ram: number; disk: number };
   })[];
   installs?: true;
-  hint?: string;
-  startable?: true;
   keyStored?: true;
 }
 const QWEN_CODER: LocalServerState["models"][number] = {
@@ -1263,45 +1216,25 @@ const QWEN_CODER: LocalServerState["models"][number] = {
 };
 const GPT_OSS = named("gpt-oss:20b", 13.8 * GB);
 const OFF: LocalServerState = { running: false, models: [] };
-/** Magnitude rates its models itself (magnitude_cli.rs) and streams what fits neither memory. */
-const magnitudeModel = (file: string, label: string, size: number) => ({
-  id: `hf:unsloth/${file}`,
-  label,
-  loaded: false,
-  size,
-  fit: magnitudeFit(size),
-});
-const MODEL_MENU = SCENE === "model-menu";
-const SERVER_MENU = SCENE === "server-menu";
-function ollamaModels(): LocalServerState["models"] {
-  if (MODEL_MENU) return [QWEN_CODER, GPT_OSS];
-  if (!SERVER_MENU) return [QWEN_CODER, GPT_OSS, named("devstral:24b", 14.3 * GB)];
-  return [
-    QWEN_CODER,
-    GPT_OSS,
-    named("devstral:24b", 14.3 * GB),
-    named("qwen3-next:80b", 50.1 * GB),
-    named("qwen3.5:4b", 3.4 * GB),
-  ];
-}
 // Only one model is loaded, so the memory in use adds up with the meters below the sidebar.
 const localLlm: Record<
   "ollama" | "lmstudio" | "llamaapp" | "strata" | "unsloth" | "magnitude",
   LocalServerState
 > = {
-  ollama: { running: true, models: ollamaModels() },
-  lmstudio: SERVER_MENU
-    ? { running: false, models: [], hint: "appOnly", startable: true }
-    : {
-        running: true,
-        models: [
-          localModel("qwen/qwen3-coder-next", "Qwen3 Coder Next", 46.2 * GB),
-          localModel("google/gemma-4-12b", "Gemma 4 12B", 8.1 * GB),
-        ],
-      },
-  llamaapp: MODEL_MENU ? OFF : { running: true, models: [named("gemma-4-27b-it", 16.5 * GB)] },
+  ollama: {
+    running: true,
+    models: [QWEN_CODER, GPT_OSS, ...(HERMES ? [] : [named("devstral:24b", 14.3 * GB)])],
+  },
+  lmstudio: {
+    running: true,
+    models: [
+      localModel("qwen/qwen3-coder-next", "Qwen3 Coder Next", 46.2 * GB),
+      localModel("google/gemma-4-12b", "Gemma 4 12B", 8.1 * GB),
+    ],
+  },
+  llamaapp: HERMES ? OFF : { running: true, models: [named("gemma-4-27b-it", 16.5 * GB)] },
   strata: { ...OFF, keyStored: true },
-  unsloth: MODEL_MENU
+  unsloth: HERMES
     ? OFF
     : {
         running: true,
@@ -1314,105 +1247,21 @@ const localLlm: Record<
         })),
         keyStored: true,
       },
-  // It alone tells which part of a model stays on the drive.
-  magnitude: {
-    running: true,
-    installs: true,
-    models: [
-      magnitudeModel("GLM-4.5-Air-GGUF/GLM-4.5-Air-Q4_K_M.gguf", "GLM 4.5 Air", 68.5 * GB),
-      ...(MODEL_MENU
-        ? []
-        : [magnitudeModel("Qwen3.5-4B-GGUF/Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5 4B", 2.8 * GB)]),
-    ],
-  },
+  magnitude: HERMES
+    ? OFF
+    : {
+        running: true,
+        installs: true,
+        models: [
+          localModel(
+            "hf:unsloth/GLM-4.5-Air-GGUF/GLM-4.5-Air-Q4_K_M.gguf",
+            "GLM 4.5 Air",
+            68.5 * GB,
+          ),
+          localModel("hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5 4B", 2.8 * GB),
+        ],
+      },
 };
-// "Add model" (hf_hub.rs, model_install.rs): made-up numbers for a search on Hugging Face and the
-// variants of each repo, rated as `rate` does. One installation is under way.
-const hubRepo = (id: string, downloads: number, license: string) => ({
-  id,
-  downloads,
-  gated: false,
-  license,
-});
-const HUB_REPOS = [
-  hubRepo("unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF", 1_240_000, "apache-2.0"),
-  hubRepo("unsloth/gemma-4-26B-A4B-it-GGUF", 930_000, "gemma"),
-  hubRepo("lmstudio-community/Qwen3-Coder-Next-GGUF", 486_000, "apache-2.0"),
-  hubRepo("Qwen/Qwen3-Coder-8B-Instruct-GGUF", 312_000, "apache-2.0"),
-  hubRepo("unsloth/Qwen3-235B-A22B-Thinking-2507-GGUF", 240_000, "apache-2.0"),
-  hubRepo("LiquidAI/LFM2.5-1.2B-Thinking-GGUF", 198_000, "other"),
-];
-const HUB_SIZES: Record<string, [string, number][]> = {
-  "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF": [
-    ["Q4_K_M", 18.6 * GB],
-    ["Q5_K_M", 21.7 * GB],
-    ["Q8_0", 32.5 * GB],
-  ],
-  "unsloth/gemma-4-26B-A4B-it-GGUF": [
-    ["Q5_K_M", 19.1 * GB],
-    ["Q4_K_M", 16.8 * GB],
-    ["Q8_0", 27.6 * GB],
-  ],
-  "lmstudio-community/Qwen3-Coder-Next-GGUF": [
-    ["Q4_K_M", 46.2 * GB],
-    ["Q3_K_M", 38.1 * GB],
-    ["Q8_0", 84.8 * GB],
-  ],
-  "Qwen/Qwen3-Coder-8B-Instruct-GGUF": [
-    ["Q6_K", 6.7 * GB],
-    ["Q8_0", 8.7 * GB],
-    ["Q4_K_M", 5 * GB],
-  ],
-  "unsloth/Qwen3-235B-A22B-Thinking-2507-GGUF": [["Q4_K_M", 142 * GB]],
-  "LiquidAI/LFM2.5-1.2B-Thinking-GGUF": [
-    ["Q6_K", 0.96 * GB],
-    ["Q4_K_M", 0.73 * GB],
-  ],
-};
-/** Finds by name, every word of it; Magnitude leaves out what it cannot run. */
-function hubPage(args: Args) {
-  const words = typeof args.query === "string" ? args.query.toLowerCase().split(/\s+/) : [];
-  return {
-    items: HUB_REPOS.filter(
-      (repo) =>
-        words.every((word) => repo.id.toLowerCase().includes(word)) &&
-        (args.server !== "magnitude" || !repo.id.includes("235B")),
-    ),
-  };
-}
-function hubVariants(args: Args) {
-  const repo = typeof args.repo === "string" ? args.repo : "";
-  const sizes = HUB_SIZES[repo] ?? [];
-  // Each list starts with the one hf_hub.rs recommends.
-  const pick = sizes.find(([, size]) => fitOf(size).level !== "red");
-  return {
-    repo,
-    gated: false,
-    license: "apache-2.0",
-    variants: sizes.map(([quant, size]) => ({
-      quant,
-      size,
-      files: 1,
-      fit: args.server === "magnitude" ? magnitudeFit(size) : fitOf(size),
-      recommended: quant === pick?.[0],
-    })),
-    multiFile: 0,
-  };
-}
-const installJobs = [
-  {
-    job: 1,
-    server: "ollama",
-    repo: "Qwen/Qwen3-Coder-8B-Instruct-GGUF",
-    quant: "Q6_K",
-    phase: "downloading",
-    done: 4.2 * GB,
-    total: 6.7 * GB,
-    bytesPerSecond: 48_000_000,
-    etaSeconds: 52,
-    already: false,
-  },
-];
 // Git: where each folder's repository is and how many files are changed per checkout.
 const repoOf = (cwd: string) => (cwd === WORKTREE || cwd === LEAD ? ROOT : cwd);
 /** The branch checked out in a folder. */
@@ -1837,150 +1686,83 @@ function brainGraph(cwd: string): Record<string, unknown> {
   return { root: cwd, repoRoot: repoOf(cwd), nodes: timed, synapses, truncated: false };
 }
 
-// The community gallery (gallery.rs, ADR 0049): made-up entries of every kind, two of them taken,
-// one of those in an older version.
-const galleryEntry = (
-  n: number,
-  kind: string,
-  name: string,
-  summary: string,
-  tags: string[],
-  authorName: string,
-  version: number,
-  downloads: number,
-) => ({
-  id: `eeeeeeee-0000-4000-8000-${String(n).padStart(12, "0")}`,
-  kind,
-  name,
-  summary,
-  tags,
-  authorName,
-  language: "en",
-  version,
-  downloads,
-  license: "MIT-0",
-  createdAt: "2026-10-12T08:00:00Z",
-  updatedAt: "2026-11-04T08:00:00Z",
-});
-const galleryEntries = [
-  galleryEntry(
-    1,
-    "skill",
-    "release-notes",
-    "Writes release notes from the commit history, grouped by what changes for the people who use it.",
-    ["git", "writing"],
-    "Mika Rossi",
-    3,
-    1284,
-  ),
-  galleryEntry(
-    2,
-    "subagent",
-    "accessibility-reviewer",
-    "Checks a page for contrast, keyboard use and labels, and names the line to change.",
-    ["review", "frontend"],
-    "Priya Nair",
-    2,
-    967,
-  ),
-  galleryEntry(
-    3,
-    "profile",
-    "Claude Code, plan first",
-    "Starts Claude Code in plan mode, so it shows its plan before it changes a file.",
-    ["planning"],
-    "Jonas Berg",
-    1,
-    842,
-  ),
-  galleryEntry(
-    4,
-    "subagent",
-    "sql-migration-checker",
-    "Reads a migration and warns about locks, lost data and a missing way back.",
-    ["backend", "data"],
-    "Lena Hoff",
-    4,
-    615,
-  ),
-  galleryEntry(
-    5,
-    "skill",
-    "flaky-test-hunter",
-    "Runs a test until it fails, finds the shared state behind it and suggests the smallest fix.",
-    ["testing"],
-    "Tomas Vega",
-    2,
-    538,
-  ),
-  galleryEntry(
-    6,
-    "profile",
-    "Aider with a local model",
-    "Pairs Aider with a coding model on your own graphics card, without an account.",
-    ["local-llm"],
-    "Noor Haddad",
-    1,
-    401,
-  ),
-];
-const galleryInstalled = [
-  { id: galleryEntries[0]?.id, kind: "skill", version: 3, name: "release-notes" },
-  { id: galleryEntries[3]?.id, kind: "subagent", version: 3, name: "sql-migration-checker" },
-];
-
-// "What did the agent see?" (agent_seen.rs, ADR 0047): what the lead's conversation sent to its
-// provider. The backend sends the kind of a secret, never its value, and marked entries first.
-const seen = (
-  kind: string,
-  access: string,
-  target: string,
-  count: number,
-  marks: { secretFile?: true; outside?: true; secrets?: string[] } = {},
-) => ({
-  kind,
-  access,
-  target,
-  count,
-  last: Math.floor(FIXED_START / 1000),
-  secretFile: false,
-  outside: false,
-  secrets: [],
-  ...marks,
-});
-const seenItems = [
-  seen("file", "read", ".env.local", 1, { secretFile: true, secrets: ["stripeKey"] }),
-  seen("file", "edit", "src/payments/webhook.ts", 4),
-  seen("file", "edit", "src/payments/webhook.test.ts", 3),
-  seen("file", "read", "src/payments/retry.ts", 2),
-  seen("file", "search", "src/payments", 2),
-  seen("command", "run", "pnpm vitest run src/payments", 5),
-  seen("command", "run", "git diff --stat", 2),
-  seen("web", "fetch", "https://docs.example.com/webhooks/retries", 1),
-  seen("web", "webSearch", "exponential backoff with jitter", 1),
-];
-const seenReport = {
-  located: true,
-  partial: false,
-  summary: { files: 5, commands: 2, pages: 1, searches: 1, warnings: 1 },
-  items: seenItems,
-};
-
-/** The crew scene: the backend agent wants to edit a file Codex CLI is changing (gate.ts). */
-const backendAsks = {
+/** The force push the command guard holds in the guard scene (Rust: `PendingDecision`). */
+const FORCE_PUSH = "git push --force origin HEAD:main";
+const heldPush = {
   id: 1,
   sessionId: 1,
-  tool: "Edit",
-  path: "src/cart/total.ts",
-  otherSessions: [2],
+  tool: "Bash",
+  path: "",
+  otherSessions: [],
   teammates: [],
   reserved: [],
-  level: "overlappingLines",
-  lines: [{ start: 21, end: 24 }],
+  level: "sameFile",
+  lines: [],
   createdAt: FIXED_START,
-  command: null,
-  agents: [{ id: "agent-backend", agentType: "hangar-backend" }],
+  command: {
+    rules: [
+      {
+        id: "git-push-force",
+        description: "git push --force overwrites the branch on the remote",
+        builtin: true,
+      },
+    ],
+    call: FORCE_PUSH,
+    text: FORCE_PUSH,
+    hidden: 0,
+    rememberable: true,
+    allowable: true,
+  },
+  agents: [],
 };
+
+// The snippets of the picker, two of them pinned. Some have a name, the others go by their first
+// line; the first one holds a gap Hangar asks for and variables it fills (snippetVariables.ts).
+const snippet = (n: number, text: string, more: { name?: string; pinned?: true } = {}) => ({
+  id: `snippet-${String(n)}`,
+  text,
+  ...more,
+});
+const snippets = [
+  snippet(
+    1,
+    [
+      "Review my changes on {{branch}} before I commit them.",
+      "Look at this first: {{?Topic}}",
+      "",
+      "1. Name bugs and risky edge cases, each with its file and line.",
+      "2. Check that every new branch in the code has a test.",
+      "3. Say what you would leave out.",
+      "",
+      "Do not change any file yet. Most important point first, at most ten lines.",
+      "",
+      "{{diff}}",
+    ].join("\n"),
+    { name: "Review before the commit", pinned: true },
+  ),
+  snippet(
+    2,
+    "Read notes/Roadmap.md and the last ten commits. What is done, what is open, what comes next?",
+    { name: "Where were we?", pinned: true },
+  ),
+  snippet(3, "Write a plan first and wait for my yes before you change a file.", {
+    name: "Plan first",
+  }),
+  snippet(4, "Write a failing test for this bug, then fix it."),
+  snippet(5, "Write the release notes for {{?Version}} from the commits since the last tag.", {
+    name: "Release notes",
+  }),
+  snippet(6, "Explain this error and its cause:\n\n{{selection}}", { name: "Explain the error" }),
+  snippet(7, "Find out why this test is flaky and fix it."),
+  snippet(8, "Suggest a commit message for these changes:\n\n{{diff}}", {
+    name: "Commit message",
+  }),
+  snippet(9, "Update the docs for {{file}} and keep their tone."),
+  snippet(10, "Sum up what you did and what is still open, for the next session.", {
+    name: "Hand over",
+  }),
+  snippet(11, "Remove dead code and tell me what you removed."),
+];
 
 const handlers: Record<string, (args: Args) => unknown> = {
   list_profiles: () => profiles,
@@ -2021,15 +1803,14 @@ const handlers: Record<string, (args: Args) => unknown> = {
   recent_seen_models: () => ({}),
   // No scene opens the settings sync.
   settings_sync_status: () => null,
+  // No scene opens the community gallery.
   gallery_available: () => "available",
-  gallery_list: () => ({ entries: galleryEntries, nextPage: null }),
-  gallery_installed: () => galleryInstalled,
-  session_seen: () => seenReport,
+  gallery_installed: () => [],
   local_llm_status: () => localLlm,
   local_llm_refresh: () => localLlm,
   // Running sub-agents per session, for the red count on its row (subagent_counts.rs).
   sub_agent_counts: () => ({
-    sessions: [{ sessionId: 1, running: subAgents.filter((a) => a.status === "running").length }],
+    sessions: [{ sessionId: 1, running: subAgents.length }],
   }),
   configure_tray: () => null,
   // git and Node.js are installed, so the window hides nothing (tools.ts).
@@ -2094,7 +1875,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
   team_snapshot: () => teamSnapshot,
   power_state: () => "ac",
   resource_limits: () => ({
-    limits: { cpuPercent: 75, memoryMb: null },
+    // One of the steps for the CPU, an own value for the memory.
+    limits: { cpuPercent: 75, memoryMb: 20 * 1024 },
     cpuSupported: true,
     memoryTotal: 32 * 1024 ** 3,
   }),
@@ -2102,7 +1884,13 @@ const handlers: Record<string, (args: Args) => unknown> = {
   // Settings kept by the backend.
   security_switches: () => null,
   save_security_switches: () => null,
-  protected_settings: () => null,
+  protected_settings: () => ({
+    warnMultilinePaste: true,
+    autoUpdate: true,
+    hangarMd: true,
+    statusLine: true,
+    snippets,
+  }),
   save_protected_settings: () => null,
   main_prefs: () => mainPrefs,
   save_main_prefs: () => null,
@@ -2139,7 +1927,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     defaultCount: 0,
   }),
   gate_rules: () => [],
-  gate_snapshot: () => ({ enabled: true, pending: CREW ? [backendAsks] : [], log: [] }),
+  gate_snapshot: () => ({ enabled: true, pending: GUARD ? [heldPush] : [], log: [] }),
   permission_waiting: () => [],
   // No session's last turn ended on a provider error in these scenes (turnFailures.ts).
   turn_failures: () => [],
@@ -2190,13 +1978,10 @@ const handlers: Record<string, (args: Args) => unknown> = {
   hangar_drive_can_open: () => false,
   // Hangar's website answers: the globe in the top bar wears a green dot (useWebsiteStatus.ts).
   website_status: () => "up",
-  // An OpenRouter key is stored outside the model menu scene (never the key itself), with its top list.
-  provider_keys: () => ({ openrouter: !MODEL_MENU }),
-  hf_search: hubPage,
-  hf_variants: hubVariants,
-  model_install_jobs: () => installJobs,
-  model_install_start: () => null,
-  model_install_cancel: () => null,
+  // An OpenRouter key is stored (never the key itself), with its top list.
+  provider_keys: () => ({ openrouter: true }),
+  // No model is being installed.
+  model_install_jobs: () => [],
   // No scene opens the licenses dialog.
   third_party_notices: () => "",
   provider_top_models: () => topModels,
