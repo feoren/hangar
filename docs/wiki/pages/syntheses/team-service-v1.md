@@ -2,9 +2,9 @@
 title: "Team service version 1: research results and build plan"
 type: synthesis
 tags: [collaboration, teams, agents, server, e2e, git, worktree, hooks, claims]
-sources: ["[[claims-rescan-measurement]]", "[[claude-http-hook-measurement]]", "[[relay-interop-measurement]]", "[[mixed-team-live-measurement]]"]
+sources: ["[[claims-rescan-measurement]]", "[[claude-http-hook-measurement]]", "[[relay-interop-measurement]]", "[[mixed-team-live-measurement]]", "[[claude-clear-measurement]]"]
 created: 2026-11-09
-updated: 2026-11-23
+updated: 2026-12-25
 ---
 
 # Team service version 1: research results and build plan
@@ -314,8 +314,8 @@ let the edit through. The setting's help text says so.
   of any script, space and `._-/+@#~,()[]=&$!%':` and the middle dot) become `<U+XXXX>`, so a
   hostile name cannot close its quotes, break a line or pose as Hangar's own text. The facts go
   out only when they changed since the session was last told, or when Claude Code's `session_id`
-  in the prompt hook changed (a new conversation). That `/clear` starts a new `session_id` is not
-  measured, and `/compact` keeps it, so after a compaction the facts come again only when they
+  in the prompt hook changed (a new conversation). `/clear` starts a new `session_id`
+  ([[claude-clear-measurement]]) and `/compact` keeps it, so after a compaction the facts come again only when they
   change. `SessionStart` takes no http hooks (measured), so it is the first prompt rather than
   the start.
 - **Interface:** commands `configure_gate(enabled)`, `gate_snapshot()` and

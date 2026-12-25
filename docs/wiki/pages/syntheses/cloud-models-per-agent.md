@@ -2,9 +2,9 @@
 title: Cloud models per agent (OpenRouter)
 type: synthesis
 tags: [agents, catalog, models, openrouter, cloud]
-sources: ["[[hermes-openrouter-measurement]]", "[[0038-cloud-model-providers]]", "[[provider-probe-measurement]]"]
+sources: ["[[hermes-openrouter-measurement]]", "[[0038-cloud-model-providers]]", "[[provider-probe-measurement]]", "[[hermes-key-and-fallback-measurement]]"]
 created: 2026-11-30
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Cloud models per agent (OpenRouter)
@@ -95,11 +95,12 @@ token, no login and no setup question.
   contradiction below. The wire API stays unset (chat completions, which OpenRouter serves). An id
   outside Copilot's catalog warns and uses default token limits.
 - **Hermes Agent 0.22.2:** uses and bills the OpenRouter key stored in Hermes, never Hangar's; the
-  start menu says so. Without one the start fails with a vague message. A key stored with
+  start menu says so. Without one Hangar stops the start and names the command that stores one,
+  as Hermes itself only shows a failed request. A key stored with
   `hermes auth add` is ignored while the user's config names `provider: custom` with a `base_url`; one
   in `.env` works, so the menu names both ways. `~/.hermes/.env` can also
-  name another address, and the user's `fallback_providers` may apply when OpenRouter fails (not
-  measured).
+  name another address, and the user's `fallback_providers` answer when OpenRouter fails
+  ([[hermes-key-and-fallback-measurement]]).
 - **Pi 1.8.0:** measured headless and interactive. The address is Pi's own (no variable); the user's
   `models.json` can change it. Only suffixes Pi reads as thinking levels (`:high`) are cut from an
   id; `:free` is kept. Ollama and LM Studio stay out ([[local-models-per-agent]]).

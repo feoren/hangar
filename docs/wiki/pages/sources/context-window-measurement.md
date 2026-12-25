@@ -7,7 +7,7 @@ raw: raw/2026-11-11-context-window-measurement.md
 url: ""
 retrieved: 2026-11-11
 created: 2026-11-11
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Context use and window size of a Claude Code session
@@ -55,6 +55,5 @@ in one folder, so the meter shows for Claude Code sessions only.
   above it (measured 2026-12-24). The meter therefore shows no use from the boundary until the next
   response; the model and the output rate stay.
 - After `/clear` Claude Code continues in a new transcript under a new id; the meter keeps the
-  last numbers of the old one until the session restarts.
-> [!question] Unverified
-> That `/clear` starts a new transcript file in 2.1.322.
+  last numbers of the old one until the next prompt names the new id
+  ([[claude-clear-measurement]]).

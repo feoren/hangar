@@ -2924,3 +2924,12 @@ OpenRouter again and answers with the key stored in itself.
 Pages changed: [[hermes-openrouter-measurement]], [[0038-cloud-model-providers]],
 [[0022-models-and-local-llm-servers]], [[cloud-models-per-agent]], [[local-models-per-agent]],
 [[catalog]].
+
+## [2026-12-25] ingest | /clear, Hermes' missing key and its fallback
+`/clear` gives Claude Code a new conversation id, which Hangar now takes from the next prompt. Hermes
+says itself whether it holds a key for OpenRouter, so a start without one stops with the command to store
+it; its fallback providers stay the user's own setting.
+Pages created: [[claude-clear-measurement]], [[hermes-key-and-fallback-measurement]].
+Pages changed: [[0038-cloud-model-providers]], [[cloud-models-per-agent]], [[resume]],
+[[hermes-openrouter-measurement]], [[context-window-measurement]], [[output-rate-measurement]],
+[[session-report-transcripts]], [[team-service-v1]], [[session-restore]], [[agent-workflow-features]].

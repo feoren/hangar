@@ -7,7 +7,7 @@ raw: raw/2026-11-14-session-report-transcripts-measurement.md
 url: ""
 retrieved: 2026-11-14
 created: 2026-11-14
-updated: 2026-11-14
+updated: 2026-12-25
 ---
 
 # Transcript fields for the session report
@@ -39,8 +39,10 @@ counts only, no content.
 
 > [!question] Unverified
 > That a resumed conversation (`--resume <id>`) keeps writing into the same transcript file in
-> every version; after `/clear` Claude Code may continue in a new transcript under a new id
-> ([[context-window-measurement]]), and the report then covers only the newest one.
+> every version.
+
+After `/clear` Claude Code continues in a new transcript under a new id
+([[claude-clear-measurement]]), and the report then covers only the newest one.
 
 ## Key points: Codex CLI 0.169.0
 - No option sets the thread id at launch; `resume` and `fork` take an existing one.

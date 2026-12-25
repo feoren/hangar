@@ -2,9 +2,9 @@
 title: Restoring sessions after a restart
 type: synthesis
 tags: [sessions, persistence, resume, contract]
-sources: ["[[resume-measurement]]", "[[resume-id-measurement]]"]
+sources: ["[[resume-measurement]]", "[[resume-id-measurement]]", "[[claude-clear-measurement]]"]
 created: 2026-11-07
-updated: 2026-12-18
+updated: 2026-12-25
 ---
 
 # Restoring sessions after a restart
@@ -20,7 +20,8 @@ background service, a non-goal). Backend: `src-tauri/src/persist.rs`, `src-tauri
 2. On startup, `load_workspace`; for each entry, write `load_scrollback(key)` into the terminal, then
    `create_session(..., resume: true, cliSessionId)` with the entry's stored `cliSessionId`.
    Store `SessionInfo.cliSessionId` (from `create_session`, `restart_session`) and the
-   `cliSessionId` of a `resumeFallback` event in the entry on the next `save_workspace`.
+   `cliSessionId` of a `resumeFallback` or `conversation` event in the entry on the next
+   `save_workspace`.
 3. When a session is closed, `delete_scrollback(key)`; "clear scrollback" = `clear_scrollbacks`.
 
 ## Storage
@@ -92,6 +93,12 @@ background service, a non-goal). Backend: `src-tauri/src/persist.rs`, `src-tauri
   The same session (same `id`, same channel) then starts once normally; its
   `output` and `exit` events follow. The failed attempt gets no `exit`. `resumed` is
   `false` afterwards.
+- Event on the session channel:
+  `{ "type": "conversation", "cliSessionId": string, "subAgents": bool }`. Sent when the running
+  program went on to another conversation in the same process, as Claude Code does with `/clear`
+  ([[claude-clear-measurement]]); its next prompt hook names the new id. Both values replace those of
+  `SessionInfo`; the process, its output and `resumed` stay as they are. Not sent for an id that is no
+  UUID, that this or another running session already has, or for a program without `resume_id_args`.
 
 ## After a crash
 Restoring runs the same way after a crash as after a clean quit; what differs is that the window

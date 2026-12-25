@@ -7,7 +7,7 @@ raw: raw/2026-11-27-output-rate-measurement.md
 url: ""
 retrieved: 2026-11-27
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-12-25
 ---
 
 # Output rate of a Claude Code session from its transcript
@@ -45,8 +45,8 @@ for the output rate on the session rows (`src-tauri/src/context_usage.rs` `Outpu
 - The kept rate survives a fresh read of the transcript and a switch to another conversation id
   (restart, resume fallback): the row is still the same session. It shows again once the new
   conversation's context use is known and is replaced by the first response measured there.
-  Claude Code's `/clear` writes to a new transcript Hangar does not follow
-  ([[context-window-measurement]]), so the row keeps the old numbers until then.
+  Claude Code's `/clear` writes to a new transcript, which Hangar follows from the next prompt on
+  ([[claude-clear-measurement]]); the row keeps the old numbers until then.
 - A response longer than 30 s leaves the rate "not live" while it runs: the transcript only
   shows a response once it is complete, so no live number exists during it.
 - On the title line the rate stays down to the default sidebar width (320 px, a title line of

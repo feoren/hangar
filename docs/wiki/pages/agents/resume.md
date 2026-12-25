@@ -2,9 +2,9 @@
 title: Resuming a conversation (resume_args)
 type: agent
 tags: [agents, resume, catalog]
-sources: ["[[resume-measurement]]", "[[resume-id-measurement]]", "[[agent-clis-research]]", "[[subagent-transcripts]]"]
+sources: ["[[resume-measurement]]", "[[resume-id-measurement]]", "[[agent-clis-research]]", "[[subagent-transcripts]]", "[[claude-clear-measurement]]"]
 created: 2026-11-07
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # Resuming a conversation (resume_args)
@@ -116,3 +116,9 @@ question about a Git repository, pi starts a new session, opencode starts its TU
   sessions saved before 0.3.0.
 - A user profile with a catalog `id` only takes over `resume_args` from the catalog if it has none
   of its own and launches the same program name (`src-tauri/src/agent_catalog.rs`, `merge`).
+
+## A new conversation in the same process
+Claude Code's `/clear` changes the conversation id ([[claude-clear-measurement]]). Hangar takes the id
+from the next prompt's hook, so a restore or a recent session resumes the conversation that was open
+last, not the cleared one. So does a restart of a session that was itself resumed; a restart of any
+other session starts a new conversation, as before.

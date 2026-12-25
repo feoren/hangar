@@ -170,6 +170,34 @@
         "ru": "Hermes Agent снова запускается с моделями OpenRouter, с твоими настройками Hermes и ключом, сохранённым в Hermes.",
         "tr": "Hermes Agent yeniden OpenRouter modelleriyle başlıyor; kendi Hermes ayarların ve Hermes'te kayıtlı anahtarla.",
         "zh": "Hermes Agent 可以再次使用 OpenRouter 模型启动，使用你自己的 Hermes 设置和保存在 Hermes 中的密钥。"
+      },
+      {
+        "de": "Nach /clear in Claude Code zeigt die Session weiter die richtigen Werte: Kontext, Kosten und Sub-Agenten folgen der neuen Unterhaltung.",
+        "en": "After /clear in Claude Code the session keeps showing the right numbers: context, costs and sub-agents follow the new conversation.",
+        "el": "Μετά το /clear στο Claude Code η συνεδρία δείχνει τις σωστές τιμές: πλαίσιο, κόστος και υπο-πράκτορες ακολουθούν τη νέα συνομιλία.",
+        "es": "Tras /clear en Claude Code, la sesión sigue mostrando los valores correctos: contexto, costes y subagentes siguen la nueva conversación.",
+        "fr": "Après /clear dans Claude Code, la session affiche toujours les bonnes valeurs : contexte, coûts et sous-agents suivent la nouvelle conversation.",
+        "it": "Dopo /clear in Claude Code la sessione mostra ancora i valori giusti: contesto, costi e sub-agenti seguono la nuova conversazione.",
+        "ja": "Claude Code で /clear した後も、コンテキスト、コスト、サブエージェントが新しい会話に合わせて正しく表示されます。",
+        "pl": "Po /clear w Claude Code sesja nadal pokazuje właściwe wartości: kontekst, koszty i podagenci podążają za nową rozmową.",
+        "pt": "Depois de /clear no Claude Code, a sessão continua a mostrar os valores certos: contexto, custos e subagentes seguem a nova conversa.",
+        "ru": "После /clear в Claude Code сессия показывает верные значения: контекст, расходы и субагенты следуют за новым разговором.",
+        "tr": "Claude Code'da /clear sonrasında oturum doğru değerleri gösterir: bağlam, maliyet ve alt ajanlar yeni konuşmayı izler.",
+        "zh": "在 Claude Code 中执行 /clear 后，会话仍显示正确的数值：上下文、费用和子代理会跟随新的对话。"
+      },
+      {
+        "de": "Fehlt Hermes Agent der eigene OpenRouter-Schlüssel, sagt Hangar das vor dem Start und nennt den Befehl zum Speichern.",
+        "en": "If Hermes Agent lacks its own OpenRouter key, Hangar says so before the start and names the command to store one.",
+        "el": "Αν λείπει από το Hermes Agent το δικό του κλειδί OpenRouter, το Hangar το λέει πριν από την εκκίνηση και δείχνει την εντολή αποθήκευσης.",
+        "es": "Si a Hermes Agent le falta su propia clave de OpenRouter, Hangar lo dice antes de iniciar y muestra el comando para guardarla.",
+        "fr": "Si Hermes Agent n'a pas sa propre clé OpenRouter, Hangar le dit avant le démarrage et donne la commande pour l'enregistrer.",
+        "it": "Se a Hermes Agent manca la propria chiave OpenRouter, Hangar lo dice prima dell'avvio e indica il comando per salvarla.",
+        "ja": "Hermes Agent 自身の OpenRouter キーがない場合、Hangar は起動前に知らせ、保存するためのコマンドを示します。",
+        "pl": "Gdy Hermes Agent nie ma własnego klucza OpenRouter, Hangar mówi o tym przed startem i podaje polecenie, które go zapisuje.",
+        "pt": "Se faltar ao Hermes Agent a sua própria chave OpenRouter, o Hangar avisa antes de iniciar e mostra o comando para a guardar.",
+        "ru": "Если у Hermes Agent нет своего ключа OpenRouter, Hangar сообщает об этом до запуска и показывает команду для сохранения.",
+        "tr": "Hermes Agent'ın kendi OpenRouter anahtarı yoksa Hangar bunu başlatmadan önce söyler ve kaydetme komutunu gösterir.",
+        "zh": "如果 Hermes Agent 缺少自己的 OpenRouter 密钥，Hangar 会在启动前提示，并给出保存密钥的命令。"
       }
     ]
   },

@@ -5,7 +5,7 @@ status: accepted
 tags: [notifications, search, split-view, launcher, git, worktree, snippets, themes, profiles, secrets, tray]
 sources: ["[[terminal-font-coverage-measurement]]", "[[session-report-transcripts]]", "[[worktree-remove-missing-measurement]]"]
 created: 2026-11-08
-updated: 2026-12-18
+updated: 2026-12-25
 ---
 
 # Agent workflow features (0.3.0)
@@ -936,7 +936,8 @@ menu paste uses the clipboard plugin.
     per entry (lower case, invalid or duplicate ids dropped to `null`, so the backend never
     refuses the workspace), passed to `create_session` on restore and on restarting a
     placeholder, and updated from `restart_session` and from `resumeFallback` (reducer action
-    `fellBack`, which also clears `resumed`). A fallback that arrives before `create_session`
+    `fellBack`, which also clears `resumed`) and from `conversation` (`conversationChanged`, which
+    keeps `resumed`; contract in [[session-restore]]). A fallback that arrives before `create_session`
     answers is kept on the terminal and applied after the session is added.
     Count on every row (0.17.0, owner's request: with many sessions one could not see how many
     sub-agents each one runs): a round dot with the number of running sub-agents ("9+" from ten

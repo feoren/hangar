@@ -6,7 +6,7 @@ superseded_by:
 tags: [agents, catalog, models, openrouter, cloud, keychain, secrets, settings, start-menu]
 sources: []
 created: 2026-11-30
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # ADR 0038: Cloud providers as a model source (OpenRouter)
@@ -253,3 +253,22 @@ folder, a second copy of a secret), and checking Hermes' files for a key before 
 secrets and their format is Hermes' own). The menu still shows OpenRouter only while Hangar
 stores a key too, as for every program. A key from `hermes auth add` is ignored while Hermes' config
 names a custom provider with a `base_url`, so the menu also names `.env`. A chosen model still starts a new conversation, never a resume.
+
+## Amendment 2026-12-25: a missing key in Hermes is said before the start
+Without a key Hermes starts and then only shows a failed request. Hangar now asks Hermes itself
+(`hermes auth list`, for OpenRouter and for OpenAI, where a key for OpenRouter may also sit) and
+stops with the command that stores one, only when both answers are empty; an error or a timeout
+stops nothing, and neither does a key in the session's environment or a profile with arguments of its
+own, which can name another Hermes profile. One case stays: a key taken off with `hermes auth remove`
+and then written into Hermes' `.env` by hand works in Hermes but is not listed. The command Hangar
+names (`hermes auth add openrouter`) lists it again.
+
+> [!question] Unverified
+> Whether a running Hermes gateway that was started with a key in its own environment would answer
+> although both lists are empty. Hangar would then stop a start that could have worked.
+
+Hermes' files stay unread, so the rejection above holds. It costs a start of Hermes
+with an OpenRouter model 1.4 to 3 s, twice that without a key.
+The user's `fallback_providers` still answer when OpenRouter fails, with another model; Hermes says
+so after the answer. That is the user's own setting and has no switch per session, so Hangar leaves
+it alone. Evidence: [[hermes-key-and-fallback-measurement]].

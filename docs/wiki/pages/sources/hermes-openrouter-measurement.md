@@ -7,7 +7,7 @@ raw: raw/2026-12-24-hermes-openrouter-measurement.md
 url: https://github.com/NousResearch/hermes-agent
 retrieved: 2026-12-24
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Measurement: Hermes Agent against OpenRouter with its own key
@@ -26,8 +26,10 @@ Hermes Agent 0.22.2 on Windows 11 against probe servers
   `hermes auth add`; one in `.env` works. The same holds for `auto` in the code (not measured).
 
 > [!question] Unverified
-> A typed message in the interactive screen, and whether the user's `fallback_providers` answer when
-> OpenRouter fails.
+> A typed message in the interactive screen.
+
+The user's `fallback_providers` do answer when OpenRouter fails
+([[hermes-key-and-fallback-measurement]]).
 
 ## Significance for Hangar
 [[0038-cloud-model-providers]] (amendment 2026-12-24), [[cloud-models-per-agent]].
