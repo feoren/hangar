@@ -82,6 +82,18 @@ export async function sendToTargets<T extends BroadcastTarget>(
 }
 
 /**
+ * Splits the chosen sessions by whether they show a question right now. Those get nothing: the
+ * Enter after the text would answer the question, for example confirm an approval.
+ */
+export function splitAsking(
+  ids: readonly number[],
+  asks: (id: number) => boolean,
+): { free: number[]; asking: number[] } {
+  const asking = ids.filter(asks);
+  return { free: ids.filter((id) => !asking.includes(id)), asking };
+}
+
+/**
  * Text can be sent when it is not blank, also not once control characters are stripped, and at
  * least one session is chosen.
  */

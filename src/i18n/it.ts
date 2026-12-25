@@ -2485,6 +2485,7 @@ export const it: Dictionary = {
   "broadcast.help":
     "Ogni sessione scelta riceve il testo come se fosse incollato, seguito da Invio.",
   "broadcast.none": "Nessuna sessione è in esecuzione ora.",
+  "broadcast.asking": "Non inviato a {sessions}: c’è una domanda aperta. Rispondi prima a quella.",
   "broadcast.send": "Invia",
   "arena.menu": "Arena …",
   "github.issueMenu": "Sessione da una issue di GitHub …",

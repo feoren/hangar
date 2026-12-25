@@ -2441,6 +2441,7 @@ export const tr: Dictionary = {
   "broadcast.placeholder": "Hepsine ne gönderilsin?",
   "broadcast.help": "Seçilen her oturum metni yapıştırılmış gibi alır, ardından Enter gelir.",
   "broadcast.none": "Şu anda çalışan oturum yok.",
+  "broadcast.asking": "{sessions} için gönderilmedi: orada açık bir soru var. Önce onu yanıtla.",
   "broadcast.send": "Gönder",
   "arena.menu": "Arena …",
   "github.issueMenu": "GitHub issue'sundan oturum …",

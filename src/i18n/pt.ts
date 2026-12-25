@@ -2470,6 +2470,7 @@ export const pt: Dictionary = {
   "broadcast.placeholder": "O que todas devem receber?",
   "broadcast.help": "Cada sessão escolhida recebe o texto como se fosse colado, seguido de Enter.",
   "broadcast.none": "Nenhuma sessão está em execução agora.",
+  "broadcast.asking": "Não enviado para {sessions}: há uma pergunta aberta. Responda primeiro.",
   "broadcast.send": "Enviar",
   "arena.menu": "Arena …",
   "github.issueMenu": "Sessão a partir de uma issue do GitHub …",

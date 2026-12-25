@@ -2513,6 +2513,7 @@ export const el: Dictionary = {
   "broadcast.placeholder": "Τι να λάβουν όλες;",
   "broadcast.help": "Κάθε επιλεγμένη συνεδρία λαμβάνει το κείμενο σαν επικόλληση και μετά Enter.",
   "broadcast.none": "Καμία συνεδρία δεν εκτελείται τώρα.",
+  "broadcast.asking": "Δεν στάλθηκε σε {sessions}: υπάρχει ανοιχτή ερώτηση. Απάντησέ την πρώτα.",
   "broadcast.send": "Αποστολή",
   "arena.menu": "Αρένα …",
   "github.issueMenu": "Συνεδρία από issue του GitHub …",

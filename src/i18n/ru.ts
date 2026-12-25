@@ -2456,6 +2456,7 @@ export const ru: Dictionary = {
   "broadcast.placeholder": "Что им всем отправить?",
   "broadcast.help": "Каждый выбранный сеанс получит текст как вставку, а затем Enter.",
   "broadcast.none": "Сейчас нет запущенных сеансов.",
+  "broadcast.asking": "Не отправлено в {sessions}: там открыт вопрос. Сначала ответьте на него.",
   "broadcast.send": "Отправить",
   "arena.menu": "Арена …",
   "github.issueMenu": "Сессия из issue GitHub …",

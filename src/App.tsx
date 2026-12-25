@@ -81,7 +81,7 @@ import { SessionLook } from "./SessionLook";
 import { agentOrigin } from "./agentStartMenu";
 import { defFigure, defsFor, type AgentDef } from "./subAgentLibrary";
 import { refreshLibrary, setLibraryFolders, useSubAgentLibrary } from "./subAgentLibraryStore";
-import { broadcastCandidates, defaultTargets, sendToTargets } from "./broadcast";
+import { broadcastCandidates, defaultTargets, sendToTargets, splitAsking } from "./broadcast";
 import { BroadcastDialog } from "./BroadcastDialog";
 import {
   arenaErrorText,
@@ -5818,16 +5818,20 @@ export function App() {
     }
   };
 
+  const blockedNotice = (ids: readonly number[]) =>
+    t("send.blocked", { sessions: ids.map(sessionName).join(", ") });
+
   /** Says which sessions got nothing because of `blockedFor`. */
   const reportBlocked = (ids: readonly number[]) => {
-    if (ids.length === 0) return;
-    setError(t("send.blocked", { sessions: ids.map(sessionName).join(", ") }));
+    if (ids.length > 0) setError(blockedNotice(ids));
   };
 
   /**
    * Text to several sessions: each gets it with its own variable values as a bracketed paste,
    * then Enter as a separate write. Afterwards the split view shows up to four of them. When a
    * session lacks a value nothing is sent at all, and the answer names the session and the gap.
+   * A session that shows a question is left out and named; the split view shows it after
+   * the others, so the question is in view.
    */
   const sendToSeveral = async (
     text: string,
@@ -5842,14 +5846,25 @@ export function App() {
         return result.notice(sessionName(id));
       }
     }
+    // Checked last, right before the text goes out: a question may have come up meanwhile.
+    const { free, asking } = splitAsking(ids, sessionAsksRef.current);
+    const asks =
+      asking.length === 0
+        ? null
+        : t("broadcast.asking", { sessions: asking.map(sessionName).join(", ") });
+    if (free.length === 0) return asks;
     setDialog(null);
+    if (asks !== null) setError(asks);
     const sent = filled.map(async ({ id, result }) =>
-      result.ok && !(await submitText(id, result.text)) ? id : null,
+      result.ok && free.includes(id) && !(await submitText(id, result.text)) ? id : null,
     );
-    void Promise.all(sent).then((blocked) => {
-      reportBlocked(blocked.filter((id) => id !== null));
+    void Promise.all(sent).then((held) => {
+      const blocked = held.filter((id) => id !== null);
+      if (blocked.length === 0) return;
+      setError([asks, blockedNotice(blocked)].filter((part) => part !== null).join(" "));
     });
-    splitView.showOnly(ids);
+    // The first one takes the focus: not a session that asks, a held Enter would answer there.
+    splitView.showOnly([...free, ...asking]);
     countFeature("broadcastSent");
     return null;
   };

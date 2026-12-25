@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   blockedFor,
@@ -6,6 +6,7 @@ import {
   canBroadcast,
   defaultTargets,
   sendToTargets,
+  splitAsking,
   type BroadcastTarget,
 } from "./broadcast";
 import type { SessionView } from "./sessions";
@@ -30,6 +31,15 @@ const commands: Record<string, string> = {
   bash: "/bin/bash",
 };
 const commandOf = (profileId: string): string | undefined => commands[profileId];
+
+describe("splitAsking", () => {
+  it("leaves out the sessions that show a question, and asks each once", () => {
+    const asks = vi.fn((id: number) => id === 2);
+    expect(splitAsking([1, 2, 3], asks)).toEqual({ free: [1, 3], asking: [2] });
+    expect(asks).toHaveBeenCalledTimes(3);
+    expect(splitAsking([2], asks)).toEqual({ free: [], asking: [2] });
+  });
+});
 
 describe("broadcastCandidates", () => {
   it("keeps running sessions and leaves out exited and update sessions", () => {

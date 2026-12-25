@@ -2440,6 +2440,7 @@ export const en: Dictionary = {
   "broadcast.placeholder": "What should they all get?",
   "broadcast.help": "Each chosen session gets the text as if pasted, followed by Enter.",
   "broadcast.none": "No session is running right now.",
+  "broadcast.asking": "Not sent to {sessions}: a question is open there. Answer it first.",
   "broadcast.send": "Send",
   "arena.menu": "Arena …",
   "github.issueMenu": "Session from GitHub issue …",

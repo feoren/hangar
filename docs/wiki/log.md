@@ -2949,3 +2949,7 @@ Pages changed: [[agent-workflow-features]], [[work-tree-timeline]].
 Snippets can ask for a value (`{{?Topic}}`), Ctrl+Enter in the picker sends, and "Send to several" uses
 the same picker.
 Pages changed: [[agent-workflow-features]].
+
+## [2026-12-25] ingest | "Send to several" and open questions
+Sessions that show a question get no text, since its Enter would answer the question.
+Pages changed: [[agent-workflow-features]].

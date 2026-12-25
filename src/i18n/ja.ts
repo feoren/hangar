@@ -2487,6 +2487,8 @@ export const ja: Dictionary = {
   "broadcast.help":
     "選んだ各セッションに、貼り付けと同じ形でテキストを送り、続けて Enter を送ります。",
   "broadcast.none": "実行中のセッションはありません。",
+  "broadcast.asking":
+    "{sessions} には送信していません。質問が表示されています。先に回答してください。",
   "broadcast.send": "送信",
   "arena.menu": "アリーナ …",
   "github.issueMenu": "GitHub の Issue からセッション …",

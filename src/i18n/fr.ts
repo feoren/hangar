@@ -2504,6 +2504,7 @@ export const fr: Dictionary = {
   "broadcast.help":
     "Chaque session choisie reçoit le texte comme s'il était collé, suivi d'Entrée.",
   "broadcast.none": "Aucune session ne tourne en ce moment.",
+  "broadcast.asking": "Non envoyé à {sessions} : une question y est ouverte. Réponds-y d’abord.",
   "broadcast.send": "Envoyer",
   "arena.menu": "Arène …",
   "github.issueMenu": "Session depuis une issue GitHub …",

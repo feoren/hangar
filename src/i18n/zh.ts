@@ -2317,6 +2317,7 @@ export const zh: Dictionary = {
   "broadcast.placeholder": "要发送给它们的内容",
   "broadcast.help": "每个选中的会话都会像粘贴一样收到文本，随后按 Enter。",
   "broadcast.none": "当前没有正在运行的会话。",
+  "broadcast.asking": "未发送到 {sessions}：那里有一个待回答的问题。请先回答。",
   "broadcast.send": "发送",
   "arena.menu": "竞技场 …",
   "github.issueMenu": "从 GitHub issue 创建会话 …",

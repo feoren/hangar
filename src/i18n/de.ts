@@ -2479,6 +2479,8 @@ export const de = {
   "broadcast.placeholder": "Was sollen alle bekommen?",
   "broadcast.help": "Jede gewählte Session bekommt den Text wie eingefügt, danach Enter.",
   "broadcast.none": "Keine Session läuft gerade.",
+  "broadcast.asking":
+    "Nicht gesendet an {sessions}: Dort ist eine Frage offen. Beantworte sie zuerst.",
   "broadcast.send": "Senden",
   "arena.menu": "Arena …",
   "github.issueMenu": "Session aus GitHub-Issue …",
