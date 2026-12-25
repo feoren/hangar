@@ -1,0 +1,6 @@
+# Findings of tools/codeql.sh that were judged and are no problem: rule, path, count (tabs between).
+# These are fixed keys and nonces in tests; the same alerts are dismissed on GitHub as "used in tests".
+rust/hard-coded-cryptographic-value	crates/hangar-team-protocol/src/hash.rs	4
+rust/hard-coded-cryptographic-value	crates/hangar-team-protocol/src/overlap.rs	1
+rust/hard-coded-cryptographic-value	src-tauri/src/hangar_channel/tests.rs	1
+rust/hard-coded-cryptographic-value	src-tauri/src/hangar_note_channel.rs	1

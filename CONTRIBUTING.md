@@ -44,6 +44,14 @@ python3 crates/hangar-team-crypto/test_vectors.py
 pnpm format:check && pnpm lint && pnpm test && pnpm build
 ```
 
+GitHub scans every push with CodeQL. To see its findings before pushing, run the same scan locally on
+Linux or in WSL (first run downloads 660 MB; `rust`, `javascript`, `python` or `actions` as an argument
+scans one language). `tools/codeql-known.txt` lists what was judged and is no problem:
+
+```sh
+bash tools/codeql.sh          # Windows: wsl.exe -e bash tools/codeql.sh
+```
+
 `THIRD_PARTY_NOTICES.md` is generated from `src-tauri/Cargo.lock`, `pnpm-lock.yaml`, the fonts and
 `tools/notices/handwritten.md`. After changing any of them, regenerate it (needs
 `cargo install cargo-about --version 0.9.3 --locked --features cli` and installed `node_modules`):
