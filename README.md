@@ -1,5 +1,8 @@
 <p align="center">
-  <a href="https://www.hangarverse.com/hangar"><img src="https://raw.githubusercontent.com/feoren/feoren/main/assets/logos/hangar.svg" alt="Hangar logo" width="96" height="96"></a>
+  <a href="https://www.hangarverse.com/hangar"><picture>
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/feoren/feoren/main/assets/family/hangar-light.webp">
+    <img src="https://raw.githubusercontent.com/feoren/feoren/main/assets/family/hangar-dark.webp" alt="Hangar: a hall shaped like its logo with small agents in front, and below it the app with four sessions, a terminal and the crew of sub-agents" width="100%">
+  </picture></a>
 </p>
 
 <h1 align="center">Hangar</h1>
